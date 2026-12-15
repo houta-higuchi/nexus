@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: Nexus SSO Mock 登录接口
+  version: 0.1.0
+  description: |
+    仅在 apps/sso 的开发服务器中提供（Vite 中间件，apply: 'serve'）。
+    生产构建不包含此接口；接入真实 IAM 时由授权码/OIDC 流程替代。
+    token 为与 Vben backend-mock 兼容的 HS256 JWT（claims: username/iat/exp）。
+servers:
+  - url: http://localhost:5668
+    description: SSO 开发服务器
+paths:
+  /api/sso/login:
+    post:
+      summary: 使用开发账号登录并获取回跳地址
+      operationId: ssoMockLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: 参数缺失或 redirect_uri 未通过白名单校验
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 账号或密码错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: 非 POST 请求
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - username
+        - password
+        - redirect_uri
+      properties:
+        username:
+          type: string
+          example: admin
+        password:
+          type: string
+          format: password
+          example: '123456'
+        redirect_uri:
+          type: string
+          format: uri
+          description: 登录成功后的回跳地址；服务端仅接受 origin 白名单内的 http/https URL
+          example: http://localhost:5666/
+    LoginResponse:
+      type: object
+      required:
+        - accessToken
+        - userInfo
+        - redirectUrl
+      properties:
+        accessToken:
+          type: string
+          description: HS256 JWT，claims 仅含 username/iat/exp，有效约 2 小时
+        userInfo:
+          type: object
+          properties:
+            userId:
+              type: string
+            username:
+              type: string
+            realName:
+              type: string
+            roles:
+              type: array
+              items:
+                type: string
+        redirectUrl:
+          type: string
+          format: uri
+          description: redirect_uri 追加 sso_token 查询参数后的地址，兼容 hash 路由
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: 错误说明（不回传敏感信息）
+          example: invalid redirect_uri

@@ -1,0 +1,21 @@
+{
+  "registry_version": 1,
+  "adapters": [
+    {
+      "adapter_id": "junit-xml",
+      "adapter_version": "1",
+      "input_format": "junit-xml",
+      "produces": ["cases"],
+      "selector_scheme": "junit",
+      "description": "Parses JUnit XML into per-case results. Selectors are matched against file::name, classname::name, classname.name, and name."
+    },
+    {
+      "adapter_id": "exit-code",
+      "adapter_version": "1",
+      "input_format": "exit-code",
+      "produces": ["checks"],
+      "selector_scheme": "check-id",
+      "description": "Maps a command exit code to one or more aggregate checks."
+    }
+  ]
+}

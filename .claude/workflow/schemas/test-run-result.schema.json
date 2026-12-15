@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.local/schemas/test-run-result.schema.json",
+  "title": "Nexus test run result snapshot",
+  "description": "One snapshot per runner invocation. The runner writes 'running' first and atomically replaces it with a final complete/aborted/runner_error snapshot.",
+  "type": "object",
+  "required": [
+    "result_version",
+    "run_id",
+    "change_id",
+    "profile_id",
+    "phase",
+    "step_id",
+    "status",
+    "started_at",
+    "manifest_sha256",
+    "approved_manifest_sha256",
+    "argv",
+    "cwd",
+    "adapter",
+    "adapter_status",
+    "cases",
+    "checks",
+    "adapter_issues",
+    "test_file_hashes_before",
+    "test_file_hashes",
+    "test_files_changed",
+    "artifacts",
+    "runner"
+  ],
+  "properties": {
+    "result_version": {"const": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "change_id": {"type": "string", "minLength": 1},
+    "profile_id": {"type": "string", "minLength": 1},
+    "phase": {"enum": ["red", "green", "final"]},
+    "step_id": {"type": "string", "minLength": 1},
+    "status": {"enum": ["running", "complete", "aborted", "runner_error"]},
+    "started_at": {"type": "string", "minLength": 1},
+    "finished_at": {"type": "string"},
+    "manifest_sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+    "approved_manifest_sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+    "argv": {"type": "array", "items": {"type": "string"}},
+    "cwd": {"type": "string", "minLength": 1},
+    "exit_code": {"type": ["integer", "null"]},
+    "timed_out": {"type": "boolean"},
+    "adapter": {"type": "string", "minLength": 1},
+    "adapter_status": {"enum": ["complete", "partial", "error", null]},
+    "cases": {"type": "array", "items": {"$ref": "#/$defs/caseResult"}},
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/checkResult"}},
+    "adapter_issues": {"type": "array", "items": {"type": "object"}},
+    "test_file_hashes_before": {"type": "object", "additionalProperties": {"type": "string"}},
+    "test_file_hashes": {"type": "object", "additionalProperties": {"type": "string"}},
+    "test_files_changed": {"type": "boolean"},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+        }
+      }
+    },
+    "runner": {
+      "type": "object",
+      "required": ["version", "sha256"],
+      "properties": {
+        "version": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+      }
+    },
+    "error": {"type": "string"}
+  },
+  "$defs": {
+    "status": {"enum": ["passed", "failed", "skipped", "blocked", "unverified"]},
+    "caseResult": {
+      "type": "object",
+      "required": ["case_id", "status"],
+      "properties": {
+        "case_id": {"type": "string"},
+        "raw_selector": {"type": "string"},
+        "status": {"$ref": "#/$defs/status"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "retries": {"type": "integer", "minimum": 0},
+        "artifact": {"type": "string"},
+        "failure_digest": {"type": ["string", "null"]}
+      }
+    },
+    "checkResult": {
+      "type": "object",
+      "required": ["check_id", "status"],
+      "properties": {
+        "check_id": {"type": "string"},
+        "status": {"$ref": "#/$defs/status"},
+        "exit_code": {"type": ["integer", "null"]},
+        "retries": {"type": "integer", "minimum": 0},
+        "artifact": {"type": "string"}
+      }
+    }
+  }
+}

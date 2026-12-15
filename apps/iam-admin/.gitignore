@@ -1,0 +1,26 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+dist.zip
+*.zip
+.nitro
+.output
+.turbo
+.temp
+dev-dist
+coverage
+*.local
+logs
+*.log
+pnpm-debug.log*
+
+# 本地环境变量覆盖
+.env.local
+.env.*.local
+
+# 编辑器
+.idea
+.vscode/*
+!.vscode/extensions.json
+.DS_Store

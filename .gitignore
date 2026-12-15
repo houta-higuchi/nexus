@@ -1,0 +1,26 @@
+# OS / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 依赖与构建产物（apps/*/.gitignore 另有各自规则，此处兜底）
+node_modules/
+dist/
+*.log
+pnpm-debug.log*
+
+# 本地环境变量覆盖
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# .NET
+bin/
+obj/

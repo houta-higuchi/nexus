@@ -1,0 +1,17 @@
+node_modules
+.DS_Store
+dist
+dist.zip
+*.local
+logs
+*.log
+pnpm-debug.log*
+
+# 本地环境变量覆盖
+.env.local
+.env.*.local
+
+# 编辑器
+.idea
+.vscode/*
+!.vscode/extensions.json
