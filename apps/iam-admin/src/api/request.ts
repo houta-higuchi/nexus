@@ -15,10 +15,7 @@ import { useAccessStore } from '@vben/stores';
 
 import { message } from 'ant-design-vue';
 
-import { useAuthStore } from '#/store';
-import { isSsoBootstrapping } from '#/utils/sso';
-
-import { refreshTokenApi } from './core';
+import { handleUnauthorized } from '#/utils/oauth';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
@@ -29,36 +26,14 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   });
 
   /**
-   * 重新认证逻辑
+   * 401 重新认证：清理本地令牌/用户信息并重新走授权码流程。
    */
   async function doReAuthenticate() {
-    // SSO 回跳初始化阶段：由 bootstrap 统一处理失败跳转，避免重复重定向
-    if (isSsoBootstrapping()) {
-      return;
-    }
-    console.warn('Access token or refresh token is invalid or expired. ');
-    const accessStore = useAccessStore();
-    const authStore = useAuthStore();
-    accessStore.setAccessToken(null);
-    if (
-      preferences.app.loginExpiredMode === 'modal' &&
-      accessStore.isAccessChecked
-    ) {
-      accessStore.setLoginExpired(true);
-    } else {
-      await authStore.logout();
-    }
+    await handleUnauthorized();
   }
 
-  /**
-   * 刷新token逻辑
-   */
-  async function doRefreshToken() {
-    const accessStore = useAccessStore();
-    const resp = await refreshTokenApi();
-    const newToken = resp.data;
-    accessStore.setAccessToken(newToken);
-    return newToken;
+  async function doRefreshToken(): Promise<string> {
+    throw new Error('refresh token is not supported');
   }
 
   function formatToken(token: null | string) {
@@ -85,26 +60,33 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     }),
   );
 
-  // token过期的处理
+  // token 过期的处理（后端不提供刷新令牌，始终保持关闭）
   client.addResponseInterceptor(
     authenticateResponseInterceptor({
       client,
       doReAuthenticate,
       doRefreshToken,
-      enableRefreshToken: preferences.app.enableRefreshToken,
+      enableRefreshToken: false,
       formatToken,
     }),
   );
 
-  // 通用的错误处理,如果没有进入上面的错误处理逻辑，就会进入这里
+  // 通用的错误处理，如果没有进入上面的错误处理逻辑，就会进入这里
   client.addResponseInterceptor(
     errorMessageResponseInterceptor((msg: string, error) => {
-      // 这里可以根据业务进行定制,你可以拿到 error 内的信息进行定制化处理，根据不同的 code 做不同的提示，而不是直接使用 message.error 提示 msg
-      // 当前mock接口返回的错误字段是 error 或者 message
+      // 兼容管理 API 包装错误（message/errors）与 OAuth 结构（error/error_description）
       const responseData = error?.response?.data ?? {};
-      const errorMessage = responseData?.error ?? responseData?.message ?? '';
-      // 如果没有错误信息，则会根据状态码进行提示
-      message.error(errorMessage || msg);
+      const fallback = msg;
+      const errorMessage =
+        responseData?.message ??
+        responseData?.error?.message ??
+        responseData?.error ??
+        fallback;
+      message.error(
+        typeof errorMessage === 'string' && errorMessage.length > 0
+          ? errorMessage
+          : fallback,
+      );
     }),
   );
 

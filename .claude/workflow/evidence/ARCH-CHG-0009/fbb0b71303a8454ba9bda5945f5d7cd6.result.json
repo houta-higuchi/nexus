@@ -1,0 +1,99 @@
+{
+  "adapter": "exit-code",
+  "adapter_issues": [],
+  "adapter_status": "complete",
+  "approved_manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "argv": [
+    "python3",
+    "-c",
+    "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs'\nN(os.path.isfile(ctl),'missing OAuthController.cs')\nps=[ctl]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth']:\n    if os.path.isdir(d):ps+=[p for p in W(d) if p.endswith('.cs')]\nt='\\n'.join(R(p) for p in ps)\nfor k in ['grant_type','access_token','id_token','at_hash','token_use','userinfo']:N(k in t,'missing '+k)\ncs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nimport re\nfor p in cs:\n    l=p.lower()\n    for b in ['jwks','discovery','consent','refreshtoken','slo']:\n        if b in l:N(False,'forbidden file '+p)\n    s=R(p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            for b in ['.well-known','jwks','consent','refresh','revoke','introspect']:\n                if b in x:N(False,'forbidden endpoint '+p)\n    if re.search(r'class\\s+(RefreshToken|Jwks|Discovery|Consent|Slo)\\b',s):N(False,'forbidden class '+p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if any(k in x for k in ['loginformation(','logwarning(','logerror(','logdebug(','logtrace(','logcritical(','console.writeline('] ):\n            for b in ['passwordhash','signingkey','accesstoken','idtoken','refreshtoken','authorizationheader','cookievalue']:\n                if b in x:N(False,'sensitive log '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+  ],
+  "artifacts": [
+    {
+      "path": "red-S-6-sa4.log",
+      "sha256": "e3688cce5417c1900b274d75ab16ff77285869d55ab0dc70534158534d88074a"
+    },
+    {
+      "path": "red-S-6-sa4.log.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "red-S-6-sa4.log.stdout.log",
+      "sha256": "e3688cce5417c1900b274d75ab16ff77285869d55ab0dc70534158534d88074a"
+    }
+  ],
+  "cases": [],
+  "change_id": "ARCH-CHG-0009",
+  "checks": [
+    {
+      "artifact": "red-S-6-sa4.log",
+      "check_id": "TC-SA-4",
+      "exit_code": 1,
+      "retries": 0,
+      "status": "failed"
+    }
+  ],
+  "cwd": ".",
+  "exit_code": 1,
+  "finished_at": "2026-12-15T15:11:43.174792Z",
+  "manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "phase": "red",
+  "profile_id": "red:S-6:sa4",
+  "result_version": 1,
+  "run_id": "fbb0b71303a8454ba9bda5945f5d7cd6",
+  "runner": {
+    "sha256": "df57a2b4db7fc7c87af71b6b109b705445f1d894b839cc20fb41dc635ce5e2df",
+    "version": "1"
+  },
+  "started_at": "2026-12-15T15:11:43.037909Z",
+  "status": "complete",
+  "step_id": "S-6",
+  "test_file_hashes": {
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginReturnToTests.cs": "1ff8a1c9cc1fced238b8f8ff2b5eca4406efea34a2c390479221adfeda8c0f99",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginSessionTests.cs": "092297a377f496bc9072a839859e0387e13cf19cf2105736cdb1ba9791711b59",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Host/StartupConfigurationTests.cs": "461d34099f55ec1c90077f2366bcc29e43bc6e77de3e5982ecb5ced72b8ea6fd",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/AuthorizeEndpointTests.cs": "115dbadf1314291c2a0f3308a574a791d7c547955bc5a4657f5eaa86a7a385c7",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/TokenEndpointTests.cs": "30d3e2347286da9bb7df6c9dd2b4bb558d442d9c6272f08e5ad12d0a3e34d1ac",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/UserInfoBearerTests.cs": "ae55577544b6810beef07baed1b22c4e3ec50ed6d0b42062aca096754900186c",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Seed/SeedIdempotencyTests.cs": "3989db6490561a9da8254d2d48d2a7a031836fee98b514c828726a137001a5be",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Support/AuthFlowHelper.cs": "05f8e71fdc1d2e0ba08efff41d003a274f444af2a7fc86c734e733c62c3b5f28",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Support/IamTestHost.cs": "041427f470095ad606a57dd89e165a59a4e15c232c852f7ad8cbf6a4cca5457d",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Support/TestDataFactory.cs": "b440e7341afdc80a139156c296ffc3eeb6e2e498537f5ea4e9e9688c6f570b28",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Configuration/IamOptionsValidatorTests.cs": "40cb368ae3d374e155dd2d90009ce5c526ca04452e76c304e283c99e4d7615bb",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Configuration/OAuthOptionsValidationTests.cs": "8715022eb43c0427099742c6bc7defe0b4eb906b92245685166b3f1f860afde7",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/AtHashAndHashHelperTests.cs": "190387626812912d16ebbec8037374cadd61a7e64b80244bf6160a623b82e330",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/JwtTokenServiceTests.cs": "72de7df975cd8477b2821dd263146fa1ebd12665fb2bef8f65ab1f7801b12147",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/JwtTokenValidatorTests.cs": "b7229fe5a93dd25466b621a42778c1b38927635c2f30b69cdc80009b4646c6e2",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/LoginFailureMessageTests.cs": "8219770ef96cf41a2b2c7179b66e0a685df79f16244e6c6ebee848a0324acc20",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/PasswordHasherTests.cs": "f53743e1cd2ebc0eab0b719ede79493df62b5a85f2c9a43328925d857525e279",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/PkceAndRandomTests.cs": "5ae48b193c84771221af50112bbe960a8f10b62844be7f2f87c2b522abae8762",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/RevocationAndTokenVersionTests.cs": "a21b23f89def44b8ba9e9fdecdb68dfb67edbc8c9ef00a9015536be769741c0a",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Validation/InputValidatorTests.cs": "0c0e27dc7245d9aea62bdbad80dcf3ca32da26d4fda7e443a0898f98978ff146",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Validation/RedirectReturnToValidatorTests.cs": "197805e5cac9d5378d41067fff7cf9b31daaff08d5187d5c3c7805fa992175df"
+  },
+  "test_file_hashes_before": {
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginReturnToTests.cs": "1ff8a1c9cc1fced238b8f8ff2b5eca4406efea34a2c390479221adfeda8c0f99",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginSessionTests.cs": "092297a377f496bc9072a839859e0387e13cf19cf2105736cdb1ba9791711b59",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Host/StartupConfigurationTests.cs": "461d34099f55ec1c90077f2366bcc29e43bc6e77de3e5982ecb5ced72b8ea6fd",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/AuthorizeEndpointTests.cs": "115dbadf1314291c2a0f3308a574a791d7c547955bc5a4657f5eaa86a7a385c7",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/TokenEndpointTests.cs": "30d3e2347286da9bb7df6c9dd2b4bb558d442d9c6272f08e5ad12d0a3e34d1ac",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/UserInfoBearerTests.cs": "ae55577544b6810beef07baed1b22c4e3ec50ed6d0b42062aca096754900186c",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Seed/SeedIdempotencyTests.cs": "3989db6490561a9da8254d2d48d2a7a031836fee98b514c828726a137001a5be",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Support/AuthFlowHelper.cs": "05f8e71fdc1d2e0ba08efff41d003a274f444af2a7fc86c734e733c62c3b5f28",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Support/IamTestHost.cs": "041427f470095ad606a57dd89e165a59a4e15c232c852f7ad8cbf6a4cca5457d",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Support/TestDataFactory.cs": "b440e7341afdc80a139156c296ffc3eeb6e2e498537f5ea4e9e9688c6f570b28",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Configuration/IamOptionsValidatorTests.cs": "40cb368ae3d374e155dd2d90009ce5c526ca04452e76c304e283c99e4d7615bb",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Configuration/OAuthOptionsValidationTests.cs": "8715022eb43c0427099742c6bc7defe0b4eb906b92245685166b3f1f860afde7",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/AtHashAndHashHelperTests.cs": "190387626812912d16ebbec8037374cadd61a7e64b80244bf6160a623b82e330",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/JwtTokenServiceTests.cs": "72de7df975cd8477b2821dd263146fa1ebd12665fb2bef8f65ab1f7801b12147",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/JwtTokenValidatorTests.cs": "b7229fe5a93dd25466b621a42778c1b38927635c2f30b69cdc80009b4646c6e2",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/LoginFailureMessageTests.cs": "8219770ef96cf41a2b2c7179b66e0a685df79f16244e6c6ebee848a0324acc20",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/PasswordHasherTests.cs": "f53743e1cd2ebc0eab0b719ede79493df62b5a85f2c9a43328925d857525e279",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/PkceAndRandomTests.cs": "5ae48b193c84771221af50112bbe960a8f10b62844be7f2f87c2b522abae8762",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/RevocationAndTokenVersionTests.cs": "a21b23f89def44b8ba9e9fdecdb68dfb67edbc8c9ef00a9015536be769741c0a",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Validation/InputValidatorTests.cs": "0c0e27dc7245d9aea62bdbad80dcf3ca32da26d4fda7e443a0898f98978ff146",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Validation/RedirectReturnToValidatorTests.cs": "197805e5cac9d5378d41067fff7cf9b31daaff08d5187d5c3c7805fa992175df"
+  },
+  "test_files_changed": false,
+  "timed_out": false
+}

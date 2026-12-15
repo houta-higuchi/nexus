@@ -299,7 +299,7 @@ Full 的 Plan 无人工门禁。
 - 验收追踪矩阵覆盖 FR/AC/FS/设计/Plan 步骤，每个 `FS-*` 至少由四类之一的 TC 覆盖；行为验收只能由 Unit Test 或 Integration Test 覆盖；四类无法覆盖的必需验收/`FS-*`/步骤返回 `needs_input`；
 - 仅使用四类测试与编号：Unit Test（`TC-U-*`）、Integration Test（`TC-I-*`）、Static Analysis（`TC-SA-*`）、Build Verification（`TC-BV-*`）；正向、负向、边界、回归、一致性仅作为覆盖意图标签（`functional / negative / boundary / regression / consistency`）；预期初始结果（case：`fail | pass`；check：`fail | pass | not_applicable`；基础设施 `BLOCKED`）与预期红测模式；不存在手工用例、`UNVERIFIED` 结论或四类之外的测试；
 - **测试实现映射**：Plan 步骤 → TC → 覆盖类型/执行载体（cases 写测试根/测试文件/夹具；checks 不写文件）→ red/green/final profile → adapter/artifact → 受影响回归（映射四类 + `regression` 意图）→ runner 指纹覆盖的测试文件（checks-only 可为空），且与 Plan 产品文件所有权分离；
-- manifest 覆盖 cases/checks、run_profiles、fingerprints；case `kind ∈ {unit, integration}`、check `kind ∈ {integration, static_analysis, build_verification}`；同一 profile 必需项 `kind` 一致、`junit-xml` 仅 cases、`exit-code` 恰好一个 check、每个 case 的 `test_file` 被 `fingerprints.include` 覆盖；每个代码步骤有 red/green profile，final 覆盖全部 required；
+- manifest 覆盖 cases/checks、run_profiles、fingerprints；case `kind ∈ {unit, integration}`、check `kind ∈ {integration, static_analysis, build_verification}`；同一 profile 必需项 `kind` 一致、`junit-xml` / `trx` 仅 cases、`exit-code` 恰好一个 check、每个 case 的 `test_file` 被 `fingerprints.include` 按路径模式覆盖（不要求测试文件已存在）；每个代码步骤有 red/green profile，final 覆盖全部 required；
 - Integration check 写明 `preconditions`；不执行命令、不修改 Plan；不新增测试框架/依赖/脚手架；不伪造 `test_cases_sha256`/`manifest_sha256`。
 
 ### 6.2 Manifest freeze / lint / hash

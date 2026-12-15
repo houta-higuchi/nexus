@@ -1,0 +1,1110 @@
+openapi: 3.0.3
+info:
+  title: Nexus IAM 认证与用户/应用管理 API 契约
+  version: 0.1.0
+  description: |
+    对应 ARCH-CHG-0009（IAM 真实登录与用户/应用管理，SSO OAuth2/OIDC 授权码）。
+    约定：
+    - 开发默认后端地址 http://localhost:5000；三个前端通过各自 Vite `/api` 同源代理访问，生产由网关转发 `/api`。
+    - 成功响应中的 `code` 固定为 0；业务/管理接口统一使用 `{ code, message, data, errors? }` 包装。
+    - `/api/oauth/*` 端点遵循 OAuth2 错误结构 `{ error, error_description }`，不使用包装结构。
+    - 所有含令牌、授权码、密码的响应设置 `Cache-Control: no-store`；服务端不记录令牌、授权码、密码或密钥。
+    - 本期 OAuth 范围：授权码 + PKCE(S256) + state + 基本登出；令牌端点同时返回 JWT access token（HS256）与 JWT id_token（HS256）；保留用户信息端点；不提供刷新令牌、发现文档（含 JWKS）、同意页或跨应用 SLO。
+    - 前端可通过 id_token claims 获取用户身份，但 `id_token` 不作为 API 访问凭证；管理 API 仅接受 JWT access token。签名密钥仅由后端配置/环境变量提供，不入库、不进前端、不写入日志或响应。
+    - 访问令牌撤销：JWT 校验包含签名/claims 与用户状态/`TokenVersion`/`jti` 撤销表（登出撤销当前令牌）；禁用/删除/重置密码立即生效；登出不广播撤销其他应用令牌（无 SLO）。
+    - 管理接口（`/api/users*`、`/api/apps*`）须携带有效 Bearer 访问令牌；任何已登录用户均可访问，不引入角色/管理员字段。
+    - 用户模型不包含密码哈希或角色字段于任何响应中。
+servers:
+  - url: http://localhost:5000
+    description: IAM 后端开发默认监听地址（可通过 ASPNETCORE_URLS/Urls 配置）
+tags:
+  - name: OAuth2
+    description: OAuth2/OIDC 授权码认证端点
+  - name: Auth
+    description: SSO 登录页使用的认证/会话端点
+  - name: Users
+    description: 用户管理（需已认证）
+  - name: Apps
+    description: 平台接入应用清单管理（需已认证）
+paths:
+  /api/oauth/authorize:
+    get:
+      tags: [OAuth2]
+      summary: 授权端点
+      operationId: oauthAuthorize
+      description: |
+        校验 client_id、redirect_uri、response_type、state、PKCE 参数与可选 nonce。
+        - 校验失败：返回 400 JSON（不跳转、不签发授权码）。
+        - 无有效 SSO 会话：302 跳转到配置的 `Iam:OAuth:SsoLoginUrl`，追加 `return_to=<原始授权请求完整 URL>`。
+        - 有有效 SSO 会话：签发一次性短时效授权码，302 跳转到精确匹配登记的 `redirect_uri`，追加 `code` 与 `state`。
+        响应不得设置 access token 或 id_token，授权码通过回调 URL 查询参数传递（回调页面读取后立即从地址栏清除）；nonce 绑定至授权码并回传到 id_token。
+      parameters:
+        - name: response_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [code]
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: 已注册的公开客户端标识，如 `iam-admin`、`file-admin`
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+          description: 必须与配置的 `Iam:OAuth:RedirectWhitelist` 中该 client 的条目完整字符串精确匹配（http/https，无 userinfo、无 fragment）
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+          description: 客户端生成的防 CSRF 随机值，授权回调原样回传
+        - name: nonce
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+          description: 可选的 OIDC nonce；提供时按授权码记录绑定并在 id_token 中原样回传，前端须校验其与本轮授权生成值一致（前端每次生成并发送）
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43,128}$'
+          description: S256 PKCE challenge（BASE64URL(SHA256(code_verifier))）
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            default: openid
+          description: 空格分隔的 scope 子集，仅允许 `openid`、`profile`
+      responses:
+        '302':
+          description: 跳转至 SSO 登录页（带 return_to）或回跳客户端 redirect_uri（带 code 与 state）
+          headers:
+            Location:
+              description: 目标地址；回跳客户端时仅能在白名单登记的 redirect_uri 上追加 code/state
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+        '400':
+          description: 参数/客户端/redirect_uri 非法（返回 JSON，不跳转、不签发授权码）
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+              examples:
+                invalidClient:
+                  value:
+                    error: invalid_client
+                    error_description: 未注册的客户端
+                invalidRedirect:
+                  value:
+                    error: invalid_request
+                    error_description: redirect_uri 未登记或格式非法
+                unsupportedResponseType:
+                  value:
+                    error: unsupported_response_type
+                    error_description: 仅支持 response_type=code
+                invalidScope:
+                  value:
+                    error: invalid_scope
+                    error_description: scope 不在允许范围内
+  /api/oauth/token:
+    post:
+      tags: [OAuth2]
+      summary: 令牌端点（授权码换取 JWT access token 与 id_token）
+      operationId: oauthToken
+      description: |
+        使用授权码 + PKCE code_verifier 换取 JWT access token 与 JWT id_token（HS256 签名）。授权码一次性且短时效，绑定 client_id、redirect_uri、用户、
+        SSO 会话、PKCE challenge、scope 与 nonce；重放、过期、无效、跨客户端、PKCE 失败或会话已退出均返回 400 invalid_grant。
+        响应同时返回 `access_token`、`id_token`、`token_type: Bearer`、`expires_in`、`scope`；`id_token` 包含 `iss`/`sub`/`aud`/`azp`/`exp`/`iat`/`auth_time`/
+        `nonce`/`at_hash`/`sid`/`preferred_username`/`name`/`token_use=id`；access token 包含 `iss`/`sub`/`aud`/`client_id`/`sid`/`jti`/`iat`/`nbf`/`exp`/`scope`/`ver`/`token_use=access`。
+        不提供刷新令牌；grant_type 非 authorization_code 返回 400 unsupported_grant_type。任何令牌均不写入 URL。
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: 令牌签发成功（返回 JWT access_token 与 id_token）
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+            Pragma:
+              schema:
+                type: string
+                example: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          description: 令牌请求失败（invalid_request / invalid_client / invalid_grant / unsupported_grant_type）
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+              examples:
+                invalidGrant:
+                  value:
+                    error: invalid_grant
+                    error_description: 授权码无效、已使用、已过期或校验失败
+                unsupportedGrantType:
+                  value:
+                    error: unsupported_grant_type
+                    error_description: 仅支持 authorization_code
+  /api/oauth/userinfo:
+    get:
+      tags: [OAuth2]
+      summary: 用户信息端点
+      operationId: oauthUserInfo
+      security:
+        - bearerAuth: []
+      description: 依据 Bearer JWT access token（校验 HS256 签名、iss/aud/exp/typ/token_use 与必需 claims，以及用户存在/启用/TokenVersion/jti 撤销状态）返回当前已认证用户身份；令牌缺失、伪造、过期、已撤销或用户禁用/删除时返回 401。id_token 不作为 Bearer 凭证。
+      responses:
+        '200':
+          description: 当前用户身份
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserInfoResponse'
+        '401':
+          description: 访问令牌无效或已失效
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                example: Bearer error="invalid_token"
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: SSO 登录页提交用户名密码
+      operationId: authLogin
+      description: |
+        校验持久化用户数据的用户名/密码；失败（密码错误、用户不存在、禁用或已删除）统一返回 401 通用可读错误，
+        不建立会话、不区分内部原因。成功则创建 SSO 会话并通过 Set-Cookie（HttpOnly、SameSite=Lax、Path=/）设置会话 Cookie，
+        返回需整页跳转的 `redirectUrl`（仅接受配置 Issuer 下 `/api/oauth/authorize` 地址）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功，已设置 SSO 会话 Cookie
+          headers:
+            Set-Cookie:
+              description: SSO 会话 Cookie；HttpOnly、SameSite=Lax、Path=/；Max-Age 为会话有效期秒数；Secure 由配置决定
+              schema:
+                type: string
+                example: nexus_iam_session=<opaque-token>; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: 请求参数非法或 returnTo 不在允许范围
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 用户名或密码错误 / 用户禁用或已删除（通用可读错误，不建立会话）
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: 基本登出（撤销当前访问令牌并删除 SSO 会话）
+      operationId: authLogout
+      security: []
+      description: |
+        幂等接口。若携带可验签且未过期的 Bearer JWT access token，则将其 `jti` 哈希写入撤销表，使该访问令牌立即失效（401）；
+        若携带有效会话 Cookie 则删除/撤销该会话并下发过期 Cookie，后续授权请求需要重新登录。
+        不广播撤销其他应用已签发的访问令牌（本期无 SLO：其他应用令牌在过期前仍有效）。
+        不要求先认证，凭证缺失或已失效时仍返回 200。
+      responses:
+        '200':
+          description: 登出处理完成（幂等）
+          headers:
+            Set-Cookie:
+              description: 清空会话 Cookie（Max-Age=0）
+              schema:
+                type: string
+                example: nexus_iam_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyEnvelope'
+  /api/users:
+    get:
+      tags: [Users]
+      summary: 用户列表（分页 + 按用户名检索）
+      operationId: listUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+          description: 可选，按用户名包含匹配检索（大小写不敏感）
+      responses:
+        '200':
+          description: 用户分页列表（不含密码）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '400':
+          description: 分页或检索参数非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    post:
+      tags: [Users]
+      summary: 新增用户
+      operationId: createUser
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '200':
+          description: 创建成功，返回用户信息（不含密码）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: 必填缺失、格式非法或密码不符合策略
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: 用户名已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Users]
+      summary: 查看用户详情
+      operationId: getUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 用户详情（不含密码）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    put:
+      tags: [Users]
+      summary: 编辑用户（显示名与启用状态；用户名不可修改）
+      operationId: updateUser
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: 输入非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    delete:
+      tags: [Users]
+      summary: 删除用户（其会话/令牌/授权码同时失效并清理）
+      operationId: deleteUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyEnvelope'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/users/{id}/password:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Users]
+      summary: 重置用户密码
+      operationId: resetUserPassword
+      security:
+        - bearerAuth: []
+      description: 重置成功后撤销该用户现有 SSO 会话与访问令牌，后续需重新登录；密码不回显、不明文存储。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: 重置成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyEnvelope'
+        '400':
+          description: 新密码不符合策略
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/apps:
+    get:
+      tags: [Apps]
+      summary: 应用清单列表（分页，可选关键词）
+      operationId: listApps
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+          description: 可选，按名称或编码包含匹配检索（大小写不敏感）
+      responses:
+        '200':
+          description: 应用分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppListResponse'
+        '400':
+          description: 分页或检索参数非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    post:
+      tags: [Apps]
+      summary: 新增接入应用
+      operationId: createApp
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppRequest'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppResponse'
+        '400':
+          description: 必填缺失或格式非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: 应用编码已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/apps/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Apps]
+      summary: 查看应用详情
+      operationId: getApp
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 应用详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppResponse'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    put:
+      tags: [Apps]
+      summary: 编辑接入应用
+      operationId: updateApp
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAppRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppResponse'
+        '400':
+          description: 输入非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: 应用编码已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    delete:
+      tags: [Apps]
+      summary: 删除接入应用（不影响 OAuth 客户端、登录授权与回跳白名单）
+      operationId: deleteApp
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyEnvelope'
+        '401':
+          description: 未认证或令牌失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        由 `/api/oauth/token` 签发的 JWT access token（HS256，header `typ=at+jwt`，claims 含 `iss`/`sub`/`aud`/`client_id`/`sid`/`jti`/`exp`/`scope`/`ver`/`token_use=access`）。
+        拒绝伪造、算法/类型不符、过期、已登出撤销（jti 撤销表）、`TokenVersion` 不匹配或用户已被禁用/删除的令牌。`id_token` 不能作为 Bearer 凭证。
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: nexus_iam_session
+      description: 仅 SSO 登录/授权流程使用的 HttpOnly 会话 Cookie
+  schemas:
+    OAuthError:
+      type: object
+      required: [error, error_description]
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_client
+            - invalid_grant
+            - unsupported_grant_type
+            - unsupported_response_type
+            - invalid_scope
+            - invalid_token
+        error_description:
+          type: string
+          description: 可读错误描述，不包含令牌、密码或内部堆栈
+    ApiError:
+      type: object
+      required: [code, message]
+      description: |
+        `code` 为稳定业务错误码：40001 参数/校验错误；40101 未认证/令牌失效/登录失败；40401 资源不存在；
+        40901 唯一约束冲突；50001 服务内部错误。`message` 为可读错误信息；`errors` 为可选字段级错误。
+      properties:
+        code:
+          type: integer
+          example: 40001
+        message:
+          type: string
+          example: 用户名或密码错误
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            username:
+              - 用户名已存在
+    EmptyEnvelope:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message:
+          type: string
+          example: ok
+        data:
+          nullable: true
+          example: null
+    UserDto:
+      type: object
+      required: [id, username, displayName, enabled, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          example: admin
+        displayName:
+          type: string
+          example: 平台管理员
+        enabled:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateUserRequest:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$'
+          description: 唯一用户名；首字符为字母或数字，可含字母/数字/点/下划线/连字符；创建后不可修改
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          pattern: '^(?=.*[A-Za-z])(?=.*\d).{8,128}$'
+          description: 至少 8 位，包含至少一个字母和一个数字；仅写入不回显
+        enabled:
+          type: boolean
+          default: true
+    UpdateUserRequest:
+      type: object
+      required: [displayName, enabled]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 64
+        enabled:
+          type: boolean
+          description: 设为 false 时撤销该用户现有会话、访问令牌与未使用授权码
+    ResetPasswordRequest:
+      type: object
+      required: [newPassword]
+      properties:
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          pattern: '^(?=.*[A-Za-z])(?=.*\d).{8,128}$'
+          description: 至少 8 位，包含至少一个字母和一个数字；仅写入不回显
+    UserResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message:
+          type: string
+          example: ok
+        data:
+          $ref: '#/components/schemas/UserDto'
+    UserListData:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDto'
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+    UserListResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message:
+          type: string
+          example: ok
+        data:
+          $ref: '#/components/schemas/UserListData'
+    AppDto:
+      type: object
+      required: [id, name, code, url, description, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: IAM 管理后台
+        code:
+          type: string
+          example: iam-admin
+        url:
+          type: string
+          format: uri
+          example: http://localhost:5666/
+        description:
+          type: string
+          nullable: true
+          maxLength: 256
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateAppRequest:
+      type: object
+      required: [name, code, url]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        code:
+          type: string
+          minLength: 2
+          maxLength: 32
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$'
+          description: 唯一编码；首字符为字母或数字，可含字母/数字/点/下划线/连字符
+        url:
+          type: string
+          format: uri
+          maxLength: 512
+          description: 绝对 http/https URL，不允许 userinfo（user:pass@host）；仅作为应用台账，不用于登录/授权或白名单
+        description:
+          type: string
+          nullable: true
+          maxLength: 256
+    UpdateAppRequest:
+      type: object
+      required: [name, code, url]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        code:
+          type: string
+          minLength: 2
+          maxLength: 32
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$'
+        url:
+          type: string
+          format: uri
+          maxLength: 512
+          description: 绝对 http/https URL，不允许 userinfo
+        description:
+          type: string
+          nullable: true
+          maxLength: 256
+    AppResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message:
+          type: string
+          example: ok
+        data:
+          $ref: '#/components/schemas/AppDto'
+    AppListData:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppDto'
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+    AppListResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message:
+          type: string
+          example: ok
+        data:
+          $ref: '#/components/schemas/AppListData'
+    TokenRequest:
+      type: object
+      required: [grant_type, code, redirect_uri, client_id, code_verifier]
+      properties:
+        grant_type:
+          type: string
+          enum: [authorization_code]
+        code:
+          type: string
+          description: 授权端点签发的一次性短时效授权码
+        redirect_uri:
+          type: string
+          format: uri
+          description: 必须与授权请求及授权码记录完全一致
+        client_id:
+          type: string
+          description: 必须与授权码绑定的客户端一致
+        code_verifier:
+          type: string
+          pattern: '^[A-Za-z0-9._~-]{43,128}$'
+          description: PKCE code_verifier；服务端校验 S256(verifier) 等于授权请求的 code_challenge
+    TokenResponse:
+      type: object
+      required: [access_token, id_token, token_type, expires_in, scope]
+      description: |
+        令牌端点响应。`access_token` 与 `id_token` 均为 HS256 签名的 JWT；签名密钥仅存在于后端配置，不入库、不进前端。
+        `access_token` 用于 API Bearer 认证；`id_token` 用于客户端获取用户身份（claims 校验），不作为 API 凭证。二者均只通过响应体返回，不写入 URL。
+      properties:
+        access_token:
+          type: string
+          description: |
+            JWT access token（HS256，header `typ=at+jwt`）。claims：`iss`（配置 Issuer）、`sub`（用户 Id）、`aud`/`client_id`（客户端 Id）、`sid`（SSO 会话 Id）、`jti`（唯一标识，用于登出撤销）、`iat`/`nbf`/`exp`、`scope`、`ver`（用户 TokenVersion，用于禁用/重置密码撤销）、`token_use="access"`。
+            仅通过响应体返回，不写入 URL；过期、登出撤销、用户禁用/删除或 `TokenVersion` 变化后请求返回 401。
+        id_token:
+          type: string
+          description: |
+            JWT id_token（HS256，header `typ=JWT`）。claims：`iss`、`sub`（用户 Id）、`aud`/`azp`（客户端 Id）、`iat`/`exp`、`auth_time`、`nonce`（授权请求提供时原样回传）、`at_hash`（access_token 的 SHA-256 左半部分 base64url）、`sid`、`preferred_username`（用户名）、`name`（显示名）、`token_use="id"`。
+            前端解码并校验 iss/aud/exp/nonce 后用于用户身份映射；不写入 URL，不用于 API 授权。
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          minimum: 1
+          description: 访问令牌与 id_token 有效期（秒），由后端配置决定，默认 3600
+        scope:
+          type: string
+          example: openid profile
+    UserInfoResponse:
+      type: object
+      required: [sub, username, displayName, enabled]
+      properties:
+        sub:
+          type: string
+          format: uuid
+          description: 用户唯一标识
+        username:
+          type: string
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+          description: 有效令牌对应用户必为启用状态
+    LoginRequest:
+      type: object
+      required: [username, password, returnTo]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 128
+        returnTo:
+          type: string
+          format: uri
+          description: 后端授权端点生成的完整 URL；必须为配置 Issuer 下的 `/api/oauth/authorize` 绝对 http/https URL（不含 userinfo）且携带合法授权参数
+    LoginData:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl:
+          type: string
+          format: uri
+          description: 登录成功后的整页跳转地址（等于经校验的 returnTo 授权地址）
+    LoginResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message:
+          type: string
+          example: ok
+        data:
+          $ref: '#/components/schemas/LoginData'

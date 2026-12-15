@@ -1,0 +1,65 @@
+{
+  "adapter": "exit-code",
+  "adapter_issues": [],
+  "adapter_status": "complete",
+  "approved_manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "argv": [
+    "dotnet",
+    "build",
+    "aspnet-core/Nexus.Iam.sln"
+  ],
+  "artifacts": [
+    {
+      "path": "green-S-1-bv.log",
+      "sha256": "9b2761db7c3780be810eebbd27d7980b02db0cc58d974118345bf27cecf12323"
+    },
+    {
+      "path": "green-S-1-bv.log.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "green-S-1-bv.log.stdout.log",
+      "sha256": "9b2761db7c3780be810eebbd27d7980b02db0cc58d974118345bf27cecf12323"
+    }
+  ],
+  "cases": [],
+  "change_id": "ARCH-CHG-0009",
+  "checks": [
+    {
+      "artifact": "green-S-1-bv.log",
+      "check_id": "TC-BV-1",
+      "exit_code": 0,
+      "retries": 0,
+      "status": "passed"
+    }
+  ],
+  "cwd": ".",
+  "exit_code": 0,
+  "finished_at": "2026-12-15T14:15:17.607039Z",
+  "manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "phase": "green",
+  "profile_id": "green:S-1:bv",
+  "result_version": 1,
+  "run_id": "b77b7e724ee04fa883acbdf56a71b4a2",
+  "runner": {
+    "sha256": "df57a2b4db7fc7c87af71b6b109b705445f1d894b839cc20fb41dc635ce5e2df",
+    "version": "1"
+  },
+  "started_at": "2026-12-15T14:15:02.231468Z",
+  "status": "complete",
+  "step_id": "S-1",
+  "test_file_hashes": {
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.AssemblyInfo.cs": "e114757276782739190cdb8330ea688d15aec41d7318c7d96c96cbbd6e148efb",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.AssemblyInfo.cs": "f15a7689787f04a4bfcc62ac0a76bf5fa39134411b4c209a145efe3918e69a17",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592"
+  },
+  "test_file_hashes_before": {
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.AssemblyInfo.cs": "e114757276782739190cdb8330ea688d15aec41d7318c7d96c96cbbd6e148efb",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.AssemblyInfo.cs": "f15a7689787f04a4bfcc62ac0a76bf5fa39134411b4c209a145efe3918e69a17",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592"
+  },
+  "test_files_changed": false,
+  "timed_out": false
+}

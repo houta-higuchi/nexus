@@ -84,7 +84,7 @@ Plan 是**本次变更唯一的产品实施契约**：Full 与 Lite 共用，不
 
 ## 7. 测试实施契约与失败归属
 
-- 测试实现映射与 `test-manifest.json` 由 Gate 5（Lite 唯一 HITL）一并批准；规范 `manifest_sha256` 是批准对象，至少约束：Plan 步骤、栈、覆盖类型（Unit Test / Integration Test / Static Analysis / Build Verification）与执行载体、测试根、测试文件、夹具、覆盖 TC/check、required/expected、red/green/final profile 的 argv/cwd/adapter/artifact/timeout/retries、受影响回归与 runner 指纹范围。case `kind` 仅 `unit | integration`，check `kind` 仅 `integration | static_analysis | build_verification`；同一 profile required 项 `kind` 一致；`junit-xml` 仅 cases、`exit-code` 恰好一个 check；case 的 `test_file` 必须被 `fingerprints.include` 覆盖，checks-only 允许空指纹。
+- 测试实现映射与 `test-manifest.json` 由 Gate 5（Lite 唯一 HITL）一并批准；规范 `manifest_sha256` 是批准对象，至少约束：Plan 步骤、栈、覆盖类型（Unit Test / Integration Test / Static Analysis / Build Verification）与执行载体、测试根、测试文件、夹具、覆盖 TC/check、required/expected、red/green/final profile 的 argv/cwd/adapter/artifact/timeout/retries、受影响回归与 runner 指纹范围。case `kind` 仅 `unit | integration`，check `kind` 仅 `integration | static_analysis | build_verification`；同一 profile required 项 `kind` 一致；`junit-xml` / `trx` 仅 cases、`exit-code` 恰好一个 check；case 的 `test_file` 必须被 `fingerprints.include` 按路径模式覆盖（不要求文件已存在），checks-only 允许空指纹。
 - checks-only 步骤（Integration `checks[]` / Static Analysis / Build Verification，含 `docs` 步骤）不写测试文件，只执行批准的 `exit-code` red profile 记录基线；各 profile 仍为 `RED_OK`/`GREEN_OK`，但不得称为 TDD 测试红测。Integration check 需写明 `preconditions`，不满足时执行代理记 `BLOCKED`。
 - 失败归属：
   - 测试代码/夹具/断言 → `test-case-impl-agent`，修复后重新 red。

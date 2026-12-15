@@ -1,6 +1,6 @@
 # 测试证据工具链（Test Evidence）
 
-本目录实现 ARCH-CHG-0006 的 P1/P2：Gate 5 批准的测试 manifest、唯一测试执行入口 runner、JUnit/exit-code adapter、运行结果快照、确定性 reducer/summary，以及 State 测试证据区渲染与校验。ARCH-CHG-0007 将测试类型收口为 Unit Test、Integration Test、Static Analysis、Build Verification 四类，由 schema 与 `manifest.py` 强制校验。
+本目录实现 ARCH-CHG-0006 的 P1/P2：Gate 5 批准的测试 manifest、唯一测试执行入口 runner、JUnit/TRX/exit-code adapter、运行结果快照、确定性 reducer/summary，以及 State 测试证据区渲染与校验。ARCH-CHG-0007 将测试类型收口为 Unit Test、Integration Test、Static Analysis、Build Verification 四类，由 schema 与 `manifest.py` 强制校验。ARCH-CHG-0010 修复 Gate 5 前指纹覆盖死锁（按路径模式匹配）与混合 manifest 中 checks-only profile 空指纹被拦截的问题，并新增 `trx` adapter 接入 `.NET` 内置 `dotnet test --logger trx` 输出。ARCH-CHG-0011 使测试文件指纹采集忽略构建产物/依赖/隐藏目录（`bin`、`obj`、`node_modules`、`dist`、`__pycache__` 及点号开头目录），只覆盖测试源文件。
 
 只使用 Python 3 标准库，不新增框架、依赖、CI 或业务代码；工具自身测试使用 `unittest`。
 
@@ -16,6 +16,7 @@
 ├── adapters/
 │   ├── registry.json        # 已注册 adapter；未注册 adapter 在 lint 阶段拒绝
 │   ├── junit_xml.py         # JUnit XML → cases
+│   ├── trx.py               # Visual Studio TRX → cases
 │   └── exit_code.py         # 退出码 → checks
 ├── tests/                   # 工具自测与临时 fixture
 └── README.md
@@ -49,7 +50,7 @@ python3 .claude/workflow/tools/test-evidence/manifest.py hash \
 ```
 
 - `freeze`：计算 `source.test_cases_sha256`、写回 manifest、校验并输出规范 `manifest_sha256`。测试用例或 manifest 实质变化后必须重新 freeze，旧批准失效。
-- `lint`：校验 ID/selector 唯一、引用完整、cwd 存在、adapter 已注册、路径安全、required 覆盖、四类测试类型枚举（cases 仅 `unit`/`integration`；checks 仅 `integration`/`static_analysis`/`build_verification`）、expected 组合、adapter 与类型兼容、profile 内 required_ids 类型同质、每个 case 的 `test_file` 被 `fingerprints.include` 覆盖、无未知字段，并校验测试用例文档哈希。修改中的 manifest 可用 `--allow-unfrozen`。
+- `lint`：校验 ID/selector 唯一、引用完整、cwd 存在、adapter 已注册、路径安全、required 覆盖、四类测试类型枚举（cases 仅 `unit`/`integration`；checks 仅 `integration`/`static_analysis`/`build_verification`）、expected 组合、adapter 与类型兼容（`junit-xml`/`trx` 仅 cases，`exit-code` 恰好一个 check）、profile 内 required_ids 类型同质、每个 case 的 `test_file` 被 `fingerprints.include` 按路径模式覆盖（不要求测试文件已存在于磁盘；`**` 匹配零个或多个路径段，其余段 `*`/`?` 不跨 `/`）、无未知字段，并校验测试用例文档哈希。修改中的 manifest 可用 `--allow-unfrozen`。
 - `hash`：只输出规范哈希；可加 `--approved-sha256` 对照批准值。
 - 规范哈希排除 `approval`、`approved_manifest_sha256`、`manifest_sha256`，不会自引用。
 
@@ -85,7 +86,7 @@ python3 .claude/workflow/tools/test-evidence/reducer.py \
 
 - manifest 哈希、批准哈希、change_id、profile、phase、step、adapter、argv、cwd；
 - required ID 集合无缺失/未知/重复、各 ID 状态符合 manifest 预期；
-- 测试文件运行前后一致、required case 的测试文件指纹存在、red/green/final 指纹一致；
+- 测试文件运行前后一致、当前 profile 的 required 项引用带 `test_file` 的 case 时其指纹必须存在（checks-only profile 允许空指纹）、red/green/final 指纹一致（指纹采集跳过构建产物/依赖/隐藏目录，见 Manifest 要点）；
 - artifact 路径在证据目录内、存在且 SHA-256 一致，主 artifact 必须出现在结果中；
 - required case 重试后通过不算通过；adapter issues 使 profile 无效；
 - final 必须晚于所有 green，最终指纹与 green 一致，且全部步骤 `GREEN_OK`；
@@ -151,8 +152,9 @@ python3 .claude/workflow/tools/test-evidence/state_evidence.py \
 - `case_id`/`check_id` 全变更唯一，按测试类型使用测试用例文档中的 ID（`TC-U-*` / `TC-I-*` / `TC-SA-*` / `TC-BV-*`）；工具不强制 ID 前缀。`covers` 至少一个来源；`required` 用例必须被某个 profile 引用；`owner_step` 必须有 profile。
 - `kind` 为封闭四类：`cases[]` 仅 `unit` / `integration`；`checks[]` 仅 `integration` / `static_analysis` / `build_verification`。`manual`、浏览器/E2E、性能等四类之外的值被 lint 拒绝。
 - expected 约束：`cases[]` 的 `red` 仅 `fail` / `pass`，`checks[]` 的 `red` 为 `fail` / `pass` / `not_applicable`；所有项的 `green`、`final` 必须为 `pass`。检查型 red 为基线记录，不称为 TDD 红测。
-- 每个 `cases[].test_file` 必须被 `fingerprints.include` 匹配；checks-only manifest 允许 `fingerprints.include` 为空（State 指纹记 `N/A`）。
-- 一个 profile 一个命令、一个 adapter，且 `required_ids` 必须属于同一种 `kind`；`junit-xml` 只能引用 cases，`exit-code` 必须且只能引用一个 check。
+- 每个 `cases[].test_file` 必须被 `fingerprints.include` 按路径模式覆盖（纯字符串/路径段匹配，不要求文件已存在；`**` 匹配零个或多个路径段，其余段按 `fnmatchcase` 单段匹配且不跨 `/`，大小写敏感）；checks-only manifest 允许 `fingerprints.include` 为空（State 指纹记 `N/A`）。
+- 指纹采集（runner `common.collect_file_hashes`，ARCH-CHG-0011）：按 `include` 模式 glob 匹配文件后，跳过路径中任一目录段为隐藏目录（`.` 开头）或构建产物/依赖目录（`bin`、`obj`、`node_modules`、`dist`、`__pycache__`，大小写敏感精确匹配）的文件，只对测试源文件计算 SHA-256；文件本身的点号前缀不受影响（如 `tests/.env.py`）。manifest 与指纹范围不变，构建工具在测试根 `obj/` 下生成的 `.cs` 等产物不会改变测试指纹。
+- 一个 profile 一个命令、一个 adapter，且 `required_ids` 必须属于同一种 `kind`；`junit-xml` 与 `trx` 只能引用 cases，`exit-code` 必须且只能引用一个 check。
 - 报告路径必须使用 `{{evidence_dir}}`，不得写入业务目录或测试根；artifact 为证据目录内相对路径。
 - `artifact_patterns` 只收集证据目录内文件；runner 自动排除 `*.result.json` 与 `.runner.lock`。
 - `preconditions` 当前只做字符串校验并在文档中声明，runner 不启动/停止服务；环境不满足时执行代理应返回 `BLOCKED`，不得伪造通过。
@@ -163,7 +165,15 @@ python3 .claude/workflow/tools/test-evidence/state_evidence.py \
 | adapter_id | 输入 | 产出 | 允许类型 | 说明 |
 | --- | --- | --- | --- | --- |
 | `junit-xml` | JUnit XML | `cases[]` | `unit`、`integration` | selector 匹配 `file::name`、`classname::name`、`classname.name`、`classname#name`、`file::classname::name`、`name`；未知 selector 记为 issue。 |
+| `trx` | Visual Studio TRX（`dotnet test --logger trx`） | `cases[]` | `unit`、`integration` | 解析 `UnitTestResult`；selector 依次尝试 `testName`、`className::methodName`、`className.methodName`、`className#methodName`、方法名；提供 `required_ids` 时只上报该 profile 的 case，匹配到其他 manifest case 的结果忽略，未知 selector 仍记为 issue；TRX 缺失且退出码非零时合成 required cases 失败（见下）。 |
 | `exit-code` | 进程退出码 | `checks[]` | `integration`、`static_analysis`、`build_verification` | 一个 profile 必须恰好一个 required check；退出码 0 为 passed，否则 failed。 |
+
+### `trx` adapter 语义
+
+- 输入约定：`dotnet test <test.csproj> --logger "trx;LogFileName=<artifact>.trx" --results-directory {{evidence_dir}}`；TRX 根元素为 `TestRun`（忽略 XML 命名空间前缀）。
+- 结果映射：`outcome` 为 `Passed` → `passed`；`NotExecuted` / `Inconclusive` / `Pending` → `skipped`；其余取值（`Failed`、`Error`、`Timeout`、`Aborted` 等）→ `failed`。`duration`（`hh:mm:ss[.fffffff]`）换算毫秒。`[Theory]` 多行结果与 `junit-xml` 一致聚合：`failed > skipped > passed`，`retries = 行数 - 1`，`duration_ms` 求和；失败文本取 `ErrorInfo/Message` 与 `StackTrace`，计算 `failure_digest`。
+- profile 作用域：runner 传入 manifest 的 `cases`、profile `required_ids` 与进程退出码。匹配到 manifest case 但不在 `required_ids` 内的结果被忽略，避免同一测试工程跨步骤全量运行时泄漏其他步骤的 case id；匹配不到任何 manifest selector 的结果记为 `unknown_selector` issue。
+- 编译/启动失败：若 TRX 主 artifact 不存在，且 `required_ids` 非空且退出码非零，判定为构建或测试宿主失败，为每个 required case 合成 `status: failed`、`duration_ms: 0`、`retries: 0`、带 `note` 与 `failure_digest` 的结果；runner 在主 artifact 路径写入说明性占位文件并照常纳入 artifact 哈希。这样红测编译失败可判 `RED_OK`，绿测/终验编译失败判 `FAIL`，不会误判为通过。TRX 缺失但退出码为 0 或无 `required_ids` 时仍抛 adapter 错误（`BLOCKED`）；命令无法启动由 runner 在执行前处理。
 
 四类之外的测试类型（manual、浏览器/E2E、性能、视觉、可访问性、安全渗透等）不在本流程范围，不提供对应 adapter；需要其他命令时只能归入四类之一并使用现有 adapter，否则应阻塞或调整范围。
 
@@ -173,7 +183,7 @@ python3 .claude/workflow/tools/test-evidence/state_evidence.py \
 python3 -m unittest discover -s .claude/workflow/tools/test-evidence/tests -v
 ```
 
-覆盖 manifest freeze/lint/hash、未知字段/路径、四类 kind 枚举/expected 组合/adapter 兼容/profile 类型同质/指纹覆盖、check-only 空指纹流程、JUnit/exit-code adapter、runner 初始 running 快照/锁/超时/artifact/测试文件变化、reducer 各裁决/指纹/artifact/最终性、State 证据区渲染与篡改检测。
+当前 91 个自测，覆盖 manifest freeze/lint/hash、未知字段/路径、四类 kind 枚举/expected 组合/adapter 兼容/profile 类型同质/指纹路径模式覆盖（含不存在测试文件与 `**` 语义）、check-only 与混合 manifest 空指纹流程、测试指纹采集忽略构建产物/依赖/隐藏目录（`tests/test_common.py` 与 runner 级用例）、JUnit/TRX/exit-code adapter（含 required_ids 过滤与 TRX 缺失失败合成）、runner 初始 running 快照/锁/超时/artifact/测试文件变化/TRX 占位 artifact、reducer 各裁决/指纹/artifact/最终性、State 证据区渲染与篡改检测。
 
 ## 边界与限制
 

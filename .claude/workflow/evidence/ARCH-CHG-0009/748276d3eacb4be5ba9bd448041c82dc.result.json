@@ -1,0 +1,55 @@
+{
+  "adapter": "exit-code",
+  "adapter_issues": [],
+  "adapter_status": "complete",
+  "approved_manifest_sha256": "328e1eeedba5bfa1a4e231f47d239c2f0037d84625e2fc12cca2ac459530a0fc",
+  "argv": [
+    "python3",
+    "-c",
+    "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nsln='aspnet-core/Nexus.Iam.sln'\nN(os.path.isfile(sln),'missing '+sln)\nps=['aspnet-core/modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj','aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj','aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj','aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj','aspnet-core/services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj']\nfor p in ps:N(os.path.isfile(p),'missing '+p)\ns=R(sln)\nfor p in ps:N(os.path.basename(p) in s,'sln missing '+os.path.basename(p))\nallp=W('aspnet-core')\ncps=[p for p in allp if p.endswith('.csproj')]\nt='\\n'.join(R(p) for p in cps)\nN('Microsoft.EntityFrameworkCore.Sqlite' in t,'sqlite package missing')\nN(re.search(r'(?i)npgsql|pomelo|mysql|sqlserver|sqlclient|oracle|mongodb',t) is None,'forbidden db package')\nbase=subprocess.run(['git','rev-list','--max-parents=0','HEAD'],capture_output=True,text=True).stdout.split()\nN(base,'git baseline missing')\nif base:\n    before=set(subprocess.run(['git','ls-tree','-d','--name-only',base[0]],capture_output=True,text=True).stdout.split())\n    now={d for d in os.listdir('.') if os.path.isdir(d) and not d.startswith('.')}\n    extra=now-before-{'node_modules'}\n    N(not extra,'new top-level dir '+str(sorted(extra)))\nef='aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore'\nefc=[p for p in W(ef) if p.endswith('.cs')]\nN(any('Migrations' in p for p in efc),'missing migrations')\net='\\n'.join(R(p) for p in efc)\nfor x in ['iam_users','iam_apps','iam_sessions','iam_authorization_codes','iam_revoked_tokens']:N(x in et,'missing table '+x)\ncs='\\n'.join(R(p) for p in allp if p.endswith('.cs'))\nfor x in ['40001','40101','40401','40901','50001']:N(x in cs,'missing error code '+x)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+  ],
+  "artifacts": [
+    {
+      "path": "red-S-1-sa1.log",
+      "sha256": "7186d5c0e39833fcbacd46dfb28ba5b4a480d7f9f0c55740e4ec758571741879"
+    },
+    {
+      "path": "red-S-1-sa1.log.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "red-S-1-sa1.log.stdout.log",
+      "sha256": "7186d5c0e39833fcbacd46dfb28ba5b4a480d7f9f0c55740e4ec758571741879"
+    }
+  ],
+  "cases": [],
+  "change_id": "ARCH-CHG-0009",
+  "checks": [
+    {
+      "artifact": "red-S-1-sa1.log",
+      "check_id": "TC-SA-1",
+      "exit_code": 1,
+      "retries": 0,
+      "status": "failed"
+    }
+  ],
+  "cwd": ".",
+  "exit_code": 1,
+  "finished_at": "2026-12-15T13:53:46.848480Z",
+  "manifest_sha256": "328e1eeedba5bfa1a4e231f47d239c2f0037d84625e2fc12cca2ac459530a0fc",
+  "phase": "red",
+  "profile_id": "red:S-1:sa1",
+  "result_version": 1,
+  "run_id": "748276d3eacb4be5ba9bd448041c82dc",
+  "runner": {
+    "sha256": "df57a2b4db7fc7c87af71b6b109b705445f1d894b839cc20fb41dc635ce5e2df",
+    "version": "1"
+  },
+  "started_at": "2026-12-15T13:53:46.687878Z",
+  "status": "complete",
+  "step_id": "S-1",
+  "test_file_hashes": {},
+  "test_file_hashes_before": {},
+  "test_files_changed": false,
+  "timed_out": false
+}

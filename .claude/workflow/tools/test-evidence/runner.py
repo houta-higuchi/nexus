@@ -20,6 +20,7 @@ if __package__ in (None, ""):
 
 from adapters import exit_code as exit_code_adapter  # noqa: E402
 from adapters import junit_xml as junit_adapter  # noqa: E402
+from adapters import trx as trx_adapter  # noqa: E402
 from common import (  # noqa: E402
     RUNNER_VERSION,
     RESULT_VERSION,
@@ -161,6 +162,13 @@ def _adapter_result(
     required_ids = profile["required_ids"]
     if adapter_id == "junit-xml":
         return junit_adapter.parse(primary_path, manifest["cases"])
+    if adapter_id == "trx":
+        return trx_adapter.parse(
+            primary_path,
+            manifest["cases"],
+            required_ids=required_ids,
+            exit_code=exit_code,
+        )
     if adapter_id == "exit-code":
         return exit_code_adapter.build(exit_code if exit_code is not None else 1, required_ids, primary_relative)
     raise RunnerError("unsupported adapter: %s" % adapter_id)
@@ -259,8 +267,24 @@ def run_profile(
                 for item in result["checks"]:
                     item.setdefault("artifact", primary_relative)
                     item.setdefault("retries", 0)
+                if profile["adapter"] == "trx" and not primary_path.exists():
+                    _write_log(
+                        primary_path,
+                        "TRX artifact was not produced (exit code %s); failures synthesized for required cases.\n%s%s"
+                        % (
+                            outcome["exit_code"],
+                            outcome["stdout"] or "",
+                            outcome["stderr"] or "",
+                        ),
+                    )
                 result["adapter_status"] = "complete"
-            except (RunnerError, junit_adapter.AdapterError, exit_code_adapter.AdapterError, OSError) as exc:
+            except (
+                RunnerError,
+                junit_adapter.AdapterError,
+                trx_adapter.AdapterError,
+                exit_code_adapter.AdapterError,
+                OSError,
+            ) as exc:
                 result["adapter_status"] = "error"
                 result["adapter_issues"].append({"kind": "adapter_error", "message": str(exc)})
         else:

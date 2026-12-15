@@ -10,6 +10,14 @@
       "description": "Parses JUnit XML into per-case results. Selectors are matched against file::name, classname::name, classname.name, and name."
     },
     {
+      "adapter_id": "trx",
+      "adapter_version": "1",
+      "input_format": "trx",
+      "produces": ["cases"],
+      "selector_scheme": "trx",
+      "description": "Parses Visual Studio TRX (dotnet test --logger trx) into per-case results. Selectors match testName, className::methodName, className.methodName, className#methodName, and the bare method name. Profile required_ids scope the reported cases; a missing TRX artifact with a non-zero exit code synthesizes failed results for required cases."
+    },
+    {
       "adapter_id": "exit-code",
       "adapter_version": "1",
       "input_format": "exit-code",

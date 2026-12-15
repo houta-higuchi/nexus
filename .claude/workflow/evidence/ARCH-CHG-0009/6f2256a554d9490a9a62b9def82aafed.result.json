@@ -1,0 +1,65 @@
+{
+  "adapter": "exit-code",
+  "adapter_issues": [],
+  "adapter_status": "complete",
+  "approved_manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "argv": [
+    "python3",
+    "-c",
+    "import os,sys,json\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\nH='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nP=H+'Program.cs'\nB=H+'appsettings.json'\nD=H+'appsettings.Development.json'\nfor x in [P,B,D]:N(os.path.isfile(x),'missing '+x)\npr=R(P);bt=R(B);dt=R(D)\nN('partial class Program' in pr,'Program partial missing')\nN('Migrate' in pr,'Migrate missing')\nN('http://localhost:5000' in pr+bt+dt,'localhost:5000 missing')\nfor k in ['Iam','Database','Auth','Jwt','OAuth','Issuer','SsoLoginUrl','Clients','RedirectWhitelist','Seed','ClockSkewSeconds','CookieName','SessionLifetimeMinutes','AccessTokenLifetimeMinutes','AuthorizationCodeLifetimeSeconds']:N(k in bt,'base key missing '+k)\nN('Admin@123456' not in bt,'base has dev password')\nN('access_token_secret' not in bt,'base has dev key')\ndef walk(v):\n    if isinstance(v,dict):\n        for k,x in v.items():\n            if k.lower()=='signingkey' and isinstance(x,str) and x.strip():E.append('base has SigningKey')\n            walk(x)\n    elif isinstance(v,list):\n        for x in v:walk(x)\ntry:walk(json.loads(bt))\nexcept Exception as e:E.append('base json invalid '+str(e))\ntry:DV=json.loads(dt)\nexcept Exception as e:E.append('dev json invalid '+str(e));DV={}\ndef find(v,k):\n    if isinstance(v,dict):\n        for kk,x in v.items():\n            if kk.lower()==k.lower() and isinstance(x,str):return x\n            y=find(x,k)\n            if y:return y\n    elif isinstance(v,list):\n        for x in v:\n            y=find(x,k)\n            if y:return y\n    return ''\nN(len(find(DV,'SigningKey').encode('utf-8'))>=32,'dev SigningKey missing/short')\nN(bool(find(DV,'Password')),'dev initial password missing')\nN(any(m in dt for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+  ],
+  "artifacts": [
+    {
+      "path": "green-S-1-sa2.log",
+      "sha256": "a12b7cb43c9d9134b5bb1b35e9096b66775d9e92e7611d1cc92b02edd6782a87"
+    },
+    {
+      "path": "green-S-1-sa2.log.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "green-S-1-sa2.log.stdout.log",
+      "sha256": "a12b7cb43c9d9134b5bb1b35e9096b66775d9e92e7611d1cc92b02edd6782a87"
+    }
+  ],
+  "cases": [],
+  "change_id": "ARCH-CHG-0009",
+  "checks": [
+    {
+      "artifact": "green-S-1-sa2.log",
+      "check_id": "TC-SA-2",
+      "exit_code": 0,
+      "retries": 0,
+      "status": "passed"
+    }
+  ],
+  "cwd": ".",
+  "exit_code": 0,
+  "finished_at": "2026-12-15T14:14:55.406673Z",
+  "manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "phase": "green",
+  "profile_id": "green:S-1:sa2",
+  "result_version": 1,
+  "run_id": "6f2256a554d9490a9a62b9def82aafed",
+  "runner": {
+    "sha256": "df57a2b4db7fc7c87af71b6b109b705445f1d894b839cc20fb41dc635ce5e2df",
+    "version": "1"
+  },
+  "started_at": "2026-12-15T14:14:55.341293Z",
+  "status": "complete",
+  "step_id": "S-1",
+  "test_file_hashes": {
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.AssemblyInfo.cs": "e114757276782739190cdb8330ea688d15aec41d7318c7d96c96cbbd6e148efb",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.AssemblyInfo.cs": "f15a7689787f04a4bfcc62ac0a76bf5fa39134411b4c209a145efe3918e69a17",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592"
+  },
+  "test_file_hashes_before": {
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.AssemblyInfo.cs": "e114757276782739190cdb8330ea688d15aec41d7318c7d96c96cbbd6e148efb",
+    "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/obj/Debug/net8.0/Nexus.Iam.IntegrationTests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.AssemblyInfo.cs": "f15a7689787f04a4bfcc62ac0a76bf5fa39134411b4c209a145efe3918e69a17",
+    "aspnet-core/modules/iam/test/Nexus.Iam.Tests/obj/Debug/net8.0/Nexus.Iam.Tests.GlobalUsings.g.cs": "8f86a2cbf00ff3eee0bda2bc0eb5e1fc19c8544d5dc650c53d0132325956b592"
+  },
+  "test_files_changed": false,
+  "timed_out": false
+}

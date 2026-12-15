@@ -11,5 +11,29 @@
     "title": "Dashboard",
     "analytics": "Analytics",
     "workspace": "Workspace"
+  },
+  "iam": {
+    "title": "IAM Management",
+    "users": "User Management",
+    "apps": "Application Management",
+    "search": "Search",
+    "reset": "Reset",
+    "create": "Create",
+    "edit": "Edit",
+    "delete": "Delete",
+    "resetPassword": "Reset Password",
+    "confirmDelete": "Confirm Delete",
+    "username": "Username",
+    "displayName": "Display Name",
+    "enabled": "Enabled",
+    "password": "Password",
+    "newPassword": "New Password",
+    "name": "Name",
+    "code": "Code",
+    "url": "URL",
+    "description": "Description",
+    "createdAt": "Created At",
+    "updatedAt": "Updated At",
+    "actions": "Actions"
   }
 }

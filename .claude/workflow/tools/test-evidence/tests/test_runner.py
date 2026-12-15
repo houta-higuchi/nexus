@@ -106,6 +106,24 @@ class RunnerTests(unittest.TestCase):
         self.assertNotEqual(result["test_file_hashes_before"], result["test_file_hashes"])
         self.assertNotEqual(sha256_file(self.repo["test_file"]), before)
 
+    def test_build_outputs_under_test_root_are_ignored_by_fingerprints(self) -> None:
+        manifest = clone(self.manifest)
+        manifest["fingerprints"] = {"algorithm": "sha256", "include": ["tests/**/*.py", "tests/**/*.cs"]}
+        for profile in manifest["run_profiles"]:
+            profile["argv"].extend(["--write", "tests/obj/Debug/net8.0/Generated.cs"])
+        write_manifest(self.root, manifest)
+        digest = canonical_manifest_hash(manifest)
+        for phase in ("red", "green", "final"):
+            result = run_profile(self.path, digest, "step-1-%s" % phase, self.evidence, self.root)
+            self.assertEqual(result["status"], "complete")
+            self.assertFalse(result["test_files_changed"])
+            self.assertEqual(result["test_file_hashes_before"], result["test_file_hashes"])
+            self.assertEqual(list(result["test_file_hashes"]), ["tests/test_sample.py"])
+        self.assertTrue((self.root / "tests" / "obj" / "Debug" / "net8.0" / "Generated.cs").is_file())
+        summary = reduce_default(manifest, self.evidence, self.repo)
+        self.assertEqual(summary["steps"]["step-1"]["status"], "GREEN_OK")
+        self.assertEqual(summary["final_verdict"], "FINAL_PASS")
+
     def test_exit_code_adapter_creates_primary_artifact(self) -> None:
         manifest = clone(self.manifest)
         manifest["cases"] = []
@@ -192,6 +210,30 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn(".runner.lock", paths)
         for path in paths:
             self.assertTrue((self.evidence / path).is_file())
+
+    def test_trx_missing_artifact_with_nonzero_exit_records_failed_cases_and_red_ok(self) -> None:
+        manifest = clone(self.manifest)
+        for profile in manifest["run_profiles"]:
+            profile["adapter"] = "trx"
+            profile["artifact"] = profile["artifact"].replace(".xml", ".trx")
+            profile["artifact_patterns"] = ["*.trx"]
+        profile = next(item for item in manifest["run_profiles"] if item["profile_id"] == "step-1-red")
+        profile["argv"] = ["python3", "-c", "import sys; sys.exit(1)"]
+        write_manifest(self.root, manifest)
+        digest = canonical_manifest_hash(manifest)
+        result = run_profile(self.path, digest, "step-1-red", self.evidence, self.root)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["adapter_status"], "complete")
+        self.assertEqual(
+            [(item["case_id"], item["status"]) for item in result["cases"]],
+            [("TC-001", "failed")],
+        )
+        self.assertIn("TRX artifact was not produced", result["cases"][0]["note"])
+        paths = {item["path"] for item in result["artifacts"]}
+        self.assertIn("red.trx", paths)
+        self.assertTrue((self.evidence / "red.trx").is_file())
+        summary = reduce_default(manifest, self.evidence, self.repo)
+        self.assertEqual(summary["profiles"]["step-1-red"]["verdict"], "RED_OK")
 
     def test_unknown_profile_is_rejected(self) -> None:
         with self.assertRaises(RunnerError):

@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional, Tuple
 
 from support import (
     case_result,
+    check_result,
+    clone,
     make_result,
     prepare_repo,
     reduce_default,
@@ -286,6 +288,80 @@ class ReducerTests(unittest.TestCase):
         )
         summary = reduce_default(self.manifest, self.evidence, self.repo)
         self.assertEqual(summary["profiles"]["step-1-red"]["verdict"], "BLOCKED")
+
+    def test_case_profile_with_empty_fingerprints_is_blocked(self) -> None:
+        make_result(
+            self.repo,
+            self.evidence,
+            self.manifest,
+            self.profile("red"),
+            run_id="run-empty-fingerprints",
+            started_at="2026-01-01T00:00:00Z",
+            case_results=[case_result("TC-001", "failed")],
+            before={},
+            after={},
+        )
+        summary = reduce_default(self.manifest, self.evidence, self.repo)
+        self.assertEqual(summary["profiles"]["step-1-red"]["verdict"], "BLOCKED")
+        self.assertTrue(any("no test file fingerprints recorded" in item for item in summary["blockers"]))
+
+    def test_checks_only_profile_with_empty_fingerprints_in_mixed_manifest(self) -> None:
+        manifest = clone(self.manifest)
+        manifest["checks"] = [
+            {
+                "check_id": "TC-SA-1",
+                "kind": "static_analysis",
+                "required": True,
+                "owner_step": "step-1",
+                "covers": ["AC-1"],
+                "expected": {"red": "not_applicable", "green": "pass", "final": "pass"},
+            }
+        ]
+        manifest["run_profiles"] = manifest["run_profiles"] + [
+            {
+                "profile_id": "step-1-sa-%s" % phase,
+                "phase": phase,
+                "step_id": "step-1",
+                "adapter": "exit-code",
+                "argv": ["python3", "-c", "import sys; sys.exit(0)"],
+                "cwd": ".",
+                "required_ids": ["TC-SA-1"],
+                "artifact": "sa-%s.txt" % phase,
+                "timeout_seconds": 30,
+            }
+            for phase in ("red", "green", "final")
+        ]
+        write_manifest(self.root, manifest)
+        sa_profiles = {
+            item["phase"]: item
+            for item in manifest["run_profiles"]
+            if item["profile_id"].startswith("step-1-sa-")
+        }
+        result_for_phase(self.repo, self.evidence, manifest, "red", status="failed")
+        result_for_phase(self.repo, self.evidence, manifest, "green", status="passed")
+        result_for_phase(self.repo, self.evidence, manifest, "final", status="passed")
+        for phase, status, started_at in (
+            ("red", "failed", "2026-01-01T00:00:30Z"),
+            ("green", "passed", "2026-01-01T00:01:30Z"),
+            ("final", "passed", "2026-01-01T00:02:30Z"),
+        ):
+            make_result(
+                self.repo,
+                self.evidence,
+                manifest,
+                sa_profiles[phase],
+                run_id="run-sa-%s" % phase,
+                started_at=started_at,
+                check_results=[check_result("TC-SA-1", status)],
+                before={},
+                after={},
+            )
+        summary = reduce_default(manifest, self.evidence, self.repo)
+        self.assertEqual(summary["profiles"]["step-1-sa-red"]["verdict"], "RED_OK")
+        self.assertEqual(summary["profiles"]["step-1-sa-green"]["verdict"], "GREEN_OK")
+        self.assertEqual(summary["profiles"]["step-1-sa-final"]["verdict"], "PASS")
+        self.assertEqual(summary["steps"]["step-1"]["status"], "GREEN_OK")
+        self.assertEqual(summary["final_verdict"], "FINAL_PASS")
 
 
 if __name__ == "__main__":

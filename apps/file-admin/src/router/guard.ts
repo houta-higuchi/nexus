@@ -6,7 +6,7 @@ import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
-import { createSsoLoginUrl } from '#/utils/sso';
+import { beginAuthorization, handleUnauthorized } from '#/utils/oauth';
 
 import { generateAccess } from './access';
 
@@ -41,15 +41,12 @@ function setupCommonGuard(router: Router) {
 }
 
 /**
- * 整页跳转到通用 SSO 登录页，并携带当前地址用于登录后回跳。
+ * 整页跳转到 OAuth 授权端点（固定 redirect_uri，深链通过 returnTo 恢复）。
  * @returns 恒为 false，用于终止当前导航
  */
-function redirectToSso(router: Router, fullPath: string) {
-  const redirectUri = new URL(
-    router.resolve(fullPath).href,
-    window.location.origin,
-  ).href;
-  window.location.replace(createSsoLoginUrl(redirectUri));
+async function redirectToAuthorize(returnTo: string) {
+  const authorizeUrl = await beginAuthorization(returnTo);
+  window.location.replace(authorizeUrl);
   return false;
 }
 
@@ -74,7 +71,7 @@ function setupAccessGuard(router: Router) {
               preferences.app.defaultHomePath,
           );
         }
-        return redirectToSso(router, to.fullPath);
+        return redirectToAuthorize(to.fullPath);
       }
       return true;
     }
@@ -86,8 +83,8 @@ function setupAccessGuard(router: Router) {
         return true;
       }
 
-      // 没有登录态，整页跳转通用 SSO 登录页，登录后回到当前地址
-      return redirectToSso(router, to.fullPath);
+      // 没有登录态，以当前站内路由作为 returnTo 整页跳转授权端点
+      return redirectToAuthorize(to.fullPath);
     }
 
     // 是否已经生成过动态路由
@@ -97,7 +94,16 @@ function setupAccessGuard(router: Router) {
 
     // 生成路由表
     // 当前登录用户拥有的角色标识列表
-    const userInfo = userStore.userInfo || (await authStore.fetchUserInfo());
+    let userInfo = userStore.userInfo;
+    if (!userInfo) {
+      try {
+        userInfo = await authStore.fetchUserInfo();
+      } catch {
+        accessStore.setAccessToken(null);
+        await handleUnauthorized();
+        return false;
+      }
+    }
     const userRoles = userInfo.roles ?? [];
 
     // 生成菜单和路由

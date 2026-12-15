@@ -21,6 +21,11 @@ RUNNER_VERSION = "1"
 RESULT_VERSION = 1
 SUMMARY_VERSION = 1
 
+# Build artifact / dependency directories never contribute to test file
+# fingerprints: compiled outputs under a test root (e.g. .NET obj/**/*.cs or
+# bin/**) are generated while a profile runs and are not test sources.
+IGNORED_HASH_DIR_NAMES = frozenset({"bin", "obj", "node_modules", "dist", "__pycache__"})
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
@@ -109,11 +114,24 @@ def safe_join(root: Path, relative: str) -> Path:
     return candidate
 
 
+def _is_ignored_hash_path(relative: str) -> bool:
+    """Return True when any directory segment is hidden or a build/dependency dir."""
+
+    parts = relative.split("/")
+    for part in parts[:-1]:
+        if part.startswith(".") or part in IGNORED_HASH_DIR_NAMES:
+            return True
+    return False
+
+
 def collect_file_hashes(root: Path, patterns: Iterable[str]) -> Dict[str, str]:
     """Hash files matched by repo-relative glob patterns.
 
-    Missing files are omitted; schema/lint/reducer validation decides whether
-    that is acceptable for the profile.
+    Files under hidden directories or build artifact / dependency directories
+    (``bin``, ``obj``, ``node_modules``, ``dist``, ``__pycache__``) are skipped
+    so generated outputs never enter test file fingerprints.  Missing files are
+    omitted; schema/lint/reducer validation decides whether that is acceptable
+    for the profile.
     """
 
     hashes: Dict[str, str] = {}
@@ -128,6 +146,8 @@ def collect_file_hashes(root: Path, patterns: Iterable[str]) -> Dict[str, str]:
             try:
                 relative = path.resolve().relative_to(root.resolve()).as_posix()
             except ValueError:
+                continue
+            if _is_ignored_hash_path(relative):
                 continue
             hashes[relative] = sha256_file(path)
     return {key: hashes[key] for key in sorted(hashes)}

@@ -1,10 +1,8 @@
 import type { RouteRecordStringComponent } from '@vben/types';
 
-import { requestClient } from '#/api/request';
-
 /**
- * 获取用户所有菜单
+ * 菜单由前端路由模块静态生成；当前 IAM 后端不提供菜单接口。
  */
-export async function getAllMenusApi() {
-  return requestClient.get<RouteRecordStringComponent[]>('/menu/all');
+export async function getAllMenusApi(): Promise<RouteRecordStringComponent[]> {
+  return [];
 }

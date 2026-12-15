@@ -15,8 +15,8 @@ model: inherit
 
 | 类型 | ID 前缀 | manifest 载体 | adapter | 测试代码 | red 语义 |
 | --- | --- | --- | --- | --- | --- |
-| Unit Test | `TC-U-*` | `cases[]`（`kind: unit`） | `junit-xml` | `test-case-impl-agent` 编写 | TDD：新行为 `fail`、回归 `pass` |
-| Integration Test | `TC-I-*` | `cases[]`（`kind: integration`）或 `checks[]`（`kind: integration`） | `junit-xml` 或 `exit-code` | cases：编写；checks：不写 | cases 同 Unit；check 为检查型基线 `fail / pass / not_applicable` |
+| Unit Test | `TC-U-*` | `cases[]`（`kind: unit`） | `junit-xml` 或 `trx` | `test-case-impl-agent` 编写 | TDD：新行为 `fail`、回归 `pass` |
+| Integration Test | `TC-I-*` | `cases[]`（`kind: integration`）或 `checks[]`（`kind: integration`） | `junit-xml`/`trx` 或 `exit-code` | cases：编写；checks：不写 | cases 同 Unit；check 为检查型基线 `fail / pass / not_applicable` |
 | Static Analysis | `TC-SA-*` | `checks[]`（`kind: static_analysis`） | `exit-code` | 不写 | 检查型基线 |
 | Build Verification | `TC-BV-*` | `checks[]`（`kind: build_verification`） | `exit-code` | 不写 | 检查型基线 |
 
@@ -106,8 +106,8 @@ Skill 会传入：
      - `expected` 约束：cases 的 `red` 仅 `fail | pass`，checks 的 `red` 为 `fail | pass | not_applicable`；所有项的 `green` 与 `final` 必须为 `pass`；必须与测试用例文档一致。
      - 不得出现 `manual`、浏览器/E2E、性能等四类之外的 `kind`；schema 与 `manifest.py lint` 会拒绝。
      - 每个 Plan 步骤至少一个 `red`、`green` profile；全部步骤完成后定义 `final` profile，其 `required_ids` 覆盖全部 required case/check。每个步骤必须由可达的 TC 覆盖。
-     - profile 只能使用已注册 adapter：`junit-xml` 只能引用 cases（Unit/Integration），`exit-code` 必须且只能引用一个 check；同一 profile 的 `required_ids` 必须属于同一种 `kind`。一个 profile = 一个 argv 数组 + 一个 adapter + 一个主 artifact；报告/artifact 路径使用 `{{evidence_dir}}` 并位于证据目录内。
-     - `fingerprints.include` 必须匹配每个 `cases[].test_file`（及夹具）；checks-only manifest 允许为空。测试文件路径不得与 Plan 产品文件重叠。
+     - profile 只能使用已注册 adapter：`junit-xml` / `trx` 只能引用 cases（Unit/Integration），`exit-code` 必须且只能引用一个 check；同一 profile 的 `required_ids` 必须属于同一种 `kind`。一个 profile = 一个 argv 数组 + 一个 adapter + 一个主 artifact；报告/artifact 路径使用 `{{evidence_dir}}` 并位于证据目录内。`.NET` 测试优先使用 `trx` adapter + `dotnet test --logger "trx;LogFileName=<artifact>.trx" --results-directory {{evidence_dir}}`，selector 用全局唯一方法名（如 `FailingTest_Returns401`）；`trx` 在 TRX 缺失且退出码非零时会把 required cases 记为失败（编译失败红测），但不得依赖它掩盖已产出 TRX 的解析错误。
+     - `fingerprints.include` 必须匹配每个 `cases[].test_file`（及夹具）；checks-only manifest 允许为空。匹配为路径模式（`**` 匹配零或多层、其余段不跨 `/`），不要求测试文件在 Gate 5 前已存在。测试文件路径不得与 Plan 产品文件重叠。
      - `preconditions` 只记录启动服务/环境/数据等前置条件（主要用于 Integration check）；runner 不自动满足，执行代理不满足时判 `BLOCKED`。
    - 四类之外的测试不得伪造 profile，也不得声称已支持；如某必需验收无法归入四类，按步骤 6 返回 `needs_input`。
    - 你无法运行 `manifest.py`；写完由 Skill 执行 `freeze`、`lint` 与 `hash`，lint 失败时按错误修订本代理产物。
@@ -153,7 +153,7 @@ Skill 会传入：
 - 只写测试用例文档与 test-manifest；不修改代码、Plan、需求/Spec/设计、变更记录、当前有效文档、测试文件或 State。
 - 不执行测试/构建命令（无 Bash），不伪造执行结果、红测失败证据、`test_cases_sha256` 或 `manifest_sha256`；freeze/lint/hash 只能由 Skill 运行。
 - 不设计实现方案，不新增测试框架/依赖/工程脚手架；不扩大验收范围。
-- 不得设计四类之外的测试（含 `manual`、浏览器/E2E、性能、视觉、可访问性、安全渗透等），不得定义未注册 adapter 或伪造其输出；当前只支持 `junit-xml` 与 `exit-code`。
+- 不得设计四类之外的测试（含 `manual`、浏览器/E2E、性能、视觉、可访问性、安全渗透等），不得定义未注册 adapter 或伪造其输出；当前只支持 `junit-xml`、`trx` 与 `exit-code`。
 - 不得用 Static Analysis / Build Verification / 人工步骤替代行为验收；行为验收无可用测试设施时返回 `needs_input`。
 - 不自行批准，不把文档状态写成「已批准」；审批只能由主对话完成并由 `state-agent` 记录。
 - 不把手工/不可验证项标记为通过；不得用 Gate 5 批准无四类覆盖的必需验收标准或 `FS-*`。

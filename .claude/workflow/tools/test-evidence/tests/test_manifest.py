@@ -271,9 +271,44 @@ class ManifestTests(unittest.TestCase):
         manifest["run_profiles"][0]["adapter"] = "junit-xml"
         self.assertIn("must require cases only", self.assert_invalid(manifest))
 
+        manifest = self.check_manifest("static_analysis")
+        manifest["run_profiles"][0]["adapter"] = "trx"
+        self.assertIn("must require cases only", self.assert_invalid(manifest))
+
         manifest = clone(self.manifest)
         manifest["run_profiles"][0]["adapter"] = "exit-code"
         self.assertIn("must require checks only", self.assert_invalid(manifest))
+
+    def test_trx_adapter_accepts_cases(self) -> None:
+        manifest = clone(self.manifest)
+        for profile in manifest["run_profiles"]:
+            profile["adapter"] = "trx"
+        validate_manifest(manifest, self.root, test_cases_path=self.repo["test_cases_path"])
+
+    def test_fingerprint_patterns_cover_nonexistent_test_files(self) -> None:
+        manifest = clone(self.manifest)
+        manifest["cases"][0]["test_file"] = "tests/nested/test_future.py"
+        manifest["fingerprints"]["include"] = ["tests/**/*.py"]
+        self.assertFalse((self.root / "tests" / "nested" / "test_future.py").exists())
+        validate_manifest(manifest, self.root, test_cases_path=self.repo["test_cases_path"])
+
+        manifest["cases"][0]["test_file"] = "tests/test_future.py"
+        validate_manifest(manifest, self.root, test_cases_path=self.repo["test_cases_path"])
+
+        manifest["cases"][0]["test_file"] = "aspnet-core/modules/iam/test/Nexus.Iam.Tests/TestSupport/TrxTestRunner.cs"
+        manifest["fingerprints"]["include"] = ["aspnet-core/modules/iam/test/Nexus.Iam.Tests/**/*.cs"]
+        self.assertFalse((self.root / manifest["cases"][0]["test_file"]).exists())
+        validate_manifest(manifest, self.root, test_cases_path=self.repo["test_cases_path"])
+
+    def test_fingerprint_single_star_does_not_cross_directories(self) -> None:
+        manifest = clone(self.manifest)
+        manifest["cases"][0]["test_file"] = "tests/nested/test_future.py"
+        manifest["fingerprints"]["include"] = ["tests/*.py"]
+        self.assertIn("fingerprints.include does not cover", self.assert_invalid(manifest))
+
+        manifest["cases"][0]["test_file"] = "tests/test_future.py"
+        manifest["fingerprints"]["include"] = ["tests/*/*.py"]
+        self.assertIn("fingerprints.include does not cover", self.assert_invalid(manifest))
 
     def test_profile_must_not_mix_required_item_kinds(self) -> None:
         manifest = clone(self.manifest)

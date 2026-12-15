@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import glob
+import fnmatch
 import re
 import sys
 from pathlib import Path
@@ -114,13 +114,33 @@ def _reject_unknown(value: Dict[str, Any], allowed: Iterable[str], location: str
     _require(not unknown, "%s has unknown fields: %s" % (location, ", ".join(unknown)))
 
 
-def _fingerprint_covered(repo_root: Path, patterns: Sequence[str], test_file: str) -> bool:
-    target = _safe_join(repo_root, test_file)
-    for pattern in patterns:
-        for matched in glob.glob(str(repo_root / pattern), recursive=True):
-            path = Path(matched)
-            if path.is_file() and path.resolve() == target:
+def _glob_match(relative: str, pattern: str) -> bool:
+    path_parts = [part for part in relative.split("/") if part]
+    pattern_parts = [part for part in pattern.split("/") if part]
+
+    def match(pattern_index: int, path_index: int) -> bool:
+        if pattern_index == len(pattern_parts):
+            return path_index == len(path_parts)
+        part = pattern_parts[pattern_index]
+        if part == "**":
+            if match(pattern_index + 1, path_index):
                 return True
+            return path_index < len(path_parts) and match(pattern_index, path_index + 1)
+        if path_index == len(path_parts):
+            return False
+        return fnmatch.fnmatchcase(path_parts[path_index], part) and match(
+            pattern_index + 1, path_index + 1
+        )
+
+    return match(0, 0)
+
+
+def _fingerprint_covered(repo_root: Path, patterns: Sequence[str], test_file: str) -> bool:
+    _safe_join(repo_root, test_file)
+    relative = _safe_relative(test_file)
+    for pattern in patterns:
+        if _glob_match(relative, _safe_relative(pattern)):
+            return True
     return False
 
 
@@ -223,6 +243,8 @@ def _validate_profile(profile: Any, registry: Dict[str, Dict[str, Any]], cases: 
     produces = registry[adapter_id].get("produces") or []
     if adapter_id == "junit-xml":
         _require(all(required_id in cases for required_id in required_ids), "junit-xml profile %s must require cases only" % profile_id)
+    if adapter_id == "trx":
+        _require(all(required_id in cases for required_id in required_ids), "trx profile %s must require cases only" % profile_id)
     if adapter_id == "exit-code":
         _require(all(required_id in checks for required_id in required_ids), "exit-code profile %s must require checks only" % profile_id)
         _require(len(required_ids) == 1, "exit-code profile %s must have exactly one check" % profile_id)

@@ -1,19 +1,32 @@
 openapi: 3.0.3
 info:
-  title: Nexus SSO Mock 登录接口
-  version: 0.1.0
-  description: |
-    仅在 apps/sso 的开发服务器中提供（Vite 中间件，apply: 'serve'）。
-    生产构建不包含此接口；接入真实 IAM 时由授权码/OIDC 流程替代。
-    token 为与 Vben backend-mock 兼容的 HS256 JWT（claims: username/iat/exp）。
+  title: Nexus IAM 认证与 SSO 登录接口
+  version: 0.9.0
+  description: >
+    SSO 登录功能与 IAM 管理后端（Nexus.Iam.HttpApi.Host）的公开 HTTP API 契约摘要。
+    所有接口前缀为 /api。业务响应统一使用 { code, message, data, errors } 包装（成功 code=0；
+    常见错误码 40001 参数校验失败、40101 未认证/令牌无效、40401 资源不存在、40901 冲突、50001 服务器错误）；
+    OAuth 授权、令牌与 userinfo 端点使用标准 OAuth 错误格式 { error, error_description }。
+    令牌与授权码不通过 URL 传递；含令牌/授权码/密码的响应设置 Cache-Control: no-store。
+    明确不提供刷新令牌（refresh token）、发现文档（Discovery）、同意页（consent）与单点登出广播（SLO）。
 servers:
-  - url: http://localhost:5668
-    description: SSO 开发服务器
+  - url: http://localhost:5000
+    description: 本地开发默认地址（Iam 后端）
+tags:
+  - name: auth
+    description: 登录会话与登出
+  - name: oauth
+    description: OAuth2/OIDC 授权码 + PKCE 端点
+  - name: users
+    description: 用户管理
+  - name: apps
+    description: 应用管理
 paths:
-  /api/sso/login:
+  /api/auth/login:
     post:
-      summary: 使用开发账号登录并获取回跳地址
-      operationId: ssoMockLogin
+      tags: [auth]
+      summary: SSO 登录（校验凭据并创建 SSO 会话）
+      operationId: login
       requestBody:
         required: true
         content:
@@ -22,7 +35,131 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: 登录成功
+          description: 登录成功；返回 redirectUrl（仅允许 Iam:OAuth:Issuer 下的 /api/oauth/authorize 地址）并设置 SSO 会话 Cookie（HttpOnly; SameSite=Lax; Path=/）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: 参数校验失败或 returnTo 非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 用户名或密码错误，或用户已禁用（通用错误，不泄露账号是否存在）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: 登出（撤销当前 access token 与当前 SSO 会话）
+      operationId: logout
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 登出成功；清除 SSO 会话 Cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 未提供有效 access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/oauth/authorize:
+    get:
+      tags: [oauth]
+      summary: OAuth2/OIDC 授权端点（授权码 + PKCE S256）
+      operationId: authorize
+      parameters:
+        - name: response_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [code]
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: nonce
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+      responses:
+        '302':
+          description: >
+            无有效 SSO 会话时重定向到 SSO 登录页（Iam:OAuth:SsoLoginUrl，附 return_to）；
+            有有效 SSO 会话时签发一次性授权码（默认 60 秒有效）并重定向到精确匹配白名单的 redirect_uri，
+            附加 code 与 state 查询参数（URL 不携带任何令牌）。
+          headers:
+            Location:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+        '400':
+          description: 非法 client_id、未登记 redirect_uri、缺少或非法 state/PKCE 参数等（返回 OAuth 错误，不跳转、不签发授权码）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+  /api/oauth/token:
+    post:
+      tags: [oauth]
+      summary: 令牌端点（授权码换取 access_token 与 id_token）
+      operationId: token
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: 令牌签发成功；响应头 Cache-Control: no-store
           headers:
             Cache-Control:
               schema:
@@ -31,75 +168,671 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/TokenResponse'
         '400':
-          description: 参数缺失或 redirect_uri 未通过白名单校验
+          description: >
+            授权码无效/过期/已使用/跨客户端、PKCE 校验失败（error=invalid_grant），
+            不支持的 grant_type（如 refresh_token，error=unsupported_grant_type），
+            或参数缺失（error=invalid_request）
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/OAuthError'
+  /api/oauth/userinfo:
+    get:
+      tags: [oauth]
+      summary: 用户信息端点（需 access_token）
+      operationId: userinfo
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 当前用户信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserInfoResponse'
         '401':
-          description: 账号或密码错误
+          description: 缺少、过期、已撤销、类型不符（如 id_token）或 TokenVersion 不匹配的令牌
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '405':
-          description: 非 POST 请求
+                $ref: '#/components/schemas/OAuthError'
+  /api/users:
+    get:
+      tags: [users]
+      summary: 分页查询用户
+      operationId: listUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 按用户名过滤
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 用户分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PagedResultOfUserDto'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: [users]
+      summary: 新建用户
+      operationId: createUser
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '200':
+          description: 创建成功，返回用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDto'
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 用户名已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [users]
+      summary: 查询用户详情
+      operationId: getUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 用户详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDto'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: [users]
+      summary: 更新用户（显示名、启用状态）
+      operationId: updateUser
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: 更新成功，返回用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDto'
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    delete:
+      tags: [users]
+      summary: 删除用户
+      operationId: deleteUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/users/{id}/password:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [users]
+      summary: 重置用户密码
+      operationId: resetUserPassword
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: 重置成功；该用户已有会话、未使用授权码与令牌立即失效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/apps:
+    get:
+      tags: [apps]
+      summary: 分页查询应用
+      operationId: listApps
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 按名称或编码过滤
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 应用分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PagedResultOfAppDto'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: [apps]
+      summary: 新建应用
+      operationId: createApp
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppCreateRequest'
+      responses:
+        '200':
+          description: 创建成功，返回应用
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AppDto'
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 应用编码已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/apps/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [apps]
+      summary: 查询应用详情
+      operationId: getApp
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 应用详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AppDto'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: [apps]
+      summary: 更新应用
+      operationId: updateApp
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppUpdateRequest'
+      responses:
+        '200':
+          description: 更新成功，返回应用
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AppDto'
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    delete:
+      tags: [apps]
+      summary: 删除应用
+      operationId: deleteApp
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: IamBearer scheme；仅接受 access token（token_use=access），拒绝 id_token
   schemas:
-    LoginRequest:
+    ApiResponse:
       type: object
-      required:
-        - username
-        - password
-        - redirect_uri
+      required: [code, message]
       properties:
-        username:
+        code:
+          type: integer
+          description: 0 表示成功；错误码 40001/40101/40401/40901/50001
+          example: 0
+        message:
           type: string
-          example: admin
-        password:
-          type: string
-          format: password
-          example: '123456'
-        redirect_uri:
-          type: string
-          format: uri
-          description: 登录成功后的回跳地址；服务端仅接受 origin 白名单内的 http/https URL
-          example: http://localhost:5666/
-    LoginResponse:
-      type: object
-      required:
-        - accessToken
-        - userInfo
-        - redirectUrl
-      properties:
-        accessToken:
-          type: string
-          description: HS256 JWT，claims 仅含 username/iat/exp，有效约 2 小时
-        userInfo:
+        data: {}
+        errors:
           type: object
-          properties:
-            userId:
+          additionalProperties:
+            type: array
+            items:
               type: string
-            username:
-              type: string
-            realName:
-              type: string
-            roles:
-              type: array
-              items:
-                type: string
-        redirectUrl:
-          type: string
-          format: uri
-          description: redirect_uri 追加 sso_token 查询参数后的地址，兼容 hash 路由
-    ErrorResponse:
+    OAuthError:
       type: object
-      required:
-        - error
+      required: [error]
       properties:
         error:
           type: string
-          description: 错误说明（不回传敏感信息）
-          example: invalid redirect_uri
+          example: invalid_grant
+        error_description:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password, returnTo]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        returnTo:
+          type: string
+          description: 仅接受 Iam:OAuth:Issuer 下的 /api/oauth/authorize 绝对 URL
+    LoginResponse:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl:
+          type: string
+          example: http://localhost:5000/api/oauth/authorize?response_type=code&client_id=iam-admin
+    TokenRequest:
+      type: object
+      required: [grant_type, code, redirect_uri, client_id, code_verifier]
+      properties:
+        grant_type:
+          type: string
+          enum: [authorization_code]
+        code:
+          type: string
+        redirect_uri:
+          type: string
+        client_id:
+          type: string
+        code_verifier:
+          type: string
+    TokenResponse:
+      type: object
+      required: [access_token, id_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: HS256 JWT；header typ=at+jwt，claims 含 iss/sub/aud/client_id/sid/jti/iat/nbf/exp/scope/ver/token_use=access
+        id_token:
+          type: string
+          description: HS256 JWT；header typ=JWT，claims 含 iss/sub/aud/azp/iat/exp/auth_time/nonce/at_hash/sid/preferred_username/name/token_use=id；仅用于前端展示，不可作为 Bearer
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          description: access token 有效期（秒），默认 3600
+          example: 3600
+        scope:
+          type: string
+    UserInfoResponse:
+      type: object
+      required: [sub, username, displayName, enabled]
+      properties:
+        sub:
+          type: string
+        username:
+          type: string
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+    UserDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UserCreateRequest:
+      type: object
+      required: [username, password, displayName]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+          default: true
+    UserUpdateRequest:
+      type: object
+      required: [displayName, enabled]
+      properties:
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+    ResetPasswordRequest:
+      type: object
+      required: [newPassword]
+      properties:
+        newPassword:
+          type: string
+          format: password
+    AppDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AppCreateRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+          default: true
+    AppUpdateRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+    PagedResultOfUserDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    PagedResultOfAppDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppDto'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer

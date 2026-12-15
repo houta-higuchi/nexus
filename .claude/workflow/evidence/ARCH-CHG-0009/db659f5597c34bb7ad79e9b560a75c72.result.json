@@ -1,0 +1,55 @@
+{
+  "adapter": "exit-code",
+  "adapter_issues": [],
+  "adapter_status": "complete",
+  "approved_manifest_sha256": "328e1eeedba5bfa1a4e231f47d239c2f0037d84625e2fc12cca2ac459530a0fc",
+  "argv": [
+    "dotnet",
+    "build",
+    "aspnet-core/Nexus.Iam.sln"
+  ],
+  "artifacts": [
+    {
+      "path": "red-S-1-bv.log",
+      "sha256": "4d6af8ff8c0e34dc7134059a729289fd6055a30e3874bb2a36c5e8c00d6b2f4e"
+    },
+    {
+      "path": "red-S-1-bv.log.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "red-S-1-bv.log.stdout.log",
+      "sha256": "4d6af8ff8c0e34dc7134059a729289fd6055a30e3874bb2a36c5e8c00d6b2f4e"
+    }
+  ],
+  "cases": [],
+  "change_id": "ARCH-CHG-0009",
+  "checks": [
+    {
+      "artifact": "red-S-1-bv.log",
+      "check_id": "TC-BV-1",
+      "exit_code": 1,
+      "retries": 0,
+      "status": "failed"
+    }
+  ],
+  "cwd": ".",
+  "exit_code": 1,
+  "finished_at": "2026-12-15T13:53:53.561805Z",
+  "manifest_sha256": "328e1eeedba5bfa1a4e231f47d239c2f0037d84625e2fc12cca2ac459530a0fc",
+  "phase": "red",
+  "profile_id": "red:S-1:bv",
+  "result_version": 1,
+  "run_id": "db659f5597c34bb7ad79e9b560a75c72",
+  "runner": {
+    "sha256": "df57a2b4db7fc7c87af71b6b109b705445f1d894b839cc20fb41dc635ce5e2df",
+    "version": "1"
+  },
+  "started_at": "2026-12-15T13:53:52.316758Z",
+  "status": "complete",
+  "step_id": "S-1",
+  "test_file_hashes": {},
+  "test_file_hashes_before": {},
+  "test_files_changed": false,
+  "timed_out": false
+}

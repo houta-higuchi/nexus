@@ -29,6 +29,7 @@ def main() -> int:
     parser.add_argument("--name", default="test_case_one")
     parser.add_argument("--classname", default="sample")
     parser.add_argument("--mutate")
+    parser.add_argument("--write")
     args = parser.parse_args()
 
     out = Path(args.out)
@@ -62,6 +63,11 @@ def main() -> int:
         "</testsuite>\n"
     ) % (1 if args.status == "failed" else 0, args.classname, args.name, failure)
     out.write_text(xml, encoding="utf-8")
+
+    if args.write:
+        target = Path(args.write)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("// generated build output\n", encoding="utf-8")
 
     if args.mutate:
         target = Path(args.mutate)

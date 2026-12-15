@@ -85,7 +85,8 @@
         "duration_ms": {"type": "integer", "minimum": 0},
         "retries": {"type": "integer", "minimum": 0},
         "artifact": {"type": "string"},
-        "failure_digest": {"type": ["string", "null"]}
+        "failure_digest": {"type": ["string", "null"]},
+        "note": {"type": "string", "description": "Optional adapter note, e.g. a synthesized failure when the TRX artifact was not produced."}
       }
     },
     "checkResult": {

@@ -152,13 +152,13 @@ def _profile_result(
         after = {}
     elif before != after:
         errors.append(_error("failure", "test file hashes differ before/after the run"))
-    if not after and manifest.get("cases"):
-        errors.append(_error("blocked", "no test file fingerprints recorded"))
     required_test_files = {
         item.get("test_file")
         for item in manifest.get("cases", [])
         if item.get("case_id") in profile["required_ids"] and item.get("test_file")
     }
+    if not after and required_test_files:
+        errors.append(_error("blocked", "no test file fingerprints recorded"))
     for test_file in sorted(required_test_files):
         if test_file not in after:
             errors.append(_error("blocked", "test file fingerprint missing: %s" % test_file))

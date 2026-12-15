@@ -59,7 +59,7 @@
 
 - 每个 Plan 步骤至少映射一个四类 TC 并至少有一行；每个步骤必须有 red 与 green profile，所有 required TC 必须被 final profile 覆盖。
 - 行为验收只能由 Unit Test 或 Integration Test 覆盖（`cases[]` 或 integration `checks[]`）；`docs` 步骤至少一个 `TC-SA-*`（文档/链接/一致性检查）；可构建步骤映射 `TC-BV-*`。
-- `cases[]` 只能承载 `unit` / `integration` 测试代码结果（adapter `junit-xml`），由测试实现代理编写测试文件/夹具；`checks[]` 承载 `integration` / `static_analysis` / `build_verification` 聚合检查（adapter `exit-code`，一个 profile 恰好一个 check），不写测试代码。
+- `cases[]` 只能承载 `unit` / `integration` 测试代码结果（adapter `junit-xml` 或 `trx`），由测试实现代理编写测试文件/夹具；`checks[]` 承载 `integration` / `static_analysis` / `build_verification` 聚合检查（adapter `exit-code`，一个 profile 恰好一个 check），不写测试代码。
 - 测试文件/测试根不得与 Plan 产品文件重叠，不得位于 `vendor/`、`node_modules/`、构建产物或未批准目录。
 - 行为验收无可用 Unit/Integration 设施且需要新增测试框架/测试工程/依赖时，设计代理必须返回 `needs_input`；不得以 Static Analysis、Build Verification 或人工步骤替代行为验收。
 - 新增测试框架、测试根、依赖、脚本入口、夹具配置或 adapter 必须回到测试设计/上游审批，不得由实现代理自行引入。
@@ -73,11 +73,11 @@
 - 运行入口：`runner.py` 只执行 manifest 中已批准 profile，使用 `argv` 数组、`shell=False`、显式 cwd 与超时；每次运行先写 `running` 结果快照，结束后原子替换为 `complete / aborted / runner_error`。
 - 汇总入口：`reducer.py` 校验 manifest/批准哈希、argv/cwd、required ID、预期状态、指纹、artifact、最终性与 retry 规则，生成确定性 `evidence-summary.json`；不得手改 summary/result。
 - 类型、adapter 与 expected 约束（schema 与 `manifest.py` 强制校验）：
-  - cases：`kind ∈ {unit, integration}`，adapter `junit-xml`；`expected.red ∈ {fail, pass}`（新行为 `fail`、回归/特征化 `pass`），`green` 与 `final` 必须为 `pass`；属于 TDD 红测。
+  - cases：`kind ∈ {unit, integration}`，adapter `junit-xml` 或 `trx`；`expected.red ∈ {fail, pass}`（新行为 `fail`、回归/特征化 `pass`），`green` 与 `final` 必须为 `pass`；属于 TDD 红测。`.NET` 栈用 `trx` adapter 配合 `dotnet test --logger "trx;LogFileName=<artifact>.trx" --results-directory {{evidence_dir}}`，selector 用全局唯一方法名。
   - checks：`kind ∈ {integration, static_analysis, build_verification}`，adapter `exit-code`；`expected.red ∈ {fail, pass, not_applicable}`，`green` 与 `final` 必须为 `pass`；属于检查型基线，不称为 TDD 红测。
-  - 同一 profile 的 `required_ids` 必须属于同一种 `kind`；`junit-xml` 只能引用 cases，`exit-code` 必须且只能引用一个 check。
+  - 同一 profile 的 `required_ids` 必须属于同一种 `kind`；`junit-xml` / `trx` 只能引用 cases，`exit-code` 必须且只能引用一个 check。
   - 四类之外的测试类型（含 `manual`、浏览器/E2E、性能等）不得设计、不得写入 manifest，lint 会直接拒绝。
-- 每个 `cases[].test_file` 必须被 `fingerprints.include` 匹配；checks-only manifest 允许 `fingerprints.include` 为空。
+- 每个 `cases[].test_file` 必须被 `fingerprints.include` 按路径模式匹配（不要求测试文件已存在）；checks-only manifest 允许 `fingerprints.include` 为空。
 - `preconditions` 只在文档与 manifest 中声明；runner 不启动/停止服务，环境不满足时执行代理返回 `BLOCKED`。
 
 ## 4. 测试用例总览
@@ -118,11 +118,11 @@
 - **预期结果**：
 - **预期初始结果**：<FAIL / PASS / not_applicable / BLOCKED>
 - **预期红测模式**：<`assertion_failure | compile_error | runtime_error | http_status | typecheck_error | lint_error | build_error | doc_check | command_failure | blocked`>
-- **执行载体**：<Unit case（junit-xml）/ Integration case（junit-xml）/ Integration check（exit-code）/ Static Analysis check（exit-code）/ Build Verification check（exit-code）>
+- **执行载体**：<Unit case（junit-xml 或 trx）/ Integration case（junit-xml 或 trx）/ Integration check（exit-code）/ Static Analysis check（exit-code）/ Build Verification check（exit-code）>
 - **测试文件 / 测试名 / selector**：<Unit/Integration cases 必填路径与 selector；checks-only 写 N/A>
 - **manifest case / check ID**：<TC-U-1 / TC-I-1 / TC-SA-1 / TC-BV-1>
 - **red / green / final profile**：<profile_id 列表，与 manifest 一致>
-- **adapter / artifact**：<junit-xml / exit-code；证据目录内 artifact 路径>
+- **adapter / artifact**：<junit-xml 或 trx / exit-code；证据目录内 artifact 路径>
 - **预期状态（red / green / final）**：<按类型矩阵；cases 不允许 not_applicable；checks 的 green/final 必须为 pass>
 - **前置环境（Integration check 适用）**：<manifest `preconditions`；不满足时执行代理返回 `BLOCKED`>
 - **证据要求**：<result 快照、summary 中的裁决、退出码、关键输出、artifact SHA-256 等>

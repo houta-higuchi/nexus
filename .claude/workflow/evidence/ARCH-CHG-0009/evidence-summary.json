@@ -1,0 +1,787 @@
+{
+  "approved_manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "blockers": [],
+  "change_id": "ARCH-CHG-0009",
+  "final_errors": [],
+  "final_result_sha256": "586d9d361f378d5be9fd25b4b29310ddc85752595f2f494f05656ec3eb3f0508",
+  "final_run_id": "01305c218bcb465bbdc3e8d6ba51e5b7",
+  "final_verdict": "FINAL_PASS",
+  "latest_attempt_complete": true,
+  "latest_result_sha256": "586d9d361f378d5be9fd25b4b29310ddc85752595f2f494f05656ec3eb3f0508",
+  "latest_run_id": "01305c218bcb465bbdc3e8d6ba51e5b7",
+  "manifest_sha256": "ae70e3d68406478be7114b75cc8f2fa0f23d055ec14a5a83502d9b39eee22726",
+  "missing_profiles": [],
+  "profiles": {
+    "final:S-10:bv-build": {
+      "errors": [],
+      "result_sha256": "91523081efbbcfe56421f8157f1a3b1dc68cca260ab5516194bd9ec5b34c3150",
+      "run_id": "a1c535104d204298b1a4c8567f1c3192",
+      "started_at": "2026-12-15T16:58:34.093249Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-10:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "e3ea40408c8a9bf6a29ee6088b9188b29c9b955ad31fc026dc4f59345c54955f",
+      "run_id": "e733269a3a194fdf834904ba5c5d9f92",
+      "started_at": "2026-12-15T16:58:30.689558Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-10:sa6": {
+      "errors": [],
+      "result_sha256": "e4f9a1a9d0d56aeb8071409343c107125ad62d79f741a732bd16c8293b5879cb",
+      "run_id": "d4b003f0bf384ace8c7331d5a086aa5b",
+      "started_at": "2026-12-15T16:58:35.624331Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-11:bv-build": {
+      "errors": [],
+      "result_sha256": "8adf8f0a384d1fda5501a3f8cec042955269609718705d8923bbbcfd821de8b7",
+      "run_id": "f907ff2e95f44533b48be4a785c45324",
+      "started_at": "2026-12-15T16:59:00.190505Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-11:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "ec2e7f2929ff4ef1bfa72a84d0a2bf383f09c3b38787655a64a8e91faa82a1ed",
+      "run_id": "0513d76a56df41d3991693444c9b05f9",
+      "started_at": "2026-12-15T16:58:35.953574Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-11:sa7": {
+      "errors": [],
+      "result_sha256": "75fab4b73d1cdd6dc6de7a5ab6a576efdc5f9e43f749ed449b9398dab7d5596a",
+      "run_id": "0807f09024f248669544fe47fdfea7ff",
+      "started_at": "2026-12-15T16:59:12.383212Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-12:bv-build": {
+      "errors": [],
+      "result_sha256": "9e8c9f1efe3668cc5e61d2772e74da93966c5d5d94f171ded13974c3c15d1fbd",
+      "run_id": "e0b236070ad746748503bcf6063b2763",
+      "started_at": "2026-12-15T16:59:37.918576Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-12:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "5ecd9cc947339dc3e533bbeba3bfe932b941afd634b4f23bd8e93257dcfdd268",
+      "run_id": "2a0165ec1e9246dd8af6373f58be1691",
+      "started_at": "2026-12-15T16:59:12.894591Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-12:sa8": {
+      "errors": [],
+      "result_sha256": "c2f42238be1556eccade855632910b361802531f935913f0b92df3649dd1ada7",
+      "run_id": "394a7b87553f4fa2bbf9dec8f1d271b4",
+      "started_at": "2026-12-15T16:59:50.892114Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-13:bv-build": {
+      "errors": [],
+      "result_sha256": "3f22727b28d08d3084908619c8282f1577fcc111dd72e3c47618da3dba99e26c",
+      "run_id": "a4dba422aaab4a1092d30f8aa57ee8aa",
+      "started_at": "2026-12-15T17:00:14.979023Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-13:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "8be487610b17de19c21fa24656ba3417cbb3064097cbd6dc6b55199d6cf6a33a",
+      "run_id": "fb73ea6327e54c2cb33a1fca375932ed",
+      "started_at": "2026-12-15T16:59:51.434069Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-13:sa9": {
+      "errors": [],
+      "result_sha256": "07e95ce13ec006ecbb1bf4543a79968f9aecf4f1b76ed5934b2b2e72a3389bb2",
+      "run_id": "cbee72905e294b74808cb9fb21dc2d77",
+      "started_at": "2026-12-15T17:00:23.936293Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-14:sa10": {
+      "errors": [],
+      "result_sha256": "586d9d361f378d5be9fd25b4b29310ddc85752595f2f494f05656ec3eb3f0508",
+      "run_id": "01305c218bcb465bbdc3e8d6ba51e5b7",
+      "started_at": "2026-12-15T17:00:24.399090Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-1:bv": {
+      "errors": [],
+      "result_sha256": "f82b7efbe1abfde367ff59dcaba729f08adbf9d62d2957426e73aa7dec2ff14d",
+      "run_id": "d26df642698e42e0a5fc08c2b5aef55d",
+      "started_at": "2026-12-15T16:54:03.677606Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-1:sa1": {
+      "errors": [],
+      "result_sha256": "11595b0cc27ee4749e8763f3fb8bbe00fe757b9cedd47b46c5c5abec907d7e85",
+      "run_id": "5d30519b8fb445b68498ba2c8612ec2d",
+      "started_at": "2026-12-15T16:54:03.104904Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-1:sa2": {
+      "errors": [],
+      "result_sha256": "17eceda959fe500f02e7ced808d84c1e944e2e2ac928235939169d3797d90e06",
+      "run_id": "ec789c98985e42b9a73f23d096259a0c",
+      "started_at": "2026-12-15T16:54:03.474786Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-2:int": {
+      "errors": [],
+      "result_sha256": "882820cb94fc0ed2c4ff7d793c3606e501b93dc139de64a155f3a617c2585caf",
+      "run_id": "d96cb2bb5e83483a9292dc2c35fc1037",
+      "started_at": "2026-12-15T16:54:25.398128Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-2:sa3": {
+      "errors": [],
+      "result_sha256": "8e6a4c71ab9b97300cfc488ff7a6589d25374e92c27924f34d74c637c43be114",
+      "run_id": "6de3af06847949ab8bfebe4f20b8d5c8",
+      "started_at": "2026-12-15T16:54:57.579321Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-2:unit": {
+      "errors": [],
+      "result_sha256": "9d50682fdc544fb84bfb0870f699cae48cb2c91f0c95437cbdb9f239286c469f",
+      "run_id": "d72738ef54204a60bbfd090eaa36c739",
+      "started_at": "2026-12-15T16:54:15.030415Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-3:int": {
+      "errors": [],
+      "result_sha256": "5103bdc301b6828bd2606898a47b6e22fbd77a19e2ccdec7e1ea3d94afc1dccb",
+      "run_id": "67d23464c0bb48d6a6188396ef0a21f6",
+      "started_at": "2026-12-15T16:54:57.786557Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-4:int": {
+      "errors": [],
+      "result_sha256": "1e56002c60e7ad50fca55e1ac73148098aab68eeb6303f7525039d2b378946ea",
+      "run_id": "a95000c295a14a9bbd03ff39a2284a8e",
+      "started_at": "2026-12-15T16:55:28.879653Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-5:int": {
+      "errors": [],
+      "result_sha256": "16390399ef029d2f1c1d68a4f3bdc15d21347f32f7355b63d85a6ec36e25a46c",
+      "run_id": "b919d497db4a40cbbd1c76d2ee7088d4",
+      "started_at": "2026-12-15T16:55:59.435860Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-6:int": {
+      "errors": [],
+      "result_sha256": "939c79ababcda45b15b46f99693615693d6842908a8ee1687fb1f842028a11f7",
+      "run_id": "17b8deaa4c3e45138d4131feb412f0e1",
+      "started_at": "2026-12-15T16:56:28.962759Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-6:sa4": {
+      "errors": [],
+      "result_sha256": "56b65c45db739c867daeb80ae29adcea46748b8d558eb3041a35bdf53a9bc4da",
+      "run_id": "ae080488ae76414cbb87ba7ea81ce1b8",
+      "started_at": "2026-12-15T16:56:58.208362Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-7:int": {
+      "errors": [],
+      "result_sha256": "adaef3b9ad5189387812e36f58180bb682ca32567aee1e8fd47e1ea09baf4ffd",
+      "run_id": "90a5d3c191234c1d9f7976f4a3a1a138",
+      "started_at": "2026-12-15T16:57:01.417570Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-8:int": {
+      "errors": [],
+      "result_sha256": "a700a595f3c15317f5cc05dc8f477b9f7256c50ec9a11d743b0873c89d67b3c2",
+      "run_id": "3b2ab6aaa96542e18219f5f417c2cd5e",
+      "started_at": "2026-12-15T16:57:30.887404Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-9:int": {
+      "errors": [],
+      "result_sha256": "c7ed0db0ec29195409c0f9de3af30db2fc93d423907896e1fb1855c7ca2aea73",
+      "run_id": "11b7a09f70644407a213f608333277e3",
+      "started_at": "2026-12-15T16:58:00.470586Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "final:S-9:sa5": {
+      "errors": [],
+      "result_sha256": "cd1bfe772cc087d3ed6fcea4ccefa9db5a0d066d0d096de0ba47a501164a9d70",
+      "run_id": "ce627f46ed92428fac7ecd59fe52b8ba",
+      "started_at": "2026-12-15T16:58:30.432303Z",
+      "status": "complete",
+      "verdict": "PASS"
+    },
+    "green:S-10:bv-build": {
+      "errors": [],
+      "result_sha256": "560e567f1fe4211695a995c9532b4e736226be3026fa4e199213e2b0bc7b8703",
+      "run_id": "8fb02505f7934e499277e680d74a345a",
+      "started_at": "2026-12-15T16:10:34.950719Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-10:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "79159af0a11f2cc93e9db9f9b194c4edcedc4fc52b66ca856f780ed06f14a3c8",
+      "run_id": "a4dc2a195e9f4ac88b6c7c252452f348",
+      "started_at": "2026-12-15T16:10:29.976790Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-10:sa6": {
+      "errors": [],
+      "result_sha256": "868be4d0fceba2e2a42b974d2be80c1d75af5e61b62a9fe0e858650c23341d1c",
+      "run_id": "5d9ac71ae8cb4920a327716cba8418aa",
+      "started_at": "2026-12-15T16:10:38.196083Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-11:bv-build": {
+      "errors": [],
+      "result_sha256": "52860c2c1df2059aa6e2c7815417fbe09e09de7f5677371bee0a6d21232edccb",
+      "run_id": "9fdda5c815cf425bad69b086dbb931a6",
+      "started_at": "2026-12-15T16:23:52.367286Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-11:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "c6471b1acf19713ab1db47fc29c37cfc238ac4cb18e00a0cdef82ca3d3c70937",
+      "run_id": "2a6ff425e9fe40f4ad89f9c339b8f643",
+      "started_at": "2026-12-15T16:23:24.989206Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-11:sa7": {
+      "errors": [],
+      "result_sha256": "7ecd2bb05b8f514dc47723000c0fd48f198b37fe19c62c3fc9eae3cc82380b16",
+      "run_id": "c50daa0cfbac4ca0961070c650102b7c",
+      "started_at": "2026-12-15T16:24:03.567352Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-12:bv-build": {
+      "errors": [],
+      "result_sha256": "8eca3f66e4d846b11f08254a5e03bd18726c4e5581e9dc3def57926edf9f8842",
+      "run_id": "2225c79ab1e54a6ea28c7d0b514f7921",
+      "started_at": "2026-12-15T16:33:09.101801Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-12:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "4c2e080658ab59a350573b499c867f6ddba97a12bb8192043d5b6f3e26c8af96",
+      "run_id": "263875f936ac47d9b3c06222526f9976",
+      "started_at": "2026-12-15T16:32:43.249942Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-12:sa8": {
+      "errors": [],
+      "result_sha256": "964f1ac6f73df64945e85ac6082018b8c7be00de22dfdf9c9151edeb5c1cd0c8",
+      "run_id": "f882dbabeaaa4b4a90da69b1a2ea1aea",
+      "started_at": "2026-12-15T16:33:21.332250Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-13:bv-build": {
+      "errors": [],
+      "result_sha256": "7d203231a48fb7d52c216a9f60dbb5d2a2bd75dd5674889f3a9384b89621887a",
+      "run_id": "1449e3765a7e4948867b49944260efcf",
+      "started_at": "2026-12-15T16:42:29.106145Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-13:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "b8eb3d997b586828148a0f6ad741383026215397c42c276beed2f9761965d005",
+      "run_id": "4fcd38b230c24f3fb1bb0db8ed8760fb",
+      "started_at": "2026-12-15T16:42:01.292822Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-13:sa9": {
+      "errors": [],
+      "result_sha256": "00c01b4f2e80900d585027fc737d59860ae0a0e6397d7fcf18060cf5b5d9e7fb",
+      "run_id": "c6803daa0aab4e4d935bfb631abd0e5f",
+      "started_at": "2026-12-15T16:42:40.518370Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-14:sa10": {
+      "errors": [],
+      "result_sha256": "51002af566a8c751b7af0f21f860b6c6c5f45157c3354188ed1c2019427af47d",
+      "run_id": "d38b016cf1db44c99883da2d625e4065",
+      "started_at": "2026-12-15T16:50:25.899374Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-1:bv": {
+      "errors": [],
+      "result_sha256": "f5357e584ba4028b0fb33834e52acdb2b3c550defdb5fef824cefc56e3aa0dfc",
+      "run_id": "286c5a56392d4ebbb0762ff4a76c1cdd",
+      "started_at": "2026-12-15T14:24:58.215304Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-1:sa1": {
+      "errors": [],
+      "result_sha256": "588fdd1b2fd01b283ba0276c5411771d8911ba36197fc83a42f9483f9dae0861",
+      "run_id": "b55575b699494cd990fe6e993a6b886f",
+      "started_at": "2026-12-15T14:24:53.459270Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-1:sa2": {
+      "errors": [],
+      "result_sha256": "c62c1c34130a4aa7ed4b0c60ce33ad098958a43195836bcfff128c848e5a9253",
+      "run_id": "f48b620a847a4bc69f6d95b5ae6735ac",
+      "started_at": "2026-12-15T14:24:55.966698Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-2:int": {
+      "errors": [],
+      "result_sha256": "25a87f10ef489d5febc25dcce5ee78b90a6be653ab81af683646b39c3b8809aa",
+      "run_id": "e7fd9f05ae4e4152baa4703dc8c2d3b4",
+      "started_at": "2026-12-15T14:41:47.779079Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-2:sa3": {
+      "errors": [],
+      "result_sha256": "e89bb4107340927d10bf0774126c2200884e55f280d6f2b1bafe0a132b9d64d3",
+      "run_id": "e9c2545f9a6b4dc9aae14f8c2e084579",
+      "started_at": "2026-12-15T14:42:08.136279Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-2:unit": {
+      "errors": [],
+      "result_sha256": "53de6483162e25ca684f8900ff9f86007ce47fb0e0a9c10e0d49d8814efc2b23",
+      "run_id": "56a5b4205829451687433b7a746cda59",
+      "started_at": "2026-12-15T14:41:36.913035Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-3:int": {
+      "errors": [],
+      "result_sha256": "209a2c4c19a1c168d2b8a3ad9780798dff7930972b352bc1ee3833798a75238f",
+      "run_id": "0b95a8bb300c4cc6b9d9bfe5cd41e824",
+      "started_at": "2026-12-15T14:49:43.075311Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-4:int": {
+      "errors": [],
+      "result_sha256": "af5c7a2d6143098eb8522209c49b5504bafb82cd4ec7713b26be353826358798",
+      "run_id": "7a02768fa99a469e9adf43277cf86703",
+      "started_at": "2026-12-15T14:58:49.674359Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-5:int": {
+      "errors": [],
+      "result_sha256": "41ffd21641865e9244f10baf6217d7716795e9e1d8d0f3cd5dbb0e797ece7382",
+      "run_id": "f9214f0f113f4e378f2db2e35941a678",
+      "started_at": "2026-12-15T15:05:40.051631Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-6:int": {
+      "errors": [],
+      "result_sha256": "389f93bc5c54d78293325c987bd20bab65b2874ea7efefdb87c9ca7f744d7022",
+      "run_id": "ac22121c208f411fae48dceca126cf26",
+      "started_at": "2026-12-15T15:22:39.415220Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-6:sa4": {
+      "errors": [],
+      "result_sha256": "e283b73f7cf5e4377f5c454046aa787d795b7a851b2741b64f96d4813cdf05cc",
+      "run_id": "3142802e89dd48769dacc06ddf3092fd",
+      "started_at": "2026-12-15T15:23:07.430271Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-7:int": {
+      "errors": [],
+      "result_sha256": "514b37f3079865d99892d88e125ba8bd13ceb249710ea6a37cbb63c62964d95f",
+      "run_id": "c9a64d0dde3846ba9f028400615dadfe",
+      "started_at": "2026-12-15T15:31:35.717408Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-8:int": {
+      "errors": [],
+      "result_sha256": "37a0af44da1d9c5ded4031d8a6115bbe46e34eefed026e8193d27c7a4864ba9e",
+      "run_id": "ee7d3acec065404986efa89af8515aa2",
+      "started_at": "2026-12-15T15:54:17.284482Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-9:int": {
+      "errors": [],
+      "result_sha256": "a459dd7bd02d6801ed5e0230dfe41bc64086826e821647700c5bb3fb02661d8e",
+      "run_id": "2f8a49c9c9d14a5ea1bd007deba32420",
+      "started_at": "2026-12-15T16:04:50.339195Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "green:S-9:sa5": {
+      "errors": [],
+      "result_sha256": "f3d10357a324a81678b70205e21be36d45a8a950bd24446c262ab3040538e203",
+      "run_id": "393081726e6141e28c98d0aef3e6e529",
+      "started_at": "2026-12-15T16:05:26.485001Z",
+      "status": "complete",
+      "verdict": "GREEN_OK"
+    },
+    "red:S-10:bv-build": {
+      "errors": [],
+      "result_sha256": "85d64ab243c02dbff37589241079f0995261d30fdc9c1d81f95ce89a59440999",
+      "run_id": "43bd84c2e3484f79b09dce65a59bccf0",
+      "started_at": "2026-12-15T16:07:37.770025Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-10:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "f17a93c2197b3df9a2f38fbff98764f15286dfe6b93e1730f5d24da3b6e06ade",
+      "run_id": "16dd093a72404c8bbbbef7d3e23504d8",
+      "started_at": "2026-12-15T16:07:31.458442Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-10:sa6": {
+      "errors": [],
+      "result_sha256": "6faffc24facd158b7ca8d1fb4460560d2e9f6fed6b94881c730ae68e43d962c1",
+      "run_id": "e1f036d1868b4e6f858fe4d77b2bf792",
+      "started_at": "2026-12-15T16:07:28.716739Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-11:bv-build": {
+      "errors": [],
+      "result_sha256": "087bcec41a1bcb712742c8acd61eae527383c8cc60c70dc94efb0c0471a95d71",
+      "run_id": "2cd6c5e041ad45f3a629567710a56323",
+      "started_at": "2026-12-15T16:13:24.290933Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-11:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "bed1811021cdb39c5faed4a1a0f6a72e1db75b8fc6bfd76244cefe6c40ff1315",
+      "run_id": "0ceb543e54cd4263a702ccf59cfc57e5",
+      "started_at": "2026-12-15T16:12:56.351703Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-11:sa7": {
+      "errors": [],
+      "result_sha256": "7769e0c17207b3d5699bc9a3b764771df3a5321b0c15dcc2a3291d1f492efd80",
+      "run_id": "794a137c4cb6431ba20c868090dab2b6",
+      "started_at": "2026-12-15T16:12:54.424600Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-12:bv-build": {
+      "errors": [],
+      "result_sha256": "8b742b4bf2b3ebc6e6837aca612f23939a83932ea14eed76b98f0126ce982c46",
+      "run_id": "10e313d1f0244085831782f85b96ffd8",
+      "started_at": "2026-12-15T16:26:59.205577Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-12:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "c190bcc5704fe2cd9721fa6ec3fdcaab3a96e6ee22c156ff3efe935cfe01a9a8",
+      "run_id": "7d8979c0c33e428db07beec123c68e44",
+      "started_at": "2026-12-15T16:26:32.083640Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-12:sa8": {
+      "errors": [],
+      "result_sha256": "881d58b8f01d289e8a39092a8d471e12af929c6f00472715ebf9da2eb6d2e991",
+      "run_id": "0c145581952849329bb9e4b1df1bc607",
+      "started_at": "2026-12-15T16:26:29.605564Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-13:bv-build": {
+      "errors": [],
+      "result_sha256": "0d7caea958ad32a3bb271e18ea5731f2f407ece61b75c16e18966dc4463d22f4",
+      "run_id": "28b310c307f34ff29899086b93001ab2",
+      "started_at": "2026-12-15T16:36:25.003779Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-13:bv-typecheck": {
+      "errors": [],
+      "result_sha256": "ee1ae88e7be926daab7fc6a80fc55052e13a44677a616771eccab7aa86f21502",
+      "run_id": "7414137e011849ef8ef4856ca4786d4b",
+      "started_at": "2026-12-15T16:35:57.740676Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-13:sa9": {
+      "errors": [],
+      "result_sha256": "bb8107d11956cf4db495c4637bfccd08806ff5f6389b58fd319becc959ea2c24",
+      "run_id": "bc014c471c8d4d3dbc6b1c91175ee37e",
+      "started_at": "2026-12-15T16:35:55.564407Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-14:sa10": {
+      "errors": [],
+      "result_sha256": "bbd2ba77915e00e58b40f635ce6f94831cf580a68f4db20236b09e7d69da728a",
+      "run_id": "1a3fae2ff8e24cd7ad4ec4e1993c7512",
+      "started_at": "2026-12-15T16:45:46.974121Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-1:bv": {
+      "errors": [],
+      "result_sha256": "edb754216fc1998fd45df032687d52abbd5f24ba4f12af3e1a67957c66a7186b",
+      "run_id": "6580365a63bf4317aeb73b23fee6e326",
+      "started_at": "2026-12-15T14:04:11.875635Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-1:sa1": {
+      "errors": [],
+      "result_sha256": "09107f37d0812ba082ef0fadb60d58627f4aa967015ef7b44f2270059151c3a5",
+      "run_id": "908c2c8437ed493b851d5606d9966e7e",
+      "started_at": "2026-12-15T14:04:04.696392Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-1:sa2": {
+      "errors": [],
+      "result_sha256": "f7168c22d2bcd558f00fb34549c167a2812f9d5479dd94f166445fa704e10ec1",
+      "run_id": "8b01668622994d78903aa355c12b7073",
+      "started_at": "2026-12-15T14:04:07.637213Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-2:int": {
+      "errors": [],
+      "result_sha256": "fce85e7d6171b3b08f86193ead8c608de909740bf71e388cc58361879ec6911a",
+      "run_id": "2cbb83df6ff4423b9ff9630907ad06ea",
+      "started_at": "2026-12-15T14:35:25.313506Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-2:sa3": {
+      "errors": [],
+      "result_sha256": "c0947ad16cdc9d6887f5d474f19580b34d11e89817d19385b9b103a69810c6fc",
+      "run_id": "8c5fb3d9604c4f0b8b9f37e4f486c3a7",
+      "started_at": "2026-12-15T14:35:47.241711Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-2:unit": {
+      "errors": [],
+      "result_sha256": "4219610f90261cde86804d316dcd8036b961d0fbf1d51434ddb687f7e058ee3e",
+      "run_id": "a2458c7662db4b049c5fdef1fc40c7e9",
+      "started_at": "2026-12-15T14:35:11.934769Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-3:int": {
+      "errors": [],
+      "result_sha256": "317aaf0255f263a09d08b9b6557a1a60ecbbe519f3a78cd39a7630ded0214faf",
+      "run_id": "72e3c49ff2834d2aabcc422024f953d0",
+      "started_at": "2026-12-15T14:45:12.245419Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-4:int": {
+      "errors": [],
+      "result_sha256": "a2fb4e20fbbb9eaa353e75a39873c1c0f57cd2ffaffdbc3fcaa314ff81522a76",
+      "run_id": "df7adc56f7bc4b82b8a1049cac5ae655",
+      "started_at": "2026-12-15T14:55:13.138474Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-5:int": {
+      "errors": [],
+      "result_sha256": "5dfe5ee0b90cc908849e22699e699ca0fd598caec25c30e33405c9b40c9f896d",
+      "run_id": "9eeaf1b2234b423db3fbdd5519220d8a",
+      "started_at": "2026-12-15T15:02:54.067639Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-6:int": {
+      "errors": [],
+      "result_sha256": "44d6c466db8242186a2e8419445bfeec7a30cc12f3c148af67ffeee553fb213c",
+      "run_id": "51774a7e0d3d49c5a9966d5d66579abc",
+      "started_at": "2026-12-15T15:11:59.595113Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-6:sa4": {
+      "errors": [],
+      "result_sha256": "8c04bff054a91f9b07378527d99177a1611f3b6631731c0000d07e12867f921c",
+      "run_id": "0504db15422a4613af8e3fec1e5d1bf5",
+      "started_at": "2026-12-15T15:12:40.538746Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-7:int": {
+      "errors": [],
+      "result_sha256": "002403687929a2a010a510315efaed8bb22210a4846a69716ff70c82d046dd2d",
+      "run_id": "5a3efdca03b24ad8a81bcd63a5f2a83f",
+      "started_at": "2026-12-15T15:27:04.065277Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-8:int": {
+      "errors": [],
+      "result_sha256": "b3dd3089ed86e0b1400ab9eb6dcedf6864b2b32fc864f7cb735bd00734035f2a",
+      "run_id": "cb84d47585b34f77b61a79ff3d54ee56",
+      "started_at": "2026-12-15T15:50:46.379001Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-9:int": {
+      "errors": [],
+      "result_sha256": "854f5f538aa23e9653a35a638b0f41ee957191fe709989951edef91fcde0ed8a",
+      "run_id": "396cd355abc44a4f9ca9f6e8471888e5",
+      "started_at": "2026-12-15T15:59:13.664180Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    },
+    "red:S-9:sa5": {
+      "errors": [],
+      "result_sha256": "6cc4dfad3a14c133dec3c4fa7fcb3683a991f1a708c813a4150f273d0dcbe4a1",
+      "run_id": "79060f3d44db4d1aaf2bf57ab509ec82",
+      "started_at": "2026-12-15T15:59:58.866408Z",
+      "status": "complete",
+      "verdict": "RED_OK"
+    }
+  },
+  "progress": {
+    "blocked": 0,
+    "failed": 0,
+    "missing": 0,
+    "observed": 59,
+    "passed": 59,
+    "required": 59,
+    "skipped": 0,
+    "unverified": 0
+  },
+  "steps": {
+    "S-1": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-10": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-11": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-12": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-13": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-14": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-2": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-3": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-4": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-5": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-6": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-7": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-8": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    },
+    "S-9": {
+      "errors": [],
+      "green_verdict": "GREEN_OK",
+      "red_verdict": "RED_OK",
+      "status": "GREEN_OK"
+    }
+  },
+  "summary_version": 1,
+  "test_cases_sha256": "6032d1278dc098bc18401a92a771da3efd8029c3e823ab5cc799b24ef81c2aac",
+  "unknown_profiles": []
+}

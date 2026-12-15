@@ -3,24 +3,14 @@ import { createApp, watchEffect } from 'vue';
 import { registerAccessDirective } from '@vben/access';
 import { registerLoadingDirective } from '@vben/common-ui/es/loading';
 import { preferences } from '@vben/preferences';
-import {
-  initStores,
-  resetAllStores,
-  useAccessStore,
-  useUserStore,
-} from '@vben/stores';
+import { initStores } from '@vben/stores';
 import '@vben/styles';
 import '@vben/styles/antd';
 
 import { useTitle } from '@vueuse/core';
 
-import { getAccessCodesApi, getUserInfoApi } from '#/api';
 import { $t, setupI18n } from '#/locales';
-import {
-  consumeSsoToken,
-  createSsoLoginUrl,
-  setSsoBootstrapping,
-} from '#/utils/sso';
+import { handleAuthorizationCallback } from '#/utils/oauth';
 
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
@@ -57,32 +47,11 @@ async function bootstrap(namespace: string) {
   // 配置 pinia-store
   await initStores(app, { namespace });
 
-  // SSO 回跳：在安装路由前消费 URL 中的 token，并完成登录态初始化
-  const ssoToken = consumeSsoToken();
-  if (ssoToken) {
-    const accessStore = useAccessStore();
-    const userStore = useUserStore();
-    resetAllStores();
-    accessStore.setAccessToken(ssoToken);
-    setSsoBootstrapping(true);
-    try {
-      const [userInfo, accessCodes] = await Promise.all([
-        getUserInfoApi(),
-        getAccessCodesApi(),
-      ]);
-      userStore.setUserInfo(userInfo);
-      accessStore.setAccessCodes(accessCodes);
-      // 成功后才解除抑制；失败时保持到跳转完成，避免并发的 401 再次触发认证流程
-      setSsoBootstrapping(false);
-    } catch (error) {
-      // 不输出 token 本身
-      console.error('[sso] 登录态初始化失败，返回 SSO 重新登录', error);
-      resetAllStores();
-      window.location.replace(
-        createSsoLoginUrl(window.location.href, { error: true }),
-      );
-      return;
-    }
+  // OAuth 回调：在安装路由前消费 code/state，校验并初始化登录态
+  const callbackResult = await handleAuthorizationCallback();
+  if (callbackResult.status === 'failed') {
+    // 已清理本地状态并跳转 SSO 登录页，停止后续挂载
+    return;
   }
 
   // 安装权限指令
@@ -94,6 +63,16 @@ async function bootstrap(namespace: string) {
 
   // 配置路由及路由守卫
   app.use(router);
+
+  // 授权回调成功后恢复暂存的站内路由（无有效 returnTo 时回退默认首页）
+  if (callbackResult.status === 'success') {
+    try {
+      await router.isReady();
+      await router.replace(callbackResult.returnTo);
+    } catch (error) {
+      console.warn('[oauth] failed to restore returnTo route', error);
+    }
+  }
 
   // 配置Motion插件
   const { MotionPlugin } = await import('@vben/plugins/motion');

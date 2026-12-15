@@ -1,0 +1,3592 @@
+{
+  "cases": [
+    {
+      "case_id": "TC-U-1",
+      "covers": [
+        "AC-2",
+        "AC-5",
+        "AC-S5",
+        "FR-2",
+        "FS-2",
+        "设计§6.3",
+        "设计§6.9",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "PasswordHasher_RoundTripsPbkdf2Format_AndRejectsWrongPassword"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/PasswordHasherTests.cs",
+      "title": "密码哈希 PBKDF2-HMAC-SHA256 格式与校验"
+    },
+    {
+      "case_id": "TC-U-2",
+      "covers": [
+        "AC-1",
+        "AC-2",
+        "AC-S1",
+        "AC-S28",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "FS-8",
+        "FS-12",
+        "设计§6.6",
+        "设计§6.9",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "IamOptionsValidator_RejectsInvalidSigningKeyAndClockSkew"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Configuration/IamOptionsValidatorTests.cs",
+      "title": "IAM 主配置校验与签名密钥约束"
+    },
+    {
+      "case_id": "TC-U-3",
+      "covers": [
+        "AC-8",
+        "AC-S1",
+        "AC-S9",
+        "AC-S10",
+        "AC-S28",
+        "FR-3",
+        "FR-4",
+        "FS-4",
+        "FS-5",
+        "设计§6.4",
+        "设计§6.6",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "OAuthOptionsValidator_ValidatesClientsWhitelistAndDevDefaults"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Configuration/OAuthOptionsValidationTests.cs",
+      "title": "OAuth 客户端与重定向白名单配置校验"
+    },
+    {
+      "case_id": "TC-U-4",
+      "covers": [
+        "AC-5",
+        "AC-6",
+        "AC-7",
+        "AC-S3",
+        "AC-S4",
+        "AC-S5",
+        "AC-S17",
+        "FR-5",
+        "FR-6",
+        "FS-2",
+        "FS-7",
+        "设计§6.5",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "InputValidators_ValidateUserAppPasswordAndPagination"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Validation/InputValidatorTests.cs",
+      "title": "用户/应用/密码/分页输入校验"
+    },
+    {
+      "case_id": "TC-U-5",
+      "covers": [
+        "AC-8",
+        "AC-S8",
+        "AC-S10",
+        "FR-2",
+        "FR-3",
+        "FR-4",
+        "FS-3",
+        "FS-4",
+        "FS-5",
+        "设计§6.4",
+        "设计§6.6",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "RedirectAndReturnToValidators_RequireExactConfiguredTargets"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Validation/RedirectReturnToValidatorTests.cs",
+      "title": "redirect_uri 白名单与 return_to 校验"
+    },
+    {
+      "case_id": "TC-U-6",
+      "covers": [
+        "AC-3",
+        "AC-4",
+        "AC-S11",
+        "AC-S13",
+        "FR-3",
+        "FS-3",
+        "FS-5",
+        "设计§6.4",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "PkceHelpers_GenerateS256ChallengeAndRandomValues"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/PkceAndRandomTests.cs",
+      "title": "PKCE S256 与随机值生成"
+    },
+    {
+      "case_id": "TC-U-7",
+      "covers": [
+        "AC-S11",
+        "AC-S13",
+        "AC-S28",
+        "FR-3",
+        "FS-5",
+        "设计§6.4",
+        "设计§6.9",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "CryptoHelpers_ComputeAtHashAndDigestHashes"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/AtHashAndHashHelperTests.cs",
+      "title": "at_hash 与摘要哈希辅助"
+    },
+    {
+      "case_id": "TC-U-8",
+      "covers": [
+        "AC-3",
+        "AC-4",
+        "AC-S11",
+        "AC-S13",
+        "FR-3",
+        "FS-5",
+        "设计§6.4",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "JwtTokenService_IssuesAccessAndIdTokensWithExpectedHeadersAndClaims"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/JwtTokenServiceTests.cs",
+      "title": "JWT 签发头与 claims"
+    },
+    {
+      "case_id": "TC-U-9",
+      "covers": [
+        "AC-9",
+        "AC-10",
+        "AC-S13",
+        "AC-S15",
+        "AC-S16",
+        "FR-3",
+        "FR-8",
+        "FR-9",
+        "FS-5",
+        "FS-6",
+        "设计§6.4",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "JwtTokenValidator_RejectsInvalidTokensAndClaimMismatches"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/JwtTokenValidatorTests.cs",
+      "title": "JWT 校验拒绝矩阵"
+    },
+    {
+      "case_id": "TC-U-10",
+      "covers": [
+        "AC-9",
+        "AC-S6",
+        "AC-S13",
+        "FR-2",
+        "FR-3",
+        "FR-8",
+        "FS-2",
+        "FS-5",
+        "FS-6",
+        "设计§6.4",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "RevocationAndTokenVersion_RejectsMismatchAndRevokedJti"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/RevocationAndTokenVersionTests.cs",
+      "title": "TokenVersion 与撤销 jti 语义"
+    },
+    {
+      "case_id": "TC-U-11",
+      "covers": [
+        "AC-5",
+        "AC-S5",
+        "AC-S8",
+        "AC-S28",
+        "FR-2",
+        "FS-3",
+        "设计§6.4",
+        "设计§6.8",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "unit",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "LoginFailureMessage_IsGenericAndNonSensitive"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Security/LoginFailureMessageTests.cs",
+      "title": "通用登录失败消息"
+    },
+    {
+      "case_id": "TC-I-1",
+      "covers": [
+        "AC-1",
+        "AC-2",
+        "AC-S1",
+        "AC-S28",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "FS-8",
+        "FS-12",
+        "设计§6.6",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "Startup_InvalidConfiguration_FailsFast_AndEnvironmentOverridesApply"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Host/StartupConfigurationTests.cs",
+      "title": "配置非法启动 fail-fast 与环境覆盖"
+    },
+    {
+      "case_id": "TC-I-2",
+      "covers": [
+        "AC-1",
+        "AC-S1",
+        "AC-S2",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "FS-8",
+        "设计§6.2",
+        "设计§6.3",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "integration",
+      "owner_step": "S-2",
+      "required": true,
+      "selectors": [
+        "Host_FirstStartMigratesAndRestartRetainsData"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Host/StartupConfigurationTests.cs",
+      "title": "首次启动迁移与重启保留数据"
+    },
+    {
+      "case_id": "TC-I-3",
+      "covers": [
+        "AC-1",
+        "AC-2",
+        "AC-S2",
+        "AC-S19",
+        "FR-1",
+        "FR-10",
+        "FS-2",
+        "FS-7",
+        "FS-8",
+        "设计§6.3",
+        "设计§6.6",
+        "设计§6.11",
+        "Plan S-3"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-3",
+      "required": true,
+      "selectors": [
+        "Seed_FirstStartCreatesInitialUserAndDefaultApps"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Seed/SeedIdempotencyTests.cs",
+      "title": "首次启动种子：初始用户与默认应用"
+    },
+    {
+      "case_id": "TC-I-4",
+      "covers": [
+        "AC-1",
+        "AC-2",
+        "AC-S2",
+        "AC-S19",
+        "AC-S28",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "FS-2",
+        "FS-7",
+        "FS-8",
+        "设计§6.3",
+        "设计§6.6",
+        "Plan S-3"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-3",
+      "required": true,
+      "selectors": [
+        "Seed_RepeatedStartup_IsIdempotent_PreservesExistingAndSupportsConfigVariants"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Seed/SeedIdempotencyTests.cs",
+      "title": "重复启动种子幂等与配置变体"
+    },
+    {
+      "case_id": "TC-I-5",
+      "covers": [
+        "AC-3",
+        "AC-5",
+        "AC-S7",
+        "AC-S8",
+        "AC-S19",
+        "FR-2",
+        "FR-3",
+        "FS-3",
+        "设计§6.1",
+        "设计§6.4",
+        "设计§6.8",
+        "Plan S-4"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-4",
+      "required": true,
+      "selectors": [
+        "Login_ValidCredentials_CreatesHashedSessionSetsCookieReturnsRedirect"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginSessionTests.cs",
+      "title": "登录成功：哈希会话、Cookie 与重定向"
+    },
+    {
+      "case_id": "TC-I-6",
+      "covers": [
+        "AC-5",
+        "AC-S5",
+        "AC-S6",
+        "AC-S8",
+        "AC-S19",
+        "FR-2",
+        "FS-2",
+        "FS-3",
+        "设计§6.4",
+        "设计§6.8",
+        "Plan S-4"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-4",
+      "required": true,
+      "selectors": [
+        "Login_InvalidDisabledOrMissingUser_ReturnsGenericUnauthorizedWithoutSession"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginSessionTests.cs",
+      "title": "登录失败通用 401 不建会话"
+    },
+    {
+      "case_id": "TC-I-7",
+      "covers": [
+        "AC-5",
+        "AC-S7",
+        "AC-S8",
+        "FR-2",
+        "FS-3",
+        "设计§6.4",
+        "设计§6.8",
+        "Plan S-4"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-4",
+      "required": true,
+      "selectors": [
+        "Login_InvalidReturnTo_ReturnsBadRequestWithoutSession"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginReturnToTests.cs",
+      "title": "非法 returnTo 拒绝"
+    },
+    {
+      "case_id": "TC-I-8",
+      "covers": [
+        "AC-S7",
+        "AC-S8",
+        "FR-2",
+        "FS-3",
+        "设计§6.4",
+        "设计§6.6",
+        "Plan S-4"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-4",
+      "required": true,
+      "selectors": [
+        "Login_ConfigurableCookieAndSessionLifetime_ReplacesExistingSession"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LoginSessionTests.cs",
+      "title": "Cookie/会话有效期配置与替换旧会话"
+    },
+    {
+      "case_id": "TC-I-9",
+      "covers": [
+        "AC-3",
+        "AC-S7",
+        "AC-S8",
+        "AC-S11",
+        "AC-S12",
+        "FR-3",
+        "FR-4",
+        "FS-3",
+        "FS-4",
+        "FS-5",
+        "设计§6.4",
+        "Plan S-5"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-5",
+      "required": true,
+      "selectors": [
+        "Authorize_WithoutValidSession_RedirectsToSsoLoginWithEncodedReturnToAndNoCode"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/AuthorizeEndpointTests.cs",
+      "title": "无会话 authorize 重定向 SSO 登录页"
+    },
+    {
+      "case_id": "TC-I-10",
+      "covers": [
+        "AC-3",
+        "AC-4",
+        "AC-8",
+        "AC-S7",
+        "AC-S10",
+        "AC-S11",
+        "AC-S12",
+        "AC-S13",
+        "FR-3",
+        "FR-4",
+        "FS-3",
+        "FS-4",
+        "FS-5",
+        "设计§6.4",
+        "Plan S-5"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-5",
+      "required": true,
+      "selectors": [
+        "Authorize_WithValidSession_IssuesHashedBoundCodeAndRedirectsWithCodeAndState"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/AuthorizeEndpointTests.cs",
+      "title": "有效会话 authorize 签发授权码"
+    },
+    {
+      "case_id": "TC-I-11",
+      "covers": [
+        "AC-8",
+        "AC-S8",
+        "AC-S9",
+        "AC-S10",
+        "AC-S12",
+        "FR-3",
+        "FR-4",
+        "FS-4",
+        "FS-5",
+        "设计§6.4",
+        "设计§6.6",
+        "Plan S-5"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-5",
+      "required": true,
+      "selectors": [
+        "Authorize_InvalidClientRedirectOrParameters_ReturnsOAuthErrorWithoutCode"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/AuthorizeEndpointTests.cs",
+      "title": "authorize 非法参数返回 OAuth 错误"
+    },
+    {
+      "case_id": "TC-I-12",
+      "covers": [
+        "AC-3",
+        "AC-4",
+        "AC-9",
+        "AC-S11",
+        "AC-S12",
+        "AC-S13",
+        "AC-S14",
+        "AC-S20",
+        "AC-S21",
+        "FR-3",
+        "FS-5",
+        "FS-6",
+        "FS-9",
+        "设计§6.4",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-6",
+      "required": true,
+      "selectors": [
+        "Token_ValidCodeAndVerifier_IssuesSignedAccessAndIdTokensWithExpectedClaims"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/TokenEndpointTests.cs",
+      "title": "token 成功签发 access/id_token"
+    },
+    {
+      "case_id": "TC-I-13",
+      "covers": [
+        "AC-9",
+        "AC-S12",
+        "AC-S13",
+        "FR-3",
+        "FS-5",
+        "设计§6.4",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-6",
+      "required": true,
+      "selectors": [
+        "Token_CodeReplayExpiredInvalidCrossClientRedirectMismatchOrPkceFailure_ReturnsInvalidGrant"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/TokenEndpointTests.cs",
+      "title": "token 授权码重放/过期/错绑/PKCE 失败"
+    },
+    {
+      "case_id": "TC-I-14",
+      "covers": [
+        "AC-9",
+        "AC-S6",
+        "AC-S12",
+        "AC-S13",
+        "AC-S14",
+        "FR-3",
+        "FS-5",
+        "设计§6.4",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-6",
+      "required": true,
+      "selectors": [
+        "Token_UnsupportedGrantTypesIncludingRefresh_ReturnUnsupportedGrantType_AndSessionOrUserInvalidRejectsCode"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/TokenEndpointTests.cs",
+      "title": "token 不支持 grant_type 与会话/用户失效"
+    },
+    {
+      "case_id": "TC-I-15",
+      "covers": [
+        "AC-3",
+        "AC-S13",
+        "AC-S14",
+        "FR-3",
+        "FR-9",
+        "FS-5",
+        "FS-6",
+        "FS-9",
+        "设计§6.4",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-6",
+      "required": true,
+      "selectors": [
+        "UserInfo_ValidAccessToken_ReturnsProfileJson"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/UserInfoBearerTests.cs",
+      "title": "userinfo 有效令牌返回用户信息"
+    },
+    {
+      "case_id": "TC-I-16",
+      "covers": [
+        "AC-9",
+        "AC-10",
+        "AC-S13",
+        "AC-S15",
+        "AC-S16",
+        "AC-S27",
+        "FR-8",
+        "FR-9",
+        "FS-5",
+        "FS-6",
+        "设计§6.4",
+        "设计§6.5",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-6",
+      "required": true,
+      "selectors": [
+        "UserInfo_InvalidTokens_ReturnUnauthorizedInvalidTokenWithHeader"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/UserInfoBearerTests.cs",
+      "title": "userinfo 无效令牌 401 与响应头"
+    },
+    {
+      "case_id": "TC-I-17",
+      "covers": [
+        "AC-4",
+        "AC-9",
+        "AC-11",
+        "AC-S14",
+        "AC-S27",
+        "FR-3",
+        "FR-8",
+        "FS-5",
+        "FS-6",
+        "FS-11",
+        "设计§6.4",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-6",
+      "required": true,
+      "selectors": [
+        "UserInfo_DoesNotRequireSsoSession_AndExpiredTokenCanReauthorizeWithValidSession"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/OAuth/UserInfoBearerTests.cs",
+      "title": "userinfo 无会话要求与过期令牌重新授权"
+    },
+    {
+      "case_id": "TC-I-18",
+      "covers": [
+        "AC-9",
+        "AC-11",
+        "AC-S13",
+        "AC-S14",
+        "AC-S26",
+        "AC-S27",
+        "FR-3",
+        "FR-8",
+        "FS-5",
+        "FS-11",
+        "设计§6.3",
+        "设计§6.4",
+        "Plan S-7"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-7",
+      "required": true,
+      "selectors": [
+        "Logout_RevokesCurrentJtiDeletesSessionExpiresCookie_AndTokenIsImmediatelyRejected"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LogoutRevocationTests.cs",
+      "title": "logout 撤销与立即 401"
+    },
+    {
+      "case_id": "TC-I-19",
+      "covers": [
+        "AC-4",
+        "AC-11",
+        "AC-S14",
+        "AC-S26",
+        "AC-S27",
+        "FR-3",
+        "FR-8",
+        "FS-5",
+        "FS-11",
+        "设计§6.4",
+        "Plan S-7"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-7",
+      "required": true,
+      "selectors": [
+        "Logout_DoesNotRevokeOtherClientToken_NoSlo"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LogoutRevocationTests.cs",
+      "title": "logout 不撤销其他客户端令牌、无 SLO"
+    },
+    {
+      "case_id": "TC-I-20",
+      "covers": [
+        "AC-11",
+        "AC-S14",
+        "AC-S26",
+        "FR-8",
+        "FS-11",
+        "设计§6.3",
+        "设计§6.4",
+        "Plan S-7"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-7",
+      "required": true,
+      "selectors": [
+        "Logout_IsIdempotentWithoutCredentials_AndOpportunisticallyCleansExpiredRevocations"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Auth/LogoutRevocationTests.cs",
+      "title": "logout 幂等与过期撤销清理"
+    },
+    {
+      "case_id": "TC-I-21",
+      "covers": [
+        "AC-6",
+        "AC-10",
+        "AC-S3",
+        "AC-S23",
+        "FR-5",
+        "FR-9",
+        "FS-2",
+        "FS-6",
+        "FS-10",
+        "设计§6.5",
+        "Plan S-8"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-8",
+      "required": true,
+      "selectors": [
+        "Users_ListGet_PaginationKeywordSortAndNoPassword"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Users/UsersApiTests.cs",
+      "title": "用户列表与详情"
+    },
+    {
+      "case_id": "TC-I-22",
+      "covers": [
+        "AC-6",
+        "AC-S4",
+        "AC-S6",
+        "AC-S23",
+        "FR-5",
+        "FR-9",
+        "FS-2",
+        "FS-10",
+        "设计§6.3",
+        "设计§6.5",
+        "Plan S-8"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-8",
+      "required": true,
+      "selectors": [
+        "Users_CreateUpdateResetPasswordDelete_AndNewUserCanLogin"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Users/UsersApiTests.cs",
+      "title": "用户创建、编辑、重置密码、删除与新用户登录"
+    },
+    {
+      "case_id": "TC-I-23",
+      "covers": [
+        "AC-5",
+        "AC-6",
+        "AC-S5",
+        "AC-S23",
+        "FR-5",
+        "FS-2",
+        "设计§6.5",
+        "Plan S-8"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-8",
+      "required": true,
+      "selectors": [
+        "Users_InvalidInputOrDuplicate_ReturnsFieldErrorsOrConflict_WithoutPartialWrites"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Users/UsersApiTests.cs",
+      "title": "用户非法输入与重复用户名"
+    },
+    {
+      "case_id": "TC-I-24",
+      "covers": [
+        "AC-6",
+        "AC-9",
+        "AC-S6",
+        "AC-S23",
+        "FR-2",
+        "FR-5",
+        "FR-9",
+        "FS-2",
+        "FS-6",
+        "设计§6.3",
+        "设计§6.5",
+        "Plan S-8"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-8",
+      "required": true,
+      "selectors": [
+        "Users_DisableResetDelete_InvalidatesTokensSessionsAndCodes_ReenableDoesNotRevive"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Users/UsersApiTests.cs",
+      "title": "禁用/重置/删除用户使令牌、会话、授权码失效"
+    },
+    {
+      "case_id": "TC-I-25",
+      "covers": [
+        "AC-10",
+        "AC-S15",
+        "AC-S16",
+        "AC-S23",
+        "FR-5",
+        "FR-9",
+        "FS-2",
+        "FS-6",
+        "设计§6.5",
+        "Plan S-8"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-8",
+      "required": true,
+      "selectors": [
+        "Users_RequireBearer_AllowAnyAuthenticatedUser_WithoutRolesOrAppsGating"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Users/UsersApiTests.cs",
+      "title": "用户 API 认证与访问控制"
+    },
+    {
+      "case_id": "TC-I-26",
+      "covers": [
+        "AC-7",
+        "AC-S17",
+        "AC-S24",
+        "FR-6",
+        "FS-7",
+        "FS-10",
+        "设计§6.5",
+        "Plan S-9"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-9",
+      "required": true,
+      "selectors": [
+        "Apps_CrudListGetPaginationKeywordSort"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Apps/AppsApiTests.cs",
+      "title": "应用 CRUD、列表与详情"
+    },
+    {
+      "case_id": "TC-I-27",
+      "covers": [
+        "AC-7",
+        "AC-S17",
+        "AC-S24",
+        "FR-6",
+        "FS-7",
+        "设计§6.5",
+        "Plan S-9"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-9",
+      "required": true,
+      "selectors": [
+        "Apps_InvalidInputDuplicateOrMissing_ReturnsFieldErrorsConflictOrNotFoundWithoutPartialWrites"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Apps/AppsApiTests.cs",
+      "title": "应用非法输入、重复与缺失"
+    },
+    {
+      "case_id": "TC-I-28",
+      "covers": [
+        "AC-7",
+        "AC-10",
+        "AC-S16",
+        "AC-S24",
+        "FR-6",
+        "FR-9",
+        "FS-6",
+        "FS-7",
+        "FS-10",
+        "设计§6.5",
+        "Plan S-9"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-9",
+      "required": true,
+      "selectors": [
+        "Apps_RequireBearer_AllowAnyAuthenticatedUser_WithoutRoles"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Apps/AppsApiTests.cs",
+      "title": "应用 API 认证与访问控制"
+    },
+    {
+      "case_id": "TC-I-29",
+      "covers": [
+        "AC-4",
+        "AC-7",
+        "AC-8",
+        "AC-S9",
+        "AC-S18",
+        "FR-3",
+        "FR-4",
+        "FR-6",
+        "FS-4",
+        "FS-5",
+        "FS-7",
+        "设计§6.4",
+        "设计§6.5",
+        "设计§6.6",
+        "Plan S-9"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "integration",
+      "owner_step": "S-9",
+      "required": true,
+      "selectors": [
+        "Apps_Crud_DoesNotChangeOAuthClientsWhitelistOrAuthorizationFlow"
+      ],
+      "test_file": "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Apps/AppsApiTests.cs",
+      "title": "应用 CRUD 与 OAuth 流程解耦"
+    }
+  ],
+  "change_id": "ARCH-CHG-0009",
+  "checks": [
+    {
+      "check_id": "TC-SA-1",
+      "covers": [
+        "AC-1",
+        "AC-12",
+        "AC-S1",
+        "AC-S2",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "设计§6.2",
+        "设计§6.3",
+        "设计§6.5",
+        "设计§6.9",
+        "Plan S-1"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-1",
+      "required": true,
+      "title": "S-1 后端工程布局与 SQLite 基础静态检查"
+    },
+    {
+      "check_id": "TC-SA-2",
+      "covers": [
+        "AC-1",
+        "AC-2",
+        "AC-S1",
+        "AC-S28",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "FS-12",
+        "设计§6.6",
+        "Plan S-1"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-1",
+      "required": true,
+      "title": "S-1 Host 与配置骨架静态检查"
+    },
+    {
+      "check_id": "TC-SA-3",
+      "covers": [
+        "AC-1",
+        "AC-S1",
+        "AC-S28",
+        "FR-1",
+        "FR-10",
+        "FS-1",
+        "FS-12",
+        "设计§6.6",
+        "设计§6.9",
+        "Plan S-2"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-2",
+      "required": true,
+      "title": "S-2 配置校验代码与密钥分离静态检查"
+    },
+    {
+      "check_id": "TC-SA-4",
+      "covers": [
+        "AC-9",
+        "AC-S14",
+        "AC-S28",
+        "FR-3",
+        "FR-8",
+        "FR-9",
+        "FS-5",
+        "FS-6",
+        "设计§6.4",
+        "设计§6.9",
+        "设计§6.13",
+        "Plan S-6"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-6",
+      "required": true,
+      "title": "S-6 OAuth 禁止扩展与敏感日志静态检查"
+    },
+    {
+      "check_id": "TC-SA-5",
+      "covers": [
+        "AC-7",
+        "AC-8",
+        "AC-S9",
+        "AC-S16",
+        "AC-S18",
+        "AC-S24",
+        "FR-3",
+        "FR-4",
+        "FR-6",
+        "FR-9",
+        "FS-4",
+        "FS-6",
+        "FS-7",
+        "设计§6.5",
+        "设计§6.6",
+        "设计§6.9",
+        "设计§6.13",
+        "Plan S-9"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-9",
+      "required": true,
+      "title": "S-9 应用管理与 OAuth 配置解耦静态检查"
+    },
+    {
+      "check_id": "TC-SA-6",
+      "covers": [
+        "AC-3",
+        "AC-5",
+        "AC-12",
+        "AC-S8",
+        "AC-S20",
+        "AC-S22",
+        "AC-S28",
+        "FR-2",
+        "FR-3",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "设计§6.9",
+        "Plan S-10"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-10",
+      "required": true,
+      "title": "S-10 apps/sso 真实登录页静态与改动范围检查"
+    },
+    {
+      "check_id": "TC-SA-7",
+      "covers": [
+        "AC-3",
+        "AC-4",
+        "AC-11",
+        "AC-12",
+        "AC-S20",
+        "AC-S22",
+        "AC-S25",
+        "AC-S26",
+        "AC-S27",
+        "AC-S28",
+        "FR-2",
+        "FR-3",
+        "FR-7",
+        "FR-8",
+        "FS-9",
+        "FS-11",
+        "设计§6.7",
+        "设计§6.9",
+        "Plan S-11"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-11",
+      "required": true,
+      "title": "S-11 apps/iam-admin 真实 OAuth 与 401/登出静态与改动范围检查"
+    },
+    {
+      "check_id": "TC-SA-8",
+      "covers": [
+        "AC-3",
+        "AC-4",
+        "AC-11",
+        "AC-12",
+        "AC-S21",
+        "AC-S22",
+        "AC-S25",
+        "AC-S26",
+        "AC-S27",
+        "AC-S28",
+        "FR-2",
+        "FR-3",
+        "FR-7",
+        "FR-8",
+        "FS-9",
+        "FS-11",
+        "设计§6.7",
+        "设计§6.9",
+        "Plan S-12"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-12",
+      "required": true,
+      "title": "S-12 apps/file-admin 真实 OAuth 与 401/登出静态与改动范围检查"
+    },
+    {
+      "check_id": "TC-SA-9",
+      "covers": [
+        "AC-6",
+        "AC-7",
+        "AC-10",
+        "AC-12",
+        "AC-S9",
+        "AC-S17",
+        "AC-S23",
+        "AC-S24",
+        "AC-S25",
+        "FR-5",
+        "FR-6",
+        "FR-7",
+        "FR-9",
+        "FS-10",
+        "设计§6.5",
+        "设计§6.6",
+        "设计§6.7",
+        "Plan S-13"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-13",
+      "required": true,
+      "title": "S-13 iam-admin 用户/应用管理页面静态检查"
+    },
+    {
+      "check_id": "TC-SA-10",
+      "covers": [
+        "AC-13",
+        "AC-S28",
+        "AC-S29",
+        "FR-7",
+        "FR-10",
+        "FS-12",
+        "设计§6.10",
+        "设计§6.13",
+        "Plan S-14"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "static_analysis",
+      "owner_step": "S-14",
+      "required": true,
+      "title": "S-14 文档同步与保护文档静态检查"
+    },
+    {
+      "check_id": "TC-BV-1",
+      "covers": [
+        "AC-1",
+        "AC-12",
+        "AC-S1",
+        "FR-1",
+        "FS-1",
+        "设计§6.2",
+        "Plan S-1"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "fail"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-1",
+      "required": true,
+      "title": "S-1 后端解决方案构建"
+    },
+    {
+      "check_id": "TC-BV-2",
+      "covers": [
+        "AC-3",
+        "AC-12",
+        "AC-S12",
+        "AC-S22",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "Plan S-10"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-10",
+      "required": true,
+      "title": "S-10 apps/sso 类型检查"
+    },
+    {
+      "check_id": "TC-BV-3",
+      "covers": [
+        "AC-3",
+        "AC-12",
+        "AC-S12",
+        "AC-S22",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "Plan S-10"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-10",
+      "required": true,
+      "title": "S-10 apps/sso 构建"
+    },
+    {
+      "check_id": "TC-BV-4",
+      "covers": [
+        "AC-12",
+        "AC-S12",
+        "AC-S20",
+        "AC-S22",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "Plan S-11"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-11",
+      "required": true,
+      "title": "S-11 apps/iam-admin 类型检查"
+    },
+    {
+      "check_id": "TC-BV-5",
+      "covers": [
+        "AC-12",
+        "AC-S12",
+        "AC-S20",
+        "AC-S22",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "Plan S-11"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-11",
+      "required": true,
+      "title": "S-11 apps/iam-admin 构建"
+    },
+    {
+      "check_id": "TC-BV-6",
+      "covers": [
+        "AC-12",
+        "AC-S12",
+        "AC-S21",
+        "AC-S22",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "Plan S-12"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-12",
+      "required": true,
+      "title": "S-12 apps/file-admin 类型检查"
+    },
+    {
+      "check_id": "TC-BV-7",
+      "covers": [
+        "AC-12",
+        "AC-S12",
+        "AC-S21",
+        "AC-S22",
+        "FR-7",
+        "FS-9",
+        "设计§6.7",
+        "Plan S-12"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-12",
+      "required": true,
+      "title": "S-12 apps/file-admin 构建"
+    },
+    {
+      "check_id": "TC-BV-8",
+      "covers": [
+        "AC-6",
+        "AC-7",
+        "AC-12",
+        "AC-S12",
+        "AC-S22",
+        "AC-S23",
+        "AC-S24",
+        "FR-5",
+        "FR-6",
+        "FR-7",
+        "FS-10",
+        "设计§6.7",
+        "Plan S-13"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-13",
+      "required": true,
+      "title": "S-13 apps/iam-admin 管理页面类型检查"
+    },
+    {
+      "check_id": "TC-BV-9",
+      "covers": [
+        "AC-6",
+        "AC-7",
+        "AC-12",
+        "AC-S12",
+        "AC-S22",
+        "AC-S23",
+        "AC-S24",
+        "FR-5",
+        "FR-6",
+        "FR-7",
+        "FS-10",
+        "设计§6.7",
+        "Plan S-13"
+      ],
+      "expected": {
+        "final": "pass",
+        "green": "pass",
+        "red": "pass"
+      },
+      "kind": "build_verification",
+      "owner_step": "S-13",
+      "required": true,
+      "title": "S-13 apps/iam-admin 管理页面构建"
+    }
+  ],
+  "fingerprints": {
+    "algorithm": "sha256",
+    "include": [
+      "aspnet-core/modules/iam/test/Nexus.Iam.Tests/**/*.cs",
+      "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/**/*.cs"
+    ]
+  },
+  "manifest_version": 1,
+  "mode": "full",
+  "run_profiles": [
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nsln='aspnet-core/Nexus.Iam.sln'\nN(os.path.isfile(sln),'missing '+sln)\nps=['aspnet-core/modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj','aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj','aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj','aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj','aspnet-core/services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj']\nfor p in ps:N(os.path.isfile(p),'missing '+p)\ns=R(sln)\nfor p in ps:N(os.path.basename(p) in s,'sln missing '+os.path.basename(p))\nallp=W('aspnet-core')\ncps=[p for p in allp if p.endswith('.csproj')]\nt='\\n'.join(R(p) for p in cps)\nN('Microsoft.EntityFrameworkCore.Sqlite' in t,'sqlite package missing')\nN(re.search(r'(?i)npgsql|pomelo|mysql|sqlserver|sqlclient|oracle|mongodb',t) is None,'forbidden db package')\nbase=subprocess.run(['git','rev-list','--max-parents=0','HEAD'],capture_output=True,text=True).stdout.split()\nN(base,'git baseline missing')\nif base:\n    before=set(subprocess.run(['git','ls-tree','-d','--name-only',base[0]],capture_output=True,text=True).stdout.split())\n    now={d for d in os.listdir('.') if os.path.isdir(d) and not d.startswith('.')}\n    extra=now-before-{'node_modules','fast-api'}\n    N(not extra,'new top-level dir '+str(sorted(extra)))\nef='aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore'\nefc=[p for p in W(ef) if p.endswith('.cs')]\nN(any('Migrations' in p for p in efc),'missing migrations')\net='\\n'.join(R(p) for p in efc)\nfor x in ['iam_users','iam_apps','iam_sessions','iam_authorization_codes','iam_revoked_tokens']:N(x in et,'missing table '+x)\ncs='\\n'.join(R(p) for p in allp if p.endswith('.cs'))\nfor x in ['40001','40101','40401','40901','50001']:N(x in cs,'missing error code '+x)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-1-sa1.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "git 仓库可用且初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "red:S-1:sa1",
+      "required_ids": [
+        "TC-SA-1"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nsln='aspnet-core/Nexus.Iam.sln'\nN(os.path.isfile(sln),'missing '+sln)\nps=['aspnet-core/modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj','aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj','aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj','aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj','aspnet-core/services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj']\nfor p in ps:N(os.path.isfile(p),'missing '+p)\ns=R(sln)\nfor p in ps:N(os.path.basename(p) in s,'sln missing '+os.path.basename(p))\nallp=W('aspnet-core')\ncps=[p for p in allp if p.endswith('.csproj')]\nt='\\n'.join(R(p) for p in cps)\nN('Microsoft.EntityFrameworkCore.Sqlite' in t,'sqlite package missing')\nN(re.search(r'(?i)npgsql|pomelo|mysql|sqlserver|sqlclient|oracle|mongodb',t) is None,'forbidden db package')\nbase=subprocess.run(['git','rev-list','--max-parents=0','HEAD'],capture_output=True,text=True).stdout.split()\nN(base,'git baseline missing')\nif base:\n    before=set(subprocess.run(['git','ls-tree','-d','--name-only',base[0]],capture_output=True,text=True).stdout.split())\n    now={d for d in os.listdir('.') if os.path.isdir(d) and not d.startswith('.')}\n    extra=now-before-{'node_modules','fast-api'}\n    N(not extra,'new top-level dir '+str(sorted(extra)))\nef='aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore'\nefc=[p for p in W(ef) if p.endswith('.cs')]\nN(any('Migrations' in p for p in efc),'missing migrations')\net='\\n'.join(R(p) for p in efc)\nfor x in ['iam_users','iam_apps','iam_sessions','iam_authorization_codes','iam_revoked_tokens']:N(x in et,'missing table '+x)\ncs='\\n'.join(R(p) for p in allp if p.endswith('.cs'))\nfor x in ['40001','40101','40401','40901','50001']:N(x in cs,'missing error code '+x)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-1-sa1.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "git 仓库可用且初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "green:S-1:sa1",
+      "required_ids": [
+        "TC-SA-1"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nsln='aspnet-core/Nexus.Iam.sln'\nN(os.path.isfile(sln),'missing '+sln)\nps=['aspnet-core/modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj','aspnet-core/modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj','aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj','aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj','aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj','aspnet-core/services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj']\nfor p in ps:N(os.path.isfile(p),'missing '+p)\ns=R(sln)\nfor p in ps:N(os.path.basename(p) in s,'sln missing '+os.path.basename(p))\nallp=W('aspnet-core')\ncps=[p for p in allp if p.endswith('.csproj')]\nt='\\n'.join(R(p) for p in cps)\nN('Microsoft.EntityFrameworkCore.Sqlite' in t,'sqlite package missing')\nN(re.search(r'(?i)npgsql|pomelo|mysql|sqlserver|sqlclient|oracle|mongodb',t) is None,'forbidden db package')\nbase=subprocess.run(['git','rev-list','--max-parents=0','HEAD'],capture_output=True,text=True).stdout.split()\nN(base,'git baseline missing')\nif base:\n    before=set(subprocess.run(['git','ls-tree','-d','--name-only',base[0]],capture_output=True,text=True).stdout.split())\n    now={d for d in os.listdir('.') if os.path.isdir(d) and not d.startswith('.')}\n    extra=now-before-{'node_modules','fast-api'}\n    N(not extra,'new top-level dir '+str(sorted(extra)))\nef='aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore'\nefc=[p for p in W(ef) if p.endswith('.cs')]\nN(any('Migrations' in p for p in efc),'missing migrations')\net='\\n'.join(R(p) for p in efc)\nfor x in ['iam_users','iam_apps','iam_sessions','iam_authorization_codes','iam_revoked_tokens']:N(x in et,'missing table '+x)\ncs='\\n'.join(R(p) for p in allp if p.endswith('.cs'))\nfor x in ['40001','40101','40401','40901','50001']:N(x in cs,'missing error code '+x)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-1-sa1.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "git 仓库可用且初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "final:S-1:sa1",
+      "required_ids": [
+        "TC-SA-1"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,json\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\nH='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nP=H+'Program.cs'\nB=H+'appsettings.json'\nD=H+'appsettings.Development.json'\nfor x in [P,B,D]:N(os.path.isfile(x),'missing '+x)\npr=R(P);bt=R(B);dt=R(D)\nN('partial class Program' in pr,'Program partial missing')\nN('Migrate' in pr,'Migrate missing')\nN('http://localhost:5000' in pr+bt+dt,'localhost:5000 missing')\nfor k in ['Iam','Database','Auth','Jwt','OAuth','Issuer','SsoLoginUrl','Clients','RedirectWhitelist','Seed','ClockSkewSeconds','CookieName','SessionLifetimeMinutes','AccessTokenLifetimeMinutes','AuthorizationCodeLifetimeSeconds']:N(k in bt,'base key missing '+k)\nN('Admin@123456' not in bt,'base has dev password')\nN('access_token_secret' not in bt,'base has dev key')\ndef walk(v):\n    if isinstance(v,dict):\n        for k,x in v.items():\n            if k.lower()=='signingkey' and isinstance(x,str) and x.strip():E.append('base has SigningKey')\n            walk(x)\n    elif isinstance(v,list):\n        for x in v:walk(x)\ntry:walk(json.loads(bt))\nexcept Exception as e:E.append('base json invalid '+str(e))\ntry:DV=json.loads(dt)\nexcept Exception as e:E.append('dev json invalid '+str(e));DV={}\ndef find(v,k):\n    if isinstance(v,dict):\n        for kk,x in v.items():\n            if kk.lower()==k.lower() and isinstance(x,str):return x\n            y=find(x,k)\n            if y:return y\n    elif isinstance(v,list):\n        for x in v:\n            y=find(x,k)\n            if y:return y\n    return ''\nN(len(find(DV,'SigningKey').encode('utf-8'))>=32,'dev SigningKey missing/short')\nN(bool(find(DV,'Password')),'dev initial password missing')\nN(any(m in dt for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-1-sa2.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "red:S-1:sa2",
+      "required_ids": [
+        "TC-SA-2"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,json\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\nH='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nP=H+'Program.cs'\nB=H+'appsettings.json'\nD=H+'appsettings.Development.json'\nfor x in [P,B,D]:N(os.path.isfile(x),'missing '+x)\npr=R(P);bt=R(B);dt=R(D)\nN('partial class Program' in pr,'Program partial missing')\nN('Migrate' in pr,'Migrate missing')\nN('http://localhost:5000' in pr+bt+dt,'localhost:5000 missing')\nfor k in ['Iam','Database','Auth','Jwt','OAuth','Issuer','SsoLoginUrl','Clients','RedirectWhitelist','Seed','ClockSkewSeconds','CookieName','SessionLifetimeMinutes','AccessTokenLifetimeMinutes','AuthorizationCodeLifetimeSeconds']:N(k in bt,'base key missing '+k)\nN('Admin@123456' not in bt,'base has dev password')\nN('access_token_secret' not in bt,'base has dev key')\ndef walk(v):\n    if isinstance(v,dict):\n        for k,x in v.items():\n            if k.lower()=='signingkey' and isinstance(x,str) and x.strip():E.append('base has SigningKey')\n            walk(x)\n    elif isinstance(v,list):\n        for x in v:walk(x)\ntry:walk(json.loads(bt))\nexcept Exception as e:E.append('base json invalid '+str(e))\ntry:DV=json.loads(dt)\nexcept Exception as e:E.append('dev json invalid '+str(e));DV={}\ndef find(v,k):\n    if isinstance(v,dict):\n        for kk,x in v.items():\n            if kk.lower()==k.lower() and isinstance(x,str):return x\n            y=find(x,k)\n            if y:return y\n    elif isinstance(v,list):\n        for x in v:\n            y=find(x,k)\n            if y:return y\n    return ''\nN(len(find(DV,'SigningKey').encode('utf-8'))>=32,'dev SigningKey missing/short')\nN(bool(find(DV,'Password')),'dev initial password missing')\nN(any(m in dt for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-1-sa2.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "green:S-1:sa2",
+      "required_ids": [
+        "TC-SA-2"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,json\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\nH='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nP=H+'Program.cs'\nB=H+'appsettings.json'\nD=H+'appsettings.Development.json'\nfor x in [P,B,D]:N(os.path.isfile(x),'missing '+x)\npr=R(P);bt=R(B);dt=R(D)\nN('partial class Program' in pr,'Program partial missing')\nN('Migrate' in pr,'Migrate missing')\nN('http://localhost:5000' in pr+bt+dt,'localhost:5000 missing')\nfor k in ['Iam','Database','Auth','Jwt','OAuth','Issuer','SsoLoginUrl','Clients','RedirectWhitelist','Seed','ClockSkewSeconds','CookieName','SessionLifetimeMinutes','AccessTokenLifetimeMinutes','AuthorizationCodeLifetimeSeconds']:N(k in bt,'base key missing '+k)\nN('Admin@123456' not in bt,'base has dev password')\nN('access_token_secret' not in bt,'base has dev key')\ndef walk(v):\n    if isinstance(v,dict):\n        for k,x in v.items():\n            if k.lower()=='signingkey' and isinstance(x,str) and x.strip():E.append('base has SigningKey')\n            walk(x)\n    elif isinstance(v,list):\n        for x in v:walk(x)\ntry:walk(json.loads(bt))\nexcept Exception as e:E.append('base json invalid '+str(e))\ntry:DV=json.loads(dt)\nexcept Exception as e:E.append('dev json invalid '+str(e));DV={}\ndef find(v,k):\n    if isinstance(v,dict):\n        for kk,x in v.items():\n            if kk.lower()==k.lower() and isinstance(x,str):return x\n            y=find(x,k)\n            if y:return y\n    elif isinstance(v,list):\n        for x in v:\n            y=find(x,k)\n            if y:return y\n    return ''\nN(len(find(DV,'SigningKey').encode('utf-8'))>=32,'dev SigningKey missing/short')\nN(bool(find(DV,'Password')),'dev initial password missing')\nN(any(m in dt for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-1-sa2.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "final:S-1:sa2",
+      "required_ids": [
+        "TC-SA-2"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "dotnet",
+        "build",
+        "aspnet-core/Nexus.Iam.sln"
+      ],
+      "artifact": "red-S-1-bv.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "dotnet SDK 可用（不要求解决方案已存在）"
+      ],
+      "profile_id": "red:S-1:bv",
+      "required_ids": [
+        "TC-BV-1"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "dotnet",
+        "build",
+        "aspnet-core/Nexus.Iam.sln"
+      ],
+      "artifact": "green-S-1-bv.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "dotnet SDK 可用"
+      ],
+      "profile_id": "green:S-1:bv",
+      "required_ids": [
+        "TC-BV-1"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "dotnet",
+        "build",
+        "aspnet-core/Nexus.Iam.sln"
+      ],
+      "artifact": "final-S-1-bv.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "dotnet SDK 可用"
+      ],
+      "profile_id": "final:S-1:bv",
+      "required_ids": [
+        "TC-BV-1"
+      ],
+      "step_id": "S-1",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\na=[p for p in W('aspnet-core/modules/iam/src/Nexus.Iam.Application/Configuration') if p.endswith('.cs')]\nc=[p for p in W('aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Configuration') if p.endswith('.cs')]\nN(bool(a),'missing Application/Configuration cs')\nN(bool(c),'missing Application.Contracts/Configuration cs')\nt='\\n'.join(R(p) for p in a+c)\nfor k in ['SigningKey','ClockSkewSeconds','Clients','RedirectWhitelist','SsoLoginUrl','Issuer','Validate']:N(k in t,'missing '+k)\nN('Admin@123456' not in t,'hardcoded dev password')\nN('access_token_secret' not in t,'hardcoded dev key')\nh='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nb=R(h+'appsettings.json');d=R(h+'appsettings.Development.json')\nN('Admin@123456' not in b,'base has dev password')\nN('access_token_secret' not in b,'base has dev key')\nN(any(m in d for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-2-sa3.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "red:S-2:sa3",
+      "required_ids": [
+        "TC-SA-3"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\na=[p for p in W('aspnet-core/modules/iam/src/Nexus.Iam.Application/Configuration') if p.endswith('.cs')]\nc=[p for p in W('aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Configuration') if p.endswith('.cs')]\nN(bool(a),'missing Application/Configuration cs')\nN(bool(c),'missing Application.Contracts/Configuration cs')\nt='\\n'.join(R(p) for p in a+c)\nfor k in ['SigningKey','ClockSkewSeconds','Clients','RedirectWhitelist','SsoLoginUrl','Issuer','Validate']:N(k in t,'missing '+k)\nN('Admin@123456' not in t,'hardcoded dev password')\nN('access_token_secret' not in t,'hardcoded dev key')\nh='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nb=R(h+'appsettings.json');d=R(h+'appsettings.Development.json')\nN('Admin@123456' not in b,'base has dev password')\nN('access_token_secret' not in b,'base has dev key')\nN(any(m in d for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-2-sa3.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "green:S-2:sa3",
+      "required_ids": [
+        "TC-SA-3"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\na=[p for p in W('aspnet-core/modules/iam/src/Nexus.Iam.Application/Configuration') if p.endswith('.cs')]\nc=[p for p in W('aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Configuration') if p.endswith('.cs')]\nN(bool(a),'missing Application/Configuration cs')\nN(bool(c),'missing Application.Contracts/Configuration cs')\nt='\\n'.join(R(p) for p in a+c)\nfor k in ['SigningKey','ClockSkewSeconds','Clients','RedirectWhitelist','SsoLoginUrl','Issuer','Validate']:N(k in t,'missing '+k)\nN('Admin@123456' not in t,'hardcoded dev password')\nN('access_token_secret' not in t,'hardcoded dev key')\nh='aspnet-core/services/Nexus.Iam.HttpApi.Host/'\nb=R(h+'appsettings.json');d=R(h+'appsettings.Development.json')\nN('Admin@123456' not in b,'base has dev password')\nN('access_token_secret' not in b,'base has dev key')\nN(any(m in d for m in ['仅开发','仅用于开发','开发使用','仅本地开发','开发环境']),'dev marker missing')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-2-sa3.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "final:S-2:sa3",
+      "required_ids": [
+        "TC-SA-3"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-2-unit.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-2-unit.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-2:unit",
+      "required_ids": [
+        "TC-U-1",
+        "TC-U-2",
+        "TC-U-3",
+        "TC-U-4",
+        "TC-U-5",
+        "TC-U-6",
+        "TC-U-7",
+        "TC-U-8",
+        "TC-U-9",
+        "TC-U-10",
+        "TC-U-11"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-2-unit.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-2-unit.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-2:unit",
+      "required_ids": [
+        "TC-U-1",
+        "TC-U-2",
+        "TC-U-3",
+        "TC-U-4",
+        "TC-U-5",
+        "TC-U-6",
+        "TC-U-7",
+        "TC-U-8",
+        "TC-U-9",
+        "TC-U-10",
+        "TC-U-11"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.Tests/Nexus.Iam.Tests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-2-unit.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-2-unit.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-2:unit",
+      "required_ids": [
+        "TC-U-1",
+        "TC-U-2",
+        "TC-U-3",
+        "TC-U-4",
+        "TC-U-5",
+        "TC-U-6",
+        "TC-U-7",
+        "TC-U-8",
+        "TC-U-9",
+        "TC-U-10",
+        "TC-U-11"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-2-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-2-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-2:int",
+      "required_ids": [
+        "TC-I-1",
+        "TC-I-2"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-2-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-2-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-2:int",
+      "required_ids": [
+        "TC-I-1",
+        "TC-I-2"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-2-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-2-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-2:int",
+      "required_ids": [
+        "TC-I-1",
+        "TC-I-2"
+      ],
+      "step_id": "S-2",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-3-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-3-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-3:int",
+      "required_ids": [
+        "TC-I-3",
+        "TC-I-4"
+      ],
+      "step_id": "S-3",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-3-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-3-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-3:int",
+      "required_ids": [
+        "TC-I-3",
+        "TC-I-4"
+      ],
+      "step_id": "S-3",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-3-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-3-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-3:int",
+      "required_ids": [
+        "TC-I-3",
+        "TC-I-4"
+      ],
+      "step_id": "S-3",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-4-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-4-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-4:int",
+      "required_ids": [
+        "TC-I-5",
+        "TC-I-6",
+        "TC-I-7",
+        "TC-I-8"
+      ],
+      "step_id": "S-4",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-4-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-4-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-4:int",
+      "required_ids": [
+        "TC-I-5",
+        "TC-I-6",
+        "TC-I-7",
+        "TC-I-8"
+      ],
+      "step_id": "S-4",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-4-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-4-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-4:int",
+      "required_ids": [
+        "TC-I-5",
+        "TC-I-6",
+        "TC-I-7",
+        "TC-I-8"
+      ],
+      "step_id": "S-4",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-5-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-5-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-5:int",
+      "required_ids": [
+        "TC-I-9",
+        "TC-I-10",
+        "TC-I-11"
+      ],
+      "step_id": "S-5",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-5-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-5-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-5:int",
+      "required_ids": [
+        "TC-I-9",
+        "TC-I-10",
+        "TC-I-11"
+      ],
+      "step_id": "S-5",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-5-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-5-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-5:int",
+      "required_ids": [
+        "TC-I-9",
+        "TC-I-10",
+        "TC-I-11"
+      ],
+      "step_id": "S-5",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-6-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-6-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-6:int",
+      "required_ids": [
+        "TC-I-12",
+        "TC-I-13",
+        "TC-I-14",
+        "TC-I-15",
+        "TC-I-16",
+        "TC-I-17"
+      ],
+      "step_id": "S-6",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-6-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-6-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-6:int",
+      "required_ids": [
+        "TC-I-12",
+        "TC-I-13",
+        "TC-I-14",
+        "TC-I-15",
+        "TC-I-16",
+        "TC-I-17"
+      ],
+      "step_id": "S-6",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-6-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-6-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-6:int",
+      "required_ids": [
+        "TC-I-12",
+        "TC-I-13",
+        "TC-I-14",
+        "TC-I-15",
+        "TC-I-16",
+        "TC-I-17"
+      ],
+      "step_id": "S-6",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs'\nN(os.path.isfile(ctl),'missing OAuthController.cs')\nps=[ctl]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth']:\n    if os.path.isdir(d):ps+=[p for p in W(d) if p.endswith('.cs')]\nt='\\n'.join(R(p) for p in ps)\nfor k in ['grant_type','access_token','id_token','at_hash','token_use','userinfo']:N(k in t,'missing '+k)\ncs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nimport re\nfor p in cs:\n    l=p.lower()\n    for b in ['jwks','discovery','consent','refreshtoken','slo']:\n        if b in l:N(False,'forbidden file '+p)\n    s=R(p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            for b in ['.well-known','jwks','consent','refresh','revoke','introspect']:\n                if b in x:N(False,'forbidden endpoint '+p)\n    if re.search(r'class\\s+(RefreshToken|Jwks|Discovery|Consent|Slo)\\b',s):N(False,'forbidden class '+p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if any(k in x for k in ['loginformation(','logwarning(','logerror(','logdebug(','logtrace(','logcritical(','console.writeline('] ):\n            for b in ['passwordhash','signingkey','accesstoken','idtoken','refreshtoken','authorizationheader','cookievalue']:\n                if b in x:N(False,'sensitive log '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-6-sa4.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "red:S-6:sa4",
+      "required_ids": [
+        "TC-SA-4"
+      ],
+      "step_id": "S-6",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs'\nN(os.path.isfile(ctl),'missing OAuthController.cs')\nps=[ctl]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth']:\n    if os.path.isdir(d):ps+=[p for p in W(d) if p.endswith('.cs')]\nt='\\n'.join(R(p) for p in ps)\nfor k in ['grant_type','access_token','id_token','at_hash','token_use','userinfo']:N(k in t,'missing '+k)\ncs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nimport re\nfor p in cs:\n    l=p.lower()\n    for b in ['jwks','discovery','consent','refreshtoken','slo']:\n        if b in l:N(False,'forbidden file '+p)\n    s=R(p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            for b in ['.well-known','jwks','consent','refresh','revoke','introspect']:\n                if b in x:N(False,'forbidden endpoint '+p)\n    if re.search(r'class\\s+(RefreshToken|Jwks|Discovery|Consent|Slo)\\b',s):N(False,'forbidden class '+p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if any(k in x for k in ['loginformation(','logwarning(','logerror(','logdebug(','logtrace(','logcritical(','console.writeline('] ):\n            for b in ['passwordhash','signingkey','accesstoken','idtoken','refreshtoken','authorizationheader','cookievalue']:\n                if b in x:N(False,'sensitive log '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-6-sa4.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "green:S-6:sa4",
+      "required_ids": [
+        "TC-SA-4"
+      ],
+      "step_id": "S-6",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs'\nN(os.path.isfile(ctl),'missing OAuthController.cs')\nps=[ctl]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth']:\n    if os.path.isdir(d):ps+=[p for p in W(d) if p.endswith('.cs')]\nt='\\n'.join(R(p) for p in ps)\nfor k in ['grant_type','access_token','id_token','at_hash','token_use','userinfo']:N(k in t,'missing '+k)\ncs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nimport re\nfor p in cs:\n    l=p.lower()\n    for b in ['jwks','discovery','consent','refreshtoken','slo']:\n        if b in l:N(False,'forbidden file '+p)\n    s=R(p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            for b in ['.well-known','jwks','consent','refresh','revoke','introspect']:\n                if b in x:N(False,'forbidden endpoint '+p)\n    if re.search(r'class\\s+(RefreshToken|Jwks|Discovery|Consent|Slo)\\b',s):N(False,'forbidden class '+p)\n    for ln in s.splitlines():\n        x=ln.strip().lower()\n        if any(k in x for k in ['loginformation(','logwarning(','logerror(','logdebug(','logtrace(','logcritical(','console.writeline('] ):\n            for b in ['passwordhash','signingkey','accesstoken','idtoken','refreshtoken','authorizationheader','cookievalue']:\n                if b in x:N(False,'sensitive log '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-6-sa4.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "final:S-6:sa4",
+      "required_ids": [
+        "TC-SA-4"
+      ],
+      "step_id": "S-6",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-7-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-7-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-7:int",
+      "required_ids": [
+        "TC-I-18",
+        "TC-I-19",
+        "TC-I-20"
+      ],
+      "step_id": "S-7",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-7-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-7-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-7:int",
+      "required_ids": [
+        "TC-I-18",
+        "TC-I-19",
+        "TC-I-20"
+      ],
+      "step_id": "S-7",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-7-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-7-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-7:int",
+      "required_ids": [
+        "TC-I-18",
+        "TC-I-19",
+        "TC-I-20"
+      ],
+      "step_id": "S-7",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-8-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-8-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-8:int",
+      "required_ids": [
+        "TC-I-21",
+        "TC-I-22",
+        "TC-I-23",
+        "TC-I-24",
+        "TC-I-25"
+      ],
+      "step_id": "S-8",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-8-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-8-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-8:int",
+      "required_ids": [
+        "TC-I-21",
+        "TC-I-22",
+        "TC-I-23",
+        "TC-I-24",
+        "TC-I-25"
+      ],
+      "step_id": "S-8",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-8-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-8-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-8:int",
+      "required_ids": [
+        "TC-I-21",
+        "TC-I-22",
+        "TC-I-23",
+        "TC-I-24",
+        "TC-I-25"
+      ],
+      "step_id": "S-8",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=red-S-9-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "red-S-9-int.trx",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "red:S-9:int",
+      "required_ids": [
+        "TC-I-26",
+        "TC-I-27",
+        "TC-I-28",
+        "TC-I-29"
+      ],
+      "step_id": "S-9",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=green-S-9-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "green-S-9-int.trx",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "green:S-9:int",
+      "required_ids": [
+        "TC-I-26",
+        "TC-I-27",
+        "TC-I-28",
+        "TC-I-29"
+      ],
+      "step_id": "S-9",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "trx",
+      "argv": [
+        "dotnet",
+        "test",
+        "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj",
+        "--logger",
+        "trx;LogFileName=final-S-9-int.trx",
+        "--results-directory",
+        "{{evidence_dir}}"
+      ],
+      "artifact": "final-S-9-int.trx",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        ".NET 8 SDK 可用且 S-1 测试工程存在",
+        "测试源码已按映射编写"
+      ],
+      "profile_id": "final:S-9:int",
+      "required_ids": [
+        "TC-I-26",
+        "TC-I-27",
+        "TC-I-28",
+        "TC-I-29"
+      ],
+      "step_id": "S-9",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nadd='aspnet-core/modules/iam/src/Nexus.Iam.Application/Apps'\nacd='aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Apps'\napp_cs=[p for p in W(add) if p.endswith('.cs')] if os.path.isdir(add) else []\ncon_cs=[p for p in W(acd) if p.endswith('.cs')] if os.path.isdir(acd) else []\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/AppsController.cs'\nN(bool(app_cs),'missing Application/Apps cs')\nN(bool(con_cs),'missing Application.Contracts/Apps cs')\nN(os.path.isfile(ctl),'missing AppsController.cs')\nct=R(ctl)\nN('api' in ct.lower() and 'apps' in ct.lower(),'AppsController route missing api/apps')\napp_src='\\n'.join(R(p) for p in app_cs+con_cs+([ctl] if os.path.isfile(ctl) else []))\noauth_files=[]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application/Configuration','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Configuration']:\n    if os.path.isdir(d):oauth_files+=[p for p in W(d) if p.endswith('.cs')]\nfor x in ['aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs']:\n    if os.path.isfile(x):oauth_files.append(x)\noauth_src='\\n'.join(R(p) for p in oauth_files)\nfor b in ['IamApp','iam_apps','IAppRepository','IamAppRepository','AppsController','Nexus.Iam.Application.Apps']:\n    N(b not in oauth_src,'oauth source references app mgmt: '+b)\nfor b in ['IamOAuthOptions','OAuthOptions','RedirectWhitelist','SsoSession','ISsoSession','AuthorizationCode','IAuthorizationCode','RevokedToken','IRecordRevokedToken','JwtTokenService','IJwtTokenService','TokenService','ITokenService','OAuthService','IOAuthService','Iam:OAuth']:\n    N(b not in app_src,'app mgmt source references oauth: '+b)\nall_cs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nfor p in all_cs:\n    bn=os.path.basename(p).lower()\n    N(not any(x in bn for x in ['oauthclient','whitelist']),'forbidden controller file '+p)\n    for ln in R(p).splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            N(not ('oauth' in x and 'client' in x),'oauth client endpoint '+p)\n            N(not any(t in x for t in ['redirect','whitelist','consent']),'forbidden endpoint '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-9-sa5.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "red:S-9:sa5",
+      "required_ids": [
+        "TC-SA-5"
+      ],
+      "step_id": "S-9",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nadd='aspnet-core/modules/iam/src/Nexus.Iam.Application/Apps'\nacd='aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Apps'\napp_cs=[p for p in W(add) if p.endswith('.cs')] if os.path.isdir(add) else []\ncon_cs=[p for p in W(acd) if p.endswith('.cs')] if os.path.isdir(acd) else []\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/AppsController.cs'\nN(bool(app_cs),'missing Application/Apps cs')\nN(bool(con_cs),'missing Application.Contracts/Apps cs')\nN(os.path.isfile(ctl),'missing AppsController.cs')\nct=R(ctl)\nN('api' in ct.lower() and 'apps' in ct.lower(),'AppsController route missing api/apps')\napp_src='\\n'.join(R(p) for p in app_cs+con_cs+([ctl] if os.path.isfile(ctl) else []))\noauth_files=[]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application/Configuration','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Configuration']:\n    if os.path.isdir(d):oauth_files+=[p for p in W(d) if p.endswith('.cs')]\nfor x in ['aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs']:\n    if os.path.isfile(x):oauth_files.append(x)\noauth_src='\\n'.join(R(p) for p in oauth_files)\nfor b in ['IamApp','iam_apps','IAppRepository','IamAppRepository','AppsController','Nexus.Iam.Application.Apps']:\n    N(b not in oauth_src,'oauth source references app mgmt: '+b)\nfor b in ['IamOAuthOptions','OAuthOptions','RedirectWhitelist','SsoSession','ISsoSession','AuthorizationCode','IAuthorizationCode','RevokedToken','IRecordRevokedToken','JwtTokenService','IJwtTokenService','TokenService','ITokenService','OAuthService','IOAuthService','Iam:OAuth']:\n    N(b not in app_src,'app mgmt source references oauth: '+b)\nall_cs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nfor p in all_cs:\n    bn=os.path.basename(p).lower()\n    N(not any(x in bn for x in ['oauthclient','whitelist']),'forbidden controller file '+p)\n    for ln in R(p).splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            N(not ('oauth' in x and 'client' in x),'oauth client endpoint '+p)\n            N(not any(t in x for t in ['redirect','whitelist','consent']),'forbidden endpoint '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-9-sa5.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "green:S-9:sa5",
+      "required_ids": [
+        "TC-SA-5"
+      ],
+      "step_id": "S-9",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8').read()\n    except Exception:\n        return ''\ndef W(d):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:o.append(os.path.join(r,x))\n    return o\nadd='aspnet-core/modules/iam/src/Nexus.Iam.Application/Apps'\nacd='aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Apps'\napp_cs=[p for p in W(add) if p.endswith('.cs')] if os.path.isdir(add) else []\ncon_cs=[p for p in W(acd) if p.endswith('.cs')] if os.path.isdir(acd) else []\nctl='aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/AppsController.cs'\nN(bool(app_cs),'missing Application/Apps cs')\nN(bool(con_cs),'missing Application.Contracts/Apps cs')\nN(os.path.isfile(ctl),'missing AppsController.cs')\nct=R(ctl)\nN('api' in ct.lower() and 'apps' in ct.lower(),'AppsController route missing api/apps')\napp_src='\\n'.join(R(p) for p in app_cs+con_cs+([ctl] if os.path.isfile(ctl) else []))\noauth_files=[]\nfor d in ['aspnet-core/modules/iam/src/Nexus.Iam.Application/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/OAuth','aspnet-core/modules/iam/src/Nexus.Iam.Application/Configuration','aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Configuration']:\n    if os.path.isdir(d):oauth_files+=[p for p in W(d) if p.endswith('.cs')]\nfor x in ['aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/OAuthController.cs']:\n    if os.path.isfile(x):oauth_files.append(x)\noauth_src='\\n'.join(R(p) for p in oauth_files)\nfor b in ['IamApp','iam_apps','IAppRepository','IamAppRepository','AppsController','Nexus.Iam.Application.Apps']:\n    N(b not in oauth_src,'oauth source references app mgmt: '+b)\nfor b in ['IamOAuthOptions','OAuthOptions','RedirectWhitelist','SsoSession','ISsoSession','AuthorizationCode','IAuthorizationCode','RevokedToken','IRecordRevokedToken','JwtTokenService','IJwtTokenService','TokenService','ITokenService','OAuthService','IOAuthService','Iam:OAuth']:\n    N(b not in app_src,'app mgmt source references oauth: '+b)\nall_cs=[p for p in W('aspnet-core') if p.endswith('.cs') and '/bin/' not in p and '/obj/' not in p] if os.path.isdir('aspnet-core') else []\nfor p in all_cs:\n    bn=os.path.basename(p).lower()\n    N(not any(x in bn for x in ['oauthclient','whitelist']),'forbidden controller file '+p)\n    for ln in R(p).splitlines():\n        x=ln.strip().lower()\n        if x.startswith('[http') or x.startswith('[route'):\n            N(not ('oauth' in x and 'client' in x),'oauth client endpoint '+p)\n            N(not any(t in x for t in ['redirect','whitelist','consent']),'forbidden endpoint '+p)\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-9-sa5.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "python3 可用"
+      ],
+      "profile_id": "final:S-9:sa5",
+      "required_ids": [
+        "TC-SA-5"
+      ],
+      "step_id": "S-9",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/sso/'\nN(not os.path.exists(a+'dev/sso-mock.ts'),'sso-mock.ts still present')\npj=R(a+'package.json')\nN('jsonwebtoken' not in pj,'jsonwebtoken in package.json')\nN('@types/jsonwebtoken' not in pj,'@types/jsonwebtoken in package.json')\nN('jsonwebtoken' not in R(a+'pnpm-lock.yaml'),'jsonwebtoken in pnpm-lock')\nenv=R(a+'.env.development')\nfor k in ['SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','access_token_secret']:\n    N(k not in env,'env has '+k)\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso-mock','jsonwebtoken','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','/api/sso/login','MOCK_USER','开发测试账号','admin / 123456','123456','（Mock）','access_token_secret','Admin@123456']:\n    N(b not in src,'src residue '+b)\nfor k in ['return_to','/api/auth/login','credentials','history.replaceState','location.replace','redirectUrl','oauth_failed']:\n    N(k in src,'src missing '+k)\nN('no-referrer' in R(a+'index.html'),'index.html no-referrer missing')\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5668','strictPort']:\n    N(k in vc,'vite missing '+k)\nfor b in ['ssoMockPlugin','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST']:\n    N(b not in vc,'vite forbidden '+b)\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\ndist=a+'dist'\ndf=[p for p in W(dist,['.js','.html'])] if os.path.isdir(dist) else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','access_token_secret','开发测试账号','MOCK_USER','SSO_JWT_SECRET','jsonwebtoken','admin / 123456']:\n    N(b not in dt,'dist residue '+b)\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/sso'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/sso'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/sso/'),'change outside apps/sso '+f)\n        r=f[len('apps/sso/'):]\n        N(r.startswith('src/') or r in ['vite.config.ts','.env.development','package.json','pnpm-lock.yaml','dev/sso-mock.ts','README.MD'],'change outside S-10 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-10-sa6.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用",
+        "apps/sso/dist 存在（green/final 先执行 green/final:S-10:bv-build）"
+      ],
+      "profile_id": "red:S-10:sa6",
+      "required_ids": [
+        "TC-SA-6"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/sso/'\nN(not os.path.exists(a+'dev/sso-mock.ts'),'sso-mock.ts still present')\npj=R(a+'package.json')\nN('jsonwebtoken' not in pj,'jsonwebtoken in package.json')\nN('@types/jsonwebtoken' not in pj,'@types/jsonwebtoken in package.json')\nN('jsonwebtoken' not in R(a+'pnpm-lock.yaml'),'jsonwebtoken in pnpm-lock')\nenv=R(a+'.env.development')\nfor k in ['SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','access_token_secret']:\n    N(k not in env,'env has '+k)\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso-mock','jsonwebtoken','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','/api/sso/login','MOCK_USER','开发测试账号','admin / 123456','123456','（Mock）','access_token_secret','Admin@123456']:\n    N(b not in src,'src residue '+b)\nfor k in ['return_to','/api/auth/login','credentials','history.replaceState','location.replace','redirectUrl','oauth_failed']:\n    N(k in src,'src missing '+k)\nN('no-referrer' in R(a+'index.html'),'index.html no-referrer missing')\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5668','strictPort']:\n    N(k in vc,'vite missing '+k)\nfor b in ['ssoMockPlugin','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST']:\n    N(b not in vc,'vite forbidden '+b)\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\ndist=a+'dist'\ndf=[p for p in W(dist,['.js','.html'])] if os.path.isdir(dist) else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','access_token_secret','开发测试账号','MOCK_USER','SSO_JWT_SECRET','jsonwebtoken','admin / 123456']:\n    N(b not in dt,'dist residue '+b)\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/sso'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/sso'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/sso/'),'change outside apps/sso '+f)\n        r=f[len('apps/sso/'):]\n        N(r.startswith('src/') or r in ['vite.config.ts','.env.development','package.json','pnpm-lock.yaml','dev/sso-mock.ts','README.MD'],'change outside S-10 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-10-sa6.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用",
+        "apps/sso/dist 存在（green/final 先执行 green/final:S-10:bv-build）"
+      ],
+      "profile_id": "green:S-10:sa6",
+      "required_ids": [
+        "TC-SA-6"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/sso/'\nN(not os.path.exists(a+'dev/sso-mock.ts'),'sso-mock.ts still present')\npj=R(a+'package.json')\nN('jsonwebtoken' not in pj,'jsonwebtoken in package.json')\nN('@types/jsonwebtoken' not in pj,'@types/jsonwebtoken in package.json')\nN('jsonwebtoken' not in R(a+'pnpm-lock.yaml'),'jsonwebtoken in pnpm-lock')\nenv=R(a+'.env.development')\nfor k in ['SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','access_token_secret']:\n    N(k not in env,'env has '+k)\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso-mock','jsonwebtoken','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','/api/sso/login','MOCK_USER','开发测试账号','admin / 123456','123456','（Mock）','access_token_secret','Admin@123456']:\n    N(b not in src,'src residue '+b)\nfor k in ['return_to','/api/auth/login','credentials','history.replaceState','location.replace','redirectUrl','oauth_failed']:\n    N(k in src,'src missing '+k)\nN('no-referrer' in R(a+'index.html'),'index.html no-referrer missing')\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5668','strictPort']:\n    N(k in vc,'vite missing '+k)\nfor b in ['ssoMockPlugin','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST']:\n    N(b not in vc,'vite forbidden '+b)\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\ndist=a+'dist'\ndf=[p for p in W(dist,['.js','.html'])] if os.path.isdir(dist) else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','access_token_secret','开发测试账号','MOCK_USER','SSO_JWT_SECRET','jsonwebtoken','admin / 123456']:\n    N(b not in dt,'dist residue '+b)\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/sso'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/sso'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/sso/'),'change outside apps/sso '+f)\n        r=f[len('apps/sso/'):]\n        N(r.startswith('src/') or r in ['vite.config.ts','.env.development','package.json','pnpm-lock.yaml','dev/sso-mock.ts','README.MD'],'change outside S-10 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-10-sa6.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用",
+        "apps/sso/dist 存在（green/final 先执行 green/final:S-10:bv-build）"
+      ],
+      "profile_id": "final:S-10:sa6",
+      "required_ids": [
+        "TC-SA-6"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "red-S-10-bv-typecheck.log",
+      "cwd": "apps/sso",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/sso 依赖可用"
+      ],
+      "profile_id": "red:S-10:bv-typecheck",
+      "required_ids": [
+        "TC-BV-2"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "green-S-10-bv-typecheck.log",
+      "cwd": "apps/sso",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/sso 依赖可用"
+      ],
+      "profile_id": "green:S-10:bv-typecheck",
+      "required_ids": [
+        "TC-BV-2"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "final-S-10-bv-typecheck.log",
+      "cwd": "apps/sso",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/sso 依赖可用"
+      ],
+      "profile_id": "final:S-10:bv-typecheck",
+      "required_ids": [
+        "TC-BV-2"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "red-S-10-bv-build.log",
+      "cwd": "apps/sso",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/sso 依赖可用"
+      ],
+      "profile_id": "red:S-10:bv-build",
+      "required_ids": [
+        "TC-BV-3"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "green-S-10-bv-build.log",
+      "cwd": "apps/sso",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/sso 依赖可用"
+      ],
+      "profile_id": "green:S-10:bv-build",
+      "required_ids": [
+        "TC-BV-3"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "final-S-10-bv-build.log",
+      "cwd": "apps/sso",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/sso 依赖可用"
+      ],
+      "profile_id": "final:S-10:bv-build",
+      "required_ids": [
+        "TC-BV-3"
+      ],
+      "step_id": "S-10",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/iam-admin/'\nop=a+'src/utils/oauth.ts'\nN(os.path.isfile(op),'missing oauth.ts')\noa=R(op)\nfor k in ['crypto','S256','state','nonce','nexus:iam-admin:oauth-pending','history.replaceState','/api/oauth/token','grant_type','authorization_code','access_token','id_token','iss','aud','exp','iat','token_use','at_hash','preferred_username','roles','beginAuthorization','VITE_IAM_ISSUER','VITE_IAM_CLIENT_ID','VITE_IAM_REDIRECT_URI','code_verifier','code_challenge','sessionStorage','redirect_uri','client_id']:\n    N(k in oa,'oauth.ts missing '+k)\nN('access_token=' not in oa and 'id_token=' not in oa,'token in url in oauth.ts')\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso_token','MOCK_USER_OPTIONS','123456','refreshTokenApi']:\n    N(b not in src,'src residue '+b)\nau=R(a+'src/api/core/auth.ts')\nfor b in ['/auth/login','/auth/refresh','/auth/logout','/auth/codes']:\n    N(b not in au,'auth.ts residue '+b)\nN('/user/info' not in R(a+'src/api/core/user.ts'),'user.ts mock info')\nN('/menu/all' not in R(a+'src/api/core/menu.ts'),'menu.ts mock menu')\nN('refreshTokenApi' not in R(a+'src/api/request.ts'),'request.ts refreshTokenApi')\nfor k in ['beginAuthorization','handleAuthorizationCallback','handleUnauthorized','/api/auth/logout','Bearer','credentials','VITE_SSO_LOGIN_URL','oauth_failed']:\n    N(k in src,'src missing '+k)\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5666','strictPort']:\n    N(k in vc,'vite missing '+k)\nN('nitromock' not in vc.lower(),'vite nitro mock')\nN('5321' not in vc,'vite 5321')\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\nfor f in ['.env.development','.env.production']:\n    e=R(a+f)\n    for k in ['VITE_PORT=5666','VITE_GLOB_API_URL=/api','VITE_ROUTER_HISTORY','VITE_NITRO_MOCK=false','VITE_SSO_LOGIN_URL','VITE_IAM_ISSUER=http://localhost:5000','VITE_IAM_CLIENT_ID=iam-admin','VITE_IAM_REDIRECT_URI=http://localhost:5666/']:\n        N(k in e,f+' missing '+k)\n    for b in ['SigningKey','access_token_secret','Admin@123456','SSO_JWT_SECRET']:\n        N(b not in e,f+' forbidden '+b)\ndf=[p for p in W(a+'dist',['.js','.html'])] if os.path.isdir(a+'dist') else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','MOCK_USER_OPTIONS','admin / 123456','开发测试账号','SSO_JWT_SECRET','sso_token','refreshTokenApi','jsonwebtoken','access_token_secret']:\n    N(b not in dt,'dist residue '+b)\nauth_files=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','src/router/routes/modules/iam.ts','src/api/index.ts','src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/iam-admin/'),'change outside apps/iam-admin '+f)\n        r=f[len('apps/iam-admin/'):]\n        ok=r in auth_files or r in ['vite.config.ts','.env.development','.env.production'] or r.startswith('src/views/_core/authentication/') or r.startswith('src/api/iam/') or r.startswith('src/views/iam/')\n        N(ok,'change outside S-11/S-13 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-11-sa7.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "red:S-11:sa7",
+      "required_ids": [
+        "TC-SA-7"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/iam-admin/'\nop=a+'src/utils/oauth.ts'\nN(os.path.isfile(op),'missing oauth.ts')\noa=R(op)\nfor k in ['crypto','S256','state','nonce','nexus:iam-admin:oauth-pending','history.replaceState','/api/oauth/token','grant_type','authorization_code','access_token','id_token','iss','aud','exp','iat','token_use','at_hash','preferred_username','roles','beginAuthorization','VITE_IAM_ISSUER','VITE_IAM_CLIENT_ID','VITE_IAM_REDIRECT_URI','code_verifier','code_challenge','sessionStorage','redirect_uri','client_id']:\n    N(k in oa,'oauth.ts missing '+k)\nN('access_token=' not in oa and 'id_token=' not in oa,'token in url in oauth.ts')\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso_token','MOCK_USER_OPTIONS','123456','refreshTokenApi']:\n    N(b not in src,'src residue '+b)\nau=R(a+'src/api/core/auth.ts')\nfor b in ['/auth/login','/auth/refresh','/auth/logout','/auth/codes']:\n    N(b not in au,'auth.ts residue '+b)\nN('/user/info' not in R(a+'src/api/core/user.ts'),'user.ts mock info')\nN('/menu/all' not in R(a+'src/api/core/menu.ts'),'menu.ts mock menu')\nN('refreshTokenApi' not in R(a+'src/api/request.ts'),'request.ts refreshTokenApi')\nfor k in ['beginAuthorization','handleAuthorizationCallback','handleUnauthorized','/api/auth/logout','Bearer','credentials','VITE_SSO_LOGIN_URL','oauth_failed']:\n    N(k in src,'src missing '+k)\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5666','strictPort']:\n    N(k in vc,'vite missing '+k)\nN('nitromock' not in vc.lower(),'vite nitro mock')\nN('5321' not in vc,'vite 5321')\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\nfor f in ['.env.development','.env.production']:\n    e=R(a+f)\n    for k in ['VITE_PORT=5666','VITE_GLOB_API_URL=/api','VITE_ROUTER_HISTORY','VITE_NITRO_MOCK=false','VITE_SSO_LOGIN_URL','VITE_IAM_ISSUER=http://localhost:5000','VITE_IAM_CLIENT_ID=iam-admin','VITE_IAM_REDIRECT_URI=http://localhost:5666/']:\n        N(k in e,f+' missing '+k)\n    for b in ['SigningKey','access_token_secret','Admin@123456','SSO_JWT_SECRET']:\n        N(b not in e,f+' forbidden '+b)\ndf=[p for p in W(a+'dist',['.js','.html'])] if os.path.isdir(a+'dist') else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','MOCK_USER_OPTIONS','admin / 123456','开发测试账号','SSO_JWT_SECRET','sso_token','refreshTokenApi','jsonwebtoken','access_token_secret']:\n    N(b not in dt,'dist residue '+b)\nauth_files=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','src/router/routes/modules/iam.ts','src/api/index.ts','src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/iam-admin/'),'change outside apps/iam-admin '+f)\n        r=f[len('apps/iam-admin/'):]\n        ok=r in auth_files or r in ['vite.config.ts','.env.development','.env.production'] or r.startswith('src/views/_core/authentication/') or r.startswith('src/api/iam/') or r.startswith('src/views/iam/')\n        N(ok,'change outside S-11/S-13 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-11-sa7.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "green:S-11:sa7",
+      "required_ids": [
+        "TC-SA-7"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/iam-admin/'\nop=a+'src/utils/oauth.ts'\nN(os.path.isfile(op),'missing oauth.ts')\noa=R(op)\nfor k in ['crypto','S256','state','nonce','nexus:iam-admin:oauth-pending','history.replaceState','/api/oauth/token','grant_type','authorization_code','access_token','id_token','iss','aud','exp','iat','token_use','at_hash','preferred_username','roles','beginAuthorization','VITE_IAM_ISSUER','VITE_IAM_CLIENT_ID','VITE_IAM_REDIRECT_URI','code_verifier','code_challenge','sessionStorage','redirect_uri','client_id']:\n    N(k in oa,'oauth.ts missing '+k)\nN('access_token=' not in oa and 'id_token=' not in oa,'token in url in oauth.ts')\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso_token','MOCK_USER_OPTIONS','123456','refreshTokenApi']:\n    N(b not in src,'src residue '+b)\nau=R(a+'src/api/core/auth.ts')\nfor b in ['/auth/login','/auth/refresh','/auth/logout','/auth/codes']:\n    N(b not in au,'auth.ts residue '+b)\nN('/user/info' not in R(a+'src/api/core/user.ts'),'user.ts mock info')\nN('/menu/all' not in R(a+'src/api/core/menu.ts'),'menu.ts mock menu')\nN('refreshTokenApi' not in R(a+'src/api/request.ts'),'request.ts refreshTokenApi')\nfor k in ['beginAuthorization','handleAuthorizationCallback','handleUnauthorized','/api/auth/logout','Bearer','credentials','VITE_SSO_LOGIN_URL','oauth_failed']:\n    N(k in src,'src missing '+k)\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5666','strictPort']:\n    N(k in vc,'vite missing '+k)\nN('nitromock' not in vc.lower(),'vite nitro mock')\nN('5321' not in vc,'vite 5321')\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\nfor f in ['.env.development','.env.production']:\n    e=R(a+f)\n    for k in ['VITE_PORT=5666','VITE_GLOB_API_URL=/api','VITE_ROUTER_HISTORY','VITE_NITRO_MOCK=false','VITE_SSO_LOGIN_URL','VITE_IAM_ISSUER=http://localhost:5000','VITE_IAM_CLIENT_ID=iam-admin','VITE_IAM_REDIRECT_URI=http://localhost:5666/']:\n        N(k in e,f+' missing '+k)\n    for b in ['SigningKey','access_token_secret','Admin@123456','SSO_JWT_SECRET']:\n        N(b not in e,f+' forbidden '+b)\ndf=[p for p in W(a+'dist',['.js','.html'])] if os.path.isdir(a+'dist') else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','MOCK_USER_OPTIONS','admin / 123456','开发测试账号','SSO_JWT_SECRET','sso_token','refreshTokenApi','jsonwebtoken','access_token_secret']:\n    N(b not in dt,'dist residue '+b)\nauth_files=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','src/router/routes/modules/iam.ts','src/api/index.ts','src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/iam-admin/'),'change outside apps/iam-admin '+f)\n        r=f[len('apps/iam-admin/'):]\n        ok=r in auth_files or r in ['vite.config.ts','.env.development','.env.production'] or r.startswith('src/views/_core/authentication/') or r.startswith('src/api/iam/') or r.startswith('src/views/iam/')\n        N(ok,'change outside S-11/S-13 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-11-sa7.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "final:S-11:sa7",
+      "required_ids": [
+        "TC-SA-7"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "red-S-11-bv-typecheck.log",
+      "cwd": "apps/iam-admin",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "red:S-11:bv-typecheck",
+      "required_ids": [
+        "TC-BV-4"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "green-S-11-bv-typecheck.log",
+      "cwd": "apps/iam-admin",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "green:S-11:bv-typecheck",
+      "required_ids": [
+        "TC-BV-4"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "final-S-11-bv-typecheck.log",
+      "cwd": "apps/iam-admin",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "final:S-11:bv-typecheck",
+      "required_ids": [
+        "TC-BV-4"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "red-S-11-bv-build.log",
+      "cwd": "apps/iam-admin",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "red:S-11:bv-build",
+      "required_ids": [
+        "TC-BV-5"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "green-S-11-bv-build.log",
+      "cwd": "apps/iam-admin",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "green:S-11:bv-build",
+      "required_ids": [
+        "TC-BV-5"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "final-S-11-bv-build.log",
+      "cwd": "apps/iam-admin",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "final:S-11:bv-build",
+      "required_ids": [
+        "TC-BV-5"
+      ],
+      "step_id": "S-11",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/file-admin/'\nop=a+'src/utils/oauth.ts'\nN(os.path.isfile(op),'missing oauth.ts')\noa=R(op)\nfor k in ['crypto','S256','state','nonce','nexus:file-admin:oauth-pending','history.replaceState','/api/oauth/token','grant_type','authorization_code','access_token','id_token','iss','aud','exp','iat','token_use','at_hash','preferred_username','roles','beginAuthorization','VITE_IAM_ISSUER','VITE_IAM_CLIENT_ID','VITE_IAM_REDIRECT_URI','code_verifier','code_challenge','sessionStorage','redirect_uri','client_id']:\n    N(k in oa,'oauth.ts missing '+k)\nN('access_token=' not in oa and 'id_token=' not in oa,'token in url in oauth.ts')\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso_token','MOCK_USER_OPTIONS','123456','refreshTokenApi']:\n    N(b not in src,'src residue '+b)\nau=R(a+'src/api/core/auth.ts')\nfor b in ['/auth/login','/auth/refresh','/auth/logout','/auth/codes']:\n    N(b not in au,'auth.ts residue '+b)\nN('/user/info' not in R(a+'src/api/core/user.ts'),'user.ts mock info')\nN('/menu/all' not in R(a+'src/api/core/menu.ts'),'menu.ts mock menu')\nN('refreshTokenApi' not in R(a+'src/api/request.ts'),'request.ts refreshTokenApi')\nfor k in ['beginAuthorization','handleAuthorizationCallback','handleUnauthorized','/api/auth/logout','Bearer','credentials','VITE_SSO_LOGIN_URL','oauth_failed']:\n    N(k in src,'src missing '+k)\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5667','strictPort']:\n    N(k in vc,'vite missing '+k)\nN('nitromock' not in vc.lower(),'vite nitro mock')\nN('5322' not in vc,'vite 5322')\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\nfor f in ['.env.development','.env.production']:\n    e=R(a+f)\n    for k in ['VITE_PORT=5667','VITE_GLOB_API_URL=/api','VITE_ROUTER_HISTORY','VITE_NITRO_MOCK=false','VITE_SSO_LOGIN_URL','VITE_IAM_ISSUER=http://localhost:5000','VITE_IAM_CLIENT_ID=file-admin','VITE_IAM_REDIRECT_URI=http://localhost:5667/']:\n        N(k in e,f+' missing '+k)\n    for b in ['SigningKey','access_token_secret','Admin@123456','SSO_JWT_SECRET']:\n        N(b not in e,f+' forbidden '+b)\ndf=[p for p in W(a+'dist',['.js','.html'])] if os.path.isdir(a+'dist') else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','MOCK_USER_OPTIONS','admin / 123456','开发测试账号','SSO_JWT_SECRET','sso_token','refreshTokenApi','jsonwebtoken','access_token_secret']:\n    N(b not in dt,'dist residue '+b)\nallowed=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','vite.config.ts','.env.development','.env.production']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/file-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/file-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/file-admin/'),'change outside apps/file-admin '+f)\n        r=f[len('apps/file-admin/'):]\n        ok=r in allowed or r.startswith('src/views/_core/authentication/')\n        N(ok,'change outside S-12 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-12-sa8.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "red:S-12:sa8",
+      "required_ids": [
+        "TC-SA-8"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/file-admin/'\nop=a+'src/utils/oauth.ts'\nN(os.path.isfile(op),'missing oauth.ts')\noa=R(op)\nfor k in ['crypto','S256','state','nonce','nexus:file-admin:oauth-pending','history.replaceState','/api/oauth/token','grant_type','authorization_code','access_token','id_token','iss','aud','exp','iat','token_use','at_hash','preferred_username','roles','beginAuthorization','VITE_IAM_ISSUER','VITE_IAM_CLIENT_ID','VITE_IAM_REDIRECT_URI','code_verifier','code_challenge','sessionStorage','redirect_uri','client_id']:\n    N(k in oa,'oauth.ts missing '+k)\nN('access_token=' not in oa and 'id_token=' not in oa,'token in url in oauth.ts')\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso_token','MOCK_USER_OPTIONS','123456','refreshTokenApi']:\n    N(b not in src,'src residue '+b)\nau=R(a+'src/api/core/auth.ts')\nfor b in ['/auth/login','/auth/refresh','/auth/logout','/auth/codes']:\n    N(b not in au,'auth.ts residue '+b)\nN('/user/info' not in R(a+'src/api/core/user.ts'),'user.ts mock info')\nN('/menu/all' not in R(a+'src/api/core/menu.ts'),'menu.ts mock menu')\nN('refreshTokenApi' not in R(a+'src/api/request.ts'),'request.ts refreshTokenApi')\nfor k in ['beginAuthorization','handleAuthorizationCallback','handleUnauthorized','/api/auth/logout','Bearer','credentials','VITE_SSO_LOGIN_URL','oauth_failed']:\n    N(k in src,'src missing '+k)\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5667','strictPort']:\n    N(k in vc,'vite missing '+k)\nN('nitromock' not in vc.lower(),'vite nitro mock')\nN('5322' not in vc,'vite 5322')\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\nfor f in ['.env.development','.env.production']:\n    e=R(a+f)\n    for k in ['VITE_PORT=5667','VITE_GLOB_API_URL=/api','VITE_ROUTER_HISTORY','VITE_NITRO_MOCK=false','VITE_SSO_LOGIN_URL','VITE_IAM_ISSUER=http://localhost:5000','VITE_IAM_CLIENT_ID=file-admin','VITE_IAM_REDIRECT_URI=http://localhost:5667/']:\n        N(k in e,f+' missing '+k)\n    for b in ['SigningKey','access_token_secret','Admin@123456','SSO_JWT_SECRET']:\n        N(b not in e,f+' forbidden '+b)\ndf=[p for p in W(a+'dist',['.js','.html'])] if os.path.isdir(a+'dist') else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','MOCK_USER_OPTIONS','admin / 123456','开发测试账号','SSO_JWT_SECRET','sso_token','refreshTokenApi','jsonwebtoken','access_token_secret']:\n    N(b not in dt,'dist residue '+b)\nallowed=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','vite.config.ts','.env.development','.env.production']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/file-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/file-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/file-admin/'),'change outside apps/file-admin '+f)\n        r=f[len('apps/file-admin/'):]\n        ok=r in allowed or r.startswith('src/views/_core/authentication/')\n        N(ok,'change outside S-12 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-12-sa8.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "green:S-12:sa8",
+      "required_ids": [
+        "TC-SA-8"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/file-admin/'\nop=a+'src/utils/oauth.ts'\nN(os.path.isfile(op),'missing oauth.ts')\noa=R(op)\nfor k in ['crypto','S256','state','nonce','nexus:file-admin:oauth-pending','history.replaceState','/api/oauth/token','grant_type','authorization_code','access_token','id_token','iss','aud','exp','iat','token_use','at_hash','preferred_username','roles','beginAuthorization','VITE_IAM_ISSUER','VITE_IAM_CLIENT_ID','VITE_IAM_REDIRECT_URI','code_verifier','code_challenge','sessionStorage','redirect_uri','client_id']:\n    N(k in oa,'oauth.ts missing '+k)\nN('access_token=' not in oa and 'id_token=' not in oa,'token in url in oauth.ts')\nsrc='\\n'.join(R(p) for p in W(a+'src'))\nfor b in ['sso_token','MOCK_USER_OPTIONS','123456','refreshTokenApi']:\n    N(b not in src,'src residue '+b)\nau=R(a+'src/api/core/auth.ts')\nfor b in ['/auth/login','/auth/refresh','/auth/logout','/auth/codes']:\n    N(b not in au,'auth.ts residue '+b)\nN('/user/info' not in R(a+'src/api/core/user.ts'),'user.ts mock info')\nN('/menu/all' not in R(a+'src/api/core/menu.ts'),'menu.ts mock menu')\nN('refreshTokenApi' not in R(a+'src/api/request.ts'),'request.ts refreshTokenApi')\nfor k in ['beginAuthorization','handleAuthorizationCallback','handleUnauthorized','/api/auth/logout','Bearer','credentials','VITE_SSO_LOGIN_URL','oauth_failed']:\n    N(k in src,'src missing '+k)\nvc=R(a+'vite.config.ts')\nfor k in ['IAM_BACKEND_URL','http://localhost:5000','/api','5667','strictPort']:\n    N(k in vc,'vite missing '+k)\nN('nitromock' not in vc.lower(),'vite nitro mock')\nN('5322' not in vc,'vite 5322')\nN(not re.search(r'rewrite\\s*:',vc),'vite rewrite present')\nfor f in ['.env.development','.env.production']:\n    e=R(a+f)\n    for k in ['VITE_PORT=5667','VITE_GLOB_API_URL=/api','VITE_ROUTER_HISTORY','VITE_NITRO_MOCK=false','VITE_SSO_LOGIN_URL','VITE_IAM_ISSUER=http://localhost:5000','VITE_IAM_CLIENT_ID=file-admin','VITE_IAM_REDIRECT_URI=http://localhost:5667/']:\n        N(k in e,f+' missing '+k)\n    for b in ['SigningKey','access_token_secret','Admin@123456','SSO_JWT_SECRET']:\n        N(b not in e,f+' forbidden '+b)\ndf=[p for p in W(a+'dist',['.js','.html'])] if os.path.isdir(a+'dist') else []\nN(bool(df),'missing dist js/html')\ndt='\\n'.join(R(p) for p in df)\nfor b in ['/api/sso/login','MOCK_USER_OPTIONS','admin / 123456','开发测试账号','SSO_JWT_SECRET','sso_token','refreshTokenApi','jsonwebtoken','access_token_secret']:\n    N(b not in dt,'dist residue '+b)\nallowed=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','vite.config.ts','.env.development','.env.production']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/file-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/file-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/file-admin/'),'change outside apps/file-admin '+f)\n        r=f[len('apps/file-admin/'):]\n        ok=r in allowed or r.startswith('src/views/_core/authentication/')\n        N(ok,'change outside S-12 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-12-sa8.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "final:S-12:sa8",
+      "required_ids": [
+        "TC-SA-8"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "red-S-12-bv-typecheck.log",
+      "cwd": "apps/file-admin",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/file-admin 依赖可用"
+      ],
+      "profile_id": "red:S-12:bv-typecheck",
+      "required_ids": [
+        "TC-BV-6"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "green-S-12-bv-typecheck.log",
+      "cwd": "apps/file-admin",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/file-admin 依赖可用"
+      ],
+      "profile_id": "green:S-12:bv-typecheck",
+      "required_ids": [
+        "TC-BV-6"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "final-S-12-bv-typecheck.log",
+      "cwd": "apps/file-admin",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/file-admin 依赖可用"
+      ],
+      "profile_id": "final:S-12:bv-typecheck",
+      "required_ids": [
+        "TC-BV-6"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "red-S-12-bv-build.log",
+      "cwd": "apps/file-admin",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/file-admin 依赖可用"
+      ],
+      "profile_id": "red:S-12:bv-build",
+      "required_ids": [
+        "TC-BV-7"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "green-S-12-bv-build.log",
+      "cwd": "apps/file-admin",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/file-admin 依赖可用"
+      ],
+      "profile_id": "green:S-12:bv-build",
+      "required_ids": [
+        "TC-BV-7"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "final-S-12-bv-build.log",
+      "cwd": "apps/file-admin",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/file-admin 依赖可用"
+      ],
+      "profile_id": "final:S-12:bv-build",
+      "required_ids": [
+        "TC-BV-7"
+      ],
+      "step_id": "S-12",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,json,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/iam-admin/'\nrt=a+'src/router/routes/modules/iam.ts'\nN(os.path.isfile(rt),'missing iam route module')\nrtt=R(rt)\nN('/iam/users' in rtt and '/iam/apps' in rtt,'iam routes missing paths')\nN('roles' not in rtt.lower() and 'authority' not in rtt.lower(),'iam routes have roles/authority')\nup=a+'src/api/iam/users.ts'\nap=a+'src/api/iam/apps.ts'\nN(os.path.isfile(up),'missing api iam users.ts')\nN(os.path.isfile(ap),'missing api iam apps.ts')\nut=R(up)\nat=R(ap)\nN('requestClient' in ut and '/users' in ut,'users api missing requestClient or /users')\nN('requestClient' in at and '/apps' in at,'apps api missing requestClient or /apps')\nfor k in ['username','displayName','enabled','newPassword']:N(k in ut,'users api missing '+k)\nfor k in ['name','code','url','description']:N(k in at,'apps api missing '+k)\nuv=[p for p in W(a+'src/views/iam/users',['.vue'])] if os.path.isdir(a+'src/views/iam/users') else []\nav=[p for p in W(a+'src/views/iam/apps',['.vue'])] if os.path.isdir(a+'src/views/iam/apps') else []\nN(bool(uv),'missing users vue pages')\nN(bool(av),'missing apps vue pages')\nut2='\\n'.join(R(p) for p in uv)\nat2='\\n'.join(R(p) for p in av)\nboth=ut2+'\\n'+at2\nN('api/iam/users' in both,'views missing users api import')\nN('api/iam/apps' in both,'views missing apps api import')\nfor k in ['newPassword','description','reset','search']:N(k in both,'views missing '+k)\nN(any(k in both.lower() for k in ['popconfirm','confirm']),'views missing confirm')\nN(any(k in both.lower() for k in ['pagination','pagesize','page']),'views missing pagination')\nN('modal' in both.lower(),'views missing modal')\niamsrc=rtt+'\\n'.join(R(p) for p in W(a+'src/api/iam')+W(a+'src/views/iam'))\nN('passwordhash' not in iamsrc.lower() and 'password_hash' not in iamsrc.lower(),'password hash displayed')\nN('oauth' not in iamsrc.lower(),'oauth keyword in iam mgmt')\nfor f in ['src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']:\n    p=a+f\n    N(os.path.isfile(p),'missing locale '+f)\n    try:\n        data=json.loads(R(p))\n    except Exception:\n        data=None\n        N(False,'invalid json '+f)\n    if data is not None:\n        s=json.dumps(data,ensure_ascii=False)\n        if 'zh-CN' in f:\n            N('用户管理' in s and '应用管理' in s,'zh locale missing user/app labels')\n        else:\n            N('user' in s.lower() and 'app' in s.lower(),'en locale missing user/app labels')\nauth_files=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','src/router/routes/modules/iam.ts','src/api/index.ts','src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/iam-admin/'),'change outside apps/iam-admin '+f)\n        r=f[len('apps/iam-admin/'):]\n        ok=r in auth_files or r in ['vite.config.ts','.env.development','.env.production'] or r.startswith('src/views/_core/authentication/') or r.startswith('src/api/iam/') or r.startswith('src/views/iam/')\n        N(ok,'change outside S-11/S-13 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-13-sa9.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用",
+        "S-13 页面文件尚未创建时为预期失败基线"
+      ],
+      "profile_id": "red:S-13:sa9",
+      "required_ids": [
+        "TC-SA-9"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,json,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/iam-admin/'\nrt=a+'src/router/routes/modules/iam.ts'\nN(os.path.isfile(rt),'missing iam route module')\nrtt=R(rt)\nN('/iam/users' in rtt and '/iam/apps' in rtt,'iam routes missing paths')\nN('roles' not in rtt.lower() and 'authority' not in rtt.lower(),'iam routes have roles/authority')\nup=a+'src/api/iam/users.ts'\nap=a+'src/api/iam/apps.ts'\nN(os.path.isfile(up),'missing api iam users.ts')\nN(os.path.isfile(ap),'missing api iam apps.ts')\nut=R(up)\nat=R(ap)\nN('requestClient' in ut and '/users' in ut,'users api missing requestClient or /users')\nN('requestClient' in at and '/apps' in at,'apps api missing requestClient or /apps')\nfor k in ['username','displayName','enabled','newPassword']:N(k in ut,'users api missing '+k)\nfor k in ['name','code','url','description']:N(k in at,'apps api missing '+k)\nuv=[p for p in W(a+'src/views/iam/users',['.vue'])] if os.path.isdir(a+'src/views/iam/users') else []\nav=[p for p in W(a+'src/views/iam/apps',['.vue'])] if os.path.isdir(a+'src/views/iam/apps') else []\nN(bool(uv),'missing users vue pages')\nN(bool(av),'missing apps vue pages')\nut2='\\n'.join(R(p) for p in uv)\nat2='\\n'.join(R(p) for p in av)\nboth=ut2+'\\n'+at2\nN('api/iam/users' in both,'views missing users api import')\nN('api/iam/apps' in both,'views missing apps api import')\nfor k in ['newPassword','description','reset','search']:N(k in both,'views missing '+k)\nN(any(k in both.lower() for k in ['popconfirm','confirm']),'views missing confirm')\nN(any(k in both.lower() for k in ['pagination','pagesize','page']),'views missing pagination')\nN('modal' in both.lower(),'views missing modal')\niamsrc=rtt+'\\n'.join(R(p) for p in W(a+'src/api/iam')+W(a+'src/views/iam'))\nN('passwordhash' not in iamsrc.lower() and 'password_hash' not in iamsrc.lower(),'password hash displayed')\nN('oauth' not in iamsrc.lower(),'oauth keyword in iam mgmt')\nfor f in ['src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']:\n    p=a+f\n    N(os.path.isfile(p),'missing locale '+f)\n    try:\n        data=json.loads(R(p))\n    except Exception:\n        data=None\n        N(False,'invalid json '+f)\n    if data is not None:\n        s=json.dumps(data,ensure_ascii=False)\n        if 'zh-CN' in f:\n            N('用户管理' in s and '应用管理' in s,'zh locale missing user/app labels')\n        else:\n            N('user' in s.lower() and 'app' in s.lower(),'en locale missing user/app labels')\nauth_files=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','src/router/routes/modules/iam.ts','src/api/index.ts','src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/iam-admin/'),'change outside apps/iam-admin '+f)\n        r=f[len('apps/iam-admin/'):]\n        ok=r in auth_files or r in ['vite.config.ts','.env.development','.env.production'] or r.startswith('src/views/_core/authentication/') or r.startswith('src/api/iam/') or r.startswith('src/views/iam/')\n        N(ok,'change outside S-11/S-13 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-13-sa9.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "green:S-13:sa9",
+      "required_ids": [
+        "TC-SA-9"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,json,subprocess\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndef W(d,exts=None):\n    o=[]\n    for r,_,f in os.walk(d):\n        for x in f:\n            p=os.path.join(r,x)\n            if exts is None or any(x.endswith(e) for e in exts):o.append(p)\n    return o\na='apps/iam-admin/'\nrt=a+'src/router/routes/modules/iam.ts'\nN(os.path.isfile(rt),'missing iam route module')\nrtt=R(rt)\nN('/iam/users' in rtt and '/iam/apps' in rtt,'iam routes missing paths')\nN('roles' not in rtt.lower() and 'authority' not in rtt.lower(),'iam routes have roles/authority')\nup=a+'src/api/iam/users.ts'\nap=a+'src/api/iam/apps.ts'\nN(os.path.isfile(up),'missing api iam users.ts')\nN(os.path.isfile(ap),'missing api iam apps.ts')\nut=R(up)\nat=R(ap)\nN('requestClient' in ut and '/users' in ut,'users api missing requestClient or /users')\nN('requestClient' in at and '/apps' in at,'apps api missing requestClient or /apps')\nfor k in ['username','displayName','enabled','newPassword']:N(k in ut,'users api missing '+k)\nfor k in ['name','code','url','description']:N(k in at,'apps api missing '+k)\nuv=[p for p in W(a+'src/views/iam/users',['.vue'])] if os.path.isdir(a+'src/views/iam/users') else []\nav=[p for p in W(a+'src/views/iam/apps',['.vue'])] if os.path.isdir(a+'src/views/iam/apps') else []\nN(bool(uv),'missing users vue pages')\nN(bool(av),'missing apps vue pages')\nut2='\\n'.join(R(p) for p in uv)\nat2='\\n'.join(R(p) for p in av)\nboth=ut2+'\\n'+at2\nN('api/iam/users' in both,'views missing users api import')\nN('api/iam/apps' in both,'views missing apps api import')\nfor k in ['newPassword','description','reset','search']:N(k in both,'views missing '+k)\nN(any(k in both.lower() for k in ['popconfirm','confirm']),'views missing confirm')\nN(any(k in both.lower() for k in ['pagination','pagesize','page']),'views missing pagination')\nN('modal' in both.lower(),'views missing modal')\niamsrc=rtt+'\\n'.join(R(p) for p in W(a+'src/api/iam')+W(a+'src/views/iam'))\nN('passwordhash' not in iamsrc.lower() and 'password_hash' not in iamsrc.lower(),'password hash displayed')\nN('oauth' not in iamsrc.lower(),'oauth keyword in iam mgmt')\nfor f in ['src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']:\n    p=a+f\n    N(os.path.isfile(p),'missing locale '+f)\n    try:\n        data=json.loads(R(p))\n    except Exception:\n        data=None\n        N(False,'invalid json '+f)\n    if data is not None:\n        s=json.dumps(data,ensure_ascii=False)\n        if 'zh-CN' in f:\n            N('用户管理' in s and '应用管理' in s,'zh locale missing user/app labels')\n        else:\n            N('user' in s.lower() and 'app' in s.lower(),'en locale missing user/app labels')\nauth_files=['src/utils/oauth.ts','src/utils/sso.ts','src/bootstrap.ts','src/router/guard.ts','src/api/request.ts','src/api/core/auth.ts','src/api/core/user.ts','src/api/core/menu.ts','src/api/core/index.ts','src/store/auth.ts','src/router/routes/modules/iam.ts','src/api/index.ts','src/locales/langs/zh-CN/page.json','src/locales/langs/en-US/page.json']\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    un=subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','apps/iam-admin'],cwd='.',text=True).splitlines()\n    for f in ch+un:\n        f=f.strip()\n        if not f:continue\n        N(f.startswith('apps/iam-admin/'),'change outside apps/iam-admin '+f)\n        r=f[len('apps/iam-admin/'):]\n        ok=r in auth_files or r in ['vite.config.ts','.env.development','.env.production'] or r.startswith('src/views/_core/authentication/') or r.startswith('src/api/iam/') or r.startswith('src/views/iam/')\n        N(ok,'change outside S-11/S-13 allowed '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-13-sa9.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "final:S-13:sa9",
+      "required_ids": [
+        "TC-SA-9"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "red-S-13-bv-typecheck.log",
+      "cwd": "apps/iam-admin",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "red:S-13:bv-typecheck",
+      "required_ids": [
+        "TC-BV-8"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "green-S-13-bv-typecheck.log",
+      "cwd": "apps/iam-admin",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "green:S-13:bv-typecheck",
+      "required_ids": [
+        "TC-BV-8"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "typecheck"
+      ],
+      "artifact": "final-S-13-bv-typecheck.log",
+      "cwd": "apps/iam-admin",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "final:S-13:bv-typecheck",
+      "required_ids": [
+        "TC-BV-8"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "red-S-13-bv-build.log",
+      "cwd": "apps/iam-admin",
+      "phase": "red",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "red:S-13:bv-build",
+      "required_ids": [
+        "TC-BV-9"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "green-S-13-bv-build.log",
+      "cwd": "apps/iam-admin",
+      "phase": "green",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "green:S-13:bv-build",
+      "required_ids": [
+        "TC-BV-9"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "corepack",
+        "pnpm",
+        "build"
+      ],
+      "artifact": "final-S-13-bv-build.log",
+      "cwd": "apps/iam-admin",
+      "phase": "final",
+      "preconditions": [
+        "Node.js/corepack/pnpm 与 apps/iam-admin 依赖可用"
+      ],
+      "profile_id": "final:S-13:bv-build",
+      "required_ids": [
+        "TC-BV-9"
+      ],
+      "step_id": "S-13",
+      "timeout_seconds": 900
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nfrom urllib.parse import unquote\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndocs=['docs/modules/iam/design.md','aspnet-core/README.md','docs/architecture/overview.md','docs/architecture/module-boundaries.md','docs/architecture/technology-stack.md','docs/modules/frontend/design.md','docs/modules/frontend/features/sso-login/requirements.md','docs/modules/frontend/features/sso-login/design.md','docs/modules/frontend/features/sso-login/test-plan.md','docs/modules/frontend/features/sso-login/api-contract.yaml','README.md','apps/README.md','apps/sso/README.MD']\nfor d in docs:\n    N(os.path.isfile(d),'missing doc '+d)\n    N(len(R(d).strip())>0,'empty doc '+d)\nallt='\\n'.join(R(d) for d in docs)\nfor k in ['/api/auth/login','/api/oauth/authorize','/api/oauth/token','/api/oauth/userinfo','/api/auth/logout','/api/users','/api/apps','IAM_BACKEND_URL','5000','5666','5667','5668','http://localhost:5000','data/nexus-iam.db','appsettings.Development.json','dotnet build','dotnet test','pbkdf2-sha256','HS256','PKCE','S256','TokenVersion','仅开发']:\n    N(k in allt,'docs missing '+k)\nN(('刷新令牌' in allt) or ('refresh token' in allt.lower()) or ('refresh_token' in allt.lower()),'docs missing no-refresh statement')\nN('SLO' in allt,'docs missing SLO statement')\nN(('Discovery' in allt) or ('发现文档' in allt) or ('discovery' in allt.lower()),'docs missing discovery statement')\nN(('consent' in allt.lower()) or ('同意页' in allt),'docs missing consent statement')\nfor d in docs:\n    t=R(d)\n    for b in ['admin / 123456','/api/sso/login','jsonwebtoken','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','sso-mock']:\n        N(b not in t,'doc residue '+b+' in '+d)\n    if 'Admin@123456' in t:N('仅开发' in t,'Admin@123456 without dev marker in '+d)\n    for m in re.finditer(r'\\[[^\\]]*\\]\\(([^)]+)\\)',t):\n        raw=m.group(1).strip()\n        if not raw:continue\n        if raw.startswith('<'):raw=raw[1:].split('>')[0].strip()\n        parts=raw.split()\n        tgt=parts[0] if parts else ''\n        tgt=tgt.strip('<>')\n        if not tgt or tgt.startswith('#') or tgt.startswith('http://') or tgt.startswith('https://') or tgt.startswith('mailto:'):continue\n        tgt=tgt.split('#')[0]\n        if not tgt:continue\n        tgt=re.sub(r'^[a-z]+://','',tgt)\n        tgt=unquote(tgt)\n        p=os.path.normpath(os.path.join(os.path.dirname(d),tgt))\n        N(os.path.exists(p),'broken link '+tgt+' in '+d)\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    base_docs=set(subprocess.check_output(['git','ls-tree','-r','--name-only',base,'--','docs'],cwd='.',text=True).splitlines())\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','docs'],cwd='.',text=True).splitlines()\n    for f in ch:\n        f=f.strip()\n        if f in base_docs and (f.startswith('docs/architecture/changes/') or f.startswith('docs/architecture/decisions/') or '/changes/' in f):\n            N(False,'protected doc modified '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "red-S-14-sa10.log",
+      "cwd": ".",
+      "phase": "red",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用",
+        "S-14 文档尚未更新时为预期失败基线"
+      ],
+      "profile_id": "red:S-14:sa10",
+      "required_ids": [
+        "TC-SA-10"
+      ],
+      "step_id": "S-14",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nfrom urllib.parse import unquote\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndocs=['docs/modules/iam/design.md','aspnet-core/README.md','docs/architecture/overview.md','docs/architecture/module-boundaries.md','docs/architecture/technology-stack.md','docs/modules/frontend/design.md','docs/modules/frontend/features/sso-login/requirements.md','docs/modules/frontend/features/sso-login/design.md','docs/modules/frontend/features/sso-login/test-plan.md','docs/modules/frontend/features/sso-login/api-contract.yaml','README.md','apps/README.md','apps/sso/README.MD']\nfor d in docs:\n    N(os.path.isfile(d),'missing doc '+d)\n    N(len(R(d).strip())>0,'empty doc '+d)\nallt='\\n'.join(R(d) for d in docs)\nfor k in ['/api/auth/login','/api/oauth/authorize','/api/oauth/token','/api/oauth/userinfo','/api/auth/logout','/api/users','/api/apps','IAM_BACKEND_URL','5000','5666','5667','5668','http://localhost:5000','data/nexus-iam.db','appsettings.Development.json','dotnet build','dotnet test','pbkdf2-sha256','HS256','PKCE','S256','TokenVersion','仅开发']:\n    N(k in allt,'docs missing '+k)\nN(('刷新令牌' in allt) or ('refresh token' in allt.lower()) or ('refresh_token' in allt.lower()),'docs missing no-refresh statement')\nN('SLO' in allt,'docs missing SLO statement')\nN(('Discovery' in allt) or ('发现文档' in allt) or ('discovery' in allt.lower()),'docs missing discovery statement')\nN(('consent' in allt.lower()) or ('同意页' in allt),'docs missing consent statement')\nfor d in docs:\n    t=R(d)\n    for b in ['admin / 123456','/api/sso/login','jsonwebtoken','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','sso-mock']:\n        N(b not in t,'doc residue '+b+' in '+d)\n    if 'Admin@123456' in t:N('仅开发' in t,'Admin@123456 without dev marker in '+d)\n    for m in re.finditer(r'\\[[^\\]]*\\]\\(([^)]+)\\)',t):\n        raw=m.group(1).strip()\n        if not raw:continue\n        if raw.startswith('<'):raw=raw[1:].split('>')[0].strip()\n        parts=raw.split()\n        tgt=parts[0] if parts else ''\n        tgt=tgt.strip('<>')\n        if not tgt or tgt.startswith('#') or tgt.startswith('http://') or tgt.startswith('https://') or tgt.startswith('mailto:'):continue\n        tgt=tgt.split('#')[0]\n        if not tgt:continue\n        tgt=re.sub(r'^[a-z]+://','',tgt)\n        tgt=unquote(tgt)\n        p=os.path.normpath(os.path.join(os.path.dirname(d),tgt))\n        N(os.path.exists(p),'broken link '+tgt+' in '+d)\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    base_docs=set(subprocess.check_output(['git','ls-tree','-r','--name-only',base,'--','docs'],cwd='.',text=True).splitlines())\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','docs'],cwd='.',text=True).splitlines()\n    for f in ch:\n        f=f.strip()\n        if f in base_docs and (f.startswith('docs/architecture/changes/') or f.startswith('docs/architecture/decisions/') or '/changes/' in f):\n            N(False,'protected doc modified '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "green-S-14-sa10.log",
+      "cwd": ".",
+      "phase": "green",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "green:S-14:sa10",
+      "required_ids": [
+        "TC-SA-10"
+      ],
+      "step_id": "S-14",
+      "timeout_seconds": 180
+    },
+    {
+      "adapter": "exit-code",
+      "argv": [
+        "python3",
+        "-c",
+        "import os,sys,re,subprocess\nfrom urllib.parse import unquote\nE=[]\ndef N(c,m):\n    if not c and m not in E:E.append(m)\ndef R(p):\n    try:\n        return open(p,encoding='utf-8',errors='ignore').read()\n    except Exception:\n        return ''\ndocs=['docs/modules/iam/design.md','aspnet-core/README.md','docs/architecture/overview.md','docs/architecture/module-boundaries.md','docs/architecture/technology-stack.md','docs/modules/frontend/design.md','docs/modules/frontend/features/sso-login/requirements.md','docs/modules/frontend/features/sso-login/design.md','docs/modules/frontend/features/sso-login/test-plan.md','docs/modules/frontend/features/sso-login/api-contract.yaml','README.md','apps/README.md','apps/sso/README.MD']\nfor d in docs:\n    N(os.path.isfile(d),'missing doc '+d)\n    N(len(R(d).strip())>0,'empty doc '+d)\nallt='\\n'.join(R(d) for d in docs)\nfor k in ['/api/auth/login','/api/oauth/authorize','/api/oauth/token','/api/oauth/userinfo','/api/auth/logout','/api/users','/api/apps','IAM_BACKEND_URL','5000','5666','5667','5668','http://localhost:5000','data/nexus-iam.db','appsettings.Development.json','dotnet build','dotnet test','pbkdf2-sha256','HS256','PKCE','S256','TokenVersion','仅开发']:\n    N(k in allt,'docs missing '+k)\nN(('刷新令牌' in allt) or ('refresh token' in allt.lower()) or ('refresh_token' in allt.lower()),'docs missing no-refresh statement')\nN('SLO' in allt,'docs missing SLO statement')\nN(('Discovery' in allt) or ('发现文档' in allt) or ('discovery' in allt.lower()),'docs missing discovery statement')\nN(('consent' in allt.lower()) or ('同意页' in allt),'docs missing consent statement')\nfor d in docs:\n    t=R(d)\n    for b in ['admin / 123456','/api/sso/login','jsonwebtoken','SSO_JWT_SECRET','SSO_REDIRECT_WHITELIST','sso-mock']:\n        N(b not in t,'doc residue '+b+' in '+d)\n    if 'Admin@123456' in t:N('仅开发' in t,'Admin@123456 without dev marker in '+d)\n    for m in re.finditer(r'\\[[^\\]]*\\]\\(([^)]+)\\)',t):\n        raw=m.group(1).strip()\n        if not raw:continue\n        if raw.startswith('<'):raw=raw[1:].split('>')[0].strip()\n        parts=raw.split()\n        tgt=parts[0] if parts else ''\n        tgt=tgt.strip('<>')\n        if not tgt or tgt.startswith('#') or tgt.startswith('http://') or tgt.startswith('https://') or tgt.startswith('mailto:'):continue\n        tgt=tgt.split('#')[0]\n        if not tgt:continue\n        tgt=re.sub(r'^[a-z]+://','',tgt)\n        tgt=unquote(tgt)\n        p=os.path.normpath(os.path.join(os.path.dirname(d),tgt))\n        N(os.path.exists(p),'broken link '+tgt+' in '+d)\ntry:\n    base=subprocess.check_output(['git','rev-list','--max-parents=0','HEAD'],cwd='.',text=True).strip().splitlines()[-1]\n    base_docs=set(subprocess.check_output(['git','ls-tree','-r','--name-only',base,'--','docs'],cwd='.',text=True).splitlines())\n    ch=subprocess.check_output(['git','diff','--name-only',base,'--','docs'],cwd='.',text=True).splitlines()\n    for f in ch:\n        f=f.strip()\n        if f in base_docs and (f.startswith('docs/architecture/changes/') or f.startswith('docs/architecture/decisions/') or '/changes/' in f):\n            N(False,'protected doc modified '+f)\nexcept Exception:\n    N(False,'git baseline check failed')\nprint('\\n'.join(E) if E else 'OK')\nsys.exit(1 if E else 0)"
+      ],
+      "artifact": "final-S-14-sa10.log",
+      "cwd": ".",
+      "phase": "final",
+      "preconditions": [
+        "git 仓库与初始基线 commit 可解析",
+        "python3 可用"
+      ],
+      "profile_id": "final:S-14:sa10",
+      "required_ids": [
+        "TC-SA-10"
+      ],
+      "step_id": "S-14",
+      "timeout_seconds": 180
+    }
+  ],
+  "source": {
+    "plan_path": "docs/architecture/changes/0009-iam-sso-login-and-management.plan.md",
+    "test_cases_path": "docs/architecture/changes/0009-iam-sso-login-and-management.test-cases.md",
+    "test_cases_sha256": "6032d1278dc098bc18401a92a771da3efd8029c3e823ab5cc799b24ef81c2aac"
+  }
+}

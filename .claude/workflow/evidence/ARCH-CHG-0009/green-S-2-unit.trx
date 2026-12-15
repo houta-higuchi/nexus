@@ -1,0 +1,94 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="1f190402-f87c-49c9-b1f6-0ec008dbffe9" name="@huangjiongpengdeMacBook-Pro 2026-12-15 22:41:44" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T22:41:45.3351250+08:00" queuing="2026-12-15T22:41:45.3351250+08:00" start="2026-12-15T22:41:43.0278210+08:00" finish="2026-12-15T22:41:45.3744720+08:00" />
+  <TestSettings name="default" id="4377ca17-de0b-4d1c-b239-28ffdb861a6c">
+    <Deployment runDeploymentRoot="_huangjiongpengdeMacBook-Pro_2026-12-15_22_41_44" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="3b522723-33ee-4607-8b70-a328b507a4e5" testId="f292d9f3-b8d5-dcb6-1b7c-53a23eccdb2f" testName="Nexus.Iam.Tests.Security.PasswordHasherTests.PasswordHasher_RoundTripsPbkdf2Format_AndRejectsWrongPassword" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.3800560" startTime="2026-12-15T22:41:45.1906580+08:00" endTime="2026-12-15T22:41:45.1906590+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3b522723-33ee-4607-8b70-a328b507a4e5" />
+    <UnitTestResult executionId="52a0000d-53c5-4320-aa04-eede31b77591" testId="0ef90291-b3db-78ef-dea4-d9ed066a885d" testName="Nexus.Iam.Tests.Security.RevocationAndTokenVersionTests.RevocationAndTokenVersion_RejectsMismatchAndRevokedJti" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0028259" startTime="2026-12-15T22:41:44.8985630+08:00" endTime="2026-12-15T22:41:44.8985640+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="52a0000d-53c5-4320-aa04-eede31b77591" />
+    <UnitTestResult executionId="950cf6f0-07fe-4b4d-9744-1b131adb85b2" testId="65a81e87-3891-9604-d311-6ffb15e37317" testName="Nexus.Iam.Tests.Security.PkceAndRandomTests.PkceHelpers_GenerateS256ChallengeAndRandomValues" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0426965" startTime="2026-12-15T22:41:44.8997360+08:00" endTime="2026-12-15T22:41:44.8997360+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="950cf6f0-07fe-4b4d-9744-1b131adb85b2" />
+    <UnitTestResult executionId="259a846e-f9cc-4154-a21d-c3407e4a9ff6" testId="0d89177b-0d52-af5c-ac8f-dbd95a6fd824" testName="Nexus.Iam.Tests.Security.JwtTokenServiceTests.JwtTokenService_IssuesAccessAndIdTokensWithExpectedHeadersAndClaims" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0700666" startTime="2026-12-15T22:41:44.9106370+08:00" endTime="2026-12-15T22:41:44.9106370+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="259a846e-f9cc-4154-a21d-c3407e4a9ff6" />
+    <UnitTestResult executionId="1900a098-e46a-4ad2-947c-c1c18975465f" testId="c9ddf646-b550-bd6f-86b7-32c1a124fdec" testName="Nexus.Iam.Tests.Security.LoginFailureMessageTests.LoginFailureMessage_IsGenericAndNonSensitive" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0179939" startTime="2026-12-15T22:41:44.8349960+08:00" endTime="2026-12-15T22:41:44.8351030+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1900a098-e46a-4ad2-947c-c1c18975465f" />
+    <UnitTestResult executionId="98460326-1cc6-4fad-b355-a2579b23a5e5" testId="237fb9f4-a6bf-c510-cfa4-aa7cfbdf0039" testName="Nexus.Iam.Tests.Validation.RedirectReturnToValidatorTests.RedirectAndReturnToValidators_RequireExactConfiguredTargets" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0070496" startTime="2026-12-15T22:41:44.8995220+08:00" endTime="2026-12-15T22:41:44.8995220+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="98460326-1cc6-4fad-b355-a2579b23a5e5" />
+    <UnitTestResult executionId="0ed2867f-5297-49c6-b9fe-b22171d423d4" testId="4d79623f-fe83-fdaa-ff70-2248fe836f50" testName="Nexus.Iam.Tests.Security.AtHashAndHashHelperTests.CryptoHelpers_ComputeAtHashAndDigestHashes" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0321704" startTime="2026-12-15T22:41:44.8456570+08:00" endTime="2026-12-15T22:41:44.8456570+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0ed2867f-5297-49c6-b9fe-b22171d423d4" />
+    <UnitTestResult executionId="7b0506b1-f983-4008-8502-91aa238492c3" testId="c26eb2cb-0f8b-532a-5db0-913581f9eac4" testName="Nexus.Iam.Tests.Configuration.OAuthOptionsValidationTests.OAuthOptionsValidator_ValidatesClientsWhitelistAndDevDefaults" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0024626" startTime="2026-12-15T22:41:44.8993520+08:00" endTime="2026-12-15T22:41:44.8993520+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7b0506b1-f983-4008-8502-91aa238492c3" />
+    <UnitTestResult executionId="066fed2b-58e9-4e24-9e3e-e7d92bd3e716" testId="6851c498-6523-d89b-f03b-732bb9c6fe74" testName="Nexus.Iam.Tests.Validation.InputValidatorTests.InputValidators_ValidateUserAppPasswordAndPagination" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0398819" startTime="2026-12-15T22:41:44.8996390+08:00" endTime="2026-12-15T22:41:44.8996390+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="066fed2b-58e9-4e24-9e3e-e7d92bd3e716" />
+    <UnitTestResult executionId="5efabde5-99f6-48cd-aa0c-33d113ff373e" testId="72c1e072-6944-4927-5b3a-b44296fb31a6" testName="Nexus.Iam.Tests.Security.JwtTokenValidatorTests.JwtTokenValidator_RejectsInvalidTokensAndClaimMismatches" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0993494" startTime="2026-12-15T22:41:44.9098260+08:00" endTime="2026-12-15T22:41:44.9098260+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5efabde5-99f6-48cd-aa0c-33d113ff373e" />
+    <UnitTestResult executionId="44c7505f-472a-4fe9-b85c-cf09186a7ce6" testId="95ba888f-46e6-4b6d-d152-1773bdfda965" testName="Nexus.Iam.Tests.Configuration.IamOptionsValidatorTests.IamOptionsValidator_RejectsInvalidSigningKeyAndClockSkew" computerName="huangjiongpengdeMacBook-Pro" duration="00:00:00.0219864" startTime="2026-12-15T22:41:44.8413690+08:00" endTime="2026-12-15T22:41:44.8413700+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="44c7505f-472a-4fe9-b85c-cf09186a7ce6" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Nexus.Iam.Tests.Security.PasswordHasherTests.PasswordHasher_RoundTripsPbkdf2Format_AndRejectsWrongPassword" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="f292d9f3-b8d5-dcb6-1b7c-53a23eccdb2f">
+      <Execution id="3b522723-33ee-4607-8b70-a328b507a4e5" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.PasswordHasherTests" name="PasswordHasher_RoundTripsPbkdf2Format_AndRejectsWrongPassword" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Security.JwtTokenValidatorTests.JwtTokenValidator_RejectsInvalidTokensAndClaimMismatches" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="72c1e072-6944-4927-5b3a-b44296fb31a6">
+      <Execution id="5efabde5-99f6-48cd-aa0c-33d113ff373e" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.JwtTokenValidatorTests" name="JwtTokenValidator_RejectsInvalidTokensAndClaimMismatches" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Validation.RedirectReturnToValidatorTests.RedirectAndReturnToValidators_RequireExactConfiguredTargets" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="237fb9f4-a6bf-c510-cfa4-aa7cfbdf0039">
+      <Execution id="98460326-1cc6-4fad-b355-a2579b23a5e5" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Validation.RedirectReturnToValidatorTests" name="RedirectAndReturnToValidators_RequireExactConfiguredTargets" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Security.RevocationAndTokenVersionTests.RevocationAndTokenVersion_RejectsMismatchAndRevokedJti" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="0ef90291-b3db-78ef-dea4-d9ed066a885d">
+      <Execution id="52a0000d-53c5-4320-aa04-eede31b77591" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.RevocationAndTokenVersionTests" name="RevocationAndTokenVersion_RejectsMismatchAndRevokedJti" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Security.JwtTokenServiceTests.JwtTokenService_IssuesAccessAndIdTokensWithExpectedHeadersAndClaims" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="0d89177b-0d52-af5c-ac8f-dbd95a6fd824">
+      <Execution id="259a846e-f9cc-4154-a21d-c3407e4a9ff6" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.JwtTokenServiceTests" name="JwtTokenService_IssuesAccessAndIdTokensWithExpectedHeadersAndClaims" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Security.PkceAndRandomTests.PkceHelpers_GenerateS256ChallengeAndRandomValues" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="65a81e87-3891-9604-d311-6ffb15e37317">
+      <Execution id="950cf6f0-07fe-4b4d-9744-1b131adb85b2" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.PkceAndRandomTests" name="PkceHelpers_GenerateS256ChallengeAndRandomValues" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Configuration.OAuthOptionsValidationTests.OAuthOptionsValidator_ValidatesClientsWhitelistAndDevDefaults" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="c26eb2cb-0f8b-532a-5db0-913581f9eac4">
+      <Execution id="7b0506b1-f983-4008-8502-91aa238492c3" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Configuration.OAuthOptionsValidationTests" name="OAuthOptionsValidator_ValidatesClientsWhitelistAndDevDefaults" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Configuration.IamOptionsValidatorTests.IamOptionsValidator_RejectsInvalidSigningKeyAndClockSkew" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="95ba888f-46e6-4b6d-d152-1773bdfda965">
+      <Execution id="44c7505f-472a-4fe9-b85c-cf09186a7ce6" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Configuration.IamOptionsValidatorTests" name="IamOptionsValidator_RejectsInvalidSigningKeyAndClockSkew" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Security.LoginFailureMessageTests.LoginFailureMessage_IsGenericAndNonSensitive" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="c9ddf646-b550-bd6f-86b7-32c1a124fdec">
+      <Execution id="1900a098-e46a-4ad2-947c-c1c18975465f" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.LoginFailureMessageTests" name="LoginFailureMessage_IsGenericAndNonSensitive" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Validation.InputValidatorTests.InputValidators_ValidateUserAppPasswordAndPagination" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="6851c498-6523-d89b-f03b-732bb9c6fe74">
+      <Execution id="066fed2b-58e9-4e24-9e3e-e7d92bd3e716" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Validation.InputValidatorTests" name="InputValidators_ValidateUserAppPasswordAndPagination" />
+    </UnitTest>
+    <UnitTest name="Nexus.Iam.Tests.Security.AtHashAndHashHelperTests.CryptoHelpers_ComputeAtHashAndDigestHashes" storage="/users/pang/cc_project/nexus/aspnet-core/modules/iam/test/nexus.iam.tests/bin/debug/net8.0/nexus.iam.tests.dll" id="4d79623f-fe83-fdaa-ff70-2248fe836f50">
+      <Execution id="0ed2867f-5297-49c6-b9fe-b22171d423d4" />
+      <TestMethod codeBase="/Users/pang/cc_project/nexus/aspnet-core/modules/iam/test/Nexus.Iam.Tests/bin/Debug/net8.0/Nexus.Iam.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Nexus.Iam.Tests.Security.AtHashAndHashHelperTests" name="CryptoHelpers_ComputeAtHashAndDigestHashes" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="f292d9f3-b8d5-dcb6-1b7c-53a23eccdb2f" executionId="3b522723-33ee-4607-8b70-a328b507a4e5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0ef90291-b3db-78ef-dea4-d9ed066a885d" executionId="52a0000d-53c5-4320-aa04-eede31b77591" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="65a81e87-3891-9604-d311-6ffb15e37317" executionId="950cf6f0-07fe-4b4d-9744-1b131adb85b2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0d89177b-0d52-af5c-ac8f-dbd95a6fd824" executionId="259a846e-f9cc-4154-a21d-c3407e4a9ff6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c9ddf646-b550-bd6f-86b7-32c1a124fdec" executionId="1900a098-e46a-4ad2-947c-c1c18975465f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="237fb9f4-a6bf-c510-cfa4-aa7cfbdf0039" executionId="98460326-1cc6-4fad-b355-a2579b23a5e5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4d79623f-fe83-fdaa-ff70-2248fe836f50" executionId="0ed2867f-5297-49c6-b9fe-b22171d423d4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c26eb2cb-0f8b-532a-5db0-913581f9eac4" executionId="7b0506b1-f983-4008-8502-91aa238492c3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6851c498-6523-d89b-f03b-732bb9c6fe74" executionId="066fed2b-58e9-4e24-9e3e-e7d92bd3e716" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="72c1e072-6944-4927-5b3a-b44296fb31a6" executionId="5efabde5-99f6-48cd-aa0c-33d113ff373e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="95ba888f-46e6-4b6d-d152-1773bdfda965" executionId="44c7505f-472a-4fe9-b85c-cf09186a7ce6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="列表中未列出的结果" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="所有已加载的结果" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="11" executed="11" passed="11" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.8)
+[xUnit.net 00:00:00.12]   Discovering: Nexus.Iam.Tests
+[xUnit.net 00:00:00.18]   Discovered:  Nexus.Iam.Tests
+[xUnit.net 00:00:00.18]   Starting:    Nexus.Iam.Tests
+[xUnit.net 00:00:00.63]   Finished:    Nexus.Iam.Tests
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>
