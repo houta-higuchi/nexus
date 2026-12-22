@@ -57,7 +57,14 @@ async function bootstrap(namespace: string) {
     const user = await getUserInfoApi();
     useUserStore().setUserInfo(user);
     useAccessStore().setAccessCodes(user.permissions ?? []);
-  } catch {
+  } catch (error) {
+    if (error instanceof Response && error.status === 403) {
+      const portal = document.createElement('a');
+      portal.href = '/bff/portal';
+      portal.textContent = '返回门户';
+      document.body.replaceChildren('403 无权访问此应用 ', portal);
+      return;
+    }
     const retry = document.createElement('button');
     retry.textContent = '认证服务暂不可用，点击重试';
     retry.onclick = () => location.reload();

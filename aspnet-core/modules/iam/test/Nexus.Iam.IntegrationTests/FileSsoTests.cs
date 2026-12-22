@@ -39,7 +39,12 @@ public class FileSsoTests
             await page.Locator("input[autocomplete=current-password]").FillAsync(site.Password);
             await page.Locator("[type=submit]").ClickAsync();
             await Expect(page.Locator("#app")).ToContainTextAsync(name, new() { Timeout = 30000 });
-            await page.GotoAsync(site.FileHome);
+            if (name == "operator")
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "切换应用" }).ClickAsync();
+                await page.GetByRole(AriaRole.Navigation, new() { Name = "应用列表" }).GetByText("File").ClickAsync();
+            }
+            else await page.GotoAsync(site.FileHome);
             return page;
         }
 
@@ -47,6 +52,11 @@ public class FileSsoTests
         var page = await OpenAsync(context, "operator");
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "文件工作台" })).ToBeVisibleAsync(new() { Timeout = 30000 });
         await Expect(page.Locator("#app")).ToContainTextAsync("operator");
+        await page.GetByRole(AriaRole.Button, new() { Name = "切换应用" }).ClickAsync();
+        var apps = page.GetByRole(AriaRole.Navigation, new() { Name = "应用列表" });
+        await Expect(apps.GetByRole(AriaRole.Link)).ToHaveTextAsync(new[] { "File", "IAM", "全部应用" });
+        await Expect(apps.GetByText("IAM")).ToHaveAttributeAsync("href", site.Home);
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "个人中心" })).ToHaveAttributeAsync("href", "/bff/profile");
         await page.GetByText("查看工作台详情").ClickAsync();
         await Expect(page.Locator("#app")).ToContainTextAsync("当前账号：operator");
         await Expect(page.Locator("a").Filter(new() { HasText = "切换应用" })).ToHaveAttributeAsync("href", "/bff/portal");
@@ -129,6 +139,9 @@ public class FileSsoTests
         Assert.Equal(403, (await blocked.ReloadAsync())!.Status);
         Assert.StartsWith(site.Settings["Issuer"] + "connect/authorize?", blocked.Url);
         Assert.DoesNotContain(await denied.CookiesAsync(new[] { site.FileHome }), c => c.Name == file.Name);
+
+        await blocked.GetByText("返回门户").ClickAsync();
+        await Expect(blocked.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link)).ToHaveTextAsync(new[] { "IAM" });
 
         await using var direct = await site.NewContextAsync();
         var login = await direct.NewPageAsync();

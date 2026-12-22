@@ -21,3 +21,5 @@ BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access�
 网关以当前访问令牌调用 POST /auth/session?application=IAM（或 File），表单提交 `action=logout`。仅使用认证后的受众、身份与 sid。撤销和审计提交后再通知各关联客户端。授权阶段在 OpenIddict 临时授权属性记录 sid，无需数据库迁移。升级前签发的授权没有该关联，服务端撤销仍生效，旧票据由超时回收。
 
 认证中心须能访问并信任已登记的 HTTPS 网关。按客户端登记的 /bff/callback 同源构造 /bff/backchannel-logout。POST 表单字段 logout_token 使用 OpenIddict 签名凭据签发，有效期两分钟。禁用重定向，单次请求超时四秒，失败记录警告。客户端清理属于尽力通知，未收到通知时仍以 PostgreSQL 状态为准。
+
+GET /auth/apps 使用统一登录 Cookie 和当前会话，未登录或账号不可用时返回 401。只列出当前角色拥有对应 Access 授权且启用的业务应用，按名称和标识排序。网关可在 GET /auth/session 中指定 listApps=true，当前应用通过授权检查后取得同样的列表。

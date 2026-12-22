@@ -62,6 +62,7 @@ public static class WebGateway
         app.UseStaticFiles();
         app.UseAuthentication();
         app.MapBff(site);
+        app.MapGet("/bff/profile", () => Results.Redirect(new Uri(new Uri(config["Issuer"]!), "/profile").AbsoluteUri));
         app.MapGet("/bff/portal", () => Results.Redirect(config["Issuer"]!));
         if (site == "File")
         {

@@ -38,3 +38,5 @@ POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页
 保留 POST /bff/backchannel-logout 供认证中心从服务器访问。此入口只接受已验证的 OIDC 登出令牌，不以浏览器 Cookie 授权。网关从认证中心获取签名公钥，检查签名、令牌类型、颁发者、本站客户端受众、时效、事件和 sid。延迟或重复请求仅清理原会话票据。已撤销的会话即使保留旧 Cookie，也无法访问业务 API、刷新令牌或通过 SSO 免登。
 
 401 表示缺少有效登录，403 表示无权或 CSRF 校验失败。网关无法访问 Redis 或确认认证中心的会话状态时返回 503，请稍后重试。
+
+顶部切换菜单每次展开时请求 GET /bff/user/apps，返回当前可用应用数组（code、name、home、enabled、icon）。GET /bff/profile 从配置的 Issuer 转到 /profile，GET /bff/portal 返回全部应用。

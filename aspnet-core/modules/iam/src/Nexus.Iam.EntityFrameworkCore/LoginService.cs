@@ -109,7 +109,7 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
         return true;
     }
 
-    public async Task<User?> FindAuthorizedAsync(string subject, string code)
+    public async Task<User?> FindAuthorizedAsync(string subject, string? code)
     {
         var user = await users.FindByIdAsync(subject);
         return user != null && await HasAccessAsync(user, code) ? user : null;
