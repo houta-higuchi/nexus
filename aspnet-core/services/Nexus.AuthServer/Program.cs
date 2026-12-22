@@ -64,6 +64,7 @@ public static class AuthServer
         app.UseStaticFiles();
         app.MapFallbackToFile("/", "index.html");
         app.MapFallbackToFile("/login", "index.html");
+        app.MapFallbackToFile("/profile", "index.html");
         app.Use(async (ctx, next) =>
         {
             if (ctx.Request.Path == "/auth/login")
@@ -78,6 +79,7 @@ public static class AuthServer
         });
         app.UseAuthentication();
         LoginEndpoints.Map(app);
+        ProfileEndpoints.Map(app);
         return app;
     }
 }

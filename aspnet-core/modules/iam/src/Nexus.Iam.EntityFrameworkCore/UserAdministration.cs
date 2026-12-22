@@ -52,7 +52,7 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
         return new { total, items };
     }
 
-    public async Task<UserResult> SaveAsync(Guid? id, UserProfile input, string? password, CancellationToken ct)
+    public async Task<UserResult> SaveAsync(Guid? id, UserProfile input, string? password, CancellationToken ct, bool self = false)
     {
         var login = input.UserName?.Trim();
         var name = input.Name?.Trim();
@@ -84,7 +84,23 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
             return UserResult.Invalid;
         var result = id == null ? await users.CreateAsync(user, password!) : await users.UpdateAsync(user);
         if (!result.Succeeded) return UserResult.Invalid;
-        return await RecordAsync(user, id == null ? "UserCreated" : "UserUpdated");
+        return self ? await RecordAsync(user, "ProfileUpdated", "SSO")
+            : await RecordAsync(user, id == null ? "UserCreated" : "UserUpdated");
+    }
+
+    public async Task<bool> ChangeOwnPasswordAsync(IdentityUser user, Guid sid, string? password,
+        string? newPassword, CancellationToken ct)
+    {
+        if (password is not { Length: > 0 and <= 128 } || string.IsNullOrEmpty(newPassword) ||
+            newPassword == password || !await users.CheckPasswordAsync(user, password))
+            return false;
+
+        foreach (var validator in users.PasswordValidators)
+            if (!(await validator.ValidateAsync(users, user, newPassword)).Succeeded) return false;
+        if (!(await users.ChangePasswordAsync(user, password, newPassword)).Succeeded) return false;
+        await sessions.RevokeAsync(user.Id, exceptSessionId: sid, ct: ct);
+        await RecordAsync(user, "PasswordChanged", "SSO");
+        return true;
     }
 
     public async Task<UserResult> ChangeStatusAsync(Guid id, bool? active, CancellationToken ct)
@@ -106,11 +122,11 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
         });
     }
 
-    private async Task<UserResult> RecordAsync(IdentityUser user, string action)
+    private async Task<UserResult> RecordAsync(IdentityUser user, string action, string client = "IAM")
     {
         await audit.SaveAsync(new IdentitySecurityLogContext
         {
-            Identity = "Nexus", Action = action, ClientId = "IAM", UserName = user.UserName
+            Identity = "Nexus", Action = action, ClientId = client, UserName = user.UserName
         });
         return UserResult.Saved;
     }

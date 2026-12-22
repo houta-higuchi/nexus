@@ -11,7 +11,7 @@ using OpenIddict.Server.AspNetCore;
 internal static class LoginEndpoints
 {
     private const string Scheme = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
-    private const string Cookie = "Nexus.Login";
+    internal const string Cookie = "Nexus.Login";
     internal record Credentials(string UserName, string Password, string? ReturnUrl, string? NewPassword, string? Otp);
 
     internal static void Configure(IServiceCollection services)
