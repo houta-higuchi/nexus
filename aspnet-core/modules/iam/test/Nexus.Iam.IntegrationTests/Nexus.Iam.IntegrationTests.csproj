@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Update="Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../../gateways/Nexus.WebGateway/Nexus.WebGateway.csproj" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />

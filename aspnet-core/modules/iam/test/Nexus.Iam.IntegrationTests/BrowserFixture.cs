@@ -34,6 +34,32 @@ public sealed class BrowserFixture : IAsyncDisposable
 
     public string FileHome => Settings["File:Home"]!;
 
+    public string DeskHome { get; } = $"https://desk.test:{Port()}/";
+
+    private WebApplication? desk;
+
+    public async Task StartDeskAsync(string secret)
+    {
+        if (desk != null)
+        {
+            await desk.StopAsync();
+            await desk.DisposeAsync();
+            hosts.Remove(desk);
+        }
+        var config = new ConfigurationBuilder().AddConfiguration(Settings).AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Site"] = "Desk", ["Desk:Home"] = DeskHome,
+                ["Desk:ClientId"] = "desk-one", ["Desk:Secret"] = secret
+            }).Build();
+        desk = WebGateway.Create(["--environment=Testing", "--urls=" + DeskHome.Replace("desk.test", "127.0.0.1"),
+            "--webroot=" + Path.Combine(AppContext.BaseDirectory, "Desk")], config,
+            web => web.ConfigureServices(s =>
+                s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = LocalHandler())));
+        hosts.Add(desk);
+        await desk.StartAsync();
+    }
+
     private static int Port()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
@@ -133,7 +159,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         browser = await playwright.Chromium.LaunchAsync(new()
         {
             Channel = "chrome",
-            Args = ["--host-resolver-rules=MAP file.test 127.0.0.1", "--no-proxy-server"]
+            Args = ["--host-resolver-rules=MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1", "--no-proxy-server"]
         });
     }
 

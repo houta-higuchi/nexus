@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Desk 服务台</title>
+<h1>Desk 服务台</h1>
+<output>正在检查登录状态</output>
+<a href="/bff/portal">切换应用</a>
+<button hidden>退出所有应用</button>
+<script type="module">
+  const status = document.querySelector('output')
+  try {
+    const response = await fetch('/bff/user')
+    if (response.status === 401) {
+      const path = location.pathname + location.search + location.hash
+      location.replace('/bff/login?returnUrl=' + encodeURIComponent(path))
+    } else if (response.ok) {
+      const { username, permissions } = await response.json()
+      status.textContent = username + ' · ' + permissions.join(', ')
+      const button = document.querySelector('button')
+      button.hidden = false
+      button.onclick = async () => {
+        button.disabled = true
+        try {
+          const response = await fetch('/bff/logout', {
+            method: 'POST',
+            headers: { 'X-Nexus-CSRF': '1' }
+          })
+          if (!response.ok) throw new Error()
+          status.textContent = '已退出'
+          button.hidden = true
+        } catch {
+          status.textContent = '退出失败，请重试'
+          button.disabled = false
+        }
+      }
+    } else {
+      status.textContent = response.status === 403 ? '无权访问' : '服务暂不可用'
+    }
+  } catch {
+    status.textContent = '服务暂不可用'
+  }
+</script>
+</html>

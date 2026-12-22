@@ -14,6 +14,8 @@ Site=File dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../a
 
 ## 新站点
 
+[Desk 接入指南与自动化复现](../../../docs/iam/login/third-client.md)
+
 例如在 IAM 登记 Desk 和 desk-one 客户端，分别设置首页、登录回调 https://desk.example.org/bff/callback 和登出回调 https://desk.example.org/。通过角色授予用户 Desk.Access。另起一个网关实例，配置 Site=Desk、Desk__Home=https://desk.example.org/、Desk__ClientId=desk-one、Desk__Secret 和可选的 Desk__Api，其余证书、密钥环、Redis、Issuer 与上文相同。缺省 ClientId 为小写应用标识加 -web。每个客户端配置独立站点与密钥。网关仅从部署配置读取目标源。应用使用同源 /bff/login、/bff/user、/bff/logout，无需修改 SSO 或重新编译 AuthServer。
 
 ## 集成测试
