@@ -72,7 +72,7 @@ public static class AuthServer
                 return;
             }
             using var unit = ctx.RequestServices.GetRequiredService<IUnitOfWorkManager>()
-                .Begin(isTransactional: false);
+                .Begin(isTransactional: true);
             await next();
             await unit.CompleteAsync(ctx.RequestAborted);
         });

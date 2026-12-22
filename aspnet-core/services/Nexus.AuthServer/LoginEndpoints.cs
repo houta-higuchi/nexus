@@ -21,7 +21,7 @@ internal static class LoginEndpoints
         {
             o.Cookie.Name = "__Host-Nexus.Auth";
             o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-            o.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+            o.ExpireTimeSpan = TimeSpan.FromHours(8);
             o.SlidingExpiration = false;
         });
     }
@@ -44,12 +44,14 @@ internal static class LoginEndpoints
             query.GetValueOrDefault("redirect_uri").ToString(), ct);
     }
 
-    private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, string application)
+    private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, SessionService sessions, string application)
     {
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetClaim("sub") is not { } subject || !principal.HasAudience(application))
             return Results.Unauthorized();
         var user = await service.FindAuthorizedAsync(subject, application);
+        if (!await sessions.ValidateAsync(principal, user != null && ctx.Request.Headers["X-Nexus-Activity"] == "1",
+                ctx.RequestAborted)) return Results.Unauthorized();
         return user == null ? Results.StatusCode(403) :
             Results.Ok(new
             {
@@ -72,7 +74,7 @@ internal static class LoginEndpoints
         });
     }
 
-    private static async Task<IResult> LoginAsync(Credentials input, HttpContext ctx,
+    private static async Task<IResult> LoginAsync(Credentials input, HttpContext ctx, SessionService sessions,
         LoginService service, IAntiforgery csrf)
     {
         if (!await csrf.IsRequestValidAsync(ctx) || input.UserName is not { Length: > 0 and <= 256 } ||
@@ -82,16 +84,17 @@ internal static class LoginEndpoints
         if (input.ReturnUrl != null && target == null) return Results.BadRequest();
         if (target is { Enabled: false }) return Results.BadRequest("应用不可用");
         var (user, status) = await service.LoginAsync(input.UserName, input.Password, target?.Code);
+        var sid = status == 200 ? await sessions.CreateAsync(user!.Id) : Guid.Empty;
         await unit.CompleteAsync(ctx.RequestAborted);
         if (status != 200) return Results.StatusCode(status);
         var identity = new ClaimsIdentity(Cookie);
         identity.AddClaim(new Claim("sub", user!.Id.ToString()));
-        identity.AddClaim(new Claim("sid", Guid.NewGuid().ToString()));
+        identity.AddClaim(new Claim("sid", sid.ToString()));
         await ctx.SignInAsync(Cookie, new ClaimsPrincipal(identity));
         return Results.Ok(new { redirectUri = input.ReturnUrl ?? "/" });
     }
 
-    private static async Task<IResult> AuthorizeAsync(HttpContext ctx, LoginService service)
+    private static async Task<IResult> AuthorizeAsync(HttpContext ctx, LoginService service, SessionService sessions)
     {
         var request = ctx.GetOpenIddictServerRequest()!;
         var target = await service.ResolveAsync(request.ClientId!, request.RedirectUri!, ctx.RequestAborted);
@@ -99,7 +102,8 @@ internal static class LoginEndpoints
         if (request.CodeChallengeMethod != "S256") return Results.BadRequest("S256 required");
         if (!target.Enabled) return Results.BadRequest("应用不可用");
         var session = (await ctx.AuthenticateAsync(Cookie)).Principal;
-        if (session == null) return Results.Redirect("/login?returnUrl=" +
+        if (session == null || !await sessions.ValidateAsync(session, false, ctx.RequestAborted))
+            return Results.Redirect("/login?returnUrl=" +
             Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString));
         var user = await service.FindAuthorizedAsync(session.GetClaim("sub")!, target.Code);
         if (user == null)
@@ -113,10 +117,11 @@ internal static class LoginEndpoints
         return Results.SignIn(session, authenticationScheme: Scheme);
     }
 
-    private static async Task<IResult> ExchangeAsync(HttpContext ctx, LoginService service, TimeProvider time)
+    private static async Task<IResult> ExchangeAsync(HttpContext ctx, LoginService service, SessionService sessions, TimeProvider time)
     {
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetExpirationDate() is not { } expiry || expiry <= time.GetUtcNow()
+            || !await sessions.ValidateAsync(principal, false, ctx.RequestAborted)
             || principal.GetResources().SingleOrDefault() is not { } code
             || await service.FindAuthorizedAsync(principal.GetClaim("sub")!, code) == null)
             return Results.Forbid(authenticationSchemes: [Scheme]);

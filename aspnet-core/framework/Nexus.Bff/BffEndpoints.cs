@@ -22,7 +22,8 @@ public static class BffEndpoints
         app.Use(async (ctx, next) =>
         {
             var isApi = ctx.Request.Path.StartsWithSegments("/api", out var rest);
-            if (!isApi && !ctx.Request.Path.StartsWithSegments("/bff/user"))
+            var activity = ctx.Request.Path == "/bff/activity" && HttpMethods.IsPost(ctx.Request.Method);
+            if (!activity && !isApi && !ctx.Request.Path.StartsWithSegments("/bff/user"))
             {
                 await next();
                 return;
@@ -44,6 +45,7 @@ public static class BffEndpoints
             var oidc = ctx.RequestServices.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
             var endpoint = new Uri(new Uri(oidc.Authority!), "auth/session?application=" + Uri.EscapeDataString(code));
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            if (activity) request.Headers.Add("X-Nexus-Activity", "1");
             request.Headers.Authorization = new("Bearer", token);
             using var response = await oidc.Backchannel.SendAsync(request, ctx.RequestAborted);
             if (!response.IsSuccessStatusCode)
@@ -60,6 +62,7 @@ public static class BffEndpoints
             if (isApi)
             {
                 ctx.Request.Headers.Remove("Cookie");
+                ctx.Request.Headers.Remove("X-Nexus-Activity");
                 ctx.Request.Headers.Authorization = "Bearer " + token;
                 ctx.Response.OnStarting(() =>
                 {
@@ -70,6 +73,7 @@ public static class BffEndpoints
             else ctx.Items["user"] = user;
             await next();
         });
+        app.MapPost("/bff/activity", () => Results.NoContent());
         app.MapGet("/bff/user", (HttpContext ctx) =>
         {
             var user = (JsonElement)ctx.Items["user"]!;

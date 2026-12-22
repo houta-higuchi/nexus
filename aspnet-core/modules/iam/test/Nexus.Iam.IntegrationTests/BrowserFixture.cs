@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.TestHost;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
@@ -39,7 +41,16 @@ public sealed class BrowserFixture : IAsyncDisposable
         return ((IPEndPoint)socket.LocalEndpoint).Port;
     }
 
-    public async Task StartAsync(bool includeFile = false)
+    public sealed class SessionClock : TimeProvider
+    {
+        private readonly DateTimeOffset start = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        public int Minutes { get; set; }
+        public override DateTimeOffset GetUtcNow() => start.AddMinutes(Minutes);
+    }
+
+    public HttpClient? Replica { get; private set; }
+
+    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false)
     {
         await Task.WhenAll(database.StartAsync(), redis.StartAsync());
         Settings["ConnectionStrings:Default"] = database.GetConnectionString();
@@ -57,21 +68,38 @@ public sealed class BrowserFixture : IAsyncDisposable
         while (!Directory.Exists(Path.Combine(root.FullName, "apps"))) root = root.Parent!;
         string[] Args(string origin, string application) => ["--environment=Testing", "--urls=" + origin,
             "--webroot=" + Path.Combine(root.FullName, "apps", application, "dist")];
-        hosts.Add(await AuthServer.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings));
-        void Gateway(string origin, string site)
+        hosts.Add(await AuthServer.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings,
+            web => { if (clock != null) web.ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)); }));
+        var keys = new EphemeralDataProtectionProvider();
+        WebApplication Gateway(string site, bool replica = false)
         {
             var config = new ConfigurationBuilder().AddConfiguration(Settings).AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Site"] = site }).Build();
-            hosts.Add(WebGateway.Create(Args(origin, site.ToLowerInvariant() + "-admin"), config, web => web.ConfigureServices(s =>
-                s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new HttpClientHandler
+            var origin = site == "File" ? FileHome.Replace("file.test", "127.0.0.1") : Home;
+            return WebGateway.Create(Args(origin, site.ToLowerInvariant() + "-admin"), config, web =>
+            {
+                if (replica) web.UseTestServer();
+                web.ConfigureServices(s =>
                 {
-                    ServerCertificateCustomValidationCallback = (r, cert, _, _) =>
-                        r.RequestUri?.IsLoopback == true && cert?.Subject == "CN=localhost"
-                }))));
+                    if (site == "IAM") s.AddSingleton(keys);
+                    if (clock != null) s.AddSingleton<TimeProvider>(clock);
+                    s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new HttpClientHandler
+                    {
+                        ServerCertificateCustomValidationCallback = (r, cert, _, _) =>
+                            r.RequestUri?.IsLoopback == true && cert?.Subject == "CN=localhost"
+                    });
+                });
+            });
         }
-        Gateway(Home, "IAM");
-        if (includeFile) Gateway(FileHome.Replace("file.test", "127.0.0.1"), "File");
+        hosts.Add(Gateway("IAM"));
+        if (includeFile) hosts.Add(Gateway("File"));
+        if (clock != null) hosts.Add(Gateway("IAM", true));
         foreach (var host in hosts) await host.StartAsync();
+        if (clock != null)
+        {
+            Replica = hosts.Last().GetTestClient();
+            Replica.BaseAddress = new Uri(Home);
+        }
         playwright = await Playwright.CreateAsync();
         browser = await playwright.Chromium.LaunchAsync(new()
         {
@@ -85,6 +113,7 @@ public sealed class BrowserFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Replica?.Dispose();
         if (browser != null) await browser.DisposeAsync();
         playwright?.Dispose();
         foreach (var host in hosts) await host.DisposeAsync();

@@ -21,7 +21,9 @@ public static class WebGateway
             throw new InvalidOperationException("Gateway home must be an HTTPS origin");
         var config = builder.Configuration;
         var protection = builder.Services.AddDataProtection().SetApplicationName("Nexus.WebGateway." + site);
-        if (builder.Environment.IsEnvironment("Testing")) protection.UseEphemeralDataProtectionProvider();
+        if (builder.Environment.IsEnvironment("Testing"))
+            builder.Services.AddSingleton<IDataProtectionProvider>(sp =>
+                sp.GetService<EphemeralDataProtectionProvider>() ?? new EphemeralDataProtectionProvider());
         else protection.PersistKeysToFileSystem(new DirectoryInfo(config["KeyDirectory"]!))
             .ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
                 config["KeyCertificate"]!, config["KeyCertificatePassword"]));

@@ -11,6 +11,7 @@ namespace Nexus.Iam;
 
 public class IamDbContext(DbContextOptions<IamDbContext> options) : AbpDbContext<IamDbContext>(options)
 {
+    public DbSet<UnifiedSession> Sessions => Set<UnifiedSession>();
     public DbSet<BusinessApplication> Applications => Set<BusinessApplication>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -21,6 +22,7 @@ public class IamDbContext(DbContextOptions<IamDbContext> options) : AbpDbContext
         builder.ConfigurePermissionManagement();
         builder.ConfigureSettingManagement();
         builder.ConfigureAuditLogging();
+        builder.Entity<UnifiedSession>().HasIndex(s => new { s.UserId, s.EndedAt });
         builder.Entity<BusinessApplication>().HasKey(a => a.Code);
     }
 }
