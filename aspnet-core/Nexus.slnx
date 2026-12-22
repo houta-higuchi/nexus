@@ -8,6 +8,7 @@
     <Project Path="modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/services/">
+    <Project Path="services/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <Project Path="services/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
     <Project Path="services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
   </Folder>

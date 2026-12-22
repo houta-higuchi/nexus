@@ -1,0 +1,143 @@
+using Volo.Abp.Identity;
+using Volo.Abp.Data;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.IdentityModel.JsonWebTokens;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+public class AuthorizationTests
+{
+    [Fact]
+    public async Task Only_registered_callbacks_can_receive_a_code()
+    {
+        await using var database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await database.StartAsync();
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        settings["ConnectionStrings:Default"] = database.GetConnectionString();
+        settings["AdminPassword"] = "Z!" + Guid.NewGuid();
+        settings["Issuer"] = "https://sso.example.org/";
+        foreach (var code in new[] { "IAM", "File" })
+        {
+            settings[code + ":Home"] = $"https://{code}.example.org/";
+            settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
+        }
+        await Bootstrap.RunAsync(settings);
+        var clock = new ManualClock();
+        await using var app = await AuthServer.CreateAsync(["--environment=Testing"], settings,
+            web => web.UseTestServer().ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)));
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri(settings["Issuer"]!);
+        const string path = "/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id=iam-web&redirect_uri=https://iam.example.org/bff/callback";
+        foreach (var invalid in new[] { path + "/", path.Replace("iam-web", "unknown"), path + "?extra" })
+        {
+            var response = await client.GetAsync(invalid);
+            Assert.Null(response.Headers.Location);
+            Assert.Equal(400, (int)response.StatusCode);
+        }
+        var challenge = await client.GetAsync(path);
+        Assert.True(challenge.Headers.Location?.OriginalString.StartsWith("/login?") == true, challenge.StatusCode + await challenge.Content.ReadAsStringAsync());
+        var password = "Ab!" + Guid.NewGuid();
+        await LoginFixture.CreateReaderAsync(settings, password);
+        var url = Uri.EscapeDataString(path);
+        var context = await client.GetAsync("/auth/context?returnUrl=" + url);
+        context.EnsureSuccessStatusCode();
+        var data = await context.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("IAM", data.GetProperty("name").GetString());
+        var cookies = context.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        client.DefaultRequestHeaders.Add("Cookie", cookies);
+        Task<HttpResponseMessage> Login(string userName, string password, string returnUrl = path) =>
+            client.PostAsJsonAsync("/auth/login", new { userName, password, returnUrl });
+        Assert.Equal(400, (int)(await Login("reader", password)).StatusCode);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
+        Assert.Equal(401, (int)(await Login("reader", "invalid")).StatusCode);
+        Assert.Equal(401, (int)(await Login("unknown", password)).StatusCode);
+        Assert.Equal(409, (int)(await Login("admin", settings["AdminPassword"]!)).StatusCode);
+        Assert.Equal(403, (int)(await Login("reader", password, path.Replace("iam", "file"))).StatusCode);
+        var login = await Login("reader", password);
+        login.EnsureSuccessStatusCode();
+        cookies += "; " + login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", cookies);
+        var callback = (await client.GetAsync(path)).Headers.Location!;
+        Assert.Equal("iam.example.org", callback.Host);
+        Assert.True(QueryHelpers.ParseQuery(callback.Query).ContainsKey("code"));
+        const string verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        async Task<string> CodeAsync() =>
+            QueryHelpers.ParseQuery((await client.GetAsync(path)).Headers.Location!.Query)["code"].Single()!;
+        Task<HttpResponseMessage> Redeem(string code, string proof = verifier, string? secret = null) =>
+            client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = "iam-web", ["client_secret"] = secret ?? settings["IAM:Secret"]!,
+                ["code"] = code, ["redirect_uri"] = "https://iam.example.org/bff/callback",
+                ["grant_type"] = "authorization_code", ["code_verifier"] = proof
+            }));
+        async Task<string> RefreshTokenAsync()
+        {
+            var response = await Redeem(await CodeAsync());
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refresh_token").GetString()!;
+        }
+        Task<HttpResponseMessage> RefreshAsync(string token) =>
+            client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = "iam-web", ["client_secret"] = settings["IAM:Secret"]!,
+                ["grant_type"] = "refresh_token", ["refresh_token"] = token
+            }));
+        var valid = await CodeAsync();
+        var tokens = await Redeem(valid);
+        tokens.EnsureSuccessStatusCode();
+        var body = await tokens.Content.ReadFromJsonAsync<JsonElement>();
+        var access = new JsonWebToken(body.GetProperty("access_token").GetString()!);
+        Assert.Equal(TimeSpan.FromMinutes(15), access.ValidTo - access.IssuedAt);
+        Assert.Contains("IAM", access.Audiences);
+        Assert.True(body.TryGetProperty("refresh_token", out var refresh));
+        var jwt = new JsonWebToken(body.GetProperty("id_token").GetString()!);
+        Assert.Equal("test", jwt.GetClaim("nonce").Value);
+        Assert.Equal("reader", jwt.GetClaim("name").Value);
+        Assert.NotEmpty(jwt.GetClaim("sid").Value);
+        Assert.Equal(400, (int)(await Redeem(valid)).StatusCode);
+        Assert.Equal(400, (int)(await Redeem(await CodeAsync(), verifier + "x")).StatusCode);
+        Assert.False((await Redeem(await CodeAsync(), secret: "invalid")).IsSuccessStatusCode);
+        var before = await RefreshTokenAsync();
+        var after = await RefreshTokenAsync();
+        var expired = await CodeAsync();
+        await BootstrapTests.InspectAsync(settings, async services =>
+        {
+            var users = services.GetRequiredService<IdentityUserManager>();
+            Assert.NotNull((await users.FindByNameAsync("reader"))!.GetProperty("LastLoginTime"));
+            Assert.Null((await users.FindByNameAsync("admin"))!.GetProperty("LastLoginTime"));
+            var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
+            Assert.Contains(logs, x => x.Action == "BadPassword");
+            Assert.Contains(logs, x => x.Action == "AccessDenied");
+            Assert.Contains(logs, x => x.Action == "Success");
+            var db = await services.GetRequiredService<Volo.Abp.EntityFrameworkCore.IDbContextProvider<Nexus.Iam.IamDbContext>>()
+                .GetDbContextAsync();
+            var file = await db.Applications.FindAsync("File");
+            db.Entry(file!).CurrentValues.SetValues(new { Enabled = false });
+        });
+        var disabled = await client.GetAsync(path.Replace("iam", "file"));
+        Assert.Null(disabled.Headers.Location);
+        Assert.Equal(400, (int)disabled.StatusCode);
+        Assert.Equal("应用不可用", await disabled.Content.ReadFromJsonAsync<string>());
+        clock.Elapsed = TimeSpan.FromMinutes(1);
+        Assert.Equal(400, (int)(await Redeem(expired)).StatusCode);
+        clock.Elapsed = TimeSpan.FromHours(8) - TimeSpan.FromSeconds(1);
+        (await RefreshAsync(before)).EnsureSuccessStatusCode();
+        clock.Elapsed = TimeSpan.FromHours(8);
+        Assert.Equal(400, (int)(await RefreshAsync(after)).StatusCode);
+    }
+
+    private class ManualClock : TimeProvider
+    {
+        private readonly DateTimeOffset start = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        public TimeSpan Elapsed { get; set; }
+        public override DateTimeOffset GetUtcNow() => start + Elapsed;
+    }
+}

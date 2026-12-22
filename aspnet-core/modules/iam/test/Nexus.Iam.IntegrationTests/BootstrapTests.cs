@@ -83,7 +83,7 @@ public class BootstrapTests
         });
     }
 
-    private static async Task InspectAsync(IConfiguration settings, Func<IServiceProvider, Task> action)
+    internal static async Task InspectAsync(IConfiguration settings, Func<IServiceProvider, Task> action)
     {
         using var application = await Bootstrap.CreateAsync(settings);
         await application.InitializeAsync();
