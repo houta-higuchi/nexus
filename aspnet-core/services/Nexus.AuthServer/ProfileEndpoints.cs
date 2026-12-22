@@ -19,6 +19,14 @@ internal static class ProfileEndpoints
 
     internal static void Map(WebApplication app)
     {
+        app.MapPost("/auth/logout", async (HttpContext ctx, SessionService sessions, ILogoutNotifications logout) =>
+        {
+            if (await sessions.LogoutAsync(ctx.User, "SSO", ctx.RequestAborted) is not { } sid)
+                return Results.Unauthorized();
+            await sessions.NotifyAsync(Owner(ctx).Id, sid, logout, ctx.RequestAborted);
+            await ctx.SignOutAsync(LoginEndpoints.Cookie);
+            return Results.NoContent();
+        }).AddEndpointFilter(AuthenticateAsync);
         var group = app.MapGroup("/auth/profile").AddEndpointFilter(AuthenticateAsync);
         group.MapGet("", (HttpContext ctx, IAntiforgery csrf) =>
         {
@@ -41,18 +49,11 @@ internal static class ProfileEndpoints
     }
 
     private static async Task<IResult> EndDeviceAsync(HttpContext ctx, Guid id, SessionService sessions,
-        BackchannelLogout logout, IUnitOfWorkManager units, IdentitySecurityLogManager audit)
+        ILogoutNotifications logout)
     {
-        var user = Owner(ctx);
         var current = Guid.Parse(ctx.User.FindFirst("sid")!.Value);
-        if (await sessions.RevokeAsync(user.Id, id, current, ctx.RequestAborted) == 0) return Results.NotFound();
-        await audit.SaveAsync(new IdentitySecurityLogContext
-        {
-            Identity = "Nexus", Action = "DeviceLogout", UserName = user.UserName, ClientId = "SSO"
-        });
-        var targets = await logout.TargetsAsync(user.Id.ToString(), id, ctx.RequestAborted);
-        units.Current!.OnCompleted(() => Task.WhenAll(targets.Select(t => logout.SendAsync(t.Key, t.Value, id))));
-        return Results.NoContent();
+        return await sessions.EndDeviceAsync(Owner(ctx).Id, id, current, logout, ctx.RequestAborted)
+            ? Results.NoContent() : Results.NotFound();
     }
 
     private static IdentityUser Owner(HttpContext ctx) => (IdentityUser)ctx.Items[typeof(IdentityUser)]!;
@@ -76,7 +77,7 @@ internal static class ProfileEndpoints
             await unit.CompleteAsync(ct);
             return Results.Unauthorized();
         }
-        var user = await services.GetRequiredService<LoginService>().FindAuthorizedAsync(session.FindFirst("sub")!.Value, null);
+        var user = await services.GetRequiredService<LoginService>().FindAuthorizedAsync(session.FindFirst("sub")!.Value, null, ct);
         if (user == null || user.IsDeleted) return Results.Unauthorized();
         ctx.Items[typeof(IdentityUser)] = user;
         using var actor = services.GetRequiredService<ICurrentPrincipalAccessor>().Change(new ClaimsPrincipal(
@@ -109,8 +110,7 @@ internal static class ProfileEndpoints
     private static async Task<IResult> SaveAsync(HttpContext ctx, Edit input, UserAdministration users)
     {
         var user = Owner(ctx);
-        var profile = new UserProfile(user.UserName, input.Name, input.Email, input.PhoneNumber);
-        return await users.SaveAsync(user.Id, profile, null, ctx.RequestAborted, self: true) switch
+        return await users.SaveOwnAsync(user, input.Name, input.Email, input.PhoneNumber, ctx.RequestAborted) switch
         {
             UserResult.Saved => Results.Ok(),
             UserResult.Duplicate => Results.Conflict(),

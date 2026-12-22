@@ -20,7 +20,16 @@ export async function adminApi(
   if (response.status === 403) throw new Error('无权执行该操作');
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new Error(typeof error === 'string' ? error : '操作失败，请重试');
+    throw new Error(typeof error === 'string' ? error : error?.message ?? '操作失败，请重试');
   }
   return response.status === 204 ? undefined : response.json();
+}
+
+export async function listAll<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await adminApi<T[]>(`${path}?page=${page}`);
+    items.push(...batch);
+    if (batch.length < 50) return items;
+  }
 }

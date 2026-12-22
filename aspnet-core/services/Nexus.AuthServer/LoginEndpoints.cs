@@ -19,6 +19,7 @@ internal static class LoginEndpoints
     {
         services.AddSingleton<LoginLimits>();
         services.AddScoped<BackchannelLogout>();
+        services.AddScoped<ILogoutNotifications>(sp => sp.GetRequiredService<BackchannelLogout>());
         services.AddHttpClient("logout", client => client.Timeout = TimeSpan.FromSeconds(4))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
@@ -35,15 +36,16 @@ internal static class LoginEndpoints
     {
         app.MapGet("/auth/session", SessionAsync);
         app.MapPost("/auth/session", LogoutAsync);
-        app.MapGet("/auth/apps", async (HttpContext ctx, SessionService sessions, LoginService login, AdminAccess access) =>
+        app.MapGet("/auth/apps", async (HttpContext ctx, SessionService sessions, LoginService login, AdminAccess access, int? page) =>
         {
+            if (page is < 1 or > int.MaxValue / 50) return Results.BadRequest();
             ctx.Response.Headers.CacheControl = "no-store";
             var session = (await ctx.AuthenticateAsync(Cookie)).Principal;
             if (session?.GetClaim("sub") is not { } subject ||
                 !await sessions.ValidateAsync(session, false, ctx.RequestAborted) ||
-                await login.FindAuthorizedAsync(subject, null) is not { } user)
+                await login.FindAuthorizedAsync(subject, null, ctx.RequestAborted) is not { } user)
                 return Results.Unauthorized();
-            return Results.Ok(await access.ApplicationsAsync(user.Id, ctx.RequestAborted));
+            return Results.Ok(await access.ApplicationsAsync(user.Id, page ?? 1, ctx.RequestAborted));
         });
         app.MapGet("/auth/context", ContextAsync);
         app.MapPost("/auth/login", LoginAsync);
@@ -78,22 +80,22 @@ internal static class LoginEndpoints
     }
 
     private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, SessionService sessions, string application,
-        AdminAccess access, bool? listApps)
+        AdminAccess access, bool? listApps, int? page)
     {
+        if (page is < 1 or > int.MaxValue / 50) return Results.BadRequest();
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetClaim("sub") is not { } subject || !principal.HasAudience(application))
             return Results.Unauthorized();
-        if (!await service.ClientEnabledAsync(principal.GetPresenters().SingleOrDefault(), application, ctx.RequestAborted))
-            return Results.StatusCode(403);
-        var user = await service.FindAuthorizedAsync(subject, application);
+        var enabled = await service.ClientEnabledAsync(principal.GetPresenters().SingleOrDefault(), application, ctx.RequestAborted);
+        var user = await service.FindAuthorizedAsync(subject, application, ctx.RequestAborted, enabled);
         if (!await sessions.ValidateAsync(principal, user != null && ctx.Request.Headers["X-Nexus-Activity"] == "1",
                 ctx.RequestAborted)) return Results.Unauthorized();
         return user == null ? Results.StatusCode(403) :
             Results.Ok(new
             {
                 sub = subject, userName = user.UserName, realName = user.Name ?? user.UserName,
-                permissions = await service.GetPermissionsAsync(user, application),
-                applications = listApps == true ? await access.ApplicationsAsync(user.Id, ctx.RequestAborted) : null
+                permissions = await service.GetPermissionsAsync(user, application, ctx.RequestAborted),
+                applications = listApps == true ? await access.ApplicationsAsync(user.Id, page ?? 1, ctx.RequestAborted) : null
             });
     }
 
@@ -113,8 +115,7 @@ internal static class LoginEndpoints
 
     private static string Device(string agent)
     {
-        var browser = agent.Contains("Edg/") ? "Edge" : agent.Contains("Firefox/") ? "Firefox"
-            : agent.Contains("Chrome/") ? "Chrome" : agent.Contains("Safari/") ? "Safari" : "浏览器";
+        var browser = SecurityHistory.BrowserName(agent) ?? "浏览器";
         var platform = agent.Contains("Android") ? "Android" : agent.Contains("iPhone") ? "iPhone"
             : agent.Contains("iPad") ? "iPad" : agent.Contains("Windows") ? "Windows"
             : agent.Contains("Macintosh") ? "macOS" : agent.Contains("Linux") ? "Linux" : "未知设备";
@@ -139,11 +140,12 @@ internal static class LoginEndpoints
             return Results.Unauthorized();
         }
         var (user, status, challenge, recoveryCode) = await service.LoginAsync(input.UserName, input.Password, target?.Code,
-            input.NewPassword, input.Otp);
-        var sid = status == 200 ? await sessions.CreateAsync(user!.Id, Device(ctx.Request.Headers.UserAgent.ToString())) : Guid.Empty;
+            input.NewPassword, input.Otp, ctx.RequestAborted);
+        var sid = status == LoginOutcome.Success ? await sessions.CreateAsync(user!.Id, Device(ctx.Request.Headers.UserAgent.ToString())) : Guid.Empty;
         await unit.CompleteAsync(ctx.RequestAborted);
         if (challenge != null) return Results.Conflict(challenge);
-        if (status != 200) return Results.StatusCode(status);
+        if (status == LoginOutcome.AccessDenied) return Results.StatusCode(403);
+        if (status != LoginOutcome.Success) return Results.Unauthorized();
         var identity = new ClaimsIdentity(Cookie);
         identity.AddClaim(new Claim("sub", user!.Id.ToString()));
         identity.AddClaim(new Claim("sid", sid.ToString()));
@@ -163,7 +165,7 @@ internal static class LoginEndpoints
         if (session == null || !await sessions.ValidateAsync(session, false, ctx.RequestAborted))
             return Results.Redirect("/login?returnUrl=" +
             Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString));
-        var user = await service.FindAuthorizedAsync(session.GetClaim("sub")!, target.Code, auditDenial: true);
+        var user = await service.FindAuthorizedAsync(session.GetClaim("sub")!, target.Code, ctx.RequestAborted);
         if (user == null)
             return Results.Content("""
                 <!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -183,7 +185,7 @@ internal static class LoginEndpoints
             || !await sessions.ValidateAsync(principal, false, ctx.RequestAborted)
             || principal.GetResources().SingleOrDefault() is not { } code
             || !await service.ClientEnabledAsync(ctx.GetOpenIddictServerRequest()!.ClientId, code, ctx.RequestAborted)
-            || await service.FindAuthorizedAsync(principal.GetClaim("sub")!, code) == null)
+            || await service.FindAuthorizedAsync(principal.GetClaim("sub")!, code, ctx.RequestAborted) == null)
             return Results.Forbid(authenticationSchemes: [Scheme]);
         return Results.SignIn(principal, authenticationScheme: Scheme);
     }

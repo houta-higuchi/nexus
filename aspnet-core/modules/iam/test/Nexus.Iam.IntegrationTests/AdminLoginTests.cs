@@ -54,6 +54,22 @@ public class AdminLoginTests
         Assert.Equal("enroll", enrollment.GetProperty("step").GetString());
         Assert.NotEmpty(enrollment.GetProperty("key").GetString()!);
 
+        await BootstrapTests.InspectAsync(settings, async services =>
+        {
+            var db = await services.GetRequiredService<Volo.Abp.EntityFrameworkCore.IDbContextProvider<Nexus.Iam.IamDbContext>>()
+                .GetDbContextAsync();
+            db.Remove(db.Set<Volo.Abp.PermissionManagement.PermissionGrant>().Single(x => x.Name == "IAM.Access"));
+        });
+        var otp = Totp(enrollment.GetProperty("key").GetString()!);
+        var denied = await client.PostAsJsonAsync("/auth/login", new
+        {
+            userName = "admin", password = next, otp,
+            returnUrl = "/connect/authorize?client_id=iam-web&redirect_uri=https://iam.example.org/bff/callback"
+        });
+        Assert.Equal(403, (int)denied.StatusCode);
+        var portal = await client.PostAsJsonAsync("/auth/login", new { userName = "admin", password = next, otp });
+        Assert.NotEmpty((await portal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("recoveryCode").GetString()!);
+
         settings["RecoveryPassword"] = "Z!" + Guid.NewGuid();
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Bootstrap.RunAsync(settings, ["recover-admin", "reader"]));
@@ -138,6 +154,9 @@ public class AdminLoginTests
         await page.GetByRole(Microsoft.Playwright.AriaRole.Alert).WaitForAsync();
         Assert.Equal(401, (await first.APIRequest.GetAsync(site.Home + "bff/user")).Status);
         var recovery = await Enroll();
+        var recent = await first.APIRequest.GetAsync(site.Settings["Issuer"] + "auth/profile/logins");
+        Assert.Contains((await recent.JsonAsync())!.Value.EnumerateArray(), row =>
+            row.GetProperty("result").GetString() == "失败" && row.GetProperty("application").GetString() == "IAM");
 
         await using var second = await site.NewContextAsync();
         page = await second.NewPageAsync();

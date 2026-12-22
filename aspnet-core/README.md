@@ -39,7 +39,11 @@ dotnet run --project services/Nexus.DbMigrator
 
 完成后立即撤下临时口令配置，恢复服务。通过安全渠道把临时密码交给管理员，下次登录需改密并重新绑定验证器。旧会话、旧密钥和旧恢复码均失效。核查安全日志 OfflineAdminRecovery 中的执行账号和目标用户 ID。
 
+管理接口在路由和服务入口复查当前操作权限。用户、角色、应用及客户端管理的业务校验错误（400）和业务冲突（409）返回 JSON 对象，包含稳定的 code 和本地化 message。错误码前缀为 `Nexus.Iam:`，重名使用 DuplicateUser、DuplicateRole 或 DuplicateIdentifier，管理员保护使用 LastAdministrator 或 ProtectedRole，数据库唯一冲突和并发修改分别使用 DuplicateRecord、ConcurrencyConflict。请求格式无效仍可能由框架直接返回 400。
+
 ## IAM 全局角色
+
+角色与可选权限列表都接受 page 参数，从 1 开始，默认 1，每页最多 50 条。客户端逐页读取，直到返回不足 50 条。写入授权时可使用任意页的权限码。
 
 同源 /api/iam/roles 使用与用户管理相同的认证和 CSRF 约定，要求 IAM.Access 和 IAM.Roles。
 
@@ -70,7 +74,7 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 ## 在线会话和强制下线
 
-GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 和 items，按登录时间倒序展示在线设备。POST /api/iam/users/{id}/force-logout 需要 IAM.Users，使用网关写请求防伪头。成功返回 204，用户不存在返回 404。用户状态和密码不变。已撤销的统一会话不能再用于受保护请求或刷新，原有客户端本地票据在下次请求时失效。安全日志记录 ForceLogout 或 ForceLogoutDenied，查询被拒时记录 SessionQueryDenied。
+GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 和 items，按登录时间倒序展示在线设备。POST /api/iam/users/{id}/force-logout 需要 IAM.Users，使用网关写请求防伪头。成功返回 204，用户不存在返回 404。用户状态和密码不变。全量强制下线和禁用账号均在撤销统一会话的事务内撤销该用户的 OpenIddict 授权。已撤销的统一会话不能再用于受保护请求或刷新，原有客户端本地票据在下次请求时失效。安全日志记录 ForceLogout 或 ForceLogoutDenied，查询被拒时记录 SessionQueryDenied。
 
 ## 登录及操作审计
 

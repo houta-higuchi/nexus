@@ -25,9 +25,16 @@ public class RoleTests
         var input = new { name = "Viewer", permissions = new[] { "Desk.Access", "IAM.Users", "IAM.Users" } };
         Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsJsonAsync(Roles, input)).StatusCode);
         await fixture.GrantAsync("IAM.Roles");
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync(Roles + "?page=0")).StatusCode);
+        Assert.Empty((await api.GetFromJsonAsync<Role[]>(Roles + "?page=2"))!);
+        Assert.Empty((await api.GetFromJsonAsync<string[]>(Roles + "/permissions?page=2"))!);
         Assert.Contains("Desk.Access", (await api.GetFromJsonAsync<string[]>(Roles + "/permissions"))!);
         Assert.Equal(HttpStatusCode.NoContent, (await api.PostAsJsonAsync(Roles, input)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync(Roles, input)).StatusCode);
+        var duplicate = await api.PostAsJsonAsync(Roles, input);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var error = await duplicate.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Nexus.Iam:DuplicateRole", error.GetProperty("code").GetString());
+        Assert.Equal("角色名称已存在", error.GetProperty("message").GetString());
         var roles = await api.GetFromJsonAsync<Role[]>(Roles);
         var viewer = roles!.Single(r => r.Name == input.name);
         Assert.Equal(["Desk.Access", "IAM.Users"], viewer.Permissions.Order());
@@ -39,6 +46,21 @@ public class RoleTests
         Assert.Equal(HttpStatusCode.NoContent, (await api.PutAsJsonAsync(path, new { permissions = new[] { "IAM.Access" } })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await api.DeleteAsync(path)).StatusCode);
         Assert.DoesNotContain((await api.GetFromJsonAsync<Role[]>(Roles))!, r => r.Id == viewer.Id);
+        await BootstrapTests.InspectAsync(fixture.Settings, async services =>
+        {
+            var provider = services.GetRequiredService<Volo.Abp.EntityFrameworkCore.IDbContextProvider<Nexus.Iam.IamDbContext>>();
+            var db = await provider.GetDbContextAsync();
+            for (var i = 0; i < 51; i++)
+            {
+                db.Applications.Add(new Nexus.Iam.BusinessApplication($"ZZ{i:D2}", "Extra", "https://extra.example.org/", true));
+                db.Add(new IdentityRole(Guid.NewGuid(), $"Extra{i:D2}"));
+            }
+        });
+        Assert.Equal(50, (await api.GetFromJsonAsync<Role[]>(Roles))!.Length);
+        Assert.NotEmpty((await api.GetFromJsonAsync<Role[]>(Roles + "?page=2"))!);
+        Assert.Contains("ZZ50.Access", (await api.GetFromJsonAsync<string[]>(Roles + "/permissions?page=2"))!);
+        (await api.PostAsJsonAsync(Roles, new { name = "LastPage", permissions = new[] { "ZZ50.Access" } }))
+            .EnsureSuccessStatusCode();
     }
 
     private static async Task<Guid> UserIdAsync(HttpClient api, string name) =>
@@ -77,6 +99,8 @@ public class RoleTests
         await BootstrapTests.InspectAsync(fixture.Settings, async services =>
         {
             var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
+            Assert.Contains(logs, x => x.Action == "AccessDenied" && x.UserId == reader &&
+                x.ClientId == "IAM" && !string.IsNullOrWhiteSpace(x.CorrelationId));
             Assert.Contains(logs, x => x.Action == "RolePermissionsChanged" && x.UserName == "reader");
         });
     }
@@ -106,6 +130,26 @@ public class RoleTests
         {
             var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
             Assert.Equal(2, logs.Count(x => x.Action == "UserRolesChanged" && x.UserName == "reader"));
+        });
+    }
+
+    [Fact]
+    public async Task Direct_service_calls_require_operation_permissions()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        await BootstrapTests.InspectAsync(fixture.Settings, async services =>
+        {
+            var reader = (await services.GetRequiredService<IdentityUserManager>().FindByNameAsync("reader"))!;
+            using var actor = services.GetRequiredService<Volo.Abp.Security.Claims.ICurrentPrincipalAccessor>()
+                .Change(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                    [new(Volo.Abp.Security.Claims.AbpClaimTypes.UserId, reader.Id.ToString())], "Test")));
+            var users = services.GetRequiredService<Nexus.Iam.UserAdministration>();
+            var roles = services.GetRequiredService<Nexus.Iam.RoleAdministration>();
+            var apps = services.GetRequiredService<Nexus.Iam.RegistrationService>();
+            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.ForceLogoutAsync(reader.Id, default));
+            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => roles.AssignAsync(reader.Id, [], default));
+            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => apps.RotateAsync("iam-web", default));
         });
     }
 

@@ -4,6 +4,29 @@ import { computed, ref } from 'vue';
 const props = defineProps<{
   apps: { code: string; name: string; home: string; icon?: string }[];
 }>();
+const signingOut = ref(false);
+const failed = ref(false);
+
+async function logout() {
+  signingOut.value = true;
+  failed.value = false;
+  try {
+    const profile = await fetch('/auth/profile', { cache: 'no-store' });
+    if (profile.status !== 401) {
+      if (!profile.ok) throw new Error();
+      const { csrfToken } = await profile.json();
+      const response = await fetch('/auth/logout', {
+        method: 'POST', headers: { 'X-CSRF-TOKEN': csrfToken },
+      });
+      if (!response.ok && response.status !== 401) throw new Error();
+    }
+    location.replace('/');
+  } catch {
+    failed.value = true;
+    signingOut.value = false;
+  }
+}
+
 const search = ref('');
 const matches = computed(() => props.apps.filter(app =>
   app.name.toLowerCase().includes(search.value.trim().toLowerCase())));
@@ -15,6 +38,8 @@ const matches = computed(() => props.apps.filter(app =>
       <strong>NEXUS</strong>
       <h1>全部应用</h1>
       <a href="/profile">个人中心</a>
+      <button :disabled="signingOut" @click="logout">退出登录</button>
+      <span v-if="failed" role="alert">退出失败，请重试</span>
     </header>
     <section>
       <p v-if="!apps.length">暂无可用应用，请联系管理员开通访问权限。</p>

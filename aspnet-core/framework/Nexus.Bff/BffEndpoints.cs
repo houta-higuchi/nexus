@@ -58,8 +58,16 @@ public static class BffEndpoints
                 return;
             }
             var oidc = ctx.RequestServices.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+            var listApps = ctx.Request.Path == "/bff/user/apps";
+            var page = 1;
+            if (listApps && ctx.Request.Query.TryGetValue("page", out var raw) &&
+                (!int.TryParse(raw, out page) || page is < 1 or > int.MaxValue / 50))
+            {
+                ctx.Response.StatusCode = 400;
+                return;
+            }
             var endpoint = new Uri(new Uri(oidc.Authority!), "auth/session?application=" + Uri.EscapeDataString(code)
-                + (ctx.Request.Path == "/bff/user/apps" ? "&listApps=true" : ""));
+                + (listApps ? $"&listApps=true&page={page}" : ""));
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             if (activity) request.Headers.Add("X-Nexus-Activity", "1");
             request.Headers.Authorization = new("Bearer", token);

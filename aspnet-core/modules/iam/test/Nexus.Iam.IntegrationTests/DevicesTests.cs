@@ -43,5 +43,14 @@ public class DevicesTests
         Assert.Equal(401, (await other.Context.APIRequest.GetAsync(url)).Status);
         Assert.Equal(401, (await other.Context.APIRequest.GetAsync(site.Home + "bff/user")).Status);
         Assert.Equal(200, (await api.GetAsync(site.Home + "bff/user")).Status);
+        var retained = await ProfileTests.EnterAsync(site);
+        Assert.Equal(400, (await api.PostAsync(root + "auth/logout")).Status);
+        Assert.Equal(204, (await api.PostAsync(root + "auth/logout", new()
+        {
+            Headers = new Dictionary<string, string> { ["X-CSRF-TOKEN"] = csrf }
+        })).Status);
+        Assert.Equal(401, (await api.GetAsync(url)).Status);
+        Assert.Equal(401, (await api.GetAsync(site.Home + "bff/user")).Status);
+        Assert.Equal(200, (await retained.Context.APIRequest.GetAsync(url)).Status);
     }
 }

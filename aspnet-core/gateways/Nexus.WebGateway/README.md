@@ -41,4 +41,4 @@ POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页
 
 401 表示缺少有效登录，403 表示无权或 CSRF 校验失败。网关无法访问 Redis 或确认认证中心的会话状态时返回 503，请稍后重试。
 
-顶部切换菜单每次展开时请求 GET /bff/user/apps，返回当前可用应用数组（code、name、home、enabled、icon）。GET /bff/profile 从配置的 Issuer 转到 /profile，GET /bff/portal 返回全部应用。
+顶部切换菜单每次展开时逐页请求 GET /bff/user/apps?page=1（页码从 1 开始，每页最多 50 项），返回当前可用应用数组（code、name、home、enabled、icon）。GET /bff/profile 从配置的 Issuer 转到 /profile，GET /bff/portal 返回全部应用。

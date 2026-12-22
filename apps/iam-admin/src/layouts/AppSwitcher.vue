@@ -11,9 +11,15 @@ async function refresh(event: Event) {
   apps.value = [];
   status.value = '正在加载…';
   try {
-    const response = await fetch('/bff/user/apps', { cache: 'no-store' });
-    if (!response.ok) throw new Error();
-    const list = await response.json();
+    const list: typeof apps.value = [];
+    for (let page = 1; ; page++) {
+      const response = await fetch(`/bff/user/apps?page=${page}`, { cache: 'no-store' });
+      if (current !== request) return;
+      if (!response.ok) throw new Error();
+      const batch = await response.json();
+      list.push(...batch);
+      if (batch.length < 50) break;
+    }
     if (current === request) {
       apps.value = list;
       status.value = '';

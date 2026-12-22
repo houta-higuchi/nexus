@@ -128,6 +128,17 @@ public class UserManagementTests
         await SetActive(false);
         Assert.False((await List())[0].GetProperty("isActive").GetBoolean());
         await SetActive(false);
+        await BootstrapTests.InspectAsync(fixture.Settings, async services =>
+        {
+            var grants = services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>();
+            var count = 0;
+            await foreach (var grant in grants.FindBySubjectAsync(id.ToString()))
+            {
+                Assert.Equal("revoked", await grants.GetStatusAsync(grant));
+                count++;
+            }
+            Assert.Equal(2, count);
+        });
         await SetActive(true);
         using var auth = fixture.Auth();
         foreach (var (device, refresh) in devices)

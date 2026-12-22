@@ -4,7 +4,7 @@ import { onMounted, ref } from 'vue';
 import { Page } from '@vben/common-ui';
 import { Alert, Button, Card, CheckboxGroup, Input, Modal, Popconfirm, Table, Tag } from 'ant-design-vue';
 
-import { adminApi } from '#/api/admin';
+import { adminApi, listAll } from '#/api/admin';
 
 interface Role {
   id: string;
@@ -30,7 +30,7 @@ const columns = [
 async function load() {
   try {
     [rows.value, options.value] = await Promise.all([
-      adminApi<Role[]>('roles'), adminApi<string[]>('roles/permissions'),
+      listAll<Role>('roles'), listAll<string>('roles/permissions'),
     ]);
   } catch (e) {
     rows.value = [];

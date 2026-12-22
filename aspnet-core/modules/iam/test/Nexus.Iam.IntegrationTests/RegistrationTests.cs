@@ -85,10 +85,14 @@ public class RegistrationTests
         var (one, refresh) = await env.LoginAsync(clientId: first.ClientId, clientSecret: fresh, callback: Callback);
         var (two, _) = await env.LoginAsync(clientId: second.ClientId, clientSecret: other, callback: Callback);
         using var auth = env.Auth();
+        var denials = new List<string>();
         async Task<int> Status(HttpClient session)
         {
             auth.DefaultRequestHeaders.Authorization = session.DefaultRequestHeaders.Authorization;
-            return (int)(await auth.GetAsync("/auth/session?application=Desk")).StatusCode;
+            using var response = await auth.GetAsync("/auth/session?application=Desk");
+            if ((int)response.StatusCode == 403)
+                denials.Add(response.Headers.GetValues("X-Correlation-Id").Single());
+            return (int)response.StatusCode;
         }
         var context = "/auth/context?returnUrl=" + Uri.EscapeDataString(
             "/connect/authorize?client_id=desk-one&redirect_uri=" + Callback);
@@ -119,6 +123,8 @@ public class RegistrationTests
             Assert.Contains(logs, l => l.Action == "ClientSecretRotated" && l.ClientId == "Desk");
             Assert.Contains(logs, l => l.Action == "ClientUpdated");
             Assert.Contains(logs, l => l.Action == "ApplicationUpdated");
+            Assert.All(denials, id => Assert.Contains(logs, l =>
+                l.Action == "AccessDenied" && l.ClientId == "Desk" && l.CorrelationId == id));
             foreach (var secret in new[] { old, fresh, other }) Assert.DoesNotContain(secret, JsonSerializer.Serialize(logs));
         });
     }

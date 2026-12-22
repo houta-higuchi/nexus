@@ -37,6 +37,9 @@ public class PortalTests
 
         await using var context = await site.NewContextAsync();
         var portal = await LoginAsync(context, "reader");
+        Assert.Equal(400, (await context.APIRequest.GetAsync(site.Settings["Issuer"] + "auth/apps?page=0")).Status);
+        Assert.Equal(0, (await (await context.APIRequest.GetAsync(site.Settings["Issuer"] + "auth/apps?page=2"))
+            .JsonAsync())!.Value.GetArrayLength());
         var cards = portal.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link);
         await Expect(cards).ToHaveTextAsync(new[] { "IAM", "My Desk" });
         var search = portal.GetByRole(AriaRole.Searchbox);
@@ -66,6 +69,9 @@ public class PortalTests
         await iam.GetByText("返回门户").ClickAsync();
         await Expect(iam.GetByText("联系管理员")).ToBeVisibleAsync();
         await using var other = await site.NewContextAsync();
-        await Expect((await LoginAsync(other, "empty")).GetByText("联系管理员", new() { Exact = false })).ToBeVisibleAsync();
+        var empty = await LoginAsync(other, "empty");
+        await Expect(empty.GetByText("联系管理员", new() { Exact = false })).ToBeVisibleAsync();
+        await empty.GetByText("退出登录").ClickAsync();
+        await Expect(empty.GetByLabel("用户名")).ToBeVisibleAsync();
     }
 }

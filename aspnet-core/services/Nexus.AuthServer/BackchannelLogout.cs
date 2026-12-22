@@ -8,7 +8,7 @@ using OpenIddict.Server;
 
 internal sealed class BackchannelLogout(IOpenIddictApplicationManager clients,
     IOpenIddictAuthorizationManager grants, IOptionsMonitor<OpenIddictServerOptions> options,
-    IHttpClientFactory http, ILogger<BackchannelLogout> log)
+    IHttpClientFactory http, ILogger<BackchannelLogout> log) : Nexus.Iam.ILogoutNotifications
 {
     private const string Event = "http://schemas.openid.net/event/backchannel-logout";
 

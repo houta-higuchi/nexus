@@ -7,7 +7,7 @@ import {
   Alert, Button, Card, Form, FormItem, Input, Modal, Popconfirm, Select, Space, Table, Tag,
 } from 'ant-design-vue';
 
-import { adminApi } from '#/api/admin';
+import { adminApi, listAll } from '#/api/admin';
 
 interface User {
   creationTime: string;
@@ -32,7 +32,7 @@ const selected = ref<string[]>([]);
 async function chooseRoles(user: User) {
   error.value = '';
   try {
-    roleOptions.value = (await adminApi<{ name: string }[]>('roles')).map(r => r.name);
+    roleOptions.value = (await listAll<{ name: string }>('roles')).map(r => r.name);
     selected.value = [...user.roles];
     assigning.value = user;
   } catch (e) {

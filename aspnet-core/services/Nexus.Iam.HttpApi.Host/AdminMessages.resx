@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Nexus.Iam:DuplicateRole"><value>角色名称已存在</value></data>
+  <data name="Nexus.Iam:ProtectedRole"><value>系统管理员授权受保护</value></data>
+  <data name="Nexus.Iam:InvalidRole"><value>请检查角色名称和权限码</value></data>
+  <data name="Nexus.Iam:LastAdministrator"><value>必须保留至少一名有效系统管理员</value></data>
+  <data name="Nexus.Iam:DuplicateUser"><value>用户名、邮箱或手机号已存在</value></data>
+  <data name="Nexus.Iam:InvalidUser"><value>请检查用户名、姓名、联系方式及密码格式</value></data>
+  <data name="Nexus.Iam:DuplicateIdentifier"><value>标识已存在</value></data>
+  <data name="Nexus.Iam:InvalidRegistration"><value>请检查标识、名称、应用归属及地址格式</value></data>
+  <data name="Nexus.Iam:DuplicateRecord"><value>记录已存在，请检查后重试</value></data>
+  <data name="Nexus.Iam:ConcurrencyConflict"><value>记录已变更，请刷新后重试</value></data>
+</root>

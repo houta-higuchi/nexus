@@ -16,12 +16,16 @@ public record ApplicationInput(string Code, string Name, string Home, string? Ic
 public record ClientInput(string ClientId, string Application, string Name, string Callback, string Logout,
     string Scope, [property: JsonRequired] bool Enabled);
 
-public sealed class RegistrationService(IDbContextProvider<IamDbContext> databases,
+public sealed class RegistrationService(AdminAccess authorization, IDbContextProvider<IamDbContext> databases,
     IOpenIddictApplicationManager clients, IdentitySecurityLogManager audit) : ITransientDependency
 {
-    public async Task<List<BusinessApplication>> ApplicationsAsync(int page, CancellationToken ct) =>
-        await (await databases.GetDbContextAsync()).Applications.AsNoTracking()
-            .OrderBy(a => a.Code).Skip((page - 1) * 50).Take(50).ToListAsync(ct);
+    public async Task<List<ApplicationInput>> ApplicationsAsync(int page, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Applications");
+        return await (await databases.GetDbContextAsync()).Applications.AsNoTracking()
+            .OrderBy(a => a.Code).Skip((page - 1) * 50).Take(50)
+            .Select(a => new ApplicationInput(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToListAsync(ct);
+    }
 
     private static bool ValidName(string? value) => value is { Length: > 0 and <= 100 }
         && value.Trim() == value && !value.Any(char.IsControl);
@@ -33,6 +37,7 @@ public sealed class RegistrationService(IDbContextProvider<IamDbContext> databas
 
     public async Task<UserResult> SaveAsync(string? code, ApplicationInput input, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Applications");
         if (input.Code == null || !Regex.IsMatch(input.Code, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z")
             || code != null && code != input.Code || !ValidName(input.Name) || !Https(input.Home)
             || input.Icon is { Length: > 0 } icon && !Https(icon) &&
@@ -66,6 +71,7 @@ public sealed class RegistrationService(IDbContextProvider<IamDbContext> databas
 
     public async Task<List<ClientInput>> ClientsAsync(int page, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Clients");
         var items = new List<ClientInput>();
         await foreach (var client in clients.ListAsync(50, (page - 1) * 50, ct))
         {
@@ -81,6 +87,7 @@ public sealed class RegistrationService(IDbContextProvider<IamDbContext> databas
 
     public async Task<(UserResult Result, string? Secret)> SaveClientAsync(string? id, ClientInput input, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Clients");
         if (input.ClientId == null || !Regex.IsMatch(input.ClientId, @"\A[A-Za-z0-9_-]{1,100}\z")
             || id != null && id != input.ClientId || !ValidName(input.Name) || input.Scope != Scope
             || !Https(input.Callback) || !Https(input.Logout)
@@ -128,6 +135,7 @@ public sealed class RegistrationService(IDbContextProvider<IamDbContext> databas
 
     public async Task<string?> RotateAsync(string id, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Clients");
         var client = await clients.FindByClientIdAsync(id, ct);
         if (client == null) return null;
         var properties = await clients.GetPropertiesAsync(client, ct);

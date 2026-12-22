@@ -66,6 +66,14 @@ public class AdminDevicesTests
         second.Api.Dispose();
         await BootstrapTests.InspectAsync(fixture.Settings, async services =>
         {
+            var grants = services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>();
+            var count = 0;
+            await foreach (var grant in grants.FindBySubjectAsync(id.ToString()))
+            {
+                Assert.Equal("revoked", await grants.GetStatusAsync(grant));
+                count++;
+            }
+            Assert.True(count >= 2);
             var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
             Assert.Contains(logs, x => x.Action == "ForceLogout" && x.UserId == actor && x.UserName == "target");
             Assert.Contains(logs, x => x.Action == "ForceLogoutDenied" && x.UserId == actor && x.UserName == id.ToString());

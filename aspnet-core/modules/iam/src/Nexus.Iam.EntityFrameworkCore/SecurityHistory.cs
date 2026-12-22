@@ -11,7 +11,7 @@ public sealed record AuditRow(Guid Id, DateTime Time, Guid? ActorId, string? Act
 
 public sealed record RecentLogin(DateTime Time, string Application, string? Ip, string Device, string Result);
 
-public sealed class SecurityHistory(IDbContextProvider<IamDbContext> databases, IConfiguration configuration) : ITransientDependency
+public sealed class SecurityHistory(AdminAccess authorization, IDbContextProvider<IamDbContext> databases, IConfiguration configuration) : ITransientDependency
 {
     private static IQueryable<IdentitySecurityLog> Events(IamDbContext db) =>
         db.Set<IdentitySecurityLog>().AsNoTracking()
@@ -33,9 +33,15 @@ public sealed class SecurityHistory(IDbContextProvider<IamDbContext> databases, 
         _ => "成功"
     };
 
-    private static string Device(string? browser) =>
+    public static string? BrowserName(string? browser) =>
         new[] { "Edg", "Firefox", "Chrome", "Safari" }.FirstOrDefault(
-            name => browser?.Contains(name + "/", StringComparison.OrdinalIgnoreCase) == true) ?? "未知";
+            name => browser?.Contains(name + "/", StringComparison.OrdinalIgnoreCase) == true) switch
+        {
+            "Edg" => "Edge",
+            var name => name
+        };
+
+    private static string Device(string? browser) => BrowserName(browser) ?? "未知";
 
     private static readonly string[] LoginActions =
         ["Success", "BadPassword", "Locked", "Disabled", "AccessDenied", "InvalidTotp"];
@@ -50,6 +56,7 @@ public sealed class SecurityHistory(IDbContextProvider<IamDbContext> databases, 
 
     public async Task<List<AuditRow>> ListAsync(string? requestId, int page, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Audit");
         var query = Events(await databases.GetDbContextAsync());
         if (!string.IsNullOrEmpty(requestId)) query = query.Where(x => x.CorrelationId == requestId);
         return await query.OrderByDescending(x => x.CreationTime).ThenByDescending(x => x.Id)

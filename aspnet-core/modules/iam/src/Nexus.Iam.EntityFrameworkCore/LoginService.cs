@@ -12,6 +12,8 @@ using User = Volo.Abp.Identity.IdentityUser;
 
 namespace Nexus.Iam;
 
+public enum LoginOutcome { Success, Challenge, AccessDenied, InvalidCredentials }
+
 public sealed record LoginChallenge(string Step, string? Key = null, bool Invalid = false, bool Changed = false);
 
 public sealed class LoginService(IdentityUserManager users, IUserStore<User> store, TimeProvider time, IOpenIddictApplicationManager clients,
@@ -42,25 +44,30 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
 
     private bool IsLocked(User user) => user.LockoutEnabled && user.LockoutEnd > time.GetUtcNow();
 
-    public async Task<bool> HasAccessAsync(User user, string? code)
+    private async Task<bool> HasAccessAsync(User user, string? code, CancellationToken ct)
     {
         if (!user.IsActive || IsLocked(user) || user.ShouldChangePasswordOnNextLogin
             || !user.TwoFactorEnabled && await users.IsInRoleAsync(user, AdministratorGuard.Role)) return false;
-        if (code == null) return true;
-        if ((await (await databases.GetDbContextAsync()).Applications.FindAsync(code))?.Enabled != true) return false;
-        return (await GetPermissionsAsync(user, code)).Contains(code + ".Access");
+        return await CanEnterAsync(user, code, ct);
     }
 
-    public Task<HashSet<string>> GetPermissionsAsync(User user, string code) =>
-        permissions.PermissionsAsync(user.Id, code);
+    private async Task<bool> CanEnterAsync(User user, string? code, CancellationToken ct)
+    {
+        if (code == null) return true;
+        if ((await (await databases.GetDbContextAsync()).Applications.FindAsync([code], ct))?.Enabled != true) return false;
+        return (await GetPermissionsAsync(user, code, ct)).Contains(code + ".Access");
+    }
 
-    public async Task<(User? User, int Status, LoginChallenge? Challenge, string? Recovery)> LoginAsync(
-        string name, string password, string? code, string? newPassword, string? otp)
+    public Task<HashSet<string>> GetPermissionsAsync(User user, string code, CancellationToken ct) =>
+        permissions.PermissionsAsync(user.Id, code, ct);
+
+    public async Task<(User? User, LoginOutcome Outcome, LoginChallenge? Challenge, string? Recovery)> LoginAsync(
+        string name, string password, string? code, string? newPassword, string? otp, CancellationToken ct)
     {
         // Serialize attempts across replicas before reading the user's failure count.
         var db = await databases.GetDbContextAsync();
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock(9, hashtext({users.NormalizeName(name)}))");
+            $"SELECT pg_advisory_xact_lock(9, hashtext({users.NormalizeName(name)}))", ct);
         var user = string.IsNullOrWhiteSpace(name) ? null : await users.FindByNameAsync(name);
         var reason = user switch
         {
@@ -68,9 +75,10 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
             { IsActive: false } => "Disabled",
             _ when IsLocked(user) => "Locked",
             _ when string.IsNullOrEmpty(password) || !await users.CheckPasswordAsync(user, password) => "BadPassword",
+            // Check the target before consuming recovery credentials or issuing a one-time code.
+            _ when !await CanEnterAsync(user, code, ct) => "AccessDenied",
             _ when user.ShouldChangePasswordOnNextLogin || user.TwoFactorEnabled ||
                 await users.IsInRoleAsync(user, AdministratorGuard.Role) => "AdditionalSteps",
-            _ when !await HasAccessAsync(user, code) => "AccessDenied",
             _ => "Success"
         };
         LoginChallenge? challenge = null;
@@ -88,32 +96,34 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
                     (await users.ChangePasswordAsync(user, password, newPassword)).CheckErrors();
                     user.SetShouldChangePasswordOnNextLogin(false);
                     (await users.UpdateAsync(user)).CheckErrors();
-                    await sessions.RevokeAsync(user.Id);
+                    await sessions.RevokeAsync(user.Id, ct: ct);
                     changed = true;
                     await audit.SaveAsync(new IdentitySecurityLogContext
                         { Identity = "Nexus", Action = "PasswordChanged", UserName = name, ClientId = code });
                 }
             }
             if (challenge == null && (user.TwoFactorEnabled || await users.IsInRoleAsync(user, AdministratorGuard.Role)))
-                (challenge, recovery) = await factor.VerifyAsync(user, otp, changed, code);
+                (challenge, recovery) = await factor.VerifyAsync(user, otp, changed, code, ct);
+            if (challenge is { Invalid: true, Step: "verify" or "enroll" })
+                await RecordLoginAsync(user, name, "InvalidTotp", code);
             if (challenge == null)
-                reason = await HasAccessAsync(user, code) ? "Success" : "AccessDenied";
+                reason = "Success";
         }
         var invalid = reason == "BadPassword" || challenge is { Invalid: true, Step: "verify" or "enroll" };
-        if (user != null && (invalid || reason is "Success" or "AccessDenied"))
+        if (user != null && (invalid || reason == "Success"))
         {
             var storeLockout = (IUserLockoutStore<User>)store;
             var attempts = new LoginAttempts(user.AccessFailedCount);
             var next = invalid ? attempts.Failed(time.GetUtcNow()) : attempts.Succeeded();
             if (next.Count == 0)
-                await storeLockout.ResetAccessFailedCountAsync(user, default);
+                await storeLockout.ResetAccessFailedCountAsync(user, ct);
             else
-                await storeLockout.IncrementAccessFailedCountAsync(user, default);
+                await storeLockout.IncrementAccessFailedCountAsync(user, ct);
 
             if (next.LockedUntil != null)
             {
-                await storeLockout.SetLockoutEnabledAsync(user, true, default);
-                await storeLockout.SetLockoutEndDateAsync(user, next.LockedUntil, default);
+                await storeLockout.SetLockoutEnabledAsync(user, true, ct);
+                await storeLockout.SetLockoutEndDateAsync(user, next.LockedUntil, ct);
                 await audit.SaveAsync(new IdentitySecurityLogContext
                     { Identity = "Nexus", Action = "AccountLocked", UserName = name, ClientId = code });
                 challenge = null;
@@ -124,7 +134,13 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
             (await users.UpdateAsync(user)).CheckErrors();
         }
         await RecordLoginAsync(user, name, reason, code);
-        return (user, reason switch { "Success" => 200, "AdditionalSteps" => 409, "AccessDenied" => 403, _ => 401 }, challenge, recovery);
+        return (user, reason switch
+        {
+            "Success" => LoginOutcome.Success,
+            "AdditionalSteps" => LoginOutcome.Challenge,
+            "AccessDenied" => LoginOutcome.AccessDenied,
+            _ => LoginOutcome.InvalidCredentials
+        }, challenge, recovery);
     }
 
     private async Task RecordLoginAsync(User? user, string name, string action, string? application)
@@ -146,12 +162,12 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
         return true;
     }
 
-    public async Task<User?> FindAuthorizedAsync(string subject, string? code, bool auditDenial = false)
+    public async Task<User?> FindAuthorizedAsync(string subject, string? code, CancellationToken ct, bool clientEnabled = true)
     {
         var user = await users.FindByIdAsync(subject);
         if (user == null) return null;
-        if (await HasAccessAsync(user, code)) return user;
-        if (auditDenial) await RecordLoginAsync(user, user.UserName, "AccessDenied", code);
+        if (clientEnabled && await HasAccessAsync(user, code, ct)) return user;
+        if (code != null) await RecordLoginAsync(user, user.UserName, "AccessDenied", code);
         return null;
     }
 }

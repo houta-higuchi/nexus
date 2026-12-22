@@ -74,13 +74,21 @@ internal static class AdminEndpoints
                     await unit.CompleteAsync(ct);
                 return result;
             }
+            catch (Volo.Abp.BusinessException e) when (e.Code?.StartsWith("Nexus.Iam:", StringComparison.Ordinal) == true)
+            {
+                return AdminErrors.ConflictResponse(e.Code);
+            }
+            catch (Volo.Abp.Authorization.AbpAuthorizationException)
+            {
+                return Results.StatusCode(403);
+            }
             catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
-                return Results.Conflict("记录已存在，请检查后重试");
+                return AdminErrors.ConflictResponse(AdminErrors.DuplicateRecord);
             }
             catch (Volo.Abp.Data.AbpDbConcurrencyException)
             {
-                return Results.Conflict("记录已变更，请刷新后重试");
+                return AdminErrors.ConflictResponse(AdminErrors.ConcurrencyConflict);
             }
         });
     }

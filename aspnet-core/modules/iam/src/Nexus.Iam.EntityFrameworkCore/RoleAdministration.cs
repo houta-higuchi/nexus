@@ -9,11 +9,12 @@ namespace Nexus.Iam;
 
 public record RoleInput(string? Name, string[]? Permissions);
 
-public sealed class RoleAdministration(IDbContextProvider<IamDbContext> databases, IdentityRoleManager roles, IdentityUserManager users,
+public sealed class RoleAdministration(AdminAccess authorization, IDbContextProvider<IamDbContext> databases, IdentityRoleManager roles, IdentityUserManager users,
     IGuidGenerator ids, IdentitySecurityLogManager audit, AdministratorGuard guard) : ITransientDependency
 {
     public async Task<UserResult> AssignAsync(Guid id, string[]? names, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Users", "IAM.Roles");
         if (names == null) return UserResult.Invalid;
         await guard.LockAsync(ct);
         var user = await users.FindByIdAsync(id.ToString());
@@ -35,17 +36,24 @@ public sealed class RoleAdministration(IDbContextProvider<IamDbContext> database
         return UserResult.Saved;
     }
 
-    public async Task<string[]> AvailableAsync(CancellationToken ct)
+    public async Task<string[]> AvailableAsync(int page, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Roles");
         var db = await databases.GetDbContextAsync();
-        var access = await db.Applications.OrderBy(a => a.Code).Select(a => a.Code + ".Access").ToArrayAsync(ct);
-        return access.Concat(InitialPermissions.Names.Where(n => !n.EndsWith(".Access", StringComparison.Ordinal))).ToArray();
+        var features = InitialPermissions.Names.Where(n => !n.EndsWith(".Access", StringComparison.Ordinal)).ToArray();
+        var offset = (page - 1) * 50;
+        var prefix = features.Skip(offset).Take(50).ToArray();
+        var access = await db.Applications.OrderBy(a => a.Code).Skip(Math.Max(0, offset - features.Length))
+            .Take(50 - prefix.Length).Select(a => a.Code + ".Access").ToArrayAsync(ct);
+        return [.. prefix, .. access];
     }
 
-    public async Task<object> ListAsync(CancellationToken ct)
+    public async Task<object> ListAsync(int page, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Roles");
         var db = await databases.GetDbContextAsync();
-        return await db.Set<IdentityRole>().OrderBy(r => r.Name).Select(r => new
+        return await db.Set<IdentityRole>().OrderBy(r => r.Name).ThenBy(r => r.Id)
+            .Skip((page - 1) * 50).Take(50).Select(r => new
         {
             r.Id, r.Name,
             Permissions = db.Set<PermissionGrant>().Where(g => g.ProviderName == "R" && g.ProviderKey == r.Name)
@@ -53,12 +61,25 @@ public sealed class RoleAdministration(IDbContextProvider<IamDbContext> database
         }).ToListAsync(ct);
     }
 
-    public async Task<UserResult> SaveAsync(Guid? id, RoleInput? input, CancellationToken ct)
+    public Task<UserResult> DeleteAsync(Guid id, CancellationToken ct) => SaveCoreAsync(id, null, ct);
+
+    public Task<UserResult> SaveAsync(Guid? id, RoleInput input, CancellationToken ct) =>
+        SaveCoreAsync(id, input ?? throw new ArgumentNullException(nameof(input)), ct);
+
+    private async Task<UserResult> SaveCoreAsync(Guid? id, RoleInput? input, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, "IAM.Roles");
         await guard.LockAsync(ct);
         var name = input?.Name?.Trim();
-        if (input != null && (input.Permissions == null ||
-            input.Permissions.Except(await AvailableAsync(ct)).Any())) return UserResult.Invalid;
+        var db = await databases.GetDbContextAsync();
+        if (input != null)
+        {
+            if (input.Permissions == null) return UserResult.Invalid;
+            var requested = input.Permissions.Except(InitialPermissions.Names.Where(n =>
+                !n.EndsWith(".Access", StringComparison.Ordinal))).ToArray();
+            if (await db.Applications.CountAsync(a => requested.Contains(a.Code + ".Access"), ct) != requested.Length)
+                return UserResult.Invalid;
+        }
         IdentityRole role;
         if (id == null)
         {
@@ -74,7 +95,6 @@ public sealed class RoleAdministration(IDbContextProvider<IamDbContext> database
             if (existing.Name == AdministratorGuard.Role) return UserResult.LastAdministrator;
             role = existing;
         }
-        var db = await databases.GetDbContextAsync();
         var current = await db.Set<PermissionGrant>().Where(g => g.ProviderName == "R" && g.ProviderKey == role.Name)
             .ToListAsync(ct);
         var desired = input?.Permissions ?? [];

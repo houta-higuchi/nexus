@@ -25,12 +25,18 @@ async function load() {
   error.value = '';
   try {
     if (location.pathname === '/' && returnUrl === null) {
-      const portal = await fetch('/auth/apps', { cache: 'no-store' });
-      if (portal.ok) {
-        apps.value = await portal.json();
-        return;
+      const items: NonNullable<typeof apps.value> = [];
+      for (let page = 1; ; page++) {
+        const portal = await fetch(`/auth/apps?page=${page}`, { cache: 'no-store' });
+        if (portal.status === 401) break;
+        if (!portal.ok) throw new Error();
+        const batch = await portal.json();
+        items.push(...batch);
+        if (batch.length < 50) {
+          apps.value = items;
+          return;
+        }
       }
-      if (portal.status !== 401) throw new Error();
     }
     const params = returnUrl === null ? '' : '?' + new URLSearchParams({ returnUrl });
     const response = await fetch('/auth/context' + params, { cache: 'no-store' });

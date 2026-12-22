@@ -6,11 +6,18 @@ using Volo.Abp.Identity;
 
 namespace Nexus.Iam;
 
+public interface ILogoutNotifications
+{
+    Task<Dictionary<string, Uri>> TargetsAsync(string subject, Guid sid, CancellationToken ct);
+    Task SendAsync(string audience, Uri endpoint, Guid sid);
+}
+
 public sealed record UnifiedSession(Guid Id, Guid UserId, DateTimeOffset CreatedAt,
     DateTimeOffset LastActivityAt, DateTimeOffset? EndedAt, string? Device = null);
 
 public sealed class SessionService(IDbContextProvider<IamDbContext> databases, TimeProvider time,
-    IdentitySecurityLogManager audit) : ITransientDependency
+    AdminAccess authorization, Volo.Abp.Uow.IUnitOfWorkManager units, Volo.Abp.Users.ICurrentUser actor,
+    OpenIddict.Abstractions.IOpenIddictAuthorizationManager grants, IdentitySecurityLogManager audit) : ITransientDependency
 {
     public async Task<Guid> CreateAsync(Guid userId, string? device = null)
     {
@@ -22,6 +29,8 @@ public sealed class SessionService(IDbContextProvider<IamDbContext> databases, T
 
     public async Task<object> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct)
     {
+        if (owner == null) await authorization.RequireAsync(ct, "IAM.Sessions");
+        else authorization.RequireOwner(owner);
         var db = await databases.GetDbContextAsync();
         var now = time.GetUtcNow();
         var query = from s in db.Sessions
@@ -76,13 +85,33 @@ public sealed class SessionService(IDbContextProvider<IamDbContext> databases, T
         return id;
     }
 
-    public async Task<int> RevokeAsync(Guid userId, Guid? onlySessionId = null, Guid? exceptSessionId = null,
+    public async Task<bool> EndDeviceAsync(Guid owner, Guid id, Guid current, ILogoutNotifications logout, CancellationToken ct)
+    {
+        if (actor.Id != owner || await RevokeAsync(owner, id, current, ct) == 0) return false;
+        await audit.SaveAsync(new IdentitySecurityLogContext
+        {
+            Identity = "Nexus", Action = "DeviceLogout", UserName = actor.UserName, ClientId = "SSO"
+        });
+        await NotifyAsync(owner, id, logout, ct);
+        return true;
+    }
+
+    public async Task NotifyAsync(Guid owner, Guid id, ILogoutNotifications logout, CancellationToken ct)
+    {
+        var targets = await logout.TargetsAsync(owner.ToString(), id, ct);
+        units.Current!.OnCompleted(() => Task.WhenAll(targets.Select(t => logout.SendAsync(t.Key, t.Value, id))));
+    }
+
+    internal async Task<int> RevokeAsync(Guid userId, Guid? onlySessionId = null, Guid? exceptSessionId = null,
         CancellationToken ct = default)
     {
         var db = await databases.GetDbContextAsync();
         var now = time.GetUtcNow();
-        return await db.Sessions.Where(s => s.UserId == userId && s.EndedAt == null &&
+        var count = await db.Sessions.Where(s => s.UserId == userId && s.EndedAt == null &&
             (!onlySessionId.HasValue || s.Id == onlySessionId) && s.Id != exceptSessionId)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.EndedAt, now), ct);
+        if (onlySessionId == null && exceptSessionId == null)
+            await grants.RevokeBySubjectAsync(userId.ToString(), ct);
+        return count;
     }
 }

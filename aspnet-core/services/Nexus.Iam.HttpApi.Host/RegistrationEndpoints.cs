@@ -32,7 +32,7 @@ internal static class RegistrationEndpoints
     {
         UserResult.Saved => Results.NoContent(),
         UserResult.Missing => Results.NotFound(),
-        UserResult.Duplicate => Results.Conflict("标识已存在"),
-        _ => Results.BadRequest("请检查标识、名称、应用归属及地址格式")
+        UserResult.Duplicate => AdminErrors.Conflict(AdminErrors.DuplicateIdentifier),
+        _ => AdminErrors.BadRequest(AdminErrors.InvalidRegistration)
     };
 }

@@ -22,11 +22,13 @@ BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access�
 
 认证中心须能访问并信任已登记的 HTTPS 网关。按客户端登记的 /bff/callback 同源构造 /bff/backchannel-logout。POST 表单字段 logout_token 使用 OpenIddict 签名凭据签发，有效期两分钟。禁用重定向，单次请求超时四秒，失败记录警告。客户端清理属于尽力通知，未收到通知时仍以 PostgreSQL 状态为准。
 
-GET /auth/apps 使用统一登录 Cookie 和当前会话，未登录或账号不可用时返回 401。只列出当前角色拥有对应 Access 授权且启用的业务应用，按名称和标识排序。网关可在 GET /auth/session 中指定 listApps=true，当前应用通过授权检查后取得同样的列表。
+GET /auth/apps 使用统一登录 Cookie 和当前会话，未登录或账号不可用时返回 401。列表支持 page 参数，从 1 开始，默认 1，每页最多 50 条。只列出当前角色拥有对应 Access 授权且启用的业务应用，按名称和标识排序。网关可在 GET /auth/session 中指定 listApps=true 和 page，当前应用通过授权检查后取得同样的列表。
 
 ## 个人中心
 
 通过同源页面 /profile 维护本人资料。GET /auth/profile 校验登录 Cookie 和统一会话，返回 userName、name、email、phoneNumber 与 csrfToken。客户端使用 X-CSRF-TOKEN 请求头提交 JSON。POST /auth/profile 仅接收 name（必填，最多 64 字符）、email、phoneNumber。邮箱和手机号留空时清除，填写时各自唯一。保存成功返回 200，资料重复返回 409，字段或令牌无效返回 400，会话失效返回 401，并发修改返回 412。成功操作记录 ProfileUpdated。
+
+门户使用 POST /auth/logout 退出当前浏览器。请求携带登录 Cookie 和 GET /auth/profile 返回的 X-CSRF-TOKEN 防伪令牌。成功后返回 204，清除登录 Cookie，撤销当前统一会话并通知关联客户端。其他浏览器保持登录。未登录返回 401，防伪校验失败返回 400。
 
 POST /auth/profile/password 使用相同的 Cookie 与防伪请求头，接收当前 password 和 newPassword。新密码不能沿用当前密码，适用统一密码策略。密码错误或不符合要求返回 400。成功后返回 204，保留当前 sid，在同一事务内撤销该用户其他统一会话并记录 PasswordChanged。
 
@@ -35,6 +37,8 @@ GET /auth/profile/devices?page=1 仅查询本人未撤销、未超时的统一�
 POST /auth/profile/devices/{id}/logout 需要登录 Cookie 和 X-CSRF-TOKEN。当前设备、他人设备和已撤销会话均返回 404。成功后返回 204，记录 DeviceLogout，事务提交后通知关联客户端。撤销立即阻止再次访问和刷新。
 
 ## 登录保护
+
+登录目标无访问权限时，密码校验后拒绝该目标，不消耗恢复码或完成绑定。登录与后续访问被拒均记录 AccessDenied 及应用和请求标识。验证码失败按尝试登录的账号记录。
 
 连续输错密码或验证码 5 次后锁定账号 15 分钟。认证通过后清除失败次数。各实例按规范化用户名在 PostgreSQL 事务中串行计数。忘记密码请联系具备 IAM.Users 权限的管理员。解锁和重置操作见[用户管理接口](../../README.md)。
 
