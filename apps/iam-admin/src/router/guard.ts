@@ -6,8 +6,6 @@ import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
-import { createSsoLoginUrl } from '#/utils/sso';
-
 import { generateAccess } from './access';
 
 /**
@@ -40,55 +38,13 @@ function setupCommonGuard(router: Router) {
   });
 }
 
-/**
- * 整页跳转到通用 SSO 登录页，并携带当前地址用于登录后回跳。
- * @returns 恒为 false，用于终止当前导航
- */
-function redirectToSso(router: Router, fullPath: string) {
-  const redirectUri = new URL(
-    router.resolve(fullPath).href,
-    window.location.origin,
-  ).href;
-  window.location.replace(createSsoLoginUrl(redirectUri));
-  return false;
-}
-
-/**
- * 权限访问守卫配置
- * @param router
- */
 function setupAccessGuard(router: Router) {
-  router.beforeEach(async (to, from) => {
+  router.beforeEach(async (to) => {
     const accessStore = useAccessStore();
     const userStore = useUserStore();
     const authStore = useAuthStore();
-
-    // 基本路由，这些路由不需要进入权限拦截
-    if (coreRouteNames.includes(to.name as string)) {
-      // 认证相关页面（/auth/*）统一由 SSO 负责
-      if (to.path === '/auth' || to.path.startsWith('/auth/')) {
-        if (accessStore.accessToken) {
-          return decodeURIComponent(
-            (to.query?.redirect as string) ||
-              userStore.userInfo?.homePath ||
-              preferences.app.defaultHomePath,
-          );
-        }
-        return redirectToSso(router, to.fullPath);
-      }
-      return true;
-    }
-
-    // accessToken 检查
-    if (!accessStore.accessToken) {
-      // 明确声明忽略权限访问权限，则可以访问
-      if (to.meta.ignoreAccess) {
-        return true;
-      }
-
-      // 没有登录态，整页跳转通用 SSO 登录页，登录后回到当前地址
-      return redirectToSso(router, to.fullPath);
-    }
+    if (to.path.startsWith('/auth/')) return preferences.app.defaultHomePath;
+    if (coreRouteNames.includes(to.name as string)) return true;
 
     // 是否已经生成过动态路由
     if (accessStore.isAccessChecked) {
@@ -112,13 +68,8 @@ function setupAccessGuard(router: Router) {
     accessStore.setAccessMenus(accessibleMenus);
     accessStore.setAccessRoutes(accessibleRoutes);
     accessStore.setIsAccessChecked(true);
-    const redirectPath = (from.query.redirect ??
-      (to.path === preferences.app.defaultHomePath
-        ? userInfo.homePath || preferences.app.defaultHomePath
-        : to.fullPath)) as string;
-
     return {
-      ...router.resolve(decodeURIComponent(redirectPath)),
+      ...router.resolve(to.fullPath),
       replace: true,
     };
   });

@@ -1,0 +1,90 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Options;
+using System.Text.Json;
+
+namespace Nexus.Bff;
+
+public static class BffEndpoints
+{
+    public static void MapBff(this WebApplication app, string code)
+    {
+        app.MapGet("/bff/login", (string? returnUrl) =>
+        {
+            var path = returnUrl ?? "/";
+            var decoded = Uri.UnescapeDataString(path);
+            if (!path.StartsWith('/') || decoded.StartsWith("//", StringComparison.Ordinal)
+                || decoded.Contains('\\') || decoded.Any(char.IsControl))
+                return Results.BadRequest();
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = path }, ["oidc"]);
+        });
+        app.MapPost("/bff/logout", () => Results.SignOut(authenticationSchemes: ["session"]));
+        app.Use(async (ctx, next) =>
+        {
+            var isApi = ctx.Request.Path.StartsWithSegments("/api", out var rest);
+            if (!isApi && !ctx.Request.Path.StartsWithSegments("/bff/user"))
+            {
+                await next();
+                return;
+            }
+            ctx.Response.Headers.CacheControl = "no-store";
+            var path = Uri.UnescapeDataString(rest.Value ?? "");
+            if (isApi && (path.StartsWith("//", StringComparison.Ordinal) || path.IndexOfAny([':', '\\']) >= 0))
+            {
+                ctx.Response.StatusCode = 400;
+                return;
+            }
+
+            var token = await ctx.GetTokenAsync("access_token");
+            if (token == null)
+            {
+                ctx.Response.StatusCode = 401;
+                return;
+            }
+            var oidc = ctx.RequestServices.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
+            var endpoint = new Uri(new Uri(oidc.Authority!), "auth/session?application=" + Uri.EscapeDataString(code));
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            request.Headers.Authorization = new("Bearer", token);
+            using var response = await oidc.Backchannel.SendAsync(request, ctx.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+            {
+                ctx.Response.StatusCode = (int)response.StatusCode;
+                return;
+            }
+            var user = await response.Content.ReadFromJsonAsync<JsonElement>(ctx.RequestAborted);
+            if (user.GetProperty("sub").GetString() != ctx.User.FindFirst("sub")?.Value)
+            {
+                ctx.Response.StatusCode = 401;
+                return;
+            }
+            if (isApi)
+            {
+                ctx.Request.Headers.Remove("Cookie");
+                ctx.Request.Headers.Authorization = "Bearer " + token;
+                ctx.Response.OnStarting(() =>
+                {
+                    ctx.Response.Headers.Remove("Set-Cookie");
+                    return Task.CompletedTask;
+                });
+            }
+            else ctx.Items["user"] = user;
+            await next();
+        });
+        app.MapGet("/bff/user", (HttpContext ctx) =>
+        {
+            var user = (JsonElement)ctx.Items["user"]!;
+            return Results.Ok(new
+            {
+                userId = user.GetProperty("sub"), username = user.GetProperty("userName"),
+                realName = user.GetProperty("realName"), roles = Array.Empty<string>(), homePath = "/workspace"
+            });
+        });
+        if (app.Configuration[code + ":Api"] is { } target)
+        {
+            var api = new Uri(target);
+            if (api.Scheme != "https" || api.AbsolutePath != "/" || api.UserInfo + api.Query + api.Fragment != "")
+                throw new InvalidOperationException("API destination must be a trusted HTTPS origin");
+            app.MapForwarder("/api/{**path}", api.AbsoluteUri);
+        }
+    }
+}

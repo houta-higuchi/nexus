@@ -28,6 +28,7 @@ internal static class LoginEndpoints
 
     internal static void Map(WebApplication app)
     {
+        app.MapGet("/auth/session", SessionAsync);
         app.MapGet("/auth/context", ContextAsync);
         app.MapPost("/auth/login", LoginAsync);
         app.MapPost("/connect/token", ExchangeAsync);
@@ -43,13 +44,28 @@ internal static class LoginEndpoints
             query.GetValueOrDefault("redirect_uri").ToString(), ct);
     }
 
+    private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, string application)
+    {
+        var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
+        if (principal?.GetClaim("sub") is not { } subject || !principal.HasAudience(application))
+            return Results.Unauthorized();
+        var user = await service.FindAuthorizedAsync(subject, application);
+        return user == null ? Results.StatusCode(403) :
+            Results.Ok(new { sub = subject, userName = user.UserName, realName = user.Name ?? user.UserName });
+    }
+
     private static async Task<IResult> ContextAsync(string? returnUrl, HttpContext ctx,
         LoginService service, IAntiforgery csrf)
     {
         var target = returnUrl == null ? null : await ResolveAsync(returnUrl, service, ctx.RequestAborted);
         if (returnUrl != null && target == null) return Results.BadRequest();
         if (target is { Enabled: false }) return Results.BadRequest("应用不可用");
-        return Results.Ok(new { name = target?.Name ?? "Nexus", csrfToken = csrf.GetAndStoreTokens(ctx).RequestToken });
+        return Results.Ok(new
+        {
+            icon = "/icons/" + Uri.EscapeDataString(target?.Code ?? "IAM") + ".svg",
+            name = target?.Name ?? "Nexus",
+            csrfToken = csrf.GetAndStoreTokens(ctx).RequestToken
+        });
     }
 
     private static async Task<IResult> LoginAsync(Credentials input, HttpContext ctx,

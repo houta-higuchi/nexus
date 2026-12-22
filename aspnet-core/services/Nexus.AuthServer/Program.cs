@@ -36,12 +36,14 @@ public static class AuthServer
         {
             options.SetIssuer(new Uri(config["Issuer"]!))
                 .SetAuthorizationEndpointUris("connect/authorize").SetTokenEndpointUris("connect/token")
+                .SetUserInfoEndpointUris("auth/session")
                 .AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().RequireProofKeyForCodeExchange()
                 .DisableAccessTokenEncryption()
                 .SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(1))
                 .SetAccessTokenLifetime(TimeSpan.FromMinutes(15))
                 .SetRefreshTokenLifetime(TimeSpan.FromHours(8));
-            options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
+            options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough()
+                .EnableUserInfoEndpointPassthrough();
             if (builder.Environment.IsEnvironment("Testing"))
                 options.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
             else
@@ -59,6 +61,8 @@ public static class AuthServer
         LoginEndpoints.Configure(services);
         var app = builder.Build();
         await app.InitializeApplicationAsync();
+        app.UseStaticFiles();
+        app.MapFallbackToFile("/login", "index.html");
         app.Use(async (ctx, next) =>
         {
             if (ctx.Request.Path == "/auth/login")

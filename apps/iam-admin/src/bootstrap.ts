@@ -14,13 +14,8 @@ import '@vben/styles/antd';
 
 import { useTitle } from '@vueuse/core';
 
-import { getAccessCodesApi, getUserInfoApi } from '#/api';
+import { getUserInfoApi } from '#/api';
 import { $t, setupI18n } from '#/locales';
-import {
-  consumeSsoToken,
-  createSsoLoginUrl,
-  setSsoBootstrapping,
-} from '#/utils/sso';
 
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
@@ -57,32 +52,17 @@ async function bootstrap(namespace: string) {
   // 配置 pinia-store
   await initStores(app, { namespace });
 
-  // SSO 回跳：在安装路由前消费 URL 中的 token，并完成登录态初始化
-  const ssoToken = consumeSsoToken();
-  if (ssoToken) {
-    const accessStore = useAccessStore();
-    const userStore = useUserStore();
-    resetAllStores();
-    accessStore.setAccessToken(ssoToken);
-    setSsoBootstrapping(true);
-    try {
-      const [userInfo, accessCodes] = await Promise.all([
-        getUserInfoApi(),
-        getAccessCodesApi(),
-      ]);
-      userStore.setUserInfo(userInfo);
-      accessStore.setAccessCodes(accessCodes);
-      // 成功后才解除抑制；失败时保持到跳转完成，避免并发的 401 再次触发认证流程
-      setSsoBootstrapping(false);
-    } catch (error) {
-      // 不输出 token 本身
-      console.error('[sso] 登录态初始化失败，返回 SSO 重新登录', error);
-      resetAllStores();
-      window.location.replace(
-        createSsoLoginUrl(window.location.href, { error: true }),
-      );
-      return;
-    }
+  resetAllStores();
+  try {
+    const user = await getUserInfoApi();
+    useUserStore().setUserInfo(user);
+    useAccessStore().setAccessCodes(user.permissions ?? []);
+  } catch {
+    const retry = document.createElement('button');
+    retry.textContent = '认证服务暂不可用，点击重试';
+    retry.onclick = () => location.reload();
+    document.body.replaceChildren(retry);
+    return;
   }
 
   // 安装权限指令

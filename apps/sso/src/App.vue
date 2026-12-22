@@ -1,128 +1,89 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 
-const params = new URLSearchParams(window.location.search);
-const redirectUri = params.get('redirect_uri') ?? '';
-const ssoError = params.get('sso_error') === '1';
-
-const username = ref('');
+const query = new URLSearchParams(location.search);
+const returnUrl = query.get('returnUrl');
+const context = ref<{ name: string; icon: string; csrfToken: string }>();
+const error = ref('');
+const busy = ref(false);
+const visible = ref(false);
+const userName = ref('');
 const password = ref('');
-const loading = ref(false);
-const errorMessage = ref(ssoError ? '登录状态已失效，请重新登录。' : '');
+const unavailable = '认证服务暂不可用，请重试';
 
-const redirectInvalid = computed(() => !redirectUri);
-const canSubmit = computed(
-  () =>
-    !redirectInvalid.value &&
-    !loading.value &&
-    username.value.trim().length > 0 &&
-    password.value.length > 0,
-);
-
-onMounted(() => {
-  // 清理 sso_error 标记，避免刷新后重复提示（错误信息已保留在页面上）
-  if (ssoError) {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('sso_error');
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${url.pathname}${url.search}${url.hash}`,
-    );
-  }
-});
-
-async function onSubmit() {
-  if (!canSubmit.value) {
-    return;
-  }
-  errorMessage.value = '';
-  loading.value = true;
+async function load() {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = '';
   try {
-    const response = await fetch('/api/sso/login', {
-      body: JSON.stringify({
-        password: password.value,
-        redirect_uri: redirectUri,
-        username: username.value.trim(),
-      }),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      method: 'POST',
-    });
-    const data = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      redirectUrl?: string;
-    };
-    if (!response.ok) {
-      errorMessage.value = data.error || '登录失败，请检查账号密码。';
-      return;
-    }
-    if (typeof data.redirectUrl !== 'string' || !data.redirectUrl) {
-      errorMessage.value = '登录响应异常，请稍后重试。';
-      return;
-    }
-    // 只执行服务端构造的回跳地址，前端不拼接 token
-    window.location.replace(data.redirectUrl);
+    const params = returnUrl === null ? '' : '?' + new URLSearchParams({ returnUrl });
+    const response = await fetch('/auth/context' + params, { cache: 'no-store' });
+    if (response.status === 400) error.value = '应用不可用或登录请求无效';
+    else if (!response.ok) error.value = unavailable;
+    else context.value = await response.json();
   } catch {
-    errorMessage.value = '服务暂不可用，请确认 SSO 开发服务器运行正常。';
+    error.value = unavailable;
   } finally {
-    loading.value = false;
+    busy.value = false;
   }
 }
+
+async function login() {
+  if (busy.value || !context.value) return;
+  busy.value = true;
+  error.value = '';
+  try {
+    const response = await fetch('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': context.value.csrfToken },
+      body: JSON.stringify({ userName: userName.value, password: password.value, returnUrl }),
+    });
+    if (response.ok) {
+      const { redirectUri } = await response.json();
+      if (redirectUri === '/' || redirectUri.startsWith('/connect/authorize?')) {
+        location.replace(redirectUri);
+        return;
+      }
+    }
+    error.value = ({
+      400: '登录请求已失效，请刷新页面',
+      401: '用户名或密码错误',
+      403: '403 无权访问此应用',
+      409: '需继续完成身份验证',
+    } as Record<number, string>)[response.status] ?? unavailable;
+  } catch {
+    error.value = unavailable;
+  }
+  busy.value = false;
+}
+onMounted(load);
 </script>
 
 <template>
-  <main class="login-page">
-    <section class="login-card">
-      <header class="brand">
-        <div class="brand-mark">N</div>
-        <div>
-          <h1 class="brand-title">Nexus 统一登录</h1>
-          <p class="brand-subtitle">IAM · 文件平台</p>
+  <main>
+    <header>
+      <strong>NEXUS</strong>
+      <div v-if="context" class="identity">
+        <img :src="context.icon" alt="应用图标" width="52" height="52" />
+        <h1>{{ context.name }}</h1>
+      </div>
+    </header>
+    <section>
+      <h2>统一登录</h2>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <form v-if="context" @submit.prevent="login">
+        <label for="username">用户名</label>
+        <input id="username" v-model="userName" name="username" autocomplete="username" required maxlength="256" />
+        <label for="password">密码</label>
+        <div class="password">
+          <input id="password" v-model="password" name="password" autocomplete="current-password"
+            :type="visible ? 'text' : 'password'" required maxlength="128" />
+          <button type="button" @click="visible = !visible">{{ visible ? '隐藏' : '显示' }}</button>
         </div>
-      </header>
-
-      <p v-if="redirectInvalid" class="alert" role="alert">
-        缺少或无法识别 redirect_uri 参数，请从业务系统重新进入统一登录页。
-      </p>
-      <p v-if="errorMessage" class="alert" role="alert">{{ errorMessage }}</p>
-
-      <form class="login-form" @submit.prevent="onSubmit">
-        <label class="field">
-          <span class="field-label">用户名</span>
-          <input
-            v-model="username"
-            autocomplete="username"
-            :disabled="loading || redirectInvalid"
-            name="username"
-            placeholder="请输入用户名"
-            type="text"
-          />
-        </label>
-        <label class="field">
-          <span class="field-label">密码</span>
-          <input
-            v-model="password"
-            autocomplete="current-password"
-            :disabled="loading || redirectInvalid"
-            name="password"
-            placeholder="请输入密码"
-            type="password"
-          />
-        </label>
-        <button class="submit" :disabled="!canSubmit" type="submit">
-          {{ loading ? '登录中…' : '登 录' }}
-        </button>
+        <button type="submit" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
+        <small>忘记密码？请联系管理员。</small>
       </form>
-
-      <p class="hint">
-        开发测试账号：admin / 123456（其余：vben、jack，密码相同）
-      </p>
+      <button v-else-if="error === unavailable" @click="load">重试</button>
     </section>
-
-    <footer class="page-footer">
-      Nexus 通用 SSO 登录页 · 本地开发环境（Mock）
-    </footer>
   </main>
 </template>

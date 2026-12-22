@@ -1,4 +1,10 @@
 <Solution>
+  <Folder Name="/framework/">
+    <Project Path="framework/Nexus.Bff/Nexus.Bff.csproj" />
+  </Folder>
+  <Folder Name="/gateways/">
+    <Project Path="gateways/Nexus.WebGateway/Nexus.WebGateway.csproj" />
+  </Folder>
   <Folder Name="/modules/" />
   <Folder Name="/modules/iam/" />
   <Folder Name="/modules/iam/src/">

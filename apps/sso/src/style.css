@@ -1,172 +1,24 @@
-:root {
-  color: #1f2937;
-  font-family:
-    'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', Arial, sans-serif;
-  font-synthesis: none;
-  line-height: 1.6;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background:
-    radial-gradient(circle at 15% 20%, rgb(59 130 246 / 14%), transparent 45%),
-    radial-gradient(circle at 85% 80%, rgb(99 102 241 / 12%), transparent 45%),
-    #f4f6fb;
-}
-
-.login-page {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  padding: 32px 16px;
-}
-
-.login-card {
-  width: min(420px, 100%);
-  padding: 36px 36px 28px;
-  background: #fff;
-  border-radius: 16px;
-  box-shadow:
-    0 24px 64px rgb(15 23 42 / 12%),
-    0 2px 8px rgb(15 23 42 / 6%);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 26px;
-}
-
-.brand-mark {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.brand-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.brand-subtitle {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: #64748b;
-}
-
-.alert {
-  margin: 0 0 18px;
-  padding: 10px 14px;
-  border: 1px solid #fecaca;
-  border-radius: 10px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
-.login-form {
-  display: grid;
-  gap: 16px;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-}
-
-.field-label {
-  font-size: 13px;
-  color: #334155;
-}
-
-.field input {
-  width: 100%;
-  height: 42px;
-  padding: 0 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  background: #fff;
-  color: #0f172a;
-  font-size: 14px;
-  outline: none;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.field input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 15%);
-}
-
-.field input:disabled {
-  background: #f1f5f9;
-  cursor: not-allowed;
-}
-
-.submit {
-  height: 44px;
-  margin-top: 4px;
-  border: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  cursor: pointer;
-  transition:
-    filter 0.15s ease,
-    transform 0.05s ease;
-}
-
-.submit:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
-.submit:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.submit:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.hint {
-  margin: 22px 0 0;
-  font-size: 12px;
-  color: #64748b;
-  text-align: center;
-}
-
-.page-footer {
-  font-size: 12px;
-  color: #94a3b8;
+* { box-sizing: border-box }
+body { margin: 0; background: #edf3fb; color: #162947; font: 16px system-ui, sans-serif }
+#app { min-height: 100dvh; display: grid; place-items: center; padding: 20px }
+main { display: grid; grid-template-columns: 1fr 1fr; width: min(960px, 100%); background: white; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 60px #163a771a }
+header, section { padding: clamp(28px,5vw,68px) }
+header { display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at 90% 20%,#2c72ab,transparent 60%),#143c70; color: white }
+strong { letter-spacing: .18em }
+.identity { display: flex; align-items: center; gap: 16px; margin-top: 24px }
+h1 { margin: 0; overflow-wrap: anywhere }
+h2 { margin: 0 0 32px }
+form { display: grid; gap: 12px }
+input, button { border: 0; padding: 14px; border-radius: 9px; font: inherit; min-width: 0 }
+input { width: 100%; border: 1px solid #bbc9db; margin-bottom: 10px }
+button { color: white; background: #1153ae; cursor: pointer }
+button:disabled { opacity: .6 }
+.password { position: relative }
+.password input { padding-right: 72px }
+.password button { position: absolute; top: 1px; right: 2px; background: white; color: #1153ae }
+small { color: #50617a }
+[role=alert] { color: #aa2435 }
+@media(max-width: 720px) {
+  main { grid-template-columns: minmax(0,1fr) }
+  #app { padding: 12px }
 }

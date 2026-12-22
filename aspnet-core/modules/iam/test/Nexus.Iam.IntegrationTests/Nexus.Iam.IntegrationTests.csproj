@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../../gateways/Nexus.WebGateway/Nexus.WebGateway.csproj" />
+    <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="../../../../services/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <PackageReference Include="Testcontainers.PostgreSql" />

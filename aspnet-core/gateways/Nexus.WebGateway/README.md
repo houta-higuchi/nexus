@@ -1,0 +1,23 @@
+# IAM 登录入口
+
+在 [IAM Admin](../../../apps/iam-admin/README.MD) 与 [SSO](../../../apps/sso/README.MD) 各自根目录执行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm typecheck`、`corepack pnpm build`。在 aspnet-core 目录按 [初始化说明](../../README.md) 准备数据库，按 [AuthServer 说明](../../services/Nexus.AuthServer/README.md) 准备颁发者和证书。Issuer 是带尾斜线的 HTTPS 根地址，站点需使用独立域名。为两个宿主分别注入 HTTPS 监听与 TLS 证书，浏览器和网关需信任颁发者证书。
+
+WebGateway 使用与种子相同的 IAM__Home 和 IAM__Secret，另需 Issuer、ConnectionStrings__Redis、KeyDirectory、KeyCertificate 与 KeyCertificatePassword。可选配置 IAM__Api 是唯一允许转发 /api/* 的 HTTPS 源，未配置时不注册代理。网关实例共享加密密钥目录，与 AuthServer 分离。Redis 仅存放有时限的登录上下文标识和加密票据。各进程分别设置配置并运行。
+
+```sh
+dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
+dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
+```
+
+登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。当前登出仅清除网关会话。统一撤销、续期和额外认证步骤由后续工单实现。应用图标按登记标识从 SSO 的 /icons/{Code}.svg 加载。
+
+## 集成测试
+
+需要 Docker、可用的 ASP.NET Core 开发 HTTPS 证书、Chrome 和前述两个 dist。测试使用隔离容器及随机端口。在 aspnet-core 目录执行以下命令。
+
+```sh
+dotnet dev-certs https --check
+NEXUS_BROWSER=1 dotnet test Nexus.slnx
+```
+
+[BrowserFixture](../../modules/iam/test/Nexus.Iam.IntegrationTests/BrowserFixture.cs) 启动真实 HTTPS 宿主并创建具有 IAM 访问权的 reader。调用 NewContextAsync 可隔离浏览器设备。未启用 NEXUS_BROWSER 时，浏览器测试显示跳过。
