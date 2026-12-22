@@ -5,8 +5,11 @@ using System.Security.Claims;
 using System.Text.Json;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Uow;
+using Volo.Abp.Identity;
 
 namespace Nexus.Iam.HttpApi.Host;
+
+internal sealed record DeniedAudit(string Action);
 
 internal static class AdminEndpoints
 {
@@ -52,7 +55,18 @@ internal static class AdminEndpoints
                 .Begin(isTransactional: !HttpMethods.IsGet(http.Request.Method));
             var effective = await services.GetRequiredService<AdminAccess>().PermissionsAsync(session.Sub, "IAM", ct);
             if (!permissions.All(effective.Contains))
+            {
+                if (http.GetEndpoint()?.Metadata.GetMetadata<DeniedAudit>() is { } denied)
+                {
+                    await services.GetRequiredService<IdentitySecurityLogManager>().SaveAsync(new IdentitySecurityLogContext
+                    {
+                        Identity = "Nexus", ClientId = "IAM", Action = denied.Action,
+                        UserName = http.Request.RouteValues["id"]?.ToString() ?? session.UserName
+                    });
+                    await unit.CompleteAsync(ct);
+                }
                 return Results.StatusCode(403);
+            }
             try
             {
                 var result = await next(context);

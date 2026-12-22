@@ -6,7 +6,7 @@ using Xunit;
 
 public class ProfileTests
 {
-    private static async Task<IPage> EnterAsync(BrowserFixture site)
+    internal static async Task<IPage> EnterAsync(BrowserFixture site)
     {
         var page = await (await site.NewContextAsync()).NewPageAsync();
         await page.GotoAsync(site.Home);

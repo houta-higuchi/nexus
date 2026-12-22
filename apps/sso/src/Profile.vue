@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import Devices from "./Devices.vue";
 
 type Profile = {
   userName: string;
@@ -14,6 +15,7 @@ const profile = ref<Profile>();
 const error = ref('');
 const message = ref('');
 const busy = ref(false);
+const deviceVersion = ref(0);
 
 async function request(path = '', body?: object) {
   if (busy.value) return;
@@ -35,6 +37,7 @@ async function request(path = '', body?: object) {
     else if (!body) profile.value = await response.json();
     else if (path) {
       password.value = newPassword.value = '';
+      deviceVersion.value++;
       message.value = '密码已修改，其他设备已退出';
     } else message.value = '资料已保存';
   } catch {
@@ -79,6 +82,7 @@ onMounted(() => request());
         <label>新密码<input v-model="newPassword" type="password" autocomplete="new-password" required minlength="15" maxlength="128" /></label>
         <button :disabled="busy" type="submit">修改密码</button>
       </form>
+      <Devices v-if="profile" :key="deviceVersion" :csrf="profile.csrfToken" />
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
     </section>

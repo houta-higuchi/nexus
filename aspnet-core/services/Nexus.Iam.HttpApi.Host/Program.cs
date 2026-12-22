@@ -50,6 +50,13 @@ public static class IamHost
             Respond(await service.ResetPasswordAsync(id, input.Password, ct)));
         users.MapDelete("/{id:guid}", async (UserAdministration service, Guid id, CancellationToken ct) =>
             Respond(await service.ChangeStatusAsync(id, null, ct)));
+        users.MapPost("/{id:guid}/force-logout", async (UserAdministration service, Guid id, CancellationToken ct) =>
+            Respond(await service.ForceLogoutAsync(id, ct))).WithMetadata(new DeniedAudit("ForceLogoutDenied"));
+        app.MapAdmin("/api/iam/sessions", "IAM.Sessions")
+            .MapGet("", async (SessionService service, int? page, CancellationToken ct) =>
+                page is < 1 or > int.MaxValue / 20 ? Results.BadRequest() :
+                    Results.Ok(await service.OnlineAsync(null, null, page ?? 1, ct)))
+            .WithMetadata(new DeniedAudit("SessionQueryDenied"));
         var roles = app.MapAdmin("/api/iam/roles", "IAM.Roles");
         roles.MapGet("", async (RoleAdministration service, CancellationToken ct) =>
             Results.Ok(await service.ListAsync(ct)));

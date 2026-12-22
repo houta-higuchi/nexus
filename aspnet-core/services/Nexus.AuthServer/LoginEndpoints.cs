@@ -111,6 +111,16 @@ internal static class LoginEndpoints
         });
     }
 
+    private static string Device(string agent)
+    {
+        var browser = agent.Contains("Edg/") ? "Edge" : agent.Contains("Firefox/") ? "Firefox"
+            : agent.Contains("Chrome/") ? "Chrome" : agent.Contains("Safari/") ? "Safari" : "浏览器";
+        var platform = agent.Contains("Android") ? "Android" : agent.Contains("iPhone") ? "iPhone"
+            : agent.Contains("iPad") ? "iPad" : agent.Contains("Windows") ? "Windows"
+            : agent.Contains("Macintosh") ? "macOS" : agent.Contains("Linux") ? "Linux" : "未知设备";
+        return $"{platform} · {browser}";
+    }
+
     private static async Task<IResult> LoginAsync(Credentials input, HttpContext ctx, SessionService sessions,
         LoginService service, IAntiforgery csrf, LoginLimits limits, IdentitySecurityLogManager audit)
     {
@@ -130,7 +140,7 @@ internal static class LoginEndpoints
         }
         var (user, status, challenge, recoveryCode) = await service.LoginAsync(input.UserName, input.Password, target?.Code,
             input.NewPassword, input.Otp);
-        var sid = status == 200 ? await sessions.CreateAsync(user!.Id) : Guid.Empty;
+        var sid = status == 200 ? await sessions.CreateAsync(user!.Id, Device(ctx.Request.Headers.UserAgent.ToString())) : Guid.Empty;
         await unit.CompleteAsync(ctx.RequestAborted);
         if (challenge != null) return Results.Conflict(challenge);
         if (status != 200) return Results.StatusCode(status);

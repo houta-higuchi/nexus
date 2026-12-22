@@ -7,17 +7,34 @@ using Volo.Abp.Identity;
 namespace Nexus.Iam;
 
 public sealed record UnifiedSession(Guid Id, Guid UserId, DateTimeOffset CreatedAt,
-    DateTimeOffset LastActivityAt, DateTimeOffset? EndedAt);
+    DateTimeOffset LastActivityAt, DateTimeOffset? EndedAt, string? Device = null);
 
 public sealed class SessionService(IDbContextProvider<IamDbContext> databases, TimeProvider time,
     IdentitySecurityLogManager audit) : ITransientDependency
 {
-    public async Task<Guid> CreateAsync(Guid userId)
+    public async Task<Guid> CreateAsync(Guid userId, string? device = null)
     {
         var now = time.GetUtcNow();
-        var session = new UnifiedSession(Guid.NewGuid(), userId, now, now, null);
+        var session = new UnifiedSession(Guid.NewGuid(), userId, now, now, null, device);
         (await databases.GetDbContextAsync()).Sessions.Add(session);
         return session.Id;
+    }
+
+    public async Task<object> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var now = time.GetUtcNow();
+        var query = from s in db.Sessions
+                    join u in db.Set<IdentityUser>() on s.UserId equals u.Id
+                    where !u.IsDeleted && u.IsActive && (owner == null || s.UserId == owner)
+                        && s.EndedAt == null && s.CreatedAt > now.AddHours(-8)
+                        && s.LastActivityAt > now.AddMinutes(-30)
+                    select new { s.Id, u.UserName, Device = s.Device ?? "未知设备",
+                        Current = s.Id == current, s.CreatedAt, s.LastActivityAt };
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(x => x.Current).ThenByDescending(x => x.CreatedAt)
+            .ThenBy(x => x.Id).Skip((page - 1) * 20).Take(20).ToListAsync(ct);
+        return new { total, items };
     }
 
     // Caller keeps the transactional unit open until token issuance finishes.

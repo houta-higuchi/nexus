@@ -65,3 +65,7 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 登录回调为客户端 HTTPS 源下精确的 /bff/callback，登出回调为该源根地址。仅开放机密客户端、授权码、S256 PKCE 与刷新。新增客户端和 POST /api/iam/clients/{clientId}/rotate 在响应的 secret 中一次性返回密钥，禁止写入日志。轮换后原密钥立即失效，请同步更新网关密钥。客户端停用独立生效，停用整个应用将阻止所属全部客户端授权、续期及后续受保护请求。管理动作写入身份安全日志。
 
 接入流程见[网关配置](gateways/Nexus.WebGateway/README.md)。
+
+## 在线会话和强制下线
+
+GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 和 items，按登录时间倒序展示在线设备。POST /api/iam/users/{id}/force-logout 需要 IAM.Users，使用网关写请求防伪头。成功返回 204，用户不存在返回 404。用户状态和密码不变。已撤销的统一会话不能再用于受保护请求或刷新，原有客户端本地票据在下次请求时失效。安全日志记录 ForceLogout 或 ForceLogoutDenied，查询被拒时记录 SessionQueryDenied。

@@ -30,6 +30,10 @@ GET /auth/apps 使用统一登录 Cookie 和当前会话，未登录或账号不
 
 POST /auth/profile/password 使用相同的 Cookie 与防伪请求头，接收当前 password 和 newPassword。新密码不能沿用当前密码，适用统一密码策略。密码错误或不符合要求返回 400。成功后返回 204，保留当前 sid，在同一事务内撤销该用户其他统一会话并记录 PasswordChanged。
 
+GET /auth/profile/devices?page=1 仅查询本人未撤销、未超时的统一会话，每页 20 条，返回 total 和 items。每项包含 id、userName、device、createdAt、lastActivityAt 和 current。设备名称仅从登录请求的浏览器和平台标记推断，不参与授权。部署前运行 DbMigrator 迁移 SessionDevice，旧会话显示未知设备。
+
+POST /auth/profile/devices/{id}/logout 需要登录 Cookie 和 X-CSRF-TOKEN。当前设备、他人设备和已撤销会话均返回 404。成功后返回 204，记录 DeviceLogout，事务提交后通知关联客户端。撤销立即阻止再次访问和刷新。
+
 ## 登录保护
 
 连续输错密码或验证码 5 次后锁定账号 15 分钟。认证通过后清除失败次数。各实例按规范化用户名在 PostgreSQL 事务中串行计数。忘记密码请联系具备 IAM.Users 权限的管理员。解锁和重置操作见[用户管理接口](../../README.md)。

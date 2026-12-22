@@ -62,7 +62,7 @@ const columns = [
   { dataIndex: 'creationTime', title: '创建时间' },
   { dataIndex: 'lastModificationTime', title: '修改时间' },
   { dataIndex: 'lastLoginTime', title: '最后登录时间' },
-  { key: 'actions', title: '操作', width: 480 },
+  { key: 'actions', title: '操作', width: 560 },
 ];
 
 async function load(number = 1) {
@@ -112,9 +112,9 @@ async function mutate(path: string, method: string, data?: unknown) {
   try {
     await adminApi(path, method, data);
     close();
-    if (method === 'POST') filter.value = search.value = '';
+    if (path === 'users') filter.value = search.value = '';
     const next = method === 'DELETE' && rows.value.length === 1 ? page.value - 1 : page.value;
-    await load(method === 'POST' ? 1 : Math.max(1, next));
+    await load(path === 'users' ? 1 : Math.max(1, next));
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -171,6 +171,10 @@ onMounted(() => load());
             </Popconfirm>
             <Button type="link" size="small" :disabled="saving"
               @click="error = ''; resetting = record as User">重置密码</Button>
+            <Popconfirm :title="`强制 ${record.userName} 的所有设备下线？`"
+              @confirm="mutate(`users/${record.id}/force-logout`, 'POST')">
+              <Button type="link" size="small" danger :disabled="saving">强制下线</Button>
+            </Popconfirm>
             <Popconfirm title="删除此用户并退出所有设备？" @confirm="mutate(`users/${record.id}`, 'DELETE')">
               <Button type="link" size="small" danger :disabled="saving">删除</Button>
             </Popconfirm>

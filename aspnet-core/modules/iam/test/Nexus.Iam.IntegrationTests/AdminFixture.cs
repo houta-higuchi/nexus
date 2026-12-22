@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Options;
+using OpenIddict.Server;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
@@ -85,6 +87,22 @@ public sealed class AdminFixture : IAsyncDisposable
         var api = Api();
         api.DefaultRequestHeaders.Authorization = new("Bearer", body.GetProperty("access_token").GetString());
         return (api, body.GetProperty("refresh_token").GetString()!);
+    }
+
+    public async Task<HttpClient> AuthReplicaAsync()
+    {
+        var keys = hosts[0].Services.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
+        var replica = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web =>
+            web.UseTestServer().ConfigureServices(s => s.Configure<OpenIddictServerOptions>(options =>
+            {
+                foreach (var key in keys.EncryptionCredentials) options.EncryptionCredentials.Add(key);
+                foreach (var key in keys.SigningCredentials) options.SigningCredentials.Add(key);
+            })));
+        hosts.Add(replica);
+        await replica.StartAsync();
+        var client = replica.GetTestClient();
+        client.BaseAddress = new Uri(Settings["Issuer"]!);
+        return client;
     }
 
     public HttpClient Auth()

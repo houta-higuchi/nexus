@@ -129,6 +129,14 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
         return await RecordAsync(user, "PasswordReset");
     }
 
+    public async Task<UserResult> ForceLogoutAsync(Guid id, CancellationToken ct)
+    {
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user == null || user.IsDeleted) return UserResult.Missing;
+        await sessions.RevokeAsync(id, ct: ct);
+        return await RecordAsync(user, "ForceLogout");
+    }
+
     public async Task<UserResult> ChangeStatusAsync(Guid id, bool? active, CancellationToken ct)
     {
         await guard.LockAsync(ct);

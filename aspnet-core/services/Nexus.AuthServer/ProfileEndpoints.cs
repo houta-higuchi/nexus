@@ -29,8 +29,28 @@ internal static class ProfileEndpoints
                 user.PhoneNumber, csrfToken = csrf.GetAndStoreTokens(ctx).RequestToken
             });
         });
+        group.MapGet("/devices", async (HttpContext ctx, SessionService sessions, int? page) =>
+            page is < 1 or > int.MaxValue / 20 ? Results.BadRequest() :
+                Results.Ok(await sessions.OnlineAsync(Owner(ctx).Id, Guid.Parse(ctx.User.FindFirst("sid")!.Value),
+                    page ?? 1, ctx.RequestAborted)));
+        group.MapPost("/devices/{id:guid}/logout", EndDeviceAsync);
         group.MapPost("", SaveAsync);
         group.MapPost("/password", ChangePasswordAsync);
+    }
+
+    private static async Task<IResult> EndDeviceAsync(HttpContext ctx, Guid id, SessionService sessions,
+        BackchannelLogout logout, IUnitOfWorkManager units, IdentitySecurityLogManager audit)
+    {
+        var user = Owner(ctx);
+        var current = Guid.Parse(ctx.User.FindFirst("sid")!.Value);
+        if (await sessions.RevokeAsync(user.Id, id, current, ctx.RequestAborted) == 0) return Results.NotFound();
+        await audit.SaveAsync(new IdentitySecurityLogContext
+        {
+            Identity = "Nexus", Action = "DeviceLogout", UserName = user.UserName, ClientId = "SSO"
+        });
+        var targets = await logout.TargetsAsync(user.Id.ToString(), id, ctx.RequestAborted);
+        units.Current!.OnCompleted(() => Task.WhenAll(targets.Select(t => logout.SendAsync(t.Key, t.Value, id))));
+        return Results.NoContent();
     }
 
     private static IdentityUser Owner(HttpContext ctx) => (IdentityUser)ctx.Items[typeof(IdentityUser)]!;
