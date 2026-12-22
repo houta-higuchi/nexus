@@ -34,6 +34,19 @@ public sealed class AdminFixture : IAsyncDisposable
         var auth = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer());
         hosts.Add(auth);
         await auth.StartAsync();
+        await StartApiAsync(auth);
+    }
+
+    public async Task<HttpClient> ReplicaAsync(HttpClient original)
+    {
+        await StartApiAsync(hosts[0]);
+        var client = hosts.Last().GetTestClient();
+        client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
+        return client;
+    }
+
+    private async Task StartApiAsync(WebApplication auth)
+    {
         var api = await IamHost.CreateAsync(["--environment=Testing"], Settings, web =>
             web.UseTestServer().ConfigureServices(s => s.AddHttpClient("Issuer")
                 .ConfigurePrimaryHttpMessageHandler(() => auth.GetTestServer().CreateHandler())));

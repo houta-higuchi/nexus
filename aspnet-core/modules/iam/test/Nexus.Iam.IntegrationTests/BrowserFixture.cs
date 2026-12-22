@@ -64,7 +64,7 @@ public sealed class BrowserFixture : IAsyncDisposable
 
     public HttpClient? Replica { get; private set; }
 
-    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false, DelayedLogout? logout = null)
+    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false)
     {
         await Task.WhenAll(database.StartAsync(), redis.StartAsync());
         Settings["ConnectionStrings:Default"] = database.GetConnectionString();
@@ -90,6 +90,14 @@ public sealed class BrowserFixture : IAsyncDisposable
                     s.PostConfigure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("logout", o =>
                         o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = logout));
             })));
+        if (includeApi)
+        {
+            Settings["IAM:Api"] = $"https://localhost:{Port()}/";
+            hosts.Add(await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
+                ["--environment=Testing", "--urls=" + Settings["IAM:Api"]], Settings,
+                web => web.ConfigureServices(s => s.AddHttpClient("Issuer")
+                    .ConfigurePrimaryHttpMessageHandler(LocalHandler))));
+        }
         var keys = new EphemeralDataProtectionProvider();
         WebApplication Gateway(string site, bool replica = false)
         {
@@ -102,6 +110,7 @@ public sealed class BrowserFixture : IAsyncDisposable
                 web.ConfigureServices(s =>
                 {
                     if (site == "IAM") s.AddSingleton(keys);
+                    if (includeApi) s.AddSingleton<Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory, LocalForwarder>();
                     if (clock != null) s.AddSingleton<TimeProvider>(clock);
                     s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new HttpClientHandler
                     {
@@ -126,6 +135,19 @@ public sealed class BrowserFixture : IAsyncDisposable
             Channel = "chrome",
             Args = ["--host-resolver-rules=MAP file.test 127.0.0.1", "--no-proxy-server"]
         });
+    }
+
+    private static HttpClientHandler LocalHandler() => new()
+    {
+        UseCookies = false, AllowAutoRedirect = false,
+        ServerCertificateCustomValidationCallback = (r, cert, _, _) =>
+            r.RequestUri?.IsLoopback == true && cert?.Subject == "CN=localhost"
+    };
+
+    private sealed class LocalForwarder : Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory
+    {
+        public HttpMessageInvoker CreateClient(Yarp.ReverseProxy.Forwarder.ForwarderHttpClientContext context)
+            => new(LocalHandler());
     }
 
     public Task<IBrowserContext> NewContextAsync() =>

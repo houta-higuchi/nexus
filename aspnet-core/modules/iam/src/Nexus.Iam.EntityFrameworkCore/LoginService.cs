@@ -4,7 +4,6 @@ using Volo.Abp.Data;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
-using Volo.Abp.PermissionManagement;
 using Volo.Abp.Timing;
 using User = Volo.Abp.Identity.IdentityUser;
 
@@ -13,7 +12,7 @@ namespace Nexus.Iam;
 public sealed record LoginChallenge(string Step, string? Key = null, bool Invalid = false, bool Changed = false);
 
 public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicationManager clients,
-    IDbContextProvider<IamDbContext> databases, IPermissionGrantRepository permissions,
+    IDbContextProvider<IamDbContext> databases, AdminAccess permissions,
     AdministratorFactor factor, SessionService sessions, IdentitySecurityLogManager audit, IClock clock) : ITransientDependency
 {
     public async Task<BusinessApplication?> ResolveAsync(string id, string callback, CancellationToken ct)
@@ -36,15 +35,8 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
         return (await GetPermissionsAsync(user, code)).Contains(code + ".Access");
     }
 
-    public async Task<HashSet<string>> GetPermissionsAsync(User user, string code)
-    {
-        var grants = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var role in await users.GetRolesAsync(user))
-            foreach (var grant in await permissions.GetListAsync("R", role))
-                if (grant.Name.StartsWith(code + ".", StringComparison.Ordinal))
-                    grants.Add(grant.Name);
-        return grants;
-    }
+    public Task<HashSet<string>> GetPermissionsAsync(User user, string code) =>
+        permissions.PermissionsAsync(user.Id, code);
 
     public async Task<(User? User, int Status, LoginChallenge? Challenge, string? Recovery)> LoginAsync(
         string name, string password, string? code, string? newPassword, string? otp)

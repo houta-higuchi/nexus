@@ -34,3 +34,17 @@ dotnet run --project services/Nexus.DbMigrator
 仅限有部署和数据库访问权的运维人员。确认该用户是唯一启用的系统管理员，停止业务入口后通过受限环境临时注入 ConnectionStrings__Default 和新的 RecoveryPassword（15～128 个字符，避免常见弱密码）。执行 `dotnet run --project services/Nexus.DbMigrator -- recover-admin admin`，将末尾的 admin 替换为实际用户名。不要把口令写入命令行。此模式不执行迁移或种子初始化。
 
 完成后立即撤下临时口令配置，恢复服务。通过安全渠道把临时密码交给管理员，下次登录需改密并重新绑定验证器。旧会话、旧密钥和旧恢复码均失效。核查安全日志 OfflineAdminRecovery 中的执行账号和目标用户 ID。
+
+## IAM 全局角色
+
+同源 /api/iam/roles 使用与用户管理相同的认证和 CSRF 约定，要求 IAM.Access 和 IAM.Roles。
+
+| 方法与路径（相对 /api/iam/roles） | 请求与结果 |
+| --- | --- |
+| GET | 返回角色数组，每项包含 id、name、permissions。 |
+| GET /permissions | 返回可用权限码数组，应用访问权由已登记应用标识加 .Access 构成。 |
+| POST | 提供 name（1～64 个字符）和 permissions（权限码数组，可为空）。 |
+| PUT /{id} | 用 permissions 替换授权。角色名是 ABP 授权键，创建后固定。 |
+| DELETE /{id} | 删除角色及对应授权。 |
+
+PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组），空数组清空，重复项合并。未知角色或权限码返回 400。内置系统管理员角色不能删除或改写授权，并发撤销成员时必须保留有效管理员，否则返回 409。成功写入返回 204，变更写入 Identity 安全日志。角色授权取并集，OAuth Scope 不授予用户权限。每次请求通过 PostgreSQL 确认当前授权，无需 Redis 持有权限副本。

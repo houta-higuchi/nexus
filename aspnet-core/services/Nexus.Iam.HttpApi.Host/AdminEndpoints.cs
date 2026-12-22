@@ -12,7 +12,7 @@ internal static class AdminEndpoints
 {
     private sealed record Session(Guid Sub, string UserName);
 
-    internal static RouteGroupBuilder MapAdmin(this WebApplication app, string path, string permission)
+    internal static RouteGroupBuilder MapAdmin(this WebApplication app, string path, params string[] permissions)
     {
         return app.MapGroup(path).AddEndpointFilter(async (context, next) =>
         {
@@ -50,7 +50,8 @@ internal static class AdminEndpoints
             using var principal = services.GetRequiredService<ICurrentPrincipalAccessor>().Change(http.User);
             using var unit = services.GetRequiredService<IUnitOfWorkManager>()
                 .Begin(isTransactional: !HttpMethods.IsGet(http.Request.Method));
-            if (!await services.GetRequiredService<AdminAccess>().HasPermissionAsync(session.Sub, permission, ct))
+            var effective = await services.GetRequiredService<AdminAccess>().PermissionsAsync(session.Sub, "IAM", ct);
+            if (!permissions.All(effective.Contains))
                 return Results.StatusCode(403);
             try
             {

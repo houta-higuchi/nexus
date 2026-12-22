@@ -8,13 +8,14 @@ namespace Nexus.Iam;
 
 public sealed class AdminAccess(IDbContextProvider<IamDbContext> databases) : ITransientDependency
 {
-    public async Task<bool> HasPermissionAsync(Guid userId, string permission, CancellationToken ct)
+    public async Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)
     {
         var db = await databases.GetDbContextAsync();
-        return await (from member in db.Set<IdentityUserRole>()
+        var names = await (from member in db.Set<IdentityUserRole>()
                       join role in db.Set<IdentityRole>() on member.RoleId equals role.Id
                       join grant in db.Set<PermissionGrant>() on role.Name equals grant.ProviderKey
-                      where member.UserId == userId && grant.ProviderName == "R" && grant.Name == permission
-                      select grant.Id).AnyAsync(ct);
+                      where member.UserId == userId && grant.ProviderName == "R"
+                      select grant.Name).Distinct().ToListAsync(ct);
+        return InitialPermissions.ForApplication(code, names);
     }
 }

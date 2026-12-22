@@ -41,3 +41,5 @@ corepack pnpm dev  # http://localhost:5666
 
 - 本应用是独立 pnpm workspace 根，所有命令必须在 `apps/iam-admin` 下执行；不要在 Nexus 仓库根创建 pnpm workspace/lockfile。
 - 安装时 `postinstall` 会为 `vendor/vben` 生成 stub 产物；若清理过 `dist`，执行 `corepack pnpm -r run stub --if-present`。
+
+具备 IAM.Roles 时可在「角色管理」分别设置应用访问权和功能权限。同时具备 IAM.Users 时可在「用户管理」分配多个角色或清空。保存后下一次请求使用新授权，刷新页面重新加载菜单。详见[角色接口](../../aspnet-core/README.md)。

@@ -45,10 +45,33 @@ public static class IamHost
             Respond(await service.ChangeStatusAsync(id, input.IsActive, ct)));
         users.MapDelete("/{id:guid}", async (UserAdministration service, Guid id, CancellationToken ct) =>
             Respond(await service.ChangeStatusAsync(id, null, ct)));
+        var roles = app.MapAdmin("/api/iam/roles", "IAM.Roles");
+        roles.MapGet("", async (RoleAdministration service, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(ct)));
+        roles.MapGet("/permissions", async (RoleAdministration service, CancellationToken ct) =>
+            Results.Ok(await service.AvailableAsync(ct)));
+        roles.MapPost("", async (RoleAdministration service, RoleInput input, CancellationToken ct) =>
+            RoleResponse(await service.SaveAsync(null, input, ct)));
+        roles.MapPut("/{id:guid}", async (RoleAdministration service, Guid id, RoleInput input, CancellationToken ct) =>
+            RoleResponse(await service.SaveAsync(id, input, ct)));
+        roles.MapDelete("/{id:guid}", async (RoleAdministration service, Guid id, CancellationToken ct) =>
+            RoleResponse(await service.SaveAsync(id, null, ct)));
+        app.MapAdmin("/api/iam/users/{id:guid}/roles", "IAM.Users", "IAM.Roles")
+            .MapPut("", async (RoleAdministration service, Guid id, Membership input, CancellationToken ct) =>
+                Respond(await service.AssignAsync(id, input.Roles, ct)));
         return app;
     }
 
+    private sealed record Membership(string[]? Roles);
     private sealed record Activation([property: System.Text.Json.Serialization.JsonRequired] bool IsActive);
+
+    private static IResult RoleResponse(UserResult result) => result switch
+    {
+        UserResult.Duplicate => Results.Conflict("角色名称已存在"),
+        UserResult.LastAdministrator => Results.Conflict("系统管理员授权受保护"),
+        UserResult.Invalid => Results.BadRequest("请检查角色名称和权限码"),
+        _ => Respond(result)
+    };
 
     private static IResult Respond(UserResult result) => result switch
     {

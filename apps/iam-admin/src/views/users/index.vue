@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 
+import { useAccessStore } from '@vben/stores';
 import { Page } from '@vben/common-ui';
 import {
-  Alert, Button, Card, Form, FormItem, Input, Modal, Popconfirm, Space, Table, Tag,
+  Alert, Button, Card, Form, FormItem, Input, Modal, Popconfirm, Select, Space, Table, Tag,
 } from 'ant-design-vue';
 
 import { adminApi } from '#/api/admin';
@@ -19,6 +20,22 @@ interface User {
   phoneNumber: null | string;
   roles: string[];
   userName: string;
+}
+
+const access = useAccessStore();
+const assigning = ref<User>();
+const roleOptions = ref<string[]>([]);
+const selected = ref<string[]>([]);
+
+async function chooseRoles(user: User) {
+  error.value = '';
+  try {
+    roleOptions.value = (await adminApi<{ name: string }[]>('roles')).map(r => r.name);
+    selected.value = [...user.roles];
+    assigning.value = user;
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
 }
 
 const rows = ref<User[]>([]);
@@ -43,7 +60,7 @@ const columns = [
   { dataIndex: 'creationTime', title: '创建时间' },
   { dataIndex: 'lastModificationTime', title: '修改时间' },
   { dataIndex: 'lastLoginTime', title: '最后登录时间' },
-  { key: 'actions', title: '操作', width: 210 },
+  { key: 'actions', title: '操作', width: 300 },
 ];
 
 async function load(number = 1) {
@@ -81,6 +98,7 @@ function edit(user?: User) {
 
 function close() {
   draft.password = '';
+  assigning.value = undefined;
   open.value = false;
   error.value = '';
 }
@@ -124,7 +142,7 @@ onMounted(() => load());
       </template>
       <Input.Search v-model:value="search" class="mb-4 max-w-sm" placeholder="按用户名搜索"
         allow-clear enter-button="搜索" @search="filter = search.trim(); load()" />
-      <Alert v-if="error && !open" type="error" class="mb-4" :message="error" />
+      <Alert v-if="error && !open && !assigning" type="error" class="mb-4" :message="error" />
       <Table row-key="id" :loading="loading" :data-source="rows" :columns="columns"
         :scroll="{ x: 1120 }" :pagination="{ current: page, pageSize, total, showSizeChanger: false }"
         @change="(p) => load(p.current)">
@@ -135,6 +153,8 @@ onMounted(() => load());
           <template v-else-if="column.key === 'roles'">{{ record.roles.join('、') || '—' }}</template>
           <Space v-else-if="column.key === 'actions'">
             <Button type="link" size="small" :disabled="saving" @click="edit(record as User)">编辑</Button>
+            <Button v-if="access.accessCodes.includes('IAM.Roles')" type="link" size="small"
+              :disabled="saving" @click="chooseRoles(record as User)">分配角色</Button>
             <Popconfirm :title="record.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
               @confirm="mutate(`users/${record.id}/active`, 'PUT', { isActive: !record.isActive })">
               <Button type="link" size="small" :disabled="saving">{{ record.isActive ? '停用' : '启用' }}</Button>
@@ -149,6 +169,13 @@ onMounted(() => load());
         </template>
       </Table>
     </Card>
+    <Modal v-if="assigning" open :title="`分配角色 · ${assigning.userName}`" ok-text="保存"
+      :confirm-loading="saving" @cancel="close"
+      @ok="mutate(`users/${assigning.id}/roles`, 'PUT', { roles: selected })">
+      <Alert v-if="error" type="error" :message="error" />
+      <Select v-model:value="selected" mode="multiple" class="w-full" placeholder="无角色"
+        :options="roleOptions.map(value => ({ value }))" />
+    </Modal>
     <Modal :open="open" :title="editing ? '编辑用户' : '新增用户'" ok-text="保存"
       :confirm-loading="saving" @ok="save" @cancel="close">
       <Alert v-if="error" class="mb-4" type="error" :message="error" />
