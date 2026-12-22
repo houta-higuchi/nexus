@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
@@ -17,6 +18,13 @@ public class IamModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.TryAddSingleton(TimeProvider.System);
+        context.Services.AddTransient<IPasswordValidator<Volo.Abp.Identity.IdentityUser>, PasswordPolicy>();
+        context.Services.PostConfigure<IdentityOptions>(options =>
+        {
+            options.Password.RequiredLength = 15;
+            options.Password.RequireDigit = options.Password.RequireLowercase = false;
+            options.Password.RequireNonAlphanumeric = options.Password.RequireUppercase = false;
+        });
         context.Services.AddAbpDbContext<IamDbContext>();
         Configure<Volo.Abp.Timing.AbpClockOptions>(o => o.Kind = DateTimeKind.Utc);
         Configure<AbpDbContextOptions>(o => o.UseNpgsql());

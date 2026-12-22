@@ -9,3 +9,9 @@ BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access�
 网关通过 GET /auth/session?application=IAM 发起 OpenIddict 用户信息请求，使用 Bearer 访问令牌。按受众和当前角色授权复核后返回 sub、userName、realName 和仅包含当前应用授权的 permissions 字符串数组。启动及测试见 [WebGateway](../../gateways/Nexus.WebGateway/README.md)。
 
 统一会话保存在 PostgreSQL，发布前执行 DbMigrator，旧会话需重新登录。登录成功时创建 sid。授权、兑换授权码、刷新、查询用户信息都在事务内校验同一会话，撤销和刷新通过数据库行锁串行执行。空闲满 30 分钟或累计满 8 小时即失效，首次检测到过期时写入 SessionExpired。业务 API 调用用户信息接口时不要转发浏览器的 X-Nexus-Activity。只有 BFF 主动活动入口在用户有权访问时发起带 X-Nexus-Activity 值为 1 的检查，其他调用均不更新活动时间。
+
+### 管理员验证
+
+首次登录或密码重置后，409 响应的 step 为 password。保留原凭据，再次提交并附带 newPassword（15～128 个字符，不可沿用原密码或使用常见弱密码）。changed 为 true 表示已改密，后续提交用新密码。不要把凭据保存在浏览器存储或网址中。
+
+系统管理员首次绑定收到 enroll 与手动录入验证器的 key，绑定后登录收到 verify。附带 otp 提交六位验证码。绑定成功时仅显示一次 recoveryCode，请离线妥善保存。遗失验证器时在 verify 步骤用恢复码替代验证码，原会话和恢复码立即失效，必须用新密钥重新绑定。服务端只保存随机恢复码的 SHA-256 摘要。普通用户无需绑定。

@@ -12,7 +12,7 @@ internal static class LoginEndpoints
 {
     private const string Scheme = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
     private const string Cookie = "Nexus.Login";
-    internal record Credentials(string UserName, string Password, string? ReturnUrl);
+    internal record Credentials(string UserName, string Password, string? ReturnUrl, string? NewPassword, string? Otp);
 
     internal static void Configure(IServiceCollection services)
     {
@@ -83,15 +83,18 @@ internal static class LoginEndpoints
         var target = input.ReturnUrl == null ? null : await ResolveAsync(input.ReturnUrl, service, ctx.RequestAborted);
         if (input.ReturnUrl != null && target == null) return Results.BadRequest();
         if (target is { Enabled: false }) return Results.BadRequest("应用不可用");
-        var (user, status) = await service.LoginAsync(input.UserName, input.Password, target?.Code);
+        ctx.Response.Headers.CacheControl = "no-store";
+        var (user, status, challenge, recoveryCode) = await service.LoginAsync(input.UserName, input.Password, target?.Code,
+            input.NewPassword, input.Otp);
         var sid = status == 200 ? await sessions.CreateAsync(user!.Id) : Guid.Empty;
         await unit.CompleteAsync(ctx.RequestAborted);
+        if (challenge != null) return Results.Conflict(challenge);
         if (status != 200) return Results.StatusCode(status);
         var identity = new ClaimsIdentity(Cookie);
         identity.AddClaim(new Claim("sub", user!.Id.ToString()));
         identity.AddClaim(new Claim("sid", sid.ToString()));
         await ctx.SignInAsync(Cookie, new ClaimsPrincipal(identity));
-        return Results.Ok(new { redirectUri = input.ReturnUrl ?? "/" });
+        return Results.Ok(new { redirectUri = input.ReturnUrl ?? "/", recoveryCode });
     }
 
     private static async Task<IResult> AuthorizeAsync(HttpContext ctx, LoginService service, SessionService sessions)

@@ -22,3 +22,4 @@ small { color: #50617a }
   main { grid-template-columns: minmax(0,1fr) }
   #app { padding: 12px }
 }
+code { overflow-wrap: anywhere; display: block; margin-bottom: 16px; user-select: all }

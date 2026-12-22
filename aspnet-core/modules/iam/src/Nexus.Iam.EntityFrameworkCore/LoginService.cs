@@ -10,9 +10,11 @@ using User = Volo.Abp.Identity.IdentityUser;
 
 namespace Nexus.Iam;
 
+public sealed record LoginChallenge(string Step, string? Key = null, bool Invalid = false, bool Changed = false);
+
 public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicationManager clients,
     IDbContextProvider<IamDbContext> databases, IPermissionGrantRepository permissions,
-    IdentitySecurityLogManager audit, IClock clock) : ITransientDependency
+    AdministratorFactor factor, SessionService sessions, IdentitySecurityLogManager audit, IClock clock) : ITransientDependency
 {
     public async Task<BusinessApplication?> ResolveAsync(string id, string callback, CancellationToken ct)
     {
@@ -28,7 +30,7 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
     public async Task<bool> HasAccessAsync(User user, string? code)
     {
         if (!user.IsActive || await users.IsLockedOutAsync(user) || user.ShouldChangePasswordOnNextLogin
-            || user.TwoFactorEnabled || await users.IsInRoleAsync(user, "系统管理员")) return false;
+            || !user.TwoFactorEnabled && await users.IsInRoleAsync(user, AdministratorGuard.Role)) return false;
         if (code == null) return true;
         if ((await (await databases.GetDbContextAsync()).Applications.FindAsync(code))?.Enabled != true) return false;
         return (await GetPermissionsAsync(user, code)).Contains(code + ".Access");
@@ -44,7 +46,8 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
         return grants;
     }
 
-    public async Task<(User? User, int Status)> LoginAsync(string name, string password, string? code)
+    public async Task<(User? User, int Status, LoginChallenge? Challenge, string? Recovery)> LoginAsync(
+        string name, string password, string? code, string? newPassword, string? otp)
     {
         var user = string.IsNullOrWhiteSpace(name) ? null : await users.FindByNameAsync(name);
         var reason = user switch
@@ -54,10 +57,36 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
             _ when await users.IsLockedOutAsync(user) => "Locked",
             _ when string.IsNullOrEmpty(password) || !await users.CheckPasswordAsync(user, password) => "BadPassword",
             _ when user.ShouldChangePasswordOnNextLogin || user.TwoFactorEnabled ||
-                await users.IsInRoleAsync(user, "系统管理员") => "AdditionalSteps",
+                await users.IsInRoleAsync(user, AdministratorGuard.Role) => "AdditionalSteps",
             _ when !await HasAccessAsync(user, code) => "AccessDenied",
             _ => "Success"
         };
+        LoginChallenge? challenge = null;
+        string? recovery = null;
+        if (reason == "AdditionalSteps")
+        {
+            var changed = false;
+            if (user!.ShouldChangePasswordOnNextLogin)
+            {
+                if (newPassword == null || newPassword == password ||
+                    !await AcceptsPasswordAsync(user, newPassword))
+                    challenge = new("password", Invalid: newPassword != null);
+                else
+                {
+                    (await users.ChangePasswordAsync(user, password, newPassword)).CheckErrors();
+                    user.SetShouldChangePasswordOnNextLogin(false);
+                    (await users.UpdateAsync(user)).CheckErrors();
+                    await sessions.RevokeAsync(user.Id);
+                    changed = true;
+                    await audit.SaveAsync(new IdentitySecurityLogContext
+                        { Identity = "Nexus", Action = "PasswordChanged", UserName = name, ClientId = code });
+                }
+            }
+            if (challenge == null && (user.TwoFactorEnabled || await users.IsInRoleAsync(user, AdministratorGuard.Role)))
+                (challenge, recovery) = await factor.VerifyAsync(user, otp, changed, code);
+            if (challenge == null)
+                reason = await HasAccessAsync(user, code) ? "Success" : "AccessDenied";
+        }
         if (reason == "Success")
         {
             user!.SetProperty("LastLoginTime", clock.Now);
@@ -67,7 +96,14 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
         {
             Identity = "Nexus", Action = reason, UserName = name, ClientId = code
         });
-        return (user, reason switch { "Success" => 200, "AdditionalSteps" => 409, "AccessDenied" => 403, _ => 401 });
+        return (user, reason switch { "Success" => 200, "AdditionalSteps" => 409, "AccessDenied" => 403, _ => 401 }, challenge, recovery);
+    }
+
+    private async Task<bool> AcceptsPasswordAsync(User user, string password)
+    {
+        foreach (var validator in users.PasswordValidators)
+            if (!(await validator.ValidateAsync(users, user, password)).Succeeded) return false;
+        return true;
     }
 
     public async Task<User?> FindAuthorizedAsync(string subject, string code)

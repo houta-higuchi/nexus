@@ -28,3 +28,9 @@ dotnet run --project services/Nexus.DbMigrator
 | DELETE /{id} | 软删除并撤销会话。 |
 
 写入成功返回 204，输入无效返回 400，用户不存在返回 404，唯一性或最后管理员冲突返回 409。ABP 需要非空邮箱，未填写时内部使用用户 ID 加 @nexus.invalid，API 映射为 null。升级前检查未删除用户中重复的规范化用户名、邮箱及非空手机号，处理冲突后再运行迁移。
+
+## 最后一名系统管理员的离线恢复
+
+仅限有部署和数据库访问权的运维人员。确认该用户是唯一启用的系统管理员，停止业务入口后通过受限环境临时注入 ConnectionStrings__Default 和新的 RecoveryPassword（15～128 个字符，避免常见弱密码）。执行 `dotnet run --project services/Nexus.DbMigrator -- recover-admin admin`，将末尾的 admin 替换为实际用户名。不要把口令写入命令行。此模式不执行迁移或种子初始化。
+
+完成后立即撤下临时口令配置，恢复服务。通过安全渠道把临时密码交给管理员，下次登录需改密并重新绑定验证器。旧会话、旧密钥和旧恢复码均失效。核查安全日志 OfflineAdminRecovery 中的执行账号和目标用户 ID。
