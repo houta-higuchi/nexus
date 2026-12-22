@@ -27,12 +27,20 @@ public class BootstrapTests
             settings[code + ":Home"] = $"https://{code}.example.org/";
             settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await InspectAsync(settings, async services =>
+        await using (var host = await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
+            ["--urls=http://127.0.0.1:0"], settings))
         {
+            await host.StartAsync();
+            using var scope = host.Services.CreateScope();
+            var services = scope.ServiceProvider;
+            using var unit = services.GetRequiredService<IUnitOfWorkManager>().Begin(isTransactional: false);
             var provider = services.GetRequiredService<Volo.Abp.EntityFrameworkCore.IDbContextProvider<Nexus.Iam.IamDbContext>>();
             var db = await provider.GetDbContextAsync();
+            Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
             Assert.NotEmpty(await db.Database.GetPendingMigrationsAsync());
-        });
+            await unit.CompleteAsync();
+            await host.StopAsync();
+        }
         await Bootstrap.RunAsync(settings);
         var password = "Ab1!" + Guid.NewGuid();
         var secret = Guid.NewGuid().ToString("N");
@@ -63,6 +71,12 @@ public class BootstrapTests
             Assert.Contains(granted, g => g.Name == "File.Access");
             Assert.Contains(granted, g => g.Name == "IAM.Access");
             var clients = services.GetRequiredService<IOpenIddictApplicationManager>();
+            var provider = services.GetRequiredService<Volo.Abp.EntityFrameworkCore.IDbContextProvider<Nexus.Iam.IamDbContext>>();
+            var db = await provider.GetDbContextAsync();
+            var applications = await db.Applications.ToListAsync();
+            Assert.Equal(2, applications.Count);
+            Assert.Contains(new Nexus.Iam.BusinessApplication("IAM", "IAM", "https://iam.example.org/", true), applications);
+            Assert.Contains(new Nexus.Iam.BusinessApplication("File", "File", "https://file.example.org/", true), applications);
             Assert.Equal(2, await clients.CountAsync());
             Assert.NotNull(await clients.FindByClientIdAsync("file-web"));
             Assert.True(await clients.ValidateClientSecretAsync((await clients.FindByClientIdAsync("iam-web"))!, secret));

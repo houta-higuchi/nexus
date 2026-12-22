@@ -6,5 +6,6 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../../../services/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
+    <ProjectReference Include="../../../../services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
   </ItemGroup>
 </Project>
