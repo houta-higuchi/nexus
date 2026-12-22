@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using Volo.Abp.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using Volo.Abp.Data;
@@ -14,7 +16,7 @@ public sealed record LoginChallenge(string Step, string? Key = null, bool Invali
 
 public sealed class LoginService(IdentityUserManager users, IUserStore<User> store, TimeProvider time, IOpenIddictApplicationManager clients,
     IDbContextProvider<IamDbContext> databases, AdminAccess permissions,
-    AdministratorFactor factor, SessionService sessions, IdentitySecurityLogManager audit, IClock clock) : ITransientDependency
+    ICurrentPrincipalAccessor principal, AdministratorFactor factor, SessionService sessions, IdentitySecurityLogManager audit, IClock clock) : ITransientDependency
 {
     public async Task<BusinessApplication?> ResolveAsync(string id, string callback, CancellationToken ct)
     {
@@ -121,11 +123,20 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
                 user.SetProperty("LastLoginTime", clock.Now);
             (await users.UpdateAsync(user)).CheckErrors();
         }
+        await RecordLoginAsync(user, name, reason, code);
+        return (user, reason switch { "Success" => 200, "AdditionalSteps" => 409, "AccessDenied" => 403, _ => 401 }, challenge, recovery);
+    }
+
+    private async Task RecordLoginAsync(User? user, string name, string action, string? application)
+    {
+        // Bind the attempted account only for the log write. Never use a caller's cookie as the owner.
+        var identity = new ClaimsIdentity();
+        if (user != null) identity.AddClaim(new Claim(AbpClaimTypes.UserId, user.Id.ToString()));
+        using var subject = principal.Change(new ClaimsPrincipal(identity));
         await audit.SaveAsync(new IdentitySecurityLogContext
         {
-            Identity = "Nexus", Action = reason, UserName = name, ClientId = code
+            Identity = "Nexus", Action = action, UserName = user?.UserName ?? name, ClientId = application
         });
-        return (user, reason switch { "Success" => 200, "AdditionalSteps" => 409, "AccessDenied" => 403, _ => 401 }, challenge, recovery);
     }
 
     private async Task<bool> AcceptsPasswordAsync(User user, string password)
@@ -135,9 +146,12 @@ public sealed class LoginService(IdentityUserManager users, IUserStore<User> sto
         return true;
     }
 
-    public async Task<User?> FindAuthorizedAsync(string subject, string? code)
+    public async Task<User?> FindAuthorizedAsync(string subject, string? code, bool auditDenial = false)
     {
         var user = await users.FindByIdAsync(subject);
-        return user != null && await HasAccessAsync(user, code) ? user : null;
+        if (user == null) return null;
+        if (await HasAccessAsync(user, code)) return user;
+        if (auditDenial) await RecordLoginAsync(user, user.UserName, "AccessDenied", code);
+        return null;
     }
 }

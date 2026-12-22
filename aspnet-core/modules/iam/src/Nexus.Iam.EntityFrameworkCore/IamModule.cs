@@ -29,7 +29,11 @@ public class IamModule : AbpModule
         Configure<Volo.Abp.Timing.AbpClockOptions>(o => o.Kind = DateTimeKind.Utc);
         // AuthServer and the administration API run in separate processes.
         Configure<OpenIddict.Core.OpenIddictCoreOptions>(o => o.DisableEntityCaching = true);
-        Configure<AbpDbContextOptions>(o => o.UseNpgsql());
+        Configure<AbpDbContextOptions>(o =>
+        {
+            o.UseNpgsql();
+            o.PreConfigure(ctx => ctx.DbContextOptions.AddInterceptors(new SecurityLogInterceptor()));
+        });
     }
 }
 

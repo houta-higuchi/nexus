@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import Devices from "./Devices.vue";
+import RecentLogins from './RecentLogins.vue';
 
 type Profile = {
   userName: string;
@@ -85,6 +86,7 @@ onMounted(() => request());
       <Devices v-if="profile" :key="deviceVersion" :csrf="profile.csrfToken" />
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
+      <RecentLogins v-if="profile" />
     </section>
   </main>
 </template>

@@ -34,6 +34,8 @@ internal static class ProfileEndpoints
                 Results.Ok(await sessions.OnlineAsync(Owner(ctx).Id, Guid.Parse(ctx.User.FindFirst("sid")!.Value),
                     page ?? 1, ctx.RequestAborted)));
         group.MapPost("/devices/{id:guid}/logout", EndDeviceAsync);
+        group.MapGet("/logins", async (HttpContext ctx, SecurityHistory history) =>
+            Results.Ok(await history.RecentAsync(Owner(ctx).Id, ctx.RequestAborted)));
         group.MapPost("", SaveAsync);
         group.MapPost("/password", ChangePasswordAsync);
     }

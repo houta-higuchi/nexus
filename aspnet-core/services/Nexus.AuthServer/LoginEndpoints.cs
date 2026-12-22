@@ -163,7 +163,7 @@ internal static class LoginEndpoints
         if (session == null || !await sessions.ValidateAsync(session, false, ctx.RequestAborted))
             return Results.Redirect("/login?returnUrl=" +
             Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString));
-        var user = await service.FindAuthorizedAsync(session.GetClaim("sub")!, target.Code);
+        var user = await service.FindAuthorizedAsync(session.GetClaim("sub")!, target.Code, auditDenial: true);
         if (user == null)
             return Results.Content("""
                 <!doctype html><html lang="zh-CN"><meta charset="utf-8">

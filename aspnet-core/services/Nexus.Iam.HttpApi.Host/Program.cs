@@ -21,13 +21,27 @@ public static class IamHost
         var builder = WebApplication.CreateBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         builder.Host.UseAutofac();
+        builder.Services.AddHostedService<AuditCleanup>();
         builder.Services.AddHttpClient("Issuer", client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<IamHostModule>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
+        app.Use(async (ctx, next) =>
+        {
+            var id = Guid.NewGuid().ToString("N");
+            ctx.Response.Headers["X-Correlation-Id"] = id;
+            using var correlation = ctx.RequestServices.GetRequiredService<Volo.Abp.Tracing.ICorrelationIdProvider>().Change(id);
+            await next();
+        });
         app.MapRegistration();
+        app.MapAdmin("/api/iam/audit", "IAM.Audit").MapGet("", async (SecurityHistory history,
+            string? requestId, int? page, CancellationToken ct) =>
+        {
+            if (requestId?.Length > 64 || page is < 1 or > int.MaxValue / 20) return Results.BadRequest();
+            return Results.Ok(await history.ListAsync(requestId, page ?? 1, ct));
+        });
         var users = app.MapAdmin("/api/iam/users", "IAM.Users");
         users.MapGet("", async (UserAdministration service, string? userName, int? page, int? pageSize,
             CancellationToken ct) =>

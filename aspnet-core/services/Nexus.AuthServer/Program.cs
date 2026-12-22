@@ -61,6 +61,13 @@ public static class AuthServer
         LoginEndpoints.Configure(services);
         var app = builder.Build();
         await app.InitializeApplicationAsync();
+        app.Use(async (ctx, next) =>
+        {
+            var id = Guid.NewGuid().ToString("N");
+            ctx.Response.Headers["X-Correlation-Id"] = id;
+            using var correlation = ctx.RequestServices.GetRequiredService<Volo.Abp.Tracing.ICorrelationIdProvider>().Change(id);
+            await next();
+        });
         app.UseStaticFiles();
         app.MapFallbackToFile("/", "index.html");
         app.MapFallbackToFile("/login", "index.html");

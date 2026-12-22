@@ -69,3 +69,11 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 ## 在线会话和强制下线
 
 GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 和 items，按登录时间倒序展示在线设备。POST /api/iam/users/{id}/force-logout 需要 IAM.Users，使用网关写请求防伪头。成功返回 204，用户不存在返回 404。用户状态和密码不变。已撤销的统一会话不能再用于受保护请求或刷新，原有客户端本地票据在下次请求时失效。安全日志记录 ForceLogout 或 ForceLogoutDenied，查询被拒时记录 SessionQueryDenied。
+
+## 登录及操作审计
+
+IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.Audit。请求可指定 `page`（从 1 开始，每页 20 条）与 `requestId`（精确匹配）。响应为按时间倒序的事件数组，包含 UTC 时间、操作者、对象、应用、IP、浏览器类别、事件、结果和关联请求 ID。未登录返回 401，缺少授权返回 403。撤权立即限制查询，保留已有记录。
+
+认证中心和 IAM API 宿主为各自收到的请求生成响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
+
+IAM API 宿主启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。
