@@ -39,9 +39,14 @@ public class RegistrationBrowserTests
         await inputs.Nth(3).FillAsync("https://desk.example.org/");
         await inputs.Nth(4).FillAsync("Desk Web");
         await modal.Locator(".ant-btn-primary").ClickAsync();
-        var secret = await modal.Locator("code").InnerTextAsync();
+        var secretDialog = modal.Filter(new() { HasText = "请将密钥保存到安全位置" });
+        await Expect(secretDialog).ToBeVisibleAsync();
+        await Expect(modal.Filter(new() { HasText = "新增客户端" })).ToBeHiddenAsync();
+        var secret = await secretDialog.Locator("code").InnerTextAsync();
         Assert.False(string.IsNullOrWhiteSpace(secret));
-        await modal.Locator(".ant-modal-close").ClickAsync();
+        await secretDialog.Locator(".ant-modal-close").ClickAsync();
+        await Expect(secretDialog).ToBeHiddenAsync();
+        await Expect(page.Locator(".ant-modal code")).ToHaveCountAsync(0);
         await page.ReloadAsync();
         await Expect(page.GetByText("desk-web")).ToBeVisibleAsync(new() { Timeout = 30000 });
         Assert.DoesNotContain(secret, await page.ContentAsync());

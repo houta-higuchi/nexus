@@ -90,7 +90,7 @@ public sealed class BrowserFixture : IAsyncDisposable
 
     public HttpClient? Replica { get; private set; }
 
-    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false)
+    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false, bool seedReader = true)
     {
         await Task.WhenAll(database.StartAsync(), redis.StartAsync());
         Settings["ConnectionStrings:Default"] = database.GetConnectionString();
@@ -102,7 +102,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         if (includeFile) Settings["IAM:Api"] = "https://localhost:1/";
         foreach (var code in new[] { "IAM", "File" }) Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         await Bootstrap.RunAsync(Settings);
-        await LoginFixture.CreateReaderAsync(Settings, Password);
+        if (seedReader) await LoginFixture.CreateReaderAsync(Settings, Password);
 
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (!Directory.Exists(Path.Combine(root.FullName, "apps"))) root = root.Parent!;

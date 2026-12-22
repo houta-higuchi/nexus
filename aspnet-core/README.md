@@ -1,5 +1,7 @@
 # IAM 空环境初始化
 
+完整启动顺序、配置清单与全量浏览器回归见[统一登录部署指南](../docs/iam/login/deployment.md)。
+
 在 aspnet-core 目录使用 .NET 10 LTS（验证 SDK 10.0.107）、ABP 10.7.1、Docker Compose v2。开发容器仅监听本机，Redis 无密码，仅用于本地。首次创建 PostgreSQL 卷时注入 POSTGRES_PASSWORD，复用卷时保持原值。
 
 ```sh

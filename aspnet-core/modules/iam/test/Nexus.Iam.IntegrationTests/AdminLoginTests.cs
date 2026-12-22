@@ -76,7 +76,7 @@ public class AdminLoginTests
     }
 
     // Generate a real six-digit code as an independent authenticator would.
-    private static string Totp(string key)
+    internal static string Totp(string key)
     {
         var secret = new List<byte>();
         var buffer = 0;
