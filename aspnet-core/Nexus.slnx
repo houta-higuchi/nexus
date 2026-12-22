@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/modules/" />
+  <Folder Name="/modules/iam/" />
+  <Folder Name="/modules/iam/src/">
+    <Project Path="modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/iam/test/">
+    <Project Path="modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/services/">
+    <Project Path="services/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
+  </Folder>
+</Solution>
