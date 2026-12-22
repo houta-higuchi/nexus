@@ -1,0 +1,117 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
+using Volo.Abp.Guids;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity;
+
+namespace Nexus.Iam;
+
+public enum UserResult { Saved, Missing, Invalid, Duplicate, LastAdministrator }
+
+public record UserProfile(string? UserName, string? Name, string? Email, string? PhoneNumber)
+{
+    public static string? EmailOrNull(Guid id, string email) =>
+        email == EmptyEmail(id) ? null : email;
+
+    internal static string EmptyEmail(Guid id) => $"{id:N}@nexus.invalid";
+}
+
+public sealed record NewUser(string? UserName, string? Name, string? Email, string? PhoneNumber, string? Password)
+    : UserProfile(UserName, Name, Email, PhoneNumber);
+
+public sealed class UserAdministration(IDbContextProvider<IamDbContext> databases, IdentityUserManager users,
+    IGuidGenerator ids, IdentitySecurityLogManager audit, AdministratorGuard guard,
+    SessionService sessions) : ITransientDependency
+{
+    public async Task<object> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var query = db.Set<IdentityUser>().AsNoTracking().Where(u => !u.IsDeleted);
+        if (!string.IsNullOrWhiteSpace(userName))
+        {
+            var filter = userName.Trim().ToUpperInvariant();
+            query = query.Where(u => u.NormalizedUserName.Contains(filter));
+        }
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderBy(u => u.NormalizedUserName).ThenBy(u => u.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(u => new
+            {
+                u.Id, u.UserName, u.Name, u.Email, u.PhoneNumber, u.IsActive, u.CreationTime,
+                u.LastModificationTime, u.ExtraProperties,
+                Roles = (from m in db.Set<IdentityUserRole>()
+                         join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
+                         where m.UserId == u.Id orderby r.Name select r.Name).ToArray()
+            }).ToListAsync(ct);
+        var items = rows.Select(u => new
+        {
+            u.Id, u.UserName, u.Name, Email = UserProfile.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
+            u.LastModificationTime, LastLoginTime = u.ExtraProperties.GetValueOrDefault("LastLoginTime"), u.Roles
+        });
+        return new { total, items };
+    }
+
+    public async Task<UserResult> SaveAsync(Guid? id, UserProfile input, string? password, CancellationToken ct)
+    {
+        var login = input.UserName?.Trim();
+        var name = input.Name?.Trim();
+        var email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
+        var phone = string.IsNullOrWhiteSpace(input.PhoneNumber) ? null : input.PhoneNumber.Trim();
+        if (login is not { Length: > 0 and <= 256 } || name is not { Length: > 0 and <= 64 }
+            || (email != null && (email.Length > 256 || !new EmailAddressAttribute().IsValid(email)
+                || email.EndsWith("@nexus.invalid", StringComparison.OrdinalIgnoreCase)))
+            || (phone != null && (phone.Length > 16 || !new PhoneAttribute().IsValid(phone)))
+            || (id == null && (string.IsNullOrWhiteSpace(password) || password.Length is < 15 or > 128)))
+            return UserResult.Invalid;
+
+        var db = await databases.GetDbContextAsync();
+        var normalizedName = users.NormalizeName(login);
+        var normalizedEmail = users.NormalizeEmail(email);
+        if (await db.Set<IdentityUser>().AnyAsync(u => !u.IsDeleted && u.Id != id &&
+            (u.NormalizedUserName == normalizedName || (email != null && u.NormalizedEmail == normalizedEmail)
+                || (phone != null && u.PhoneNumber == phone)), ct)) return UserResult.Duplicate;
+
+        var userId = id ?? ids.Create();
+        email ??= UserProfile.EmptyEmail(userId);
+        var user = id == null ? new IdentityUser(userId, login, email) : await users.FindByIdAsync(userId.ToString());
+        if (user == null || user.IsDeleted) return UserResult.Missing;
+        user.Name = name;
+        if (user.PhoneNumber != phone) user.SetPhoneNumber(phone, false);
+        if (user.UserName != login && !(await users.SetUserNameAsync(user, login)).Succeeded)
+            return UserResult.Invalid;
+        if (user.Email != email && !(await users.SetEmailAsync(user, email)).Succeeded)
+            return UserResult.Invalid;
+        var result = id == null ? await users.CreateAsync(user, password!) : await users.UpdateAsync(user);
+        if (!result.Succeeded) return UserResult.Invalid;
+        return await RecordAsync(user, id == null ? "UserCreated" : "UserUpdated");
+    }
+
+    public async Task<UserResult> ChangeStatusAsync(Guid id, bool? active, CancellationToken ct)
+    {
+        await guard.LockAsync(ct);
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user == null || user.IsDeleted) return UserResult.Missing;
+        if (active == user.IsActive) return UserResult.Saved;
+        if (active != true && !await guard.CanRemoveAsync(id, ct))
+            return UserResult.LastAdministrator;
+
+        if (active.HasValue) user.SetIsActive(active.Value);
+        var result = active.HasValue ? await users.UpdateAsync(user) : await users.DeleteAsync(user);
+        if (!result.Succeeded) return UserResult.Invalid;
+        if (active != true) await sessions.RevokeAsync(id, ct: ct);
+        return await RecordAsync(user, active switch
+        {
+            true => "UserEnabled", false => "UserDisabled", null => "UserDeleted"
+        });
+    }
+
+    private async Task<UserResult> RecordAsync(IdentityUser user, string action)
+    {
+        await audit.SaveAsync(new IdentitySecurityLogContext
+        {
+            Identity = "Nexus", Action = action, ClientId = "IAM", UserName = user.UserName
+        });
+        return UserResult.Saved;
+    }
+}

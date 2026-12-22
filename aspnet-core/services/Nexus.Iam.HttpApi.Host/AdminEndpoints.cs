@@ -1,0 +1,72 @@
+using System.Net.Http.Headers;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using System.Security.Claims;
+using System.Text.Json;
+using Volo.Abp.Security.Claims;
+using Volo.Abp.Uow;
+
+namespace Nexus.Iam.HttpApi.Host;
+
+internal static class AdminEndpoints
+{
+    private sealed record Session(Guid Sub, string UserName);
+
+    internal static RouteGroupBuilder MapAdmin(this WebApplication app, string path, string permission)
+    {
+        return app.MapGroup(path).AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            var services = http.RequestServices;
+            var ct = http.RequestAborted;
+            http.Response.Headers.CacheControl = "no-store";
+            if (!AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization, out var token)
+                || !token.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || token.Parameter == null)
+                return Results.Unauthorized();
+            if (!Uri.TryCreate(app.Configuration["Issuer"], UriKind.Absolute, out var issuer) || issuer.Scheme != "https")
+                return Results.StatusCode(503);
+
+            Session? session;
+            try
+            {
+                using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient("Issuer");
+                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "auth/session?application=IAM"));
+                request.Headers.Authorization = token;
+                using var response = await client.SendAsync(request, ct);
+                if (!response.IsSuccessStatusCode)
+                    return Results.StatusCode((int)response.StatusCode switch { 401 => 401, 403 => 403, _ => 503 });
+                session = await response.Content.ReadFromJsonAsync<Session>(ct);
+                if (session == null || session.Sub == Guid.Empty) return Results.Unauthorized();
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
+            {
+                return Results.StatusCode(503);
+            }
+
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim(AbpClaimTypes.UserId, session.Sub.ToString()),
+                new Claim(AbpClaimTypes.UserName, session.UserName)
+            ], "Bearer"));
+            using var principal = services.GetRequiredService<ICurrentPrincipalAccessor>().Change(http.User);
+            using var unit = services.GetRequiredService<IUnitOfWorkManager>()
+                .Begin(isTransactional: !HttpMethods.IsGet(http.Request.Method));
+            if (!await services.GetRequiredService<AdminAccess>().HasPermissionAsync(session.Sub, permission, ct))
+                return Results.StatusCode(403);
+            try
+            {
+                var result = await next(context);
+                if (result is not IStatusCodeHttpResult { StatusCode: >= 400 })
+                    await unit.CompleteAsync(ct);
+                return result;
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                return Results.Conflict("记录已存在，请检查后重试");
+            }
+            catch (Volo.Abp.Data.AbpDbConcurrencyException)
+            {
+                return Results.Conflict("记录已变更，请刷新后重试");
+            }
+        });
+    }
+}

@@ -1,0 +1,26 @@
+import { createSsoLoginUrl } from '#/utils/sso';
+
+export function adminApi<T>(path: string): Promise<T>;
+export function adminApi(path: string, method: string, data?: unknown): Promise<void>;
+export async function adminApi(
+  path: string,
+  method = 'GET',
+  data?: unknown,
+): Promise<unknown> {
+  const response = await fetch(`/api/iam/${path}`, {
+    body: data === undefined ? undefined : JSON.stringify(data),
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-Nexus-CSRF': '1' },
+    method,
+  });
+  if (response.status === 401) {
+    window.location.replace(createSsoLoginUrl());
+    throw new Error('登录已过期');
+  }
+  if (response.status === 403) throw new Error('无权执行该操作');
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(typeof error === 'string' ? error : '操作失败，请重试');
+  }
+  return response.status === 204 ? undefined : response.json();
+}

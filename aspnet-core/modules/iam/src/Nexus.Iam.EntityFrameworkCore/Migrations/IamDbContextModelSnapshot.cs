@@ -826,9 +826,17 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
 
                     b.HasIndex("Email");
 
-                    b.HasIndex("NormalizedEmail");
+                    b.HasIndex("NormalizedEmail")
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
-                    b.HasIndex("NormalizedUserName");
+                    b.HasIndex("NormalizedUserName")
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
+
+                    b.HasIndex("PhoneNumber")
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.HasIndex("UserName");
 

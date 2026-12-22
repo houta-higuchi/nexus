@@ -1,0 +1,87 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.HttpApi.Host;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Testcontainers.PostgreSql;
+using Volo.Abp.PermissionManagement;
+using Xunit;
+
+public sealed class AdminFixture : IAsyncDisposable
+{
+    private readonly PostgreSqlContainer database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    private readonly string password = "Ab!" + Guid.NewGuid();
+    private readonly List<WebApplication> hosts = [];
+    public IConfiguration Settings { get; } = new ConfigurationBuilder().AddInMemoryCollection().Build();
+
+    public async Task StartAsync()
+    {
+        await database.StartAsync();
+        Settings["ConnectionStrings:Default"] = database.GetConnectionString();
+        Settings["AdminPassword"] = "Z!" + Guid.NewGuid();
+        Settings["Issuer"] = "https://sso.example.org/";
+        foreach (var code in new[] { "IAM", "File" })
+        {
+            Settings[code + ":Home"] = $"https://{code}.example.org/";
+            Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
+        }
+        await Bootstrap.RunAsync(Settings);
+        await LoginFixture.CreateReaderAsync(Settings, password);
+        var auth = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer());
+        hosts.Add(auth);
+        await auth.StartAsync();
+        var api = await IamHost.CreateAsync(["--environment=Testing"], Settings, web =>
+            web.UseTestServer().ConfigureServices(s => s.AddHttpClient("Issuer")
+                .ConfigurePrimaryHttpMessageHandler(() => auth.GetTestServer().CreateHandler())));
+        hosts.Add(api);
+        await api.StartAsync();
+    }
+
+    public Task GrantAsync(params string[] permissions) => BootstrapTests.InspectAsync(Settings, services =>
+        services.GetRequiredService<IPermissionDataSeeder>().SeedAsync("R", "Reader", permissions));
+
+    public HttpClient Api() => hosts[1].GetTestClient();
+
+    public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null)
+    {
+        using var client = Auth();
+        const string path = "/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id=iam-web&redirect_uri=https://iam.example.org/bff/callback";
+        var context = await client.GetAsync("/auth/context?returnUrl=" + Uri.EscapeDataString(path));
+        var data = await context.Content.ReadFromJsonAsync<JsonElement>();
+        client.DefaultRequestHeaders.Add("Cookie", context.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
+        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? password, returnUrl = path });
+        login.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var code = QueryHelpers.ParseQuery((await client.GetAsync(path)).Headers.Location!.Query)["code"].Single()!;
+        var tokens = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = "iam-web", ["client_secret"] = Settings["IAM:Secret"]!,
+            ["code"] = code, ["redirect_uri"] = "https://iam.example.org/bff/callback",
+            ["grant_type"] = "authorization_code", ["code_verifier"] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        }));
+        tokens.EnsureSuccessStatusCode();
+        var body = await tokens.Content.ReadFromJsonAsync<JsonElement>();
+        var api = Api();
+        api.DefaultRequestHeaders.Authorization = new("Bearer", body.GetProperty("access_token").GetString());
+        return (api, body.GetProperty("refresh_token").GetString()!);
+    }
+
+    public HttpClient Auth()
+    {
+        var client = hosts[0].GetTestClient();
+        client.BaseAddress = new Uri(Settings["Issuer"]!);
+        return client;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var host in hosts) await host.DisposeAsync();
+        await database.DisposeAsync();
+    }
+}

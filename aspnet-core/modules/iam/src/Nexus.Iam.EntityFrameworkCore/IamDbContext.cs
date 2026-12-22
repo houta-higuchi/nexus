@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity;
 using Volo.Abp.Identity.EntityFrameworkCore;
 using Volo.Abp.OpenIddict.EntityFrameworkCore;
 using Volo.Abp.PermissionManagement.EntityFrameworkCore;
@@ -18,6 +19,11 @@ public class IamDbContext(DbContextOptions<IamDbContext> options) : AbpDbContext
     {
         base.OnModelCreating(builder);
         builder.ConfigureIdentity();
+        var user = builder.Entity<IdentityUser>();
+        const string live = "NOT \"IsDeleted\"";
+        user.HasIndex(u => u.NormalizedUserName).IsUnique().HasFilter(live);
+        user.HasIndex(u => u.NormalizedEmail).IsUnique().HasFilter(live);
+        user.HasIndex(u => u.PhoneNumber).IsUnique().HasFilter(live);
         builder.ConfigureOpenIddict();
         builder.ConfigurePermissionManagement();
         builder.ConfigureSettingManagement();
