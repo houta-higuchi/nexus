@@ -38,14 +38,24 @@ public static class WebGateway
                 ctx.Response.StatusCode = 400;
                 return;
             }
-            if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
+            if (request.Path != BackchannelEndpoint.Path && !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
                 (request.Headers.Origin != home.GetLeftPart(UriPartial.Authority) ||
                  request.Headers["X-Nexus-CSRF"] != "1"))
             {
                 ctx.Response.StatusCode = 403;
                 return;
             }
-            await next();
+            try
+            {
+                await next();
+            }
+            catch (Exception error) when (!ctx.Response.HasStarted && !ctx.RequestAborted.IsCancellationRequested &&
+                error is StackExchange.Redis.RedisException or TimeoutException or HttpRequestException
+                    or OperationCanceledException or JsonException)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                ctx.Response.Headers.CacheControl = "no-store";
+            }
         });
         app.UseDefaultFiles();
         app.UseStaticFiles();

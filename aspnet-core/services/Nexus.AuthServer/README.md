@@ -15,3 +15,9 @@ BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access�
 首次登录或密码重置后，409 响应的 step 为 password。保留原凭据，再次提交并附带 newPassword（15～128 个字符，不可沿用原密码或使用常见弱密码）。changed 为 true 表示已改密，后续提交用新密码。不要把凭据保存在浏览器存储或网址中。
 
 系统管理员首次绑定收到 enroll 与手动录入验证器的 key，绑定后登录收到 verify。附带 otp 提交六位验证码。绑定成功时仅显示一次 recoveryCode，请离线妥善保存。遗失验证器时在 verify 步骤用恢复码替代验证码，原会话和恢复码立即失效，必须用新密钥重新绑定。服务端只保存随机恢复码的 SHA-256 摘要。普通用户无需绑定。
+
+## 统一登出
+
+网关以当前访问令牌调用 POST /auth/session?application=IAM（或 File），表单提交 `action=logout`。仅使用认证后的受众、身份与 sid。撤销和审计提交后再通知各关联客户端。授权阶段在 OpenIddict 临时授权属性记录 sid，无需数据库迁移。升级前签发的授权没有该关联，服务端撤销仍生效，旧票据由超时回收。
+
+认证中心须能访问并信任已登记的 HTTPS 网关。按客户端登记的 /bff/callback 同源构造 /bff/backchannel-logout。POST 表单字段 logout_token 使用 OpenIddict 签名凭据签发，有效期两分钟。禁用重定向，单次请求超时四秒，失败记录警告。客户端清理属于尽力通知，未收到通知时仍以 PostgreSQL 状态为准。

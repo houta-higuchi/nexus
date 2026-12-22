@@ -2,7 +2,7 @@
 
 在 [IAM Admin](../../../apps/iam-admin/README.MD)、[File Admin](../../../apps/file-admin/README.MD) 与 [SSO](../../../apps/sso/README.MD) 各自根目录执行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm typecheck`、`corepack pnpm build`。在 aspnet-core 目录按 [初始化说明](../../README.md) 准备数据库，按 [AuthServer 说明](../../services/Nexus.AuthServer/README.md) 准备颁发者和证书。Issuer 是带尾斜线的 HTTPS 根地址，站点需使用独立域名。为各宿主分别注入 HTTPS 监听与 TLS 证书，浏览器和网关需信任颁发者证书。
 
-每个站点各启动一个 WebGateway 实例，只接受对应 Home 的主机名和端口。Site 缺省为 IAM，使用与种子相同的 IAM__Home 和 IAM__Secret，File 实例指定 Site=File 并使用 File__Home 和 File__Secret。两者另需 Issuer、ConnectionStrings__Redis、KeyDirectory、KeyCertificate 与 KeyCertificatePassword。各自的可选配置 IAM__Api 或 File__Api 是唯一允许转发 /api/* 的 HTTPS 源，未配置时不注册代理。网关实例共享加密密钥目录，与 AuthServer 分离。Redis 仅存放有时限的登录上下文标识和加密票据。各进程分别设置配置并运行。
+每个站点各启动一个 WebGateway 实例，只接受对应 Home 的主机名和端口。Site 缺省为 IAM，使用与种子相同的 IAM__Home 和 IAM__Secret，File 实例指定 Site=File 并使用 File__Home 和 File__Secret。两者另需 Issuer、ConnectionStrings__Redis、KeyDirectory、KeyCertificate 与 KeyCertificatePassword。各自的可选配置 IAM__Api 或 File__Api 是唯一允许转发 /api/* 的 HTTPS 源，未配置时不注册代理。网关实例共享加密密钥目录，与 AuthServer 分离。Redis 存放有时限的登录上下文标识、加密票据和按客户端与 sid 隔离的票据索引。各进程分别设置配置并运行。
 
 ```sh
 dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
@@ -10,7 +10,7 @@ Site=IAM dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../ap
 Site=File dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
 ```
 
-登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要和当前应用 permissions 数组。File 的 GET /bff/user/workbench 要求 File.Workbench。GET /bff/portal 跳转到配置的 Issuer 根地址。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。当前登出仅清除网关会话。统一撤销和额外认证步骤由后续工单实现。应用图标按登记标识从 SSO 的 /icons/{Code}.svg 加载。
+登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要和当前应用 permissions 数组。File 的 GET /bff/user/workbench 要求 File.Workbench。GET /bff/portal 跳转到配置的 Issuer 根地址。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。退出任一应用时，网关请求认证中心撤销当前浏览器的统一会话，成功后清除本站 Cookie。其他浏览器不受影响。应用图标按登记标识从 SSO 的 /icons/{Code}.svg 加载。
 
 ## 集成测试
 
@@ -28,3 +28,9 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx
 浏览器 Cookie 不跨浏览器会话持久化。服务器端票据最长保留 8 小时。访问令牌剩余不足 30 秒时，网关按票据协调多个实例刷新，替换加密票据前再次检查版本和租约。受保护请求仍逐次向 AuthServer 验证会话。
 
 POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页面收到可信按键或指针按下事件时发送，限每分钟一次。轮询、用户信息读取、令牌刷新都不会更新活动时间。
+
+## 登出和故障
+
+保留 POST /bff/backchannel-logout 供认证中心从服务器访问。此入口只接受已验证的 OIDC 登出令牌，不以浏览器 Cookie 授权。网关从认证中心获取签名公钥，检查签名、令牌类型、颁发者、本站客户端受众、时效、事件和 sid。延迟或重复请求仅清理原会话票据。已撤销的会话即使保留旧 Cookie，也无法访问业务 API、刷新令牌或通过 SSO 免登。
+
+401 表示缺少有效登录，403 表示无权或 CSRF 校验失败。网关无法访问 Redis 或确认认证中心的会话状态时返回 503，请稍后重试。

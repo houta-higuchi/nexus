@@ -16,6 +16,9 @@ internal static class LoginEndpoints
 
     internal static void Configure(IServiceCollection services)
     {
+        services.AddScoped<BackchannelLogout>();
+        services.AddHttpClient("logout", client => client.Timeout = TimeSpan.FromSeconds(4))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
         services.AddAuthentication().AddCookie(Cookie, o =>
         {
@@ -29,6 +32,7 @@ internal static class LoginEndpoints
     internal static void Map(WebApplication app)
     {
         app.MapGet("/auth/session", SessionAsync);
+        app.MapPost("/auth/session", LogoutAsync);
         app.MapGet("/auth/context", ContextAsync);
         app.MapPost("/auth/login", LoginAsync);
         app.MapPost("/connect/token", ExchangeAsync);
@@ -42,6 +46,23 @@ internal static class LoginEndpoints
         var query = QueryHelpers.ParseQuery(url[(prefix.Length - 1)..]);
         return await service.ResolveAsync(query.GetValueOrDefault("client_id").ToString(),
             query.GetValueOrDefault("redirect_uri").ToString(), ct);
+    }
+
+    private static async Task<IResult> LogoutAsync(HttpContext ctx, string application,
+        SessionService sessions, IUnitOfWorkManager units, BackchannelLogout logout)
+    {
+        var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
+        if (principal == null || !principal.HasAudience(application)) return Results.Unauthorized();
+        if (ctx.GetOpenIddictServerRequest()!.GetParameter("action")?.ToString() != "logout")
+            return Results.BadRequest();
+        using var unit = units.Begin(requiresNew: true, isTransactional: true);
+        var sid = await sessions.LogoutAsync(principal, application, ctx.RequestAborted);
+        var targets = sid == null ? null :
+            await logout.TargetsAsync(principal.GetClaim("sub")!, sid.Value, ctx.RequestAborted);
+        await unit.CompleteAsync(ctx.RequestAborted);
+        if (sid == null) return Results.Unauthorized();
+        await Task.WhenAll(targets!.Select(t => logout.SendAsync(t.Key, t.Value, sid.Value)));
+        return Results.NoContent();
     }
 
     private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, SessionService sessions, string application)
@@ -97,7 +118,8 @@ internal static class LoginEndpoints
         return Results.Ok(new { redirectUri = input.ReturnUrl ?? "/", recoveryCode });
     }
 
-    private static async Task<IResult> AuthorizeAsync(HttpContext ctx, LoginService service, SessionService sessions)
+    private static async Task<IResult> AuthorizeAsync(HttpContext ctx, LoginService service, SessionService sessions,
+        BackchannelLogout logout)
     {
         var request = ctx.GetOpenIddictServerRequest()!;
         var target = await service.ResolveAsync(request.ClientId!, request.RedirectUri!, ctx.RequestAborted);
@@ -116,6 +138,7 @@ internal static class LoginEndpoints
                 <a href="/">返回门户</a></main></html>
                 """, "text/html; charset=utf-8", statusCode: 403);
         session.SetClaim("name", user.UserName).SetScopes(request.GetScopes()).SetResources(target.Code);
+        await logout.AssociateAsync(session, request.ClientId!, ctx.RequestAborted);
         session.SetDestinations(c => c.Type is "sub" or "name" or "sid" ? ["access_token", "id_token"] : []);
         return Results.SignIn(session, authenticationScheme: Scheme);
     }

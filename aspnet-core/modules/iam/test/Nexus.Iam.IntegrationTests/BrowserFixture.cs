@@ -48,9 +48,23 @@ public sealed class BrowserFixture : IAsyncDisposable
         public override DateTimeOffset GetUtcNow() => start.AddMinutes(Minutes);
     }
 
+    public sealed class DelayedLogout : HttpMessageHandler
+    {
+        public Func<Task>? OnReceive { get; set; }
+        public System.Collections.Concurrent.ConcurrentDictionary<string, string> Messages { get; } = new();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (OnReceive != null) await OnReceive();
+            Messages[request.RequestUri!.AbsoluteUri] = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }
+    }
+
+    public Task StopRedisAsync() => redis.StopAsync();
+
     public HttpClient? Replica { get; private set; }
 
-    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false)
+    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false, DelayedLogout? logout = null)
     {
         await Task.WhenAll(database.StartAsync(), redis.StartAsync());
         Settings["ConnectionStrings:Default"] = database.GetConnectionString();
@@ -69,7 +83,13 @@ public sealed class BrowserFixture : IAsyncDisposable
         string[] Args(string origin, string application) => ["--environment=Testing", "--urls=" + origin,
             "--webroot=" + Path.Combine(root.FullName, "apps", application, "dist")];
         hosts.Add(await AuthServer.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings,
-            web => { if (clock != null) web.ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)); }));
+            web => web.ConfigureServices(s =>
+            {
+                if (clock != null) s.AddSingleton<TimeProvider>(clock);
+                if (logout != null)
+                    s.PostConfigure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("logout", o =>
+                        o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = logout));
+            })));
         var keys = new EphemeralDataProtectionProvider();
         WebApplication Gateway(string site, bool replica = false)
         {

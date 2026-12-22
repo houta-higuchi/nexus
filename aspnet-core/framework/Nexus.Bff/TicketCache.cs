@@ -18,8 +18,26 @@ internal sealed class TicketCache(IConnectionMultiplexer cache, IDataProtectionP
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
     {
         var key = $"{client}:ticket:{Guid.NewGuid():N}";
-        await RenewAsync(key, ticket);
+        var sid = Guid.Parse(ticket.Principal.FindFirst("sid")!.Value);
+        var index = $"{client}:session:{sid:N}";
+        var ttl = ticket.Properties.ExpiresUtc!.Value - time.GetUtcNow();
+        var transaction = Database.CreateTransaction();
+        var save = transaction.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket)), ttl);
+        var add = transaction.SetAddAsync(index, key);
+        var expire = transaction.KeyExpireAsync(index, ttl);
+        await transaction.ExecuteAsync();
+        await Task.WhenAll(save, add, expire);
         return key;
+    }
+
+    public static async Task RemoveSessionAsync(IDatabase database, string client, Guid sid)
+    {
+        var index = $"{client}:session:{sid:N}";
+        var keys = (await database.SetMembersAsync(index))
+            .Select(v => (string)v!)
+            .Where(k => k.StartsWith(client + ":ticket:", StringComparison.Ordinal))
+            .Select(k => (RedisKey)k).Append(index).ToArray();
+        await database.KeyDeleteAsync(keys);
     }
 
     public Task RenewAsync(string key, AuthenticationTicket ticket) =>

@@ -38,7 +38,7 @@ async function showDetails() {
         查看工作台详情
       </Button>
       <Button href="/bff/portal">切换应用</Button>
-      <Button @click="auth.logout()">退出本站</Button>
+      <Button @click="auth.logout()">退出所有应用</Button>
     </Space>
     <p class="mt-4" role="status">{{ status }}</p>
   </Card>
