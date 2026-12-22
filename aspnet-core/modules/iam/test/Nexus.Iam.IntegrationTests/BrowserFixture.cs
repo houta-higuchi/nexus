@@ -30,6 +30,8 @@ public sealed class BrowserFixture : IAsyncDisposable
     public string Password { get; } = "Ab!" + Guid.NewGuid();
     public string Home => Settings["IAM:Home"]!;
 
+    public string FileHome => Settings["File:Home"]!;
+
     private static int Port()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
@@ -37,7 +39,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         return ((IPEndPoint)socket.LocalEndpoint).Port;
     }
 
-    public async Task StartAsync()
+    public async Task StartAsync(bool includeFile = false)
     {
         await Task.WhenAll(database.StartAsync(), redis.StartAsync());
         Settings["ConnectionStrings:Default"] = database.GetConnectionString();
@@ -45,7 +47,8 @@ public sealed class BrowserFixture : IAsyncDisposable
         Settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         Settings["Issuer"] = $"https://localhost:{Port()}/";
         Settings["IAM:Home"] = $"https://127.0.0.1:{Port()}/";
-        Settings["File:Home"] = "https://file.example.org/";
+        Settings["File:Home"] = $"https://file.test:{Port()}/";
+        if (includeFile) Settings["IAM:Api"] = "https://localhost:1/";
         foreach (var code in new[] { "IAM", "File" }) Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         await Bootstrap.RunAsync(Settings);
         await LoginFixture.CreateReaderAsync(Settings, Password);
@@ -55,15 +58,26 @@ public sealed class BrowserFixture : IAsyncDisposable
         string[] Args(string origin, string application) => ["--environment=Testing", "--urls=" + origin,
             "--webroot=" + Path.Combine(root.FullName, "apps", application, "dist")];
         hosts.Add(await AuthServer.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings));
-        hosts.Add(WebGateway.Create(Args(Home, "iam-admin"), Settings, web => web.ConfigureServices(s =>
-            s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new HttpClientHandler
-            {
-                ServerCertificateCustomValidationCallback = (r, cert, _, _) =>
-                    r.RequestUri?.IsLoopback == true && cert?.Subject == "CN=localhost"
-            }))));
+        void Gateway(string origin, string site)
+        {
+            var config = new ConfigurationBuilder().AddConfiguration(Settings).AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Site"] = site }).Build();
+            hosts.Add(WebGateway.Create(Args(origin, site.ToLowerInvariant() + "-admin"), config, web => web.ConfigureServices(s =>
+                s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new HttpClientHandler
+                {
+                    ServerCertificateCustomValidationCallback = (r, cert, _, _) =>
+                        r.RequestUri?.IsLoopback == true && cert?.Subject == "CN=localhost"
+                }))));
+        }
+        Gateway(Home, "IAM");
+        if (includeFile) Gateway(FileHome.Replace("file.test", "127.0.0.1"), "File");
         foreach (var host in hosts) await host.StartAsync();
         playwright = await Playwright.CreateAsync();
-        browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chrome" });
+        browser = await playwright.Chromium.LaunchAsync(new()
+        {
+            Channel = "chrome",
+            Args = ["--host-resolver-rules=MAP file.test 127.0.0.1", "--no-proxy-server"]
+        });
     }
 
     public Task<IBrowserContext> NewContextAsync() =>

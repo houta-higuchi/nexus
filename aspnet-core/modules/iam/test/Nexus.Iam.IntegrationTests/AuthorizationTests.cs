@@ -97,6 +97,15 @@ public class AuthorizationTests
         var access = new JsonWebToken(body.GetProperty("access_token").GetString()!);
         Assert.Equal(TimeSpan.FromMinutes(15), access.ValidTo - access.IssuedAt);
         Assert.Contains("IAM", access.Audiences);
+        async Task<HttpResponseMessage> SessionAsync(string application)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/auth/session?application=" + application);
+            request.Headers.Authorization = new("Bearer", body.GetProperty("access_token").GetString());
+            return await client.SendAsync(request);
+        }
+        Assert.Equal(401, (int)(await SessionAsync("File")).StatusCode);
+        var session = await (await SessionAsync("IAM")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("IAM.Access", session.GetProperty("permissions").EnumerateArray().Single().GetString());
         Assert.True(body.TryGetProperty("refresh_token", out var refresh));
         var jwt = new JsonWebToken(body.GetProperty("id_token").GetString()!);
         Assert.Equal("test", jwt.GetClaim("nonce").Value);

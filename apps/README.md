@@ -5,16 +5,16 @@
 | 应用 | 目录 | 定位 | 技术栈 | 开发端口 | Mock 端口 |
 | --- | --- | --- | --- | --- | --- |
 | IAM 管理后台 | `iam-admin/` | IAM 平台管理界面 | Vue3 + TypeScript + Vben Admin v5 + Ant Design Vue | 5666 | 无 |
-| 文件管理后台 | `file-admin/` | 文件平台管理界面 | 同上 | 5667 | 5322 |
+| 文件管理后台 | `file-admin/` | 文件平台管理界面 | 同上 | 5667 | 无 |
 | 通用 SSO 登录页 | `sso/` | 统一登录入口，登录后回跳目标应用 | Vue3 + TypeScript + Vite（无 UI 库） | 5668 | 无 |
 
-三个应用各自拥有独立的依赖、构建配置与启动命令，互不共享代码或 pnpm workspace。IAM 和 SSO 使用各自的同源 HTTPS 入口。File 的旧模拟认证尚未迁移，不能通过新 SSO 登录。
+三个应用各自拥有独立的依赖、构建配置与启动命令，互不共享代码或 pnpm workspace。IAM、File 和 SSO 使用各自的同源 HTTPS 入口。
 
 ## 1. 环境要求
 
 - Node `^24.0.0`（开发验证版本 24.19.0，见各应用 `.nvmrc`）；
 - pnpm `10.33.4`，建议通过 corepack 启用；
-- 本机需保持 5666、5667、5668、5322 端口空闲。
+- 本机需保持 5666、5667、5668 端口空闲。
 
 ```bash
 export PATH="$HOME/.nvm/versions/node/v24.19.0/bin:$PATH"
@@ -37,7 +37,7 @@ cd apps/sso && corepack pnpm install
 
 ```bash
 cd apps/iam-admin && corepack pnpm dev    # 前端 5666
-cd apps/file-admin && corepack pnpm dev   # 前端 5667，Nitro mock 5322
+cd apps/file-admin && corepack pnpm dev   # 前端 5667
 cd apps/sso && corepack pnpm dev          # 前端 5668
 ```
 
@@ -56,7 +56,7 @@ pnpm preview    # 预览构建产物
 
 ## 4. 真实登录
 
-分别在 iam-admin 和 sso 目录安装、构建，按 [WebGateway 运行说明](../aspnet-core/gateways/Nexus.WebGateway/README.md) 启动 HTTPS 服务。Vite 单独启动仅用于调试前端资源。
+分别在 iam-admin、file-admin 和 sso 目录安装、构建，按 [WebGateway 运行说明](../aspnet-core/gateways/Nexus.WebGateway/README.md) 启动 HTTPS 服务。Vite 单独启动仅用于调试前端资源。
 
 ## 5. 常见问题
 

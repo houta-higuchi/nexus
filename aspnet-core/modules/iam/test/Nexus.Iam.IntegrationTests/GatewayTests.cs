@@ -28,4 +28,26 @@ public class GatewayTests
         Assert.Equal(400, (int)(await client.GetAsync("/api/https://foreign.example/users")).StatusCode);
         Assert.Equal(403, (int)(await client.PostAsync("/bff/logout", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task File_gateway_only_accepts_its_own_origin_and_does_not_inherit_IAM_proxy()
+    {
+        await using var redis = new Testcontainers.Redis.RedisBuilder().WithImage("redis:7-alpine").Build();
+        await redis.StartAsync();
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        settings["ConnectionStrings:Redis"] = redis.GetConnectionString();
+        settings["Site"] = "File";
+        settings["File:Home"] = "https://file.example.net/";
+        settings["File:Secret"] = Guid.NewGuid().ToString("N");
+        settings["IAM:Home"] = "https://iam.example.org/";
+        settings["IAM:Api"] = "https://api.example.org/";
+        settings["Issuer"] = "https://auth.example.org/";
+        await using var app = WebGateway.Create(["--environment=Testing"], settings, web => web.UseTestServer());
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri(settings["File:Home"]!);
+        Assert.Equal(401, (int)(await client.GetAsync("/bff/user")).StatusCode);
+        Assert.Equal(400, (int)(await client.GetAsync(settings["IAM:Home"] + "bff/user")).StatusCode);
+        Assert.Equal(403, (int)(await client.PostAsync("/bff/logout", null)).StatusCode);
+    }
 }

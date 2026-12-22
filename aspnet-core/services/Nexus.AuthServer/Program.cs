@@ -62,6 +62,7 @@ public static class AuthServer
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         app.UseStaticFiles();
+        app.MapFallbackToFile("/", "index.html");
         app.MapFallbackToFile("/login", "index.html");
         app.Use(async (ctx, next) =>
         {

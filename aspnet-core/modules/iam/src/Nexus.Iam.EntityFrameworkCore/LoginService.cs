@@ -31,9 +31,17 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
             || user.TwoFactorEnabled || await users.IsInRoleAsync(user, "系统管理员")) return false;
         if (code == null) return true;
         if ((await (await databases.GetDbContextAsync()).Applications.FindAsync(code))?.Enabled != true) return false;
+        return (await GetPermissionsAsync(user, code)).Contains(code + ".Access");
+    }
+
+    public async Task<HashSet<string>> GetPermissionsAsync(User user, string code)
+    {
+        var grants = new HashSet<string>(StringComparer.Ordinal);
         foreach (var role in await users.GetRolesAsync(user))
-            if ((await permissions.GetListAsync("R", role)).Any(g => g.Name == code + ".Access")) return true;
-        return false;
+            foreach (var grant in await permissions.GetListAsync("R", role))
+                if (grant.Name.StartsWith(code + ".", StringComparison.Ordinal))
+                    grants.Add(grant.Name);
+        return grants;
     }
 
     public async Task<(User? User, int Status)> LoginAsync(string name, string password, string? code)

@@ -71,6 +71,7 @@ onMounted(load);
     <section>
       <h2>统一登录</h2>
       <p v-if="error" role="alert">{{ error }}</p>
+      <a v-if="error.startsWith('403 ')" href="/">返回门户</a>
       <form v-if="context" @submit.prevent="login">
         <label for="username">用户名</label>
         <input id="username" v-model="userName" name="username" autocomplete="username" required maxlength="256" />

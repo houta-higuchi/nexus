@@ -76,7 +76,8 @@ public static class BffEndpoints
             return Results.Ok(new
             {
                 userId = user.GetProperty("sub"), username = user.GetProperty("userName"),
-                realName = user.GetProperty("realName"), roles = Array.Empty<string>(), homePath = "/workspace"
+                realName = user.GetProperty("realName"), permissions = user.GetProperty("permissions"),
+                roles = Array.Empty<string>(), homePath = "/workspace"
             });
         });
         if (app.Configuration[code + ":Api"] is { } target)

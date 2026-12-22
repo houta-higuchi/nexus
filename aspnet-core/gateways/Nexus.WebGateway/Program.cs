@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Nexus.Bff;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
@@ -13,15 +14,19 @@ public static class WebGateway
         configure?.Invoke(builder.WebHost);
         if (settings != null) builder.Configuration.AddConfiguration(settings);
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
-        var home = new Uri(builder.Configuration["IAM:Home"]!);
+        var site = builder.Configuration["Site"] ?? "IAM";
+        if (site is not ("IAM" or "File")) throw new InvalidOperationException("Unknown gateway site");
+        var home = new Uri(builder.Configuration[site + ":Home"]!);
+        if (home.Scheme != "https" || home.AbsolutePath != "/" || home.Query + home.Fragment + home.UserInfo != "")
+            throw new InvalidOperationException("Gateway home must be an HTTPS origin");
         var config = builder.Configuration;
-        var protection = builder.Services.AddDataProtection().SetApplicationName("Nexus.WebGateway");
+        var protection = builder.Services.AddDataProtection().SetApplicationName("Nexus.WebGateway." + site);
         if (builder.Environment.IsEnvironment("Testing")) protection.UseEphemeralDataProtectionProvider();
         else protection.PersistKeysToFileSystem(new DirectoryInfo(config["KeyDirectory"]!))
             .ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
                 config["KeyCertificate"]!, config["KeyCertificatePassword"]));
         builder.Services.AddHttpForwarder();
-        builder.AddBff("IAM");
+        builder.AddBff(site);
         var app = builder.Build();
         app.Use(async (ctx, next) =>
         {
@@ -43,7 +48,18 @@ public static class WebGateway
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseAuthentication();
-        app.MapBff("IAM");
+        app.MapBff(site);
+        app.MapGet("/bff/portal", () => Results.Redirect(config["Issuer"]!));
+        if (site == "File")
+        {
+            app.MapGet("/bff/user/workbench", (HttpContext ctx) =>
+            {
+                var user = (JsonElement)ctx.Items["user"]!;
+                var grants = user.GetProperty("permissions").EnumerateArray();
+                if (!grants.Any(g => g.GetString() == "File.Workbench")) return Results.StatusCode(403);
+                return Results.Ok(new { username = user.GetProperty("userName") });
+            });
+        }
         return app;
     }
 }

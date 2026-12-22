@@ -51,7 +51,11 @@ internal static class LoginEndpoints
             return Results.Unauthorized();
         var user = await service.FindAuthorizedAsync(subject, application);
         return user == null ? Results.StatusCode(403) :
-            Results.Ok(new { sub = subject, userName = user.UserName, realName = user.Name ?? user.UserName });
+            Results.Ok(new
+            {
+                sub = subject, userName = user.UserName, realName = user.Name ?? user.UserName,
+                permissions = await service.GetPermissionsAsync(user, application)
+            });
     }
 
     private static async Task<IResult> ContextAsync(string? returnUrl, HttpContext ctx,
@@ -98,7 +102,12 @@ internal static class LoginEndpoints
         if (session == null) return Results.Redirect("/login?returnUrl=" +
             Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString));
         var user = await service.FindAuthorizedAsync(session.GetClaim("sub")!, target.Code);
-        if (user == null) return Results.StatusCode(403);
+        if (user == null)
+            return Results.Content("""
+                <!doctype html><html lang="zh-CN"><meta charset="utf-8">
+                <title>403 无权访问</title><main><h1>403 无权访问此应用</h1>
+                <a href="/">返回门户</a></main></html>
+                """, "text/html; charset=utf-8", statusCode: 403);
         session.SetClaim("name", user.UserName).SetScopes(request.GetScopes()).SetResources(target.Code);
         session.SetDestinations(c => c.Type is "sub" or "name" or "sid" ? ["access_token", "id_token"] : []);
         return Results.SignIn(session, authenticationScheme: Scheme);
