@@ -21,10 +21,12 @@ dotnet run --project services/Nexus.DbMigrator
 
 | 方法与路径（相对 /api/iam/users） | 请求与结果 |
 | --- | --- |
-| GET | userName 按用户名包含匹配，忽略大小写。page 从 1 开始，pageSize 默认 20，上限 100。返回 total 和 items。 |
+| GET | userName 按用户名包含匹配，忽略大小写。page 从 1 开始，pageSize 默认 20，上限 100。返回 total 和 items，isLocked 表示仍在锁定期。 |
 | POST | JSON 包含 userName、name、password，可选 email 和 phoneNumber。 |
 | PUT /{id} | 更新同一组资料，省略可选项表示清空。此操作不修改密码。 |
 | PUT /{id}/active | JSON 字段 isActive 为布尔值。停用会撤销所有会话，启用后需重新登录。 |
+| PUT /{id}/unlock | 清除登录锁定和失败次数，不改变启停状态。 |
+| PUT /{id}/password | JSON 字段 password 为临时密码，须符合密码策略且不同于当前密码。撤销全部会话，保留锁定状态和 MFA，下次登录必须改密。 |
 | DELETE /{id} | 软删除并撤销会话。 |
 
 写入成功返回 204，输入无效返回 400，用户不存在返回 404，唯一性或最后管理员冲突返回 409。ABP 需要非空邮箱，未填写时内部使用用户 ID 加 @nexus.invalid，API 映射为 null。升级前检查未删除用户中重复的规范化用户名、邮箱及非空手机号，处理冲突后再运行迁移。

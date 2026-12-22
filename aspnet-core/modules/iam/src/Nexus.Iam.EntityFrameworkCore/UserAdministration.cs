@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Identity;
+using IdentityUser = Volo.Abp.Identity.IdentityUser;
+using IdentityRole = Volo.Abp.Identity.IdentityRole;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Guids;
@@ -22,7 +25,7 @@ public sealed record NewUser(string? UserName, string? Name, string? Email, stri
 
 public sealed class UserAdministration(IDbContextProvider<IamDbContext> databases, IdentityUserManager users,
     IGuidGenerator ids, IdentitySecurityLogManager audit, AdministratorGuard guard,
-    SessionService sessions) : ITransientDependency
+    SessionService sessions, TimeProvider time) : ITransientDependency
 {
     public async Task<object> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
     {
@@ -39,7 +42,7 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
             .Select(u => new
             {
                 u.Id, u.UserName, u.Name, u.Email, u.PhoneNumber, u.IsActive, u.CreationTime,
-                u.LastModificationTime, u.ExtraProperties,
+                u.LastModificationTime, u.ExtraProperties, u.LockoutEnd, u.LockoutEnabled,
                 Roles = (from m in db.Set<IdentityUserRole>()
                          join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
                          where m.UserId == u.Id orderby r.Name select r.Name).ToArray()
@@ -47,6 +50,7 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
         var items = rows.Select(u => new
         {
             u.Id, u.UserName, u.Name, Email = UserProfile.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
+            IsLocked = u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(),
             u.LastModificationTime, LastLoginTime = u.ExtraProperties.GetValueOrDefault("LastLoginTime"), u.Roles
         });
         return new { total, items };
@@ -101,6 +105,28 @@ public sealed class UserAdministration(IDbContextProvider<IamDbContext> database
         await sessions.RevokeAsync(user.Id, exceptSessionId: sid, ct: ct);
         await RecordAsync(user, "PasswordChanged", "SSO");
         return true;
+    }
+
+    public async Task<UserResult> UnlockAsync(Guid id)
+    {
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user == null || user.IsDeleted) return UserResult.Missing;
+        if (user.LockoutEnabled) (await users.SetLockoutEndDateAsync(user, null)).CheckErrors();
+        (await users.ResetAccessFailedCountAsync(user)).CheckErrors();
+        return await RecordAsync(user, "AccountUnlocked");
+    }
+
+    public async Task<UserResult> ResetPasswordAsync(Guid id, string? password, CancellationToken ct)
+    {
+        if (password is not { Length: >= 15 and <= 128 }) return UserResult.Invalid;
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user == null || user.IsDeleted) return UserResult.Missing;
+        if (await users.CheckPasswordAsync(user, password)) return UserResult.Invalid;
+        (await users.RemovePasswordAsync(user)).CheckErrors();
+        user.SetShouldChangePasswordOnNextLogin(true);
+        if (!(await users.AddPasswordAsync(user, password)).Succeeded) return UserResult.Invalid;
+        await sessions.RevokeAsync(id, ct: ct);
+        return await RecordAsync(user, "PasswordReset");
     }
 
     public async Task<UserResult> ChangeStatusAsync(Guid id, bool? active, CancellationToken ct)

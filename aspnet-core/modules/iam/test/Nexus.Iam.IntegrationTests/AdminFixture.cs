@@ -14,11 +14,11 @@ using Xunit;
 public sealed class AdminFixture : IAsyncDisposable
 {
     private readonly PostgreSqlContainer database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-    private readonly string password = "Ab!" + Guid.NewGuid();
+    public readonly string Password = "Ab!" + Guid.NewGuid();
     private readonly List<WebApplication> hosts = [];
     public IConfiguration Settings { get; } = new ConfigurationBuilder().AddInMemoryCollection().Build();
 
-    public async Task StartAsync()
+    public async Task StartAsync(TimeProvider? time = null)
     {
         await database.StartAsync();
         Settings["ConnectionStrings:Default"] = database.GetConnectionString();
@@ -30,8 +30,9 @@ public sealed class AdminFixture : IAsyncDisposable
             Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
         await Bootstrap.RunAsync(Settings);
-        await LoginFixture.CreateReaderAsync(Settings, password);
-        var auth = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer());
+        await LoginFixture.CreateReaderAsync(Settings, Password);
+        var auth = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
+            .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));
         hosts.Add(auth);
         await auth.StartAsync();
         await StartApiAsync(auth);
@@ -68,7 +69,7 @@ public sealed class AdminFixture : IAsyncDisposable
         var data = await context.Content.ReadFromJsonAsync<JsonElement>();
         client.DefaultRequestHeaders.Add("Cookie", context.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
-        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? password, returnUrl = path });
+        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, returnUrl = path });
         login.EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Remove("Cookie");
         client.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);

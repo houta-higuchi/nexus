@@ -1,3 +1,4 @@
+using Volo.Abp.Identity;
 using Volo.Abp.Uow;
 using Microsoft.AspNetCore;
 using System.Security.Claims;
@@ -16,6 +17,7 @@ internal static class LoginEndpoints
 
     internal static void Configure(IServiceCollection services)
     {
+        services.AddSingleton<LoginLimits>();
         services.AddScoped<BackchannelLogout>();
         services.AddHttpClient("logout", client => client.Timeout = TimeSpan.FromSeconds(4))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
@@ -98,7 +100,7 @@ internal static class LoginEndpoints
     }
 
     private static async Task<IResult> LoginAsync(Credentials input, HttpContext ctx, SessionService sessions,
-        LoginService service, IAntiforgery csrf)
+        LoginService service, IAntiforgery csrf, LoginLimits limits, IdentitySecurityLogManager audit)
     {
         if (!await csrf.IsRequestValidAsync(ctx) || input.UserName is not { Length: > 0 and <= 256 } ||
             input.Password is not { Length: > 0 and <= 128 }) return Results.BadRequest();
@@ -107,6 +109,13 @@ internal static class LoginEndpoints
         if (input.ReturnUrl != null && target == null) return Results.BadRequest();
         if (target is { Enabled: false }) return Results.BadRequest("应用不可用");
         ctx.Response.Headers.CacheControl = "no-store";
+        if (limits.Check(ctx.Connection.RemoteIpAddress?.ToString(), input.UserName) is { } reason)
+        {
+            await audit.SaveAsync(new IdentitySecurityLogContext
+                { Identity = "Nexus", Action = reason, UserName = input.UserName, ClientId = target?.Code });
+            await unit.CompleteAsync(ctx.RequestAborted);
+            return Results.Unauthorized();
+        }
         var (user, status, challenge, recoveryCode) = await service.LoginAsync(input.UserName, input.Password, target?.Code,
             input.NewPassword, input.Otp);
         var sid = status == 200 ? await sessions.CreateAsync(user!.Id) : Guid.Empty;

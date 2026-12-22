@@ -14,6 +14,7 @@ interface User {
   email: null | string;
   id: string;
   isActive: boolean;
+  isLocked: boolean;
   lastLoginTime: null | string;
   lastModificationTime: null | string;
   name: string;
@@ -23,6 +24,7 @@ interface User {
 }
 
 const access = useAccessStore();
+const resetting = ref<User>();
 const assigning = ref<User>();
 const roleOptions = ref<string[]>([]);
 const selected = ref<string[]>([]);
@@ -60,7 +62,7 @@ const columns = [
   { dataIndex: 'creationTime', title: '创建时间' },
   { dataIndex: 'lastModificationTime', title: '修改时间' },
   { dataIndex: 'lastLoginTime', title: '最后登录时间' },
-  { key: 'actions', title: '操作', width: 300 },
+  { key: 'actions', title: '操作', width: 480 },
 ];
 
 async function load(number = 1) {
@@ -98,6 +100,7 @@ function edit(user?: User) {
 
 function close() {
   draft.password = '';
+  resetting.value = undefined;
   assigning.value = undefined;
   open.value = false;
   error.value = '';
@@ -142,14 +145,17 @@ onMounted(() => load());
       </template>
       <Input.Search v-model:value="search" class="mb-4 max-w-sm" placeholder="按用户名搜索"
         allow-clear enter-button="搜索" @search="filter = search.trim(); load()" />
-      <Alert v-if="error && !open && !assigning" type="error" class="mb-4" :message="error" />
+      <Alert v-if="error && !open && !assigning && !resetting" type="error" class="mb-4" :message="error" />
       <Table row-key="id" :loading="loading" :data-source="rows" :columns="columns"
         :scroll="{ x: 1120 }" :pagination="{ current: page, pageSize, total, showSizeChanger: false }"
         @change="(p) => load(p.current)">
         <template #bodyCell="{ column, record, text }">
-          <Tag v-if="column.key === 'status'" :color="record.isActive ? 'green' : 'default'">
-            {{ record.isActive ? '启用' : '停用' }}
-          </Tag>
+          <template v-if="column.key === 'status'">
+            <Tag :color="record.isActive ? 'green' : 'default'">
+              {{ record.isActive ? '启用' : '停用' }}
+            </Tag>
+            <Tag v-if="record.isLocked" color="orange">已锁定</Tag>
+          </template>
           <template v-else-if="column.key === 'roles'">{{ record.roles.join('、') || '—' }}</template>
           <Space v-else-if="column.key === 'actions'">
             <Button type="link" size="small" :disabled="saving" @click="edit(record as User)">编辑</Button>
@@ -159,6 +165,12 @@ onMounted(() => load());
               @confirm="mutate(`users/${record.id}/active`, 'PUT', { isActive: !record.isActive })">
               <Button type="link" size="small" :disabled="saving">{{ record.isActive ? '停用' : '启用' }}</Button>
             </Popconfirm>
+            <Popconfirm v-if="record.isLocked" title="解除登录锁定？"
+              @confirm="mutate(`users/${record.id}/unlock`, 'PUT', {})">
+              <Button type="link" size="small" :disabled="saving">解锁</Button>
+            </Popconfirm>
+            <Button type="link" size="small" :disabled="saving"
+              @click="error = ''; resetting = record as User">重置密码</Button>
             <Popconfirm title="删除此用户并退出所有设备？" @confirm="mutate(`users/${record.id}`, 'DELETE')">
               <Button type="link" size="small" danger :disabled="saving">删除</Button>
             </Popconfirm>
@@ -169,6 +181,14 @@ onMounted(() => load());
         </template>
       </Table>
     </Card>
+    <Modal v-if="resetting" open :title="`重置密码 · ${resetting.userName}`" ok-text="重置"
+      :confirm-loading="saving" @cancel="close"
+      @ok="mutate(`users/${resetting.id}/password`, 'PUT', { password: draft.password })">
+      <Alert v-if="error" type="error" :message="error" />
+      <p>所有设备将退出登录，用户下次登录时必须更换密码。已锁定的账号需另行解锁。</p>
+      <Input.Password v-model:value="draft.password" :maxlength="128" autocomplete="new-password"
+        placeholder="临时密码，15 至 128 位" />
+    </Modal>
     <Modal v-if="assigning" open :title="`分配角色 · ${assigning.userName}`" ok-text="保存"
       :confirm-loading="saving" @cancel="close"
       @ok="mutate(`users/${assigning.id}/roles`, 'PUT', { roles: selected })">

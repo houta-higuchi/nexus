@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using Volo.Abp.Data;
@@ -11,7 +12,7 @@ namespace Nexus.Iam;
 
 public sealed record LoginChallenge(string Step, string? Key = null, bool Invalid = false, bool Changed = false);
 
-public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicationManager clients,
+public sealed class LoginService(IdentityUserManager users, IUserStore<User> store, TimeProvider time, IOpenIddictApplicationManager clients,
     IDbContextProvider<IamDbContext> databases, AdminAccess permissions,
     AdministratorFactor factor, SessionService sessions, IdentitySecurityLogManager audit, IClock clock) : ITransientDependency
 {
@@ -37,9 +38,11 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
             && (!properties.TryGetValue("enabled", out var enabled) || enabled.GetBoolean());
     }
 
+    private bool IsLocked(User user) => user.LockoutEnabled && user.LockoutEnd > time.GetUtcNow();
+
     public async Task<bool> HasAccessAsync(User user, string? code)
     {
-        if (!user.IsActive || await users.IsLockedOutAsync(user) || user.ShouldChangePasswordOnNextLogin
+        if (!user.IsActive || IsLocked(user) || user.ShouldChangePasswordOnNextLogin
             || !user.TwoFactorEnabled && await users.IsInRoleAsync(user, AdministratorGuard.Role)) return false;
         if (code == null) return true;
         if ((await (await databases.GetDbContextAsync()).Applications.FindAsync(code))?.Enabled != true) return false;
@@ -52,12 +55,16 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
     public async Task<(User? User, int Status, LoginChallenge? Challenge, string? Recovery)> LoginAsync(
         string name, string password, string? code, string? newPassword, string? otp)
     {
+        // Serialize attempts across replicas before reading the user's failure count.
+        var db = await databases.GetDbContextAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(9, hashtext({users.NormalizeName(name)}))");
         var user = string.IsNullOrWhiteSpace(name) ? null : await users.FindByNameAsync(name);
         var reason = user switch
         {
             null => "UnknownUser",
             { IsActive: false } => "Disabled",
-            _ when await users.IsLockedOutAsync(user) => "Locked",
+            _ when IsLocked(user) => "Locked",
             _ when string.IsNullOrEmpty(password) || !await users.CheckPasswordAsync(user, password) => "BadPassword",
             _ when user.ShouldChangePasswordOnNextLogin || user.TwoFactorEnabled ||
                 await users.IsInRoleAsync(user, AdministratorGuard.Role) => "AdditionalSteps",
@@ -90,10 +97,29 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
             if (challenge == null)
                 reason = await HasAccessAsync(user, code) ? "Success" : "AccessDenied";
         }
-        if (reason == "Success")
+        var invalid = reason == "BadPassword" || challenge is { Invalid: true, Step: "verify" or "enroll" };
+        if (user != null && (invalid || reason is "Success" or "AccessDenied"))
         {
-            user!.SetProperty("LastLoginTime", clock.Now);
-            (await users.UpdateAsync(user!)).CheckErrors();
+            var storeLockout = (IUserLockoutStore<User>)store;
+            var attempts = new LoginAttempts(user.AccessFailedCount);
+            var next = invalid ? attempts.Failed(time.GetUtcNow()) : attempts.Succeeded();
+            if (next.Count == 0)
+                await storeLockout.ResetAccessFailedCountAsync(user, default);
+            else
+                await storeLockout.IncrementAccessFailedCountAsync(user, default);
+
+            if (next.LockedUntil != null)
+            {
+                await storeLockout.SetLockoutEnabledAsync(user, true, default);
+                await storeLockout.SetLockoutEndDateAsync(user, next.LockedUntil, default);
+                await audit.SaveAsync(new IdentitySecurityLogContext
+                    { Identity = "Nexus", Action = "AccountLocked", UserName = name, ClientId = code });
+                challenge = null;
+                if (reason == "AdditionalSteps") reason = "Locked";
+            }
+            if (reason == "Success")
+                user.SetProperty("LastLoginTime", clock.Now);
+            (await users.UpdateAsync(user)).CheckErrors();
         }
         await audit.SaveAsync(new IdentitySecurityLogContext
         {

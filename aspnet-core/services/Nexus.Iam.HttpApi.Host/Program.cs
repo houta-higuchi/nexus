@@ -44,6 +44,10 @@ public static class IamHost
             Respond(await service.SaveAsync(id, input, null, ct)));
         users.MapPut("/{id:guid}/active", async (UserAdministration service, Guid id, Activation input, CancellationToken ct) =>
             Respond(await service.ChangeStatusAsync(id, input.IsActive, ct)));
+        users.MapPut("/{id:guid}/unlock", async (UserAdministration service, Guid id) =>
+            Respond(await service.UnlockAsync(id)));
+        users.MapPut("/{id:guid}/password", async (UserAdministration service, Guid id, PasswordReset input, CancellationToken ct) =>
+            Respond(await service.ResetPasswordAsync(id, input.Password, ct)));
         users.MapDelete("/{id:guid}", async (UserAdministration service, Guid id, CancellationToken ct) =>
             Respond(await service.ChangeStatusAsync(id, null, ct)));
         var roles = app.MapAdmin("/api/iam/roles", "IAM.Roles");
@@ -63,6 +67,7 @@ public static class IamHost
         return app;
     }
 
+    private sealed record PasswordReset(string? Password);
     private sealed record Membership(string[]? Roles);
     private sealed record Activation([property: System.Text.Json.Serialization.JsonRequired] bool IsActive);
 

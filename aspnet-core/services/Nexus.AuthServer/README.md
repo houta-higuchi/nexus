@@ -27,3 +27,9 @@ BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access�
 通过同源页面 /profile 维护本人资料。GET /auth/profile 校验登录 Cookie 和统一会话，返回 userName、name、email、phoneNumber 与 csrfToken。客户端使用 X-CSRF-TOKEN 请求头提交 JSON。POST /auth/profile 仅接收 name（必填，最多 64 字符）、email、phoneNumber。邮箱和手机号留空时清除，填写时各自唯一。保存成功返回 200，资料重复返回 409，字段或令牌无效返回 400，会话失效返回 401，并发修改返回 412。成功操作记录 ProfileUpdated。
 
 POST /auth/profile/password 使用相同的 Cookie 与防伪请求头，接收当前 password 和 newPassword。新密码不能沿用当前密码，适用统一密码策略。密码错误或不符合要求返回 400。成功后返回 204，保留当前 sid，在同一事务内撤销该用户其他统一会话并记录 PasswordChanged。
+
+## 登录保护
+
+连续输错密码或验证码 5 次后锁定账号 15 分钟。认证通过后清除失败次数。各实例按规范化用户名在 PostgreSQL 事务中串行计数。忘记密码请联系具备 IAM.Users 权限的管理员。解锁和重置操作见[用户管理接口](../../README.md)。
+
+每个认证实例对通过 CSRF 校验的登录请求按一分钟固定窗口限流，每个账号 15 次，每个来源地址 30 次，多步登录的每次提交分别计入。来源取连接的远端 IP，代理部署需在可信入口保留真实客户端 IP，避免所有用户共用一个配额。限流、账号不存在、密码错误、禁用和锁定均返回空正文 401。具体原因记录在 Identity 安全日志。
