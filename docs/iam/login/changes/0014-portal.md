@@ -20,3 +20,5 @@ R02、R03、R04、R13 要求用户能从统一入口发现和切换应用。
 三个应用分别运行 `corepack pnpm build` 和 `corepack pnpm typecheck` 均通过。后端在 aspnet-core 设置 DOTNET_PROCESSOR_COUNT=2，`dotnet build Nexus.slnx` 零警告零错误。使用独立 PostgreSQL、Redis 容器、随机端口和 Chrome，执行 `NEXUS_BROWSER=1 dotnet test Nexus.slnx --no-build --filter 'FullyQualifiedName~PortalTests|FullyQualifiedName~FileSsoTests'` 通过 2 项。验证直接登录、门户搜索、动态应用、空门户、过滤停用及无权应用、新标签、IAM 到 File 切换、两端头像入口、全部应用、撤权与无权页面返回。门户与切换只读取公开 API，无跨模块实现依赖。
 
 默认执行 `dotnet test Nexus.slnx` 通过 24 项，默认跳过 7 项浏览器用例，其中受影响的两项已单独开启并通过。检查变更目录、本地文档链接与 `git diff --cached --check` 均通过。
+
+合入工单 13（823cc3b），保留 SSO 和 AuthServer 的两份说明，新增点击 IAM 头像进入个人资料页面的验证。重新运行 SSO 类型检查与构建、后端构建通过。开启浏览器测试并过滤 PortalTests、FileSsoTests、ProfileTests，首次通过 3 项，改密测试在等待登录表单时超时，清理本次测试已退出浏览器遗留的 Playwright 驱动。执行 `NEXUS_BROWSER=1 dotnet test Nexus.slnx --no-build --filter 'FullyQualifiedName~PortalTests|FullyQualifiedName~FileSsoTests|FullyQualifiedName~ProfileTests' --logger 'console;verbosity=normal' -- xunit.parallelizeTestCollections=false` 复验通过 4 项，无跳过。

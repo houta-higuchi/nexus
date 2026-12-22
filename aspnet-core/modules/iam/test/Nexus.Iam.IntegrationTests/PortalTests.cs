@@ -46,7 +46,10 @@ public class PortalTests
         await search.FillAsync("IAM");
         var iam = await portal.RunAndWaitForPopupAsync(() => cards.ClickAsync());
         await Expect(iam.Locator("#app")).ToContainTextAsync("reader", new() { Timeout = 30000 });
-        iam.SetDefaultTimeout(10000);
+        await iam.GetByRole(AriaRole.Link, new() { Name = "个人中心" }).ClickAsync();
+        await iam.WaitForURLAsync(site.Settings["Issuer"] + "profile");
+        await Expect(iam.GetByRole(AriaRole.Heading, new() { Name = "个人资料" })).ToBeVisibleAsync(new() { Timeout = 30000 });
+        await iam.GotoAsync(site.Home);
         await iam.GetByRole(AriaRole.Button, new() { Name = "切换应用" }).ClickAsync();
         var menu = iam.GetByRole(AriaRole.Navigation, new() { Name = "应用列表" });
         await Expect(menu.GetByRole(AriaRole.Link)).ToHaveTextAsync(new[] { "IAM", "My Desk", "全部应用" });
