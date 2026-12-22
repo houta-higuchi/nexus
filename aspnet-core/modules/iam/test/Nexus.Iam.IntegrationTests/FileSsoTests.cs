@@ -11,7 +11,9 @@ public class FileSsoTests
     public async Task File_uses_the_same_login_but_its_own_grants_and_ticket()
     {
         await using var site = new BrowserFixture();
-        await site.StartAsync(includeFile: true);
+        var clock = new BrowserFixture.SessionClock();
+        var logout = new BrowserFixture.DelayedLogout();
+        await site.StartAsync(clock, includeFile: true, logout: logout);
         await BootstrapTests.InspectAsync(site.Settings, async services =>
         {
             var users = services.GetRequiredService<IdentityUserManager>();
@@ -48,7 +50,7 @@ public class FileSsoTests
         await page.GetByText("查看工作台详情").ClickAsync();
         await Expect(page.Locator("#app")).ToContainTextAsync("当前账号：operator");
         await Expect(page.Locator("a").Filter(new() { HasText = "切换应用" })).ToHaveAttributeAsync("href", "/bff/portal");
-        await Expect(page.GetByText("退出本站")).ToBeVisibleAsync();
+        await Expect(page.GetByText("退出所有应用")).ToBeVisibleAsync();
 
         var iam = Assert.Single(await context.CookiesAsync(new[] { site.Home }));
         var file = Assert.Single(await context.CookiesAsync(new[] { site.FileHome }));
@@ -71,9 +73,48 @@ public class FileSsoTests
         await replayPage.GotoAsync(site.FileHome + "favicon.ico");
         Assert.Equal(401, await StatusAsync(replayPage, "/bff/user"));
         Assert.Equal(401, (await replay.APIRequest.GetAsync(site.Home + "bff/user")).Status);
-        await page.GetByText("退出本站").ClickAsync();
+        await using var second = await site.NewContextAsync();
+        var other = await OpenAsync(second, "operator");
+        await Expect(other.GetByRole(AriaRole.Heading, new() { Name = "文件工作台" })).ToBeVisibleAsync(new() { Timeout = 30000 });
+        Assert.Equal(403, await page.EvaluateAsync<int>("async () => (await fetch('/bff/logout',{method:'POST'})).status"));
+        Assert.Equal(200, await StatusAsync(page, "/bff/user"));
+        var replica = site.Replica!;
+        replica.DefaultRequestHeaders.Add("Cookie", iam.Name + "=" + iam.Value);
+        Assert.Equal(200, (int)(await replica.GetAsync("bff/user")).StatusCode);
+        clock.Minutes = 16;
+        var renewal = replica.GetAsync("bff/user");
+        await page.GetByText("退出所有应用").ClickAsync();
         await page.WaitForURLAsync(site.Settings["Issuer"]!);
         Assert.DoesNotContain(await context.CookiesAsync(new[] { site.FileHome }), c => c.Name == file.Name);
+
+        Assert.Contains((int)(await renewal).StatusCode, new[] { 200, 401 });
+        Assert.Equal(401, (int)(await replica.GetAsync("bff/user")).StatusCode);
+        Assert.Equal(401, (await context.APIRequest.GetAsync(site.Home + "bff/user")).Status);
+        Assert.Equal(200, (await second.APIRequest.GetAsync(site.Home + "bff/user")).Status);
+        Assert.Equal(200, await StatusAsync(other, "/bff/user"));
+        var message = logout.Messages[site.Home + "bff/backchannel-logout"];
+        var wrongAudience = logout.Messages[site.FileHome + "bff/backchannel-logout"];
+        async Task<int> DeliverAsync(string payload) =>
+            (await context.APIRequest.PostAsync(site.Home + "bff/backchannel-logout", new()
+            {
+                Headers = new Dictionary<string, string> { ["Content-Type"] = "application/x-www-form-urlencoded" },
+                Data = payload
+            })).Status;
+        Assert.Equal(400, await DeliverAsync(wrongAudience));
+        Assert.Equal(400, await DeliverAsync(message + "broken"));
+        Assert.Equal(200, await DeliverAsync(message));
+        Assert.Equal(200, await DeliverAsync(message));
+        Assert.Equal(401, (int)(await replica.GetAsync("bff/user")).StatusCode);
+        Assert.Equal(200, (await second.APIRequest.GetAsync(site.Home + "bff/user")).Status);
+        await page.GotoAsync(site.Home + "bff/login");
+        await page.GetByLabel("用户名").WaitForAsync();
+
+        await other.GotoAsync(site.Home);
+        await Expect(other.Locator("#app")).ToContainTextAsync("operator", new() { Timeout = 30000 });
+        Assert.Equal(200, await other.EvaluateAsync<int>(
+            "async () => (await fetch('/bff/logout',{method:'POST',headers:{'X-Nexus-CSRF':'1'}})).status"));
+        await other.GotoAsync(site.FileHome + "favicon.ico");
+        Assert.Equal(401, await StatusAsync(other, "/bff/user"));
 
         await using var limited = await site.NewContextAsync();
         var visitor = await OpenAsync(limited, "visitor");
@@ -100,5 +141,7 @@ public class FileSsoTests
         await login.Locator("[type=submit]").ClickAsync();
         await Expect(login.GetByRole(AriaRole.Alert)).ToContainTextAsync("403");
         await Expect(login.GetByText("返回门户")).ToHaveAttributeAsync("href", "/");
+        await site.StopRedisAsync();
+        Assert.Equal(503, await StatusAsync(visitor, "/bff/user/workbench"));
     }
 }

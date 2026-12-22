@@ -29,8 +29,14 @@ public class AuthorizationTests
         }
         await Bootstrap.RunAsync(settings);
         var clock = new ManualClock();
+        var delayed = new BrowserFixture.DelayedLogout();
         await using var app = await AuthServer.CreateAsync(["--environment=Testing"], settings,
-            web => web.UseTestServer().ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)));
+            web => web.UseTestServer().ConfigureServices(s =>
+            {
+                s.AddSingleton<TimeProvider>(clock);
+                s.PostConfigure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("logout", o =>
+                    o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = delayed));
+            }));
         await app.StartAsync();
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["Issuer"]!);
@@ -148,6 +154,32 @@ public class AuthorizationTests
         {
             var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
             Assert.Single(logs, log => log.Action == "SessionExpired");
+        });
+
+        var logoutLogin = await Login("reader", password);
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", cookies.Split(';')[0] + "; " +
+            logoutLogin.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var pair = await (await Redeem(await CodeAsync())).Content.ReadFromJsonAsync<JsonElement>();
+        using var logout = new HttpRequestMessage(HttpMethod.Post, "/auth/session?application=IAM")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["action"] = "logout" })
+        };
+        logout.Headers.Authorization = new("Bearer", pair.GetProperty("access_token").GetString());
+        delayed.OnReceive = async () =>
+        {
+            using var probe = new HttpRequestMessage(HttpMethod.Get, "/auth/session?application=IAM");
+            probe.Headers.Authorization = logout.Headers.Authorization;
+            Assert.Equal(401, (int)(await client.SendAsync(probe)).StatusCode);
+        };
+        Assert.Equal(204, (int)(await client.SendAsync(logout)).StatusCode);
+        Assert.Equal("https://iam.example.org/bff/backchannel-logout", Assert.Single(delayed.Messages).Key);
+        Assert.Equal(400, (int)(await RefreshAsync(pair.GetProperty("refresh_token").GetString()!)).StatusCode);
+        Assert.StartsWith("/login?", (await client.GetAsync(path)).Headers.Location!.OriginalString);
+        await BootstrapTests.InspectAsync(settings, async services =>
+        {
+            var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
+            Assert.Single(logs, log => log.Action == "Logout" && log.UserName == "reader" && log.ClientId == "IAM");
         });
 
         var secondLogin = await Login("reader", password);

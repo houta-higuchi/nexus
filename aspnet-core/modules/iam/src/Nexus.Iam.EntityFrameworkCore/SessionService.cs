@@ -45,6 +45,20 @@ public sealed class SessionService(IDbContextProvider<IamDbContext> databases, T
         return true;
     }
 
+    public async Task<Guid?> LogoutAsync(ClaimsPrincipal principal, string application, CancellationToken ct)
+    {
+        if (!await ValidateAsync(principal, false, ct)) return null;
+        var id = Guid.Parse(principal.FindFirst("sid")!.Value);
+        var userId = Guid.Parse(principal.FindFirst("sub")!.Value);
+        if (await RevokeAsync(userId, id, ct: ct) != 1) return null;
+        await audit.SaveAsync(new IdentitySecurityLogContext
+        {
+            Identity = "Nexus", Action = "Logout", ClientId = application,
+            UserName = principal.FindFirst("name")?.Value ?? userId.ToString()
+        });
+        return id;
+    }
+
     public async Task<int> RevokeAsync(Guid userId, Guid? onlySessionId = null, Guid? exceptSessionId = null,
         CancellationToken ct = default)
     {
