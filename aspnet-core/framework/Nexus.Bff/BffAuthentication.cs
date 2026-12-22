@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -15,6 +16,7 @@ public static class BffAuthentication
         var client = code.ToLowerInvariant() + "-web";
         var issuer = new Uri(config["Issuer"]!);
         var services = builder.Services;
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IConnectionMultiplexer>(_ =>
             ConnectionMultiplexer.Connect(config.GetConnectionString("Redis")!));
         services.AddAuthentication("session")
@@ -23,7 +25,7 @@ public static class BffAuthentication
                 options.Cookie.Name = "__Host-Nexus." + client;
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 options.Cookie.SameSite = SameSiteMode.Lax;
-                options.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+                options.ExpireTimeSpan = TimeSpan.FromHours(8);
                 options.SlidingExpiration = false;
             })
             .AddOpenIdConnect("oidc", options =>
@@ -66,8 +68,9 @@ public static class BffAuthentication
                 };
             });
         services.AddOptions<CookieAuthenticationOptions>("session")
-            .Configure<IConnectionMultiplexer, IDataProtectionProvider>((o, cache, keys) =>
-                o.SessionStore = new TicketCache(cache, keys, client));
+            .Configure<IConnectionMultiplexer, IDataProtectionProvider,
+                Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions>, TimeProvider>((o, cache, keys, options, time) =>
+                o.SessionStore = new TicketCache(cache, keys, client, options, time));
     }
 
     private static IDatabase Database(HttpContext ctx) =>

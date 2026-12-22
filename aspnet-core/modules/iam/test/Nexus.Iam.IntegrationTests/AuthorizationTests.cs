@@ -107,6 +107,7 @@ public class AuthorizationTests
         Assert.False((await Redeem(await CodeAsync(), secret: "invalid")).IsSuccessStatusCode);
         var before = await RefreshTokenAsync();
         var after = await RefreshTokenAsync();
+        var competing = await RefreshTokenAsync();
         var expired = await CodeAsync();
         await BootstrapTests.InspectAsync(settings, async services =>
         {
@@ -128,10 +129,42 @@ public class AuthorizationTests
         Assert.Equal("应用不可用", await disabled.Content.ReadFromJsonAsync<string>());
         clock.Elapsed = TimeSpan.FromMinutes(1);
         Assert.Equal(400, (int)(await Redeem(expired)).StatusCode);
-        clock.Elapsed = TimeSpan.FromHours(8) - TimeSpan.FromSeconds(1);
+        clock.Elapsed = TimeSpan.FromMinutes(29);
         (await RefreshAsync(before)).EnsureSuccessStatusCode();
-        clock.Elapsed = TimeSpan.FromHours(8);
-        Assert.Equal(400, (int)(await RefreshAsync(after)).StatusCode);
+        clock.Elapsed = TimeSpan.FromMinutes(30);
+        Assert.All(await Task.WhenAll(RefreshAsync(after), RefreshAsync(competing)),
+            response => Assert.Equal(400, (int)response.StatusCode));
+        Assert.StartsWith("/login?", (await client.GetAsync(path)).Headers.Location!.OriginalString);
+        await BootstrapTests.InspectAsync(settings, async services =>
+        {
+            var logs = await services.GetRequiredService<IIdentitySecurityLogRepository>().GetListAsync();
+            Assert.Single(logs, log => log.Action == "SessionExpired");
+        });
+
+        var secondLogin = await Login("reader", password);
+        secondLogin.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", secondLogin.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var current = await RefreshTokenAsync();
+        var started = clock.Elapsed;
+        for (var minute = 25; minute < 480; minute += 25)
+        {
+            clock.Elapsed = started + TimeSpan.FromMinutes(minute);
+            var result = await RefreshAsync(current);
+            result.EnsureSuccessStatusCode();
+            var renewed = await result.Content.ReadFromJsonAsync<JsonElement>();
+            current = renewed.GetProperty("refresh_token").GetString()!;
+            using var activity = new HttpRequestMessage(HttpMethod.Get, "/auth/session?application=IAM");
+            activity.Headers.Authorization = new("Bearer", renewed.GetProperty("access_token").GetString());
+            activity.Headers.Add("X-Nexus-Activity", "1");
+            (await client.SendAsync(activity)).EnsureSuccessStatusCode();
+        }
+        clock.Elapsed = started + TimeSpan.FromHours(8) - TimeSpan.FromSeconds(1);
+        var beforeDeadline = await RefreshAsync(current);
+        beforeDeadline.EnsureSuccessStatusCode();
+        current = (await beforeDeadline.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refresh_token").GetString()!;
+        clock.Elapsed = started + TimeSpan.FromHours(8);
+        Assert.Equal(400, (int)(await RefreshAsync(current)).StatusCode);
     }
 
     private class ManualClock : TimeProvider

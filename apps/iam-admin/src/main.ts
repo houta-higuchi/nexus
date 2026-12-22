@@ -1,6 +1,7 @@
 import { initPreferences } from '@vben/preferences';
 import { unmountGlobalLoading } from '@vben/utils';
 
+import { createSsoLoginUrl } from './utils/sso';
 import { overridesPreferences, preferencesExtension } from './preferences';
 
 /**
@@ -24,6 +25,19 @@ async function initApplication() {
   // vue应用主要逻辑及视图
   const { bootstrap } = await import('./bootstrap');
   await bootstrap(namespace);
+
+  let lastActivity = -Infinity;
+  async function reportActivity(event: Event) {
+    if (!event.isTrusted || performance.now() - lastActivity < 60_000) return;
+    lastActivity = performance.now();
+    const response = await fetch('/bff/activity', {
+      headers: { 'X-Nexus-CSRF': '1' },
+      method: 'POST',
+    }).catch(() => undefined);
+    if (response?.status === 401) location.replace(createSsoLoginUrl());
+  }
+  window.addEventListener('pointerdown', reportActivity, true);
+  window.addEventListener('keydown', reportActivity, true);
 
   // 移除并销毁loading
   unmountGlobalLoading();

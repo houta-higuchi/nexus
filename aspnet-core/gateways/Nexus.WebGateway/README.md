@@ -9,7 +9,7 @@ dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/di
 dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
 ```
 
-登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。当前登出仅清除网关会话。统一撤销、续期和额外认证步骤由后续工单实现。应用图标按登记标识从 SSO 的 /icons/{Code}.svg 加载。
+登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。当前登出仅清除网关会话。统一撤销和额外认证步骤由后续工单实现。应用图标按登记标识从 SSO 的 /icons/{Code}.svg 加载。
 
 ## 集成测试
 
@@ -21,3 +21,9 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx
 ```
 
 [BrowserFixture](../../modules/iam/test/Nexus.Iam.IntegrationTests/BrowserFixture.cs) 启动真实 HTTPS 宿主并创建具有 IAM 访问权的 reader。调用 NewContextAsync 可隔离浏览器设备。未启用 NEXUS_BROWSER 时，浏览器测试显示跳过。
+
+## 续期与活动
+
+浏览器 Cookie 不跨浏览器会话持久化。服务器端票据最长保留 8 小时。访问令牌剩余不足 30 秒时，网关按票据协调多个实例刷新，替换加密票据前再次检查版本和租约。受保护请求仍逐次向 AuthServer 验证会话。
+
+POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 页面收到可信按键或指针按下事件时发送，限每分钟一次。轮询、用户信息读取、令牌刷新都不会更新活动时间。
