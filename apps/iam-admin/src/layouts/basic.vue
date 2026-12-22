@@ -19,6 +19,7 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 import { openWindow } from '@vben/utils';
 
 import { $t } from '#/locales';
+import AppSwitcher from './AppSwitcher.vue';
 import { useAuthStore } from '#/store';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
@@ -88,7 +89,7 @@ const showDot = computed(() =>
 const menus = computed(() => [
   {
     handler: () => {
-      router.push({ name: 'Profile' });
+      location.assign('/bff/profile');
     },
     icon: 'lucide:user',
     text: $t('page.auth.profile'),
@@ -219,12 +220,15 @@ watch(
 <template>
   <BasicLayout @clear-preferences-and-logout="handleLogout">
     <template #user-dropdown>
+      <AppSwitcher />
+      <a href="/bff/profile" aria-label="个人中心" title="个人中心">
+        <img class="size-8 rounded-full" :src="userStore.userInfo?.avatar || preferences.app.defaultAvatar" alt="" />
+      </a>
       <UserDropdown
-        :avatar
+        avatar="/options.svg"
         :menus
         :text="userStore.userInfo?.realName"
-        description="ann.vben@gmail.com"
-        tag-text="Pro"
+        :description="userStore.userInfo?.username"
         @logout="handleLogout"
         @clear-preferences-and-logout="handleLogout"
       />

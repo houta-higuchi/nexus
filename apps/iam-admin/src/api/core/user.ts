@@ -7,6 +7,7 @@ export async function getUserInfoApi(): Promise<UserInfo & { permissions?: strin
     window.location.replace(createSsoLoginUrl());
     return new Promise<never>(() => {});
   }
+  if (response.status === 403) throw response;
   if (!response.ok) throw new Error('认证服务暂不可用');
   return response.json();
 }

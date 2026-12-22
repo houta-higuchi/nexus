@@ -35,6 +35,16 @@ internal static class LoginEndpoints
     {
         app.MapGet("/auth/session", SessionAsync);
         app.MapPost("/auth/session", LogoutAsync);
+        app.MapGet("/auth/apps", async (HttpContext ctx, SessionService sessions, LoginService login, AdminAccess access) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var session = (await ctx.AuthenticateAsync(Cookie)).Principal;
+            if (session?.GetClaim("sub") is not { } subject ||
+                !await sessions.ValidateAsync(session, false, ctx.RequestAborted) ||
+                await login.FindAuthorizedAsync(subject, null) is not { } user)
+                return Results.Unauthorized();
+            return Results.Ok(await access.ApplicationsAsync(user.Id, ctx.RequestAborted));
+        });
         app.MapGet("/auth/context", ContextAsync);
         app.MapPost("/auth/login", LoginAsync);
         app.MapPost("/connect/token", ExchangeAsync);
@@ -67,7 +77,8 @@ internal static class LoginEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, SessionService sessions, string application)
+    private static async Task<IResult> SessionAsync(HttpContext ctx, LoginService service, SessionService sessions, string application,
+        AdminAccess access, bool? listApps)
     {
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetClaim("sub") is not { } subject || !principal.HasAudience(application))
@@ -81,7 +92,8 @@ internal static class LoginEndpoints
             Results.Ok(new
             {
                 sub = subject, userName = user.UserName, realName = user.Name ?? user.UserName,
-                permissions = await service.GetPermissionsAsync(user, application)
+                permissions = await service.GetPermissionsAsync(user, application),
+                applications = listApps == true ? await access.ApplicationsAsync(user.Id, ctx.RequestAborted) : null
             });
     }
 

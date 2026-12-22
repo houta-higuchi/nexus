@@ -58,7 +58,8 @@ public static class BffEndpoints
                 return;
             }
             var oidc = ctx.RequestServices.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("oidc");
-            var endpoint = new Uri(new Uri(oidc.Authority!), "auth/session?application=" + Uri.EscapeDataString(code));
+            var endpoint = new Uri(new Uri(oidc.Authority!), "auth/session?application=" + Uri.EscapeDataString(code)
+                + (ctx.Request.Path == "/bff/user/apps" ? "&listApps=true" : ""));
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             if (activity) request.Headers.Add("X-Nexus-Activity", "1");
             request.Headers.Authorization = new("Bearer", token);
@@ -88,6 +89,8 @@ public static class BffEndpoints
             else ctx.Items["user"] = user;
             await next();
         });
+        app.MapGet("/bff/user/apps", (HttpContext ctx) =>
+            Results.Ok(((JsonElement)ctx.Items["user"]!).GetProperty("applications")));
         app.MapPost("/bff/activity", () => Results.NoContent());
         app.MapGet("/bff/user", (HttpContext ctx) =>
         {

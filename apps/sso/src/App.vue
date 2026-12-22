@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import Portal from './Portal.vue';
 import { onMounted, ref } from 'vue';
 
 const query = new URLSearchParams(location.search);
 const returnUrl = query.get('returnUrl');
+const apps = ref<{ code: string; name: string; home: string; icon?: string }[]>();
 const context = ref<{ name: string; icon: string; csrfToken: string }>();
 const error = ref('');
 const busy = ref(false);
@@ -22,6 +24,14 @@ async function load() {
   busy.value = true;
   error.value = '';
   try {
+    if (location.pathname === '/' && returnUrl === null) {
+      const portal = await fetch('/auth/apps', { cache: 'no-store' });
+      if (portal.ok) {
+        apps.value = await portal.json();
+        return;
+      }
+      if (portal.status !== 401) throw new Error();
+    }
     const params = returnUrl === null ? '' : '?' + new URLSearchParams({ returnUrl });
     const response = await fetch('/auth/context' + params, { cache: 'no-store' });
     if (response.status === 400) error.value = '应用不可用或登录请求无效';
@@ -90,7 +100,8 @@ onMounted(load);
 </script>
 
 <template>
-  <main>
+  <Portal v-if="apps" :apps="apps" />
+  <main v-else>
     <header>
       <strong>NEXUS</strong>
       <div v-if="context" class="identity">
