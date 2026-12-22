@@ -65,7 +65,7 @@ Nexus/
 ├── fast-api/               # Python AI 后端
 │   └── knowledgebase/
 │
-├── docs/                   # 项目文档
+└── docs/                   # 使用指南与 Excalidraw 图纸
 ```
 
 ## 5. 技术栈
@@ -109,11 +109,9 @@ Nexus/
 
 | 文档 | 说明 |
 | --- | --- |
-| [系统架构](docs/architecture/overview.md) | 系统整体架构与设计 |
-| [模块边界](docs/architecture/module-boundaries.md) | 模块职责与依赖约束 |
-| [前端模块设计](docs/modules/frontend/design.md) | 前端应用、vendor 与 SSO 集成 |
+| [Matt Pocock Skills 使用指南](docs/mattpocock-skills.md) | Codex 提示词示例和技能速查 |
+| [工作流与架构图](docs/excalidraw/) | Excalidraw 源文件 |
 | [开发规范](AGENTS.md) | 仓库级开发与 AI 编码指令 |
-| [架构决策记录](docs/architecture/decisions/) | 重要架构决策及其背景 |
 
 ## 8. 开发原则
 
