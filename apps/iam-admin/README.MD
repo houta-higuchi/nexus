@@ -43,3 +43,5 @@ corepack pnpm dev  # http://localhost:5666
 - 安装时 `postinstall` 会为 `vendor/vben` 生成 stub 产物；若清理过 `dist`，执行 `corepack pnpm -r run stub --if-present`。
 
 具备 IAM.Roles 时可在「角色管理」分别设置应用访问权和功能权限。同时具备 IAM.Users 时可在「用户管理」分配多个角色或清空。保存后下一次请求使用新授权，刷新页面重新加载菜单。详见[角色接口](../../aspnet-core/README.md)。
+
+具备 IAM.Applications 时可在「业务应用」维护应用信息，具备 IAM.Clients 时可在「OAuth 客户端」为已注册的应用登记多个客户端。创建或轮换时请立即将密钥存入安全配置，关闭弹窗后无法再次查看。详见[应用与客户端接口](../../aspnet-core/README.md)。

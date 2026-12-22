@@ -70,6 +70,8 @@ internal static class LoginEndpoints
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetClaim("sub") is not { } subject || !principal.HasAudience(application))
             return Results.Unauthorized();
+        if (!await service.ClientEnabledAsync(principal.GetPresenters().SingleOrDefault(), application, ctx.RequestAborted))
+            return Results.StatusCode(403);
         var user = await service.FindAuthorizedAsync(subject, application);
         if (!await sessions.ValidateAsync(principal, user != null && ctx.Request.Headers["X-Nexus-Activity"] == "1",
                 ctx.RequestAborted)) return Results.Unauthorized();
@@ -89,7 +91,7 @@ internal static class LoginEndpoints
         if (target is { Enabled: false }) return Results.BadRequest("应用不可用");
         return Results.Ok(new
         {
-            icon = "/icons/" + Uri.EscapeDataString(target?.Code ?? "IAM") + ".svg",
+            icon = target?.Icon ?? "/icons/" + Uri.EscapeDataString(target?.Code ?? "IAM") + ".svg",
             name = target?.Name ?? "Nexus",
             csrfToken = csrf.GetAndStoreTokens(ctx).RequestToken
         });
@@ -149,6 +151,7 @@ internal static class LoginEndpoints
         if (principal?.GetExpirationDate() is not { } expiry || expiry <= time.GetUtcNow()
             || !await sessions.ValidateAsync(principal, false, ctx.RequestAborted)
             || principal.GetResources().SingleOrDefault() is not { } code
+            || !await service.ClientEnabledAsync(ctx.GetOpenIddictServerRequest()!.ClientId, code, ctx.RequestAborted)
             || await service.FindAuthorizedAsync(principal.GetClaim("sub")!, code) == null)
             return Results.Forbid(authenticationSchemes: [Scheme]);
         return Results.SignIn(principal, authenticationScheme: Scheme);

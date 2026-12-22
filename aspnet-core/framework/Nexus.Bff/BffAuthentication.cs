@@ -13,7 +13,9 @@ public static class BffAuthentication
     public static void AddBff(this WebApplicationBuilder builder, string code)
     {
         var config = builder.Configuration;
-        var client = code.ToLowerInvariant() + "-web";
+        var client = config[code + ":ClientId"] ?? code.ToLowerInvariant() + "-web";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(client, @"\A[A-Za-z0-9_-]{1,100}\z"))
+            throw new InvalidOperationException("Invalid client ID");
         var issuer = new Uri(config["Issuer"]!);
         var services = builder.Services;
         services.TryAddSingleton(TimeProvider.System);

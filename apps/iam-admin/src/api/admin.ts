@@ -1,7 +1,7 @@
 import { createSsoLoginUrl } from '#/utils/sso';
 
 export function adminApi<T>(path: string): Promise<T>;
-export function adminApi(path: string, method: string, data?: unknown): Promise<void>;
+export function adminApi<T = void>(path: string, method: string, data?: unknown): Promise<T>;
 export async function adminApi(
   path: string,
   method = 'GET',

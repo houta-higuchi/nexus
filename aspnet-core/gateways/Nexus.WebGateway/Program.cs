@@ -15,7 +15,8 @@ public static class WebGateway
         if (settings != null) builder.Configuration.AddConfiguration(settings);
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         var site = builder.Configuration["Site"] ?? "IAM";
-        if (site is not ("IAM" or "File")) throw new InvalidOperationException("Unknown gateway site");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(site, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z"))
+            throw new InvalidOperationException("Invalid gateway site");
         var home = new Uri(builder.Configuration[site + ":Home"]!);
         if (home.Scheme != "https" || home.AbsolutePath != "/" || home.Query + home.Fragment + home.UserInfo != "")
             throw new InvalidOperationException("Gateway home must be an HTTPS origin");

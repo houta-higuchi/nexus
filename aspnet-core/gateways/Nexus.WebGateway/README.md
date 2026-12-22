@@ -10,7 +10,11 @@ Site=IAM dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../ap
 Site=File dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
 ```
 
-登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要和当前应用 permissions 数组。File 的 GET /bff/user/workbench 要求 File.Workbench。GET /bff/portal 跳转到配置的 Issuer 根地址。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。退出任一应用时，网关请求认证中心撤销当前浏览器的统一会话，成功后清除本站 Cookie。其他浏览器不受影响。应用图标按登记标识从 SSO 的 /icons/{Code}.svg 加载。
+登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要和当前应用 permissions 数组。File 的 GET /bff/user/workbench 要求 File.Workbench。GET /bff/portal 跳转到配置的 Issuer 根地址。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。退出任一应用时，网关请求认证中心撤销当前浏览器的统一会话，成功后清除本站 Cookie。其他浏览器不受影响。应用优先使用登记图标，缺省从 SSO 的 /icons/{Code}.svg 加载。
+
+## 新站点
+
+例如在 IAM 登记 Desk 和 desk-one 客户端，分别设置首页、登录回调 https://desk.example.org/bff/callback 和登出回调 https://desk.example.org/。通过角色授予用户 Desk.Access。另起一个网关实例，配置 Site=Desk、Desk__Home=https://desk.example.org/、Desk__ClientId=desk-one、Desk__Secret 和可选的 Desk__Api，其余证书、密钥环、Redis、Issuer 与上文相同。缺省 ClientId 为小写应用标识加 -web。每个客户端配置独立站点与密钥。网关仅从部署配置读取目标源。应用使用同源 /bff/login、/bff/user、/bff/logout，无需修改 SSO 或重新编译 AuthServer。
 
 ## 集成测试
 

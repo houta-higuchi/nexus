@@ -59,10 +59,11 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public HttpClient Api() => hosts[1].GetTestClient();
 
-    public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null)
+    public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null,
+        string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")
     {
         using var client = Auth();
-        const string path = "/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id=iam-web&redirect_uri=https://iam.example.org/bff/callback";
+        var path = $"/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id={clientId}&redirect_uri={callback}";
         var context = await client.GetAsync("/auth/context?returnUrl=" + Uri.EscapeDataString(path));
         var data = await context.Content.ReadFromJsonAsync<JsonElement>();
         client.DefaultRequestHeaders.Add("Cookie", context.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
@@ -74,8 +75,8 @@ public sealed class AdminFixture : IAsyncDisposable
         var code = QueryHelpers.ParseQuery((await client.GetAsync(path)).Headers.Location!.Query)["code"].Single()!;
         var tokens = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["client_id"] = "iam-web", ["client_secret"] = Settings["IAM:Secret"]!,
-            ["code"] = code, ["redirect_uri"] = "https://iam.example.org/bff/callback",
+            ["client_id"] = clientId, ["client_secret"] = clientSecret ?? Settings["IAM:Secret"]!,
+            ["code"] = code, ["redirect_uri"] = callback,
             ["grant_type"] = "authorization_code", ["code_verifier"] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
         }));
         tokens.EnsureSuccessStatusCode();

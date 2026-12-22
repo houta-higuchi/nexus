@@ -48,3 +48,18 @@ dotnet run --project services/Nexus.DbMigrator
 | DELETE /{id} | 删除角色及对应授权。 |
 
 PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组），空数组清空，重复项合并。未知角色或权限码返回 400。内置系统管理员角色不能删除或改写授权，并发撤销成员时必须保留有效管理员，否则返回 409。成功写入返回 204，变更写入 Identity 安全日志。角色授权取并集，OAuth Scope 不授予用户权限。每次请求通过 PostgreSQL 确认当前授权，无需 Redis 持有权限副本。
+
+## 业务应用与 Web BFF 客户端
+
+升级前备份数据库，排查 OpenIddictApplications 中的重复 ClientId 并处理冲突，再执行 DbMigrator。迁移增加唯一索引和可空的应用图标列。回退前导出新增图标数据，回退会删除该列。
+
+业务应用和客户端分别在 IAM 的业务应用、OAuth 客户端页面管理。API 使用与用户管理相同的会话和 CSRF 约定。两个集合均支持 GET 列表（page 从 1 开始，每页 50 项）、POST 创建、PUT /{标识} 全量编辑。标识注册后固定。保存成功返回 204，生成密钥时返回 200。输入无效返回 400，标识冲突返回 409，目标不存在返回 404。
+
+| 路径与权限 | JSON 字段 |
+| --- | --- |
+| /api/iam/applications，IAM.Applications | code 为字母开头的 1～64 位字母数字、下划线或短横线，name，home 为 HTTPS 首页，icon 可选 HTTPS 地址或 /icons/ 下的 svg、png、webp 图标，enabled 为布尔值。 |
+| /api/iam/clients，IAM.Clients | clientId 为 1～100 位字母数字、下划线或短横线，application 为已登记的固定应用标识，name，callback，logout，scope 固定为 openid offline_access，enabled 为布尔值。 |
+
+登录回调为客户端 HTTPS 源下精确的 /bff/callback，登出回调为该源根地址。仅开放机密客户端、授权码、S256 PKCE 与刷新。新增客户端和 POST /api/iam/clients/{clientId}/rotate 在响应的 secret 中一次性返回密钥，禁止写入日志。轮换后原密钥立即失效，请同步更新网关密钥。客户端停用独立生效，停用整个应用将阻止所属全部客户端授权、续期及后续受保护请求。管理动作写入身份安全日志。
+
+接入流程见[网关配置](gateways/Nexus.WebGateway/README.md)。

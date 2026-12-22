@@ -27,6 +27,7 @@ public static class IamHost
         await builder.AddApplicationAsync<IamHostModule>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
+        app.MapRegistration();
         var users = app.MapAdmin("/api/iam/users", "IAM.Users");
         users.MapGet("", async (UserAdministration service, string? userName, int? page, int? pageSize,
             CancellationToken ct) =>

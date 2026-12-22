@@ -23,7 +23,18 @@ public sealed class LoginService(IdentityUserManager users, IOpenIddictApplicati
             return null;
         var properties = await clients.GetPropertiesAsync(client, ct);
         if (!properties.TryGetValue("application", out var code)) return null;
-        return await (await databases.GetDbContextAsync()).Applications.FindAsync([code.GetString()], ct);
+        var target = await (await databases.GetDbContextAsync()).Applications.FindAsync([code.GetString()], ct);
+        return target != null && properties.TryGetValue("enabled", out var enabled) && !enabled.GetBoolean()
+            ? target with { Enabled = false } : target;
+    }
+
+    public async Task<bool> ClientEnabledAsync(string? id, string application, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(id) || await clients.FindByClientIdAsync(id, ct) is not { } client)
+            return false;
+        var properties = await clients.GetPropertiesAsync(client, ct);
+        return properties.TryGetValue("application", out var code) && code.GetString() == application
+            && (!properties.TryGetValue("enabled", out var enabled) || enabled.GetBoolean());
     }
 
     public async Task<bool> HasAccessAsync(User user, string? code)
