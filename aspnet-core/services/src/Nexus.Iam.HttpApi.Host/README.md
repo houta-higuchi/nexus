@@ -6,6 +6,8 @@ IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../..
 
 [AuditCleanup](BackgroundServices/AuditCleanup.cs) 每次运行都创建独立的 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs) 及其作用域。宿主启动时执行一次，此后每 24 小时执行一次。任务在工作单元内调用本地安全历史服务，清理成功后完成工作单元。
 
+[Nexus.HttpClients](../../../framework/src/Nexus.HttpClients/README.md) 的 Issuer 客户端默认超时 10 秒，禁用重定向和 Cookie，可用 `Nexus__HttpClients__Issuer__Timeout` 覆盖。仅向配置的 HTTPS 源保留会话校验所需的 Bearer 和服务端生成的关联 ID。
+
 ## 启动
 
 先运行 [DbMigrator](../Nexus.DbMigrator/README.md)，再启动 [AuthServer](../Nexus.AuthServer/README.md)。本宿主不在启动时执行数据库迁移。按[部署指南](../../../../docs/iam/login/deployment.md)注入以下配置，然后在 `aspnet-core/` 下执行构建与启动命令。

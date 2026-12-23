@@ -1,6 +1,6 @@
 # Nexus.Bff
 
-ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)。
+ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加载 [Nexus.Redis](../Nexus.Redis/README.md)。登录上下文、票据与后通道登出在同一宿主复用一个连接。
 
 这个类库为 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 提供浏览器登录、服务端票据管理和 API 转发能力。浏览器只保存当前站点的会话 Cookie，令牌由网关保管。要启动站点，请运行 WebGateway。
 
@@ -17,11 +17,17 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)。
 
 宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
 
+## 续期和隔离
+
+各站点按客户端 ID 隔离键。登录上下文 `{client}:state:{id}` 保留 10 分钟。票据 `{client}:ticket:{id}` 用原有 Data Protection 用途和客户端 ID 保护，`{client}:session:{sid}` 保存会话的票据索引。票据和索引按票据剩余寿命设置 TTL。密钥环、客户端 ID 和 Redis 逻辑库保持一致时，同一站点的其他实例可读取既有票据。
+
+访问令牌剩余时间不超过 30 秒时，用 `{ticketKey}:refresh` 取得 20 秒租约。仅持有者交换令牌，其他请求等待读取更新后的票据。写回前按原截止时间重算 TTL，在 Redis 事务中同时核对旧值和租约持有者。撤销、票据替换、过期或失去租约都不能被迟到的交换结果覆盖。Redis 访问失败时网关返回 503 和 no-store。
+
 ## 验证
 
 在 `aspnet-core/` 下执行。测试依赖和跨站浏览器回归见[集成测试说明](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
 
 ```sh
 dotnet build framework/src/Nexus.Bff/Nexus.Bff.csproj
-dotnet test Nexus.slnx --filter FullyQualifiedName~GatewayTests
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~GatewayTests|FullyQualifiedName~TicketRenewalTests'
 ```

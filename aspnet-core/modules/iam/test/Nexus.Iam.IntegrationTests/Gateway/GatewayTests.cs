@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Options;
 using Nexus.Integration.TestBase.Fixtures;
 using Xunit;
 using GatewayHost = Nexus.WebGateway.WebGateway;
@@ -45,6 +46,21 @@ public class GatewayTests
     }
 
     [Fact]
+    public async Task Gateway_rejects_an_invalid_cache_configuration_at_startup()
+    {
+        await using var environment = new TestEnvironment();
+        var settings = environment.Settings;
+        settings["ConnectionStrings:Redis"] = "localhost,connectTimeout=hidden";
+        settings["IAM:Home"] = "https://iam.example.org/";
+        settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
+        settings["Issuer"] = "https://auth.example.org/";
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => environment.StartHostAsync(app));
+        Assert.Contains("ConnectionStrings:Redis", error.Message);
+        Assert.DoesNotContain("hidden", error.ToString());
+    }
+
+    [Fact]
     public async Task Cache_outage_is_distinct_from_a_permission_denial()
     {
         await using var environment = new TestEnvironment();
@@ -57,7 +73,9 @@ public class GatewayTests
         await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
-        Assert.Equal(503, (int)(await client.GetAsync("/bff/user")).StatusCode);
+        using var response = await client.GetAsync("/bff/user");
+        Assert.Equal(503, (int)response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
     }
 
     [Fact]

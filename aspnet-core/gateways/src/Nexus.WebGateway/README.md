@@ -44,7 +44,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx
 
 ## 续期与活动
 
-浏览器 Cookie 不跨浏览器会话持久化。服务器端票据最长保留 8 小时。访问令牌剩余不足 30 秒时，网关按票据协调多个实例刷新，替换加密票据前再次检查版本和租约。受保护请求仍逐次向 AuthServer 验证会话。
+浏览器 Cookie 不跨浏览器会话持久化。服务器端票据最长保留 8 小时。访问令牌剩余不超过 30 秒时，网关按票据协调多个实例刷新，替换加密票据前再次检查版本和租约。受保护请求仍逐次向 AuthServer 验证会话。
 
 POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页面收到可信按键或指针按下事件时发送，限每分钟一次。轮询、用户信息读取、令牌刷新都不会更新活动时间。
 
@@ -52,6 +52,6 @@ POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页
 
 保留 POST /bff/backchannel-logout 供认证中心从服务器访问。此入口只接受已验证的 OIDC 登出令牌，不以浏览器 Cookie 授权。网关从认证中心获取签名公钥，检查签名、令牌类型、颁发者、本站客户端受众、时效、事件和 sid。延迟或重复请求仅清理原会话票据。已撤销的会话即使保留旧 Cookie，也无法访问业务 API、刷新令牌或通过 SSO 免登。
 
-401 表示缺少有效登录，403 表示无权或 CSRF 校验失败。网关无法访问 Redis 或确认认证中心的会话状态时返回 503，请稍后重试。
+401 表示缺少有效登录，403 表示无权或 CSRF 校验失败。[Redis 模块](../../../framework/src/Nexus.Redis/README.md) 在启动时校验连接串。网关无法访问 Redis 或确认认证中心的会话状态时返回 503 和 no-store，请稍后重试。
 
 顶部切换菜单每次展开时逐页请求 GET /bff/user/apps?page=1（页码从 1 开始，每页最多 50 项），返回当前可用应用数组（code、name、home、enabled、icon）。GET /bff/profile 从配置的 Issuer 转到 /profile，GET /bff/portal 返回全部应用。

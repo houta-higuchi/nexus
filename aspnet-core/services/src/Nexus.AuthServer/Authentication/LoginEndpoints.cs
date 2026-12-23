@@ -1,5 +1,6 @@
 using Nexus.AuthServer.Logout;
 using Nexus.AuthServer.Profile;
+using Nexus.HttpClients.Configuration;
 using OpenIddict.Server.AspNetCore;
 
 namespace Nexus.AuthServer.Authentication;
@@ -52,8 +53,7 @@ internal static class LoginEndpoints
         services.AddScoped<SessionHandler>();
         services.AddScoped<AuthorizationHandler>();
         services.AddScoped<ProfileEndpoints>();
-        services.AddHttpClient("logout", client => client.Timeout = TimeSpan.FromSeconds(4))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4));
         services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
         services.AddAuthentication().AddCookie(Cookie, o =>
         {
