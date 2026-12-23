@@ -7,6 +7,7 @@
 | 如何独立运行架构检查 | [Nexus.Architecture.Tests](../../test/Nexus.Architecture.Tests/README.md) |
 | 如何启动测试模块和隔离环境 | [模块与测试时钟](../../framework/test/Nexus.TestBase/README.md) · [容器与宿主](../../framework/test/Nexus.Integration.TestBase/README.md) |
 | 如何识别浏览器并保留调用方的回退文字 | [Nexus.Core](../../framework/src/Nexus.Core/README.md) |
+| 如何配置出站 HTTP 与受信目标 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/README.md) |
 | 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |
 | 项目能引用哪些层 | [依赖方向](dependency-graph.md) |

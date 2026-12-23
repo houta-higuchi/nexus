@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Volo.Abp.AspNetCore" />
     <PackageReference Include="Volo.Abp.Autofac" />
+    <ProjectReference Include="../../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj" />

@@ -1,0 +1,29 @@
+# Nexus.HttpClients
+
+通过 IHttpClientFactory 创建命名客户端，使用 .NET 共享框架提供的连接池和处理器生命周期。宿主直接注册，无额外 ABP 模块。
+
+## 接入
+
+```csharp
+using Nexus.HttpClients.Configuration;
+
+builder.Services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4));
+```
+
+服务构造函数注入 `IHttpClientFactory`，按需 `CreateClient("logout")` 并释放客户端。注册返回 `IHttpClientBuilder`，可接入强类型客户端或在测试中替换远端处理器。
+
+[认证中心](../../../services/src/Nexus.AuthServer/README.md) 在撤销事务完成后发送已签名的登出表单，默认超时 4 秒。[IAM API](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 会话校验客户端 Issuer 默认超时 10 秒。配置键为 `Nexus:HttpClients:<名称>:Timeout`，例如环境变量 `Nexus__HttpClients__Issuer__Timeout=00:00:07`。启动时校验时长必须大于零且不超过 2147483647 毫秒。代码可在注册之后调用 `services.Configure<NexusHttpClientOptions>("Issuer", o => o.Timeout = TimeSpan.FromSeconds(7))`。
+
+## 受信目标
+
+客户端不读取入站 HTTP 头。默认移除 Cookie、Proxy-Authorization、Authorization 和外部关联值。自定义头及请求正文由调用者构造，不应把 API 密钥等凭据放入通用默认头，也不要把入站请求整体复制到出站消息。命名客户端不自动跳转，不保存 Cookie，不重试 POST。扩展重试处理器时仅显式允许可安全重放的幂等调用。
+
+为指定名称配置 `options.TrustOrigin(issuer, () => correlations.Get())` 后，只有目标和受信地址均为 HTTPS，主机、端口匹配，无用户信息且没有冲突 Host 头时才保留调用者显式添加的 Authorization。关联 ID 按每次发送从服务器上下文读取，仅接受 32 位非空 GUID。读取器应使用单例上下文访问器，避免在配置和长生命周期处理器中捕获请求或作用域服务。
+
+代理也可单独调用 `Nexus.HttpClients.Correlation.TrustedCorrelation.Write(request, trustedOrigin, correlationId)`，传入转发目标、独立配置的受信源和服务端关联值。方法会先清除已有同名头，返回值表示是否成功写入。不从请求头推断可信来源。下游仍需验证调用服务身份，无法验证时重新生成。
+
+默认工厂日志可能携带完整请求路径。组件改用 `Nexus.HttpClients.<名称>` 分类记录请求方法，省略 URL、正文、头和异常数据。业务失败由调用方按协议处理，认证中心继续只记录带客户端标识的警告。
+
+## 测试
+
+在 aspnet-core 下运行 `dotnet test framework/test/Nexus.HttpClients.Tests -m:1`。业务回归入口见[测试说明](../../test/Nexus.HttpClients.Tests/README.md)。

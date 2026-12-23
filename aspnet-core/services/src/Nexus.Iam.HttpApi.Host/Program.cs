@@ -1,7 +1,9 @@
+using Nexus.HttpClients.Configuration;
 using Nexus.Iam.HttpApi.Host.BackgroundServices;
 using Nexus.Iam.HttpApi.Host.Middleware;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
+using Volo.Abp.Tracing;
 
 namespace Nexus.Iam.HttpApi.Host;
 
@@ -21,8 +23,13 @@ public static class IamHost
         builder.Host.UseAutofac();
         builder.Services.AddScoped<AuditCleanupJob>();
         builder.Services.AddHostedService<AuditCleanup>();
-        builder.Services.AddHttpClient("Issuer", client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10));
+        builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
+            .Configure<ICorrelationIdProvider, IConfiguration>((options, correlations, config) =>
+            {
+                Uri.TryCreate(config["Issuer"], UriKind.Absolute, out var issuer);
+                options.TrustOrigin(issuer, () => correlations.Get());
+            });
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<NexusIamHttpApiHostModule>();
         builder.Services.AddScoped<IamCorrelationMiddleware>();
