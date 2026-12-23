@@ -90,6 +90,10 @@ Nexus 目前自建，后续可能迁到 Kubernetes。未来的 Python 和服务�
 
 实施时还需按[后端验证入口](../../aspnet-core/docs/testing.md)执行受影响的自动化回归。优先保留现有的审计保留期、授权和宿主装配测试。
 
+### 实施与验收状态
+
+集成验证为 `BLOCKED`。A2、A4、A5 和 A6 的受控端点场景通过，A7、A8 通过。A1、A3、A6 的真实 Nacos 断言曾全部通过，但该轮清理失败，修正后的复验在 Docker 初始化时中断。IAM 审计及浏览器等完整回归尚未通过。详见[实施记录](../../docs/framework/configuration-center/changes/0002-implementation.md)、[审查修正](../../docs/framework/configuration-center/changes/0003-review.md)和[部署与回退](../../docs/framework/configuration-center/deployment.md)。
+
 ## Out of Scope
 
 - 不自研配置中心服务端、管理界面或配置发布 API，不接入服务注册与发现。
