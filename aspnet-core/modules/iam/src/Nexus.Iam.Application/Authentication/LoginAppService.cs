@@ -6,6 +6,7 @@ using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
 using Volo.Abp.Identity;
+using Volo.Abp.ObjectMapping;
 using Volo.Abp.Security.Claims;
 using User = Volo.Abp.Identity.IdentityUser;
 
@@ -21,6 +22,7 @@ public class LoginAppService : ApplicationService, ILoginAppService
     private readonly IdentityUserManager users;
     private readonly ICurrentPrincipalAccessor principal;
     private readonly IdentitySecurityLogManager audit;
+    private readonly IObjectMapper<NexusIamApplicationModule> mapper;
 
     public LoginAppService(
         LoginManager login,
@@ -28,7 +30,8 @@ public class LoginAppService : ApplicationService, ILoginAppService
         SessionManager sessions,
         IdentityUserManager users,
         ICurrentPrincipalAccessor principal,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit,
+        IObjectMapper<NexusIamApplicationModule> mapper)
     {
         this.login = login;
         this.clients = clients;
@@ -36,6 +39,7 @@ public class LoginAppService : ApplicationService, ILoginAppService
         this.users = users;
         this.principal = principal;
         this.audit = audit;
+        this.mapper = mapper;
     }
 
     public virtual async Task<LoginResultDto> LoginAsync(LoginInput input, CancellationToken ct)
@@ -50,11 +54,8 @@ public class LoginAppService : ApplicationService, ILoginAppService
         await RecordLoginAsync(result.User, input.UserName, result.Reason, input.ApplicationCode);
 
         if (result.Outcome != LoginOutcome.Success)
-        {
-            var challenge = result.Outcome == LoginOutcome.Challenge
-                ? new LoginChallengeDto("password", result.InvalidPasswordChange) : null;
-            return new LoginResultDto(result.Outcome, null, null, challenge);
-        }
+            return LoginResultMapper.MapUnsuccessful(result);
+
         var id = result.User!.Id;
         var sid = await sessions.CreateAsync(id, input.Device);
         return new LoginResultDto(LoginOutcome.Success, id, sid, null);
@@ -63,7 +64,7 @@ public class LoginAppService : ApplicationService, ILoginAppService
     public virtual async Task<LoginApplicationDto?> ResolveAsync(string id, string callback, CancellationToken ct)
     {
         var target = await clients.ResolveAsync(id, callback, ct);
-        return target == null ? null : new LoginApplicationDto(target.Code, target.Name, target.Icon, target.Enabled);
+        return target == null ? null : mapper.Map<BusinessApplication, LoginApplicationDto>(target);
     }
 
     public virtual Task<bool> ClientEnabledAsync(string? id, string application, CancellationToken ct)

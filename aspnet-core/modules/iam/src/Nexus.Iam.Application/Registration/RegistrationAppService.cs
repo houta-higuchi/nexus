@@ -6,6 +6,7 @@ using OpenIddict.Abstractions;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
+using Volo.Abp.ObjectMapping;
 using static Nexus.Iam.Errors.IamErrorCodes;
 using static Nexus.Iam.Errors.RegistrationErrorCodes;
 
@@ -18,19 +19,22 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
     private readonly IApplicationRepository applications;
     private readonly IOpenIddictApplicationManager clients;
     private readonly IdentitySecurityLogManager audit;
+    private readonly IObjectMapper<NexusIamApplicationModule> mapper;
 
     public RegistrationAppService(
         ApplicationManager registration,
         IAdminAccess authorization,
         IApplicationRepository applications,
         IOpenIddictApplicationManager clients,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit,
+        IObjectMapper<NexusIamApplicationModule> mapper)
     {
         this.registration = registration;
         this.authorization = authorization;
         this.applications = applications;
         this.clients = clients;
         this.audit = audit;
+        this.mapper = mapper;
     }
 
     public virtual async Task<List<ApplicationSummaryDto>> GetApplicationsAsync(int? page, CancellationToken ct)
@@ -100,7 +104,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
     {
         await authorization.RequireAsync(ct, "IAM.Applications");
         return (await applications.ListAsync(page, ct))
-            .Select(a => new ApplicationSummaryDto(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToList();
+            .Select(mapper.Map<BusinessApplication, ApplicationSummaryDto>).ToList();
     }
 
     private Task RecordAsync(string action, string application, string? id, bool enabled) =>

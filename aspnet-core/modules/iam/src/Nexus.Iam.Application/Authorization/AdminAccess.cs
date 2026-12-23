@@ -2,6 +2,7 @@ using Nexus.Iam.Applications;
 using Nexus.Iam.Roles;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
+using Volo.Abp.ObjectMapping;
 using Volo.Abp.PermissionManagement;
 
 namespace Nexus.Iam.Authorization;
@@ -12,17 +13,20 @@ public sealed class AdminAccess : IAdminAccess, ITransientDependency
     private readonly IRoleRepository roles;
     private readonly Volo.Abp.Users.ICurrentUser actor;
     private readonly IdentitySecurityLogManager audit;
+    private readonly IObjectMapper<NexusIamApplicationModule> mapper;
 
     public AdminAccess(
         ApplicationAccess access,
         IRoleRepository roles,
         Volo.Abp.Users.ICurrentUser actor,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit,
+        IObjectMapper<NexusIamApplicationModule> mapper)
     {
         this.access = access;
         this.roles = roles;
         this.actor = actor;
         this.audit = audit;
+        this.mapper = mapper;
     }
 
     public async Task RequireAsync(CancellationToken ct, params string[] operations)
@@ -50,7 +54,7 @@ public sealed class AdminAccess : IAdminAccess, ITransientDependency
     public async Task<List<ApplicationSummaryDto>> ApplicationsAsync(Guid userId, int page, CancellationToken ct)
     {
         return (await roles.AccessibleAsync(userId, page, ct))
-            .Select(a => new ApplicationSummaryDto(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToList();
+            .Select(mapper.Map<BusinessApplication, ApplicationSummaryDto>).ToList();
     }
 
     public async Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)
