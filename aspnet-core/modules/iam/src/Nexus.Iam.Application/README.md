@@ -19,7 +19,9 @@
 
 登录、个人资料、会话生命周期和安全历史的契约及实现均禁用远程发布。管理端的两项列表查询复用本地服务的授权、查询和结果映射，调用方向单一，沿用调用方的工作单元。
 
-[PageLimits](Pagination/PageLimits.cs) 维护列表默认页大小和注册查询页码上限。[Nexus.Core 的 BrowserInfo](../../../../framework/src/Nexus.Core/README.md) 从浏览器标识中提取名称。安全历史无法识别时显示“未知”。
+管理列表通过 [PageLimits](Pagination/PageLimits.cs) 复用 [Nexus.Application.Contracts](../../../../framework/src/Nexus.Application.Contracts/README.md) 的页码、页大小和乘积校验。用户每页默认 20、最多 100。角色与权限固定 50。应用和客户端固定 50，且最多 40,000,000 页。会话和审计固定 20。超出范围在应用层抛出 Nexus.Iam:InvalidRequest，管理 API 返回无正文的 400。保留 [IAM 列表返回类型](../Nexus.Iam.Application.Contracts/README.md)，可运行[分页集成测试](../../test/Nexus.Iam.IntegrationTests/Pagination/PaginationTests.cs) 对照 HTTP 与直接调用。
+
+[Nexus.Core 的 BrowserInfo](../../../../framework/src/Nexus.Core/README.md) 从浏览器标识中提取名称。安全历史无法识别时显示“未知”。
 
 ## 应用信息映射
 

@@ -38,6 +38,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 | 空库迁移、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
 | 用户软删除唯一索引、业务应用并发冲突 | [DatabaseConstraintTests](Bootstrap/DatabaseConstraintTests.cs) |
 | 授权码、PKCE、回调和登录保护 | [AuthorizationTests](Authentication/AuthorizationTests.cs)、[ProtectionTests](Authentication/ProtectionTests.cs) |
+| 管理列表返回形状、分页错误与直接调用 | [PaginationTests](Pagination/PaginationTests.cs) |
 | 用户与角色管理 | [UserManagementTests](Users/UserManagementTests.cs)、[RoleTests](Roles/RoleTests.cs)、[RoleBrowserTests](Roles/RoleBrowserTests.cs) |
 | 注册应用和客户端 | [RegistrationTests](Registration/RegistrationTests.cs)、[RegistrationBrowserTests](Registration/RegistrationBrowserTests.cs) |
 | 管理端授权、个人登录记录归属、审计清理提交与回滚 | [AdminFixture](Fixtures/AdminFixture.cs)、[AuditTests](Auditing/AuditTests.cs) |

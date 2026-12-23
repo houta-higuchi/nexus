@@ -1,0 +1,39 @@
+# Nexus.Application.Contracts
+
+纯 .NET 类库，业务契约项目通过 ProjectReference 引用，无 ABP 模块入口、外部配置、EF Core 或 HTTP 依赖。ABP 的分页 DTO 使用 SkipCount、MaxResultCount、TotalCount。需要按页码查询并返回 total/items 时，使用本组件。
+
+## 列表输入
+
+[PageInput](Pagination/PageInput.cs) 默认 Page 为 1、PageSize 为 20，Sorting 为 null。页码从 1 开始，每页 1 至 100 条。页码与页大小的乘积最多为 Int32.MaxValue，先做除法比较，再计算偏移量。以每页 100 条为例，最后允许的页码是 21,474,836。
+
+HTTP 模型或 ABP 使用 Data Annotations 的 IValidatableObject 入口校验。应用层在查询前调用 `input.GetOffset()`，直接调用也会校验。无效时抛出 ValidationException。协议层负责映射到参数错误。
+
+排序默认关闭。每种查询在具名输入内声明允许的完整排序值，区分大小写。缺省使用 null。以下输入只允许 Name 或 Name desc，其他值和拼接的表达式均拒绝。白名单是受保护的成员，客户端不能提交。
+
+```csharp
+using Nexus.Application.Contracts.Pagination;
+
+namespace Example.Products;
+
+public sealed class GetProductListInput : PageInput
+{
+    public GetProductListInput()
+    {
+    }
+
+    protected override IReadOnlyList<string> AllowedSortings
+    {
+        get { return ["Name", "Name desc"]; }
+    }
+}
+```
+
+应用服务先调用 `var offset = input.GetOffset();`，再按过滤条件计数。按白名单将排序值映射到强类型表达式，如 Name desc 使用 `OrderByDescending(p => p.Name).ThenBy(p => p.Id)`，其余按名称升序并用 Id 兜底。执行数据库端分页与投影，异步查询传递 CancellationToken。不要把请求字符串直接传给动态查询。
+
+## 返回结果和旧接口
+
+新列表返回 [PageResultDto&lt;T&gt;](Pagination/PageResultDto.cs)，例如 `new PageResultDto<string>(1, ["Desk"])` 按 Web JSON 选项输出 `{"total":1,"items":["Desk"]}`。Total 为 long，表示过滤后的总数。空页返回空数组并保留总数。
+
+已有模块可复用 `PageInput.IsValidPage(page, pageSize)`，自行补齐缺省值和更严格的业务上限。[IAM 适配](../../../modules/iam/src/Nexus.Iam.Application/Pagination/PageLimits.cs) 保留原接口和 [IAM 的 PageResultDto](../../../modules/iam/src/Nexus.Iam.Application.Contracts/Pagination/PageResultDto.cs)，不将本项目的输入或输出发布到旧 API。
+
+在 aspnet-core 下执行 `dotnet test framework/test/Nexus.Application.Contracts.Tests`，参考[可编译查询示例](../../test/Nexus.Application.Contracts.Tests/Pagination/PageInputTests.cs)。IAM 端按[测试环境](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)准备 Docker，执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter FullyQualifiedName~PaginationTests`。

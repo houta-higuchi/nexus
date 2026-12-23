@@ -68,7 +68,7 @@
 
 - 从聚合对应的服务开始。按调用者、权限、发布方式和独立流程拆分，如管理员的 UserAppService 与个人自助的 ProfileAppService。同一业务可有多个服务，无需按行数拆分或强制分离读写。
 - 同一模块内默认避免应用服务互调。可复用查询提取到 Queries，流程提取到 Workflows，授权放 Authorization，核心规则交给领域对象或服务。复用完整用例时通过接口调用，确认没有循环，验证权限、审计、工作单元及失败语义。
-- 输入按用例独立定义，创建、更新各用自己的 Input，输出用 Dto 后缀。输入与输出分离，含义和可见范围一致的输出可以复用。分页优先用 ABP 基础类型，已有 API 先核对总数字段、页码语义和序列化格式。
+- 输入按用例独立定义，创建、更新各用自己的 Input，输出用 Dto 后缀。输入与输出分离，含义和可见范围一致的输出可以复用。按页码查询的新列表使用 [PageInput 和 PageResultDto](../framework/src/Nexus.Application.Contracts/README.md)。已发布接口保留总数字段、页码语义和序列化格式，适配层可复用 PageInput.IsValidPage。
 - Contracts 负责必填、长度、范围、格式和基本字段关系，优先使用 Data Annotations 与 ABP 验证。应用层处理上下文和复杂组合条件，必要时提取 Validators。状态变更、唯一性、密码策略等约束由领域层维护。不要为简单校验引入新的验证框架。
 
 ### 权限与准入
