@@ -37,9 +37,10 @@ public class UserAppService : ApplicationService, IUserAppService
 
     public virtual async Task<PageResultDto<UserSummaryDto>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct)
     {
-        if (pageSize is < 1 or > 100 || page is < 1 || page > int.MaxValue / (pageSize ?? PageLimits.UserPageSize) || userName?.Length > 256)
+        if (userName?.Length > 256)
             throw new BusinessException(InvalidRequest);
-        return await ListAsync(userName, page ?? 1, pageSize ?? PageLimits.UserPageSize, ct);
+        var (number, size) = PageLimits.Users(page, pageSize);
+        return await ListAsync(userName, number, size, ct);
     }
 
     public virtual async Task CreateAsync(CreateUserInput input, CancellationToken ct)

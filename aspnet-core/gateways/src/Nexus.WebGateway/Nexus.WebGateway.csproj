@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <ProjectReference Include="../../../framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj" />
+    <ProjectReference Include="../../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <ProjectReference Include="../../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../../../framework/src/Nexus.Bff/Nexus.Bff.csproj" />
     <PackageReference Include="Volo.Abp.Autofac" />
   </ItemGroup>

@@ -4,7 +4,7 @@
 
 ## 从需求定位代码
 
-[IamDbContext](Data/IamDbContext.cs) 保留 DbSet 与模型装配入口。[ConfigureIam](Data/IamDbContextModelBuilderExtensions.cs) 依次配置 Identity、OpenIddict、权限、设置与审计，再通过 [ApplyNexusConfigurations](../../../../framework/src/Nexus.EntityFrameworkCore/Mapping/NexusModelBuilderExtensions.cs) 发现当前程序集内带 `[NexusConfiguration<IamDbContext>]` 的映射。新增独立配置无需维护清单。[IamDbContextFactory](Data/IamDbContextFactory.cs) 供 EF 工具在设计时创建上下文。
+[IamDbContext](Data/IamDbContext.cs) 保留 DbSet 与模型装配入口。[ConfigureIamModules](Data/IamDbContextModelBuilderExtensions.cs) 先导入 Identity、OpenIddict、权限、设置与审计模型。ABP 基类只为调用时已知的实体注册软删除与租户过滤，因此导入后再调用基类，最后通过 [ApplyNexusConfigurations](../../../../framework/src/Nexus.EntityFrameworkCore/Mapping/NexusModelBuilderExtensions.cs) 发现当前程序集内带 `[NexusConfiguration<IamDbContext>]` 的映射。新增独立配置无需维护清单。[IamDbContextFactory](Data/IamDbContextFactory.cs) 供 EF 工具在设计时创建上下文。
 
 | 业务 | 映射 | 仓储 |
 | --- | --- | --- |
@@ -17,10 +17,12 @@
 
 [AddNexusDbContext](../../../../framework/src/Nexus.EntityFrameworkCore/README.md) 注册 IamDbContext。BusinessApplication 和 UnifiedSession 沿用原有 POCO，五个 `EfCore…Repository` 通过 `ITransientDependency` 按 ABP 约定注册为领域接口。自然键、相等性、跟踪更新与行锁仍由专用实现维护。
 
-[PostgreSQL 模块](../../../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) 为 IAM 提供运行时配置。Identity、OpenIddict、PermissionManagement 已由各自 ABP 模块注册，通过 `ConfigureNexusDbContext` 接入同一提供程序。两个保存拦截器限定到这四个上下文。
+直接通过 IamDbContext 联查用户、角色、角色成员、权限授予和安全日志，默认遵守实体的软删除与租户过滤。IdentityDbContext 仍由 ABP Identity 模块管理。两者都只允许已授权操作在受限作用域内切换过滤器，详见[真实数据库测试](../../test/Nexus.Iam.IntegrationTests/Bootstrap/DatabaseConstraintTests.cs)。
+
+[PostgreSQL 模块](../../../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) 为 IAM 提供运行时配置和离线工厂设置。两者使用相同的 PostgreSQL 提供程序和 SplitQuery 设置。Identity、OpenIddict、PermissionManagement 已由各自 ABP 模块注册，通过 `ConfigureNexusDbContext` 接入同一提供程序。两个保存拦截器限定到这四个上下文。
 
 - [SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 为新建的 Nexus 和 Nexus.DbMigrator 安全日志补齐缺失的时间和关联标识，时间来自注入的 `TimeProvider`，按 UTC 写入，按允许列表过滤额外字段。
-- [UniqueConstraintInterceptor](Interceptors/UniqueConstraintInterceptor.cs) 将异步保存时 PostgreSQL 唯一约束冲突转换成 `Nexus.Iam:DuplicateRecord` 业务异常。
+- [UniqueConstraintInterceptor](Interceptors/UniqueConstraintInterceptor.cs) 使用 [PostgreSQL 分类](../../../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/Diagnostics/PostgreSqlErrors.cs)，只将异步保存时的唯一约束冲突转换成 `Nexus.Iam:DuplicateRecord`，保留原始更新异常及驱动异常。其余异常交给 EF 和 ABP 处理。乐观并发异常在管理 API 返回 409 及 `Nexus.Iam:ConcurrencyConflict`，在个人资料返回 412。
 
 ## 数据变更
 

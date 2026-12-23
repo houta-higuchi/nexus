@@ -4,6 +4,8 @@ ABP 模块入口为 [NexusAuthServerModule](NexusAuthServerModule.cs)。
 
 统一登录、应用门户和个人中心共用这个 HTTPS 入口。[Program.cs](Program.cs) 装配 ABP 和 OpenIddict，[LoginEndpoints.cs](Authentication/LoginEndpoints.cs) 注册路由，由 [LoginHandler](Authentication/LoginHandler.cs)、[AuthorizationHandler](Authentication/AuthorizationHandler.cs) 和 [SessionHandler](Authentication/SessionHandler.cs) 分别处理登录、授权和会话请求，[ProfileEndpoints.cs](Profile/ProfileEndpoints.cs) 处理个人资料和设备操作。[ProfileFilter](Profile/ProfileFilter.cs) 校验当前会话与防伪令牌。[BackchannelLogout](Logout/BackchannelLogout.cs) 负责登出通知。
 
+[通用外层管道](../../../framework/src/Nexus.AspNetCore/README.md)在认证和事务之前建立关联并记录请求。登录失败计数随用例提交，登录成功提交后才写 Cookie。其余端点认证仍在 AuthTransactionMiddleware 的事务内，未处理异常先退出事务再返回空 500。
+
 ## 构建与启动
 
 先用 [DbMigrator](../Nexus.DbMigrator/README.md) 初始化 PostgreSQL，再按[部署指南](../../../../docs/iam/login/deployment.md)构建 SSO 并配置 HTTPS。注入 `ConnectionStrings__Default` 和带尾斜线的 `Issuer`。认证中心与 SSO 页面同源，启动后可通过 `/.well-known/openid-configuration` 检查颁发者及协议端点。
@@ -19,6 +21,8 @@ dotnet run --project services/src/Nexus.AuthServer -- --webroot="$PWD/../apps/ss
 授权测试使用 Docker 隔离容器。管理员首次改密和跨站登录的浏览器测试见[集成测试说明](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
 
 生产环境通过配置注入 SigningCertificate、EncryptionCertificate、KeyCertificate 的 PFX 路径及同名追加 Password 的密码。KeyDirectory 指向 AuthServer 实例间共享的受限目录，与网关隔离。Testing 环境仅供自动化测试，会使用临时密钥。
+
+[Data Protection](../../../framework/src/Nexus.DataProtection/README.md) 维持应用名 `Nexus.AuthServer`。OpenIddict 的签名和加密证书仍由认证中心独立加载。
 
 ## 登录与会话接口
 

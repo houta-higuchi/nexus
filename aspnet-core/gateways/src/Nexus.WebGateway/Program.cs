@@ -1,10 +1,11 @@
-using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nexus.Bff.Authentication;
 using Nexus.Bff.Endpoints;
-using Nexus.WebGateway.DataProtection;
+using Nexus.DataProtection.Configuration;
 using Nexus.WebGateway.Middleware;
+using Nexus.WebGateway.Routing;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Nexus.WebGateway;
 
@@ -22,7 +23,6 @@ public static class WebGateway
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder.WebHost);
         if (settings != null) builder.Configuration.AddConfiguration(settings);
-        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         var site = builder.Configuration["Site"] ?? "IAM";
         if (!System.Text.RegularExpressions.Regex.IsMatch(site, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z"))
             throw new InvalidOperationException("Invalid gateway site");
@@ -30,12 +30,9 @@ public static class WebGateway
         if (home.Scheme != "https" || home.AbsolutePath != "/" || home.Query + home.Fragment + home.UserInfo != "")
             throw new InvalidOperationException("Gateway home must be an HTTPS origin");
         var config = builder.Configuration;
-        var protection = builder.Services.AddDataProtection().SetApplicationName("Nexus.WebGateway." + site);
-        if (builder.Environment.IsEnvironment("Testing"))
-            builder.Services.AddSingleton<IDataProtectionProvider, TestKeyProvider>();
-        else protection.PersistKeysToFileSystem(new DirectoryInfo(config["KeyDirectory"]!))
-            .ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
-                config["KeyCertificate"]!, config["KeyCertificatePassword"]));
+        builder.AddNexusDataProtection("Nexus.WebGateway." + site);
+        if (config[site + ":Api"] != null)
+            builder.Services.TryAddSingleton<IForwarderHttpClientFactory, ApiForwarderFactory>();
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusWebGatewayModule>();
         builder.AddBff(site);

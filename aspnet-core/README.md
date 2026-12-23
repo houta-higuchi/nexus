@@ -8,10 +8,16 @@
 | [Nexus.AuthServer](services/src/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
 | [Nexus.Iam.HttpApi.Host](services/src/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
 | [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
+| [Nexus.Application.Contracts](framework/src/Nexus.Application.Contracts/README.md) | 纯 .NET 类库 | 新列表的分页输入、排序白名单和 total/items 结果 |
+| [Nexus.Application.Contracts.Tests](framework/test/Nexus.Application.Contracts.Tests/README.md) | 测试 | 分页边界、排序和 JSON 契约 |
+| [Nexus.Application](framework/src/Nexus.Application/README.md) | 类库 | 只读与 CRUD 服务、强类型分页、模块输出映射 |
+| [Nexus.Application.Tests](framework/test/Nexus.Application.Tests/README.md) | 测试 | 直接调用授权、领域写入和 SQL 投影 |
 | [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) | 类库 | 周期任务调度、取消与独立工作单元 |
 | [Nexus.BackgroundWorkers.Tests](framework/test/Nexus.BackgroundWorkers.Tests/README.md) | 测试 | 可控时间、作用域释放和失败恢复 |
 | [Nexus.Core](framework/src/Nexus.Core/README.md) | 纯 .NET 类库 | 从 User-Agent 文本提取浏览器名称 |
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
+| [Nexus.DataProtection](framework/src/Nexus.DataProtection/README.md) | 类库 | 加载密钥环证书和隔离各宿主的票据 |
+| [Nexus.DataProtection.Tests](framework/test/Nexus.DataProtection.Tests/README.md) | 测试 | 验证启动校验和临时密钥替换 |
 | [Nexus.Domain.Shared](framework/src/Nexus.Domain.Shared/README.md) | 纯 .NET 类库 | 错误资源查找、格式参数和回退 |
 | [Nexus.Domain.Tests](framework/test/Nexus.Domain.Tests/README.md) | 测试 | 错误消息和 ABP 领域约定 |
 | [Nexus.EntityFrameworkCore](framework/src/Nexus.EntityFrameworkCore/README.md) | 类库 | 注册上下文、默认聚合仓储与业务映射 |
@@ -21,6 +27,8 @@
 | [Nexus.HttpClients.Tests](framework/test/Nexus.HttpClients.Tests/README.md) | 测试 | 验证出站配置、头隔离和失败处理 |
 | [Nexus.Redis](framework/src/Nexus.Redis/README.md) | 类库 | 按需加载 Redis 连接、验证配置和探测可用性 |
 | [Nexus.Redis.Tests](framework/test/Nexus.Redis.Tests/README.md) | 测试 | 验证 Redis 连接与健康检查 |
+| [Nexus.AspNetCore](framework/src/Nexus.AspNetCore/README.md) | 类库 | 普通启动器、请求日志、关联与异常边界 |
+| [Nexus.AspNetCore.Tests](framework/test/Nexus.AspNetCore.Tests/README.md) | 测试 | 验证普通管道与受信证书 |
 | [Nexus.Bff](framework/src/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
 | [Nexus.Iam.Domain.Shared](modules/iam/src/Nexus.Iam.Domain.Shared/README.md) | 类库 | 共享定义 |
 | [Nexus.Iam.Domain](modules/iam/src/Nexus.Iam.Domain/README.md) | 类库 | 领域规则与仓储接口 |
@@ -128,6 +136,6 @@ GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 
 
 IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.Audit。请求可指定 `page`（从 1 开始，每页 20 条）与 `requestId`（精确匹配）。响应为按时间倒序的事件数组，包含 UTC 时间、操作者、对象、应用、IP、浏览器类别、事件、结果和关联请求 ID。未登录返回 401，缺少授权返回 403。撤权立即限制查询，保留已有记录。
 
-认证中心和 IAM API 宿主为各自收到的请求生成响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
+认证中心、网关和 IAM API 宿主为外部请求生成唯一响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。配置[网关和 IAM 的双向 TLS](gateways/src/Nexus.WebGateway/README.md#跨服务关联)可复用网关生成的关联值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
 
 IAM API 宿主通过 [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) 在启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。每轮独立事务，失败后下一轮继续执行。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。

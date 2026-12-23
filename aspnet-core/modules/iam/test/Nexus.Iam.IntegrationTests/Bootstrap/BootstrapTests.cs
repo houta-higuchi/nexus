@@ -48,6 +48,19 @@ public class BootstrapTests
             await unit.CompleteAsync();
             await host.StopAsync();
         }
+        var fileSecret = settings["File:Secret"];
+        settings["File:Secret"] = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DbBootstrap.RunAsync(settings));
+        await Inspection.RunAsync<SeedFixture>(settings, async services =>
+        {
+            var db = await services.Contexts.GetDbContextAsync();
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.NotEmpty(await db.Database.GetAppliedMigrationsAsync());
+            Assert.Null(await services.Users.FindByNameAsync("admin"));
+            Assert.Empty(await db.Applications.ToListAsync());
+            Assert.Equal(0, await services.Clients.CountAsync());
+        });
+        settings["File:Secret"] = fileSecret;
         await DbBootstrap.RunAsync(settings);
         var password = "Ab1!" + Guid.NewGuid();
         var secret = Guid.NewGuid().ToString("N");
@@ -78,6 +91,8 @@ public class BootstrapTests
             var clients = services.Clients;
             var provider = services.Contexts;
             var db = await provider.GetDbContextAsync();
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.False(db.Database.HasPendingModelChanges());
             var applications = await db.Applications.ToListAsync();
             Assert.Equal(2, applications.Count);
             Assert.Contains(new BusinessApplication("IAM", "IAM", "https://iam.example.org/", true), applications);

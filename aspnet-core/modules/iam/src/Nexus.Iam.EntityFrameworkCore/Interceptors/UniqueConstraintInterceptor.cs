@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Nexus.EntityFrameworkCore.PostgreSql.Diagnostics;
 using Nexus.Iam.Errors;
-using Npgsql;
 using Volo.Abp;
 
 namespace Nexus.Iam.EntityFrameworkCore;
@@ -16,8 +16,8 @@ internal sealed class UniqueConstraintInterceptor : SaveChangesInterceptor
     public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData,
         CancellationToken cancellationToken = default)
     {
-        if (eventData.Exception is DbUpdateException
-            { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } error)
+        if (eventData.Exception is DbUpdateException error &&
+            PostgreSqlErrors.Classify(error) == DatabaseError.UniqueViolation)
             throw new BusinessException(IamErrorCodes.DuplicateRecord, innerException: error);
 
         return Task.CompletedTask;

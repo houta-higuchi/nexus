@@ -8,6 +8,8 @@ IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../..
 
 [Nexus.HttpClients](../../../framework/src/Nexus.HttpClients/README.md) 的 Issuer 客户端默认超时 10 秒，禁用重定向和 Cookie，可用 `Nexus__HttpClients__Issuer__Timeout` 覆盖。仅向配置的 HTTPS 源保留会话校验所需的 Bearer 和服务端生成的关联 ID。
 
+[通用外层管道](../../../framework/src/Nexus.AspNetCore/README.md)保留 AdminFilter 的拒绝记录与事务，默认忽略客户端指定的关联值。配置[网关双向 TLS](../../../gateways/src/Nexus.WebGateway/README.md#跨服务关联)后允许来自指定证书的请求沿用关联值。
+
 ## 启动
 
 先运行 [DbMigrator](../Nexus.DbMigrator/README.md)，再启动 [AuthServer](../Nexus.AuthServer/README.md)。本宿主不在启动时执行数据库迁移。按[部署指南](../../../../docs/iam/login/deployment.md)注入以下配置，然后在 `aspnet-core/` 下执行构建与启动命令。

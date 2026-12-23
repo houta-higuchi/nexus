@@ -23,10 +23,21 @@ public class GatewayTests
         settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
         settings["IAM:Api"] = "https://api.example.org/";
         settings["Issuer"] = "https://auth.example.org/";
-        var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        var assets = Path.Combine(AppContext.BaseDirectory, "TestData", "Desk");
+        var app = await GatewayHost.CreateAsync(["--environment=Testing", "--webroot=" + assets], settings, web => web.UseTestServer());
         await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
+        const string header = "X-Correlation-Id";
+        var external = Guid.NewGuid().ToString("N");
+        client.DefaultRequestHeaders.Add(header, external);
+        using var page = await client.GetAsync("/index.html");
+        page.EnsureSuccessStatusCode();
+        var pageId = Assert.Single(page.Headers.GetValues(header));
+        Assert.NotEqual(external, pageId);
+        using var foreign = await client.GetAsync("https://foreign.example/index.html");
+        Assert.Equal(400, (int)foreign.StatusCode);
+        Assert.NotEqual(pageId, Assert.Single(foreign.Headers.GetValues(header)));
         Assert.Equal(400, (int)(await client.GetAsync("https://foreign.example/bff/login")).StatusCode);
         foreach (var target in new[] { "https://external.invalid", "//evil", "/\\evil", "/%2fhost" })
             Assert.Equal(400, (int)(await client.GetAsync("/bff/login?returnUrl=" + Uri.EscapeDataString(target))).StatusCode);
@@ -76,6 +87,7 @@ public class GatewayTests
         using var response = await client.GetAsync("/bff/user");
         Assert.Equal(503, (int)response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Single(response.Headers.GetValues("X-Correlation-Id"));
     }
 
     [Fact]
