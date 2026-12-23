@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Docker.DotNet.Models;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
@@ -14,13 +15,14 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 public sealed class NacosFixture : IAsyncLifetime
 {
+    private static readonly TimeSpan OperationTimeout = TimeSpan.FromMinutes(5);
     private const string NamespaceId = "dev";
     private const string Group = "NEXUS";
     private const string DataId = "iam-api.json";
     private const string Target = $"config?namespaceId={NamespaceId}&groupName={Group}&dataId={DataId}";
     private const string Reader = "iam-reader";
     private const string Role = "iam-read";
-    private readonly PostgreSqlContainer _postgres = IamDatabase.Create();
+    private readonly PostgreSqlContainer _postgres = CreateDatabase();
     private readonly IContainer _nacos = new ContainerBuilder()
         .WithImage("nacos/nacos-server:v3.2.4")
         .WithEnvironment("MODE", "standalone")
@@ -28,27 +30,33 @@ public sealed class NacosFixture : IAsyncLifetime
         .WithEnvironment("NACOS_DEPLOYMENT_TYPE", "server")
         .WithEnvironment("JVM_XMS", "256m")
         .WithEnvironment("JVM_XMN", "128m")
-        .WithEnvironment("JAVA_OPT_EXT", "-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2")
+        // 隔离 Derby 数据目录，并为首次创建系统表预留连接时间。
+        .WithTmpfsMount("/home/nacos/data")
+        .WithEnvironment("JAVA_OPT_EXT",
+            "-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -Ddb.pool.config.connection-timeout=300000")
         .WithEnvironment("NACOS_AUTH_ENABLE", "true")
         .WithEnvironment("NACOS_AUTH_TOKEN", Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)))
         .WithEnvironment("NACOS_AUTH_IDENTITY_KEY", Guid.NewGuid().ToString("N"))
         .WithEnvironment("NACOS_AUTH_IDENTITY_VALUE", Guid.NewGuid().ToString("N"))
         .WithPortBinding(8848, true)
         .WithCreateParameterModifier(p => p.HostConfig.PortBindings["8848/tcp"].Single().HostIP = "127.0.0.1")
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
-            request => request.ForPort(8848).ForPath("/nacos/v3/admin/core/state/readiness")
-                .UsingHttpMessageHandler(LoopbackHandler()),
-            strategy => strategy.WithTimeout(TimeSpan.FromMinutes(25))))
         .Build();
-    private readonly HttpClient _publisher = new HttpClient(LoopbackHandler());
+    private readonly HttpClient _publisher = CreateClient();
     private readonly string _password = Guid.NewGuid().ToString("N");
 
     public NacosFixture()
     {
     }
 
-    private static HttpClientHandler LoopbackHandler() =>
-        new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false };
+    private static PostgreSqlContainer CreateDatabase() =>
+        new PostgreSqlBuilder().WithImage("postgres:16-alpine")
+            .WithTmpfsMount("/var/lib/postgresql/data")
+            .Build();
+
+    private static HttpClient CreateClient() => new HttpClient(new HttpClientHandler
+    {
+        UseProxy = false, AllowAutoRedirect = false, UseCookies = false
+    }) { Timeout = Timeout.InfiniteTimeSpan };
 
     private string ServerUrl
     {
@@ -67,6 +75,7 @@ public sealed class NacosFixture : IAsyncLifetime
         settings["Nacos:DataId"] = DataId;
         settings["Nacos:Username"] = Reader;
         settings["Nacos:Password"] = _password;
+        settings["Nacos:TimeoutSeconds"] = "180";
         return settings;
     }
 
@@ -77,7 +86,8 @@ public sealed class NacosFixture : IAsyncLifetime
     private async Task PrepareNacosAsync()
     {
         await _nacos.StartAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await WaitForServerAsync();
+        using var timeout = new CancellationTokenSource(OperationTimeout);
         var ct = timeout.Token;
         var admin = Guid.NewGuid().ToString("N");
         await PostAsync("auth/user/admin", new() { ["password"] = admin }, ct);
@@ -89,6 +99,36 @@ public sealed class NacosFixture : IAsyncLifetime
         {
             ["role"] = Role, ["resource"] = $"{NamespaceId}:{Group}:config/{DataId.Replace(".", "[.]")}", ["action"] = "r"
         }, ct);
+    }
+
+    private async Task WaitForServerAsync()
+    {
+        var minutes = int.TryParse(Environment.GetEnvironmentVariable("NEXUS_NACOS_WAIT_MINUTES"), out var value)
+            && value > 0 ? value : 5;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(minutes));
+        var ct = timeout.Token;
+        using var configuration = TestcontainersSettings.OS.DockerEndpointAuthConfig
+            .GetDockerClientConfiguration(Guid.Empty);
+        using var docker = configuration.CreateClient();
+        while (true)
+        {
+            try
+            {
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                attempt.CancelAfter(TimeSpan.FromSeconds(15));
+                using var response = await _publisher.GetAsync(ServerUrl + "/v3/admin/core/state/readiness", attempt.Token);
+                if (response.IsSuccessStatusCode) return;
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested &&
+                error is HttpRequestException or OperationCanceledException)
+            {
+                // Docker 提前映射端口，连接可能被拒绝，也可能在 HTTP 服务就绪前挂起。
+            }
+            var container = await docker.Containers.InspectContainerAsync(_nacos.Id, ct);
+            if (!container.State.Running)
+                throw new InvalidOperationException($"Nacos exited during startup (exit code {container.State.ExitCode}).");
+            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+        }
     }
 
     private async Task<AuthenticationHeaderValue> LoginAsync(HttpClient client, string username, string password,
@@ -106,7 +146,7 @@ public sealed class NacosFixture : IAsyncLifetime
     internal async Task PublishAsync(int days, string namespaceId = NamespaceId, string group = Group,
         string dataId = DataId)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout = new CancellationTokenSource(OperationTimeout);
         var ct = timeout.Token;
         var document = JsonSerializer.Serialize(new { Audit = new { RetentionDays = days } });
         await PostAsync("admin/cs/config", new()
@@ -119,9 +159,9 @@ public sealed class NacosFixture : IAsyncLifetime
 
     internal async Task VerifyReadOnlyAsync()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout = new CancellationTokenSource(OperationTimeout);
         var ct = timeout.Token;
-        using var reader = new HttpClient(LoopbackHandler());
+        using var reader = CreateClient();
         using var anonymous = await reader.GetAsync(ServerUrl + "/v3/client/cs/" + Target, ct);
         Assert.Equal(HttpStatusCode.Forbidden, anonymous.StatusCode);
         reader.DefaultRequestHeaders.Authorization = await LoginAsync(reader, Reader, _password, ct);
@@ -131,7 +171,7 @@ public sealed class NacosFixture : IAsyncLifetime
 
     internal async Task DeleteAsync()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout = new CancellationTokenSource(OperationTimeout);
         var ct = timeout.Token;
         using var response = await _publisher.DeleteAsync(ServerUrl + "/v3/admin/cs/" + Target, ct);
         var result = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -178,10 +218,42 @@ public sealed class NacosFixture : IAsyncLifetime
         Assert.Equal(0, result.GetProperty("code").GetInt32());
     }
 
-    public async Task DisposeAsync()
+    private static async Task ReleaseDatabaseAsync(PostgreSqlContainer database)
+    {
+        try
+        {
+            if (database.State != TestcontainersStates.Running) return;
+            using var timeout = new CancellationTokenSource(OperationTimeout);
+            using var configuration = TestcontainersSettings.OS.DockerEndpointAuthConfig
+                .GetDockerClientConfiguration(Guid.Empty);
+            using var docker = configuration.CreateClient();
+            docker.DefaultTimeout = OperationTimeout;
+            // 高负载时 Docker 可能在 PostgreSQL 完成停机前返回，确认退出再删除容器。
+            await docker.Containers.StopContainerAsync(database.Id,
+                new ContainerStopParameters { WaitBeforeKillSeconds = 180 }, timeout.Token);
+            await docker.Containers.WaitContainerAsync(database.Id, timeout.Token);
+        }
+        finally
+        {
+            await database.DisposeAsync();
+        }
+    }
+
+    private async Task ReleaseNacosAsync()
+    {
+        try
+        {
+            await _nacos.StopAsync();
+        }
+        finally
+        {
+            await _nacos.DisposeAsync();
+        }
+    }
+
+    public Task DisposeAsync()
     {
         _publisher.Dispose();
-        await _nacos.DisposeAsync();
-        await _postgres.DisposeAsync();
+        return Task.WhenAll(ReleaseNacosAsync(), ReleaseDatabaseAsync(_postgres));
     }
 }
