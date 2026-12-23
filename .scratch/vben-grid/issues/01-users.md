@@ -32,3 +32,5 @@ Blocked by: None
 - Integration Test 通过 `corepack pnpm test`，33 项通过，0 失败，0 跳过。Chrome 操作真实用户页，在 BFF 与 IAM HTTP 边界控制响应，保留表单、弹窗与用户 API 回归。无效输入用例出现预期校验日志。本工单未改动真实登录或密码恢复流程，以上结果不包含真实网关和后端联调。
 - Static Analysis 通过 `corepack pnpm typecheck`。核对本地适配器、用户类型、查询配置与列配置的引用，未增加跨模块依赖。工单 6 个相对链接有效。
 - Build Verification 通过 `corepack pnpm build`，转换 8326 个模块。确认生成非空的 `dist/index.html`，并在 `dist/js/users-BB70IG29.js` 中核对用户页的加载与空结果文案。
+
+- 已解决。`cce3006` 完成用户管理迁移，`60e655e` 补齐页码越界、空白错误消息和旧刷新阻塞新操作的回归，收紧列字段类型。[最终复验](../../../docs/agents/setup/changes/0007-vben-grid-implementation.md#评审修正与验证)通过 37 项，0 失败、0 跳过，类型检查与生产构建通过。记录了偶发的 ResizeObserver 通知，未观察到对操作结果的影响。

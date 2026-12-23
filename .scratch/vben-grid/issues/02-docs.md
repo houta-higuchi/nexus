@@ -19,3 +19,5 @@ Blocked by: 01
 
 - Static Analysis 使用 `python3` 核对 7 份文档的目录和 82 个相对链接，均有效。按代码块统一外层缩进后，6 段示例均与页面源码一致。核对 IAM 与 File 的表单和弹窗公开导出、Grid 适配器、类型导出、自动加载、数据映射和 `package.json` 验证脚本。
 - [实施记录](../../../docs/agents/setup/changes/0007-vben-grid-implementation.md)已回填。本工单仅改 Markdown，沿用工单 01 的 IAM 浏览器测试、类型检查与生产构建结果。
+
+- 已解决。`3ab5c84` 发布 Grid 约定和示例，`60e655e` 同步列字段约束、越界补读与写锁释放规则。复核[用户管理示例](../../../apps/docs/examples/user-management.md)的 6 段代码与页面源码一致。[实施记录](../../../docs/agents/setup/changes/0007-vben-grid-implementation.md#评审修正与验证)保留评审修正和最终验收结果。
