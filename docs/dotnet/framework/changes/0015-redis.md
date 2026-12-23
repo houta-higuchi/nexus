@@ -23,3 +23,5 @@ NexusRedisModule 使用 ConnectionStrings:Redis，在启动时按启用范围验
 NexusBffModule 通过 DependsOn 加载模块，移除 AddBff 的旧注册。TicketCache、登录上下文和登出逻辑使用原有构造函数，无需修改 Program.cs、Key 或持久化逻辑。Nexus.Redis.Tests 使用已有的 Volo.Abp.AspNetCore 和 TestHost 装配测试宿主，生产项目使用 Volo.Abp.Core。未增加包版本或引入额外的业务依赖。
 
 独立测试 8 项、通用架构 115 项、IAM 架构 4 项、真实网关和票据测试 9 项通过，解决方案构建与网关 Release 发布成功。真实 Redis 配合可暂停的令牌 HTTP 测试端点验证并发写回条件。额外验证无效连接配置、索引和票据 TTL、刷新期间替换票据。测试暴露出读取选项过早导致启动失败时无法正常关闭的问题，改为按配置注册健康检查后已复验。完整命令、结果和目录见[工单记录](../../../../.scratch/dotnet-framework/issues/14-redis.md#comments)。
+
+同步 05 和 11 后的合并提交 `7dd2e92` 已通过还原、28 项目构建、121 项通用架构和 8 项 Redis 复验。同位置增加的解决方案和文档条目均已保留，未出现生产代码冲突。
