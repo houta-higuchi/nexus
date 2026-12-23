@@ -8,12 +8,12 @@ using Volo.Abp.PermissionManagement;
 
 namespace Nexus.Iam.EntityFrameworkCore.Roles;
 
-public sealed class RoleRepository : IRoleRepository, ITransientDependency
+public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
 {
     private readonly IDbContextProvider<IamDbContext> databases;
     private readonly Volo.Abp.Guids.IGuidGenerator ids;
 
-    public RoleRepository(IDbContextProvider<IamDbContext> databases, Volo.Abp.Guids.IGuidGenerator ids)
+    public EfCoreRoleRepository(IDbContextProvider<IamDbContext> databases, Volo.Abp.Guids.IGuidGenerator ids)
     {
         this.databases = databases;
         this.ids = ids;

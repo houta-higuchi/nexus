@@ -32,6 +32,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -- xunit.parallelizeTestCollections=false
 | --- | --- |
 | 分层依赖、接口解析与远程 API 描述 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
 | 空库迁移、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
+| 用户软删除唯一索引、业务应用并发冲突 | [DatabaseConstraintTests](Bootstrap/DatabaseConstraintTests.cs) |
 | 授权码、PKCE、回调和登录保护 | [AuthorizationTests](Authentication/AuthorizationTests.cs)、[ProtectionTests](Authentication/ProtectionTests.cs) |
 | 用户与角色管理 | [UserManagementTests](Users/UserManagementTests.cs)、[RoleTests](Roles/RoleTests.cs)、[RoleBrowserTests](Roles/RoleBrowserTests.cs) |
 | 注册应用和客户端 | [RegistrationTests](Registration/RegistrationTests.cs)、[RegistrationBrowserTests](Registration/RegistrationBrowserTests.cs) |

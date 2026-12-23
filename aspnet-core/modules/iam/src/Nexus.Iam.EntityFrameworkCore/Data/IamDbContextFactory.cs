@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace Nexus.Iam.EntityFrameworkCore;
 
-public sealed class DesignFactory : IDesignTimeDbContextFactory<IamDbContext>
+public sealed class IamDbContextFactory : IDesignTimeDbContextFactory<IamDbContext>
 {
-    public DesignFactory()
+    public IamDbContextFactory()
     {
     }
 

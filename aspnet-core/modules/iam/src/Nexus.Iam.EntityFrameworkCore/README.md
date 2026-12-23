@@ -4,10 +4,21 @@
 
 ## 从需求定位代码
 
-- [IamDbContext](Persistence/IamDbContext.cs) 配置模型与唯一索引。[DesignFactory](Persistence/DesignFactory.cs) 供 EF 工具在设计时创建上下文。
-- [UserDirectoryRepository](Repositories/UserDirectoryRepository.cs) 查询用户、串行化登录和管理员变更。[RoleRepository](Repositories/RoleRepository.cs) 查询与更新角色授权。
-- [ApplicationRepository](Repositories/ApplicationRepository.cs) 持久化业务应用。[SessionRepository](Repositories/SessionRepository.cs) 加锁读取会话并批量结束指定会话。
-- [SecurityLogRepository](Repositories/SecurityLogRepository.cs) 查询和清理审计记录。[SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 在写入前过滤额外字段。
+[IamDbContext](Data/IamDbContext.cs) 保留 DbSet 与模型装配入口。依次配置 Identity、OpenIddict、权限、设置与审计后，[ConfigureIam](Data/IamDbContextModelBuilderExtensions.cs) 逐项应用以下映射。[IamDbContextFactory](Data/IamDbContextFactory.cs) 供 EF 工具在设计时创建上下文。
+
+| 业务 | 映射 | 仓储 |
+| --- | --- | --- |
+| 用户 | [未软删除用户的用户名、邮箱与手机号唯一](Configurations/Users/IdentityUserConfiguration.cs) | [查询用户、串行化登录和管理员变更](Repositories/Users/EfCoreUserDirectoryRepository.cs) |
+| 角色 | ABP Identity 默认映射 | [查询与更新角色授权](Repositories/Roles/EfCoreRoleRepository.cs) |
+| 业务应用 | [应用代码主键和名称、主页、图标、启用状态并发标记](Configurations/Applications/BusinessApplicationConfiguration.cs) | [读写业务应用](Repositories/Applications/EfCoreApplicationRepository.cs) |
+| OAuth 客户端 | [ClientId 唯一索引](Configurations/Registration/OpenIddictApplicationConfiguration.cs) | OpenIddict 管理器 |
+| 统一会话 | [用户与结束时间联合索引](Configurations/Sessions/UnifiedSessionConfiguration.cs) | [加锁读取、批量结束会话](Repositories/Sessions/EfCoreSessionRepository.cs) |
+| 安全日志 | ABP Identity 默认映射 | [查询和清理审计记录](Repositories/Auditing/EfCoreSecurityLogRepository.cs) |
+
+五个 `EfCore…Repository` 实现通过 `ITransientDependency` 按 ABP 约定注册为对应的领域接口。模块对同一工作单元内的 Identity 和 IAM 上下文统一注册两个保存拦截器。
+
+- [SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 为新建的 Nexus 和 Nexus.DbMigrator 安全日志补齐缺失的时间和关联标识，按允许列表过滤额外字段。
+- [UniqueConstraintInterceptor](Interceptors/UniqueConstraintInterceptor.cs) 将异步保存时 PostgreSQL 唯一约束冲突转换成 `Nexus.Iam:DuplicateRecord` 业务异常。
 
 ## 数据变更
 
@@ -29,7 +40,7 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 
 ```sh
 dotnet build modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj
-dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~RoleTests'
+dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualifiedName~BootstrapTests|FullyQualifiedName~DatabaseConstraintTests|FullyQualifiedName~UserManagementTests|FullyQualifiedName~RoleTests'
 ```
 
 更多场景见[集成测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)。

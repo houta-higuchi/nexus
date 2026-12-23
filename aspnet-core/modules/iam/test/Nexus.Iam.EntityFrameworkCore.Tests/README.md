@@ -2,7 +2,7 @@
 
 ## 持久化测试
 
-[PersistenceTests](Persistence/PersistenceTests.cs) 对比设计时模型和已有迁移快照，并验证五个仓储接口的容器装配。新增映射后应先核对模型差异，再验证真实 PostgreSQL 迁移。真实数据库验收见 [BootstrapTests](../Nexus.Iam.IntegrationTests/Bootstrap/BootstrapTests.cs)。
+[PersistenceTests](Persistence/PersistenceTests.cs) 对比设计时模型和已有迁移快照，并验证五个仓储接口的容器装配。新增映射后应先核对模型差异，再验证真实 PostgreSQL 迁移。[BootstrapTests](../Nexus.Iam.IntegrationTests/Bootstrap/BootstrapTests.cs) 验证空库迁移与重复初始化。[DatabaseConstraintTests](../Nexus.Iam.IntegrationTests/Bootstrap/DatabaseConstraintTests.cs) 在隔离 PostgreSQL 中验证用户软删除唯一索引与业务应用并发冲突。
 
 ## 装配和验证
 

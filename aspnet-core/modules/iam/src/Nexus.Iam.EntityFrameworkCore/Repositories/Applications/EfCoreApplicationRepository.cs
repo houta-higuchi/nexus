@@ -7,11 +7,11 @@ using Volo.Abp.PermissionManagement;
 
 namespace Nexus.Iam.EntityFrameworkCore.Applications;
 
-public sealed class ApplicationRepository : IApplicationRepository, ITransientDependency
+public sealed class EfCoreApplicationRepository : IApplicationRepository, ITransientDependency
 {
     private readonly IDbContextProvider<IamDbContext> databases;
 
-    public ApplicationRepository(IDbContextProvider<IamDbContext> databases)
+    public EfCoreApplicationRepository(IDbContextProvider<IamDbContext> databases)
     {
         this.databases = databases;
     }

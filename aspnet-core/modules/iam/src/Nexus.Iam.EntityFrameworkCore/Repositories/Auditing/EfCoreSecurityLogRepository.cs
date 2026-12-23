@@ -7,11 +7,11 @@ using Volo.Abp.PermissionManagement;
 
 namespace Nexus.Iam.EntityFrameworkCore.Auditing;
 
-public sealed class SecurityLogRepository : ISecurityLogRepository, ITransientDependency
+public sealed class EfCoreSecurityLogRepository : ISecurityLogRepository, ITransientDependency
 {
     private readonly IDbContextProvider<IamDbContext> databases;
 
-    public SecurityLogRepository(IDbContextProvider<IamDbContext> databases)
+    public EfCoreSecurityLogRepository(IDbContextProvider<IamDbContext> databases)
     {
         this.databases = databases;
     }

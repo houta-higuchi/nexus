@@ -24,7 +24,7 @@ public class PersistenceTests
     [Fact]
     public void Model_matches_the_existing_migration_snapshot()
     {
-        using var db = new DesignFactory().CreateDbContext([]);
+        using var db = new IamDbContextFactory().CreateDbContext([]);
         Assert.NotEmpty(db.Database.GetMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
@@ -33,11 +33,11 @@ public class PersistenceTests
     public Task Repository_bindings_load_without_web_or_application_services() =>
         ModuleFixture.RunAsync<NexusIamEntityFrameworkCoreTestsModule>(services =>
         {
-            Assert.IsType<SessionRepository>(services.GetRequiredService<ISessionRepository>());
-            Assert.IsType<ApplicationRepository>(services.GetRequiredService<IApplicationRepository>());
-            Assert.IsType<UserDirectoryRepository>(services.GetRequiredService<IUserDirectoryRepository>());
-            Assert.IsType<RoleRepository>(services.GetRequiredService<IRoleRepository>());
-            Assert.IsType<SecurityLogRepository>(services.GetRequiredService<ISecurityLogRepository>());
+            Assert.IsType<EfCoreSessionRepository>(services.GetRequiredService<ISessionRepository>());
+            Assert.IsType<EfCoreApplicationRepository>(services.GetRequiredService<IApplicationRepository>());
+            Assert.IsType<EfCoreUserDirectoryRepository>(services.GetRequiredService<IUserDirectoryRepository>());
+            Assert.IsType<EfCoreRoleRepository>(services.GetRequiredService<IRoleRepository>());
+            Assert.IsType<EfCoreSecurityLogRepository>(services.GetRequiredService<ISecurityLogRepository>());
             return Task.CompletedTask;
         });
 }
