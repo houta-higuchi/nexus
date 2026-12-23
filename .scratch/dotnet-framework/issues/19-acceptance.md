@@ -21,8 +21,19 @@ Blocked by: 17, 18
 
 ## 验收条件
 
-- [ ] Build Verification 恢复、构建、宿主发布和文档链接检查通过，Static Analysis 架构规则无新增偏差。
-- [ ] Unit Test 和 Integration Test 全量通过，单独启用浏览器回归，迁移、双站点及示例有结果，必验项跳过时不得关闭。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] Build Verification 恢复、构建、宿主发布和文档链接检查通过，Static Analysis 架构规则无新增偏差。
+- [x] Unit Test 和 Integration Test 全量通过，单独启用浏览器回归，迁移、双站点及示例有结果，必验项跳过时不得关闭。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
+
+- [变更记录 0020](../../../docs/dotnet/framework/changes/0020-acceptance.md) 列出各单实现、集成和回退点。用 `git merge-base --is-ancestor` 确认结构 `b067117`、main `ac45f34`、01–18 均为集成祖先。由 18 `59ad7bf` 和 17 `f7db432` 共同组成的集成版本建立独立工作树。本单验收提交 `628b1c1`，其后仅补验收记录。
+- 在 aspnet-core 执行，`DOTNET_PROCESSOR_COUNT=2`。每轮 `out=$(mktemp -d /private/tmp/nexus-fw-19.XXXXXXXX)`，括号内为目录后缀。测试统一追加 `-m:1 --logger trx --results-directory "$out"`，数字依次为通过、失败、跳过。快速入门从全新工作树执行 `dotnet test framework/test/Nexus.Sample.IntegrationTests`（2uGPY8kP），13/0/0。此时仅新建变更记录和准备忽略的 dist，源码与验收版本一致。
+- 后续 .NET 测试设置 `Logging__LogLevel__Default=Warning`。验收版本执行 `git rev-parse HEAD`、`dotnet --version`、`dotnet dev-certs https --check`、`docker info`、`dotnet restore Nexus.slnx -m:1`、`dotnet build Nexus.slnx --no-restore -m:1`（ndspGwGA）。SDK 10.0.107，Docker 20.10.14，44 项目，零警告、零错误。已确认开发证书和 Google Chrome，main 与本树的 apps 目录干净且 Git 树同为 `26d589d982f5bafbfd8a8e4768643014b10a0859`，只读复制 sso、iam-admin、file-admin 的 dist，并用 `diff -qr` 逐份确认一致。
+- `dotnet test test/Nexus.Architecture.Tests --no-build` 127/0/0（0z0lOI2g），`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~Architecture` 5/0/0（pdmgnuDa），`dotnet test Nexus.slnx --no-build --filter FullyQualifiedName~ArchitectureTests` 17/0/0（3bVcUpc0）。专项与全量有重叠，分别计数。用 `git diff --exit-code ac45f34 -- modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/` 确认迁移与快照无差异。
+- 对 `services/src/*/*.csproj` 与 `gateways/src/*/*.csproj` 逐一执行 `name=$(basename "$csproj" .csproj)`、`dotnet publish "$csproj" -m:1 --no-restore -c Release -o "$out/$name"`（NNjBgV1d），四组同名 DLL、deps.json、runtimeconfig.json 均存在且非空。
+- 临时探针（1Wmnc2v4）引用本树 Nexus.Integration.TestBase，运行 `dotnet build "$out/Verify.csproj" -m:1 -p:BuildProjectReferences=false`，设置 `APPS` 为本树 apps 绝对路径、`PUBLISH` 为上述发布根目录，在探针目录执行 `dotnet bin/Debug/net10.0/Verify.dll`。探针在各自发布目录按[部署顺序](../../../docs/iam/login/deployment.md)执行 `dotnet Nexus.DbMigrator.dll` 两次、`dotnet Nexus.AuthServer.dll --webroot=<sso/dist>`、`dotnet Nexus.Iam.HttpApi.Host.dll`、`dotnet Nexus.WebGateway.dll --webroot=<站点 dist>` 两实例。Production 环境仅监听回环随机端口，使用临时证书、密钥目录和隔离 PostgreSQL、Redis。两次迁移退出码均为 0。HTTPS 检查 9/0/0，见 smoke.log。认证发现及登录页 200，IAM 用户接口匿名 401，两个网关首页均 200，匿名用户接口均 401，交叉 Host 均 400。核对颁发者、三个首页文件内容和响应关联头，进程及临时资源已释放。
+- `dotnet test Nexus.slnx --no-build`（x7j8pw6r）341/0/15，跳过项均为 BrowserFact。单独执行 `NEXUS_BROWSER=1 dotnet test Nexus.slnx --no-build -m:1 --logger trx --results-directory "$out" -- xunit.parallelizeTestCollections=false`（rcN0jCiP）356/0/0。两轮分别读取 19 份 TRX，356 个测试名称与出现次数一致，IAM 执行时间无重叠，默认跳过的 15 项全部通过，包括双网关、跨站免登、深链、门户、管理员开通撤权、恢复和第三站点。
+- 两轮均使用仓库默认 Testcontainers、PostgreSQL 16 Alpine 与 Redis 7 Alpine。前期容器受阻的 [06](06-contracts.md) API 描述和管理列表响应各 1 项、[08](08-ef-persistence.md) 通用 EF 10 项和 IAM Bootstrap 目录 7 项（含 409/412、软删除及租户恢复）、[09](09-application.md) 通用应用 5 项、映射 3 项、过期更新和注册编辑各 1 项、[12](12-web-pipeline.md) 管道 6 项、关联 2 项及 GatewayTests 4 项均通过。无需本机替代运行器。示例每轮通过 13 项，含 5 项真实库及 8 项静态检查和反例。
+- 浏览器全量中的 RegistrationBrowserTests 在 Chrome 退出后 Playwright 驱动滞留约三分钟。核对父进程、工作树路径、无 Chrome 子进程和停滞状态后，仅对该测试驱动发送 TERM，保留本轮测试进程和结果（rcN0jCiP/driver-stop.log）。该用例在原 TRX 中通过。以同一构建另跑 `NEXUS_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~RegistrationBrowserTests -m:1 --logger trx --results-directory "$out" -- xunit.parallelizeTestCollections=false`（XVzgnpeT），独立复测 1/0/0，驱动自行退出，不并入全量计数。未修改测试、超时或断言。
+- 用 `python3 check.py` 核对 aspnet-core、.scratch/dotnet-framework 和 docs/dotnet/framework 下 96 份 Markdown 的 942 处相对链接（含 38 个锚点）、依赖图与 5 段快速入门代码。用 `python3 analyze.py x7j8pw6r rcN0jCiP` 比对 TRX。脚本与输出位于 loEbnSj5。`git diff --check` 和 `git diff --cached --check` 均通过。
