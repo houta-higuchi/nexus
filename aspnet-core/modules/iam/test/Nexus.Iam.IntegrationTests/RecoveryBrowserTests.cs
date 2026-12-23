@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
@@ -22,9 +23,10 @@ public class RecoveryBrowserTests
         await page.Locator("[type=submit]").ClickAsync();
         var row = page.Locator("tr").Filter(new() { HasText = "admin" }).First;
         await row.GetByText("重置密码").ClickAsync();
-        await page.GetByPlaceholder("临时密码，15 至 128 位").FillAsync("Temp!" + Guid.NewGuid());
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        await dialog.GetByPlaceholder("临时密码，15 至 128 位").FillAsync("Temp!" + Guid.NewGuid());
         var response = await page.RunAndWaitForResponseAsync(
-            () => page.Locator(".ant-modal .ant-btn-primary").ClickAsync(),
+            () => dialog.GetByRole(AriaRole.Button, new() { NameRegex = new(@"^重\s*置$") }).ClickAsync(),
             r => r.Url.EndsWith("/password", StringComparison.Ordinal));
         Assert.Equal(204, response.Status);
     }

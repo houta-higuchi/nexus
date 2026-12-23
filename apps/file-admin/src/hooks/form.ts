@@ -3,7 +3,9 @@ import type { Component, MaybeRef } from 'vue';
 import type { ComponentPropsMap, ComponentType } from '#/adapter/component';
 import type { VbenFormProps, VbenFormSchema } from '#/adapter/form';
 
-import { isReactive, isRef, unref, watch } from 'vue';
+import { isReactive, isRef, onScopeDispose, unref, watch } from 'vue';
+
+import { isEqual } from '@vben/utils';
 
 import { useVbenForm } from '#/adapter/form';
 
@@ -11,11 +13,23 @@ import { useVbenForm } from '#/adapter/form';
 type AdapterField = Extract<VbenFormSchema, { component: keyof ComponentPropsMap }>;
 type OtherField = Exclude<VbenFormSchema, AdapterField>;
 
-export type FormSchema =
+type Field =
   | AdapterField
   | (Omit<OtherField, 'component'> & {
       component: Component | Extract<ComponentType, `Vben${string}`>;
     });
+
+// 仅接受适配器已注册的规则名、Zod 规则和显式清空规则的 null。
+type Rule = 'required' | 'selectRequired' | Exclude<VbenFormSchema['rules'], string | undefined>;
+type Dependencies = NonNullable<VbenFormSchema['dependencies']>;
+type RuleArgs = Parameters<NonNullable<Dependencies['rules']>>;
+
+export type FormSchema = Field & {
+  rules?: Rule;
+  dependencies?: Omit<Dependencies, 'rules'> & {
+    rules?: (...args: RuleArgs) => Rule | PromiseLike<Rule>;
+  };
+};
 
 export type FormConfig = Omit<
   VbenFormProps,
@@ -39,10 +53,14 @@ export function useForm<T extends object>(
   config: MaybeRef<FormConfig>,
   events: FormEvents<T> = {},
 ) {
+  let stopWaiting: (() => void) | undefined;
+  onScopeDispose(() => stopWaiting?.());
+
   const options = () => ({
     showDefaultActions: false,
     submitOnEnter: false,
     ...unref(config),
+    submitOnChange: !stopWaiting && unref(config).submitOnChange,
   });
   const [Form, form] = useVbenForm({
     ...options(),
@@ -51,7 +69,7 @@ export function useForm<T extends object>(
       return events.onSubmit?.(values as T);
     },
     async handleReset() {
-      await form.resetForm();
+      await resetForm();
       await events.onReset?.();
     },
   });
@@ -60,12 +78,31 @@ export function useForm<T extends object>(
     watch(config, () => form.setState(options()));
   }
 
+  async function resetForm() {
+    // Vben 对重置也会排队自动提交。暂停到下一次输入，保留显式提交能力。
+    stopWaiting?.();
+    stopWaiting = undefined;
+    if (unref(config).submitOnChange) form.setState({ submitOnChange: false });
+    await form.resetForm();
+    if (!unref(config).submitOnChange) return;
+    stopWaiting = watch(
+      () => form.form.values,
+      () => {
+        stopWaiting = undefined;
+        form.setState({ submitOnChange: unref(config).submitOnChange });
+      },
+      { deep: true, once: true },
+    );
+  }
+
   const api: FormApi<T> = {
-    resetForm: () => form.resetForm(),
+    resetForm,
     getValues: () => form.getValues<Partial<T>>(),
     async validateAndGetValues() {
+      // Vben 在 getValues 中完成字段格式化，校验期间有改动则放弃本次提交。
+      const values = await form.getValues<T>();
       const { valid } = await form.validate();
-      return valid ? form.getValues<T>() : undefined;
+      return valid && isEqual(values, await form.getValues()) ? values : undefined;
     },
     setValues: (values) => form.setValues(values),
     updateSchema: (patch) => form.updateSchema(patch),

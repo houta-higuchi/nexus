@@ -3,9 +3,9 @@ import { test } from 'node:test';
 
 import { openPage } from './browser.mjs';
 
-async function openForm(t) {
+async function openForm(t, query = '') {
   const page = await openPage(t);
-  await page.goto('/tests/form.html');
+  await page.goto('/tests/form.html' + query);
   await page.getByRole('region', { name: '资料' }).getByRole('textbox').waitFor();
   return page;
 }
@@ -106,4 +106,52 @@ test('通过局部配置更新标签后，保留当前输入', async (t) => {
   );
   await profile.getByText('姓名全称').waitFor();
   assert.equal(await name.inputValue(), '小马');
+});
+
+test('异步校验期间修改输入时，不返回未经校验的新值', async (t) => {
+  const page = await openForm(t);
+  const name = page.getByRole('region', { name: '资料' }).getByRole('textbox');
+  await page.evaluate(() => {
+    const gate = Promise.withResolvers();
+    window.delayNameCheck(() => {
+      window.release = gate.resolve;
+      return gate.promise;
+    });
+    window.pending = window.profileApi.validateAndGetValues();
+  });
+  await page.waitForFunction(() => !!window.release);
+  await name.fill('王');
+  const result = await page.evaluate(() => {
+    window.release(true);
+    return window.pending;
+  });
+  assert.equal(result, undefined);
+  assert.equal(await name.inputValue(), '王');
+  await name.fill('王五');
+  assert.deepEqual(await page.evaluate(() => window.profileApi.validateAndGetValues()), {
+    active: false,
+    name: '王五',
+  });
+});
+
+test('自动查询时程序重置不通知，点击重置只通知一次，后续修改仍能自动查询', async (t) => {
+  const page = await openForm(t, '?auto');
+  const keyword = page.getByRole('region', { name: '查询' }).getByRole('textbox');
+  await page.clock.install();
+  await keyword.fill('王五');
+  await page.waitForFunction(() => window.searches.includes('查询王五'));
+  await page.evaluate(() => window.searchApi.resetForm());
+  await page.clock.fastForward(1000);
+  assert.deepEqual(await page.evaluate(() => window.searches), ['查询王五']);
+
+  await keyword.fill('李四');
+  await page.waitForFunction(() => window.searches.includes('查询李四'));
+  await page.getByRole('button', { name: '重置查询' }).click();
+  await page.waitForFunction(() => window.searches.includes('重置初值'));
+  await page.clock.fastForward(1000);
+  await keyword.fill('张三');
+  await page.waitForFunction(() => window.searches.includes('查询张三'));
+  assert.deepEqual(await page.evaluate(() => window.searches), [
+    '查询王五', '查询李四', '重置初值', '查询张三',
+  ]);
 });

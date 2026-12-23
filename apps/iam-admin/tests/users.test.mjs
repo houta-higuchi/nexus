@@ -66,6 +66,7 @@ test('用户管理按用户名查询，新增、编辑和重置密码各自提�
   ]);
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: '新增用户' }).click();
+  await dialog.getByText('新增用户', { exact: true }).waitFor();
   await dialog.getByLabel('用户名').fill('brian');
   await dialog.getByLabel('姓名').fill('Brian');
   await dialog.getByLabel('初始密码').fill('initial-password');
@@ -81,11 +82,13 @@ test('用户管理按用户名查询，新增、编辑和重置密码各自提�
     { page: '1', pageSize: '20', userName: '' },
   ]);
   await row.getByRole('button', { name: /编\s*辑/ }).click();
+  await dialog.getByText('编辑用户', { exact: true }).waitFor();
   await dialog.getByLabel('姓名').fill('Alex Chen');
   await dialog.getByRole('button', { name: /保\s*存/ }).click();
   await dialog.waitFor({ state: 'hidden' });
 
   await row.getByRole('button', { name: '重置密码' }).click();
+  await dialog.getByText('重置密码 · alex').waitFor();
   await dialog.getByPlaceholder(/临时密码/).fill('temporary-password');
   await dialog.getByRole('button', { name: /^重\s*置$/ }).click();
   await dialog.waitFor({ state: 'hidden' });
@@ -373,4 +376,59 @@ test('切换用户并重开同一用户，之前的角色请求不能覆盖本�
   assert.deepEqual(writes, [
     ['PUT', `/api/iam/users/${other.id}/roles`, { roles: ['Editor', 'Owner'] }],
   ]);
+});
+
+test('编辑时邮箱和手机号格式错误不写入，允许清空和填写分机号', async (t) => {
+  const { page, row, writes } = await openUsers(t);
+  await row.getByRole('button', { name: '编辑' }).click();
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: /保\s*存/ });
+  const email = dialog.getByLabel('邮箱');
+  const phone = dialog.getByLabel('手机号');
+  for (const value of ['invalid', 'alex@NEXUS.INVALID']) {
+    await email.fill(value);
+    await save.click();
+    await dialog.getByText('请输入有效邮箱').waitFor({ timeout: 5000 });
+    assert.deepEqual(writes, []);
+  }
+  await email.fill('');
+  await phone.fill('not-a-phone');
+  await save.click();
+  await dialog.getByText('请输入有效手机号').waitFor();
+  assert.deepEqual(writes, []);
+  await phone.fill('123-456 ext. 12');
+  await save.click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(writes, [
+    ['PUT', `/api/iam/users/${user.id}`, {
+      userName: 'alex', name: 'Alex', email: '', phoneNumber: '123-456 ext. 12',
+    }],
+  ]);
+});
+
+test('删除末行时翻页，写入完成后按在途的目标页刷新，不回退新查询', async (t) => {
+  const { page, row, queries } = await openUsers(t, { total: 61 });
+  await Promise.all([
+    page.waitForResponse('**/api/iam/users?*'),
+    page.getByTitle('4', { exact: true }).click(),
+  ]);
+  const deletion = Promise.withResolvers();
+  await page.route('**/api/iam/users/' + user.id, deletion.resolve);
+  await row.getByRole('button', { name: /删\s*除/ }).click();
+  await page.getByRole('button', { name: /^确\s*定$/ }).click();
+  const write = await deletion.promise;
+
+  const loading = Promise.withResolvers();
+  await page.route('**/api/iam/users?*', loading.resolve, { times: 1 });
+  await page.getByTitle('2', { exact: true }).click();
+  const pending = await loading.promise;
+  await Promise.all([
+    page.waitForResponse('**/api/iam/users?*'),
+    write.fulfill({ status: 204 }),
+  ]);
+  assert.deepEqual(queries.at(-1), { page: '2', pageSize: '20', userName: '' });
+  await pending.fulfill({ json: { items: [], total: 0 } });
+  await (await pending.request().response()).finished();
+  await row.getByRole('button', { name: '编辑' }).click();
+  await page.getByRole('dialog').getByLabel('姓名').waitFor();
 });

@@ -17,7 +17,7 @@ import {
 import { useForm, useModal } from '#/hooks';
 
 import { columns } from './config/columns';
-import { passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
+import { editUserTitle, passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
 import { passwordFormConfig } from './config/password-form';
 import { getRoleFormConfig } from './config/role-form';
 import { searchFormConfig } from './config/search';
@@ -47,9 +47,11 @@ const savingRow = ref(false);
 const loadError = ref('');
 const actionError = ref('');
 let requestId = 0;
+let targetPage = 1;
 
 async function loadUsers(number = 1, source: 'query' | 'refresh' = 'query') {
   const id = ++requestId;
+  targetPage = number;
   loading.value = true;
   loadError.value = '';
   actionError.value = '';
@@ -74,10 +76,13 @@ async function loadUsers(number = 1, source: 'query' | 'refresh' = 'query') {
 
 async function handleRowAction(write: () => Promise<void>, action?: 'delete') {
   if (savingRow.value) return;
+  const originalQuery = requestId;
+  const deletingLast = action === 'delete' && !loading.value && rows.value.length === 1;
   savingRow.value = true;
   try {
     await write();
-    const next = action === 'delete' && rows.value.length === 1 ? page.value - 1 : page.value;
+    // 写入期间可能已搜索或翻页，只有原查询仍有效时才能回退。
+    const next = deletingLast && originalQuery === requestId ? targetPage - 1 : targetPage;
     await loadUsers(Math.max(1, next), 'refresh');
   } catch (e) {
     actionError.value = (e as Error).message;
@@ -103,7 +108,7 @@ function handleEditUser(user?: User) {
   editing.value = !!user;
   userError.value = '';
   userReady.value = false;
-  userModalApi.setState({ title: user ? '编辑用户' : '新增用户' });
+  userModalApi.setState({ title: user ? editUserTitle : userModalConfig.title });
   userModalApi.open(user);
 }
 
@@ -143,7 +148,7 @@ async function handleUserSave(scope: ModalScope<User>) {
     await searchFormApi.resetForm();
     filter.value = '';
   }
-  await loadUsers(user ? page.value : 1, 'refresh');
+  await loadUsers(user ? targetPage : 1, 'refresh');
 }
 
 // 重置密码
@@ -162,7 +167,7 @@ const [PasswordModal, passwordModalApi] = useModal<User>(passwordModalConfig, {
 function handleResetPassword(user: User) {
   passwordReady.value = false;
   passwordError.value = '';
-  passwordModalApi.setState({ title: `重置密码 · ${user.userName}` });
+  passwordModalApi.setState({ title: `${passwordModalConfig.title} · ${user.userName}` });
   passwordModalApi.open(user);
 }
 
@@ -179,7 +184,7 @@ async function handlePasswordSave(scope: ModalScope<User>) {
   }
   if (!scope.isCurrent()) return;
   await scope.close();
-  await loadUsers(page.value, 'refresh');
+  await loadUsers(targetPage, 'refresh');
 }
 
 // 分配角色
@@ -197,7 +202,7 @@ const [RoleModal, roleModalApi] = useModal<User>(roleModalConfig, {
 function handleAssignRoles(user: User) {
   roleReady.value = false;
   roleError.value = '';
-  roleModalApi.setState({ title: `分配角色 · ${user.userName}` });
+  roleModalApi.setState({ title: `${roleModalConfig.title} · ${user.userName}` });
   roleModalApi.open(user);
 }
 
@@ -236,7 +241,7 @@ async function handleRoleSave(scope: ModalScope<User>) {
   }
   if (!scope.isCurrent()) return;
   await scope.close();
-  await loadUsers(page.value, 'refresh');
+  await loadUsers(targetPage, 'refresh');
 }
 
 onMounted(() => loadUsers());

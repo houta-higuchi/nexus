@@ -9,14 +9,14 @@
 | 调用 | 结果 |
 | --- | --- |
 | `await api.getValues()` | 读取未校验值，按 `Partial<T>` 处理 |
-| `await api.validateAndGetValues()` | 成功返回 `T`，失败显示字段错误并返回 `undefined`。均不触发提交回调 |
+| `await api.validateAndGetValues()` | 成功返回 `T`，字段错误时显示提示并返回 `undefined`。若异步校验前后的值不同，同样返回 `undefined`，保留新输入供下次确认。均不触发提交回调 |
 | `await api.setValues(partial)` | 局部回填，未提供的字段保留 |
 | `await api.resetForm()` | 恢复初值并清理错误，不触发 `onReset` |
 | `api.updateSchema(patch)` | 传入包含 `fieldName` 的补丁数组，用于少量临时调整 |
 
-配置接受 `MaybeRef<FormConfig>`。字段之间用 `dependencies` 联动。外部状态影响多个字段时用 `computed` 返回新配置，保留不受影响的输入。见[联动和远程选项示例](../iam-admin/tests/FormHost.vue)。
+配置接受 `MaybeRef<FormConfig>`。字段之间用 `dependencies` 联动。字段和联动的 `rules` 支持适配器注册的 `required`、`selectRequired`、Zod 规则与 `null`。外部状态影响多个字段时用 `computed` 返回新配置，保留不受影响的输入。见[联动和远程选项示例](../iam-admin/tests/FormHost.vue)。
 
-默认 `showDefaultActions` 和 `submitOnEnter` 均为 `false`。[独立查询](../iam-admin/src/views/users/config/search.ts)显式开启，提交校验通过后调用 `onSubmit(values)`，点击重置时先重置再调用 `onReset()`。弹窗表单只从 `onConfirm` 校验取值。若支持回车确认，也要经过同一个防重入口。
+默认 `showDefaultActions` 和 `submitOnEnter` 均为 `false`。[独立查询](../iam-admin/src/views/users/config/search.ts)显式开启，提交校验通过后调用 `onSubmit(values)`，点击重置时先重置再调用 `onReset()`。若启用 `submitOnChange`，程序重置和点击重置都不会额外触发 `onSubmit`，再次修改输入后恢复自动查询。弹窗表单只从 `onConfirm` 校验取值。若支持回车确认，也要经过同一个防重入口。
 
 ## useModal
 

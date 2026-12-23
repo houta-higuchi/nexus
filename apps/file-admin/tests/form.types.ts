@@ -14,3 +14,10 @@ export const callback: FormConfig = { schema: [], handleSubmit() {} };
 export const unknown: FormSchema = { fieldName: 'name', component: 'Inpt' };
 // @ts-expect-error 输入框的长度必须是数字
 export const invalid: FormSchema = { fieldName: 'name', component: 'Input', componentProps: { maxlength: true } };
+
+// @ts-expect-error 未注册的校验规则
+export const unknownRule: FormSchema = { fieldName: 'name', component: 'Input', rules: 'requird' };
+// @ts-expect-error 联动返回值也必须是已注册的校验规则
+export const unknownDependency: FormSchema = { fieldName: 'name', component: 'Input', dependencies: { triggerFields: ['active'], rules: () => 'requird' } };
+export const required: FormSchema = { fieldName: 'name', component: 'Input', rules: 'required' };
+export const selectRequired: FormSchema = { fieldName: 'role', component: 'Select', rules: 'selectRequired' };

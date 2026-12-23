@@ -1,5 +1,7 @@
 import type { ModalConfig } from '#/hooks';
 
+export const editUserTitle = '编辑用户';
+
 export const userModalConfig = {
   title: '新增用户',
   confirmText: '保存',

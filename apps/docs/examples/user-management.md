@@ -17,7 +17,7 @@ function handleSearch({ userName }: { userName?: string } = {}) {
 }
 ```
 
-[查询配置](../../iam-admin/src/views/users/config/search.ts)开启搜索和重置按钮。查询输入由 Form 持有，提交或点击重置后才应用新条件。页面挂载时加载一次，翻页调用 `loadUsers(p.current)` 并沿用已提交条件。每次读取递增 `requestId`，只有最新请求能更新列表、错误或加载状态。
+[查询配置](../../iam-admin/src/views/users/config/search.ts)开启搜索和重置按钮。查询输入由 Form 持有，提交或点击重置后才应用新条件。页面挂载时加载一次，翻页调用 `loadUsers(p.current)` 并沿用已提交条件。每次读取递增 `requestId`，只有最新请求能更新列表、错误或加载状态。发起查询时记录目标页 `targetPage`，`page` 随结果更新。若写入期间用户已搜索或翻页，行操作成功后刷新最新条件与目标页。只有原查询未改变且删除的是该页最后一行时才回退。
 
 ## 从编辑切换到新增
 
@@ -35,12 +35,12 @@ function handleEditUser(user?: User) {
   editing.value = !!user;
   userError.value = '';
   userReady.value = false;
-  userModalApi.setState({ title: user ? '编辑用户' : '新增用户' });
+  userModalApi.setState({ title: user ? editUserTitle : userModalConfig.title });
   userModalApi.open(user);
 }
 ```
 
-新增调用 `handleEditUser()`，传给 `open` 的上下文为 `undefined`。[配置工厂](../../iam-admin/src/views/users/config/user-form.ts)只在新增时加入初始密码。编辑传入用户行，`handleUserOpened` 先重置表单，再确认本次操作仍有效，最后回填资料。模板用 `v-show` 保持表单挂载，准备完成后才展示。关闭前清理输入。
+[弹窗配置](../../iam-admin/src/views/users/config/modals.ts)提供各操作的标题，页面在重置密码和分配角色时追加用户名。新增调用 `handleEditUser()`，传给 `open` 的上下文为 `undefined`。[配置工厂](../../iam-admin/src/views/users/config/user-form.ts)只在新增时加入初始密码。编辑传入用户行，`handleUserOpened` 先重置表单，再确认本次操作仍有效，最后回填资料。模板用 `v-show` 保持表单挂载，准备完成后才展示。关闭前清理输入。
 
 ## 按操作选取请求字段
 
@@ -66,11 +66,11 @@ async function handleUserSave(scope: ModalScope<User>) {
     await searchFormApi.resetForm();
     filter.value = '';
   }
-  await loadUsers(user ? page.value : 1, 'refresh');
+  await loadUsers(user ? targetPage : 1, 'refresh');
 }
 ```
 
-校验失败不会写入。写入失败时弹窗保留输入并展示一次错误，确认按钮恢复后可重试。写入成功后，新增清空筛选并回到首页，编辑保留条件和页码。若随后读取失败，页面提示“操作已成功，列表刷新失败，请重试读取。”点击“重试读取”只查询当前页。
+邮箱和手机号可留空，格式校验与 IAM 保持一致，保留域名 `@nexus.invalid` 不可使用。校验失败不会写入。写入失败时弹窗保留输入并展示一次错误，确认按钮恢复后可重试。写入成功后，新增清空筛选并回到首页，编辑保留条件和页码。若随后读取失败，页面提示“操作已成功，列表刷新失败，请重试读取。”点击“重试读取”只查询当前页。
 
 [用户 API](../../iam-admin/src/api/user/index.ts)在发出请求前再次选取允许的字段。编辑只发 `email`、`name`、`phoneNumber` 和 `userName`，新增额外发送 `password`。重置密码使用[独立表单](../../iam-admin/src/views/users/config/password-form.ts)，`resetUserPassword(user.id, values)` 只给目标用户发送临时密码。两个表单复用字段定义，各自维护输入和错误。
 
