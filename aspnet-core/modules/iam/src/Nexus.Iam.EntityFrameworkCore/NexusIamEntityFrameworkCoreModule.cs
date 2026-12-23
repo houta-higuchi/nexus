@@ -21,10 +21,11 @@ public class NexusIamEntityFrameworkCoreModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.AddAbpDbContext<IamDbContext>();
-        Configure<AbpDbContextOptions>(o =>
+        context.Services.AddOptions<AbpDbContextOptions>().Configure<TimeProvider>((o, time) =>
         {
             o.UseNpgsql();
-            o.PreConfigure(ctx => ctx.DbContextOptions.AddInterceptors(new SecurityLogInterceptor(), new UniqueConstraintInterceptor()));
+            o.PreConfigure(ctx => ctx.DbContextOptions.AddInterceptors(
+                new SecurityLogInterceptor(time), new UniqueConstraintInterceptor()));
         });
     }
 }

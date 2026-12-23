@@ -43,7 +43,7 @@
 - 类型和公开成员使用 PascalCase，参数与局部变量使用 camelCase，接口以 `I` 开头。遵循项目的可空引用类型设置，明确区分可缺省值和必填值。
 - I/O 调用保持异步，异步方法以 `Async` 结尾，支持取消的调用链传递 `CancellationToken`。避免 `.Result`、`.Wait()` 和请求内未等待的后台任务。
 - 所有 .NET 项目的服务依赖统一通过构造函数注入，优先使用 ABP 约定注册。禁止属性注入、业务方法注入以及在业务代码中通过 IServiceProvider、RequestServices 或 LazyServiceProvider 查找服务。Minimal API 路由只绑定请求数据和由框架创建的处理器。容器解析仅限启动入口创建根对象、测试装配及验证容器注册。单例不得捕获作用域内的 DbContext 或仓储。依赖动态代理拦截时，检查调用经过 DI 代理，类代理的目标方法可被重写。
-- 生成 GUID 和读取业务时间优先使用 `IGuidGenerator`、`IClock`。租户、用户和审计身份取自可信上下文，忽略客户端伪造的身份字段。
+- 普通实体优先注入 `IGuidGenerator`。业务时间使用 `TimeProvider.GetUtcNow()` 或与它共享 UTC 时钟的 ABP `IClock.Now`，见 [IAM 领域模块](../modules/iam/src/Nexus.Iam.Domain/README.md)。租户、用户和审计身份取自可信上下文，忽略客户端伪造的身份字段。
 - 可预期的业务冲突使用带稳定错误码的 `BusinessException`，例如 `Nexus.Iam:UserAlreadyDisabled`。错误码集中声明，面向用户的消息走本地化。保留框架异常处理和授权语义。
 - 使用结构化日志记录操作、关联标识和必要的业务 ID。禁止记录密码、令牌、Cookie、密钥或完整敏感请求体。凭据通过宿主配置或密钥服务注入。
 

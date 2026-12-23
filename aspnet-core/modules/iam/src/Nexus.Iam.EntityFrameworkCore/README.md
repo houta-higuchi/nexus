@@ -17,7 +17,7 @@
 
 五个 `EfCore…Repository` 实现通过 `ITransientDependency` 按 ABP 约定注册为对应的领域接口。模块对同一工作单元内的 Identity 和 IAM 上下文统一注册两个保存拦截器。
 
-- [SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 为新建的 Nexus 和 Nexus.DbMigrator 安全日志补齐缺失的时间和关联标识，按允许列表过滤额外字段。
+- [SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 为新建的 Nexus 和 Nexus.DbMigrator 安全日志补齐缺失的时间和关联标识，时间来自注入的 `TimeProvider`，按 UTC 写入，按允许列表过滤额外字段。
 - [UniqueConstraintInterceptor](Interceptors/UniqueConstraintInterceptor.cs) 将异步保存时 PostgreSQL 唯一约束冲突转换成 `Nexus.Iam:DuplicateRecord` 业务异常。
 
 ## 数据变更

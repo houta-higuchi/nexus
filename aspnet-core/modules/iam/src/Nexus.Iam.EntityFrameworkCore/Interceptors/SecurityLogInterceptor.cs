@@ -6,8 +6,11 @@ namespace Nexus.Iam.EntityFrameworkCore;
 
 internal sealed class SecurityLogInterceptor : SaveChangesInterceptor
 {
-    public SecurityLogInterceptor()
+    private readonly TimeProvider time;
+
+    public SecurityLogInterceptor(TimeProvider time)
     {
+        this.time = time;
     }
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
@@ -20,7 +23,7 @@ internal sealed class SecurityLogInterceptor : SaveChangesInterceptor
                 continue;
             // The offline security log manager can omit the timestamp and request context.
             if (entry.Entity.CreationTime == default)
-                entry.Property(x => x.CreationTime).CurrentValue = DateTime.UtcNow;
+                entry.Property(x => x.CreationTime).CurrentValue = time.GetUtcNow().UtcDateTime;
             if (string.IsNullOrWhiteSpace(entry.Entity.CorrelationId))
                 entry.Property(x => x.CorrelationId).CurrentValue = entry.Entity.Id.ToString("N");
             foreach (var key in entry.Entity.ExtraProperties.Keys.ToArray())
