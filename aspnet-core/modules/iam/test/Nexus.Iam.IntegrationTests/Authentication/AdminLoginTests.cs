@@ -2,10 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.IntegrationTests.Fixtures;
-using Testcontainers.PostgreSql;
+using Nexus.Integration.TestBase.Fixtures;
 using Volo.Abp.Identity;
 using Xunit;
 using AuthHost = Nexus.AuthServer.AuthServer;
@@ -22,10 +21,8 @@ public class AdminLoginTests
     [Fact]
     public async Task Admin_must_replace_bootstrap_password_before_password_login()
     {
-        await using var database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await database.StartAsync();
-        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        settings["ConnectionStrings:Default"] = database.GetConnectionString();
+        await using var environment = new TestEnvironment();
+        var settings = environment.Settings;
         settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         settings["Issuer"] = "https://sso.example.org/";
         foreach (var code in new[] { "IAM", "File" })
@@ -33,10 +30,10 @@ public class AdminLoginTests
             settings[code + ":Home"] = $"https://{code}.example.org/";
             settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await DbBootstrap.RunAsync(settings);
-        await using var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
+        await environment.StartPostgreSqlAsync(config => DbBootstrap.RunAsync(config));
+        var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
             web => web.UseTestServer());
-        await app.StartAsync();
+        await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["Issuer"]!);
         var context = await client.GetAsync("/auth/context");

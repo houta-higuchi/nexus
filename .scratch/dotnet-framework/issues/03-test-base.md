@@ -21,8 +21,15 @@ Blocked by: 02
 
 ## 验收条件
 
-- [ ] Unit Test 覆盖异常和取消后的清理及配置隔离。
-- [ ] Integration Test 两次隔离运行不串数据库或 Redis 数据，IAM 登录夹具仍按原业务流程启动。
+- [x] Unit Test 覆盖异常和取消后的清理及配置隔离。
+- [x] Integration Test 两次隔离运行不串数据库或 Redis 数据，IAM 登录夹具仍按原业务流程启动。
 - [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
+
+- [变更记录 0004](../../../docs/dotnet/framework/changes/0004-test-base.md) 以 02 集成提交 `1607911` 建树，核对 01 `a05f404`、结构收口 `b067117` 与 main `ac45f34`。四个 IAM 测试模块直接引用 [Nexus.TestBase](../../../aspnet-core/framework/test/Nexus.TestBase/README.md)。仅集成测试引用 [Nexus.Integration.TestBase](../../../aspnet-core/framework/test/Nexus.Integration.TestBase/README.md)，IAM 业务数据和登录流程仍在 IAM。
+- 在 aspnet-core 下使用 SDK 10.0.107，设置 `DOTNET_PROCESSOR_COUNT=2`、`Logging__LogLevel__Default=Warning`。每轮 `out=$(mktemp -d /private/tmp/nexus-fw-03.XXXXXXXX)`。下文目录后缀均相对于 `/private/tmp/nexus-fw-03.`，测试统一追加 `-m:1 --logger trx --results-directory "$out"`。
+- `dotnet test framework/test/Nexus.TestBase.Tests` 先复现遗漏关闭与共享配置串写，再验证异常、取消、配置隔离与时钟替换，4 通过（`fzMhya4u`）。`dotnet test modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests` 2 通过（`34N3aT8b`）。`dotnet test framework/test/Nexus.Integration.TestBase.Tests --no-restore` 两个实例读写同名表和键 1 通过（`1aIVhYuB`），增加宿主辅助后追加 `--filter FullyQualifiedName~CancellationStopsHosts` 验证 HTTP 与逆序关闭 1 通过（`MqnAW70u`）。以上通过轮均为 0 失败、0 跳过。
+- `dotnet restore Nexus.slnx -m:1`（`AawleOFp`）、`dotnet build Nexus.slnx --no-restore -m:1`（`VF7J2c0a`）成功，20 个项目 0 警告、0 错误。分别运行 `dotnet test test/Nexus.Architecture.Tests --no-build`、`dotnet test modules/iam/test/Nexus.Iam.Domain.Tests --no-build`、`dotnet test modules/iam/test/Nexus.Iam.Application.Tests --no-build`，依次通过 115、10、20 项，0 失败、0 跳过（`2RVaX1Qp`）。
+- `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~Admin_must_replace_bootstrap|FullyQualifiedName~Success_clears_failures|FullyQualifiedName~GatewayTests|FullyQualifiedName~Only_registered_callbacks|FullyQualifiedName~Third_site_accepts|FullyQualifiedName~Empty_environment_supports'` 覆盖管理员首次改密、锁定、授权码、网关、第三站点及重复初始化，8 通过、0 失败、0 跳过（`KZsNcDVJ`）。浏览器专项与全量回归由 19 统一执行，本轮未选择。
+- 移除旧时钟后再次运行 `dotnet build Nexus.slnx --no-restore -m:1`，0 警告、0 错误（`2NcHfD0n`）。`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~Architecture'` 4 通过、0 失败、0 跳过（`WOlTZbiD`）。

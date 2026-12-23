@@ -8,13 +8,15 @@
 
 | 项目后缀 | 责任 | 文件示例 |
 | --- | --- | --- |
-| TestBase | 共享装配、作用域和夹具，作为类库由消费方测试验证 | `Fixtures/ModuleFixture.cs` |
+| TestBase | 业务模块有共享数据或业务夹具时按需建立 | `Fixtures/IdentityFixture.cs` |
 | Domain.Tests | 实体、值对象、策略与领域服务 | `Authentication/PasswordPolicyTests.cs` |
 | Application.Tests | 用例、契约、授权、校验和映射 | `Users/UserMapperTests.cs` |
 | EntityFrameworkCore.Tests | 实体配置、仓储、事务及数据库约束 | `Sessions/SessionRepositoryTests.cs` |
 | IntegrationTests | HTTP、真实宿主、跨组件流程、浏览器集成及架构检查 | `Users/UserManagementTests.cs`、`Users/UserBrowserTests.cs` |
 
 分层测试镜像业务名称，文件多时再细分职责。集成测试按业务场景分组，浏览器和 HTTP 测试同目录。跨场景装配、数据和架构检查分别放 Fixtures、TestData 和 Architecture。跨项目检查在 [Nexus.Architecture.Tests](../test/Nexus.Architecture.Tests/README.md)，无需 Docker。技术项目的独立测试目标路径见[目录规范](project-structure.md)。
+
+通用装配在 framework/test 下。用 [Nexus.TestBase](../framework/test/Nexus.TestBase/README.md) 启动 ABP 模块、替换配置或时钟。需要真实数据库、缓存或 Web 宿主的测试另引 [Nexus.Integration.TestBase](../framework/test/Nexus.Integration.TestBase/README.md)，每个用例独立创建和释放资源。IAM 的登录、业务权限和种子仍在 IAM 集成测试内。
 
 ## 验证选择
 

@@ -3,22 +3,26 @@ using Microsoft.Extensions.DependencyInjection;
 using Volo.Abp;
 using Volo.Abp.Modularity;
 
-namespace Nexus.Iam.TestBase.Fixtures;
+namespace Nexus.TestBase.Fixtures;
 
 public static class ModuleFixture
 {
-    public static async Task RunAsync<TModule>(Func<IServiceProvider, Task> inspect, IConfiguration? settings = null)
+    public static async Task RunAsync<TModule>(
+        Func<IServiceProvider, Task> inspect, IConfiguration? settings = null, TimeProvider? clock = null)
         where TModule : AbpModule
     {
+        using var configuration = new ConfigurationManager();
+        if (settings != null) configuration.AddInMemoryCollection(settings.AsEnumerable());
         using var application = await AbpApplicationFactory.CreateAsync<TModule>(options =>
         {
             options.UseAutofac();
-            if (settings != null) options.Services.ReplaceConfiguration(settings);
+            options.Services.ReplaceConfiguration(configuration);
+            if (clock != null) options.Services.AddSingleton(clock);
         });
         await application.InitializeAsync();
         try
         {
-            using var scope = application.ServiceProvider.CreateScope();
+            await using var scope = application.ServiceProvider.CreateAsyncScope();
             await inspect(scope.ServiceProvider);
         }
         finally

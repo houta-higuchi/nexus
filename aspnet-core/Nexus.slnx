@@ -3,6 +3,12 @@
   <Folder Name="/framework/src/">
     <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
   </Folder>
+  <Folder Name="/framework/test/">
+    <Project Path="framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
+    <Project Path="framework/test/Nexus.Integration.TestBase.Tests/Nexus.Integration.TestBase.Tests.csproj" />
+    <Project Path="framework/test/Nexus.TestBase/Nexus.TestBase.csproj" />
+    <Project Path="framework/test/Nexus.TestBase.Tests/Nexus.TestBase.Tests.csproj" />
+  </Folder>
   <Folder Name="/gateways/" />
   <Folder Name="/gateways/src/">
     <Project Path="gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
@@ -21,7 +27,6 @@
     <Project Path="modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/Nexus.Iam.EntityFrameworkCore.Tests.csproj" />
     <Project Path="modules/iam/test/Nexus.Iam.Application.Tests/Nexus.Iam.Application.Tests.csproj" />
     <Project Path="modules/iam/test/Nexus.Iam.Domain.Tests/Nexus.Iam.Domain.Tests.csproj" />
-    <Project Path="modules/iam/test/Nexus.Iam.TestBase/Nexus.Iam.TestBase.csproj" />
     <Project Path="modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/services/" />

@@ -1,14 +1,12 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.Applications;
 using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Iam.Permissions;
+using Nexus.Integration.TestBase.Fixtures;
 using OpenIddict.Abstractions;
 using StackExchange.Redis;
-using Testcontainers.PostgreSql;
-using Testcontainers.Redis;
 using Volo.Abp.Identity;
 using Volo.Abp.Uow;
 using Xunit;
@@ -25,13 +23,12 @@ public class BootstrapTests
     [Fact]
     public async Task Empty_environment_supports_repeatable_initialization()
     {
-        await using var database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await using var redis = new RedisBuilder().WithImage("redis:7-alpine").Build();
-        await Task.WhenAll(database.StartAsync(), redis.StartAsync());
-        using var cache = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
+        await using var environment = new TestEnvironment();
+        await environment.StartPostgreSqlAsync();
+        await environment.StartRedisAsync();
+        var settings = environment.Settings;
+        using var cache = await ConnectionMultiplexer.ConnectAsync(settings["ConnectionStrings:Redis"]!);
         await cache.GetDatabase().PingAsync();
-        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        settings["ConnectionStrings:Default"] = database.GetConnectionString();
         settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         foreach (var code in new[] { "IAM", "File" })
         {

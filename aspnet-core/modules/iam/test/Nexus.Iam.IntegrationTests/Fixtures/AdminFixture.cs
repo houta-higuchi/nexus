@@ -8,8 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Nexus.Iam.HttpApi.Host;
+using Nexus.Integration.TestBase.Fixtures;
 using OpenIddict.Server;
-using Testcontainers.PostgreSql;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using AuthHost = Nexus.AuthServer.AuthServer;
@@ -23,20 +23,18 @@ public sealed class AdminFixture : IAsyncDisposable
     {
     }
 
-    private readonly PostgreSqlContainer database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    private readonly TestEnvironment _environment = new TestEnvironment();
     public readonly string Password = "Ab!" + Guid.NewGuid();
-    private readonly List<WebApplication> hosts = new List<WebApplication>();
-    private readonly IConfiguration _settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+    private WebApplication _auth = null!;
+    private WebApplication _api = null!;
 
     public IConfiguration Settings
     {
-        get { return _settings; }
+        get { return _environment.Settings; }
     }
 
     public async Task StartAsync(TimeProvider? time = null)
     {
-        await database.StartAsync();
-        Settings["ConnectionStrings:Default"] = database.GetConnectionString();
         Settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         Settings["Issuer"] = "https://sso.example.org/";
         foreach (var code in new[] { "IAM", "File" })
@@ -44,36 +42,35 @@ public sealed class AdminFixture : IAsyncDisposable
             Settings[code + ":Home"] = $"https://{code}.example.org/";
             Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await DbBootstrap.RunAsync(Settings);
+        await _environment.StartPostgreSqlAsync(settings => DbBootstrap.RunAsync(settings));
         await LoginFixture.CreateReaderAsync(Settings, Password);
-        var auth = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
+        _auth = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
             .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));
-        hosts.Add(auth);
-        await auth.StartAsync();
-        await StartApiAsync(auth);
+        await _environment.StartHostAsync(_auth);
+        _api = await StartApiAsync();
     }
 
     public async Task<HttpClient> ReplicaAsync(HttpClient original)
     {
-        await StartApiAsync(hosts[0]);
-        var client = hosts.Last().GetTestClient();
+        var replica = await StartApiAsync();
+        var client = replica.GetTestClient();
         client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
         return client;
     }
 
-    private async Task StartApiAsync(WebApplication auth)
+    private async Task<WebApplication> StartApiAsync()
     {
         var api = await IamHost.CreateAsync(["--environment=Testing"], Settings, web =>
             web.UseTestServer().ConfigureServices(s => s.AddHttpClient("Issuer")
-                .ConfigurePrimaryHttpMessageHandler(() => auth.GetTestServer().CreateHandler())));
-        hosts.Add(api);
-        await api.StartAsync();
+                .ConfigurePrimaryHttpMessageHandler(() => _auth.GetTestServer().CreateHandler())));
+        await _environment.StartHostAsync(api);
+        return api;
     }
 
     public Task GrantAsync(params string[] permissions) => Inspection.RunAsync<IdentityFixture>(Settings, services =>
         services.Permissions.SeedAsync("R", "Reader", permissions));
 
-    public HttpClient Api() => hosts[1].GetTestClient();
+    public HttpClient Api() => _api.GetTestClient();
 
     public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null,
         string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")
@@ -104,15 +101,14 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public async Task<HttpClient> AuthReplicaAsync()
     {
-        var keys = hosts[0].Services.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
+        var keys = _auth.Services.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
         var replica = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web =>
             web.UseTestServer().ConfigureServices(s => s.Configure<OpenIddictServerOptions>(options =>
             {
                 foreach (var key in keys.EncryptionCredentials) options.EncryptionCredentials.Add(key);
                 foreach (var key in keys.SigningCredentials) options.SigningCredentials.Add(key);
             })));
-        hosts.Add(replica);
-        await replica.StartAsync();
+        await _environment.StartHostAsync(replica);
         var client = replica.GetTestClient();
         client.BaseAddress = new Uri(Settings["Issuer"]!);
         return client;
@@ -120,18 +116,10 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public HttpClient Auth()
     {
-        var client = hosts[0].GetTestClient();
+        var client = _auth.GetTestClient();
         client.BaseAddress = new Uri(Settings["Issuer"]!);
         return client;
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var host in hosts.AsEnumerable().Reverse())
-        {
-            await host.StopAsync();
-            await host.DisposeAsync();
-        }
-        await database.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _environment.DisposeAsync();
 }

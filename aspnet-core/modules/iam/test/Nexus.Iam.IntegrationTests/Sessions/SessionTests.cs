@@ -1,4 +1,5 @@
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.TestBase.Timing;
 using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Sessions;
@@ -12,7 +13,7 @@ public class SessionTests
     [BrowserFact]
     public async Task Both_gateways_renew_for_active_users_and_reject_at_the_absolute_deadline()
     {
-        var clock = new BrowserFixture.SessionClock();
+        var clock = new TestClock();
         await using var site = new BrowserFixture();
         await site.StartAsync(clock);
         await using var context = await site.NewContextAsync();
@@ -30,19 +31,20 @@ public class SessionTests
         async Task<int> CheckPrimary() => (await context.APIRequest.GetAsync(site.Home + "bff/user")).Status;
         Assert.Equal(200, await CheckPrimary());
         Assert.Equal(200, await CheckReplica());
-        clock.Minutes = 16;
+        clock.Elapsed = TimeSpan.FromMinutes(16);
         Assert.All(await Task.WhenAll(CheckPrimary(), CheckReplica()), status => Assert.Equal(200, status));
         var response = await page.RunAndWaitForResponseAsync(() => page.Keyboard.PressAsync("Shift"),
             r => r.Url == site.Home + "bff/activity");
         Assert.Equal(204, response.Status);
-        for (clock.Minutes = 40; clock.Minutes < 480; clock.Minutes += 25)
+        for (var minute = 40; minute < 480; minute += 25)
         {
+            clock.Elapsed = TimeSpan.FromMinutes(minute);
             Assert.Equal(204, await page.EvaluateAsync<int>(
                 "async () => (await fetch('/bff/activity',{method:'POST',headers:{'X-Nexus-CSRF':'1'}})).status"));
         }
-        clock.Minutes = 479;
+        clock.Elapsed = TimeSpan.FromMinutes(479);
         Assert.Equal(200, await CheckReplica());
-        clock.Minutes = 480;
+        clock.Elapsed = TimeSpan.FromMinutes(480);
         Assert.All(await Task.WhenAll(CheckPrimary(), CheckReplica()), status => Assert.Equal(401, status));
         await page.GotoAsync(site.Home + "bff/login");
         await page.GetByLabel("用户名").WaitForAsync();

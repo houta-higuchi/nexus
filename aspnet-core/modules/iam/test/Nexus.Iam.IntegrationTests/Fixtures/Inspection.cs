@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Nexus.Iam.TestBase.Fixtures;
+using Nexus.TestBase.Fixtures;
 using Volo.Abp.Uow;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;

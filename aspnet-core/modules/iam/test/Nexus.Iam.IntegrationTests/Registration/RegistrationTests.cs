@@ -2,9 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Integration.TestBase.Fixtures;
 using Volo.Abp.Identity;
 using Xunit;
 using GatewayHost = Nexus.WebGateway.WebGateway;
@@ -209,17 +209,16 @@ public class RegistrationTests
     [Fact]
     public async Task Third_site_accepts_only_configured_host()
     {
-        await using var redis = new Testcontainers.Redis.RedisBuilder().WithImage("redis:7-alpine").Build();
-        await redis.StartAsync();
-        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        await using var environment = new TestEnvironment();
+        await environment.StartRedisAsync();
+        var config = environment.Settings;
         config["Site"] = "Desk";
         config["Desk:Home"] = "https://desk.example.org/";
         config["Desk:ClientId"] = "desk-one";
         config["Desk:Secret"] = Guid.NewGuid().ToString();
         config["Issuer"] = "https://issuer.example.org/";
-        config["ConnectionStrings:Redis"] = redis.GetConnectionString();
-        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], config, web => web.UseTestServer());
-        await app.StartAsync();
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], config, web => web.UseTestServer());
+        await environment.StartHostAsync(app);
         using var http = app.GetTestClient();
         Assert.Equal(400, (int)(await http.GetAsync("https://other.example.org/bff/user")).StatusCode);
         Assert.Equal(401, (int)(await http.GetAsync("https://desk.example.org/bff/user")).StatusCode);

@@ -1,11 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.Applications;
 using Nexus.Iam.IntegrationTests.Fixtures;
-using Nexus.Iam.TestBase.Fixtures;
-using Volo.Abp;
+using Nexus.TestBase.Fixtures;
 using Volo.Abp.Data;
 using Volo.Abp.Identity;
 using Volo.Abp.Uow;
+using Volo.Abp;
 using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Bootstrap;

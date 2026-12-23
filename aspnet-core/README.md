@@ -15,7 +15,10 @@
 | [Nexus.Iam.Application](modules/iam/src/Nexus.Iam.Application/README.md) | 类库 | 应用服务 |
 | [Nexus.Iam.EntityFrameworkCore](modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) | 类库 | 定位 PostgreSQL 仓储、数据库映射和迁移 |
 | [Nexus.Iam.HttpApi](modules/iam/src/Nexus.Iam.HttpApi/README.md) | 类库 | 管理 HTTP 接口 |
-| [Nexus.Iam.TestBase](modules/iam/test/Nexus.Iam.TestBase/README.md) | 类库 | 共享测试装配 |
+| [Nexus.TestBase](framework/test/Nexus.TestBase/README.md) | 测试类库 | ABP 模块作用域、配置与时钟替换 |
+| [Nexus.TestBase.Tests](framework/test/Nexus.TestBase.Tests/README.md) | 测试 | 验证模块关闭和配置隔离 |
+| [Nexus.Integration.TestBase](framework/test/Nexus.Integration.TestBase/README.md) | 测试类库 | 按需启动 PostgreSQL、Redis 和 Web 宿主 |
+| [Nexus.Integration.TestBase.Tests](framework/test/Nexus.Integration.TestBase.Tests/README.md) | 测试 | 验证真实容器隔离和宿主关闭 |
 | [Nexus.Iam.Domain.Tests](modules/iam/test/Nexus.Iam.Domain.Tests/README.md) | 测试 | 领域测试 |
 | [Nexus.Iam.Application.Tests](modules/iam/test/Nexus.Iam.Application.Tests/README.md) | 测试 | 应用层测试 |
 | [Nexus.Iam.EntityFrameworkCore.Tests](modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/README.md) | 测试 | 持久化测试 |

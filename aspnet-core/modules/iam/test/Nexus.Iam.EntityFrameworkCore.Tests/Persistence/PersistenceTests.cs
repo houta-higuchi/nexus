@@ -9,8 +9,8 @@ using Nexus.Iam.EntityFrameworkCore.Sessions;
 using Nexus.Iam.EntityFrameworkCore.Users;
 using Nexus.Iam.Roles;
 using Nexus.Iam.Sessions;
-using Nexus.Iam.TestBase.Fixtures;
 using Nexus.Iam.Users;
+using Nexus.TestBase.Fixtures;
 using Xunit;
 
 namespace Nexus.Iam.EntityFrameworkCore.Tests.Persistence;

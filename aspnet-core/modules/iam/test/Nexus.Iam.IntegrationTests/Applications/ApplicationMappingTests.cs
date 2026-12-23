@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Authentication;
-using Nexus.Iam.TestBase.Fixtures;
+using Nexus.TestBase.Fixtures;
 using Volo.Abp.ObjectMapping;
 using Xunit;
 

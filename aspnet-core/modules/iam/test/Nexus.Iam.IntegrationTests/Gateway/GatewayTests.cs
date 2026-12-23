@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
+using Nexus.Integration.TestBase.Fixtures;
 using Xunit;
 using GatewayHost = Nexus.WebGateway.WebGateway;
 
@@ -15,16 +15,15 @@ public class GatewayTests
     [Fact]
     public async Task Gateway_rejects_foreign_domains_and_returns()
     {
-        await using var redis = new Testcontainers.Redis.RedisBuilder().WithImage("redis:7-alpine").Build();
-        await redis.StartAsync();
-        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        settings["ConnectionStrings:Redis"] = redis.GetConnectionString();
+        await using var environment = new TestEnvironment();
+        await environment.StartRedisAsync();
+        var settings = environment.Settings;
         settings["IAM:Home"] = "https://iam.example.org/";
         settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
         settings["IAM:Api"] = "https://api.example.org/";
         settings["Issuer"] = "https://auth.example.org/";
-        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
-        await app.StartAsync();
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
         Assert.Equal(400, (int)(await client.GetAsync("https://foreign.example/bff/login")).StatusCode);
@@ -48,13 +47,14 @@ public class GatewayTests
     [Fact]
     public async Task Cache_outage_is_distinct_from_a_permission_denial()
     {
-        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        await using var environment = new TestEnvironment();
+        var settings = environment.Settings;
         settings["ConnectionStrings:Redis"] = "127.0.0.1:1,connectRetry=0,connectTimeout=500";
         settings["IAM:Home"] = "https://iam.example.org/";
         settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
         settings["Issuer"] = "https://auth.example.org/";
-        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
-        await app.StartAsync();
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
         Assert.Equal(503, (int)(await client.GetAsync("/bff/user")).StatusCode);
@@ -63,18 +63,17 @@ public class GatewayTests
     [Fact]
     public async Task File_gateway_only_accepts_its_own_origin_and_does_not_inherit_IAM_proxy()
     {
-        await using var redis = new Testcontainers.Redis.RedisBuilder().WithImage("redis:7-alpine").Build();
-        await redis.StartAsync();
-        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        settings["ConnectionStrings:Redis"] = redis.GetConnectionString();
+        await using var environment = new TestEnvironment();
+        await environment.StartRedisAsync();
+        var settings = environment.Settings;
         settings["Site"] = "File";
         settings["File:Home"] = "https://file.example.net/";
         settings["File:Secret"] = Guid.NewGuid().ToString("N");
         settings["IAM:Home"] = "https://iam.example.org/";
         settings["IAM:Api"] = "https://api.example.org/";
         settings["Issuer"] = "https://auth.example.org/";
-        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
-        await app.StartAsync();
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["File:Home"]!);
         Assert.Equal(401, (int)(await client.GetAsync("/bff/user")).StatusCode);

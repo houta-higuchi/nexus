@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.TestBase.Timing;
 using Volo.Abp.Identity;
 using Xunit;
 
@@ -34,7 +35,7 @@ public class ProtectionTests
     [Fact]
     public async Task Success_clears_failures_and_five_failures_lock_for_fifteen_minutes()
     {
-        var clock = new BrowserFixture.SessionClock();
+        var clock = new TestClock();
         await using var fixture = new AdminFixture();
         await fixture.StartAsync(clock);
         using var client = await ClientAsync(fixture);
@@ -44,9 +45,9 @@ public class ProtectionTests
         for (var i = 0; i < 4; i++) await RejectAsync(client, "reader", "wrong");
         Assert.Equal(403, (int)(await api.GetAsync("/api/iam/users")).StatusCode);
         await RejectAsync(client, "READER", "wrong");
-        clock.Minutes = 14;
+        clock.Elapsed = TimeSpan.FromMinutes(14);
         await RejectAsync(client, "reader", fixture.Password);
-        clock.Minutes = 15;
+        clock.Elapsed = TimeSpan.FromMinutes(15);
         using var restored = (await fixture.LoginAsync()).Api;
         await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
         {

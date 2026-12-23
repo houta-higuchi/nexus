@@ -1,9 +1,9 @@
-using Nexus.Iam.TestBase;
+using Nexus.TestBase;
 using Volo.Abp.Modularity;
 
 namespace Nexus.Iam.EntityFrameworkCore.Tests;
 
-[DependsOn(typeof(NexusIamTestBaseModule),
+[DependsOn(typeof(NexusTestBaseModule),
     typeof(NexusIamEntityFrameworkCoreModule))]
 public class NexusIamEntityFrameworkCoreTestsModule : AbpModule
 {

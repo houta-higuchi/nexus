@@ -2,7 +2,7 @@
 
 ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsModule.cs)。
 
-本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 Testcontainers 创建隔离的 PostgreSQL、Redis 实例。无需启动日常开发数据库或预览服务。
+本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 [TestEnvironment](../../../../framework/test/Nexus.Integration.TestBase/README.md) 管理每个用例的 PostgreSQL、Redis 和 Web 宿主。测试模块引用 [Nexus.TestBase](../../../../framework/test/Nexus.TestBase/README.md) 复用配置、作用域与测试时钟。登录、迁移命令、种子和权限由本项目准备。无需启动日常开发数据库或预览服务。
 
 ## 选择测试范围
 

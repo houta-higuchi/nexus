@@ -1,5 +1,5 @@
-using System.Net;
 using System.Net.Sockets;
+using System.Net;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -8,8 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
-using Testcontainers.PostgreSql;
-using Testcontainers.Redis;
+using Nexus.Integration.TestBase.Fixtures;
 using AuthHost = Nexus.AuthServer.AuthServer;
 using DbBootstrap = Nexus.DbMigrator.Bootstrap;
 using GatewayHost = Nexus.WebGateway.WebGateway;
@@ -22,16 +21,14 @@ public sealed class BrowserFixture : IAsyncDisposable
     {
     }
 
-    private readonly PostgreSqlContainer database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-    private readonly RedisContainer redis = new RedisBuilder().WithImage("redis:7-alpine").Build();
-    private readonly List<WebApplication> hosts = new List<WebApplication>();
+    private readonly TestEnvironment _environment = new TestEnvironment();
+    private Testcontainers.Redis.RedisContainer _redis = null!;
     private IPlaywright? playwright;
     private IBrowser? browser;
-    private readonly IConfiguration _settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
 
     public IConfiguration Settings
     {
-        get { return _settings; }
+        get { return _environment.Settings; }
     }
 
     private readonly string _password = "Ab!" + Guid.NewGuid();
@@ -58,28 +55,23 @@ public sealed class BrowserFixture : IAsyncDisposable
         get { return _deskHome; }
     }
 
-    private WebApplication? desk;
+    private TestEnvironment? _desk;
 
     public async Task StartDeskAsync(string secret)
     {
-        if (desk != null)
-        {
-            await desk.StopAsync();
-            await desk.DisposeAsync();
-            hosts.Remove(desk);
-        }
+        if (_desk != null) await _desk.DisposeAsync();
+        _desk = new TestEnvironment();
         var config = new ConfigurationBuilder().AddConfiguration(Settings).AddInMemoryCollection(
             new Dictionary<string, string?>
             {
                 ["Site"] = "Desk", ["Desk:Home"] = DeskHome,
                 ["Desk:ClientId"] = "desk-one", ["Desk:Secret"] = secret
             }).Build();
-        desk = await GatewayHost.CreateAsync(["--environment=Testing", "--urls=" + DeskHome.Replace("desk.test", "127.0.0.1"),
+        var desk = await GatewayHost.CreateAsync(["--environment=Testing", "--urls=" + DeskHome.Replace("desk.test", "127.0.0.1"),
             "--webroot=" + Path.Combine(AppContext.BaseDirectory, "TestData", "Desk")], config,
             web => web.ConfigureServices(s =>
                 s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = LocalHandler())));
-        hosts.Add(desk);
-        await desk.StartAsync();
+        await _desk.StartHostAsync(desk);
     }
 
     private static int Port()
@@ -87,24 +79,6 @@ public sealed class BrowserFixture : IAsyncDisposable
         using var socket = new TcpListener(IPAddress.Loopback, 0);
         socket.Start();
         return ((IPEndPoint)socket.LocalEndpoint).Port;
-    }
-
-    public sealed class SessionClock : TimeProvider
-    {
-        public SessionClock()
-        {
-        }
-
-        private readonly DateTimeOffset start = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        private int _minutes;
-
-        public int Minutes
-        {
-            get { return _minutes; }
-            set { _minutes = value; }
-        }
-
-        public override DateTimeOffset GetUtcNow() => start.AddMinutes(Minutes);
     }
 
     public sealed class DelayedLogout : HttpMessageHandler
@@ -137,7 +111,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         }
     }
 
-    public Task StopRedisAsync() => redis.StopAsync();
+    public Task StopRedisAsync() => _redis.StopAsync();
 
     private HttpClient? _replica;
 
@@ -147,11 +121,10 @@ public sealed class BrowserFixture : IAsyncDisposable
         private set { _replica = value; }
     }
 
-    public async Task StartAsync(SessionClock? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false, bool seedReader = true)
+    public async Task StartAsync(TimeProvider? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false, bool seedReader = true)
     {
-        await Task.WhenAll(database.StartAsync(), redis.StartAsync());
-        Settings["ConnectionStrings:Default"] = database.GetConnectionString();
-        Settings["ConnectionStrings:Redis"] = redis.GetConnectionString();
+        await _environment.StartPostgreSqlAsync();
+        _redis = await _environment.StartRedisAsync();
         Settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         Settings["Issuer"] = $"https://localhost:{Port()}/";
         Settings["IAM:Home"] = $"https://127.0.0.1:{Port()}/";
@@ -165,7 +138,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         while (!Directory.Exists(Path.Combine(root.FullName, "apps"))) root = root.Parent!;
         string[] Args(string origin, string application) => ["--environment=Testing", "--urls=" + origin,
             "--webroot=" + Path.Combine(root.FullName, "apps", application, "dist")];
-        hosts.Add(await AuthHost.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings,
+        await _environment.StartHostAsync(await AuthHost.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings,
             web => web.ConfigureServices(s =>
             {
                 if (clock != null) s.AddSingleton<TimeProvider>(clock);
@@ -176,7 +149,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         if (includeApi)
         {
             Settings["IAM:Api"] = $"https://localhost:{Port()}/";
-            hosts.Add(await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
+            await _environment.StartHostAsync(await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
                 ["--environment=Testing", "--urls=" + Settings["IAM:Api"]], Settings,
                 web => web.ConfigureServices(s => s.AddHttpClient("Issuer")
                     .ConfigurePrimaryHttpMessageHandler(LocalHandler))));
@@ -203,13 +176,13 @@ public sealed class BrowserFixture : IAsyncDisposable
                 });
             });
         }
-        hosts.Add(await Gateway("IAM"));
-        if (includeFile) hosts.Add(await Gateway("File"));
-        if (clock != null) hosts.Add(await Gateway("IAM", true));
-        foreach (var host in hosts) await host.StartAsync();
+        await _environment.StartHostAsync(await Gateway("IAM"));
+        if (includeFile) await _environment.StartHostAsync(await Gateway("File"));
         if (clock != null)
         {
-            Replica = hosts.Last().GetTestClient();
+            var replica = await Gateway("IAM", true);
+            await _environment.StartHostAsync(replica);
+            Replica = replica.GetTestClient();
             Replica.BaseAddress = new Uri(Home);
         }
         playwright = await Playwright.CreateAsync();
@@ -242,15 +215,10 @@ public sealed class BrowserFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        Replica?.Dispose();
-        if (browser != null) await browser.DisposeAsync();
-        playwright?.Dispose();
-        foreach (var host in hosts.AsEnumerable().Reverse())
-        {
-            await host.StopAsync();
-            await host.DisposeAsync();
-        }
-        await redis.DisposeAsync();
-        await database.DisposeAsync();
+        await using var environment = _environment;
+        using var replica = Replica;
+        using var driver = playwright;
+        await using var instance = browser;
+        if (_desk != null) await _desk.DisposeAsync();
     }
 }

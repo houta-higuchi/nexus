@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nexus.Iam.Applications;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.TestBase.Timing;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
@@ -20,7 +21,7 @@ public class PortalTests
     public async Task Direct_login_lists_only_enabled_grants_and_opens_a_new_tab()
     {
         await using var site = new BrowserFixture();
-        await site.StartAsync(new BrowserFixture.SessionClock(), includeFile: true);
+        await site.StartAsync(new TestClock(), includeFile: true);
         await Inspection.RunAsync<IdentityFixture>(site.Settings, async services =>
         {
             var db = await services.Contexts.GetDbContextAsync();

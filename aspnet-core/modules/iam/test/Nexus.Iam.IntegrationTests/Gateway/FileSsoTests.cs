@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.TestBase.Timing;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 using Xunit;
@@ -18,7 +19,7 @@ public class FileSsoTests
     public async Task File_uses_the_same_login_but_its_own_grants_and_ticket()
     {
         await using var site = new BrowserFixture();
-        var clock = new BrowserFixture.SessionClock();
+        var clock = new TestClock();
         var logout = new BrowserFixture.DelayedLogout();
         await site.StartAsync(clock, includeFile: true, logout: logout);
         await Inspection.RunAsync<IdentityFixture>(site.Settings, async services =>
@@ -98,7 +99,7 @@ public class FileSsoTests
         var replica = site.Replica!;
         replica.DefaultRequestHeaders.Add("Cookie", iam.Name + "=" + iam.Value);
         Assert.Equal(200, (int)(await replica.GetAsync("bff/user")).StatusCode);
-        clock.Minutes = 16;
+        clock.Elapsed = TimeSpan.FromMinutes(16);
         var renewal = replica.GetAsync("bff/user");
         await page.GetByText("退出所有应用").ClickAsync();
         await page.WaitForURLAsync(site.Settings["Issuer"]!);

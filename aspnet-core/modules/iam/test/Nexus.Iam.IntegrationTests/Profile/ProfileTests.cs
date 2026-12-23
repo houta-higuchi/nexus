@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.TestBase.Timing;
 using Volo.Abp.Identity;
 using Xunit;
 
@@ -83,7 +84,7 @@ public class ProfileTests
     [BrowserFact]
     public async Task Password_change_preserves_only_the_current_session_and_audits_without_secrets()
     {
-        var clock = new BrowserFixture.SessionClock();
+        var clock = new TestClock();
         await using var site = new BrowserFixture();
         await site.StartAsync(clock);
         var current = await EnterAsync(site);
@@ -123,7 +124,7 @@ public class ProfileTests
         await Assertions.Expect(current.GetByLabel("新密码")).ToHaveValueAsync("");
         Assert.Equal(401, (await other.Context.APIRequest.GetAsync(root + "auth/profile")).Status);
         Assert.Equal(200, await Access(current));
-        clock.Minutes = 16;
+        clock.Elapsed = TimeSpan.FromMinutes(16);
         Assert.Equal(401, await Access(other));
         Assert.Equal(200, await Access(current));
         Assert.Equal(400, await Change(site.Password, upper));

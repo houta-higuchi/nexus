@@ -3,11 +3,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Nexus.Iam.IntegrationTests.Fixtures;
-using Testcontainers.PostgreSql;
+using Nexus.Integration.TestBase.Fixtures;
+using Nexus.TestBase.Timing;
 using Volo.Abp.Data;
 using Volo.Abp.Identity;
 using Xunit;
@@ -25,10 +25,8 @@ public class AuthorizationTests
     [Fact]
     public async Task Only_registered_callbacks_can_receive_a_code()
     {
-        await using var database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
-        await database.StartAsync();
-        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        settings["ConnectionStrings:Default"] = database.GetConnectionString();
+        await using var environment = new TestEnvironment();
+        var settings = environment.Settings;
         settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         settings["Issuer"] = "https://sso.example.org/";
         foreach (var code in new[] { "IAM", "File" })
@@ -36,17 +34,17 @@ public class AuthorizationTests
             settings[code + ":Home"] = $"https://{code}.example.org/";
             settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await DbBootstrap.RunAsync(settings);
-        var clock = new ManualClock();
+        await environment.StartPostgreSqlAsync(config => DbBootstrap.RunAsync(config));
+        var clock = new TestClock();
         var delayed = new BrowserFixture.DelayedLogout();
-        await using var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
+        var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
             web => web.UseTestServer().ConfigureServices(s =>
             {
                 s.AddSingleton<TimeProvider>(clock);
                 s.PostConfigure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("logout", o =>
                     o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = delayed));
             }));
-        await app.StartAsync();
+        await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["Issuer"]!);
         const string path = "/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id=iam-web&redirect_uri=https://iam.example.org/bff/callback";
@@ -215,23 +213,5 @@ public class AuthorizationTests
         current = (await beforeDeadline.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refresh_token").GetString()!;
         clock.Elapsed = started + TimeSpan.FromHours(8);
         Assert.Equal(400, (int)(await RefreshAsync(current)).StatusCode);
-    }
-
-    private class ManualClock : TimeProvider
-    {
-        public ManualClock()
-        {
-        }
-
-        private readonly DateTimeOffset start = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        private TimeSpan _elapsed;
-
-        public TimeSpan Elapsed
-        {
-            get { return _elapsed; }
-            set { _elapsed = value; }
-        }
-
-        public override DateTimeOffset GetUtcNow() => start + Elapsed;
     }
 }
