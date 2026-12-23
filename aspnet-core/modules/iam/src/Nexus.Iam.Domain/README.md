@@ -16,6 +16,12 @@
 
 [会话仓储](Sessions/Repositories/ISessionRepository.cs) 返回 [在线会话投影](Sessions/ReadModels/OnlineSession.cs)。[会话状态](Sessions/Enums/SessionState.cs) 由会话服务判定。用户和角色的 [查询投影](Users/ReadModels/UserDirectoryEntry.cs) 与 [角色授权](Roles/ReadModels/RoleGrants.cs) 分别放在各自的 ReadModels 目录。执行结果见 [UserChange](Users/Results/UserChange.cs)、[RoleChange](Roles/Results/RoleChange.cs) 和 [SecretRotation](Registration/Results/SecretRotation.cs)。
 
+## 时间与标识
+
+模块默认注册 `TimeProvider.System`，在宿主启动前注册的 `TimeProvider` 单例优先。[TimeProviderClock](Timing/Clocks/TimeProviderClock.cs) 在 UTC 模式下用同一个时钟提供 ABP 的 `IClock.Now`，其他时区换算遵循 ABP。统一会话空闲满 30 分钟或总时长满 8 小时即失效，期限由 [UnifiedSession](Sessions/Entities/UnifiedSession.cs) 维护。
+
+普通用户与角色沿用注入的 `IGuidGenerator`。统一会话标识还用于 OIDC 的 `sid`，单独注入 ABP 的 `SimpleGuidGenerator`，保留随机 UUID。业务应用仍以应用代码为键。
+
 ## 装配和验证
 
 模块入口为 [NexusIamDomainModule](NexusIamDomainModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。

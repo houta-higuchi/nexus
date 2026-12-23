@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Configuration;
-using Nexus.Iam.Authentication;
+using Nexus.Core.Browsers;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Permissions;
 using Volo.Abp;

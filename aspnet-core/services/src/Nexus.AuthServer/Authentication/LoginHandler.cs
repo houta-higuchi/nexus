@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.WebUtilities;
+using Nexus.Core.Browsers;
 using Nexus.Iam.Authentication;
 using Volo.Abp.Identity;
 using Volo.Abp.Uow;

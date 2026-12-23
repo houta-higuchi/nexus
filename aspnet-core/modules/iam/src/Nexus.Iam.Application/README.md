@@ -19,7 +19,7 @@
 
 登录、个人资料、会话生命周期和安全历史的契约及实现均禁用远程发布。管理端的两项列表查询复用本地服务的授权、查询和结果映射，调用方向单一，沿用调用方的工作单元。
 
-[PageLimits](Pagination/PageLimits.cs) 维护列表默认页大小和注册查询页码上限。[BrowserInfo](Authentication/BrowserInfo.cs) 从浏览器标识中提取名称，登录宿主和安全历史服务各自处理未知设备的显示文字。
+[PageLimits](Pagination/PageLimits.cs) 维护列表默认页大小和注册查询页码上限。[Nexus.Core 的 BrowserInfo](../../../../framework/src/Nexus.Core/README.md) 从浏览器标识中提取名称。安全历史无法识别时显示“未知”。
 
 ## 应用信息映射
 

@@ -1,6 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nexus.AuthServer.Authentication;
 using Nexus.AuthServer.Middleware;
 using Nexus.AuthServer.Profile;
@@ -29,7 +28,6 @@ public static class AuthServer
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         var services = builder.Services;
-        services.TryAddSingleton(TimeProvider.System);
         var protection = services.AddDataProtection().SetApplicationName("Nexus.AuthServer");
         services.AddOpenIddict().AddServer(options =>
         {

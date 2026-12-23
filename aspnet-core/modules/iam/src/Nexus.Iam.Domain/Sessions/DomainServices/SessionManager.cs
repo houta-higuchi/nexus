@@ -1,4 +1,5 @@
 using Volo.Abp.Domain.Services;
+using Volo.Abp.Guids;
 
 namespace Nexus.Iam.Sessions;
 
@@ -7,18 +8,24 @@ public class SessionManager : DomainService
     private readonly ISessionRepository repository;
     private readonly TimeProvider time;
     private readonly SessionRevocation revocation;
+    private readonly SimpleGuidGenerator sessionIds;
 
-    public SessionManager(ISessionRepository repository, TimeProvider time, SessionRevocation revocation)
+    public SessionManager(
+        ISessionRepository repository,
+        TimeProvider time,
+        SessionRevocation revocation,
+        SimpleGuidGenerator sessionIds)
     {
         this.repository = repository;
         this.time = time;
         this.revocation = revocation;
+        this.sessionIds = sessionIds;
     }
 
     public async Task<Guid> CreateAsync(Guid userId, string? device = null)
     {
         var now = time.GetUtcNow();
-        var session = new UnifiedSession(Guid.NewGuid(), userId, now, now, null, device);
+        var session = new UnifiedSession(sessionIds.Create(), userId, now, now, null, device);
         await repository.AddAsync(session);
         return session.Id;
     }
