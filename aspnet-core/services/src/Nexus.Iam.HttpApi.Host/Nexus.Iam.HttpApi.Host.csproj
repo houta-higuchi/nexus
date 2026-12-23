@@ -3,6 +3,7 @@
     <ProjectReference Include="../../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
     <PackageReference Include="Volo.Abp.AspNetCore" />
     <PackageReference Include="Volo.Abp.Autofac" />
+    <ProjectReference Include="../../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj" />
     <ProjectReference Include="../../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj" />

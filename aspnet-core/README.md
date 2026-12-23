@@ -12,6 +12,8 @@
 | [Nexus.Application.Contracts.Tests](framework/test/Nexus.Application.Contracts.Tests/README.md) | 测试 | 分页边界、排序和 JSON 契约 |
 | [Nexus.Application](framework/src/Nexus.Application/README.md) | 类库 | 只读与 CRUD 服务、强类型分页、模块输出映射 |
 | [Nexus.Application.Tests](framework/test/Nexus.Application.Tests/README.md) | 测试 | 直接调用授权、领域写入和 SQL 投影 |
+| [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) | 类库 | 周期任务调度、取消与独立工作单元 |
+| [Nexus.BackgroundWorkers.Tests](framework/test/Nexus.BackgroundWorkers.Tests/README.md) | 测试 | 可控时间、作用域释放和失败恢复 |
 | [Nexus.Core](framework/src/Nexus.Core/README.md) | 纯 .NET 类库 | 从 User-Agent 文本提取浏览器名称 |
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
 | [Nexus.DataProtection](framework/src/Nexus.DataProtection/README.md) | 类库 | 加载密钥环证书和隔离各宿主的票据 |
@@ -136,4 +138,4 @@ IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.A
 
 认证中心、网关和 IAM API 宿主为外部请求生成唯一响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。配置[网关和 IAM 的双向 TLS](gateways/src/Nexus.WebGateway/README.md#跨服务关联)可复用网关生成的关联值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
 
-IAM API 宿主启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。
+IAM API 宿主通过 [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) 在启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。每轮独立事务，失败后下一轮继续执行。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。

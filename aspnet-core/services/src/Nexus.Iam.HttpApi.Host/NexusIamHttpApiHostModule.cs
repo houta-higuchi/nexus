@@ -1,5 +1,6 @@
 using Nexus.AspNetCore;
 using Nexus.AspNetCore.Options;
+using Nexus.BackgroundWorkers;
 using Nexus.Iam.EntityFrameworkCore;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
@@ -11,6 +12,7 @@ namespace Nexus.Iam.HttpApi.Host;
     typeof(NexusIamApplicationModule),
     typeof(NexusIamEntityFrameworkCoreModule),
     typeof(NexusIamHttpApiModule),
+    typeof(NexusBackgroundWorkersModule),
     typeof(AbpAutofacModule),
     typeof(AbpAspNetCoreModule))]
 public class NexusIamHttpApiHostModule : AbpModule

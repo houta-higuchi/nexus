@@ -6,6 +6,7 @@
 |---|---|
 | 如何独立运行架构检查 | [Nexus.Architecture.Tests](../../test/Nexus.Architecture.Tests/README.md) |
 | 如何启动测试模块和隔离环境 | [模块与测试时钟](../../framework/test/Nexus.TestBase/README.md) · [容器与宿主](../../framework/test/Nexus.Integration.TestBase/README.md) |
+| 如何按周期运行独立事务并处理失败 | [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/README.md) |
 | 如何识别浏览器并保留调用方的回退文字 | [Nexus.Core](../../framework/src/Nexus.Core/README.md) |
 | 如何跨副本读取票据并保持站点隔离 | [Nexus.DataProtection](../../framework/src/Nexus.DataProtection/README.md) |
 | 如何本地化错误和选用领域类型 | [共享错误资源](../../framework/src/Nexus.Domain.Shared/README.md) · [领域约定](../../framework/test/Nexus.Domain.Tests/README.md) |

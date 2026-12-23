@@ -4,6 +4,7 @@
     <Project Path="framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj" />
     <Project Path="framework/src/Nexus.Application/Nexus.Application.csproj" />
     <Project Path="framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
+    <Project Path="framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj" />
     <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
     <Project Path="framework/src/Nexus.Core/Nexus.Core.csproj" />
     <Project Path="framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj" />
@@ -17,6 +18,7 @@
     <Project Path="framework/test/Nexus.Application.Contracts.Tests/Nexus.Application.Contracts.Tests.csproj" />
     <Project Path="framework/test/Nexus.Application.Tests/Nexus.Application.Tests.csproj" />
     <Project Path="framework/test/Nexus.AspNetCore.Tests/Nexus.AspNetCore.Tests.csproj" />
+    <Project Path="framework/test/Nexus.BackgroundWorkers.Tests/Nexus.BackgroundWorkers.Tests.csproj" />
     <Project Path="framework/test/Nexus.Core.Tests/Nexus.Core.Tests.csproj" />
     <Project Path="framework/test/Nexus.DataProtection.Tests/Nexus.DataProtection.Tests.csproj" />
     <Project Path="framework/test/Nexus.Domain.Tests/Nexus.Domain.Tests.csproj" />

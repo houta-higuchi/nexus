@@ -105,7 +105,7 @@ Nexus.Iam.Application.Contracts/       Nexus.Iam.Application/
 | 项目 | 目录与职责 |
 | --- | --- |
 | Web 宿主 | `Configuration` 服务注册、认证、CORS 和 OpenAPI，`Middleware` 请求管道，`Options` 强类型配置，`HealthChecks` 健康检查，`Properties` 启动配置 |
-| 后台执行 | 宿主的 `BackgroundServices` 管理周期与生命周期。业务执行由应用服务或模块的 BackgroundJobs 承担，简单任务可以直接调用已有服务 |
+| 后台执行 | 宿主在 `BackgroundServices` 定义任务，注册到 [Nexus.BackgroundWorkers](../framework/src/Nexus.BackgroundWorkers/README.md) 管理周期、作用域和工作单元。业务执行由应用服务或模块的 BackgroundJobs 承担 |
 | AuthServer | 可增加 `Authentication`、`Logout`、`Profile` 组织协议端点与处理器，凭证和账号规则由模块处理 |
 | DbMigrator | `Commands` 处理命令，`Migration` 调度各模块迁移，`Seeding` 负责环境和权限初始化 |
 | WebGateway | 通用宿主目录之外按需使用 `Routing`、`Transforms`、`DataProtection`。站点差异优先配置，通用浏览器会话能力放 Nexus.Bff |

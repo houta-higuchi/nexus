@@ -1,3 +1,4 @@
+using Nexus.BackgroundWorkers.Configuration;
 using Nexus.HttpClients.Configuration;
 using Nexus.Iam.HttpApi.Host.BackgroundServices;
 using Volo.Abp.AspNetCore;
@@ -20,8 +21,12 @@ public static class IamHost
         var builder = WebApplication.CreateBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         builder.Host.UseAutofac();
-        builder.Services.AddScoped<AuditCleanupJob>();
-        builder.Services.AddHostedService<AuditCleanup>();
+        builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
+        {
+            options.RunOnStart = true;
+            options.Period = TimeSpan.FromDays(1);
+            options.UseTransactionalUnitOfWork = true;
+        });
         builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10));
         builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
             .Configure<ICorrelationIdProvider, IConfiguration>((options, correlations, config) =>

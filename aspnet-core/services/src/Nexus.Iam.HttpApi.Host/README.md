@@ -4,7 +4,7 @@ ABP 模块入口为 [NexusIamHttpApiHostModule](NexusIamHttpApiHostModule.cs)。
 
 IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 调用。[Program.cs](Program.cs) 装配 ABP、控制器和审计清理任务，管理接口调用 [应用服务](../../../modules/iam/src/Nexus.Iam.Application/README.md)。
 
-[AuditCleanup](BackgroundServices/AuditCleanup.cs) 每次运行都创建独立的 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs) 及其作用域。宿主启动时执行一次，此后每 24 小时执行一次。任务在工作单元内调用本地安全历史服务，清理成功后完成工作单元。
+宿主通过 [Nexus.BackgroundWorkers](../../../framework/src/Nexus.BackgroundWorkers/README.md) 注册 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs)，在代码中固定启动即执行、每 24 小时执行和每轮独立事务。单个宿主串行执行，每轮创建新作用域。任务将当前 UTC 时间传给[本地安全历史服务](../../../modules/iam/src/Nexus.Iam.Application/Auditing/SecurityHistoryAppService.cs)。失败回滚并记录任务名和异常类型，下一次按原周期执行。多个实例各自调度。
 
 [Nexus.HttpClients](../../../framework/src/Nexus.HttpClients/README.md) 的 Issuer 客户端默认超时 10 秒，禁用重定向和 Cookie，可用 `Nexus__HttpClients__Issuer__Timeout` 覆盖。仅向配置的 HTTPS 源保留会话校验所需的 Bearer 和服务端生成的关联 ID。
 
@@ -45,5 +45,5 @@ dotnet run --project services/src/Nexus.Iam.HttpApi.Host
 在 `aspnet-core/` 下执行。测试通过 Docker 启动隔离数据库。
 
 ```sh
-dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~AuditTests'
+dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~Auditing'
 ```
