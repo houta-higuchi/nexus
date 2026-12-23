@@ -2,7 +2,7 @@
 
 ## 应用层测试
 
-检查权限组合及服务契约。每个远程接口都需要一个可被 ABP 拦截的实现。容器解析和真实端点测试见 [IntegrationTests](../Nexus.Iam.IntegrationTests/README.md)。
+检查权限组合、服务契约、业务应用的只读输出和登录失败时的标识保护。每个远程接口都需要一个可被 ABP 拦截的实现。容器解析和真实端点测试见 [IntegrationTests](../Nexus.Iam.IntegrationTests/README.md)。
 
 ## 装配和验证
 
@@ -10,5 +10,5 @@
 
 ```sh
 dotnet build modules/iam/test/Nexus.Iam.Application.Tests/Nexus.Iam.Application.Tests.csproj
-dotnet test Nexus.slnx --filter FullyQualifiedName~ApplicationContractsTests
+dotnet test modules/iam/test/Nexus.Iam.Application.Tests
 ```

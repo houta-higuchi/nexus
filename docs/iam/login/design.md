@@ -16,7 +16,7 @@
 
 IAM 按[后端规范](../../../aspnet-core/AGENTS.md)拆分为 Domain.Shared、Domain、Application.Contracts、Application、EntityFrameworkCore 和 HttpApi。每个项目通过 ABP 模块和 `[DependsOn]` 声明依赖。Application.Contracts 定义用户、角色、应用与客户端注册、会话、审计五组 `IApplicationService` 接口及 DTO。Application 实现业务操作，HttpApi 控制器实现同一接口并通过接口注入应用服务。后续 HttpApi.Client 可复用契约，当前未引入客户端代理。登录、会话生命周期、个人资料、安全历史另有四个仅供可信宿主使用的应用服务契约，契约和实现均通过 `[RemoteService(false)]` 禁用远程发布。
 
-[应用契约](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/README.md) 将用户、角色、业务应用及客户端的创建和更新输入分别定义。管理端与门户复用业务应用列表项，登录解析仅返回应用标识、名称、图标和启用状态。用户与会话列表使用 `PageResultDto<T>`，对外保留 `total`、`items`。密码和客户端密钥字段禁用自动审计，密钥只在创建和轮换时返回。
+[应用契约](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/README.md) 将用户、角色、业务应用及客户端的创建和更新输入分别定义。[应用层](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application/README.md) 通过 IAM 模块的 Mapperly 映射生成只读业务应用输出。管理端与门户复用列表项，登录解析仅返回应用标识、名称、图标和启用状态。用户与会话列表使用 `PageResultDto<T>`，对外保留 `total`、`items`。密码和客户端密钥字段禁用自动审计，密钥只在创建和轮换时返回。
 
 认证中心完成协议和防伪校验后，调用 `ILoginAppService`。领域层 `LoginManager` 负责账号状态、密码、应用准入、强制改密和登录失败策略。应用服务记录审计，成功时调用 `SessionManager` 创建统一会话，通过 DTO 返回结果。认证中心提交事务后写入 Cookie。用户、角色及应用注册的核心规则分别由 `UserAccountManager`、`RoleManager` 和 `ApplicationManager` 维护，应用层校验操作权限并编排用例。
 
