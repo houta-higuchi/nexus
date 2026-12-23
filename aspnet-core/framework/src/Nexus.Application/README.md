@@ -1,0 +1,27 @@
+# Nexus.Application
+
+为有单一主键的普通目录提供只读服务和聚合根 CRUD。复用 ABP 的仓储、工作单元、异步执行器和 Mapperly。与 ABP 内置 CRUD 的差异是使用[页码契约](../Nexus.Application.Contracts/README.md)、强类型排序和查询投影，写入要求显式调用领域逻辑。没有额外配置项。事务时机特殊、需要行锁或有独立协议语义的用例可继续继承 ApplicationService。
+
+## 接入一个目录
+
+1. 业务 Application.Contracts 引用 Nexus.Application.Contracts。业务接口同时继承 IApplicationService 和[只读契约](../Nexus.Application.Contracts/Services/INexusReadOnlyAppService.cs)或 [CRUD 契约](../Nexus.Application.Contracts/Services/INexusCrudAppService.cs)。列表输入派生自 PageInput，使用具名输出、创建与更新类型。
+2. 业务 Application 引用 Nexus.Application，在模块上声明 `[DependsOn(typeof(NexusApplicationModule))]`。持久化由宿主另行加载[仓储模块](../Nexus.EntityFrameworkCore/README.md)。通过 DI 解析业务接口调用，保留 ABP 的参数校验、工作单元和代理拦截。
+3. [只读实现](../../test/Nexus.Application.Tests/Labels/LabelDirectoryAppService.cs)继承 `NexusReadOnlyAppService<TEntity, TDto, TKey, TListInput>`，构造注入 IReadOnlyRepository。只提供 GetAsync 与 GetListAsync。详情未找到或不在数据范围内抛出 EntityNotFoundException。
+4. [可写实现](../../test/Nexus.Application.Tests/Labels/LabelAppService.cs)继承 `NexusCrudAppService<TEntity, TDto, TKey, TListInput, TCreateInput, TUpdateInput>`，构造注入 IRepository 和模块的 IObjectMapper。额外提供 CreateAsync、UpdateAsync、DeleteAsync。CreateEntityAsync 构造聚合，UpdateEntityAsync 调用聚合行为。默认键创建时刷新以取得数据库生成的键，其他写入由外层工作单元保存。删除使用仓储语义。复杂删除规则可在派生服务中重写，必须保留授权和数据范围校验。
+5. 在业务模块实现受保护的 AuthorizeAsync。每次调用都须检查对应的 [NexusOperation](Services/NexusOperation.cs)，未知或未授权的操作应拒绝。Scope 默认保留仓储查询，按需限制可见资源，详情、列表、更新与删除均经过该范围。新对象归属由创建逻辑从可信上下文确定。HTTP 发布需另行显式选择。此组件不扫描发布服务。
+
+## 查询与映射
+
+[只读基类](Services/NexusReadOnlyAppService.cs)用 Projection 表达式直接查询 DTO。Filter 添加业务筛选条件。Sort 默认按 Id 升序，显式排序在 PageInput.AllowedSortings 和 Sort 中分别声明输入值与对应表达式，示例见 [LabelListInput](../../test/Nexus.Application.Tests/Labels/LabelListInput.cs)。不解析动态表达式。自定义查询也可在同一工作单元内对已筛选的 IQueryable 调用 [ToPageAsync](Queries/NexusQueryableExtensions.cs)。
+
+```csharp
+return await query.ToPageAsync(input,
+    (rows, sort) => sort == "Name desc" ? rows.OrderByDescending(x => x.Name) : rows.OrderBy(x => x.Name),
+    x => x.Id, x => new LabelDto(x.Id, x.Name), repository.AsyncExecuter, cancellationToken);
+```
+
+先校验页码、排序，再统计过滤后的总数，空页直接返回空集合。排序最后追加唯一键。分页和投影在异步物化前完成。唯一键由调用方提供，基类提供 Id。筛选、排序和投影须能翻译为数据库查询。取消令牌传递给计数、读取和写入。
+
+写入后的普通输出由 Mapperly 创建。业务应用项目直接引用 Riok.Mapperly（PrivateAssets 为 all），在模块 ConfigureServices 内调用一次 `context.Services.AddMapperlyObjectMapper<TModule>();`。ABP 按约定发现 [ReadOnlyMapper](Mappings/ReadOnlyMapper.cs) 的具体映射，不逐对注册。[示例](../../test/Nexus.Application.Tests/Labels/LabelMapper.cs)用 MapperIgnoreSource 排除内部字段。只允许创建新输出，禁止覆盖已有对象。敏感字段和失败结果显式处理，禁止将输入自动写回聚合。
+
+验证命令见[测试说明](../../test/Nexus.Application.Tests/README.md)。IAM 现有服务接入范围与专用查询保留原因见 [IAM 应用层](../../../modules/iam/src/Nexus.Iam.Application/README.md)。

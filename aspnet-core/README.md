@@ -10,6 +10,8 @@
 | [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
 | [Nexus.Application.Contracts](framework/src/Nexus.Application.Contracts/README.md) | 纯 .NET 类库 | 新列表的分页输入、排序白名单和 total/items 结果 |
 | [Nexus.Application.Contracts.Tests](framework/test/Nexus.Application.Contracts.Tests/README.md) | 测试 | 分页边界、排序和 JSON 契约 |
+| [Nexus.Application](framework/src/Nexus.Application/README.md) | 类库 | 只读与 CRUD 服务、强类型分页、模块输出映射 |
+| [Nexus.Application.Tests](framework/test/Nexus.Application.Tests/README.md) | 测试 | 直接调用授权、领域写入和 SQL 投影 |
 | [Nexus.Core](framework/src/Nexus.Core/README.md) | 纯 .NET 类库 | 从 User-Agent 文本提取浏览器名称 |
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
 | [Nexus.DataProtection](framework/src/Nexus.DataProtection/README.md) | 类库 | 加载密钥环证书和隔离各宿主的票据 |

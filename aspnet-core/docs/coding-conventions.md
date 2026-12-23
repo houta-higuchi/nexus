@@ -77,6 +77,8 @@
 
 ### 对象映射
 
+新目录的列表与详情可复用 [Nexus.Application](../framework/src/Nexus.Application/README.md) 的强类型查询与只读服务。标准写入按需选择 CRUD 基类。复用时仍由业务模块实现操作授权、数据范围和聚合行为。复杂流程继续保留独立用例。
+
 常规映射使用 Mapperly，应用服务通过构造函数注入 ABP 的模块级映射抽象，如 `IObjectMapper<NexusIamApplicationModule>`。在使用映射的项目中核实映射包、源生成器、模块注册和服务解析，不能以存在传递依赖推断配置已生效。详见 [ABP 对象映射](https://abp.io/docs/latest/framework/infrastructure/object-to-object-mapping)。
 
 | 场景 | 做法 |
