@@ -25,8 +25,7 @@ public static class AuthServer
         if (settings != null) config.AddConfiguration(settings);
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusAuthServerModule>();
-        builder.Logging.AddFilter("OpenIddict", LogLevel.Warning)
-            .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+        builder.Logging.AddFilter("OpenIddict", LogLevel.Warning);
         var services = builder.Services;
         builder.AddNexusDataProtection("Nexus.AuthServer");
         services.AddOpenIddict().AddServer(options =>
@@ -52,11 +51,9 @@ public static class AuthServer
             }
         });
         LoginEndpoints.Configure(services);
-        builder.Services.AddScoped<AuthCorrelationMiddleware>();
         builder.Services.AddScoped<AuthTransactionMiddleware>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
-        app.UseMiddleware<AuthCorrelationMiddleware>();
         app.UseStaticFiles();
         app.MapFallbackToFile("/", "index.html");
         app.MapFallbackToFile("/login", "index.html");

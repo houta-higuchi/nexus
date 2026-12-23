@@ -1,11 +1,18 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.Applications;
+using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Integration.TestBase.Fixtures;
+using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
+using Volo.Abp.Uow;
 using Xunit;
 using AuthHost = Nexus.AuthServer.AuthServer;
 using DbBootstrap = Nexus.DbMigrator.Bootstrap;
@@ -33,9 +40,36 @@ public class AdminLoginTests
         await environment.StartPostgreSqlAsync(config => DbBootstrap.RunAsync(config));
         var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
             web => web.UseTestServer());
+        app.MapPost("/test/rollback", async Task<IResult> (IDbContextProvider<IamDbContext> contexts,
+            IdentitySecurityLogManager audit, IUnitOfWorkManager units) =>
+        {
+            if (units.Current is not { Options.IsTransactional: true } transaction) return Results.BadRequest();
+            var db = await contexts.GetDbContextAsync();
+            db.Applications.Add(new BusinessApplication("Probe", "Probe", "https://probe.example.org/", true));
+            await transaction.SaveChangesAsync();
+            if (!await db.Applications.AnyAsync(x => x.Code == "Probe")) return Results.BadRequest();
+
+            // Identity security events commit independently of the ordinary request write.
+            await audit.SaveAsync(new IdentitySecurityLogContext { Identity = "Nexus", Action = "RollbackProbe" });
+            throw new InvalidOperationException("private-exception");
+        });
         await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["Issuer"]!);
+        var external = Guid.NewGuid().ToString("N");
+        client.DefaultRequestHeaders.Add("X-Correlation-Id", external);
+        using var failure = await client.PostAsync("/test/rollback", null);
+        Assert.Equal(500, (int)failure.StatusCode);
+        Assert.Empty(await failure.Content.ReadAsStringAsync());
+        var requestId = Assert.Single(failure.Headers.GetValues("X-Correlation-Id"));
+        Assert.NotEqual(external, requestId);
+        await Inspection.RunAsync<AuditFixture>(settings, async services =>
+        {
+            var db = await services.Contexts.GetDbContextAsync();
+            Assert.False(await db.Applications.AnyAsync(x => x.Code == "Probe"));
+            var logs = await services.Logs.GetListAsync(maxResultCount: 100);
+            Assert.Equal(requestId, Assert.Single(logs, x => x.Action == "RollbackProbe").CorrelationId);
+        });
         var context = await client.GetAsync("/auth/context");
         client.DefaultRequestHeaders.Add("Cookie", context.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
         var data = await context.Content.ReadFromJsonAsync<JsonElement>();

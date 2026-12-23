@@ -27,6 +27,14 @@ Site=File dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/
 
 登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要和当前应用 permissions 数组。File 的 GET /bff/user/workbench 要求 File.Workbench。GET /bff/portal 跳转到配置的 Issuer 根地址。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。退出任一应用时，网关请求认证中心撤销当前浏览器的统一会话，成功后清除本站 Cookie。其他浏览器不受影响。应用优先使用登记图标，缺省从 SSO 的 /icons/{Code}.svg 加载。
 
+## 跨服务关联
+
+网关替换外部 X-Correlation-Id，只向当前站点配置的 HTTPS API 源传播本次请求的关联值。IAM 默认独立生成自己的值。需要用网关响应 ID 查询 IAM 审计时，可启用以下配置。
+
+1. 为网关准备独立的 TLS 客户端证书，网关配置 `IAM__ApiClientCertificate` 指向含私钥的 PFX，密码通过 `IAM__ApiClientCertificatePassword` 注入。其他站点按站点名替换前缀。网关需信任 API 的服务端证书。
+2. IAM 服务直接在 Kestrel 终止 TLS，配置信任客户端证书链，设置 `Kestrel__EndpointDefaults__ClientCertificateMode=AllowCertificate`。只为该服务设置 `Nexus__Web__TrustedClientCertificateSha256`，值为网关客户端叶证书的 SHA-256 指纹，不加分隔符。
+3. 保持网关未配置入站信任。未提供证书时仍生成新值，证书链不受信任时 TLS 可拒绝连接。仅凭 X-Correlation-Id 或转发头无法取得信任。详见[来源策略](../../../framework/src/Nexus.AspNetCore/README.md#关联与日志)。
+
 ## 新站点
 
 [Desk 接入指南与自动化复现](../../../../docs/iam/login/third-client.md)

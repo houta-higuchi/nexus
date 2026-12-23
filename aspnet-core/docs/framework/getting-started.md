@@ -2,7 +2,7 @@
 
 [返回入口](README.md) · [示例验收工单](../../../.scratch/dotnet-framework/issues/18-sample.md)
 
-下表用于验收新模块的开发体验。[DbContext 与仓储](../../framework/src/Nexus.EntityFrameworkCore/README.md) 已有[可运行示例](../../framework/test/Nexus.EntityFrameworkCore.Tests/README.md)。当前工程按[现行目录规范](../project-structure.md)和[编码约定](../coding-conventions.md)接入。
+下表用于验收新模块的开发体验。[DbContext 与仓储](../../framework/src/Nexus.EntityFrameworkCore/README.md) 已有[可运行示例](../../framework/test/Nexus.EntityFrameworkCore.Tests/README.md)。普通启动器已提供[接入说明](../../framework/src/Nexus.AspNetCore/README.md)和[运行测试](../../framework/test/Nexus.AspNetCore.Tests/Hosting/HostTests.cs)。当前工程按[现行目录规范](../project-structure.md)和[编码约定](../coding-conventions.md)接入。
 
 | 步骤 | 开发者编写 | 从测试观察的结果 |
 |---|---|---|

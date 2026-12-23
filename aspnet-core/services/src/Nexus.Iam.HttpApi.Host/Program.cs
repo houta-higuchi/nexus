@@ -1,6 +1,5 @@
 using Nexus.HttpClients.Configuration;
 using Nexus.Iam.HttpApi.Host.BackgroundServices;
-using Nexus.Iam.HttpApi.Host.Middleware;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
 using Volo.Abp.Tracing;
@@ -32,10 +31,8 @@ public static class IamHost
             });
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<NexusIamHttpApiHostModule>();
-        builder.Services.AddScoped<IamCorrelationMiddleware>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
-        app.UseMiddleware<IamCorrelationMiddleware>();
         app.MapControllers();
         return app;
     }

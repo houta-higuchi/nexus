@@ -1,8 +1,11 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nexus.Bff.Authentication;
 using Nexus.Bff.Endpoints;
 using Nexus.DataProtection.Configuration;
 using Nexus.WebGateway.Middleware;
+using Nexus.WebGateway.Routing;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Nexus.WebGateway;
 
@@ -20,7 +23,6 @@ public static class WebGateway
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder.WebHost);
         if (settings != null) builder.Configuration.AddConfiguration(settings);
-        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         var site = builder.Configuration["Site"] ?? "IAM";
         if (!System.Text.RegularExpressions.Regex.IsMatch(site, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z"))
             throw new InvalidOperationException("Invalid gateway site");
@@ -29,6 +31,8 @@ public static class WebGateway
             throw new InvalidOperationException("Gateway home must be an HTTPS origin");
         var config = builder.Configuration;
         builder.AddNexusDataProtection("Nexus.WebGateway." + site);
+        if (config[site + ":Api"] != null)
+            builder.Services.TryAddSingleton<IForwarderHttpClientFactory, ApiForwarderFactory>();
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusWebGatewayModule>();
         builder.AddBff(site);

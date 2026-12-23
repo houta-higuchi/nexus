@@ -1,3 +1,5 @@
+using Nexus.AspNetCore;
+using Nexus.AspNetCore.Options;
 using Nexus.Iam;
 using Nexus.Iam.EntityFrameworkCore;
 using Volo.Abp.AspNetCore;
@@ -6,7 +8,8 @@ using Volo.Abp.Modularity;
 
 namespace Nexus.AuthServer;
 
-[DependsOn(typeof(NexusIamApplicationModule),
+[DependsOn(typeof(NexusAspNetCoreModule),
+    typeof(NexusIamApplicationModule),
     typeof(NexusIamEntityFrameworkCoreModule),
     typeof(AbpAutofacModule),
     typeof(AbpAspNetCoreModule))]
@@ -14,5 +17,10 @@ public class NexusAuthServerModule : AbpModule
 {
     public NexusAuthServerModule()
     {
+    }
+
+    public override void PreConfigureServices(ServiceConfigurationContext context)
+    {
+        PreConfigure<NexusWebOptions>(options => options.OrdinaryApi = false);
     }
 }
