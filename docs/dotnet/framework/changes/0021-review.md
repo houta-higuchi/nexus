@@ -114,3 +114,11 @@
 IAM 联合专项使用 `--filter 'FullyQualifiedName~GatewayTests|FullyQualifiedName~TicketRenewalTests|FullyQualifiedName~CorrelationTests|FullyQualifiedName~ConcurrencyProtocolTests|FullyQualifiedName~AdminLoginTests|FullyQualifiedName~AuditTests|FullyQualifiedName~AdminDevicesTests'`。跳过项为 AdminLoginTests 和 AuditTests 各 1 项 BrowserFact，浏览器与发布验收由 19 独立执行。最后把新票据的剩余寿命计算放到取得连接之后，避免冷连接等待延长 TTL。重新构建 44 项目 0 警告、0 错误，按 `--filter 'FullyQualifiedName~TicketRenewalTests|FullyQualifiedName~GatewayTests'` 复验（SlwXlUtg）。
 
 执行 `git diff --exit-code ac45f34 -- modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/` 确认生产迁移和快照无变化。仓库根目录执行 `python3 /private/tmp/nexus-fw-19.loEbnSj5/check.py`，97 份文档、954 处本地链接、38 个锚点、5 段快速入门代码和项目引用图通过。未修改 Program.cs、Nexus.slnx、公共构建配置或包版本。
+
+### 集成后全量验收
+
+[工单 19](../../../../.scratch/dotnet-framework/issues/19-acceptance.md#comments) 在独立工作树快进至 `0e9b69bdac681c58a8e4fee5c1540da8f93cb3cd`，同一版本执行以下各轮。目录统一为 `/private/tmp/nexus-fw-19.<后缀>`。SDK 10.0.107、Docker 20.10.14，沿用上述处理器数量、日志级别和标准 Testcontainers。各轮独立统计。
+
+- **Build Verification** 在 aspnet-core 重新执行 `dotnet restore Nexus.slnx -m:1` 与 `dotnet build Nexus.slnx --no-restore -m:1`（e9JpLf3T）。44 个项目零警告、零错误。四个 Release 入口全部重新发布（mNpig1VZ），从发布目录启动（EvMrouNV）。Production 配置使用临时证书、隔离容器和回环随机端口。DbMigrator 连续两次退出 0。AuthServer 的发现文档与登录页、IAM API 未认证访问、IAM 与 File 两个网关的首页、匿名用户和交叉 Host 共 9 项 HTTPS 检查通过。原有 IAM 迁移与快照和 ac45f34 一致。
+- **Static Analysis** 独立架构 129 项（VeoDJuUJ）、IAM 架构 5 项（2VraJIPa）、解决方案 ArchitectureTests 筛选 17 项（ezuOTrFU）全部通过。独立示例（VVy4PlBH）13 项通过，包括 8 项代码规则及反例和 5 项隔离 PostgreSQL 与 TestServer 验证。修复后的 44 个项目共声明 90 条直接项目引用，生产项目与示例的依赖图、快速入门 5 段代码均与源码一致。
+- **Unit Test 与 Integration Test** 默认全量（sJPrU1V1）358 通过，0 失败，仅跳过 15 项浏览器测试。单独启用浏览器的全量（gx4MfPhH）373 通过，0 失败、0 跳过。两轮均为 19 份 TRX、同一组 373 个测试，IAM 测试串行无重叠。上一轮涉及驱动滞留的应用注册场景正常通过。此次启用浏览器后，专项曾跳过的管理员登录与个人审计场景均通过，全程未干预驱动或测试进程。
