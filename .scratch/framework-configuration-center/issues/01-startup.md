@@ -11,10 +11,15 @@ Blocked by: None
 
 ## 验收条件
 
-- [ ] Integration Test A2 关闭及省略开关时启动成功、请求数为零，验证默认保留 90 天。
-- [ ] Integration Test A4 逐项撤销覆盖并重启，依次得到 28、21、14、7、30，缺键不影响其余远程值。
-- [ ] Integration Test A5 覆盖参数缺失、认证与权限、总超时、取消、远程错误、空或非法正文、重复键、远程引导节。验证失败时不启动且日志和异常无敏感标记。
-- [ ] Integration Test A6 远程从 7 改为 14 并断开后，原实例继续读到 7，恢复重启后读到 14。
+- [x] Integration Test A2 关闭及省略开关时启动成功、请求数为零，验证默认保留 90 天。
+- [x] Integration Test A4 逐项撤销覆盖并重启，依次得到 28、21、14、7、30，缺键不影响其余远程值。
+- [x] Integration Test A5 覆盖参数缺失、认证与权限、总超时、取消、远程错误、空或非法正文、重复键、远程引导节。验证失败时不启动且日志和异常无敏感标记。
+- [x] Integration Test A6 远程从 7 改为 14 并断开后，原实例继续读到 7，恢复重启后读到 14。
 - [ ] Build Verification 构建解决方案，整合后复验宿主、授权与审计回归。
 
 ## Comments
+
+- 基于集成分支 `bc48101` 开工。A4 先在原宿主复现远程键缺失，接入后 5 次创建宿主分别读到 28、21、14、7、30。A5 先复现 17 个鉴权、响应、正文错误场景，再复现 11 个引导参数错误和总超时。运行账户的令牌仅进入请求头。引导配置使用 HTTPS，回环 HTTP 只供测试。
+- 合入工单 02 的共享审计断言 `5152313`，从当前 IAM API 宿主的作用域验证审计清理。在 `aspnet-core/` 运行 `dotnet restore Nexus.slnx`、`dotnet build Nexus.slnx --no-restore -m:1`，构建通过，0 警告、0 错误。组件与宿主 README 共 17 处相对链接均有效。
+- 合入工单 03 后再次构建通过。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~NacosStartupTests|FullyQualifiedName~IntegrationTests.Architecture'`，118 项全部通过，0 失败、0 跳过。受控端点验证 A2、A4、A5、A6。真实服务验证见[工单 02](02-integration.md)。
+- 工单分支使用同一测试命令并将筛选条件换为 `FullyQualifiedName~NacosStartupTests|FullyQualifiedName~IntegrationTests.Architecture.ArchitectureTests|FullyQualifiedName~AuditTests|FullyQualifiedName~AuthorizationTests`，45 项通过、0 失败，默认跳过 1 项浏览器审计场景。整合全部工单后的回归由集成分支记录。
