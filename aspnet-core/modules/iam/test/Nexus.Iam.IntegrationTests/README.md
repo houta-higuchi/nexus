@@ -2,7 +2,7 @@
 
 ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsModule.cs)。
 
-本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 Testcontainers 创建隔离的 PostgreSQL、Redis 实例。无需启动日常开发数据库或预览服务。
+本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 Testcontainers 创建隔离的 PostgreSQL、Redis 和 Nacos 实例。无需启动日常开发数据库或预览服务。
 
 ## 选择测试范围
 
@@ -27,6 +27,18 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 [Inspection](Fixtures/Inspection.cs) 在测试工作单元内创建带构造函数依赖的夹具。业务测试按场景选用身份、审计、种子或管理夹具。[架构测试](Architecture/ArchitectureTests.cs) 核对项目、C# 源码、模块依赖及服务边界。检查范围和例外见[测试说明](../../../../docs/testing.md)。
 
 [Desk 示例页](TestData/Desk/index.html) 随项目复制到输出目录下的 `TestData/Desk/`。[BrowserFixture](Fixtures/BrowserFixture.cs) 在第三个站点启动时将该目录作为 Web 根目录。
+
+## Nacos 配置与审计清理
+
+[真实服务测试](Configuration/NacosIntegrationTests.cs)通过 [NacosFixture](Fixtures/NacosFixture.cs) 启动 `nacos/nacos-server:v3.2.4` 和 `postgres:16-alpine`。使用本机 Docker，Nacos 只向回环地址映射随机端口。夹具启用鉴权，用临时管理员发布配置，IAM API 只持有目标文档的只读账号。运行前清除终端中的 `Audit__RetentionDays` 覆盖。首次运行需拉取镜像。
+
+在 `aspnet-core/` 下运行以下命令，可同时核对原有审计行为。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter 'FullyQualifiedName~NacosIntegrationTests|FullyQualifiedName~AuditTests'
+```
+
+[审计断言](Fixtures/AuditFixture.cs)从同一个 IAM API 宿主作用域调用安全历史服务。以未来的固定清理时点构造两条记录，避免宿主启动时的清理任务抢先删除测试记录。管理员在清理前后按请求 ID 查询，验证 7 天策略只保留 6 天前的记录。
 
 ## 定位失败
 
