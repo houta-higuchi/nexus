@@ -2,8 +2,6 @@ using Volo.Abp.Domain.Services;
 
 namespace Nexus.Iam;
 
-public enum SessionState { Invalid, Expired, Active }
-
 public class SessionManager : DomainService
 {
     private readonly ISessionRepository repository;

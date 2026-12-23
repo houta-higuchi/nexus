@@ -1,0 +1,27 @@
+using Volo.Abp.Auditing;
+
+namespace Nexus.Iam;
+
+public sealed class PasswordChange
+{
+    private readonly string? _password;
+    private readonly string? _newPassword;
+
+    public PasswordChange(string? password, string? newPassword)
+    {
+        _password = password;
+        _newPassword = newPassword;
+    }
+
+    [DisableAuditing]
+    public string? Password
+    {
+        get { return _password; }
+    }
+
+    [DisableAuditing]
+    public string? NewPassword
+    {
+        get { return _newPassword; }
+    }
+}

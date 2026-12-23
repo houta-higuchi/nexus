@@ -14,7 +14,7 @@ dotnet test Nexus.slnx --filter FullyQualifiedName~BootstrapTests
 dotnet test Nexus.slnx
 ```
 
-默认运行会跳过需要浏览器的用例。要验证完整登录流程，先按[部署指南](../../../../../docs/iam/login/deployment.md)构建 SSO、IAM Admin、File Admin 的 `dist`，安装 Google Chrome 并确认本机有开发 HTTPS 证书。回到 `aspnet-core/` 执行以下命令。
+默认运行会跳过使用 [BrowserFactAttribute](Fixtures/BrowserFactAttribute.cs) 标记的浏览器用例。要验证完整登录流程，先按[部署指南](../../../../../docs/iam/login/deployment.md)构建 SSO、IAM Admin、File Admin 的 `dist`，安装 Google Chrome 并确认本机有开发 HTTPS 证书。回到 `aspnet-core/` 执行以下命令。
 
 ```sh
 dotnet dev-certs https --check
@@ -33,7 +33,9 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -- xunit.parallelizeTestCollections=false
 | 分层依赖、接口解析与远程 API 描述 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
 | 空库迁移、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
 | 授权码、PKCE、回调和登录保护 | [AuthorizationTests](Authentication/AuthorizationTests.cs)、[ProtectionTests](Authentication/ProtectionTests.cs) |
-| 管理端授权与审计 | [AdminFixture](Fixtures/AdminFixture.cs)、[RoleTests](Administration/RoleTests.cs)、[AuditTests](Administration/AuditTests.cs) |
+| 用户与角色管理 | [UserManagementTests](Users/UserManagementTests.cs)、[RoleTests](Roles/RoleTests.cs)、[RoleBrowserTests](Roles/RoleBrowserTests.cs) |
+| 注册应用和客户端 | [RegistrationTests](Registration/RegistrationTests.cs)、[RegistrationBrowserTests](Registration/RegistrationBrowserTests.cs) |
+| 管理端授权与审计 | [AdminFixture](Fixtures/AdminFixture.cs)、[AuditTests](Auditing/AuditTests.cs) |
 | 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
 | 管理员首次改密、创建用户、分配角色与撤权 | [DeliveryTests](Administration/DeliveryTests.cs) |
 | 动态接入第三个应用 | [ThirdClientTests](Gateway/ThirdClientTests.cs) |

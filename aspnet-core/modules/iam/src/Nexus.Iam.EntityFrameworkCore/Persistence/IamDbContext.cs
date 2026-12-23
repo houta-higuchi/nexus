@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Design;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.Identity.EntityFrameworkCore;
@@ -49,14 +48,4 @@ public class IamDbContext : AbpDbContext<IamDbContext>
         application.Property(a => a.Icon).IsConcurrencyToken();
         application.Property(a => a.Enabled).IsConcurrencyToken();
     }
-}
-
-public sealed class DesignFactory : IDesignTimeDbContextFactory<IamDbContext>
-{
-    public DesignFactory()
-    {
-    }
-
-    public IamDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<IamDbContext>().UseNpgsql().Options);
 }

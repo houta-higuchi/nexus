@@ -11,7 +11,10 @@ Blocked by: None
 
 ## 验收条件
 
-- [ ] Static Analysis 比对拆分前后公开类型及成员清单，确认类型全名和程序集归属不变。检查一文件一个公开顶级类型，生成文件除外。
-- [ ] Build Verification 构建解决方案，Integration Test 运行 ArchitectureTests、ApplicationContractsTests 及受影响的业务测试。
+- [x] Static Analysis 比对拆分前后公开类型及成员清单，确认类型全名和程序集归属不变。检查一文件一个公开顶级类型，生成文件除外。
+- [x] Build Verification 构建解决方案，Integration Test 运行 ArchitectureTests、ApplicationContractsTests 及受影响的业务测试。
 
 ## Comments
+
+- 已实施并验证，见[变更记录 0027](../../../docs/iam/login/changes/0027-structure-layout.md)。基线 `1361c4b` 的 17 个多公开类型文件已拆分，公开类型、成员和程序集清单无差异。同步了关联测试和四个项目 README。
+- 在 `aspnet-core/` 运行 `dotnet build Nexus.slnx --no-restore`，0 警告、0 错误。`NEXUS_BROWSER=1 dotnet test Nexus.slnx --no-build -- xunit.parallelizeTestCollections=false` 通过 65 项，0 失败、0 跳过，含架构与应用契约测试。部分用例在 Chrome 退出后需释放滞留的 Playwright 驱动，详见变更记录。

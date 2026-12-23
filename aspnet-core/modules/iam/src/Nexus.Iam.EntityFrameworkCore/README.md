@@ -4,7 +4,7 @@
 
 ## 从需求定位代码
 
-- [IamDbContext](Persistence/IamDbContext.cs) 配置模型与唯一索引，转换数据库唯一性冲突。
+- [IamDbContext](Persistence/IamDbContext.cs) 配置模型与唯一索引。[DesignFactory](Persistence/DesignFactory.cs) 供 EF 工具在设计时创建上下文。
 - [UserDirectoryRepository](Repositories/UserDirectoryRepository.cs) 查询用户、串行化登录和管理员变更。[RoleRepository](Repositories/RoleRepository.cs) 查询与更新角色授权。
 - [ApplicationRepository](Repositories/ApplicationRepository.cs) 持久化业务应用。[SessionRepository](Repositories/SessionRepository.cs) 加锁读取会话并批量结束指定会话。
 - [SecurityLogRepository](Repositories/SecurityLogRepository.cs) 查询和清理审计记录。[SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 在写入前过滤额外字段。
