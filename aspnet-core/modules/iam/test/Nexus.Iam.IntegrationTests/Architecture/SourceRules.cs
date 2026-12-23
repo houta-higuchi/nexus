@@ -49,7 +49,25 @@ internal static class SourceRules
                 n.Identifier.ValueText is "RequestServices" or "LazyServiceProvider" or "IServiceProvider"
                     or "GetRequiredService" or "GetService" or "FromServices" or "FromServicesAttribute"))
             return "服务只能在装配边界解析";
+        if (!ProjectLayout.IsTest(project) && HasConfigurationRoute(root))
+            return "禁止公开配置中心的查询、导出或转发路由";
         return null;
+    }
+
+    private static bool HasConfigurationRoute(CompilationUnitSyntax root)
+    {
+        var mappings = root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression is MemberAccessExpressionSyntax member &&
+                member.Name.Identifier.ValueText is "Map" or "MapGet" or "MapPost" or "MapMethods" or
+                    "MapPut" or "MapDelete" or "MapPatch" or "MapGroup" or "MapForwarder")
+            .Select(call => call.ArgumentList.Arguments.FirstOrDefault()?.Expression);
+        var attributes = root.DescendantNodes().OfType<AttributeSyntax>()
+            .Where(attr => attr.Name.GetLastToken().ValueText is "Route" or "HttpGet" or "HttpPost" or
+                "HttpPut" or "HttpDelete" or "HttpPatch")
+            .Select(attr => attr.ArgumentList?.Arguments.FirstOrDefault()?.Expression);
+        return mappings.Concat(attributes).OfType<LiteralExpressionSyntax>()
+            .SelectMany(route => route.Token.ValueText.Split('/'))
+            .Any(segment => segment.ToLowerInvariant() is "nacos" or "config" or "configs" or "configuration" or "configurations");
     }
 
     private static bool IsGenerated(string project, string path, CompilationUnitSyntax root)
