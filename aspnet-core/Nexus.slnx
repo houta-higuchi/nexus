@@ -3,11 +3,13 @@
   <Folder Name="/framework/src/">
     <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
     <Project Path="framework/src/Nexus.Core/Nexus.Core.csproj" />
+    <Project Path="framework/src/Nexus.Redis/Nexus.Redis.csproj" />
   </Folder>
   <Folder Name="/framework/test/">
     <Project Path="framework/test/Nexus.Core.Tests/Nexus.Core.Tests.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase.Tests/Nexus.Integration.TestBase.Tests.csproj" />
+    <Project Path="framework/test/Nexus.Redis.Tests/Nexus.Redis.Tests.csproj" />
     <Project Path="framework/test/Nexus.TestBase/Nexus.TestBase.csproj" />
     <Project Path="framework/test/Nexus.TestBase.Tests/Nexus.TestBase.Tests.csproj" />
   </Folder>

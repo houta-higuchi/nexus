@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Nexus.Bff.Endpoints;
-using StackExchange.Redis;
 
 namespace Nexus.Bff.Authentication;
 
@@ -18,8 +17,6 @@ public static class BffAuthentication
         var issuer = new Uri(config["Issuer"]!);
         var services = builder.Services;
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<IConnectionMultiplexer>(_ =>
-            ConnectionMultiplexer.Connect(config.GetConnectionString("Redis")!));
         services.AddAuthentication("session")
             .AddCookie("session", options =>
             {
