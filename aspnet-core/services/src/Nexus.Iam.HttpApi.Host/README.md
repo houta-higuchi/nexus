@@ -4,7 +4,7 @@ ABP 模块入口为 [NexusIamHttpApiHostModule](NexusIamHttpApiHostModule.cs)。
 
 IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 调用。[Program.cs](Program.cs) 装配 ABP、控制器和审计清理任务，管理接口调用 [应用服务](../../../modules/iam/src/Nexus.Iam.Application/README.md)。
 
-[AuditCleanup](BackgroundServices/AuditCleanup.cs) 每次运行都创建独立的 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs) 及其作用域。宿主启动时执行一次，此后每 24 小时执行一次。任务在工作单元内调用本地安全历史服务，清理成功后完成工作单元。
+[AuditCleanup](BackgroundServices/AuditCleanup.cs) 每次运行都创建独立的 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs) 及其作用域。宿主启动时执行一次，此后每 24 小时执行一次。若 `Audit:RetentionDays` 无法转换为整数，宿主记录配置键和错误类别，跳过本次清理，避免原值进入异常和审计日志。任务在工作单元内调用本地安全历史服务，清理成功后完成工作单元。
 
 ## 启动
 

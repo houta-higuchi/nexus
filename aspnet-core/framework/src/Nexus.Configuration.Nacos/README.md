@@ -24,7 +24,7 @@ export Nacos__DataId=iam-api.json
 export Nacos__TimeoutSeconds=10
 ```
 
-使用 Nacos 3.x [登录接口](https://nacos.io/docs/v3.2/manual/user/auth/)和 [Client OpenAPI](https://nacos.io/docs/v3.2/manual/user/open-api/)。地址包含服务上下文，使用 HTTPS。仅允许回环测试使用 HTTP。环境按真实 Namespace ID 隔离，同一服务的副本共用稳定的 Group 和 Data ID。文档是 UTF-8 JSON 对象，例如
+使用 Nacos 3.x [登录接口](https://nacos.io/docs/v3.2/manual/user/auth/)和 [Client OpenAPI](https://nacos.io/docs/v3.2/manual/user/open-api/)。地址包含服务上下文，使用 HTTPS。仅允许回环测试使用 HTTP，登录和读取均绕过代理。HTTPS 沿用系统代理配置。环境按真实 Namespace ID 隔离，同一服务的副本共用稳定的 Group 和 Data ID。文档是 UTF-8 JSON 对象，例如
 
 ```json
 {"Audit":{"RetentionDays":7}}

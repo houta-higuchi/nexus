@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -20,7 +22,76 @@ public class NacosStartupTests
     private const string Document = """{"Audit":{"RetentionDays":7},"Remote":{"Active":true}}""";
 
     [Fact]
-    public async Task Restart_resolves_each_key_from_the_highest_remaining_source()
+    public async Task LoopbackLoginAndReadBypassTheDefaultProxyAsync()
+    {
+        var requests = 0;
+        Task ProxyAsync(HttpContext context)
+        {
+            Interlocked.Increment(ref requests);
+            return FailAsync(context, 403);
+        }
+
+        await using var proxy = await ListenAsync(ProxyAsync, ProxyAsync);
+        await using var endpoint = await ListenAsync(context => WriteConfigAsync(context, Document));
+        var original = HttpClient.DefaultProxy;
+        try
+        {
+            HttpClient.DefaultProxy = new WebProxy(proxy.Urls.Single());
+            await using var host = await IamHost.CreateAsync(["--environment=Testing"], Bootstrap(endpoint),
+                web => web.UseTestServer());
+            Assert.Equal("7", host.Configuration[Retention]);
+            Assert.Equal(0, requests);
+        }
+        finally
+        {
+            HttpClient.DefaultProxy = original;
+        }
+    }
+
+    [Fact]
+    public async Task CleanupReportsInvalidRetentionWithoutLoggingItsValueAsync()
+    {
+        const string invalid = """{"Audit":{"RetentionDays":"retention-canary"}}""";
+        await using var endpoint = await ListenAsync(context => WriteConfigAsync(context, invalid));
+        var logs = new CleanupLogs();
+        await using var host = await IamHost.CreateAsync(["--environment=Testing"], Bootstrap(endpoint),
+            web => web.UseTestServer().ConfigureLogging(logging => logging.ClearProviders().AddProvider(logs)));
+
+        await host.StartAsync();
+        await logs.Failed.Task.WaitAsync(TimeSpan.FromMinutes(1));
+        await host.StopAsync();
+
+        var output = string.Join(Environment.NewLine, logs.Messages);
+        Assert.Contains(Retention, output);
+        Assert.DoesNotContain("retention-canary", output);
+    }
+
+    private sealed class CleanupLogs : ILoggerProvider, ILogger
+    {
+        internal readonly ConcurrentQueue<string> Messages = new ConcurrentQueue<string>();
+        internal readonly TaskCompletionSource Failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CleanupLogs()
+        {
+        }
+
+        public ILogger CreateLogger(string categoryName) => this;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public void Dispose() { }
+
+        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? error,
+            Func<TState, Exception?, string> formatter)
+        {
+            var message = formatter(state, error);
+            Messages.Enqueue(message + Environment.NewLine + error);
+            if (level == LogLevel.Error && message.Contains("IAM security log cleanup failed"))
+                Failed.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task RestartResolvesEachKeyFromTheHighestRemainingSourceAsync()
     {
         var document = Document;
         await using var endpoint = await ListenAsync(context => WriteConfigAsync(context, document));
@@ -78,7 +149,7 @@ public class NacosStartupTests
     [InlineData("document", """{"A:B":1,"a":{"b":2}}""")]
     [InlineData("document", """{"NACOS":{"Enabled":false}}""")]
     [InlineData("document", """{"nacos:password":"secret-canary"}""")]
-    public async Task Remote_failure_prevents_startup_without_disclosing_secrets(string stage, string fault)
+    public async Task RemoteFailurePreventsStartupWithoutDisclosingSecretsAsync(string stage, string fault)
     {
         var attempts = 0;
         await using var endpoint = await ListenAsync(context => fault switch
@@ -155,7 +226,7 @@ public class NacosStartupTests
     [InlineData("Username", null)]
     [InlineData("Password", null)]
     [InlineData("TimeoutSeconds", "0")]
-    public async Task Invalid_bootstrap_fails_before_login(string key, string? value)
+    public async Task InvalidBootstrapFailsBeforeLoginAsync(string key, string? value)
     {
         var requests = 0;
         Task CountAsync(HttpContext context)
@@ -171,7 +242,7 @@ public class NacosStartupTests
     }
 
     [Fact]
-    public async Task Login_and_read_share_one_deadline()
+    public async Task LoginAndReadShareOneDeadlineAsync()
     {
         await using var endpoint = await ListenAsync(async context =>
         {
@@ -192,7 +263,7 @@ public class NacosStartupTests
     }
 
     [Fact]
-    public async Task Caller_can_cancel_during_the_read()
+    public async Task CallerCanCancelDuringTheReadAsync()
     {
         using var cancellation = new CancellationTokenSource();
         await using var endpoint = await ListenAsync(async context =>
@@ -209,7 +280,7 @@ public class NacosStartupTests
     }
 
     [Fact]
-    public async Task Disabled_and_unspecified_switches_make_no_requests_and_keep_ninety_days()
+    public async Task DisabledAndUnspecifiedSwitchesMakeNoRequestsAndKeepNinetyDaysAsync()
     {
         var requests = 0;
         Task CountAsync(HttpContext context)
@@ -237,7 +308,7 @@ public class NacosStartupTests
     }
 
     [Fact]
-    public async Task The_loaded_document_survives_disconnection_until_the_host_restarts()
+    public async Task TheLoadedDocumentSurvivesDisconnectionUntilTheHostRestartsAsync()
     {
         var document = Document;
         var reads = 0;

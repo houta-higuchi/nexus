@@ -39,7 +39,12 @@ internal static class NacosReader
             ["username"] = Required("Username"),
             ["password"] = Required("Password")
         });
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        using var client = new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = server.Scheme == Uri.UriSchemeHttps
+        })
         {
             BaseAddress = server,
             Timeout = Timeout.InfiniteTimeSpan

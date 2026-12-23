@@ -20,7 +20,7 @@ public sealed class NacosIntegrationTests : IClassFixture<NacosFixture>
     }
 
     [Fact]
-    public async Task Remote_retention_applies_to_the_running_api_and_security_history()
+    public async Task RemoteRetentionAppliesToTheRunningApiAndSecurityHistoryAsync()
     {
         await _nacos.PublishAsync(7);
         await using var api = await CreateApiAsync();
@@ -34,7 +34,7 @@ public sealed class NacosIntegrationTests : IClassFixture<NacosFixture>
     }
 
     [Fact]
-    public async Task Only_the_exact_resource_is_used_and_deleting_it_blocks_startup()
+    public async Task OnlyTheExactResourceIsUsedAndDeletingItBlocksStartupAsync()
     {
         await _nacos.PublishAsync(31, namespaceId: "public");
         await _nacos.PublishAsync(32, group: "DEFAULT_GROUP");
@@ -56,7 +56,7 @@ public sealed class NacosIntegrationTests : IClassFixture<NacosFixture>
     }
 
     [Fact]
-    public async Task Published_changes_survive_an_outage_and_apply_on_restart()
+    public async Task PublishedChangesSurviveAnOutageAndApplyOnRestartAsync()
     {
         await _nacos.PublishAsync(7);
         await using (var api = await CreateApiAsync())
