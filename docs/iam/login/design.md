@@ -18,6 +18,8 @@ IAM 按[后端规范](../../../aspnet-core/AGENTS.md)拆分为 Domain.Shared、D
 
 [应用契约](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/README.md) 将用户、角色、业务应用及客户端的创建和更新输入分别定义。[应用层](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application/README.md) 通过 IAM 模块的 Mapperly 映射生成只读业务应用输出。管理端与门户复用列表项，登录解析仅返回应用标识、名称、图标和启用状态。用户与会话列表使用 `PageResultDto<T>`，对外保留 `total`、`items`。密码和客户端密钥字段禁用自动审计，密钥只在创建和轮换时返回。
 
+个人资料、在线设备和近期登录记录以认证中心验证的用户身份为准，应用层复核归属。管理员查看全部会话和审计记录分别需要 `IAM.Sessions` 和 `IAM.Audit`。管理端列表通过本地服务复用授权、查询及结果映射。IAM API 宿主调度审计清理，安全历史服务在宿主的工作单元内按保留期执行删除。
+
 认证中心完成协议和防伪校验后，调用 `ILoginAppService`。领域层 `LoginManager` 负责账号状态、密码、应用准入、强制改密和登录失败策略。应用服务记录审计，成功时调用 `SessionManager` 创建统一会话，通过 DTO 返回结果。认证中心提交事务后写入 Cookie。用户、角色及应用注册的核心规则分别由 `UserAccountManager`、`RoleManager` 和 `ApplicationManager` 维护，应用层校验操作权限并编排用例。
 
 复用 Identity、OpenIddict、Permission Management、Setting Management、Audit Logging、EF Core 和分布式缓存，按需使用 Account。测试按 Domain.Tests、Application.Tests、EntityFrameworkCore.Tests 和 IntegrationTests 组织，共享测试基础设施位于 TestBase。

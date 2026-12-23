@@ -62,7 +62,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     {
         await authorization.RequireAsync(ct, IamPermissions.Roles);
         var change = await roles.SaveAsync(id, name, permissions, delete, ct);
-        change.Result.Check(InvalidRole, DuplicateRole, ProtectedRole);
+        change.Result.ThrowIfFailed(InvalidRole, DuplicateRole, ProtectedRole);
         await audit.SaveAsync(new IdentitySecurityLogContext
         {
             Identity = "Nexus", ClientId = "IAM", Action = change.Action,

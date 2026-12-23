@@ -1,7 +1,7 @@
 using Nexus.Iam.Auditing;
 using Volo.Abp.Uow;
 
-namespace Nexus.Iam.HttpApi.Host.Auditing;
+namespace Nexus.Iam.HttpApi.Host.BackgroundServices;
 
 internal sealed class AuditCleanupJob
 {

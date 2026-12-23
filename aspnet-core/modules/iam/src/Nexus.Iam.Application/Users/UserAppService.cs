@@ -88,7 +88,7 @@ public class UserAppService : ApplicationService, IUserAppService
     {
         await authorization.RequireAsync(ct, IamPermissions.Users, IamPermissions.Roles);
         var change = await roles.AssignAsync(id, input.Roles, ct);
-        change.Result.Check();
+        change.Result.ThrowIfFailed();
         if (change.Action != null)
             await audit.SaveAsync(new IdentitySecurityLogContext
             {
@@ -120,7 +120,7 @@ public class UserAppService : ApplicationService, IUserAppService
 
     private async Task CompleteAsync(UserChange change)
     {
-        change.Result.Check();
+        change.Result.ThrowIfFailed();
         if (change.Action != null)
             await audit.SaveAsync(new IdentitySecurityLogContext
             {

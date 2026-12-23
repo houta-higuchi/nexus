@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Volo.Abp.Authorization;
 using Volo.Abp.Identity;
+using Volo.Abp.Security.Claims;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 
@@ -17,6 +20,34 @@ public class AuditTests
     }
 
     private const string Path = "/api/iam/audit";
+
+    [Fact]
+    public async Task Personal_login_history_is_only_available_to_the_owner_even_for_an_auditor()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        using var api = (await fixture.LoginAsync()).Api;
+        await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
+        {
+            var reader = (await services.Users.FindByNameAsync("reader"))!;
+            var admin = (await services.Users.FindByNameAsync("admin"))!;
+            IDisposable As(Guid id) => services.Principals.Change(new ClaimsPrincipal(
+                new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString())], "Test")));
+
+            using (As(reader.Id))
+            {
+                var login = Assert.Single(await services.History.RecentAsync(reader.Id, default));
+                Assert.Equal("成功", login.Result);
+                await Assert.ThrowsAsync<AbpAuthorizationException>(() => services.History.ListAsync(null, 1, default));
+            }
+            using (As(admin.Id))
+            {
+                Assert.Contains(await services.History.ListAsync(null, 1, default), row => row.ActorId == reader.Id);
+                await Assert.ThrowsAsync<AbpAuthorizationException>(() => services.History.RecentAsync(reader.Id, default));
+            }
+            await Assert.ThrowsAsync<AbpAuthorizationException>(() => services.History.RecentAsync(reader.Id, default));
+        });
+    }
 
     [Fact]
     public async Task Security_events_survive_revocation_until_configured_expiry()
@@ -63,6 +94,13 @@ public class AuditTests
         async Task SweepAsync(int days) => await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
             await services.History.PurgeAsync(DateTime.UtcNow.AddDays(days), default));
         await SweepAsync(89);
+        await VerifyAsync();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
+            {
+                await services.History.PurgeAsync(DateTime.UtcNow.AddDays(91), default);
+                throw new OperationCanceledException();
+            }));
         await VerifyAsync();
         await SweepAsync(91);
         Assert.Empty((await api.GetFromJsonAsync<JsonElement[]>(Path))!);

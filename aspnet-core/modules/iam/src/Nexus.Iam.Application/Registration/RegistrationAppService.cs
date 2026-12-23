@@ -88,7 +88,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
     private async Task SaveApplicationAsync(string? code, BusinessApplication application, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, IamPermissions.Applications);
-        (await registration.SaveAsync(code, application, ct)).Check(InvalidRegistration, DuplicateIdentifier);
+        (await registration.SaveAsync(code, application, ct)).ThrowIfFailed(InvalidRegistration, DuplicateIdentifier);
         await RecordAsync(code == null ? "ApplicationCreated" : "ApplicationUpdated", application.Code, null, application.Enabled);
     }
 
@@ -96,7 +96,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
     {
         await authorization.RequireAsync(ct, IamPermissions.Clients);
         var (result, secret) = await registration.SaveClientAsync(id, client, ct);
-        result.Check(InvalidRegistration, DuplicateIdentifier);
+        result.ThrowIfFailed(InvalidRegistration, DuplicateIdentifier);
         await RecordAsync(id == null ? "ClientCreated" : "ClientUpdated", client.Application, client.ClientId, client.Enabled);
         return secret;
     }

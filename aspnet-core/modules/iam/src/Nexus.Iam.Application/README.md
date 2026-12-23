@@ -6,7 +6,18 @@
 
 认证中心通过 [ILoginAppService](../Nexus.Iam.Application.Contracts/Authentication/ILoginAppService.cs) 调用 [LoginAppService](Authentication/LoginAppService.cs)。应用服务调用领域层的 LoginManager 验证凭证，记录审计，仅在成功时通过 SessionManager 创建会话。服务只返回标识、结果与必要的挑战信息。AuthServer 负责 OIDC、Cookie 和防伪校验，并在完成事务后签入。
 
-[ProfileAppService](Users/ProfileAppService.cs)、[SessionLifecycleAppService](Sessions/SessionLifecycleAppService.cs) 和 [SecurityHistoryAppService](Auditing/SecurityHistoryAppService.cs) 供可信宿主使用。四个本地契约及实现都显式禁用远程服务。用户、角色和注册管理的写操作由应用层检查操作权限，领域管理器执行规则，应用层依据结果保存审计并映射错误。
+## 授权与用例复用
+
+[AdminAccess](Authorization/AdminAccess.cs) 从当前身份取得用户标识。管理操作复核账号和 IAM 的启用状态及全部所需权限，个人操作校验数据归属。认证中心完成会话校验后，使用已验证的用户标识查询应用列表及有效权限。应用访问权和功能权限的过滤由领域层 ApplicationAccess 负责。
+
+| 操作 | 入口与职责 |
+| --- | --- |
+| 用户管理 | [UserAppService](Users/UserAppService.cs) 检查 `IAM.Users`，分配角色还需 `IAM.Roles`。用户、角色和应用注册共用 [AdministrationResultMapper](Errors/AdministrationResultMapper.cs) 将领域失败结果映射为业务异常。 |
+| 个人资料 | [ProfileAppService](Users/ProfileAppService.cs) 限本人修改资料和密码。 |
+| 在线设备 | [SessionAppService](Sessions/SessionAppService.cs) 校验页码后通过接口调用 [SessionLifecycleAppService](Sessions/SessionLifecycleAppService.cs) 的 OnlineAsync。查询全部会话需 `IAM.Sessions`，个人查询只允许本人。 |
+| 安全历史 | [AuditAppService](Auditing/AuditAppService.cs) 校验请求 ID 和页码后通过接口调用 [SecurityHistoryAppService](Auditing/SecurityHistoryAppService.cs) 的 ListAsync，需 `IAM.Audit`。RecentAsync 仅向本人返回近期登录摘要。PurgeAsync 按保留期清理，工作单元由宿主管理。 |
+
+登录、个人资料、会话生命周期和安全历史的契约及实现均禁用远程发布。管理端的两项列表查询复用本地服务的授权、查询和结果映射，调用方向单一，沿用调用方的工作单元。
 
 [PageLimits](Pagination/PageLimits.cs) 维护列表默认页大小和注册查询页码上限。[BrowserInfo](Authentication/BrowserInfo.cs) 从浏览器标识中提取名称，登录宿主和安全历史服务各自处理未知设备的显示文字。
 

@@ -1,7 +1,6 @@
 using Autofac.Features.OwnedInstances;
-using Volo.Abp.Uow;
 
-namespace Nexus.Iam.HttpApi.Host.Auditing;
+namespace Nexus.Iam.HttpApi.Host.BackgroundServices;
 
 internal sealed class AuditCleanup : BackgroundService
 {

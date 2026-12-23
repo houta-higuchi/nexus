@@ -46,11 +46,14 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
     private static readonly string[] LoginActions =
         new string[] { "Success", "BadPassword", "Locked", "Disabled", "AccessDenied", "InvalidTotp" };
 
-    public virtual async Task<List<RecentLoginDto>> RecentAsync(Guid owner, CancellationToken ct) =>
-        (await logs.RecentAsync(owner, LoginActions, ct))
+    public virtual async Task<List<RecentLoginDto>> RecentAsync(Guid owner, CancellationToken ct)
+    {
+        authorization.RequireOwner(owner);
+        return (await logs.RecentAsync(owner, LoginActions, ct))
             .Select(x => new RecentLoginDto(x.CreationTime, x.ClientId ?? "SSO",
                 x.ClientIpAddress, Device(x.BrowserInfo), x.Action == "Success" ? "成功" : "失败"))
             .ToList();
+    }
 
     public virtual async Task<List<AuditRowDto>> ListAsync(string? requestId, int page, CancellationToken ct)
     {

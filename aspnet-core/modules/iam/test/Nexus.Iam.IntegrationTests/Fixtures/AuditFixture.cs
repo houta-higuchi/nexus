@@ -4,6 +4,7 @@ using OpenIddict.Abstractions;
 using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
+using Volo.Abp.Security.Claims;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
 
@@ -15,6 +16,7 @@ internal sealed class AuditFixture
     private readonly IOpenIddictAuthorizationManager _authorizations;
     private readonly IDataFilter _filter;
     private readonly ISecurityHistoryAppService _history;
+    private readonly ICurrentPrincipalAccessor _principals;
     private readonly IDbContextProvider<IamDbContext> _contexts;
 
     public AuditFixture(
@@ -24,6 +26,7 @@ internal sealed class AuditFixture
         IOpenIddictAuthorizationManager authorizations,
         IDataFilter filter,
         ISecurityHistoryAppService history,
+        ICurrentPrincipalAccessor principals,
         IDbContextProvider<IamDbContext> contexts)
     {
         _users = users;
@@ -32,6 +35,7 @@ internal sealed class AuditFixture
         _authorizations = authorizations;
         _filter = filter;
         _history = history;
+        _principals = principals;
         _contexts = contexts;
     }
 
@@ -58,6 +62,11 @@ internal sealed class AuditFixture
     public IDataFilter Filter
     {
         get { return _filter; }
+    }
+
+    public ICurrentPrincipalAccessor Principals
+    {
+        get { return _principals; }
     }
 
     public ISecurityHistoryAppService History

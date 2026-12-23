@@ -5,9 +5,9 @@ using static Nexus.Iam.Errors.UserErrorCodes;
 
 namespace Nexus.Iam.Errors;
 
-internal static class AdministrationResult
+internal static class AdministrationResultMapper
 {
-    internal static void Check(this UserResult result, string invalid = InvalidUser,
+    internal static void ThrowIfFailed(this UserResult result, string invalid = InvalidUser,
         string duplicate = DuplicateUser, string protectedObject = LastAdministrator)
     {
         if (result == UserResult.Saved) return;
