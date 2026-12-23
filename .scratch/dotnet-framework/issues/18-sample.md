@@ -23,7 +23,7 @@ Blocked by: 13
 
 - [x] Static Analysis 标准路径无手写管道、仓储接口实现或注册、逐项映射注册、通用分页和 CRUD 转发控制器。
 - [x] Integration Test 从空库迁移后通过 HTTP 验证 CRUD、过滤分页、权限、只读无写路由、软删除及审计，专用仓储可单独解析。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
 
@@ -38,3 +38,4 @@ Blocked by: 13
 - `dotnet restore Nexus.slnx -m:1` 和 `dotnet build Nexus.slnx --no-restore -m:1` 44 项目成功，0 警告、0 错误（8lt8DpdE）。`dotnet ~/.nuget/packages/dotnet-ef/10.0.6/tools/net8.0/any/dotnet-ef.dll migrations has-pending-model-changes --project "$proj" --no-build` 无待迁移变更（UsdXH4No）。`dotnet test test/Nexus.Architecture.Tests --no-build` 127/0/0（oSln3QNe）。
 - `dotnet test "$proj" --no-build` 13/0/0（7cJENbmc），其中 5 项隔离 PostgreSQL 与 TestServer 集成，8 项源码与反例。`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~Architecture` 5/0/0（eaXUUpY8）。最终去重 145/0/0。未运行全量和浏览器回归，由 19 收口。
 - `python3` 核对六份文档的相对链接和快速入门 C# 片段（逐行消去缩进后对照项目源码）。121 个链接和 5 段代码通过（YOzd9ioA），回填变更记录后 124 个链接和 5 段代码通过（lOoWkOGM）。`git diff --check` 与 `git diff --cached --check` 无错误。
+- 本单集成提交 `59ad7bf` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

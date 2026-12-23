@@ -38,3 +38,4 @@ Blocked by: 03, 04
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~AuthorizationTests|FullyQualifiedName~AdminDevicesTests'` 2 通过、0 失败、0 跳过（`qoKdHW4m`）。真实登录校验会话、权限与审计。模拟登出通知返回 503，回调时重新检查会话已失效，登出仍返回 204，后续刷新被拒。未选择浏览器与全量业务回归。
 - 以 `612b653` 独立提交，随后 `git merge nexus-framework-integration` 同步 05 集成 `e1ab50f`，保留双方项目与文档入口，得到 `65cd736`。交叉文件仅有 Nexus.slnx、aspnet-core/README.md 和 aspnet-core/docs/framework/README.md。原命令重新还原和构建 26 个项目，0 警告、0 错误（`5OFlCRYk`）。合并后复验通用架构和客户端独测，IAM 两组宿主结果取自合并前，后续联合回归由 12、17、19 覆盖。
 - `dotnet test test/Nexus.Architecture.Tests --no-build` 和 `dotnet test framework/test/Nexus.HttpClients.Tests --no-build` 分别 121、12 通过，0 失败、0 跳过（`Y8tPCS8k`）。已核对文档相对链接、暂存范围和 `git diff --check`。
+- 本单集成提交 `e882f48` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

@@ -23,7 +23,7 @@ Blocked by: 08, 10, 12
 
 - [x] Integration Test API 描述中每个公开动作唯一，四类本地契约和 DbContext 不可见，遗漏发布声明不暴露。
 - [x] Integration Test 验证参数绑定、授权与 204、400、401、403、404、409、412 以及标准 500 脱敏响应。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
 
@@ -36,3 +36,4 @@ Blocked by: 08, 10, 12
 - 显式接入 IAM 并修正发布检查后，`dotnet restore Nexus.slnx -m:1`、`dotnet build Nexus.slnx --no-restore -m:1`（3vdpwdVO）43 项目，零警告、零错误。按 `dotnet test <项目> --no-build` 执行 test/Nexus.Architecture.Tests（gbZcf0bR）122/0/0，framework/test/Nexus.HttpApi.Tests（bcHiDdeT）12/0/0，modules/iam/test/Nexus.Iam.Application.Tests（QEL61yaJ）20/0/0。
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~Architecture`（QW06fzWG）5/0/0，实测 IAM 远程动作与控制器、描述和端点逐一对应，保留四项本地契约和 DbContext 隔离。
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~ConcurrencyProtocolTests|FullyQualifiedName~Creation_checks_permission|FullyQualifiedName~List_requires_current_permission|FullyQualifiedName~Create_and_edit_validate|FullyQualifiedName~Register_and_edit_business_application|FullyQualifiedName~Assignment_requires_both'`（KPpfy4Mt）7/0/0。默认隔离 PostgreSQL 容器验证 IAM 授权、绑定、联合权限、管理 409 与个人资料空 412。未执行全量和浏览器回归，留给 19。
+- 本单集成提交 `e5dde5a` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

@@ -23,7 +23,7 @@ Blocked by: 05, 11
 
 - [x] Integration Test 正常、拒绝及异常均返回唯一关联头，内部日志与审计可关联，伪造输入被替换，敏感内容不落日志。
 - [x] Integration Test 事务外捕获异常、登录失败提交、拒绝记录、静态资源入口校验、503 no-store、生产环境文档开关均符合预期。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
 
@@ -45,3 +45,4 @@ Blocked by: 05, 11
 - `git diff --check`、`git diff --cached --check` 通过，相对链接检查 184 处均存在。以上日志和 TRX 均在 `/private/tmp/nexus-fw-12.<后缀>/`。本轮未执行浏览器和发布，大规模宿主与常规 Docker 复验由集成阶段集中完成。
 - 独立提交 `f284363` 后执行 `git merge --no-edit nexus-framework-integration`，同步 `5ae3eaf`，本单分支合并提交 `4b5f8cf`。仅 Nexus.slnx 两处并列条目冲突，保留 Nexus.Application、Nexus.AspNetCore 及各自测试，用 XML 解析核对 39 个项目恰为双方并集。无生产代码冲突。对比 `5ae3eaf`，`git diff --check` 及变更文档的 189 处相对链接均通过。
 - 合并后 `dotnet restore Nexus.slnx -m:1` 和 `dotnet build Nexus.slnx --no-restore -m:1`，`m7Z7myTA` 39 个项目，0 警告、0 错误。沿用上述测试参数执行 `dotnet test framework/test/Nexus.AspNetCore.Tests --no-build`，`MjW8fr2Z` 6/0/0。`dotnet test test/Nexus.Architecture.Tests --no-build`，`M1Fdykui` 121/0/0。合并后未重跑 IAM 联合宿主，按协调安排留 17、19 集中复验 Docker 与完整宿主。
+- 本单集成提交 `90d76d3` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

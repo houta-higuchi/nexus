@@ -1,6 +1,6 @@
 # 用 Product 和 Category 接入普通 API
 
-[返回入口](README.md) · [样例文件清单](../../framework/test/Nexus.Sample.IntegrationTests/README.md) · [工程规范](../project-structure.md)
+[返回入口](README.md) · [样例文件清单](../../framework/test/Nexus.Sample.IntegrationTests/README.md) · [工程规范](../project-structure.md) · [示例验收工单](../../../.scratch/dotnet-framework/issues/18-sample.md)
 
 在 aspnet-core 下准备 .NET 10 SDK 和 Docker，执行 `dotnet test framework/test/Nexus.Sample.IntegrationTests`。每个 HTTP 用例使用独立 PostgreSQL 16 容器和 TestServer，无需 IAM、Redis 或 Compose。所有实体、认证、种子和迁移均在测试项目，生产宿主不会加载。
 

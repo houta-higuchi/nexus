@@ -12,4 +12,9 @@ Framework 收纳可独立使用、可验证且不依赖具体业务规则的技�
 | EF Core | 标准仓储、配置发现、异常分类 | DbSet、索引、并发规则、迁移及锁 |
 | Infrastructure | 连接、调度、作用域和选项验证 | 失效策略、数据归属和失败语义 |
 
-上表描述目标分工。首期各能力随工单接入。普通服务、特殊认证宿主、WebGateway 和迁移工具有不同的运行需求，仅按需加载组件。核心抽象可使用纯 .NET。需要装配的能力遵循 ABP 模块约定。
+## 选择接入路径
+
+- **普通 API** 用 [NexusApplication](../../framework/src/Nexus.AspNetCore/README.md) 启动并加载根模块。默认公开 `/health`，仅开发环境映射 OpenAPI。宿主声明认证方案，业务服务按操作授权。[示例](getting-started.md)通过 TestServer 验证约定发布、聚合行为和仓储读写。
+- **已有 Web 宿主** 在 [IAM API](../../services/src/Nexus.Iam.HttpApi.Host/README.md)、[认证中心](../../services/src/Nexus.AuthServer/README.md) 和[网关](../../gateways/src/Nexus.WebGateway/README.md) 关闭普通 API 管道，复用关联、日志与外层异常处理。IAM 保留管理端拒绝审计，认证中心控制登录事务和 Cookie 签发时机，网关在读取静态文件前校验来源。
+- **数据库初始化** 由 [DbMigrator](../../services/src/Nexus.DbMigrator/README.md) 串行执行迁移和种子。业务实例独立启动。示例在隔离数据库使用自己的迁移，不接入 IAM。
+- **领域类型** 直接复用 [ABP 领域约定](../../framework/test/Nexus.Domain.Tests/README.md)，没有额外的 Nexus.Domain 生产项目。错误资源查找由 [Nexus.Domain.Shared](../../framework/src/Nexus.Domain.Shared/README.md) 提供，错误码和本地化文案归业务模块。

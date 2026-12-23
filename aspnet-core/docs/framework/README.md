@@ -1,6 +1,8 @@
 # Nexus Framework
 
-**实施基线**　从工程结构重构合入本地 main 的 `ac45f34` 开始比对。现有浏览器会话与转发组件见 [Nexus.Bff 使用说明](../../framework/src/Nexus.Bff/README.md)。
+在 `aspnet-core/` 使用 .NET 10 SDK 和 Docker，执行 `dotnet test framework/test/Nexus.Sample.IntegrationTests`，从[快速入门](getting-started.md)跟踪一次创建商品的请求。已有 IAM 宿主按[兼容基线](baseline.md#框架接入后的差异)保留原协议和事务。
+
+组件按需引用，包版本由 [Directory.Packages.props](../../Directory.Packages.props) 管理。了解实际装配见[项目依赖图](dependency-graph.md)，执行回归见[测试说明](../testing.md)。
 
 | 我要了解 | 阅读入口 |
 |---|---|
@@ -24,5 +26,7 @@
 | 何时保留专用实现 | [扩展指南](extension-guide.md) |
 | 用户故事、验收场景与首期范围 | [正式规格](../../../.scratch/dotnet-framework/spec.md) |
 | 全部决策、实施顺序、验收命令 | [详细设计与工单索引](../../../.scratch/dotnet-framework/design.md) |
+
+[首期验收](../../../.scratch/dotnet-framework/issues/19-acceptance.md)记录实测版本、命令、结果与回退依据。[后续建设条件](../../../.scratch/dotnet-framework/design.md#后续建设条件)列出 P1 和 P2 的范围。
 
 当前开发遵循[后端规范](../../AGENTS.md)。每项能力接入后更新所属组件 README、实际路径、默认值和可运行示例，注明测试方式及扩展限制。

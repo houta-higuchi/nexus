@@ -36,3 +36,4 @@ Blocked by: 03, 04
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~GatewayTests|FullyQualifiedName~TicketRenewalTests'`，9 通过、0 失败、0 跳过（`xnggYSHn`）。验证无效配置启动时拒绝且不回显，Redis 不可用时 HTTP 503 和 no-store，双实例只交换一次令牌、两站点索引隔离、TTL 兼容，撤销、覆盖、持有者变更和到期后拒绝迟到写入。
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~Architecture'`，4 通过、0 失败、0 跳过（`gHwayQ6K`）。已核对本次改动文档的 128 个相对链接。此单未选择浏览器和全量回归，由 19 统一执行。
 - 实施提交 `36f6824`，同步集成分支 `e882f48` 得到 `7dd2e92`。仅 Nexus.slnx 和两处 README 同位置新增条目，保留 05、11 和 14 的项目和文档入口，未修改其他工单的实现。重跑上述解决方案还原、构建，28 个项目 0 警告、0 错误（`aFEQGdtz`）。`dotnet test test/Nexus.Architecture.Tests --no-build` 121 通过（`1d0JRwg5`），`dotnet test framework/test/Nexus.Redis.Tests --no-build` 8 通过（`1Lcjrpni`），均为 0 失败、0 跳过。合并后检查 135 个相对链接有效。
+- 本单集成提交 `f9c0de6` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

@@ -1,5 +1,7 @@
 # Nexus .NET 后端
 
+新模块从 [Nexus Framework](docs/framework/README.md) 开始。可先按[快速入门](docs/framework/getting-started.md)运行隔离的商品与分类示例，或按[测试说明](docs/testing.md)复验已有宿主。
+
 以下项目均在 [Nexus.slnx](Nexus.slnx) 中。各项目文档的命令从本目录执行。
 
 | 项目 | 类型 | 何时查看 |

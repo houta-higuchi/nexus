@@ -38,3 +38,4 @@ dotnet build Nexus.slnx --no-restore -m:1
 dotnet test test/Nexus.Architecture.Tests --no-build -m:1 --logger trx --results-directory "$out"
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~Architecture' --logger trx --results-directory "$out"
 ```
+- 本单集成提交 `1607911` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

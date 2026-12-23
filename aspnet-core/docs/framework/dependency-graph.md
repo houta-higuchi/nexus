@@ -18,6 +18,37 @@
 
 ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。纯技术库可以没有 ABP 入口。通用规则按项目性质自动验证，业务测试继续检查运行时解析、代理和公开 API。
 
+## 已接入的直接项目引用
+
+从左列项目读取 ProjectReference，右列仅列直接项目依赖。无直接项目依赖的组件仍可能引用 NuGet 包或 .NET 共享框架。表中包含所有生产项目和[隔离样例](getting-started.md)。样例将各层放在同一个测试项目中，生产宿主不加载样例。
+
+| 项目 | 直接引用 |
+|---|---|
+| [Nexus.Application](../../framework/src/Nexus.Application/Nexus.Application.csproj) | Nexus.Application.Contracts |
+| [Nexus.Application.Contracts](../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj) | 无 |
+| [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients |
+| [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj) | 无 |
+| [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.Redis |
+| [Nexus.Core](../../framework/src/Nexus.Core/Nexus.Core.csproj) | 无 |
+| [Nexus.DataProtection](../../framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj) | 无 |
+| [Nexus.Domain.Shared](../../framework/src/Nexus.Domain.Shared/Nexus.Domain.Shared.csproj) | 无 |
+| [Nexus.EntityFrameworkCore](../../framework/src/Nexus.EntityFrameworkCore/Nexus.EntityFrameworkCore.csproj) | 无 |
+| [Nexus.EntityFrameworkCore.PostgreSql](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj) | Nexus.EntityFrameworkCore |
+| [Nexus.HttpApi](../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj) | Nexus.Application.Contracts |
+| [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj) | 无 |
+| [Nexus.Redis](../../framework/src/Nexus.Redis/Nexus.Redis.csproj) | 无 |
+| [Nexus.Sample.IntegrationTests](../../framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.AspNetCore, Nexus.EntityFrameworkCore.PostgreSql, Nexus.HttpApi, Nexus.Integration.TestBase, Nexus.TestBase |
+| [Nexus.WebGateway](../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj) | Nexus.AspNetCore, Nexus.Bff, Nexus.DataProtection, Nexus.HttpClients |
+| [Nexus.Iam.Application](../../modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.Core, Nexus.Iam.Application.Contracts, Nexus.Iam.Domain |
+| [Nexus.Iam.Application.Contracts](../../modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj) | Nexus.Application.Contracts, Nexus.Iam.Domain.Shared |
+| [Nexus.Iam.Domain](../../modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj) | Nexus.Iam.Domain.Shared |
+| [Nexus.Iam.Domain.Shared](../../modules/iam/src/Nexus.Iam.Domain.Shared/Nexus.Iam.Domain.Shared.csproj) | Nexus.Domain.Shared |
+| [Nexus.Iam.EntityFrameworkCore](../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj) | Nexus.EntityFrameworkCore.PostgreSql, Nexus.Iam.Domain |
+| [Nexus.Iam.HttpApi](../../modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj) | Nexus.HttpApi, Nexus.Iam.Application.Contracts |
+| [Nexus.AuthServer](../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj) | Nexus.AspNetCore, Nexus.Core, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore |
+| [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
+| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
+
 ## 自动检查
 
 在 aspnet-core 下执行 `dotnet test test/Nexus.Architecture.Tests`，详见[检查范围](../testing.md)。业务分层依据 modules 下的项目确定。框架项目按完整项目名和技术职责组织命名空间，不套用 IAM 的实体、控制器或 DTO 目录。框架测试只引用技术项目和自有夹具。生产项目不得引用测试项目。

@@ -35,3 +35,4 @@ Blocked by: 03, 04
 - 为匹配现有测试风格补齐显式构造函数后，对 framework/test/Nexus.Domain.Tests、modules/iam/test/Nexus.Iam.Domain.Tests、test/Nexus.Architecture.Tests 分别运行 `dotnet test "$project" --no-restore -p:BuildProjectReferences=false`，复用已构建的生产依赖，分别通过 4、13、121 项，0 失败、0 跳过（`s3hA578W`）。
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~Maintain_independent_grants` 复测整条角色场景，1 通过、0 失败、0 跳过（`PLvZHzmu`），包括此前出现 503 的原有分页查询。未改超时及权限策略。
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~Architecture` 4 通过，0 失败、0 跳过（`PLvZHzmu`）。按各组最后一份有效 TRX 统计 145 通过、0 失败、0 跳过。本单未运行浏览器或全量回归。
+- 本单集成提交 `e1ab50f` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

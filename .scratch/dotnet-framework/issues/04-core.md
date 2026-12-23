@@ -42,3 +42,4 @@ dotnet test modules/iam/test/Nexus.Iam.Domain.Tests --no-build -m:1 --logger trx
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter 'FullyQualifiedName~Architecture' --no-build -m:1 --logger trx --results-directory "$out"
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter 'FullyQualifiedName~AuthorizationTests|FullyQualifiedName~SessionCreationTests' --no-build -m:1 --logger trx --results-directory "$out"
 ```
+- 本单集成提交 `f128dc2` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。

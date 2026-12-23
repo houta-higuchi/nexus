@@ -23,7 +23,7 @@ Blocked by: 13, 14, 15, 16
 
 - [x] Integration Test 登录、刷新、权限撤销、并发会话、强制退出、客户端轮换、协议状态、两站点隔离与审计次数通过。
 - [x] Static Analysis 检查框架无 IAM 引用和无重复装配，Build Verification 发布全部受影响宿主。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
 
@@ -36,3 +36,4 @@ Blocked by: 13, 14, 15, 16
 - 对 `services/src/*/*.csproj` 和 `gateways/src/*/*.csproj` 逐一执行 `dotnet publish "$csproj" -m:1 --no-restore -c Release -o "$out/$name"`，name 为程序集名。四个宿主均生成非空 DLL、deps.json、runtimeconfig.json（pDcR33jl）。发布入口及运行脚本无需改动。未执行浏览器或发布产物独立启动，留给工单 19。
 - 最终 `dotnet build Nexus.slnx --no-restore -m:1` 零警告、零错误，`dotnet test "$iam" --no-build --filter 'FullyQualifiedName~Architecture|FullyQualifiedName~AdminLoginTests|FullyQualifiedName~Success_clears_failures|FullyQualifiedName~AuthorizationTests|FullyQualifiedName~Another_instance_observes|FullyQualifiedName~AdminDevicesTests|FullyQualifiedName~Rotate_then_disable|FullyQualifiedName~ConcurrencyProtocolTests|FullyQualifiedName~BootstrapTests|FullyQualifiedName~DirectLogoutTests|FullyQualifiedName~TicketRenewalTests|FullyQualifiedName~GatewayTests|FullyQualifiedName~CorrelationTests|FullyQualifiedName~SiteSessionTests|FullyQualifiedName~DataProtectionTests|FullyQualifiedName~PaginationTests|FullyQualifiedName~Assignment_requires_both|FullyQualifiedName~AuditCleanupTests|FullyQualifiedName~Direct_service_calls|FullyQualifiedName~DatabaseConstraintTests' --logger 'console;verbosity=normal'` 39/0/1（OucQS5n1）。仅默认跳过浏览器用例 Administrator_enters_IAM_with_password_alone_after_first_change。另以最终代码执行 `dotnet test test/Nexus.Architecture.Tests --no-build` 122/0/0（0ChjjAbE）。
 - 实施提交 `4c2a41e`，同步 18 集成版本 `59ad7bf` 后为 `5cfd713`。增量涉及独立示例与架构规则，生产宿主和 IAM 工程未改。合并后重跑 `dotnet restore Nexus.slnx -m:1`、`dotnet build Nexus.slnx --no-restore -m:1`，44 项目，零警告、零错误。重跑 `dotnet test test/Nexus.Architecture.Tests --no-build` 127/0/0（IXesf4Qz）。`git diff --check 59ad7bf` 及 77 个相对链接和锚点核对通过。
+- 本单集成提交 `f7db432` 已纳入 `nexus-framework-integration`。[工单 19](19-acceptance.md) 汇总联合回归与发布结果。
