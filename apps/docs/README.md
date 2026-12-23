@@ -1,36 +1,24 @@
-# Nexus Vben 前端编码规范与组件架构设计方案
+# Vben 业务页面开发指南
 
-**适用条件是应用使用 Vben。** 当前适用于 [iam-admin](../iam-admin/README.MD) 和 [file-admin](../file-admin/README.MD)。[SSO](../sso/) 及其他非 Vben 应用不适用。目录位置、Vue 技术栈和管理后台用途都不能单独决定适用性。
+先按应用确认框架。[开发规则](../AGENTS.md)适用于使用 Vben 的应用，当前为 [IAM Admin](../iam-admin/README.MD) 和 [File Admin](../file-admin/README.MD)。SSO 及其他非 Vben 应用沿用自身约定。新业务页遵循本指南，存量页随功能逐步迁移。
 
-四轮讨论已确认设计方向。本次交付为评审稿，尚未启用规则或实现项目级 hooks。现有工程和运行命令见[前端说明](../README.md)。
-
-## 从用户管理页看设计
-
-同一页可以并列声明查询表单、用户编辑弹窗和重置密码弹窗。找到“重置密码”分区即可看到打开、校验、请求和关闭的顺序。要改密码框提示语，去同级的 `config/password-form.ts`。要排查提交给哪个用户，留在页面查看 `passwordModalApi.getData()`。
-
-只要每个操作有清晰的入口和独立状态，页面写多少行都可以。角色分配若只需要一个多选框，继续在页面组装。若演变成带组织树、跨页选择和变更预览的独立流程，再抽出 `components/RoleAssignment.vue`，组件内部照常调用 `useModal` 和 `useForm`。
-
-| 要解决的问题 | 设计决定 | 详细说明 |
-| --- | --- | --- |
-| 如何约束 Agent | 先判断框架，再应用业务页面规则 | [AGENTS.md 草案](AGENTS.draft.md) |
-| 哪些代码留在页面 | 页面编排，配置描述界面，API 层封装请求 | [目录与编码约定](coding-conventions.md) |
-| 如何管理交互状态 | 两个独立 hook，通过插槽组合，表单内部双向绑定 | [Form 和 Modal 契约](form-and-modal.md) |
-| 如何在同一页维护多个操作 | 按业务分区，独立实例，显式回填与提交 | [用户管理示例](examples/user-management.md) |
-
-## 采用顺序
-
-1. 评审草案与示例。后续按[仓库变更流程](../../AGENTS.md)另记实施范围。业务需求、设计和变更记录仍归各自的功能目录。
-2. 两个应用分别在自身 `src/hooks/` 导出同名 API，复用本地适配器。先验证契约，再启用对应规则。保持各自独立构建，不跨应用导入，不改 `vendor/vben/`。
-3. 用一个真实业务页验证查询、新增、编辑和独立弹窗。保留原权限、请求字段、分页、错误语义。示例不替代完整业务需求。
-4. 封装就绪后将草案正文纳入 `apps/AGENTS.md`。新业务页按规范开发，存量页面按功能迁移。普通需求不顺带重排无关页面。
-
-## 实施时如何验收
-
-| 验证类型 | 关键断言 |
+| 要做什么 | 从哪里开始 |
 | --- | --- |
-| Unit Test | 校验失败无请求，双击只提交一次，异常可重试，关闭后数据清空，编辑请求不含密码 |
-| Integration Test | 编辑甲后新增无残值，甲的迟到响应不覆盖乙，两个弹窗互不影响，回车与确认不重复提交，选项加载失败不能误清角色，保存成功后刷新失败只提示刷新问题 |
-| Static Analysis | 在每个受影响应用根目录运行 `pnpm typecheck`，检查组件类型、事件参数和请求 DTO。审查配置边界及跨应用依赖 |
-| Build Verification | 分别在受影响应用根目录运行 `pnpm build` |
+| 新建页面、调整字段或列、判断是否拆分组件 | [页面与配置约定](coding-conventions.md) |
+| 查询、回填、校验、组合弹窗、处理异步操作 | [useForm 与 useModal](form-and-modal.md) |
+| 修改用户保存流程、处理角色加载失败 | [用户管理示例](examples/user-management.md)与[实际页面](../iam-admin/src/views/users/index.vue) |
 
-以上为后续实施的验收设计。自动化测试命令以目标应用实际工程为准，缺少必要工程时按仓库规则记录 BLOCKED。
+两个管理端从各自的 `#/hooks` 导出相同契约，复用本地适配器与 Vben 副本，独立安装和构建。File 通过[文件名编辑测试宿主](../file-admin/tests/EditorHost.vue)验证组合交互，未迁移业务页。
+
+## 运行验证
+
+按[环境说明](../README.md)准备 Node 24、pnpm 10.33.4 和本机 Chrome。可用 `CHROME_PATH` 指定兼容浏览器的可执行文件。分别进入 `apps/iam-admin` 和 `apps/file-admin`，在每个应用根目录执行以下命令。
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm test
+corepack pnpm typecheck
+corepack pnpm build
+```
+
+两端测试通过 Vite 启动本地页面并验证表单和弹窗。IAM 还通过[用户管理测试](../iam-admin/tests/users.test.mjs)拦截 BFF 和 IAM HTTP 请求，检查发出的字段、请求次数和页面结果。测试无需启动网关或后端。真实登录方式见[前端说明](../README.md)。

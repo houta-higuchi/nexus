@@ -12,3 +12,9 @@ Blocked by: 04, 05
 - 检查目录、链接、示例与实际导出，记录两端可复现命令及验证结果。回填[变更记录](../../../docs/agents/setup/changes/0005-vben-implementation.md)，注明偏差与原因，未验证项不标记完成。
 
 ## Comments
+
+### 2026-12-23 实施与验证
+
+- 基线为 `vben-conventions-integration` 的 `650928a`。初查缺少 `apps/AGENTS.md`，指南仍指向草案，示例含假定的接口和目录。现已发布[仅适用于 Vben 的规则](../../../apps/AGENTS.md)，替换草案和旧示例，保留两端独立运行方式。仅改 Markdown。
+- Static Analysis 使用 `python3` 和 `pathlib` 检查规则、前端说明、指南、示例、本工单与变更记录的目录和相对链接。对照两端 `src/hooks/index.ts` 及其导出模块，确认 9 个公开类型与函数一致。按代码块逐一匹配[用户管理示例](../../../apps/docs/examples/user-management.md)与[实际页面](../../../apps/iam-admin/src/views/users/index.vue)，四段全部匹配。`git diff --cached --check` 通过。
+- 对照两端 `package.json` 和浏览器入口核对[运行命令](../../../apps/docs/README.md)。两端均在各自根目录安装后执行 `corepack pnpm test`、`corepack pnpm typecheck`、`corepack pnpm build`。[04](04-iam-users.md)记录 IAM 24 项通过，[05](05-file-contract.md)记录 File 13 项通过，两端类型检查和构建通过。已回填变更记录。本工单未重复执行产品测试和构建。

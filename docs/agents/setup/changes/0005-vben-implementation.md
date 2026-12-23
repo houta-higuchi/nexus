@@ -18,4 +18,20 @@ IAM 用户管理的新增、编辑和重置密码共用部分状态，容易残�
 
 ## 最终实施结果
 
-待实施与验证。初始工单和设计稿用于约定边界，尚未启用规则。基线缺少主工作树中的 IAM 需求文档，示例改为引用基线已有的用户管理页，避免引入无关变更。
+IAM Admin 和 File Admin 已分别导出 `useForm`、`useModal`，测试各自增加开发依赖 `playwright-core@1.56.1`，使用 Node 测试框架和本机 Chrome。两端无共享运行时依赖。IAM 用户管理已迁移到具名[用户 API](../../../../apps/iam-admin/src/api/user/index.ts)、同级配置和独立操作实例。File 用独立宿主验证插槽组合，未迁移业务页。[开发规则](../../../../apps/AGENTS.md)仅适用于 Vben 应用。
+
+### 两端验证
+
+在各应用根目录使用 Node 24.19.0、pnpm 10.33.4，设置 `GOMAXPROCS=2 RAYON_NUM_THREADS=2`，依次执行 `corepack pnpm install --offline --frozen-lockfile`、`corepack pnpm test`、`corepack pnpm typecheck`、`corepack pnpm build`。首次安装缺少本地缓存时去掉 `--offline`。
+
+| 应用及证据 | Integration Test | Static Analysis | Build Verification |
+| --- | --- | --- | --- |
+| [IAM Admin · 04](../../../../.scratch/vben-conventions/issues/04-iam-users.md) | 24 项通过，0 跳过 | 类型检查通过 | 生成 `dist/index.html` |
+| [File Admin · 05](../../../../.scratch/vben-conventions/issues/05-file-contract.md) | 13 项通过，0 跳过 | 类型检查通过 | 生成 `dist/index.html` |
+
+[工单 06](../../../../.scratch/vben-conventions/issues/06-docs-rules.md)核对了文档目录、相对链接、示例、脚本及两端导出。
+
+### 与初稿的差异
+
+- 基线缺少主工作树的 IAM 需求文档，[示例](../../../../apps/docs/examples/user-management.md)直接引用已验证的页面和配置。三个弹窗的展示配置简短，集中在 `modals.ts`。事件使用每次打开独有的 `ModalScope`，避免连续打开同一用户时迟到的响应覆盖当前数据。
+- 为独立复现请求乱序与拒绝响应，浏览器测试在应用内启动 Vite，操作真实页面并拦截 BFF 和 IAM HTTP 请求。上述结果只覆盖前端行为，未启动真实网关和后端。

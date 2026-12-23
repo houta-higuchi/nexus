@@ -27,10 +27,10 @@ corepack enable
 两个 admin 应用是 Vben Monorepo 的私有裁剪工程，依赖 `vendor/vben/` 与 stub 构建，安装后必须确认 `vendor/vben/internal/vite-config/dist/index.mjs` 存在。
 
 ```bash
-# 三个应用分别安装（均在各自目录执行）
-cd apps/iam-admin && corepack pnpm install
-cd apps/file-admin && corepack pnpm install
-cd apps/sso && corepack pnpm install
+# 从仓库根目录分别进入各应用安装，执行后返回仓库根目录
+(cd apps/iam-admin && corepack pnpm install)
+(cd apps/file-admin && corepack pnpm install)
+(cd apps/sso && corepack pnpm install)
 ```
 
 分别启动（三个终端）：
@@ -53,6 +53,8 @@ pnpm typecheck  # vue-tsc 类型检查
 pnpm build      # 生产构建（vite --mode production）
 pnpm preview    # 预览构建产物
 ```
+
+仅使用 Vben 的应用遵循[Vben 业务页面开发指南](docs/README.md)。IAM Admin 和 File Admin 在各自根目录执行 `corepack pnpm test` 运行浏览器集成测试，需要本机 Chrome。
 
 ## 4. 真实登录
 
