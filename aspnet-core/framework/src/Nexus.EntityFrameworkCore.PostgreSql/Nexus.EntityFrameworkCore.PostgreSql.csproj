@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.EntityFrameworkCore.PostgreSql" />
+    <ProjectReference Include="../Nexus.EntityFrameworkCore/Nexus.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+</Project>

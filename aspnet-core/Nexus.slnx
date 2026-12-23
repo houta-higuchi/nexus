@@ -4,14 +4,19 @@
     <Project Path="framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj" />
     <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
     <Project Path="framework/src/Nexus.Core/Nexus.Core.csproj" />
+    <Project Path="framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj" />
     <Project Path="framework/src/Nexus.Domain.Shared/Nexus.Domain.Shared.csproj" />
+    <Project Path="framework/src/Nexus.EntityFrameworkCore/Nexus.EntityFrameworkCore.csproj" />
+    <Project Path="framework/src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj" />
     <Project Path="framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <Project Path="framework/src/Nexus.Redis/Nexus.Redis.csproj" />
   </Folder>
   <Folder Name="/framework/test/">
     <Project Path="framework/test/Nexus.Application.Contracts.Tests/Nexus.Application.Contracts.Tests.csproj" />
     <Project Path="framework/test/Nexus.Core.Tests/Nexus.Core.Tests.csproj" />
+    <Project Path="framework/test/Nexus.DataProtection.Tests/Nexus.DataProtection.Tests.csproj" />
     <Project Path="framework/test/Nexus.Domain.Tests/Nexus.Domain.Tests.csproj" />
+    <Project Path="framework/test/Nexus.EntityFrameworkCore.Tests/Nexus.EntityFrameworkCore.Tests.csproj" />
     <Project Path="framework/test/Nexus.HttpClients.Tests/Nexus.HttpClients.Tests.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase.Tests/Nexus.Integration.TestBase.Tests.csproj" />

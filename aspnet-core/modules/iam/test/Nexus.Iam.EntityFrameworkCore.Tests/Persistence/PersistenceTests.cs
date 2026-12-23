@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.EntityFrameworkCore.Applications;
@@ -11,6 +12,10 @@ using Nexus.Iam.Roles;
 using Nexus.Iam.Sessions;
 using Nexus.Iam.Users;
 using Nexus.TestBase.Fixtures;
+using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity.EntityFrameworkCore;
+using Volo.Abp.OpenIddict.EntityFrameworkCore;
+using Volo.Abp.PermissionManagement.EntityFrameworkCore;
 using Xunit;
 
 namespace Nexus.Iam.EntityFrameworkCore.Tests.Persistence;
@@ -27,7 +32,26 @@ public class PersistenceTests
         using var db = new IamDbContextFactory().CreateDbContext([]);
         Assert.NotEmpty(db.Database.GetMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
+
+        var application = db.Model.FindEntityType(typeof(BusinessApplication))!;
+        Assert.Equal(["Enabled", "Home", "Icon", "Name"],
+            application.GetProperties().Where(p => p.IsConcurrencyToken).Select(p => p.Name).Order());
+        var session = db.Model.FindEntityType(typeof(UnifiedSession))!;
+        Assert.Contains(session.GetIndexes(),
+            index => index.Properties.Select(p => p.Name).SequenceEqual(["UserId", "EndedAt"]));
     }
+
+    [Fact]
+    public Task Iam_configures_its_own_contexts_without_choosing_a_provider_for_unrelated_modules() =>
+        ModuleFixture.RunAsync<NexusIamEntityFrameworkCoreTestsModule>(services =>
+        {
+            Assert.False(services.GetRequiredService<IOptions<AbpDbContextOptions>>().Value.IsConfiguredDefault());
+            Assert.True(services.GetRequiredService<IamDbContext>().Database.IsNpgsql());
+            Assert.True(services.GetRequiredService<IdentityDbContext>().Database.IsNpgsql());
+            Assert.True(services.GetRequiredService<OpenIddictDbContext>().Database.IsNpgsql());
+            Assert.True(services.GetRequiredService<PermissionManagementDbContext>().Database.IsNpgsql());
+            return Task.CompletedTask;
+        });
 
     [Fact]
     public Task Repository_bindings_load_without_web_or_application_services() =>

@@ -12,8 +12,13 @@
 | [Nexus.Application.Contracts.Tests](framework/test/Nexus.Application.Contracts.Tests/README.md) | 测试 | 分页边界、排序和 JSON 契约 |
 | [Nexus.Core](framework/src/Nexus.Core/README.md) | 纯 .NET 类库 | 从 User-Agent 文本提取浏览器名称 |
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
+| [Nexus.DataProtection](framework/src/Nexus.DataProtection/README.md) | 类库 | 加载密钥环证书和隔离各宿主的票据 |
+| [Nexus.DataProtection.Tests](framework/test/Nexus.DataProtection.Tests/README.md) | 测试 | 验证启动校验和临时密钥替换 |
 | [Nexus.Domain.Shared](framework/src/Nexus.Domain.Shared/README.md) | 纯 .NET 类库 | 错误资源查找、格式参数和回退 |
 | [Nexus.Domain.Tests](framework/test/Nexus.Domain.Tests/README.md) | 测试 | 错误消息和 ABP 领域约定 |
+| [Nexus.EntityFrameworkCore](framework/src/Nexus.EntityFrameworkCore/README.md) | 类库 | 注册上下文、默认聚合仓储与业务映射 |
+| [Nexus.EntityFrameworkCore.PostgreSql](framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) | 类库 | 按上下文启用 PostgreSQL |
+| [Nexus.EntityFrameworkCore.Tests](framework/test/Nexus.EntityFrameworkCore.Tests/README.md) | 测试 | 验证聚合读写和多上下文配置隔离 |
 | [Nexus.HttpClients](framework/src/Nexus.HttpClients/README.md) | 类库 | 出站 HTTP 的命名客户端、超时、脱敏和受信关联 |
 | [Nexus.HttpClients.Tests](framework/test/Nexus.HttpClients.Tests/README.md) | 测试 | 验证出站配置、头隔离和失败处理 |
 | [Nexus.Redis](framework/src/Nexus.Redis/README.md) | 类库 | 按需加载 Redis 连接、验证配置和探测可用性 |

@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Nexus.EntityFrameworkCore.Mapping;
 using Volo.Abp.Identity;
 
 namespace Nexus.Iam.EntityFrameworkCore.Users;
 
+[NexusConfiguration<IamDbContext>]
 internal sealed class IdentityUserConfiguration : IEntityTypeConfiguration<IdentityUser>
 {
     public IdentityUserConfiguration()

@@ -88,8 +88,8 @@
 
 ## EF Core 装配与仓储
 
-1. DbContext 保留 DbSet 和装配入口。先调用基类及所需 ABP 模块配置，再调用本模块的 ModelBuilder 扩展，例如 `builder.ConfigureIam()`。
-2. 独立的 `IEntityTypeConfiguration<T>` 按上下文发现，避免跨上下文套用。现有逐项注册在迁移后移除。ABP 内置模型的补充配置排在默认配置之后。检查索引、过滤条件、主键和并发标记。参见 [ABP EF Core 集成建议](https://github.com/abpframework/abp/blob/dev/docs/en/framework/architecture/best-practices/entity-framework-core-integration.md)。
+1. DbContext 保留 DbSet 和装配入口。先调用基类，再由模块的 ModelBuilder 扩展（如 `builder.ConfigureIam()`）依次应用 ABP 默认配置、业务映射和显式覆盖。
+2. 独立的 `IEntityTypeConfiguration<T>` 用 [NexusConfiguration](../framework/src/Nexus.EntityFrameworkCore/README.md) 标注上下文，按需指定顺序，避免重复注册。ABP 内置模型的补充配置排在默认配置之后。检查索引、过滤条件、主键和并发标记。参见 [ABP EF Core 集成建议](https://github.com/abpframework/abp/blob/dev/docs/en/framework/architecture/best-practices/entity-framework-core-integration.md)。
 3. 标准聚合优先复用 ABP 仓储。确有自定义需求才增加接口和 `EfCoreXxxRepository`，标准实现优先继承 EfCoreRepository。特殊查询可用专用接口。Application 可在工作单元内通过通用仓储组合提供程序无关的 LINQ，使用异步执行抽象。SQL、行锁和提供程序专用查询留在实现内。
 4. 设计时工厂单独命名为 XxxDbContextFactory。模块维护迁移和快照，DbMigrator 调度执行。业务宿主不在启动时自动迁移数据库。
 

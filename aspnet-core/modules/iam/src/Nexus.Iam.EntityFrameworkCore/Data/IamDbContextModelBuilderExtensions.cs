@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using Nexus.Iam.EntityFrameworkCore.Applications;
-using Nexus.Iam.EntityFrameworkCore.Registration;
-using Nexus.Iam.EntityFrameworkCore.Sessions;
-using Nexus.Iam.EntityFrameworkCore.Users;
+using Nexus.EntityFrameworkCore.Mapping;
+using Volo.Abp.AuditLogging.EntityFrameworkCore;
+using Volo.Abp.Identity.EntityFrameworkCore;
+using Volo.Abp.OpenIddict.EntityFrameworkCore;
+using Volo.Abp.PermissionManagement.EntityFrameworkCore;
+using Volo.Abp.SettingManagement.EntityFrameworkCore;
 
 namespace Nexus.Iam.EntityFrameworkCore;
 
@@ -10,9 +12,11 @@ internal static class IamDbContextModelBuilderExtensions
 {
     internal static void ConfigureIam(this ModelBuilder builder)
     {
-        builder.ApplyConfiguration(new IdentityUserConfiguration());
-        builder.ApplyConfiguration(new OpenIddictApplicationConfiguration());
-        builder.ApplyConfiguration(new UnifiedSessionConfiguration());
-        builder.ApplyConfiguration(new BusinessApplicationConfiguration());
+        builder.ConfigureIdentity();
+        builder.ConfigureOpenIddict();
+        builder.ConfigurePermissionManagement();
+        builder.ConfigureSettingManagement();
+        builder.ConfigureAuditLogging();
+        builder.ApplyNexusConfigurations<IamDbContext>();
     }
 }

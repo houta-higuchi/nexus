@@ -1,8 +1,8 @@
 using System.Security.Cryptography.X509Certificates;
-using Microsoft.AspNetCore.DataProtection;
 using Nexus.AuthServer.Authentication;
 using Nexus.AuthServer.Middleware;
 using Nexus.AuthServer.Profile;
+using Nexus.DataProtection.Configuration;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
 
@@ -28,7 +28,7 @@ public static class AuthServer
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         var services = builder.Services;
-        var protection = services.AddDataProtection().SetApplicationName("Nexus.AuthServer");
+        builder.AddNexusDataProtection("Nexus.AuthServer");
         services.AddOpenIddict().AddServer(options =>
         {
             options.SetIssuer(new Uri(config["Issuer"]!))
@@ -51,10 +51,6 @@ public static class AuthServer
                     .AddSigningCertificate(Load("SigningCertificate"));
             }
         });
-        if (builder.Environment.IsEnvironment("Testing")) protection.UseEphemeralDataProtectionProvider();
-        else protection.PersistKeysToFileSystem(new DirectoryInfo(config["KeyDirectory"]!))
-            .ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
-                config["KeyCertificate"]!, config["KeyCertificatePassword"]));
         LoginEndpoints.Configure(services);
         builder.Services.AddScoped<AuthCorrelationMiddleware>();
         builder.Services.AddScoped<AuthTransactionMiddleware>();

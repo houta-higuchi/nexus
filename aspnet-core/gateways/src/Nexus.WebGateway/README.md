@@ -17,6 +17,8 @@ dotnet test Nexus.slnx --filter FullyQualifiedName~GatewayTests
 
 每个站点各启动一个 WebGateway 实例，只接受对应 Home 的主机名和端口。Site 缺省为 IAM，使用与种子相同的 IAM__Home 和 IAM__Secret，File 实例指定 Site=File 并使用 File__Home 和 File__Secret。两者另需 Issuer、ConnectionStrings__Redis、KeyDirectory、KeyCertificate 与 KeyCertificatePassword。各自的可选配置 IAM__Api 或 File__Api 是唯一允许转发 /api/* 的 HTTPS 源，未配置时不注册代理。网关实例共享加密密钥目录，与 AuthServer 分离。Redis 存放有时限的登录上下文标识、加密票据和按客户端与 sid 隔离的票据索引。按[部署指南](../../../../docs/iam/login/deployment.md)分别注入配置，在独立终端运行以下常驻进程。
 
+[Data Protection](../../../framework/src/Nexus.DataProtection/README.md) 使用应用名 `Nexus.WebGateway.<Site>`。同站点副本使用一致的 Site（含大小写），更改应用名会使原票据失效。
+
 ```sh
 dotnet run --project services/src/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
 Site=IAM dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
