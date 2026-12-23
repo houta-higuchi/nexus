@@ -24,4 +24,4 @@ IAM API 的 AuditCleanup 使用 PeriodicTimer，启动即执行，此后每 24 �
 
 [Nexus.BackgroundWorkers](../../../../aspnet-core/framework/src/Nexus.BackgroundWorkers/README.md) 基于 PeriodicTimer 串行调度，异步释放每轮 Autofac Owned 作用域。可选事务以 requiresNew 启动，异常或取消时不提交。失败仅记录任务名和异常类型。IAM API 明确选择启动执行、24 小时周期和独立事务。[AuditCleanupJob](../../../../aspnet-core/services/src/Nexus.Iam.HttpApi.Host/BackgroundServices/AuditCleanupJob.cs) 仅将 UTC 时间和取消令牌传给原安全历史服务。未改变 IAM 应用契约、留存条件或数据库。
 
-独测 6 项、通用架构 121 项、IAM 完整架构 4 项、IAM 审计 4 项通过，默认跳过浏览器 1 项，构建 33 个项目，0 警告、0 错误。命令、产物及阶段性结果见[工单 16](../../../../.scratch/dotnet-framework/issues/16-workers.md)。Docker 恢复后，实际宿主和隔离 PostgreSQL 验证了默认和自定义留存、严格早于截止时间的条件，以及事务提交失败后下一轮恢复。无业务行为偏差。
+独测 6 项、通用架构 121 项、IAM 完整架构 4 项、IAM 审计 4 项通过，默认跳过浏览器 1 项，初次构建 33 个项目。合并 12 的宿主管道后构建 41 个项目，0 警告、0 错误，同组测试复验 135 通过、0 失败、1 默认跳过的浏览器用例。命令、产物及阶段性结果见[工单 16](../../../../.scratch/dotnet-framework/issues/16-workers.md)。Docker 恢复后，实际宿主和隔离 PostgreSQL 验证了默认和自定义留存、严格早于截止时间的条件，以及事务提交失败后下一轮恢复。无业务行为偏差。
