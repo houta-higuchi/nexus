@@ -51,3 +51,9 @@ corepack pnpm dev  # http://localhost:5666
 ## 安全审计
 
 具备 IAM.Audit 权限后，在 `#/audit` 查看按时间倒序排列的登录和操作记录。输入响应头 X-Correlation-Id 的值查询同一请求产生的记录，清空并查询可恢复全部记录。
+
+## 浏览器集成测试
+
+在本应用根目录安装依赖后执行 `pnpm test`。测试使用 Node 自带测试框架和开发依赖 `playwright-core`，默认启动本机 Google Chrome。可用 `CHROME_PATH` 指定兼容的 Chrome 或 Chromium 可执行文件。
+
+测试在本机临时端口启动 Vite，每个用例使用独立浏览器上下文，结束后自动关闭。单独验证表单可执行 `pnpm exec node --test tests/form.test.mjs`。独立宿主使用本应用的 Vben 适配器，无需启动网关或后端。
