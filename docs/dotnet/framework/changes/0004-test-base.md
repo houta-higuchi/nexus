@@ -22,3 +22,4 @@ Nexus.TestBase 替换无业务逻辑的 Nexus.Iam.TestBase，沿用 Volo.Abp.Cor
 - [集成测试环境](../../../../aspnet-core/framework/test/Nexus.Integration.TestBase/Fixtures/TestEnvironment.cs) 按实例启动数据库、缓存和宿主，接受调用方提供的迁移回调，清理时逆序处理资源。两个同时存在的环境可使用相同表、相同 Redis 键读回各自写入的值。两个 TestServer 的 HTTP 请求和取消后的逆序关闭均已验证。
 - IAM 的持久化测试成功解析仓储并核对迁移快照后移除旧基座。AdminFixture、BrowserFixture 与独立的认证、网关、初始化测试已接入。登录、授权码、锁定和网关等 8 项 HTTP 与初始化专项通过后移除旧时钟。业务种子与权限夹具仍由 IAM 项目维护。
 - 详细命令及 TRX 目录见[工单记录](../../../../.scratch/dotnet-framework/issues/03-test-base.md#comments)。浏览器回归和完整解决方案的测试交由工单 19 统一执行，本单只核对前端版本、开发证书及 Chrome 环境。
+- 先后验证模块基座 4 项、集成支持库 2 项、通用架构 115 项、IAM 领域 10 项、应用 20 项、持久化 2 项、HTTP 与初始化 8 项、IAM 架构 4 项，各通过轮均无失败和跳过。同步 04 后保留双方的项目和文档，将新增的会话测试改为使用 TestClock。22 个项目构建无警告和错误。复验通用方案检查 3 项与真实登录后的会话、审计时间一致性 1 项均通过。
