@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Nexus.Iam.Applications;
@@ -12,7 +13,12 @@ using Nexus.Iam.Roles;
 using Nexus.Iam.Sessions;
 using Nexus.Iam.Users;
 using Nexus.TestBase.Fixtures;
+using Volo.Abp;
+using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.PermissionManagement;
 using Volo.Abp.Identity.EntityFrameworkCore;
 using Volo.Abp.OpenIddict.EntityFrameworkCore;
 using Volo.Abp.PermissionManagement.EntityFrameworkCore;
@@ -42,6 +48,20 @@ public class PersistenceTests
     }
 
     [Fact]
+    public Task Offline_factory_and_runtime_select_the_same_provider_model_and_query_behavior() =>
+        ModuleFixture.RunAsync<NexusIamEntityFrameworkCoreTestsModule>(services =>
+        {
+            using var offline = new IamDbContextFactory().CreateDbContext([]);
+            var runtime = services.GetRequiredService<IamDbContext>();
+            Assert.Equal(runtime.Database.ProviderName, offline.Database.ProviderName);
+            Assert.Equal(runtime.Database.GenerateCreateScript(), offline.Database.GenerateCreateScript());
+            Assert.Equal(runtime.Database.GetMigrations(), offline.Database.GetMigrations());
+            Assert.Equal(RelationalOptionsExtension.Extract(runtime.GetService<IDbContextOptions>()).QuerySplittingBehavior,
+                RelationalOptionsExtension.Extract(offline.GetService<IDbContextOptions>()).QuerySplittingBehavior);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
     public Task Iam_configures_its_own_contexts_without_choosing_a_provider_for_unrelated_modules() =>
         ModuleFixture.RunAsync<NexusIamEntityFrameworkCoreTestsModule>(services =>
         {
@@ -50,6 +70,25 @@ public class PersistenceTests
             Assert.True(services.GetRequiredService<IdentityDbContext>().Database.IsNpgsql());
             Assert.True(services.GetRequiredService<OpenIddictDbContext>().Database.IsNpgsql());
             Assert.True(services.GetRequiredService<PermissionManagementDbContext>().Database.IsNpgsql());
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task Imported_identity_and_permission_entities_keep_their_query_filters() =>
+        ModuleFixture.RunAsync<NexusIamEntityFrameworkCoreTestsModule>(services =>
+        {
+            var filters = services.GetRequiredService<IDataFilter>();
+            Assert.True(filters.IsEnabled<ISoftDelete>());
+            Assert.True(filters.IsEnabled<IMultiTenant>());
+            var identity = services.GetRequiredService<IdentityDbContext>();
+            Assert.NotEmpty(identity.Model.FindEntityType(typeof(IdentityUser))!.GetDeclaredQueryFilters());
+
+            var iam = services.GetRequiredService<IamDbContext>();
+            foreach (var entity in new[] { typeof(IdentityUser), typeof(IdentityRole), typeof(IdentityUserRole),
+                         typeof(IdentitySecurityLog), typeof(PermissionGrant) })
+            {
+                Assert.NotEmpty(iam.Model.FindEntityType(entity)!.GetDeclaredQueryFilters());
+            }
             return Task.CompletedTask;
         });
 

@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Nexus.EntityFrameworkCore.PostgreSql.Configuration;
 
 namespace Nexus.Iam.EntityFrameworkCore;
 
@@ -10,5 +10,5 @@ public sealed class IamDbContextFactory : IDesignTimeDbContextFactory<IamDbConte
     }
 
     public IamDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<IamDbContext>().UseNpgsql().Options);
+        new(PostgreSqlOptions.ForDesignTime<IamDbContext>());
 }

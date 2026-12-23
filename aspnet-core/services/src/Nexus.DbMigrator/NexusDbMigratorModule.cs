@@ -1,3 +1,4 @@
+using Nexus.EntityFrameworkCore;
 using Nexus.Iam;
 using Nexus.Iam.EntityFrameworkCore;
 using Volo.Abp.Autofac;
@@ -5,7 +6,8 @@ using Volo.Abp.Modularity;
 
 namespace Nexus.DbMigrator;
 
-[DependsOn(typeof(NexusIamEntityFrameworkCoreModule),
+[DependsOn(typeof(NexusEntityFrameworkCoreModule),
+    typeof(NexusIamEntityFrameworkCoreModule),
     typeof(NexusIamApplicationContractsModule),
     typeof(AbpAutofacModule))]
 public class NexusDbMigratorModule : AbpModule
