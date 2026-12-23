@@ -63,6 +63,19 @@ internal static class SourceRules
              file.Length > 15 && file[14] == '_' && file.Take(14).All(char.IsAsciiDigit)))
             return true;
 
+        // 隔离集成样例与迁移同项目，只有 EF 生成的迁移类使用带时间戳的文件名。
+        if (project.EndsWith(".IntegrationTests", StringComparison.Ordinal) &&
+            path.Split('/') is ["Migrations", var migration] &&
+            migration.Length > 18 && migration[14] == '_' && migration.Take(14).All(char.IsAsciiDigit) &&
+            root.Members is [NamespaceDeclarationSyntax ns] && ns.Name.ToString() == project + ".Migrations" &&
+            ns.Members is [ClassDeclarationSyntax type] && type.Modifiers.Any(SyntaxKind.PartialKeyword) &&
+            migration[15..] == type.Identifier.ValueText + ".cs" &&
+            type.BaseList?.Types is [var parent] && parent.Type.ToString() == "Migration" &&
+            type.Members is [MethodDeclarationSyntax up, MethodDeclarationSyntax down] &&
+            up.Identifier.ValueText == "Up" && down.Identifier.ValueText == "Down" &&
+            up.Modifiers.Any(SyntaxKind.OverrideKeyword) && down.Modifiers.Any(SyntaxKind.OverrideKeyword))
+            return true;
+
         return path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase) ||
             root.GetLeadingTrivia().Any(t =>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../src/Nexus.Application/Nexus.Application.csproj" />
+    <ProjectReference Include="../../src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj" />
+    <ProjectReference Include="../../src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/Nexus.HttpApi/Nexus.HttpApi.csproj" />
+    <ProjectReference Include="../Nexus.TestBase/Nexus.TestBase.csproj" />
+    <ProjectReference Include="../Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
+  </ItemGroup>
+</Project>
