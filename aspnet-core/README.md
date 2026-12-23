@@ -8,6 +8,8 @@
 | [Nexus.AuthServer](services/src/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
 | [Nexus.Iam.HttpApi.Host](services/src/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
 | [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
+| [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) | 类库 | 周期任务调度、取消与独立工作单元 |
+| [Nexus.BackgroundWorkers.Tests](framework/test/Nexus.BackgroundWorkers.Tests/README.md) | 测试 | 可控时间、作用域释放和失败恢复 |
 | [Nexus.Core](framework/src/Nexus.Core/README.md) | 纯 .NET 类库 | 从 User-Agent 文本提取浏览器名称 |
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
 | [Nexus.Domain.Shared](framework/src/Nexus.Domain.Shared/README.md) | 纯 .NET 类库 | 错误资源查找、格式参数和回退 |
@@ -128,4 +130,4 @@ IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.A
 
 认证中心和 IAM API 宿主为各自收到的请求生成响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
 
-IAM API 宿主启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。
+IAM API 宿主通过 [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) 在启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。每轮独立事务，失败后下一轮继续执行。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。

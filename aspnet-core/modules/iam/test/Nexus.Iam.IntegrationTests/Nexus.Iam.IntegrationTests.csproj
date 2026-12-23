@@ -3,6 +3,7 @@
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestData/Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="../../../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
