@@ -1,7 +1,10 @@
-using Nexus.Iam;
+using Nexus.Iam.EntityFrameworkCore;
+using Nexus.Iam.Sessions;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class IdentityFixture
 {

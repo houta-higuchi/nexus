@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.Iam.Applications;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore.Applications;
 
 public sealed class ApplicationRepository : IApplicationRepository, ITransientDependency
 {

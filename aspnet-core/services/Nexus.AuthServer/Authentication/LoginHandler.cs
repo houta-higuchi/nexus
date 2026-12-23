@@ -2,10 +2,13 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.WebUtilities;
-using Nexus.Iam;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Registration;
 using Volo.Abp.Identity;
 using Volo.Abp.Uow;
-using static LoginEndpoints;
+using static Nexus.AuthServer.Authentication.LoginEndpoints;
+
+namespace Nexus.AuthServer.Authentication;
 
 internal sealed class LoginHandler
 {

@@ -1,8 +1,8 @@
 using Volo.Abp;
 using Volo.Abp.Application.Services;
-using static Nexus.Iam.IamErrorCodes;
+using static Nexus.Iam.Errors.IamErrorCodes;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Auditing;
 
 public class AuditAppService : ApplicationService, IAuditAppService
 {

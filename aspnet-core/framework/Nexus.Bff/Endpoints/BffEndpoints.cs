@@ -1,7 +1,8 @@
-using Microsoft.AspNetCore.Authentication;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Nexus.Bff.Middleware;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Endpoints;
 
 public static class BffEndpoints
 {

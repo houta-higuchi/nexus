@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Xunit;
+using GatewayHost = Nexus.WebGateway.WebGateway;
+
+namespace Nexus.Iam.IntegrationTests.Gateway;
 
 public class GatewayTests
 {
@@ -20,7 +23,7 @@ public class GatewayTests
         settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
         settings["IAM:Api"] = "https://api.example.org/";
         settings["Issuer"] = "https://auth.example.org/";
-        await using var app = await WebGateway.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
         await app.StartAsync();
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
@@ -50,7 +53,7 @@ public class GatewayTests
         settings["IAM:Home"] = "https://iam.example.org/";
         settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
         settings["Issuer"] = "https://auth.example.org/";
-        await using var app = await WebGateway.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
         await app.StartAsync();
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
@@ -70,7 +73,7 @@ public class GatewayTests
         settings["IAM:Home"] = "https://iam.example.org/";
         settings["IAM:Api"] = "https://api.example.org/";
         settings["Issuer"] = "https://auth.example.org/";
-        await using var app = await WebGateway.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
+        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
         await app.StartAsync();
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["File:Home"]!);

@@ -1,4 +1,6 @@
-namespace Nexus.Iam;
+using Nexus.Iam.Users;
+
+namespace Nexus.Iam.Roles;
 
 public sealed class RoleChange
 {

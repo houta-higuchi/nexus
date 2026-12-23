@@ -1,4 +1,4 @@
-namespace Nexus.Iam.HttpApi.Host;
+namespace Nexus.Iam.HttpApi.Host.Middleware;
 
 internal sealed class IamCorrelationMiddleware : IMiddleware
 {

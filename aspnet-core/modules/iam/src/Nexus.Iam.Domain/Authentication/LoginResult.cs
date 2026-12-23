@@ -1,6 +1,6 @@
 using Volo.Abp.Identity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authentication;
 
 public sealed class LoginResult
 {

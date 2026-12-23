@@ -1,6 +1,7 @@
+using Nexus.Iam.Roles;
 using Volo.Abp.Domain.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authorization;
 
 public class ApplicationAccess : DomainService
 {

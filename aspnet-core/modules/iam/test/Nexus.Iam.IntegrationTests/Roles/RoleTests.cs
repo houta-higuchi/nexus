@@ -1,9 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Xunit;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.Applications;
+using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.Users;
 using Volo.Abp.Identity;
+using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Roles;
 
 public class RoleTests
 {
@@ -24,7 +29,7 @@ public class RoleTests
         {
             var provider = services.Contexts;
             var db = await provider.GetDbContextAsync();
-            db.Applications.Add(new Nexus.Iam.BusinessApplication("Desk", "Desk", "https://desk.example.org/", true));
+            db.Applications.Add(new BusinessApplication("Desk", "Desk", "https://desk.example.org/", true));
         });
         var input = new { name = "Viewer", permissions = new[] { "Desk.Access", "IAM.Users", "IAM.Users" } };
         Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsJsonAsync(Roles, input)).StatusCode);
@@ -56,7 +61,7 @@ public class RoleTests
             var db = await provider.GetDbContextAsync();
             for (var i = 0; i < 51; i++)
             {
-                db.Applications.Add(new Nexus.Iam.BusinessApplication($"ZZ{i:D2}", "Extra", "https://extra.example.org/", true));
+                db.Applications.Add(new BusinessApplication($"ZZ{i:D2}", "Extra", "https://extra.example.org/", true));
                 db.Add(new IdentityRole(Guid.NewGuid(), $"Extra{i:D2}"));
             }
         });
@@ -152,7 +157,7 @@ public class RoleTests
             var roles = services.RoleService;
             var apps = services.RegistrationService;
             await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.ForceLogoutAsync(reader.Id, default));
-            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.AssignRolesAsync(reader.Id, new Nexus.Iam.Membership([])));
+            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.AssignRolesAsync(reader.Id, new Membership([])));
             await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => roles.DeleteAsync(Guid.NewGuid()));
             await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => apps.RotateAsync("iam-web", default));
         });

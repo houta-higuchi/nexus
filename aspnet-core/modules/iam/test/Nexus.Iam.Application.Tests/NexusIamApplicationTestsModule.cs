@@ -1,6 +1,7 @@
+using Nexus.Iam.TestBase;
 using Volo.Abp.Modularity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Application.Tests;
 
 [DependsOn(typeof(NexusIamTestBaseModule),
     typeof(NexusIamApplicationModule))]

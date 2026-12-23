@@ -1,6 +1,6 @@
 using Volo.Abp.Authorization.Permissions;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authorization;
 
 public sealed class InitialPermissions : PermissionDefinitionProvider
 {

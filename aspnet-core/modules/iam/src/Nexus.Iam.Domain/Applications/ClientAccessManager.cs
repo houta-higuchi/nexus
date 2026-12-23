@@ -1,7 +1,7 @@
 using OpenIddict.Abstractions;
 using Volo.Abp.Domain.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Applications;
 
 public class ClientAccessManager : DomainService
 {

@@ -1,9 +1,12 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
-using Nexus.Iam;
+using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.IntegrationTests.Profile;
 using Volo.Abp.Identity;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Sessions;
 
 public class DevicesTests
 {

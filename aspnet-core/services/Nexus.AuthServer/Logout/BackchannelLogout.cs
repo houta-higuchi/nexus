@@ -6,6 +6,8 @@ using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 
+namespace Nexus.AuthServer.Logout;
+
 internal sealed class BackchannelLogout
 {
     private readonly IOpenIddictApplicationManager clients;

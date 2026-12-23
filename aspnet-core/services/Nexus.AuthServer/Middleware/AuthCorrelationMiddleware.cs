@@ -1,3 +1,5 @@
+namespace Nexus.AuthServer.Middleware;
+
 internal sealed class AuthCorrelationMiddleware : IMiddleware
 {
     private readonly Volo.Abp.Tracing.ICorrelationIdProvider correlations;

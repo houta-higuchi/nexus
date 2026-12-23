@@ -1,8 +1,15 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
-using Nexus.Iam;
+using Nexus.AuthServer.Authentication;
+using Nexus.AuthServer.Logout;
+using Nexus.Iam.Auditing;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Sessions;
+using Nexus.Iam.Users;
 using Volo.Abp.Identity;
+
+namespace Nexus.AuthServer.Profile;
 
 internal sealed class ProfileEndpoints
 {

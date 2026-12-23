@@ -1,7 +1,8 @@
+using Nexus.Iam.Registration;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authentication;
 
 [RemoteService(false)]
 public interface ILoginAppService : IApplicationService

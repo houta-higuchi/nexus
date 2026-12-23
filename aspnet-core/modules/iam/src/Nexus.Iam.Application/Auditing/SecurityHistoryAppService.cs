@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Configuration;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Auditing;
 
 [RemoteService(false)]
 public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryAppService

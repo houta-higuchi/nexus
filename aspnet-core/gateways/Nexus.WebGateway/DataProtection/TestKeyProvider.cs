@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 
+namespace Nexus.WebGateway.DataProtection;
+
 // A test can supply a shared provider for replicas of the same gateway.
 internal sealed class TestKeyProvider : IDataProtectionProvider
 {

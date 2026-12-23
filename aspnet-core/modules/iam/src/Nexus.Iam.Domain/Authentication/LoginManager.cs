@@ -1,11 +1,15 @@
 using Microsoft.AspNetCore.Identity;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Sessions;
+using Nexus.Iam.Users;
 using Volo.Abp.Data;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Identity;
 using Volo.Abp.Timing;
 using User = Volo.Abp.Identity.IdentityUser;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authentication;
 
 public class LoginManager : DomainService
 {

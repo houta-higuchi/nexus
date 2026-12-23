@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Authentication;
 
 internal sealed class BffClient
 {

@@ -1,7 +1,7 @@
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Timing;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 public sealed class AdministratorGuard : Volo.Abp.Domain.Services.DomainService
 {

@@ -1,14 +1,19 @@
-using Nexus.Iam;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
-using OpenIddict.Abstractions;
-using Volo.Abp.Identity;
-using Volo.Abp.Uow;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.Applications;
+using Nexus.Iam.EntityFrameworkCore;
+using Nexus.Iam.IntegrationTests.Fixtures;
+using OpenIddict.Abstractions;
 using StackExchange.Redis;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
+using Volo.Abp.Identity;
+using Volo.Abp.Uow;
 using Xunit;
+using DbBootstrap = Nexus.DbMigrator.Bootstrap;
+
+namespace Nexus.Iam.IntegrationTests.Bootstrap;
 
 public class BootstrapTests
 {
@@ -45,7 +50,7 @@ public class BootstrapTests
             await unit.CompleteAsync();
             await host.StopAsync();
         }
-        await Bootstrap.RunAsync(settings);
+        await DbBootstrap.RunAsync(settings);
         var password = "Ab1!" + Guid.NewGuid();
         var secret = Guid.NewGuid().ToString("N");
         await Inspection.RunAsync<SeedFixture>(settings, async services =>
@@ -58,7 +63,7 @@ public class BootstrapTests
             var clients = services.Clients;
             await clients.UpdateAsync((await clients.FindByClientIdAsync("iam-web"))!, secret);
         });
-        await Bootstrap.RunAsync(settings);
+        await DbBootstrap.RunAsync(settings);
         await Inspection.RunAsync<SeedFixture>(settings, async services =>
         {
             var users = services.Users;
@@ -79,8 +84,8 @@ public class BootstrapTests
             var db = await provider.GetDbContextAsync();
             var applications = await db.Applications.ToListAsync();
             Assert.Equal(2, applications.Count);
-            Assert.Contains(new Nexus.Iam.BusinessApplication("IAM", "IAM", "https://iam.example.org/", true), applications);
-            Assert.Contains(new Nexus.Iam.BusinessApplication("File", "File", "https://file.example.org/", true), applications);
+            Assert.Contains(new BusinessApplication("IAM", "IAM", "https://iam.example.org/", true), applications);
+            Assert.Contains(new BusinessApplication("File", "File", "https://file.example.org/", true), applications);
             Assert.Equal(2, await clients.CountAsync());
             Assert.NotNull(await clients.FindByClientIdAsync("file-web"));
             Assert.True(await clients.ValidateClientSecretAsync((await clients.FindByClientIdAsync("iam-web"))!, secret));

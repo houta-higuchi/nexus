@@ -1,4 +1,6 @@
-namespace Nexus.Iam;
+using Nexus.Iam.Applications;
+
+namespace Nexus.Iam.Roles;
 
 public interface IRoleRepository
 {

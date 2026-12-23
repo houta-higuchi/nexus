@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.Identity;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Profile;
 
 public class ProfileTests
 {

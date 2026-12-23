@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Xunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
+using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Auditing;
 
 public class AuditTests
 {

@@ -1,8 +1,13 @@
-using Microsoft.Extensions.DependencyInjection;
-using Volo.Abp.Identity;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.Pagination;
+using Nexus.Iam.Users;
+using Volo.Abp.Identity;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Users;
 
 public class UserManagementTests
 {
@@ -24,6 +29,11 @@ public class UserManagementTests
         await fixture.GrantAsync("IAM.Users");
         var page = await api.GetFromJsonAsync<JsonElement>(Users + "?page=2&pageSize=1");
         Assert.Equal(2, page.GetProperty("total").GetInt32());
+        var userPage = page.Deserialize<PageResult<UserSummary>>(JsonSerializerOptions.Web)!;
+        Assert.Equal("reader", Assert.Single(userPage.Items).UserName);
+        var serialized = JsonSerializer.SerializeToElement(userPage, JsonSerializerOptions.Web);
+        Assert.Equal(2, serialized.GetProperty("total").GetInt32());
+        Assert.Equal("reader", Assert.Single(serialized.GetProperty("items").EnumerateArray()).GetProperty("userName").GetString());
         var reader = Assert.Single(page.GetProperty("items").EnumerateArray());
         Assert.Equal("reader", reader.GetProperty("userName").GetString());
         Assert.True(reader.GetProperty("isActive").GetBoolean());

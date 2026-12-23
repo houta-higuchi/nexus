@@ -1,12 +1,16 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.DbMigrator.Commands;
 using Volo.Abp;
 using Volo.Abp.Autofac;
 
-await Bootstrap.RunAsync(new ConfigurationBuilder().AddEnvironmentVariables().Build(), args);
+namespace Nexus.DbMigrator;
 
 public static class Bootstrap
 {
+    private static Task Main(string[] args) =>
+        RunAsync(new ConfigurationBuilder().AddEnvironmentVariables().Build(), args);
+
     public static Task<IAbpApplicationWithInternalServiceProvider> CreateAsync(IConfiguration configuration) =>
         AbpApplicationFactory.CreateAsync<NexusDbMigratorModule>(options =>
         {

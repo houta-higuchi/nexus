@@ -1,11 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
-using Nexus.Iam;
+using Nexus.Iam.Applications;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
+
+namespace Nexus.Iam.IntegrationTests.Gateway;
 
 public class PortalTests
 {

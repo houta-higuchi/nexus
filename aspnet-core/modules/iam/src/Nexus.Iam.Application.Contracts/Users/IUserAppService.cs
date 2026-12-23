@@ -1,6 +1,7 @@
+using Nexus.Iam.Pagination;
 using Volo.Abp.Application.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 public interface IUserAppService : IApplicationService
 {

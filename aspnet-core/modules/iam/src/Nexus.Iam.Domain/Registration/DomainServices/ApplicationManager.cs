@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Users;
 using OpenIddict.Abstractions;
 using Volo.Abp.Domain.Services;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Registration;
 
 public class ApplicationManager : DomainService
 {

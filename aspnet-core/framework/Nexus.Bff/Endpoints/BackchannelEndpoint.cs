@@ -3,9 +3,10 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Nexus.Bff.Authentication;
 using StackExchange.Redis;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Endpoints;
 
 public sealed class BackchannelEndpoint
 {

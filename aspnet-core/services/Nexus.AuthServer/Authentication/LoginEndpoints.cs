@@ -1,4 +1,8 @@
+using Nexus.AuthServer.Logout;
+using Nexus.AuthServer.Profile;
 using OpenIddict.Server.AspNetCore;
+
+namespace Nexus.AuthServer.Authentication;
 
 internal static class LoginEndpoints
 {

@@ -1,5 +1,7 @@
 using System.Security.Claims;
-using Nexus.Iam;
+using Nexus.Iam.Sessions;
+
+namespace Nexus.AuthServer.Authentication;
 
 internal static class SessionClaims
 {

@@ -1,5 +1,7 @@
-using Nexus.Iam;
+using Nexus.Iam.Authorization;
 using Xunit;
+
+namespace Nexus.Iam.Application.Tests.Authorization;
 
 public class PermissionTests
 {

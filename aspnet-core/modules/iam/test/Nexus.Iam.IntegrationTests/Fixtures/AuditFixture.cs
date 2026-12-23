@@ -1,8 +1,11 @@
-using Nexus.Iam;
+using Nexus.Iam.Auditing;
+using Nexus.Iam.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class AuditFixture
 {

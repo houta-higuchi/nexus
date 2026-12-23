@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
-using Nexus.Iam;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using Volo.Abp.Data;
 using Volo.Abp.DependencyInjection;
@@ -8,6 +10,8 @@ using Volo.Abp.Guids;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace Nexus.DbMigrator.Seeding;
 
 public sealed class InitialSeed : IDataSeedContributor, ITransientDependency
 {

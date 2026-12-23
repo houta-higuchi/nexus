@@ -1,6 +1,9 @@
 using Microsoft.Playwright;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
+
+namespace Nexus.Iam.IntegrationTests.Gateway;
 
 public class DeepLinkTests
 {

@@ -1,5 +1,7 @@
 using Xunit;
 
+namespace Nexus.Iam.IntegrationTests.Fixtures;
+
 public sealed class BrowserFactAttribute : FactAttribute
 {
     public BrowserFactAttribute()

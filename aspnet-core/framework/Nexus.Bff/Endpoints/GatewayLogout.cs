@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Endpoints;
 
 internal sealed class GatewayLogout
 {

@@ -2,11 +2,16 @@ using System.Reflection;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Nexus.Iam;
-using Nexus.Iam.HttpApi;
+using Nexus.Iam.EntityFrameworkCore;
+using Nexus.Iam.HttpApi.Users;
+using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.TestBase.Fixtures;
+using Nexus.Iam.Users;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Modularity;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Architecture;
 
 public class ArchitectureTests
 {
@@ -106,6 +111,7 @@ public class ArchitectureTests
             else
                 Assert.Contains(contract.FullName!, definition);
         }
+        Assert.Contains("Nexus.Iam.Users.IUserAppService", definition);
         Assert.DoesNotContain(nameof(IamDbContext), definition);
     }
 

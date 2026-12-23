@@ -1,5 +1,7 @@
 using System.Threading.RateLimiting;
 
+namespace Nexus.AuthServer.Authentication;
+
 internal sealed class LoginLimits : IDisposable
 {
     public LoginLimits()

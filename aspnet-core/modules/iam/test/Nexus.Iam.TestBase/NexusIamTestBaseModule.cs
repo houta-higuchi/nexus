@@ -1,7 +1,7 @@
-using Volo.Abp.Modularity;
 using Volo.Abp.Autofac;
+using Volo.Abp.Modularity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.TestBase;
 
 [DependsOn(typeof(AbpAutofacModule))]
 public class NexusIamTestBaseModule : AbpModule

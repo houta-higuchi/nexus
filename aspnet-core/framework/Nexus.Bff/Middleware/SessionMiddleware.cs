@@ -1,9 +1,9 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
-using System.Text.Json;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Middleware;
 
 internal sealed class SessionMiddleware
 {

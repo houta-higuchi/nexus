@@ -1,4 +1,7 @@
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Sessions;
 
 public class SessionTests
 {

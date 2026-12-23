@@ -1,7 +1,12 @@
-using System.Text.Json;
-using Nexus.Bff;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using Nexus.Bff.Authentication;
+using Nexus.Bff.Endpoints;
+using Nexus.WebGateway.DataProtection;
+using Nexus.WebGateway.Middleware;
+
+namespace Nexus.WebGateway;
 
 public static class WebGateway
 {

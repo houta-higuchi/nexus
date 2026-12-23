@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 public sealed class ProfileEdit
 {

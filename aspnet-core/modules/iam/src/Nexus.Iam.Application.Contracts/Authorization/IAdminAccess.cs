@@ -1,4 +1,6 @@
-namespace Nexus.Iam;
+using Nexus.Iam.Registration;
+
+namespace Nexus.Iam.Authorization;
 
 public interface IAdminAccess
 {

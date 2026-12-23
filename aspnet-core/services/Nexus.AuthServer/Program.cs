@@ -1,9 +1,13 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
-using Nexus.Iam;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Nexus.AuthServer.Authentication;
+using Nexus.AuthServer.Middleware;
+using Nexus.AuthServer.Profile;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
+
+namespace Nexus.AuthServer;
 
 public static class AuthServer
 {

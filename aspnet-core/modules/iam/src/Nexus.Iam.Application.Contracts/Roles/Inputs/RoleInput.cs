@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Roles;
 
 public class RoleInput
 {

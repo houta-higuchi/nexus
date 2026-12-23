@@ -1,6 +1,9 @@
 using Microsoft.Playwright;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
+
+namespace Nexus.Iam.IntegrationTests.Administration;
 
 public class DeliveryTests
 {

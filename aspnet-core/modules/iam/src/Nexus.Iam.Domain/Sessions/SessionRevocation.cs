@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Sessions;
 
 public sealed class SessionRevocation : Volo.Abp.Domain.Services.DomainService
 {

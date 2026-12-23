@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Authentication;
 
 internal sealed class TicketCache : ITicketStore
 {

@@ -1,6 +1,6 @@
 using Volo.Abp.Auditing;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Registration;
 
 public sealed class ClientSecretDto
 {

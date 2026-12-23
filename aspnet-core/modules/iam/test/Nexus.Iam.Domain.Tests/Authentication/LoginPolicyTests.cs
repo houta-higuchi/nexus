@@ -1,5 +1,7 @@
-using Nexus.Iam;
+using Nexus.Iam.Authentication;
 using Xunit;
+
+namespace Nexus.Iam.Domain.Tests.Authentication;
 
 public class LoginPolicyTests
 {

@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Errors;
 
 public static class IamErrorCodes
 {

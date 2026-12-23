@@ -11,10 +11,12 @@ Blocked by: 01
 
 ## 验收条件
 
-- [ ] Static Analysis 比对迁移前后公开全名、依赖和资源清单，逐项对应已批准差异。
-- [ ] Integration Test 验证模块加载、服务解析、本地化查找、API 描述和 JSON 往返，确认本地服务仍不对外暴露。
-- [ ] Build Verification 构建全部引用方，验证 EF 模型没有非预期差异。
+- [x] Static Analysis 比对迁移前后公开全名、依赖和资源清单，逐项对应已批准差异。
+- [x] Integration Test 验证模块加载、服务解析、本地化查找、API 描述和 JSON 往返，确认本地服务仍不对外暴露。
+- [x] Build Verification 构建全部引用方，验证 EF 模型没有非预期差异。
 
 ## Comments
 
 - 已通过人工评审。允许调整公开 .NET 类型全名，同步所有仓内引用，保留 EF 历史迁移所需的兼容处理。前置工单通过后再实施。
+- 已实施并验证，详见[变更记录 0028](../../../docs/iam/login/changes/0028-structure-namespaces.md)。16 个项目中 139 个公开顶级类型调整全名，按规则对应后公开签名、程序集引用及资源清单无额外差异。历史迁移与快照保持原样。
+- `dotnet build Nexus.slnx --no-restore` 通过，0 警告、0 错误。`dotnet test Nexus.slnx --no-build` 按记录中的筛选条件运行，专项 31 项通过，0 失败、0 跳过。浏览器全量回归安排在工单 10。空库启动期间有权限表尚不存在的日志，重复初始化测试通过。

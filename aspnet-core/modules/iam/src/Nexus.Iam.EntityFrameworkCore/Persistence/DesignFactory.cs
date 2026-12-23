@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore;
 
 public sealed class DesignFactory : IDesignTimeDbContextFactory<IamDbContext>
 {

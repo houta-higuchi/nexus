@@ -1,11 +1,15 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.Identity;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Xunit;
+using GatewayHost = Nexus.WebGateway.WebGateway;
+
+namespace Nexus.Iam.IntegrationTests.Registration;
 
 public class RegistrationTests
 {
@@ -205,7 +209,7 @@ public class RegistrationTests
         config["Desk:Secret"] = Guid.NewGuid().ToString();
         config["Issuer"] = "https://issuer.example.org/";
         config["ConnectionStrings:Redis"] = redis.GetConnectionString();
-        await using var app = await WebGateway.CreateAsync(["--environment=Testing"], config, web => web.UseTestServer());
+        await using var app = await GatewayHost.CreateAsync(["--environment=Testing"], config, web => web.UseTestServer());
         await app.StartAsync();
         using var http = app.GetTestClient();
         Assert.Equal(400, (int)(await http.GetAsync("https://other.example.org/bff/user")).StatusCode);

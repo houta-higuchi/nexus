@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.Iam.Auditing;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore.Auditing;
 
 public sealed class SecurityLogRepository : ISecurityLogRepository, ITransientDependency
 {

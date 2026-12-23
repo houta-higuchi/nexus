@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Volo.Abp;
 using Volo.Abp.Modularity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.TestBase.Fixtures;
 
 public static class ModuleFixture
 {

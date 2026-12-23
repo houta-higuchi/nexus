@@ -1,8 +1,10 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 public static class LoginFixture
 {

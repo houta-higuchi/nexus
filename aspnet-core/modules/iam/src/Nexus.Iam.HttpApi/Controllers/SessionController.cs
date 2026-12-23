@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
+using Nexus.Iam.Pagination;
+using Nexus.Iam.Sessions;
 using Volo.Abp;
 using Volo.Abp.AspNetCore.Mvc;
 
-namespace Nexus.Iam.HttpApi;
+namespace Nexus.Iam.HttpApi.Sessions;
 
 [RemoteService(Name = "Iam")]
 [Route("api/iam")]

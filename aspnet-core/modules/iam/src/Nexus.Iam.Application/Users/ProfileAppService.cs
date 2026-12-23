@@ -1,9 +1,10 @@
+using Nexus.Iam.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
 using Volo.Abp.Identity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 [RemoteService(false)]
 [DisableAuditing]

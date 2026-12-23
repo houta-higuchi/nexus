@@ -6,7 +6,7 @@ ABP 模块入口为 [NexusDbMigratorModule](NexusDbMigratorModule.cs)。
 
 ## 首次部署
 
-[Program.cs](Program.cs) 读取环境变量并启动 [MigrationCommand](Commands/MigrationCommand.cs)。默认命令先运行 [IAM 模块](../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) 的 EF Core 迁移，再在独立事务中执行 [InitialSeed](Seeding/InitialSeed.cs)。迁移和种子写入分开提交，若种子失败，应检查配置和数据库当前状态后再重试。
+[Program.cs](Program.cs) 中的 `Nexus.DbMigrator.Bootstrap.Main` 读取环境变量并启动 [MigrationCommand](Commands/MigrationCommand.cs)。默认命令先运行 [IAM 模块](../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) 的 EF Core 迁移，再在独立事务中执行 [InitialSeed](Seeding/InitialSeed.cs)。迁移和种子写入分开提交，若种子失败，应检查配置和数据库当前状态后再重试。
 
 | 环境变量 | 用途 |
 | --- | --- |

@@ -1,7 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
+
+namespace Nexus.Iam.IntegrationTests.Authentication;
 
 public class RecoveryBrowserTests
 {

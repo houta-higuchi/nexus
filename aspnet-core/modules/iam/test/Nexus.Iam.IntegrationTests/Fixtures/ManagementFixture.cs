@@ -1,6 +1,10 @@
-using Nexus.Iam;
+using Nexus.Iam.Registration;
+using Nexus.Iam.Roles;
+using Nexus.Iam.Users;
 using Volo.Abp.Identity;
 using Volo.Abp.Security.Claims;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class ManagementFixture
 {

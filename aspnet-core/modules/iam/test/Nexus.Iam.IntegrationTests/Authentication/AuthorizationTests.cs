@@ -1,15 +1,20 @@
-using Volo.Abp.Identity;
-using Volo.Abp.Data;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.IdentityModel.JsonWebTokens;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Testcontainers.PostgreSql;
+using Volo.Abp.Data;
+using Volo.Abp.Identity;
 using Xunit;
+using AuthHost = Nexus.AuthServer.AuthServer;
+using DbBootstrap = Nexus.DbMigrator.Bootstrap;
+
+namespace Nexus.Iam.IntegrationTests.Authentication;
 
 public class AuthorizationTests
 {
@@ -31,10 +36,10 @@ public class AuthorizationTests
             settings[code + ":Home"] = $"https://{code}.example.org/";
             settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await Bootstrap.RunAsync(settings);
+        await DbBootstrap.RunAsync(settings);
         var clock = new ManualClock();
         var delayed = new BrowserFixture.DelayedLogout();
-        await using var app = await AuthServer.CreateAsync(["--environment=Testing"], settings,
+        await using var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
             web => web.UseTestServer().ConfigureServices(s =>
             {
                 s.AddSingleton<TimeProvider>(clock);

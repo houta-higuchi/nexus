@@ -1,10 +1,15 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
-using Nexus.Iam;
+using Nexus.AuthServer.Authentication;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Errors;
+using Nexus.Iam.Sessions;
 using Volo.Abp.Identity;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Uow;
+
+namespace Nexus.AuthServer.Profile;
 
 internal sealed class ProfileFilter : IEndpointFilter
 {

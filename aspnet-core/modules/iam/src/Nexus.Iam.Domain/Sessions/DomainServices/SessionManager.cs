@@ -1,6 +1,6 @@
 using Volo.Abp.Domain.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Sessions;
 
 public class SessionManager : DomainService
 {

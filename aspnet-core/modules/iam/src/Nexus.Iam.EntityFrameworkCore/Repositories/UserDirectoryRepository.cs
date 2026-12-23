@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.Iam.Users;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore.Users;
 
 public sealed class UserDirectoryRepository : IUserDirectoryRepository, ITransientDependency
 {

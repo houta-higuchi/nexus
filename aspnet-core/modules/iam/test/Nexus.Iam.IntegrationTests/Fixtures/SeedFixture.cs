@@ -1,9 +1,11 @@
-using Nexus.Iam;
+using Nexus.Iam.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class SeedFixture
 {

@@ -1,8 +1,10 @@
-using Volo.Abp.Identity;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Pagination;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Identity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Sessions;
 
 [RemoteService(false)]
 public class SessionLifecycleAppService : ApplicationService, ISessionLifecycleAppService

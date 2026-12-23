@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Nexus.Iam;
+using Nexus.DbMigrator.Seeding;
+using Nexus.Iam.EntityFrameworkCore;
 using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Uow;
+
+namespace Nexus.DbMigrator.Commands;
 
 internal sealed class MigrationCommand
 {

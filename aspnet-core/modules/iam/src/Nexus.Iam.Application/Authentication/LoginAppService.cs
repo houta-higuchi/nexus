@@ -1,4 +1,8 @@
 using System.Security.Claims;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Registration;
+using Nexus.Iam.Sessions;
+using Nexus.Iam.Users;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
@@ -6,7 +10,7 @@ using Volo.Abp.Identity;
 using Volo.Abp.Security.Claims;
 using User = Volo.Abp.Identity.IdentityUser;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authentication;
 
 [RemoteService(false)]
 [DisableAuditing]

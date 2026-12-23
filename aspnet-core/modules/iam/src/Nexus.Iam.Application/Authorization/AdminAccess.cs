@@ -1,8 +1,10 @@
+using Nexus.Iam.Registration;
+using Nexus.Iam.Roles;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authorization;
 
 public sealed class AdminAccess : IAdminAccess, ITransientDependency
 {

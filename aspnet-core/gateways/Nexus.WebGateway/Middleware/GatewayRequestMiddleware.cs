@@ -1,5 +1,7 @@
 using System.Text.Json;
-using Nexus.Bff;
+using Nexus.Bff.Endpoints;
+
+namespace Nexus.WebGateway.Middleware;
 
 internal sealed class GatewayRequestMiddleware
 {

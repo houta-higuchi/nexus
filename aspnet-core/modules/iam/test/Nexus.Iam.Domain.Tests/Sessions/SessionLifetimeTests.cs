@@ -1,5 +1,7 @@
-using Nexus.Iam;
+using Nexus.Iam.Sessions;
 using Xunit;
+
+namespace Nexus.Iam.Domain.Tests.Sessions;
 
 public class SessionLifetimeTests
 {

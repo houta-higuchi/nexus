@@ -1,7 +1,8 @@
+using Nexus.Iam.Users;
 using Volo.Abp;
-using static Nexus.Iam.IamErrorCodes;
+using static Nexus.Iam.Errors.IamErrorCodes;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Errors;
 
 internal static class AdministrationResult
 {

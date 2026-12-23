@@ -1,5 +1,7 @@
 using Volo.Abp.Uow;
 
+namespace Nexus.AuthServer.Middleware;
+
 internal sealed class AuthTransactionMiddleware : IMiddleware
 {
     private readonly IUnitOfWorkManager units;

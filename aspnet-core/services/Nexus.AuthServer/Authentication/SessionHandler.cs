@@ -1,9 +1,14 @@
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
-using Nexus.Iam;
+using Nexus.AuthServer.Logout;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Sessions;
 using OpenIddict.Abstractions;
 using Volo.Abp.Uow;
-using static LoginEndpoints;
+using static Nexus.AuthServer.Authentication.LoginEndpoints;
+
+namespace Nexus.AuthServer.Authentication;
 
 internal sealed class SessionHandler
 {

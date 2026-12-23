@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
+using Nexus.Iam.Registration;
 using Volo.Abp;
 using Volo.Abp.AspNetCore.Mvc;
 
-namespace Nexus.Iam.HttpApi;
+namespace Nexus.Iam.HttpApi.Registration;
 
 [RemoteService(Name = "Iam")]
 [Route("api/iam")]

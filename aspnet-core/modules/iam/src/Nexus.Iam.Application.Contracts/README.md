@@ -2,6 +2,8 @@
 
 ## 远程服务契约
 
+ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUserAppService`。用户输入和输出同样使用 `Nexus.Iam.Users`，分页结果使用 `Nexus.Iam.Pagination`。从旧版模块根命名空间升级的 .NET 调用方需更新引用并重新编译。HTTP 路由和 JSON 字段保持兼容。
+
 用户、角色、应用与客户端、在线会话、审计分别由 [IUserAppService](Users/IUserAppService.cs)、[IRoleAppService](Roles/IRoleAppService.cs)、[IRegistrationAppService](Registration/IRegistrationAppService.cs)、[ISessionAppService](Sessions/ISessionAppService.cs)、[IAuditAppService](Auditing/IAuditAppService.cs) 定义。权限定义见 [InitialPermissions](Authorization/InitialPermissions.cs)。
 
 控制器和应用服务实现相同的接口。后续 HttpApi.Client 可直接引用该程序集，将接口绑定到远程服务 Iam。本次仅提供契约与服务端，未生成客户端。

@@ -1,9 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Nexus.Iam.Errors;
 using Npgsql;
 using Volo.Abp;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore;
 
 // Identity and IAM use separate contexts within the same unit of work.
 internal sealed class UniqueConstraintInterceptor : SaveChangesInterceptor

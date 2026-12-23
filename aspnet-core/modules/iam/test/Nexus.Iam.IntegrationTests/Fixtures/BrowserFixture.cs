@@ -1,15 +1,20 @@
-using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.TestHost;
 using System.Net;
 using System.Net.Sockets;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
+using AuthHost = Nexus.AuthServer.AuthServer;
+using DbBootstrap = Nexus.DbMigrator.Bootstrap;
+using GatewayHost = Nexus.WebGateway.WebGateway;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 public sealed class BrowserFixture : IAsyncDisposable
 {
@@ -69,7 +74,7 @@ public sealed class BrowserFixture : IAsyncDisposable
                 ["Site"] = "Desk", ["Desk:Home"] = DeskHome,
                 ["Desk:ClientId"] = "desk-one", ["Desk:Secret"] = secret
             }).Build();
-        desk = await WebGateway.CreateAsync(["--environment=Testing", "--urls=" + DeskHome.Replace("desk.test", "127.0.0.1"),
+        desk = await GatewayHost.CreateAsync(["--environment=Testing", "--urls=" + DeskHome.Replace("desk.test", "127.0.0.1"),
             "--webroot=" + Path.Combine(AppContext.BaseDirectory, "Desk")], config,
             web => web.ConfigureServices(s =>
                 s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = LocalHandler())));
@@ -153,14 +158,14 @@ public sealed class BrowserFixture : IAsyncDisposable
         Settings["File:Home"] = $"https://file.test:{Port()}/";
         if (includeFile) Settings["IAM:Api"] = "https://localhost:1/";
         foreach (var code in new[] { "IAM", "File" }) Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
-        await Bootstrap.RunAsync(Settings);
+        await DbBootstrap.RunAsync(Settings);
         if (seedReader) await LoginFixture.CreateReaderAsync(Settings, Password);
 
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (!Directory.Exists(Path.Combine(root.FullName, "apps"))) root = root.Parent!;
         string[] Args(string origin, string application) => ["--environment=Testing", "--urls=" + origin,
             "--webroot=" + Path.Combine(root.FullName, "apps", application, "dist")];
-        hosts.Add(await AuthServer.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings,
+        hosts.Add(await AuthHost.CreateAsync(Args(Settings["Issuer"]!, "sso"), Settings,
             web => web.ConfigureServices(s =>
             {
                 if (clock != null) s.AddSingleton<TimeProvider>(clock);
@@ -182,7 +187,7 @@ public sealed class BrowserFixture : IAsyncDisposable
             var config = new ConfigurationBuilder().AddConfiguration(Settings).AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Site"] = site }).Build();
             var origin = site == "File" ? FileHome.Replace("file.test", "127.0.0.1") : Home;
-            return await WebGateway.CreateAsync(Args(origin, site.ToLowerInvariant() + "-admin"), config, web =>
+            return await GatewayHost.CreateAsync(Args(origin, site.ToLowerInvariant() + "-admin"), config, web =>
             {
                 if (replica) web.UseTestServer();
                 web.ConfigureServices(s =>

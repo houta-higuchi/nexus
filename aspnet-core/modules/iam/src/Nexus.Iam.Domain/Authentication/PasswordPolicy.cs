@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using User = Volo.Abp.Identity.IdentityUser;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authentication;
 
 public sealed class PasswordPolicy : IPasswordValidator<User>
 {

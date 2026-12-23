@@ -1,13 +1,15 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Sessions;
+using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Identity;
 using Volo.Abp.Identity.EntityFrameworkCore;
 using Volo.Abp.OpenIddict.EntityFrameworkCore;
 using Volo.Abp.PermissionManagement.EntityFrameworkCore;
 using Volo.Abp.SettingManagement.EntityFrameworkCore;
-using Volo.Abp.AuditLogging.EntityFrameworkCore;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore;
 
 public class IamDbContext : AbpDbContext<IamDbContext>
 {

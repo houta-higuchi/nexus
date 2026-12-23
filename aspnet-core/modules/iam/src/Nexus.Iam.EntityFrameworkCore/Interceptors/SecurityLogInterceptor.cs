@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Volo.Abp.Identity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.EntityFrameworkCore;
 
 internal sealed class SecurityLogInterceptor : SaveChangesInterceptor
 {

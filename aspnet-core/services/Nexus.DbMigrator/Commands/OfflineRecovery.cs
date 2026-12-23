@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Identity;
-using Nexus.Iam;
+using Nexus.Iam.Sessions;
+using Nexus.Iam.Users;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
+
+namespace Nexus.DbMigrator.Commands;
 
 public sealed class OfflineRecovery : ITransientDependency
 {

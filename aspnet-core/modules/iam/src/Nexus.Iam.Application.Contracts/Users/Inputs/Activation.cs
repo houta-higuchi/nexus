@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 public sealed class Activation
 {

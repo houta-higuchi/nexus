@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Pagination;
 
 public sealed class PageResult<T>
 {

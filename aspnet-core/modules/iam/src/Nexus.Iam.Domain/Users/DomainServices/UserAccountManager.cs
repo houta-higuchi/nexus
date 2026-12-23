@@ -1,11 +1,12 @@
-using Microsoft.AspNetCore.Identity;
-using IdentityUser = Volo.Abp.Identity.IdentityUser;
 using System.ComponentModel.DataAnnotations;
-using Volo.Abp.Guids;
+using Microsoft.AspNetCore.Identity;
+using Nexus.Iam.Sessions;
 using Volo.Abp.Domain.Services;
+using Volo.Abp.Guids;
 using Volo.Abp.Identity;
+using IdentityUser = Volo.Abp.Identity.IdentityUser;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 public class UserAccountManager : DomainService
 {

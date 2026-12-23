@@ -1,8 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
+
+namespace Nexus.Iam.IntegrationTests.Registration;
 
 public class RegistrationBrowserTests
 {

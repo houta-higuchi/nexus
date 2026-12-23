@@ -1,7 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Nexus.Iam;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Auditing;
+using Nexus.Iam.EntityFrameworkCore.Applications;
+using Nexus.Iam.EntityFrameworkCore.Auditing;
+using Nexus.Iam.EntityFrameworkCore.Roles;
+using Nexus.Iam.EntityFrameworkCore.Sessions;
+using Nexus.Iam.EntityFrameworkCore.Users;
+using Nexus.Iam.Roles;
+using Nexus.Iam.Sessions;
+using Nexus.Iam.TestBase.Fixtures;
+using Nexus.Iam.Users;
 using Xunit;
+
+namespace Nexus.Iam.EntityFrameworkCore.Tests.Persistence;
 
 public class PersistenceTests
 {

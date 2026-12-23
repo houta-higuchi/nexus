@@ -1,6 +1,14 @@
-using Nexus.Iam;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Auditing;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Registration;
+using Nexus.Iam.Roles;
+using Nexus.Iam.Sessions;
+using Nexus.Iam.Users;
 using Volo.Abp.Application.Services;
 using Xunit;
+
+namespace Nexus.Iam.Application.Tests.Contracts;
 
 public class ApplicationContractsTests
 {

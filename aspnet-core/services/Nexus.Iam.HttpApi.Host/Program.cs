@@ -1,3 +1,5 @@
+using Nexus.Iam.HttpApi.Host.Auditing;
+using Nexus.Iam.HttpApi.Host.Middleware;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
 

@@ -1,6 +1,6 @@
 using Volo.Abp.Auditing;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Users;
 
 public sealed class PasswordReset
 {

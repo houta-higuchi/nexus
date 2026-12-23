@@ -1,6 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.IntegrationTests.Profile;
 using Volo.Abp.PermissionManagement;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Sessions;
 
 public class OnlineBrowserTests
 {

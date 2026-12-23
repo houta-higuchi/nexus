@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Authentication;
 
 public readonly struct LoginAttempts
 {

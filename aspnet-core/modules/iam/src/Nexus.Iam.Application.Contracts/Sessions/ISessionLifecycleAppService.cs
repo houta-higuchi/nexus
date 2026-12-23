@@ -1,7 +1,8 @@
+using Nexus.Iam.Pagination;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Sessions;
 
 [RemoteService(false)]
 public interface ISessionLifecycleAppService : IApplicationService

@@ -11,6 +11,8 @@
 
 ## 数据变更
 
+`IamDbContext` 位于 `Nexus.Iam.EntityFrameworkCore`，迁移与快照位于其子命名空间 `Migrations`。历史快照中的 `Nexus.Iam.BusinessApplication`、`Nexus.Iam.UnifiedSession` 对应当前的 `Nexus.Iam.Applications.BusinessApplication`、`Nexus.Iam.Sessions.UnifiedSession`。保持既有表映射，使用 `PersistenceTests` 验证没有待迁移的模型差异。
+
 宿主提供 `ConnectionStrings__Default`。模型变更时先检查 [Migrations](Migrations/) 及快照。安装匹配项目 EF Core 版本的 dotnet-ef 后，可在 `aspnet-core/` 下列出迁移，无需连接业务数据库。
 
 ```sh

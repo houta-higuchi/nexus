@@ -1,9 +1,11 @@
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Errors;
 using Volo.Abp;
-using Volo.Abp.Identity;
 using Volo.Abp.Application.Services;
-using static Nexus.Iam.IamErrorCodes;
+using Volo.Abp.Identity;
+using static Nexus.Iam.Errors.IamErrorCodes;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Roles;
 
 public class RoleAppService : ApplicationService, IRoleAppService
 {

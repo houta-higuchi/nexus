@@ -1,17 +1,21 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.Options;
-using OpenIddict.Server;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Nexus.Iam.HttpApi.Host;
-using System.Net.Http.Json;
-using System.Text.Json;
+using OpenIddict.Server;
 using Testcontainers.PostgreSql;
 using Volo.Abp.PermissionManagement;
 using Xunit;
+using AuthHost = Nexus.AuthServer.AuthServer;
+using DbBootstrap = Nexus.DbMigrator.Bootstrap;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 public sealed class AdminFixture : IAsyncDisposable
 {
@@ -40,9 +44,9 @@ public sealed class AdminFixture : IAsyncDisposable
             Settings[code + ":Home"] = $"https://{code}.example.org/";
             Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await Bootstrap.RunAsync(Settings);
+        await DbBootstrap.RunAsync(Settings);
         await LoginFixture.CreateReaderAsync(Settings, Password);
-        var auth = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
+        var auth = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
             .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));
         hosts.Add(auth);
         await auth.StartAsync();
@@ -101,7 +105,7 @@ public sealed class AdminFixture : IAsyncDisposable
     public async Task<HttpClient> AuthReplicaAsync()
     {
         var keys = hosts[0].Services.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
-        var replica = await AuthServer.CreateAsync(["--environment=Testing"], Settings, web =>
+        var replica = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web =>
             web.UseTestServer().ConfigureServices(s => s.Configure<OpenIddictServerOptions>(options =>
             {
                 foreach (var key in keys.EncryptionCredentials) options.EncryptionCredentials.Add(key);

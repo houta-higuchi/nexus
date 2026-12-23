@@ -1,5 +1,6 @@
 using Volo.Abp.Identity;
-namespace Nexus.Iam;
+
+namespace Nexus.Iam.Auditing;
 
 public interface ISecurityLogRepository
 {

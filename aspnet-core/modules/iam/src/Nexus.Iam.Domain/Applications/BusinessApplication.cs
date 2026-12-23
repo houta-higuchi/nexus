@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Applications;
 
 public sealed class BusinessApplication : IEquatable<BusinessApplication>
 {

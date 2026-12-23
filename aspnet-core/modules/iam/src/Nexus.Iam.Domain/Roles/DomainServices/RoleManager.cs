@@ -1,8 +1,10 @@
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Users;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Guids;
 using Volo.Abp.Identity;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Roles;
 
 public class RoleManager : DomainService
 {

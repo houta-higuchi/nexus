@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Auditing;
 
 public sealed class AuditRow
 {

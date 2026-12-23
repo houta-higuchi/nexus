@@ -1,10 +1,13 @@
-using Volo.Abp;
-using Volo.Abp.Identity;
+using Nexus.Iam.Applications;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Errors;
 using OpenIddict.Abstractions;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
-using static Nexus.Iam.IamErrorCodes;
+using Volo.Abp.Identity;
+using static Nexus.Iam.Errors.IamErrorCodes;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Registration;
 
 public class RegistrationAppService : ApplicationService, IRegistrationAppService
 {

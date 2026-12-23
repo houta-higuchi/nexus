@@ -1,4 +1,4 @@
-namespace Nexus.Iam;
+namespace Nexus.Iam.Registration;
 
 public sealed class SecretRotation
 {

@@ -1,12 +1,17 @@
-using Volo.Abp.Identity;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.AspNetCore.Hosting;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Testcontainers.PostgreSql;
+using Volo.Abp.Identity;
 using Xunit;
+using AuthHost = Nexus.AuthServer.AuthServer;
+using DbBootstrap = Nexus.DbMigrator.Bootstrap;
+
+namespace Nexus.Iam.IntegrationTests.Authentication;
 
 public class AdminLoginTests
 {
@@ -28,8 +33,8 @@ public class AdminLoginTests
             settings[code + ":Home"] = $"https://{code}.example.org/";
             settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
         }
-        await Bootstrap.RunAsync(settings);
-        await using var app = await AuthServer.CreateAsync(["--environment=Testing"], settings,
+        await DbBootstrap.RunAsync(settings);
+        await using var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
             web => web.UseTestServer());
         await app.StartAsync();
         using var client = app.GetTestClient();
@@ -80,8 +85,8 @@ public class AdminLoginTests
         await Login();
         settings["RecoveryPassword"] = "Z!" + Guid.NewGuid();
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Bootstrap.RunAsync(settings, ["recover-admin", "reader"]));
-        await Bootstrap.RunAsync(settings, ["recover-admin", "admin"]);
+            DbBootstrap.RunAsync(settings, ["recover-admin", "reader"]));
+        await DbBootstrap.RunAsync(settings, ["recover-admin", "admin"]);
         var oldLogin = await client.PostAsJsonAsync("/auth/login", new { userName = "admin", password = next });
         Assert.Equal(401, (int)oldLogin.StatusCode);
         password = settings["RecoveryPassword"]!;

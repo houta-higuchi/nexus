@@ -1,8 +1,11 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.Identity;
 using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Authentication;
 
 public class ProtectionTests
 {

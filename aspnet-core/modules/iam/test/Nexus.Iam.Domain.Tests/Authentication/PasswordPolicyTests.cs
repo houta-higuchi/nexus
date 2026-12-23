@@ -1,6 +1,8 @@
-using Nexus.Iam;
+using Nexus.Iam.Authentication;
 using Volo.Abp.Identity;
 using Xunit;
+
+namespace Nexus.Iam.Domain.Tests.Authentication;
 
 public class PasswordPolicyTests
 {

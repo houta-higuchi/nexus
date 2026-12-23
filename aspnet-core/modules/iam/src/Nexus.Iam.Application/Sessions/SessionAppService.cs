@@ -1,8 +1,9 @@
+using Nexus.Iam.Pagination;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
-using static Nexus.Iam.IamErrorCodes;
+using static Nexus.Iam.Errors.IamErrorCodes;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Sessions;
 
 public class SessionAppService : ApplicationService, ISessionAppService
 {

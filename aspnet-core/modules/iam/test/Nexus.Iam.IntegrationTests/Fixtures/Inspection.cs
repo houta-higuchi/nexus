@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Nexus.Iam;
+using Nexus.Iam.TestBase.Fixtures;
 using Volo.Abp.Uow;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal static class Inspection
 {

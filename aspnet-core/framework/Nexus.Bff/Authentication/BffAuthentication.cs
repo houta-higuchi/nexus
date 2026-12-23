@@ -1,10 +1,11 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
+using Nexus.Bff.Endpoints;
 using StackExchange.Redis;
 
-namespace Nexus.Bff;
+namespace Nexus.Bff.Authentication;
 
 public static class BffAuthentication
 {

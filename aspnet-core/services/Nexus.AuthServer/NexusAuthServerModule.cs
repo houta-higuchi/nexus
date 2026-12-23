@@ -1,7 +1,10 @@
-using Volo.Abp.Modularity;
-using Volo.Abp.Autofac;
-using Volo.Abp.AspNetCore;
 using Nexus.Iam;
+using Nexus.Iam.EntityFrameworkCore;
+using Volo.Abp.AspNetCore;
+using Volo.Abp.Autofac;
+using Volo.Abp.Modularity;
+
+namespace Nexus.AuthServer;
 
 [DependsOn(typeof(NexusIamApplicationModule),
     typeof(NexusIamEntityFrameworkCoreModule),

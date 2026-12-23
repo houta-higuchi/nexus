@@ -1,6 +1,6 @@
 using Volo.Abp.Application.Services;
 
-namespace Nexus.Iam;
+namespace Nexus.Iam.Registration;
 
 public interface IRegistrationAppService : IApplicationService
 {
