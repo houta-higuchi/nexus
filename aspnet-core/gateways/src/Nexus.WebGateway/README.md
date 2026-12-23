@@ -2,32 +2,32 @@
 
 ABP 模块入口为 [NexusWebGatewayModule](NexusWebGatewayModule.cs)。
 
-IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../framework/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../services/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。
+IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。
 
 ## 构建与启动
 
 在 `aspnet-core/` 下执行。专项测试需要 Docker。
 
 ```sh
-dotnet build gateways/Nexus.WebGateway/Nexus.WebGateway.csproj
+dotnet build gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj
 dotnet test Nexus.slnx --filter FullyQualifiedName~GatewayTests
 ```
 
-在 [IAM Admin](../../../apps/iam-admin/README.MD)、[File Admin](../../../apps/file-admin/README.MD) 与 [SSO](../../../apps/sso/README.MD) 各自根目录执行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm typecheck`、`corepack pnpm build`。在 aspnet-core 目录按 [初始化说明](../../README.md) 准备数据库，按 [AuthServer 说明](../../services/Nexus.AuthServer/README.md) 准备颁发者和证书。Issuer 是带尾斜线的 HTTPS 根地址，站点需使用独立域名。为各宿主分别注入 HTTPS 监听与 TLS 证书，浏览器和网关需信任颁发者证书。
+在 [IAM Admin](../../../../apps/iam-admin/README.MD)、[File Admin](../../../../apps/file-admin/README.MD) 与 [SSO](../../../../apps/sso/README.MD) 各自根目录执行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm typecheck`、`corepack pnpm build`。在 aspnet-core 目录按 [初始化说明](../../../README.md) 准备数据库，按 [AuthServer 说明](../../../services/src/Nexus.AuthServer/README.md) 准备颁发者和证书。Issuer 是带尾斜线的 HTTPS 根地址，站点需使用独立域名。为各宿主分别注入 HTTPS 监听与 TLS 证书，浏览器和网关需信任颁发者证书。
 
-每个站点各启动一个 WebGateway 实例，只接受对应 Home 的主机名和端口。Site 缺省为 IAM，使用与种子相同的 IAM__Home 和 IAM__Secret，File 实例指定 Site=File 并使用 File__Home 和 File__Secret。两者另需 Issuer、ConnectionStrings__Redis、KeyDirectory、KeyCertificate 与 KeyCertificatePassword。各自的可选配置 IAM__Api 或 File__Api 是唯一允许转发 /api/* 的 HTTPS 源，未配置时不注册代理。网关实例共享加密密钥目录，与 AuthServer 分离。Redis 存放有时限的登录上下文标识、加密票据和按客户端与 sid 隔离的票据索引。按[部署指南](../../../docs/iam/login/deployment.md)分别注入配置，在独立终端运行以下常驻进程。
+每个站点各启动一个 WebGateway 实例，只接受对应 Home 的主机名和端口。Site 缺省为 IAM，使用与种子相同的 IAM__Home 和 IAM__Secret，File 实例指定 Site=File 并使用 File__Home 和 File__Secret。两者另需 Issuer、ConnectionStrings__Redis、KeyDirectory、KeyCertificate 与 KeyCertificatePassword。各自的可选配置 IAM__Api 或 File__Api 是唯一允许转发 /api/* 的 HTTPS 源，未配置时不注册代理。网关实例共享加密密钥目录，与 AuthServer 分离。Redis 存放有时限的登录上下文标识、加密票据和按客户端与 sid 隔离的票据索引。按[部署指南](../../../../docs/iam/login/deployment.md)分别注入配置，在独立终端运行以下常驻进程。
 
 ```sh
-dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
-Site=IAM dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
-Site=File dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
+dotnet run --project services/src/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
+Site=IAM dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
+Site=File dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
 ```
 
 登录入口为 /bff/login?returnUrl=，参数应整体编码，缺省为 /。回调固定 /bff/callback。GET /bff/user 返回用户摘要和当前应用 permissions 数组。File 的 GET /bff/user/workbench 要求 File.Workbench。GET /bff/portal 跳转到配置的 Issuer 根地址。本站写操作包括 POST /bff/logout 须带本站 Origin 和 X-Nexus-CSRF 请求头，值为 1。退出任一应用时，网关请求认证中心撤销当前浏览器的统一会话，成功后清除本站 Cookie。其他浏览器不受影响。应用优先使用登记图标，缺省从 SSO 的 /icons/{Code}.svg 加载。
 
 ## 新站点
 
-[Desk 接入指南与自动化复现](../../../docs/iam/login/third-client.md)
+[Desk 接入指南与自动化复现](../../../../docs/iam/login/third-client.md)
 
 例如在 IAM 登记 Desk 和 desk-one 客户端，分别设置首页、登录回调 https://desk.example.org/bff/callback 和登出回调 https://desk.example.org/。通过角色授予用户 Desk.Access。另起一个网关实例，配置 Site=Desk、Desk__Home=https://desk.example.org/、Desk__ClientId=desk-one、Desk__Secret 和可选的 Desk__Api，其余证书、密钥环、Redis、Issuer 与上文相同。缺省 ClientId 为小写应用标识加 -web。每个客户端配置独立站点与密钥。网关仅从部署配置读取目标源。应用使用同源 /bff/login、/bff/user、/bff/logout，无需修改 SSO 或重新编译 AuthServer。
 
@@ -40,7 +40,7 @@ dotnet dev-certs https --check
 NEXUS_BROWSER=1 dotnet test Nexus.slnx
 ```
 
-[BrowserFixture](../../modules/iam/test/Nexus.Iam.IntegrationTests/Fixtures/BrowserFixture.cs) 启动真实 HTTPS 宿主并创建具有 IAM 访问权的 reader。调用 NewContextAsync 可隔离浏览器设备。未启用 NEXUS_BROWSER 时，浏览器测试显示跳过。
+[BrowserFixture](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Fixtures/BrowserFixture.cs) 启动真实 HTTPS 宿主并创建具有 IAM 访问权的 reader。调用 NewContextAsync 可隔离浏览器设备。未启用 NEXUS_BROWSER 时，浏览器测试显示跳过。
 
 ## 续期与活动
 

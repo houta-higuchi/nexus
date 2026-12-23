@@ -4,11 +4,11 @@
 
 | 项目 | 类型 | 何时查看 |
 | --- | --- | --- |
-| [Nexus.DbMigrator](services/Nexus.DbMigrator/README.md) | 控制台 | 创建或升级数据库、初始化管理员、离线恢复 |
-| [Nexus.AuthServer](services/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
-| [Nexus.Iam.HttpApi.Host](services/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
-| [Nexus.WebGateway](gateways/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
-| [Nexus.Bff](framework/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
+| [Nexus.DbMigrator](services/src/Nexus.DbMigrator/README.md) | 控制台 | 创建或升级数据库、初始化管理员、离线恢复 |
+| [Nexus.AuthServer](services/src/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
+| [Nexus.Iam.HttpApi.Host](services/src/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
+| [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
+| [Nexus.Bff](framework/src/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
 | [Nexus.Iam.Domain.Shared](modules/iam/src/Nexus.Iam.Domain.Shared/README.md) | 类库 | 共享定义 |
 | [Nexus.Iam.Domain](modules/iam/src/Nexus.Iam.Domain/README.md) | 类库 | 领域规则与仓储接口 |
 | [Nexus.Iam.Application.Contracts](modules/iam/src/Nexus.Iam.Application.Contracts/README.md) | 类库 | 远程服务契约 |
@@ -41,12 +41,12 @@ docker compose exec postgres pg_isready -U postgres
 docker compose exec redis redis-cli ping
 dotnet build Nexus.slnx
 dotnet test Nexus.slnx
-dotnet run --project services/Nexus.DbMigrator
+dotnet run --project services/src/Nexus.DbMigrator
 ```
 
 通过部署环境注入 ConnectionStrings__Default（本地数据库 nexus_iam，用户 postgres，默认端口 5432）。首次部署另需 AdminPassword（15～128 位）、IAM__Home 和 File__Home（两个不同的 HTTPS 源）、IAM__Secret 和 File__Secret（独立随机客户端密钥）。禁止提交凭据。回调路径为 /bff/callback，登出返回应用根路径。串行运行迁移程序，完成后撤下首次部署凭据。业务宿主不得执行迁移或种子初始化。
 
-迁移完成后可执行 `dotnet run --project services/Nexus.Iam.HttpApi.Host` 启动 IAM API 宿主。为宿主注入同一 ConnectionStrings__Default 和 Issuer（认证中心 HTTPS 根地址，带尾斜线）。网关设置 IAM__Api 指向该宿主的 HTTPS 源。宿主须信任认证中心证书，并能访问 /auth/session。
+迁移完成后可执行 `dotnet run --project services/src/Nexus.Iam.HttpApi.Host` 启动 IAM API 宿主。为宿主注入同一 ConnectionStrings__Default 和 Issuer（认证中心 HTTPS 根地址，带尾斜线）。网关设置 IAM__Api 指向该宿主的 HTTPS 源。宿主须信任认证中心证书，并能访问 /auth/session。
 
 ## IAM 用户管理
 
@@ -66,7 +66,7 @@ dotnet run --project services/Nexus.DbMigrator
 
 ## 最后一名系统管理员的离线恢复
 
-仅限有部署和数据库访问权的运维人员。确认该用户是唯一启用的系统管理员，停止业务入口后通过受限环境临时注入 ConnectionStrings__Default 和新的 RecoveryPassword（15～128 个字符，避免常见弱密码）。执行 `dotnet run --project services/Nexus.DbMigrator -- recover-admin admin`，将末尾的 admin 替换为实际用户名。不要把口令写入命令行。此模式不执行迁移或种子初始化。
+仅限有部署和数据库访问权的运维人员。确认该用户是唯一启用的系统管理员，停止业务入口后通过受限环境临时注入 ConnectionStrings__Default 和新的 RecoveryPassword（15～128 个字符，避免常见弱密码）。执行 `dotnet run --project services/src/Nexus.DbMigrator -- recover-admin admin`，将末尾的 admin 替换为实际用户名。不要把口令写入命令行。此模式不执行迁移或种子初始化。
 
 完成后立即撤下临时口令配置，恢复服务。通过安全渠道把临时密码交给管理员，下次登录需改密。旧会话失效。核查安全日志 OfflineAdminRecovery 中的执行账号和目标用户 ID。
 
@@ -101,7 +101,7 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 登录回调为客户端 HTTPS 源下精确的 /bff/callback，登出回调为该源根地址。仅开放机密客户端、授权码、S256 PKCE 与刷新。新增客户端和 POST /api/iam/clients/{clientId}/rotate 在响应的 secret 中一次性返回密钥，禁止写入日志。轮换后原密钥立即失效，请同步更新网关密钥。客户端停用独立生效，停用整个应用将阻止所属全部客户端授权、续期及后续受保护请求。管理动作写入身份安全日志。
 
-接入流程见[网关配置](gateways/Nexus.WebGateway/README.md)。
+接入流程见[网关配置](gateways/src/Nexus.WebGateway/README.md)。
 
 ## 在线会话和强制下线
 

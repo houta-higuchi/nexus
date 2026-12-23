@@ -75,7 +75,7 @@ public sealed class BrowserFixture : IAsyncDisposable
                 ["Desk:ClientId"] = "desk-one", ["Desk:Secret"] = secret
             }).Build();
         desk = await GatewayHost.CreateAsync(["--environment=Testing", "--urls=" + DeskHome.Replace("desk.test", "127.0.0.1"),
-            "--webroot=" + Path.Combine(AppContext.BaseDirectory, "Desk")], config,
+            "--webroot=" + Path.Combine(AppContext.BaseDirectory, "TestData", "Desk")], config,
             web => web.ConfigureServices(s =>
                 s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = LocalHandler())));
         hosts.Add(desk);

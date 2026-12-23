@@ -22,7 +22,7 @@
 | `Nexus.Iam.Application` | 用例编排、授权、事务边界、DTO 映射 | 引用 Contracts 和 Domain，通过抽象访问数据 |
 | `Nexus.Iam.EntityFrameworkCore` | DbContext、实体映射、索引、仓储实现 | 引用 Domain，隔离数据库提供程序细节 |
 | `Nexus.Iam.HttpApi` | 显式控制器、路由、HTTP 协议适配 | 通过 Contracts 调用应用服务 |
-| `services/Nexus.Iam.HttpApi.Host` | 模块装配、认证、中间件、配置、启动 | 组合所需实现，业务规则留在模块内 |
+| `services/src/Nexus.Iam.HttpApi.Host` | 模块装配、认证、中间件、配置、启动 | 组合所需实现，业务规则留在模块内 |
 
 - 跨模块只依赖对方发布的应用契约、API 或集成事件。禁止直接引用对方的实体、仓储、DbContext 或内部表。跨栈接口以公开 API 契约为准。
 - `framework/` 只放已确认可复用的技术组件。`gateways/` 负责入口转发等网关职责。一个宿主可以装配多个模块。

@@ -6,17 +6,17 @@ ABP 模块入口为 [NexusAuthServerModule](NexusAuthServerModule.cs)。
 
 ## 构建与启动
 
-先用 [DbMigrator](../Nexus.DbMigrator/README.md) 初始化 PostgreSQL，再按[部署指南](../../../docs/iam/login/deployment.md)构建 SSO 并配置 HTTPS。注入 `ConnectionStrings__Default` 和带尾斜线的 `Issuer`。认证中心与 SSO 页面同源，启动后可通过 `/.well-known/openid-configuration` 检查颁发者及协议端点。
+先用 [DbMigrator](../Nexus.DbMigrator/README.md) 初始化 PostgreSQL，再按[部署指南](../../../../docs/iam/login/deployment.md)构建 SSO 并配置 HTTPS。注入 `ConnectionStrings__Default` 和带尾斜线的 `Issuer`。认证中心与 SSO 页面同源，启动后可通过 `/.well-known/openid-configuration` 检查颁发者及协议端点。
 
 在 `aspnet-core/` 下执行，最后一条命令启动常驻服务。
 
 ```sh
-dotnet build services/Nexus.AuthServer/Nexus.AuthServer.csproj
+dotnet build services/src/Nexus.AuthServer/Nexus.AuthServer.csproj
 dotnet test Nexus.slnx --filter FullyQualifiedName~AuthorizationTests
-dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
+dotnet run --project services/src/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
 ```
 
-授权测试使用 Docker 隔离容器。管理员首次改密和跨站登录的浏览器测试见[集成测试说明](../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
+授权测试使用 Docker 隔离容器。管理员首次改密和跨站登录的浏览器测试见[集成测试说明](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
 
 生产环境通过配置注入 SigningCertificate、EncryptionCertificate、KeyCertificate 的 PFX 路径及同名追加 Password 的密码。KeyDirectory 指向 AuthServer 实例间共享的受限目录，与网关隔离。Testing 环境仅供自动化测试，会使用临时密钥。
 
@@ -24,7 +24,7 @@ dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/di
 
 BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access、state 和 nonce。未登录时转至 /login，页面将 returnUrl 原样传给 GET /auth/context，从响应取得 name、icon 与 csrfToken。POST /auth/login 发送 JSON 字段 userName、password、returnUrl 和请求头 X-CSRF-TOKEN，成功后导航至返回的 redirectUri。门户访问省略 returnUrl。401 统一提示认证失败，403 表示无应用访问权，409 表示还需其他认证步骤。
 
-网关通过 GET /auth/session?application=IAM 发起 OpenIddict 用户信息请求，使用 Bearer 访问令牌。按受众和当前角色授权复核后返回 sub、userName、realName 和仅包含当前应用授权的 permissions 字符串数组。启动及测试见 [WebGateway](../../gateways/Nexus.WebGateway/README.md)。
+网关通过 GET /auth/session?application=IAM 发起 OpenIddict 用户信息请求，使用 Bearer 访问令牌。按受众和当前角色授权复核后返回 sub、userName、realName 和仅包含当前应用授权的 permissions 字符串数组。启动及测试见 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md)。
 
 统一会话保存在 PostgreSQL，发布前执行 DbMigrator，旧会话需重新登录。登录成功时创建 sid。授权、兑换授权码、刷新、查询用户信息都在事务内校验同一会话，撤销和刷新通过数据库行锁串行执行。空闲满 30 分钟或累计满 8 小时即失效，首次检测到过期时写入 SessionExpired。业务 API 调用用户信息接口时不要转发浏览器的 X-Nexus-Activity。只有 BFF 主动活动入口在用户有权访问时发起带 X-Nexus-Activity 值为 1 的检查，其他调用均不更新活动时间。
 
@@ -58,7 +58,7 @@ POST /auth/profile/devices/{id}/logout 需要登录 Cookie 和 X-CSRF-TOKEN。�
 
 登录目标无访问权限时，密码校验后拒绝该目标。登录与后续访问被拒均记录 AccessDenied 及应用和请求标识。
 
-连续输错密码 5 次后锁定账号 15 分钟。认证通过后清除失败次数。各实例按规范化用户名在 PostgreSQL 事务中串行计数。忘记密码请联系具备 IAM.Users 权限的管理员。解锁和重置操作见[用户管理接口](../../README.md)。
+连续输错密码 5 次后锁定账号 15 分钟。认证通过后清除失败次数。各实例按规范化用户名在 PostgreSQL 事务中串行计数。忘记密码请联系具备 IAM.Users 权限的管理员。解锁和重置操作见[用户管理接口](../../../README.md)。
 
 每个认证实例对通过 CSRF 校验的登录请求按一分钟固定窗口限流，每个账号 15 次，每个来源地址 30 次，多步登录的每次提交分别计入。来源取连接的远端 IP，代理部署需在可信入口保留真实客户端 IP，避免所有用户共用一个配额。限流、账号不存在、密码错误、禁用和锁定均返回空正文 401。具体原因记录在 Identity 安全日志。
 

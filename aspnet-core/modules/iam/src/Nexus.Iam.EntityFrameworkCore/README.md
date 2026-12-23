@@ -27,12 +27,12 @@
 宿主提供 `ConnectionStrings__Default`。模型变更时先检查 [Migrations](Migrations/) 及快照。安装匹配项目 EF Core 版本的 dotnet-ef 后，可在 `aspnet-core/` 下列出迁移，无需连接业务数据库。
 
 ```sh
-dotnet ef migrations list --no-connect --context IamDbContext --project modules/iam/src/Nexus.Iam.EntityFrameworkCore --startup-project services/Nexus.DbMigrator
+dotnet ef migrations list --no-connect --context IamDbContext --project modules/iam/src/Nexus.Iam.EntityFrameworkCore --startup-project services/src/Nexus.DbMigrator
 ```
 
 使用 `--no-connect` 时只列出项目中的迁移，无法判断目标库已应用哪些迁移。
 
-检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
+检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 
 ## 构建与验证
 

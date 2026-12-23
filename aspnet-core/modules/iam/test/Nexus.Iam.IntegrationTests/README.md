@@ -26,6 +26,8 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -- xunit.parallelizeTestCollections=false
 
 [Inspection](Fixtures/Inspection.cs) 在测试工作单元内创建带构造函数依赖的夹具。业务测试按场景选用身份、审计、种子或管理夹具。[架构测试](Architecture/ArchitectureTests.cs) 还会检查项目根目录和生产源码中的服务定位调用。
 
+[Desk 示例页](TestData/Desk/index.html) 随项目复制到输出目录下的 `TestData/Desk/`。[BrowserFixture](Fixtures/BrowserFixture.cs) 在第三个站点启动时将该目录作为 Web 根目录。
+
 ## 定位失败
 
 | 场景 | 建议先看 |

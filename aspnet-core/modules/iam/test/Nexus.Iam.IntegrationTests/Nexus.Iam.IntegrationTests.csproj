@@ -1,17 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <None Update="Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
-    <ProjectReference Include="../../../../gateways/Nexus.WebGateway/Nexus.WebGateway.csproj" />
+    <None Update="TestData/Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
-    <ProjectReference Include="../../../../services/Nexus.AuthServer/Nexus.AuthServer.csproj" />
+    <ProjectReference Include="../../../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.Redis" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
-    <ProjectReference Include="../../../../services/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
-    <ProjectReference Include="../../../../services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
+    <ProjectReference Include="../../../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
+    <ProjectReference Include="../../../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
     <ProjectReference Include="../Nexus.Iam.TestBase/Nexus.Iam.TestBase.csproj" />
   </ItemGroup>
 </Project>

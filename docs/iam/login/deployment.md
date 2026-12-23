@@ -36,11 +36,11 @@ AuthServer 与网关还需分别设置 KeyDirectory、KeyCertificate 和 KeyCert
 先串行运行迁移程序，成功后撤下初始管理员密码。重复初始化不会重置已轮换的凭据。按下列顺序在独立进程中启动服务，webroot 指向构建产物。
 
 ```sh
-dotnet run --project services/Nexus.DbMigrator
-dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
-dotnet run --project services/Nexus.Iam.HttpApi.Host
-Site=IAM dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
-Site=File dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
+dotnet run --project services/src/Nexus.DbMigrator
+dotnet run --project services/src/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
+dotnet run --project services/src/Nexus.Iam.HttpApi.Host
+Site=IAM dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/../apps/iam-admin/dist"
+Site=File dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
 ```
 
 从 IAM 登录 admin，按提示更换密码。创建普通用户，分配含 IAM.Access 和 File.Access 的角色，另用角色授予 File.Workbench。管理员恢复与审计保留见[后端运维说明](../../../aspnet-core/README.md)。新增站点见[第三应用接入](third-client.md)。
@@ -54,4 +54,4 @@ dotnet dev-certs https --check
 DOTNET_PROCESSOR_COUNT=2 NEXUS_BROWSER=1 dotnet test Nexus.slnx --logger 'console;verbosity=normal' -- xunit.parallelizeTestCollections=false
 ```
 
-确认失败和跳过均为零。DeliveryTests 覆盖从管理员首次登录到撤权、停用与审计查询。FileSsoTests 覆盖双实例、双浏览器和延迟通知，PortalTests 与 ThirdClientTests 覆盖门户和新增站点。若网关返回 503，先检查 Redis 与 Issuer 连通性。写请求返回 403 时检查本站 Origin、X-Nexus-CSRF 和角色授权。详见[网关说明](../../../aspnet-core/gateways/Nexus.WebGateway/README.md)和[认证中心说明](../../../aspnet-core/services/Nexus.AuthServer/README.md)。
+确认失败和跳过均为零。DeliveryTests 覆盖从管理员首次登录到撤权、停用与审计查询。FileSsoTests 覆盖双实例、双浏览器和延迟通知，PortalTests 与 ThirdClientTests 覆盖门户和新增站点。若网关返回 503，先检查 Redis 与 Issuer 连通性。写请求返回 403 时检查本站 Origin、X-Nexus-CSRF 和角色授权。详见[网关说明](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)和[认证中心说明](../../../aspnet-core/services/src/Nexus.AuthServer/README.md)。

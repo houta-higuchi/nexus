@@ -1,6 +1,6 @@
 # 用 Desk 接入统一登录
 
-先按[后端说明](../../../aspnet-core/README.md)和[网关说明](../../../aspnet-core/gateways/Nexus.WebGateway/README.md)启动已初始化的 IAM、认证中心与网关。以下操作保留正在运行的 AuthServer 和 SSO。示例使用[静态页面](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Desk/index.html)，实际部署时把示例域名换成自己的域名。
+先按[后端说明](../../../aspnet-core/README.md)和[网关说明](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)启动已初始化的 IAM、认证中心与网关。以下操作保留正在运行的 AuthServer 和 SSO。示例使用[静态页面](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/TestData/Desk/index.html)，实际部署时把示例域名换成自己的域名。
 
 ## 注册和授权
 
@@ -15,9 +15,9 @@
 
 ```sh
 Site=Desk Desk__Home=https://desk.example.org/ Desk__ClientId=desk-one \
-  dotnet run --project gateways/Nexus.WebGateway --no-launch-profile -- \
+  dotnet run --project gateways/src/Nexus.WebGateway --no-launch-profile -- \
   --urls=https://0.0.0.0:8443 \
-  --webroot="$PWD/modules/iam/test/Nexus.Iam.IntegrationTests/Desk"
+  --webroot="$PWD/modules/iam/test/Nexus.Iam.IntegrationTests/TestData/Desk"
 ```
 
 示例无需业务 API，留空 Desk__Api，已授权请求访问 /api/* 应返回 404。需要代理时只允许运维指定一个受信 HTTPS 源，业务服务仍须校验令牌及实时权限。不要把密钥或令牌写进页面、日志和前端存储。
@@ -27,7 +27,7 @@ Site=Desk Desk__Home=https://desk.example.org/ Desk__ClientId=desk-one \
 - 在 IAM 登录后访问 `https://desk.example.org/?queue=open#/tickets/42`。页面读取同源 GET /bff/user，401 时把站内路径、查询和片段整体编码传给 /bff/login 的 returnUrl。授权成功应免输密码返回原地址，并显示用户名及 Desk.Access。只有 IAM 访问权时应出现 403。403 和服务故障都应停止自动跳转。
 - 通过客户端管理轮换 desk-one。旧密钥应无法换取新令牌，立即同步更新所有 Desk 实例并重启，重新发起登录。停用 desk-one 后已登录的 Desk 请求应返回 403。两项操作均应保留 IAM 访问。停用整个 Desk 会影响其全部客户端。
 - 重新启用客户端，登录 Desk 并点击退出所有应用。同源 POST /bff/logout 必须携带浏览器 Origin 和 X-Nexus-CSRF 请求头，值为 1。同一浏览器中 Desk 和 IAM 的 /bff/user 均应返回 401。
-- 如接入主动活动上报，按[网关说明](../../../aspnet-core/gateways/Nexus.WebGateway/README.md)处理用户输入，禁止轮询续期。
+- 如接入主动活动上报，按[网关说明](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)处理用户输入，禁止轮询续期。
 
 ## 自动化复现
 

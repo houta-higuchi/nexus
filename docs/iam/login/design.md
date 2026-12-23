@@ -6,11 +6,11 @@
 
 | 部署单元 | 责任 |
 | --- | --- |
-| `apps/sso` + `Nexus.AuthServer` | 登录页、门户、个人中心与认证中心同源部署。认证中心负责身份验证、统一会话、授权码和令牌签发。 |
+| `apps/sso` + `services/src/Nexus.AuthServer` | 登录页、门户、个人中心与认证中心同源部署。认证中心负责身份验证、统一会话、授权码和令牌签发。 |
 | `apps/iam-admin`、`apps/file-admin` | Vue 3、TypeScript、Vben Admin、Ant Design Vue。各用独立域名，静态路由根据权限码筛选菜单与按钮。 |
-| `gateways/Nexus.WebGateway` | 统一 ASP.NET Core + YARP 网关。复用 `framework/Nexus.Bff`，每个站点独立配置客户端并校验主机名和端口，代管令牌、会话及 API 转发。 |
-| `services/Nexus.Iam.HttpApi.Host` | 用户、角色、权限、应用、客户端和审计 API，与 AuthServer 复用 IAM 模块及数据库。 |
-| `services/Nexus.DbMigrator` | 单独执行 EF Core Code First 迁移和 ABP Data Seed。业务宿主启动时不迁移。 |
+| `gateways/src/Nexus.WebGateway` | 统一 ASP.NET Core + YARP 网关。复用 `framework/src/Nexus.Bff`，每个站点独立配置客户端并校验主机名和端口，代管令牌、会话及 API 转发。 |
+| `services/src/Nexus.Iam.HttpApi.Host` | 用户、角色、权限、应用、客户端和审计 API，与 AuthServer 复用 IAM 模块及数据库。 |
+| `services/src/Nexus.DbMigrator` | 单独执行 EF Core Code First 迁移和 ABP Data Seed。业务宿主启动时不迁移。 |
 
 后端路径相对 `aspnet-core/`。采用 C#、.NET 10 LTS、ABP 10.7.1 和 OpenIddict Server 7.7.0。使用 `Nexus.slnx`、`global.json`、`Directory.Build.props`、`Directory.Packages.props` 和 `.editorconfig` 统一工程配置。
 

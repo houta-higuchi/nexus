@@ -35,7 +35,7 @@ corepack pnpm install
 corepack pnpm dev  # http://localhost:5666
 ```
 
-真实登录需构建后接入 [WebGateway](../../aspnet-core/gateways/Nexus.WebGateway/README.md)。
+真实登录需构建后接入 [WebGateway](../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)。
 
 注意：
 

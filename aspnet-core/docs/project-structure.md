@@ -100,7 +100,7 @@ Nexus.Iam.Application.Contracts/       Nexus.Iam.Application/
 
 ## 宿主、网关与技术组件
 
-已有项目可能直接位于 `services/`、`gateways/` 或 `framework/` 下。长期目标是每个根目录下分别设置 `src/<项目>/` 和 `test/<测试项目>/`。移动时同步更新解决方案、项目引用、资源路径、启动和部署脚本、测试及文档链接。
+`services/`、`gateways/` 和 `framework/` 下的生产项目放在 `src/<项目>/`，独立测试按需放在 `test/<测试项目>/`。跨宿主的 IAM 场景测试保留在 `modules/iam/test/Nexus.Iam.IntegrationTests/`。移动时同步更新解决方案、项目引用、资源路径、启动和部署脚本、测试及文档链接。
 
 | 项目 | 目录与职责 |
 | --- | --- |
