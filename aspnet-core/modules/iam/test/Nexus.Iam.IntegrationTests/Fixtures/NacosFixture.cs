@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -105,19 +106,23 @@ public sealed class NacosFixture : IAsyncLifetime
     internal async Task PublishAsync(int days, string namespaceId = "dev", string group = "NEXUS",
         string dataId = "iam-api.json")
     {
+        var document = JsonSerializer.Serialize(new { Audit = new { RetentionDays = days } });
         await PostAsync("admin/cs/config", new()
         {
             ["namespaceId"] = namespaceId, ["groupName"] = group, ["dataId"] = dataId, ["type"] = "json",
-            ["content"] = JsonSerializer.Serialize(new { Audit = new { RetentionDays = days } })
+            ["content"] = document
         });
+        await WaitForDocumentAsync($"config?namespaceId={namespaceId}&groupName={group}&dataId={dataId}", document);
     }
 
     internal async Task VerifyReadOnlyAsync()
     {
         using var reader = new HttpClient();
+        using var anonymous = await reader.GetAsync(ServerUrl + "/v3/client/cs/" + Target);
+        Assert.Equal(HttpStatusCode.Forbidden, anonymous.StatusCode);
         reader.DefaultRequestHeaders.Authorization = await LoginAsync(reader, "iam-reader", _password);
         using var response = await reader.DeleteAsync(ServerUrl + "/v3/admin/cs/" + Target);
-        Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     internal async Task DeleteAsync()
@@ -125,6 +130,24 @@ public sealed class NacosFixture : IAsyncLifetime
         using var response = await _publisher.DeleteAsync(ServerUrl + "/v3/admin/cs/" + Target);
         var result = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(0, result.GetProperty("code").GetInt32());
+        await WaitForDocumentAsync(Target, null);
+    }
+
+    // 管理 API 返回成功时，客户端 API 可能仍能读到上一版。
+    private async Task WaitForDocumentAsync(string resource, string? expected)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var ct = timeout.Token;
+        while (true)
+        {
+            using var response = await _publisher.GetAsync(ServerUrl + "/v3/client/cs/" + resource, ct);
+            if (expected == null && response.StatusCode == HttpStatusCode.NotFound) return;
+            var result = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+            var current = result.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty("content", out var content) ? content.GetString() : null;
+            if (expected == null ? string.IsNullOrEmpty(current) : current == expected) return;
+            await Task.Delay(200, ct);
+        }
     }
 
     internal async Task WhileOfflineAsync(Action check)

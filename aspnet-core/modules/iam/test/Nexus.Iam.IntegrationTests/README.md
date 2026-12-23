@@ -30,7 +30,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 
 ## Nacos 配置与审计清理
 
-[真实服务测试](Configuration/NacosIntegrationTests.cs)通过 [NacosFixture](Fixtures/NacosFixture.cs) 启动 `nacos/nacos-server:v3.2.4` 和 `postgres:16-alpine`。使用本机 Docker，Nacos 只向回环地址映射随机端口。夹具启用鉴权，用临时管理员发布配置，IAM API 只持有目标文档的只读账号。运行前清除终端中的 `Audit__RetentionDays` 覆盖。首次运行需拉取镜像。
+[真实服务测试](Configuration/NacosIntegrationTests.cs)通过 [NacosFixture](Fixtures/NacosFixture.cs) 启动 `nacos/nacos-server:v3.2.4` 和 `postgres:16-alpine`。使用本机 Docker，Nacos 只向回环地址映射随机端口。夹具启用鉴权，用临时管理员发布配置，IAM API 只持有目标文档的只读账号。运行前清除终端中的 `Audit__RetentionDays` 覆盖。首次运行需拉取镜像。容器仅启用配置服务，在受限 Docker 环境中首次初始化可能较慢。夹具最多等待 25 分钟就绪，宿主仍按默认 10 秒预算登录并读取文档。
 
 在 `aspnet-core/` 下运行以下命令，可同时核对原有审计行为。
 
@@ -39,6 +39,8 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter 'FullyQualified
 ```
 
 [审计断言](Fixtures/AuditFixture.cs)从同一个 IAM API 宿主作用域调用安全历史服务。以未来的固定清理时点构造两条记录，避免宿主启动时的清理任务抢先删除测试记录。管理员在清理前后按请求 ID 查询，验证 7 天策略只保留 6 天前的记录。
+
+夹具通过 Nacos 客户端 API 确认发布和删除可见，随后再启动 IAM API。用例检查匿名读取与只读身份删除均被拒绝，在其他命名空间、分组和 Data ID 放入不同保留期，验证删除目标后宿主启动失败。断网用例在发布新版本后暂停容器，检查现有宿主仍读到旧值，再恢复容器并重启宿主，检查新值生效。
 
 ## 定位失败
 
