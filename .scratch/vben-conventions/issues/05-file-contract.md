@@ -12,3 +12,16 @@ Blocked by: 04
 - 在 File Admin 根目录独立执行自动化测试、类型检查和生产构建，记录命令与结果。
 
 ## Comments
+
+### 2026-12-23 实施与验证
+
+- 基线为 `vben-conventions-integration` 的 `08b4e2d`。File 在 [hooks 入口](../../../apps/file-admin/src/hooks/index.ts) 导出本地表单和弹窗，沿用自身适配器与 Vben 副本。逐文件对比两端的三个 hooks 文件和表单、弹窗公开用例，内容一致。未改业务页面、IAM、vendor 或后端。
+- [测试入口](../../../apps/file-admin/README.MD) 使用 Node 测试框架、开发依赖 `playwright-core@1.56.1` 和本机 Chrome。依次先运行宿主再接入本地模块。首次限时运行表单用例超时，Vite 解析和类型检查确认缺少 `#/hooks/form`。独立弹窗和组合宿主也分别复现了缺少弹窗模块及公共导出的失败。
+- [组合用例](../../../apps/file-admin/tests/editor.test.mjs) 通过[文件名编辑宿主](../../../apps/file-admin/tests/EditorHost.vue) 验证弹窗挂载后回填，校验失败显示字段错误且不提交，修正后回车再双击确认只提交一次并显式关闭。宿主仅用于测试，无需网关和业务 API。
+
+在 `apps/file-admin` 根目录执行，Node 24.19.0、pnpm 10.33.4，设置 `GOMAXPROCS=2 RAYON_NUM_THREADS=2`。
+
+- `corepack pnpm install --offline --frozen-lockfile` 在 32 个工作区项目安装通过，已检查 Vite 配置 stub 产物。
+- Static Analysis 通过 `corepack pnpm typecheck`，包含测试宿主和表单类型用例。已检查无跨应用导入，工单及应用说明的相对链接有效。
+- Integration Test 通过 `corepack pnpm test`。首次全量运行时，组合用例未匹配到 Ant Design Vue 渲染的“保 存”按钮。调整测试以允许按钮文字间的空白后重新执行，表单 6 项、弹窗 6 项、组合 1 项共 13 项通过，0 失败、0 跳过。无效输入用例出现预期的 Vben 校验日志。
+- Build Verification 通过 `corepack pnpm build`，转换 7895 个模块，生成 `dist/index.html`。测试宿主未进入生产构建。

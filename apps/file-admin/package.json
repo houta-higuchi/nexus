@@ -9,6 +9,7 @@
     "dev": "vite --mode development",
     "postinstall": "pnpm -r run stub --if-present",
     "preview": "vite preview",
+    "test": "node --test --test-isolation=none --test-concurrency=1 \"$PWD\"/tests/*.test.mjs",
     "typecheck": "vue-tsc --noEmit --skipLibCheck"
   },
   "imports": {
@@ -43,6 +44,7 @@
     "@vben/vite-config": "workspace:*",
     "@vitejs/plugin-vue": "catalog:",
     "@vitejs/plugin-vue-jsx": "catalog:",
+    "playwright-core": "1.56.1",
     "tailwindcss": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
