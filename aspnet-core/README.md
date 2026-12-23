@@ -25,7 +25,7 @@
 
 IAM 业务类型按 [命名空间规则](docs/project-structure.md#命名空间) 跨层组织。用户契约、应用服务和领域类型使用 `Nexus.Iam.Users`，控制器和仓储实现分别使用 `Nexus.Iam.HttpApi.Users` 与 `Nexus.Iam.EntityFrameworkCore.Users`。引用项目时仍需遵守程序集边界。宿主、网关、BFF 和测试从各自项目名起步，例如 `Nexus.AuthServer.Authentication` 和 `Nexus.Iam.IntegrationTests.Fixtures`。
 
-以创建用户为例，调用方依赖 [IUserAppService](modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs)。[UserController](modules/iam/src/Nexus.Iam.HttpApi/Controllers/UserController.cs) 将 `POST /api/iam/users` 转发到注入的 `IUserAppService.CreateAsync`。[UserAppService](modules/iam/src/Nexus.Iam.Application/Users/UserAppService.cs) 实现该契约。HTTP 入口验证 Bearer 会话和操作权限，应用层也独立校验操作权限。
+以创建用户为例，调用方依赖 [IUserAppService](modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs)。[UserController](modules/iam/src/Nexus.Iam.HttpApi/Controllers/Users/UserController.cs) 将 `POST /api/iam/users` 转发到注入的 `IUserAppService.CreateAsync`。[UserAppService](modules/iam/src/Nexus.Iam.Application/Users/UserAppService.cs) 实现该契约。HTTP 入口验证 Bearer 会话和操作权限，应用层也独立校验操作权限。
 
 新增管理操作时，先在 [Application.Contracts](modules/iam/src/Nexus.Iam.Application.Contracts/README.md) 定义异步接口和 DTO，再实现应用服务和控制器。服务端通过 `GET /api/abp/api-definition?includeTypes=true` 提供接口描述。未来的 HttpApi.Client 可依赖契约项目并使用远程服务名 `Iam`。本地登录和令牌操作不对外发布。
 

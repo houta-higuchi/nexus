@@ -57,6 +57,24 @@ public class ProtectionTests
     }
 
     [Fact]
+    public async Task Rejected_password_reset_preserves_the_original_login_and_records_no_success()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        await fixture.GrantAsync("IAM.Users", "IAM.Audit");
+        using var api = (await fixture.LoginAsync()).Api;
+        var page = await api.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=reader");
+        var id = Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid();
+
+        using var reset = await api.PutAsJsonAsync($"/api/iam/users/{id}/password", new { password = "password123456789" });
+        Assert.Equal(400, (int)reset.StatusCode);
+
+        using var originalLogin = (await fixture.LoginAsync()).Api;
+        var rows = await originalLogin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
+        Assert.DoesNotContain(rows!, row => row.GetProperty("action").GetString() == "PasswordReset");
+    }
+
+    [Fact]
     public async Task Recovery_requires_permission_and_a_new_strong_password_before_login()
     {
         await using var fixture = new AdminFixture();
