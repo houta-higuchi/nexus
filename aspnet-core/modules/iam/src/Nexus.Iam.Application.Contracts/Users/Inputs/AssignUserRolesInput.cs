@@ -1,10 +1,10 @@
 namespace Nexus.Iam.Users;
 
-public sealed class Membership
+public sealed class AssignUserRolesInput
 {
     private readonly string[]? _roles;
 
-    public Membership(string[]? roles)
+    public AssignUserRolesInput(string[]? roles)
     {
         _roles = roles;
     }

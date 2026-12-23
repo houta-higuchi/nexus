@@ -1,11 +1,11 @@
 namespace Nexus.Iam.Pagination;
 
-public sealed class PageResult<T>
+public sealed class PageResultDto<T>
 {
     private readonly int _total;
     private readonly IReadOnlyList<T> _items;
 
-    public PageResult(int total, IReadOnlyList<T> items)
+    public PageResultDto(int total, IReadOnlyList<T> items)
     {
         _total = total;
         _items = items;

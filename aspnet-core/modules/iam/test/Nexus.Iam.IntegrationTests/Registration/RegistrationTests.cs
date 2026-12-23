@@ -30,10 +30,19 @@ public class RegistrationTests
         Assert.Equal(403, (int)(await api.PostAsJsonAsync(Apps, App)).StatusCode);
         await env.GrantAsync("IAM.Applications");
         (await api.PostAsJsonAsync(Apps, App)).EnsureSuccessStatusCode();
-        Assert.Equal(409, (int)(await api.PostAsJsonAsync(Apps, App)).StatusCode);
+        using var duplicate = await api.PostAsJsonAsync(Apps, App);
+        Assert.Equal(409, (int)duplicate.StatusCode);
+        var error = await duplicate.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Nexus.Iam:DuplicateIdentifier", error.GetProperty("code").GetString());
+        Assert.Equal("标识已存在", error.GetProperty("message").GetString());
+        Assert.Equal(400, (int)(await api.GetAsync(Apps + "?page=40000001")).StatusCode);
+        var missingEnabled = new { code = "Desk", name = "测试", home = "https://desk.example.org/" };
+        Assert.Equal(400, (int)(await api.PutAsJsonAsync(Apps + "/Desk", missingEnabled)).StatusCode);
         var list = await api.GetFromJsonAsync<JsonElement>(Apps);
         var desk = list.EnumerateArray().Single(a => a.GetProperty("code").GetString() == "Desk");
         Assert.Equal("/icons/desk.svg", desk.GetProperty("icon").GetString());
+        Assert.Equal(new[] { "code", "enabled", "home", "icon", "name" },
+            desk.EnumerateObject().Select(property => property.Name).Order());
         Assert.Equal(403, (int)(await api.GetAsync(Clients)).StatusCode);
     }
 

@@ -25,7 +25,7 @@ public class NexusIamDomainModule : AbpModule
         context.Services.AddTransient<IPasswordValidator<Volo.Abp.Identity.IdentityUser>, PasswordPolicy>();
         context.Services.PostConfigure<IdentityOptions>(options =>
         {
-            options.Password.RequiredLength = IamLimits.MinPassword;
+            options.Password.RequiredLength = PasswordLimits.MinLength;
             options.Password.RequireDigit = options.Password.RequireLowercase = false;
             options.Password.RequireNonAlphanumeric = options.Password.RequireUppercase = false;
         });

@@ -1,12 +1,12 @@
 namespace Nexus.Iam.Roles;
 
-public sealed class RoleSummary
+public sealed class RoleSummaryDto
 {
     private readonly Guid _id;
     private readonly string _name;
     private readonly string[] _permissions;
 
-    public RoleSummary(Guid id, string name, string[] permissions)
+    public RoleSummaryDto(Guid id, string name, string[] permissions)
     {
         _id = id;
         _name = name;

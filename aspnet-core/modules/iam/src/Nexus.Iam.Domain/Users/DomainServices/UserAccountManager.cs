@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
+using Nexus.Iam.Authentication;
 using Nexus.Iam.Sessions;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Guids;
@@ -41,7 +42,7 @@ public class UserAccountManager : DomainService
             || (email != null && (email.Length > 256 || !new EmailAddressAttribute().IsValid(email)
                 || email.EndsWith("@nexus.invalid", StringComparison.OrdinalIgnoreCase)))
             || (phone != null && (phone.Length > 16 || !new PhoneAttribute().IsValid(phone)))
-            || (id == null && (string.IsNullOrWhiteSpace(password) || password.Length is < IamLimits.MinPassword or > IamLimits.MaxPassword)))
+            || (id == null && (string.IsNullOrWhiteSpace(password) || password.Length is < PasswordLimits.MinLength or > PasswordLimits.MaxLength)))
             return new UserChange(UserResult.Invalid);
 
         var normalizedName = users.NormalizeName(login);
@@ -66,7 +67,7 @@ public class UserAccountManager : DomainService
     public async Task<bool> ChangeOwnPasswordAsync(IdentityUser user, Guid sid, string? password,
         string? newPassword, CancellationToken ct)
     {
-        if (password is not { Length: > 0 and <= 128 } || string.IsNullOrEmpty(newPassword) ||
+        if (password is not { Length: > 0 and <= PasswordLimits.MaxLength } || string.IsNullOrEmpty(newPassword) ||
             newPassword == password || !await users.CheckPasswordAsync(user, password))
             return false;
 
@@ -88,7 +89,7 @@ public class UserAccountManager : DomainService
 
     public async Task<UserChange> ResetPasswordAsync(Guid id, string? password, CancellationToken ct)
     {
-        if (password is not { Length: >= IamLimits.MinPassword and <= IamLimits.MaxPassword }) return new UserChange(UserResult.Invalid);
+        if (password is not { Length: >= PasswordLimits.MinLength and <= PasswordLimits.MaxLength }) return new UserChange(UserResult.Invalid);
         var user = await users.FindByIdAsync(id.ToString());
         if (user == null || user.IsDeleted) return new UserChange(UserResult.Missing);
         if (await users.CheckPasswordAsync(user, password)) return new UserChange(UserResult.Invalid);

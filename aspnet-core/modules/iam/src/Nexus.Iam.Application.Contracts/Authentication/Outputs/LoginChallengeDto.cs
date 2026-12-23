@@ -1,11 +1,11 @@
 namespace Nexus.Iam.Authentication;
 
-public sealed class LoginChallenge
+public sealed class LoginChallengeDto
 {
     private readonly string _step;
     private readonly bool _invalid;
 
-    public LoginChallenge(string step, bool invalid = false)
+    public LoginChallengeDto(string step, bool invalid = false)
     {
         _step = step;
         _invalid = invalid;

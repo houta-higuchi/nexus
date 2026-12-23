@@ -21,22 +21,22 @@ public class UserController : AbpControllerBase, IUserAppService
 
     [HttpGet("users")]
     [IamPermission("IAM.Users")]
-    public Task<PageResult<UserSummary>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct) =>
+    public Task<PageResultDto<UserSummaryDto>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct) =>
         service.GetListAsync(userName, page, pageSize, ct);
 
     [HttpPost("users")]
     [IamPermission("IAM.Users")]
-    public Task CreateAsync([FromBody] NewUser input, CancellationToken ct) =>
+    public Task CreateAsync([FromBody] CreateUserInput input, CancellationToken ct) =>
         service.CreateAsync(input, ct);
 
     [HttpPut("users/{id:guid}")]
     [IamPermission("IAM.Users")]
-    public Task UpdateAsync(Guid id, [FromBody] UserProfile input, CancellationToken ct) =>
+    public Task UpdateAsync(Guid id, [FromBody] UpdateUserInput input, CancellationToken ct) =>
         service.UpdateAsync(id, input, ct);
 
     [HttpPut("users/{id:guid}/active")]
     [IamPermission("IAM.Users")]
-    public Task SetActiveAsync(Guid id, [FromBody] Activation input, CancellationToken ct) =>
+    public Task SetActiveAsync(Guid id, [FromBody] SetUserActiveInput input, CancellationToken ct) =>
         service.SetActiveAsync(id, input, ct);
 
     [HttpPut("users/{id:guid}/unlock")]
@@ -46,7 +46,7 @@ public class UserController : AbpControllerBase, IUserAppService
 
     [HttpPut("users/{id:guid}/password")]
     [IamPermission("IAM.Users")]
-    public Task ResetPasswordAsync(Guid id, [FromBody] PasswordReset input, CancellationToken ct) =>
+    public Task ResetPasswordAsync(Guid id, [FromBody] ResetUserPasswordInput input, CancellationToken ct) =>
         service.ResetPasswordAsync(id, input, ct);
 
     [HttpDelete("users/{id:guid}")]
@@ -61,6 +61,6 @@ public class UserController : AbpControllerBase, IUserAppService
 
     [HttpPut("users/{id:guid}/roles")]
     [IamPermission("IAM.Users", "IAM.Roles")]
-    public Task AssignRolesAsync(Guid id, [FromBody] Membership input, CancellationToken ct) =>
+    public Task AssignRolesAsync(Guid id, [FromBody] AssignUserRolesInput input, CancellationToken ct) =>
         service.AssignRolesAsync(id, input, ct);
 }

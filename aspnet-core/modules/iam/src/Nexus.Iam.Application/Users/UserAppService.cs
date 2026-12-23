@@ -34,26 +34,26 @@ public class UserAppService : ApplicationService, IUserAppService
         this.audit = audit;
     }
 
-    public virtual async Task<PageResult<UserSummary>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct)
+    public virtual async Task<PageResultDto<UserSummaryDto>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct)
     {
-        if (pageSize is < 1 or > 100 || page is < 1 || page > int.MaxValue / (pageSize ?? 20) || userName?.Length > 256)
+        if (pageSize is < 1 or > 100 || page is < 1 || page > int.MaxValue / (pageSize ?? PageLimits.UserPageSize) || userName?.Length > 256)
             throw new BusinessException(InvalidRequest);
-        return await ListAsync(userName, page ?? 1, pageSize ?? 20, ct);
+        return await ListAsync(userName, page ?? 1, pageSize ?? PageLimits.UserPageSize, ct);
     }
 
-    public virtual async Task CreateAsync(NewUser input, CancellationToken ct)
+    public virtual async Task CreateAsync(CreateUserInput input, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Users");
         await CompleteAsync(await users.SaveAsync(null, input.UserName, input.Name, input.Email, input.PhoneNumber, input.Password, ct));
     }
 
-    public virtual async Task UpdateAsync(Guid id, UserProfile input, CancellationToken ct)
+    public virtual async Task UpdateAsync(Guid id, UpdateUserInput input, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Users");
         await CompleteAsync(await users.SaveAsync(id, input.UserName, input.Name, input.Email, input.PhoneNumber, null, ct));
     }
 
-    public virtual async Task SetActiveAsync(Guid id, Activation input, CancellationToken ct)
+    public virtual async Task SetActiveAsync(Guid id, SetUserActiveInput input, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Users");
         await CompleteAsync(await users.ChangeStatusAsync(id, input.IsActive, ct));
@@ -65,7 +65,7 @@ public class UserAppService : ApplicationService, IUserAppService
         await CompleteAsync(await users.UnlockAsync(id, ct));
     }
 
-    public virtual async Task ResetPasswordAsync(Guid id, PasswordReset input, CancellationToken ct)
+    public virtual async Task ResetPasswordAsync(Guid id, ResetUserPasswordInput input, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Users");
         await CompleteAsync(await users.ResetPasswordAsync(id, input.Password, ct));
@@ -83,7 +83,7 @@ public class UserAppService : ApplicationService, IUserAppService
         await CompleteAsync(await users.ForceLogoutAsync(id, ct));
     }
 
-    public virtual async Task AssignRolesAsync(Guid id, Membership input, CancellationToken ct)
+    public virtual async Task AssignRolesAsync(Guid id, AssignUserRolesInput input, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Users", "IAM.Roles");
         var change = await roles.AssignAsync(id, input.Roles, ct);
@@ -106,11 +106,11 @@ public class UserAppService : ApplicationService, IUserAppService
         _ => null
     };
 
-    private async Task<PageResult<UserSummary>> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
+    private async Task<PageResultDto<UserSummaryDto>> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Users");
         var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct);
-        var items = rows.Select(u => new UserSummary(u.Id, u.UserName, u.Name,
+        var items = rows.Select(u => new UserSummaryDto(u.Id, u.UserName, u.Name,
             UserEmail.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
             u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(), u.LastModificationTime,
             LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), u.Roles)).ToArray();

@@ -1,12 +1,12 @@
 namespace Nexus.Iam.Sessions;
 
-public sealed class SessionIdentityDto
+public sealed class SessionIdentityInput
 {
     private readonly Guid _userId;
     private readonly Guid _sessionId;
     private readonly string? _name;
 
-    public SessionIdentityDto(Guid userId, Guid sessionId, string? name)
+    public SessionIdentityInput(Guid userId, Guid sessionId, string? name)
     {
         _userId = userId;
         _sessionId = sessionId;

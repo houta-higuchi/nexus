@@ -2,12 +2,11 @@ using Volo.Abp.Auditing;
 
 namespace Nexus.Iam.Users;
 
-public sealed class NewUser : UserProfile
+public sealed class ResetUserPasswordInput
 {
     private readonly string? _password;
 
-    public NewUser(string? userName, string? name, string? email, string? phoneNumber, string? password)
-        : base(userName, name, email, phoneNumber)
+    public ResetUserPasswordInput(string? password)
     {
         _password = password;
     }

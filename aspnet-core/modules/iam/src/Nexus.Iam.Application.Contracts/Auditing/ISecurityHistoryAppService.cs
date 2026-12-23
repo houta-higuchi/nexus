@@ -7,6 +7,6 @@ namespace Nexus.Iam.Auditing;
 public interface ISecurityHistoryAppService : IApplicationService
 {
     Task PurgeAsync(DateTime utcNow, CancellationToken ct);
-    Task<List<RecentLogin>> RecentAsync(Guid owner, CancellationToken ct);
-    Task<List<AuditRow>> ListAsync(string? requestId, int page, CancellationToken ct);
+    Task<List<RecentLoginDto>> RecentAsync(Guid owner, CancellationToken ct);
+    Task<List<AuditRowDto>> ListAsync(string? requestId, int page, CancellationToken ct);
 }

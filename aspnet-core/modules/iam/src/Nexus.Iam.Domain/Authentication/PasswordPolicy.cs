@@ -19,11 +19,11 @@ public sealed class PasswordPolicy : IPasswordValidator<User>
     public Task<IdentityResult> ValidateAsync(UserManager<User> manager, User user, string? password)
     {
         var value = password?.Trim().ToLowerInvariant() ?? "";
-        var weak = password is not { Length: >= IamLimits.MinPassword and <= IamLimits.MaxPassword } || value.Length == 0 ||
+        var weak = password is not { Length: >= PasswordLimits.MinLength and <= PasswordLimits.MaxLength } || value.Length == 0 ||
             Common.Any(word => (word + word).StartsWith(value, StringComparison.Ordinal) ||
                 value.StartsWith(word, StringComparison.Ordinal) && value.Skip(word.Length).All(c => !char.IsLetter(c))) ||
             Enumerable.Range(1, value.Length / 2).Any(n => value.AsSpan(n).SequenceEqual(value.AsSpan(0, value.Length - n)));
         return Task.FromResult(weak ? IdentityResult.Failed(new IdentityError { Code = "WeakPassword",
-            Description = "请使用 15～128 个字符，避免常见弱密码。" }) : IdentityResult.Success);
+            Description = $"请使用 {PasswordLimits.MinLength}～{PasswordLimits.MaxLength} 个字符，避免常见弱密码。" }) : IdentityResult.Success);
     }
 }

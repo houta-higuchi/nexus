@@ -72,7 +72,7 @@ internal sealed class AdminFilter : IAsyncActionFilter
             {
                 IamErrorCodes.Missing => new NotFoundResult(),
                 IamErrorCodes.InvalidRequest => new BadRequestResult(),
-                IamErrorCodes.InvalidUser or IamErrorCodes.InvalidRole or IamErrorCodes.InvalidRegistration =>
+                UserErrorCodes.InvalidUser or RoleErrorCodes.InvalidRole or RegistrationErrorCodes.InvalidRegistration =>
                     new BadRequestObjectResult(new { code = e.Code, message = Messages.GetString(e.Code) }),
                 _ => Conflict(e.Code)
             };

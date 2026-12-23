@@ -1,6 +1,6 @@
 namespace Nexus.Iam.Users;
 
-public sealed class UserSummary
+public sealed class UserSummaryDto
 {
     private readonly Guid _id;
     private readonly string _userName;
@@ -14,7 +14,7 @@ public sealed class UserSummary
     private readonly DateTime? _lastLoginTime;
     private readonly string[] _roles;
 
-    public UserSummary(
+    public UserSummaryDto(
         Guid id,
         string userName,
         string? name,

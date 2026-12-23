@@ -1,11 +1,11 @@
 namespace Nexus.Iam.Roles;
 
-public class RoleInput
+public sealed class UpdateRoleInput
 {
     private readonly string? _name;
     private readonly string[]? _permissions;
 
-    public RoleInput(string? name, string[]? permissions)
+    public UpdateRoleInput(string? name, string[]? permissions)
     {
         _name = name;
         _permissions = permissions;

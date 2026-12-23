@@ -112,6 +112,15 @@ public class ArchitectureTests
                 Assert.Contains(contract.FullName!, definition);
         }
         Assert.Contains("Nexus.Iam.Users.IUserAppService", definition);
+        foreach (var type in new[]
+        {
+            "Applications.CreateApplicationInput", "Applications.UpdateApplicationInput", "Applications.ApplicationSummaryDto",
+            "Registration.CreateClientInput", "Registration.UpdateClientInput", "Registration.ClientSummaryDto",
+            "Roles.CreateRoleInput", "Roles.UpdateRoleInput", "Roles.RoleSummaryDto",
+            "Users.CreateUserInput", "Users.UpdateUserInput", "Users.UserSummaryDto"
+        })
+            Assert.Contains("Nexus.Iam." + type, definition);
+        Assert.DoesNotContain("Nexus.Iam.Authentication.LoginApplicationDto", definition);
         Assert.DoesNotContain(nameof(IamDbContext), definition);
     }
 

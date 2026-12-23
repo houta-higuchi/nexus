@@ -29,7 +29,7 @@ public class UserManagementTests
         await fixture.GrantAsync("IAM.Users");
         var page = await api.GetFromJsonAsync<JsonElement>(Users + "?page=2&pageSize=1");
         Assert.Equal(2, page.GetProperty("total").GetInt32());
-        var userPage = page.Deserialize<PageResult<UserSummary>>(JsonSerializerOptions.Web)!;
+        var userPage = page.Deserialize<PageResultDto<UserSummaryDto>>(JsonSerializerOptions.Web)!;
         Assert.Equal("reader", Assert.Single(userPage.Items).UserName);
         var serialized = JsonSerializer.SerializeToElement(userPage, JsonSerializerOptions.Web);
         Assert.Equal(2, serialized.GetProperty("total").GetInt32());
@@ -70,6 +70,10 @@ public class UserManagementTests
         await Create(Profile(), 204);
         await Create(Profile("ALICE"), 409);
         await Create(Profile("bob"), 204);
+        await fixture.GrantAsync("IAM.Audit");
+        var audit = await api.GetStringAsync("/api/iam/audit");
+        Assert.Contains("UserCreated", audit);
+        Assert.DoesNotContain(secret, audit);
         var page = await api.GetFromJsonAsync<JsonElement>(Users + "?userName=alice");
         var item = Assert.Single(page.GetProperty("items").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, item.GetProperty("email").ValueKind);

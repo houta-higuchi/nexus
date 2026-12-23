@@ -1,6 +1,6 @@
 namespace Nexus.Iam.Auditing;
 
-public sealed class RecentLogin
+public sealed class RecentLoginDto
 {
     private readonly DateTime _time;
     private readonly string _application;
@@ -8,7 +8,7 @@ public sealed class RecentLogin
     private readonly string _device;
     private readonly string _result;
 
-    public RecentLogin(DateTime time, string application, string? ip, string device, string result)
+    public RecentLoginDto(DateTime time, string application, string? ip, string device, string result)
     {
         _time = time;
         _application = application;

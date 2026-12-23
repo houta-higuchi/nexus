@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 
-namespace Nexus.Iam.Registration;
+namespace Nexus.Iam.Applications;
 
-public class ApplicationInput
+public sealed class CreateApplicationInput
 {
     private readonly string _code;
     private readonly string _name;
@@ -10,7 +10,7 @@ public class ApplicationInput
     private readonly string? _icon;
     private readonly bool _enabled;
 
-    public ApplicationInput(string code, string name, string home, string? icon, bool enabled)
+    public CreateApplicationInput(string code, string name, string home, string? icon, bool enabled)
     {
         _code = code;
         _name = name;

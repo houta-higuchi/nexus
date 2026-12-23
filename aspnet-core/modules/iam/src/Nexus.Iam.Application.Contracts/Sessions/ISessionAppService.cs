@@ -5,5 +5,5 @@ namespace Nexus.Iam.Sessions;
 
 public interface ISessionAppService : IApplicationService
 {
-    Task<PageResult<DeviceSummary>> GetListAsync(int? page, CancellationToken ct = default);
+    Task<PageResultDto<DeviceSummaryDto>> GetListAsync(int? page, CancellationToken ct = default);
 }

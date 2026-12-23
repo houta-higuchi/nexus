@@ -1,12 +1,12 @@
 namespace Nexus.Iam.Users;
 
-public sealed class ProfileEdit
+public sealed class UpdateProfileInput
 {
     private readonly string? _name;
     private readonly string? _email;
     private readonly string? _phoneNumber;
 
-    public ProfileEdit(string? name, string? email, string? phoneNumber)
+    public UpdateProfileInput(string? name, string? email, string? phoneNumber)
     {
         _name = name;
         _email = email;

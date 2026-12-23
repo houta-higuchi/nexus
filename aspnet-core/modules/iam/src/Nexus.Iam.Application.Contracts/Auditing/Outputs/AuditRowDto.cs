@@ -1,6 +1,6 @@
 namespace Nexus.Iam.Auditing;
 
-public sealed class AuditRow
+public sealed class AuditRowDto
 {
     private readonly Guid _id;
     private readonly DateTime _time;
@@ -14,7 +14,7 @@ public sealed class AuditRow
     private readonly string _result;
     private readonly string? _requestId;
 
-    public AuditRow(
+    public AuditRowDto(
         Guid id,
         DateTime time,
         Guid? actorId,

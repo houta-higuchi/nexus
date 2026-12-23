@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Nexus.Iam.Applications;
-using Nexus.Iam.Registration;
 using Nexus.Iam.Sessions;
 using Nexus.Iam.Users;
 using Volo.Abp;
@@ -53,7 +52,7 @@ public class LoginAppService : ApplicationService, ILoginAppService
         if (result.Outcome != LoginOutcome.Success)
         {
             var challenge = result.Outcome == LoginOutcome.Challenge
-                ? new LoginChallenge("password", result.InvalidPasswordChange) : null;
+                ? new LoginChallengeDto("password", result.InvalidPasswordChange) : null;
             return new LoginResultDto(result.Outcome, null, null, challenge);
         }
         var id = result.User!.Id;
@@ -61,10 +60,10 @@ public class LoginAppService : ApplicationService, ILoginAppService
         return new LoginResultDto(LoginOutcome.Success, id, sid, null);
     }
 
-    public virtual async Task<ApplicationInput?> ResolveAsync(string id, string callback, CancellationToken ct)
+    public virtual async Task<LoginApplicationDto?> ResolveAsync(string id, string callback, CancellationToken ct)
     {
         var target = await clients.ResolveAsync(id, callback, ct);
-        return target == null ? null : new ApplicationInput(target.Code, target.Name, target.Home, target.Icon, target.Enabled);
+        return target == null ? null : new LoginApplicationDto(target.Code, target.Name, target.Icon, target.Enabled);
     }
 
     public virtual Task<bool> ClientEnabledAsync(string? id, string application, CancellationToken ct)

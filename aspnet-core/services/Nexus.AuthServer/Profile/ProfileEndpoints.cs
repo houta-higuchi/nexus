@@ -143,14 +143,14 @@ internal sealed class ProfileEndpoints
     private async Task<IResult> ChangePasswordAsync(HttpContext ctx, ChangePassword input)
     {
         var sid = Guid.Parse(ctx.User.FindFirst("sid")!.Value);
-        return await users.ChangeOwnPasswordAsync(Owner(ctx).Id, sid, new PasswordChange(input.Password, input.NewPassword), ctx.RequestAborted)
+        return await users.ChangeOwnPasswordAsync(Owner(ctx).Id, sid, new ChangeOwnPasswordInput(input.Password, input.NewPassword), ctx.RequestAborted)
             ? Results.NoContent() : Results.BadRequest();
     }
 
     private async Task<IResult> SaveAsync(HttpContext ctx, Edit input)
     {
         var user = Owner(ctx);
-        return await users.SaveOwnAsync(user.Id, new ProfileEdit(input.Name, input.Email, input.PhoneNumber), ctx.RequestAborted) switch
+        return await users.SaveOwnAsync(user.Id, new UpdateProfileInput(input.Name, input.Email, input.PhoneNumber), ctx.RequestAborted) switch
         {
             UserResult.Saved => Results.Ok(),
             UserResult.Duplicate => Results.Conflict(),

@@ -1,4 +1,4 @@
-using Nexus.Iam.Registration;
+using Nexus.Iam.Applications;
 using Nexus.Iam.Roles;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
@@ -47,10 +47,10 @@ public sealed class AdminAccess : IAdminAccess, ITransientDependency
             throw new Volo.Abp.Authorization.AbpAuthorizationException();
     }
 
-    public async Task<List<ApplicationInput>> ApplicationsAsync(Guid userId, int page, CancellationToken ct)
+    public async Task<List<ApplicationSummaryDto>> ApplicationsAsync(Guid userId, int page, CancellationToken ct)
     {
         return (await roles.AccessibleAsync(userId, page, ct))
-            .Select(a => new ApplicationInput(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToList();
+            .Select(a => new ApplicationSummaryDto(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToList();
     }
 
     public async Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)

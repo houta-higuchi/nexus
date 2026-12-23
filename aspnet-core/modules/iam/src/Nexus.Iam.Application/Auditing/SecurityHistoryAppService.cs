@@ -45,17 +45,17 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
     private static readonly string[] LoginActions =
         new string[] { "Success", "BadPassword", "Locked", "Disabled", "AccessDenied", "InvalidTotp" };
 
-    public virtual async Task<List<RecentLogin>> RecentAsync(Guid owner, CancellationToken ct) =>
+    public virtual async Task<List<RecentLoginDto>> RecentAsync(Guid owner, CancellationToken ct) =>
         (await logs.RecentAsync(owner, LoginActions, ct))
-            .Select(x => new RecentLogin(x.CreationTime, x.ClientId ?? "SSO",
+            .Select(x => new RecentLoginDto(x.CreationTime, x.ClientId ?? "SSO",
                 x.ClientIpAddress, Device(x.BrowserInfo), x.Action == "Success" ? "成功" : "失败"))
             .ToList();
 
-    public virtual async Task<List<AuditRow>> ListAsync(string? requestId, int page, CancellationToken ct)
+    public virtual async Task<List<AuditRowDto>> ListAsync(string? requestId, int page, CancellationToken ct)
     {
         await authorization.RequireAsync(ct, "IAM.Audit");
         return (await logs.ListAsync(requestId, page, ct))
-            .Select(x => new AuditRow(x.Id, x.CreationTime, x.UserId,
+            .Select(x => new AuditRowDto(x.Id, x.CreationTime, x.UserId,
                 x.UserId == null ? x.UserName : x.UserId.ToString(), x.UserName, x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),
                 x.ClientIpAddress, Device(x.BrowserInfo), x.Action, Result(x.Action), x.CorrelationId))
             .ToList();

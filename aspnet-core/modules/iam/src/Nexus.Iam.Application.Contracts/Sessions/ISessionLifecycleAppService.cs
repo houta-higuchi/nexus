@@ -8,8 +8,8 @@ namespace Nexus.Iam.Sessions;
 public interface ISessionLifecycleAppService : IApplicationService
 {
     Task<Guid> CreateAsync(Guid userId, string? device = null);
-    Task<PageResult<DeviceSummary>> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct);
-    Task<bool> ValidateAsync(SessionIdentityDto? identity, bool activity, CancellationToken ct);
-    Task<Guid?> LogoutAsync(SessionIdentityDto? identity, string application, CancellationToken ct);
+    Task<PageResultDto<DeviceSummaryDto>> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct);
+    Task<bool> ValidateAsync(SessionIdentityInput? identity, bool activity, CancellationToken ct);
+    Task<Guid?> LogoutAsync(SessionIdentityInput? identity, string application, CancellationToken ct);
     Task<bool> EndDeviceAsync(Guid owner, Guid id, Guid current, CancellationToken ct);
 }

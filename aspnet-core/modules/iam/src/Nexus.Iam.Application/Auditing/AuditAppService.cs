@@ -1,3 +1,4 @@
+using Nexus.Iam.Pagination;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using static Nexus.Iam.Errors.IamErrorCodes;
@@ -13,9 +14,9 @@ public class AuditAppService : ApplicationService, IAuditAppService
         this.history = history;
     }
 
-    public virtual async Task<List<AuditRow>> GetListAsync(string? requestId, int? page, CancellationToken ct)
+    public virtual async Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct)
     {
-        if (requestId?.Length > 64 || page is < 1 or > int.MaxValue / IamLimits.HistoryPageSize)
+        if (requestId?.Length > 64 || page is < 1 or > int.MaxValue / PageLimits.HistoryPageSize)
             throw new BusinessException(InvalidRequest);
         return await history.ListAsync(requestId, page ?? 1, ct);
     }

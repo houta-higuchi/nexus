@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Nexus.Iam.Applications;
 using Nexus.Iam.Registration;
 using Volo.Abp;
 using Volo.Abp.AspNetCore.Mvc;
@@ -20,27 +21,27 @@ public class RegistrationController : AbpControllerBase, IRegistrationAppService
 
     [HttpGet("applications")]
     [IamPermission("IAM.Applications")]
-    public Task<List<ApplicationInput>> GetApplicationsAsync(int? page, CancellationToken ct) =>
+    public Task<List<ApplicationSummaryDto>> GetApplicationsAsync(int? page, CancellationToken ct) =>
         service.GetApplicationsAsync(page, ct);
 
     [HttpPost("applications")]
     [IamPermission("IAM.Applications")]
-    public Task CreateApplicationAsync([FromBody] ApplicationInput input, CancellationToken ct) =>
+    public Task CreateApplicationAsync([FromBody] CreateApplicationInput input, CancellationToken ct) =>
         service.CreateApplicationAsync(input, ct);
 
     [HttpPut("applications/{code}")]
     [IamPermission("IAM.Applications")]
-    public Task UpdateApplicationAsync(string code, [FromBody] ApplicationInput input, CancellationToken ct) =>
+    public Task UpdateApplicationAsync(string code, [FromBody] UpdateApplicationInput input, CancellationToken ct) =>
         service.UpdateApplicationAsync(code, input, ct);
 
     [HttpGet("clients")]
     [IamPermission("IAM.Clients")]
-    public Task<List<ClientInput>> GetClientsAsync(int? page, CancellationToken ct) =>
+    public Task<List<ClientSummaryDto>> GetClientsAsync(int? page, CancellationToken ct) =>
         service.GetClientsAsync(page, ct);
 
     [HttpPost("clients")]
     [IamPermission("IAM.Clients")]
-    public Task<ClientSecretDto> CreateClientAsync([FromBody] ClientInput input, CancellationToken ct) =>
+    public Task<ClientSecretDto> CreateClientAsync([FromBody] CreateClientInput input, CancellationToken ct) =>
         service.CreateClientAsync(input, ct);
 
     [HttpPost("clients/{id}/rotate")]
@@ -50,6 +51,6 @@ public class RegistrationController : AbpControllerBase, IRegistrationAppService
 
     [HttpPut("clients/{id}")]
     [IamPermission("IAM.Clients")]
-    public Task UpdateClientAsync(string id, [FromBody] ClientInput input, CancellationToken ct) =>
+    public Task UpdateClientAsync(string id, [FromBody] UpdateClientInput input, CancellationToken ct) =>
         service.UpdateClientAsync(id, input, ct);
 }

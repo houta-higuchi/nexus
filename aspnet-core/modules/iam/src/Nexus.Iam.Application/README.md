@@ -8,6 +8,8 @@
 
 [ProfileAppService](Users/ProfileAppService.cs)、[SessionLifecycleAppService](Sessions/SessionLifecycleAppService.cs) 和 [SecurityHistoryAppService](Auditing/SecurityHistoryAppService.cs) 供可信宿主使用。四个本地契约及实现都显式禁用远程服务。用户、角色和注册管理的写操作由应用层检查操作权限，领域管理器执行规则，应用层依据结果保存审计并映射错误。
 
+[PageLimits](Pagination/PageLimits.cs) 维护列表默认页大小和注册查询页码上限。[BrowserInfo](Authentication/BrowserInfo.cs) 从浏览器标识中提取名称，登录宿主和安全历史服务各自处理未知设备的显示文字。
+
 ## 装配和验证
 
 模块入口为 [NexusIamApplicationModule](NexusIamApplicationModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。

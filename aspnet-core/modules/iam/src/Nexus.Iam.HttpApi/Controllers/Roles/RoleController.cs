@@ -20,7 +20,7 @@ public class RoleController : AbpControllerBase, IRoleAppService
 
     [HttpGet("roles")]
     [IamPermission("IAM.Roles")]
-    public Task<List<RoleSummary>> GetListAsync(int? page, CancellationToken ct) =>
+    public Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct) =>
         service.GetListAsync(page, ct);
 
     [HttpGet("roles/permissions")]
@@ -30,12 +30,12 @@ public class RoleController : AbpControllerBase, IRoleAppService
 
     [HttpPost("roles")]
     [IamPermission("IAM.Roles")]
-    public Task CreateAsync([FromBody] RoleInput input, CancellationToken ct) =>
+    public Task CreateAsync([FromBody] CreateRoleInput input, CancellationToken ct) =>
         service.CreateAsync(input, ct);
 
     [HttpPut("roles/{id:guid}")]
     [IamPermission("IAM.Roles")]
-    public Task UpdateAsync(Guid id, [FromBody] RoleInput input, CancellationToken ct) =>
+    public Task UpdateAsync(Guid id, [FromBody] UpdateRoleInput input, CancellationToken ct) =>
         service.UpdateAsync(id, input, ct);
 
     [HttpDelete("roles/{id:guid}")]

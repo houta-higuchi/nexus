@@ -27,7 +27,7 @@ public class ProfileAppService : ApplicationService, IProfileAppService
         this.audit = audit;
     }
 
-    public virtual async Task<UserResult> SaveOwnAsync(Guid owner, ProfileEdit input, CancellationToken ct)
+    public virtual async Task<UserResult> SaveOwnAsync(Guid owner, UpdateProfileInput input, CancellationToken ct)
     {
         authorization.RequireOwner(owner);
         var user = await users.FindByIdAsync(owner.ToString());
@@ -37,7 +37,7 @@ public class ProfileAppService : ApplicationService, IProfileAppService
         return change.Result;
     }
 
-    public virtual async Task<bool> ChangeOwnPasswordAsync(Guid owner, Guid sid, PasswordChange input, CancellationToken ct)
+    public virtual async Task<bool> ChangeOwnPasswordAsync(Guid owner, Guid sid, ChangeOwnPasswordInput input, CancellationToken ct)
     {
         authorization.RequireOwner(owner);
         var user = await users.FindByIdAsync(owner.ToString());

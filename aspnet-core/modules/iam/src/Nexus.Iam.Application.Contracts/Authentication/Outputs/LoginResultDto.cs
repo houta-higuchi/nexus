@@ -5,9 +5,9 @@ public sealed class LoginResultDto
     private readonly LoginOutcome _outcome;
     private readonly Guid? _userId;
     private readonly Guid? _sessionId;
-    private readonly LoginChallenge? _challenge;
+    private readonly LoginChallengeDto? _challenge;
 
-    public LoginResultDto(LoginOutcome outcome, Guid? userId, Guid? sessionId, LoginChallenge? challenge)
+    public LoginResultDto(LoginOutcome outcome, Guid? userId, Guid? sessionId, LoginChallengeDto? challenge)
     {
         _outcome = outcome;
         _userId = userId;
@@ -30,7 +30,7 @@ public sealed class LoginResultDto
         get { return _sessionId; }
     }
 
-    public LoginChallenge? Challenge
+    public LoginChallengeDto? Challenge
     {
         get { return _challenge; }
     }

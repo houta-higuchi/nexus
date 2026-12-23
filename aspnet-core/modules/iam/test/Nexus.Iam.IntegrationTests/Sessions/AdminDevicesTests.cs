@@ -84,7 +84,7 @@ public class AdminDevicesTests
             Assert.True(count >= 2);
         });
         await fixture.GrantAsync("IAM.Audit");
-        var rows = await api.GetFromJsonAsync<AuditRow[]>("/api/iam/audit");
+        var rows = await api.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit");
         void AssertEvent(string action, string target)
         {
             var row = Assert.Single(rows!, x => x.Action == action);

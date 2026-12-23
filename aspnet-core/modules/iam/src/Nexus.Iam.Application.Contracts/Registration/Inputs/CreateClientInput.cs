@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Registration;
 
-public class ClientInput
+public sealed class CreateClientInput
 {
     private readonly string _clientId;
     private readonly string _application;
@@ -12,7 +12,7 @@ public class ClientInput
     private readonly string _scope;
     private readonly bool _enabled;
 
-    public ClientInput(
+    public CreateClientInput(
         string clientId,
         string application,
         string name,

@@ -21,6 +21,6 @@ public class SessionController : AbpControllerBase, ISessionAppService
 
     [HttpGet("sessions")]
     [IamPermission("IAM.Sessions", DeniedAction = "SessionQueryDenied")]
-    public Task<PageResult<DeviceSummary>> GetListAsync(int? page, CancellationToken ct) =>
+    public Task<PageResultDto<DeviceSummaryDto>> GetListAsync(int? page, CancellationToken ct) =>
         service.GetListAsync(page, ct);
 }

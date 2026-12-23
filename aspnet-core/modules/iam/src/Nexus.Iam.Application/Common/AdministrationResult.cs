@@ -1,6 +1,7 @@
 using Nexus.Iam.Users;
 using Volo.Abp;
 using static Nexus.Iam.Errors.IamErrorCodes;
+using static Nexus.Iam.Errors.UserErrorCodes;
 
 namespace Nexus.Iam.Errors;
 

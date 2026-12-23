@@ -157,7 +157,7 @@ public class RoleTests
             var roles = services.RoleService;
             var apps = services.RegistrationService;
             await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.ForceLogoutAsync(reader.Id, default));
-            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.AssignRolesAsync(reader.Id, new Membership([])));
+            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => users.AssignRolesAsync(reader.Id, new AssignUserRolesInput([])));
             await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => roles.DeleteAsync(Guid.NewGuid()));
             await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => apps.RotateAsync("iam-web", default));
         });

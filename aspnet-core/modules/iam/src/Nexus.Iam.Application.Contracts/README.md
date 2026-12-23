@@ -10,9 +10,18 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 ## 按调用方查找 DTO
 
-[用户输入](Users/Inputs/) 包括启停、重置密码和分配角色。用户和会话列表共用 [PageResult](Pagination/PageResult.cs)，分别返回 [UserSummary](Users/Outputs/UserSummary.cs) 和 [DeviceSummary](Sessions/Outputs/DeviceSummary.cs)。客户端创建与密钥轮换使用 [ClientSecretDto](Registration/Outputs/ClientSecretDto.cs)。
+创建和更新分别使用独立的 Input。输出以 Dto 结尾。升级 .NET 调用方时按接口签名更新类型并重新编译。HTTP 调用方保持原请求格式，列表查询继续按原名称绑定查询参数。
 
-[ApplicationInput](Registration/Inputs/ApplicationInput.cs) 和 [ClientInput](Registration/Inputs/ClientInput.cs) 仍同时用于注册写入和查询结果，登录解析也使用 ApplicationInput。
+| 业务 | 输入 | 输出 |
+| --- | --- | --- |
+| 用户与个人资料 | [用户输入](Users/Inputs/) 包括 CreateUserInput、UpdateUserInput 和单独的重置密码、个人改密输入 | [UserSummaryDto](Users/Outputs/UserSummaryDto.cs) 不含密码 |
+| 角色 | [创建及更新](Roles/Inputs/) | [RoleSummaryDto](Roles/Outputs/RoleSummaryDto.cs) |
+| 业务应用 | [创建及更新](Applications/Inputs/) | 管理列表和门户使用 [ApplicationSummaryDto](Applications/Outputs/ApplicationSummaryDto.cs)，登录解析使用 [LoginApplicationDto](Authentication/Outputs/LoginApplicationDto.cs) |
+| OAuth 客户端 | [注册及更新](Registration/Inputs/) | [ClientSummaryDto](Registration/Outputs/ClientSummaryDto.cs) 不含密钥，创建与轮换才返回 [ClientSecretDto](Registration/Outputs/ClientSecretDto.cs) |
+| 会话 | 受信任宿主从声明构造 [SessionIdentityInput](Sessions/Inputs/SessionIdentityInput.cs)，供会话校验与登出使用 | [DeviceSummaryDto](Sessions/Outputs/DeviceSummaryDto.cs) |
+| 审计 | 请求 ID、页码 | [管理和个人历史输出](Auditing/Outputs/) 分别可见操作及个人登录结果 |
+
+用户和会话列表共用 [PageResultDto](Pagination/PageResultDto.cs)，沿用从 1 开始的页码、`total` 和 `items`。应用、客户端、角色和审计列表仍返回数组。
 
 ## 仅本地调用的应用契约
 

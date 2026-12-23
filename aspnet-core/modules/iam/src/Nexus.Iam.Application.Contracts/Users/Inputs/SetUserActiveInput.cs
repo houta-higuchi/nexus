@@ -2,11 +2,11 @@ using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Users;
 
-public sealed class Activation
+public sealed class SetUserActiveInput
 {
     private readonly bool _isActive;
 
-    public Activation(bool isActive)
+    public SetUserActiveInput(bool isActive)
     {
         _isActive = isActive;
     }

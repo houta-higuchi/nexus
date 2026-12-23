@@ -37,17 +37,17 @@ public class SessionLifecycleAppService : ApplicationService, ISessionLifecycleA
         return manager.CreateAsync(userId, device);
     }
 
-    public virtual async Task<PageResult<DeviceSummary>> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct)
+    public virtual async Task<PageResultDto<DeviceSummaryDto>> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct)
     {
         if (owner == null) await authorization.RequireAsync(ct, "IAM.Sessions");
         else authorization.RequireOwner(owner);
         var now = time.GetUtcNow();
         var (total, rows) = await repository.OnlineAsync(owner, current, page, now, ct);
-        return new(total, rows.Select(r => new DeviceSummary(r.Id, r.UserName,
+        return new(total, rows.Select(r => new DeviceSummaryDto(r.Id, r.UserName,
             r.Device ?? "未知设备", r.Current, r.CreatedAt, r.LastActivityAt)).ToArray());
     }
 
-    public virtual async Task<bool> ValidateAsync(SessionIdentityDto? identity, bool activity, CancellationToken ct)
+    public virtual async Task<bool> ValidateAsync(SessionIdentityInput? identity, bool activity, CancellationToken ct)
     {
         if (identity == null) return false;
         var state = await manager.ValidateAsync(identity.UserId, identity.SessionId, activity, ct);
@@ -59,7 +59,7 @@ public class SessionLifecycleAppService : ApplicationService, ISessionLifecycleA
         return state == SessionState.Active;
     }
 
-    public virtual async Task<Guid?> LogoutAsync(SessionIdentityDto? identity, string application, CancellationToken ct)
+    public virtual async Task<Guid?> LogoutAsync(SessionIdentityInput? identity, string application, CancellationToken ct)
     {
         if (identity == null || !await ValidateAsync(identity, false, ct)) return null;
         if (!await manager.EndAsync(identity.UserId, identity.SessionId, null, ct)) return null;

@@ -2,12 +2,12 @@ using Volo.Abp.Auditing;
 
 namespace Nexus.Iam.Users;
 
-public sealed class PasswordChange
+public sealed class ChangeOwnPasswordInput
 {
     private readonly string? _password;
     private readonly string? _newPassword;
 
-    public PasswordChange(string? password, string? newPassword)
+    public ChangeOwnPasswordInput(string? password, string? newPassword)
     {
         _password = password;
         _newPassword = newPassword;

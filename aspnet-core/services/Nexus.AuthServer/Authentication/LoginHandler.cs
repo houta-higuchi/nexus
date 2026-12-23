@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.WebUtilities;
 using Nexus.Iam.Authentication;
-using Nexus.Iam.Registration;
 using Volo.Abp.Identity;
 using Volo.Abp.Uow;
 using static Nexus.AuthServer.Authentication.LoginEndpoints;
@@ -32,7 +31,7 @@ internal sealed class LoginHandler
         this.units = units;
     }
 
-    internal async Task<ApplicationInput?> ResolveAsync(string url, CancellationToken ct)
+    internal async Task<LoginApplicationDto?> ResolveAsync(string url, CancellationToken ct)
     {
         const string prefix = "/connect/authorize?";
         if (!url.StartsWith(prefix, StringComparison.Ordinal) || url.Contains('#') || url.Any(char.IsControl)) return null;
@@ -66,7 +65,7 @@ internal sealed class LoginHandler
     internal async Task<IResult> LoginAsync(Credentials input, HttpContext ctx)
     {
         if (!await csrf.IsRequestValidAsync(ctx) || input.UserName is not { Length: > 0 and <= 256 } ||
-            input.Password is not { Length: > 0 and <= 128 }) return Results.BadRequest();
+            input.Password is not { Length: > 0 and <= PasswordLimits.MaxLength }) return Results.BadRequest();
         using var unit = units.Begin(isTransactional: true);
         var target = input.ReturnUrl == null ? null : await ResolveAsync(input.ReturnUrl, ctx.RequestAborted);
         if (input.ReturnUrl != null && target == null) return Results.BadRequest();

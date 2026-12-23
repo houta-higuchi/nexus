@@ -1,6 +1,6 @@
 namespace Nexus.Iam.Sessions;
 
-public sealed class DeviceSummary
+public sealed class DeviceSummaryDto
 {
     private readonly Guid _id;
     private readonly string _userName;
@@ -9,7 +9,7 @@ public sealed class DeviceSummary
     private readonly DateTimeOffset _createdAt;
     private readonly DateTimeOffset _lastActivityAt;
 
-    public DeviceSummary(
+    public DeviceSummaryDto(
         Guid id,
         string userName,
         string device,
