@@ -11,7 +11,10 @@ Blocked by: 09
 
 ## 验收条件
 
-- [ ] Unit Test 为文件名、公开类型数量、目录、命名空间、特殊协议及生成文件准备正反例。Static Analysis 检查所有在范围内的项目和 ABP 模块依赖。
-- [ ] Build Verification 全量构建。按工程 README 执行含浏览器的 Integration Test，记录失败和跳过数，必需场景不得跳过。
+- [x] Unit Test 为文件名、公开类型数量、目录、命名空间、特殊协议及生成文件准备正反例。Static Analysis 检查所有在范围内的项目和 ABP 模块依赖。
+- [x] Build Verification 全量构建。按工程 README 执行含浏览器的 Integration Test，记录失败和跳过数，必需场景不得跳过。
 
 ## Comments
+
+- 已实施并验证，详见[变更记录 0036](../../../docs/iam/login/changes/0036-structure-checks.md)。规则正反例 62 项、真实工程专项 3 项通过。检查 16 个项目和 ABP 模块依赖。按职责移动 Domain 13 个文件，内容保持一致。
+- 全量构建 0 警告、0 错误。首次含浏览器回归 145 通过、1 登录页导航超时、0 跳过。同一构建单独复测双网关会话场景通过，146 项均有通过结果，含全部 15 项浏览器场景。TRX 核对集成测试串行执行。

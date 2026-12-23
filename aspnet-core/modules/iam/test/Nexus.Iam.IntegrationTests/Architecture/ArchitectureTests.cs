@@ -40,36 +40,72 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void Projects_group_sources_by_responsibility_and_keep_service_resolution_at_the_boundary()
+    public void Solution_projects_and_source_files_follow_the_layout()
     {
-        var directory = SolutionDirectory();
-        var solution = XDocument.Load(Path.Combine(directory.FullName, "Nexus.slnx"));
-        foreach (var project in solution.Descendants("Project"))
+        var root = SolutionDirectory().FullName;
+        var projects = XDocument.Load(Path.Combine(root, "Nexus.slnx")).Descendants("Project")
+            .Select(p => p.Attribute("Path")!.Value).ToArray();
+        var onDisk = new[] { "framework", "gateways", "modules", "services" }
+            .SelectMany(area => Directory.EnumerateFiles(Path.Combine(root, area), "*.csproj", SearchOption.AllDirectories))
+            .Select(file => RelativePath(root, file))
+            .Where(path => !path.Split('/').Any(p => p is "bin" or "obj"));
+        Assert.Equal(onDisk.Order(), projects.Order());
+
+        var references = new Dictionary<string, string[]>();
+        var errors = new List<string>();
+        foreach (var project in projects)
         {
-            var path = project.Attribute("Path")!.Value;
-            var folder = new DirectoryInfo(Path.GetDirectoryName(Path.Combine(directory.FullName, path))!);
-            var module = folder.Name.Replace(".", "") + "Module.cs";
-            Assert.True(File.Exists(Path.Combine(folder.FullName, module)), path);
-            Assert.All(folder.GetFiles("*.cs"), file => Assert.True(
-                file.Name == module || file.Name == "Program.cs", file.FullName));
+            Assert.True(ProjectLayout.IsValid(project), project);
+            var file = Path.Combine(root, project);
+            var folder = Path.GetDirectoryName(file)!;
+            Assert.True(File.Exists(Path.Combine(folder, "README.md")), project);
+            references[project] = XDocument.Load(file).Descendants("ProjectReference")
+                .Select(r => Path.GetFullPath(r.Attribute("Include")!.Value.Replace('\\', '/'), folder))
+                .Select(target => RelativePath(root, target)).ToArray();
+            Assert.All(references[project], target => Assert.Contains(target, projects));
 
-            foreach (var file in folder.EnumerateFiles("*.cs", SearchOption.AllDirectories))
+            foreach (var source in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             {
-                var segments = Path.GetRelativePath(folder.FullName, file.FullName).Split(Path.DirectorySeparatorChar);
-                if (segments[0] is "bin" or "obj" or "Migrations") continue;
-                var sourceText = File.ReadAllText(file.FullName);
-                Assert.DoesNotMatch(@"\b(?:class|struct|record)\s+\w+(?:<[^>]+>)?\s*\(", sourceText);
-                Assert.DoesNotMatch(@"\{\s*get\s*;", sourceText);
-            }
-
-            if (path.Contains("/test/", StringComparison.Ordinal)) continue;
-            foreach (var subdirectory in folder.GetDirectories().Where(d => d.Name is not ("obj" or "bin")))
-            foreach (var source in subdirectory.GetFiles("*.cs", SearchOption.AllDirectories))
-            {
-                var code = File.ReadAllText(source.FullName);
-                Assert.DoesNotMatch(@"\b(RequestServices|LazyServiceProvider|IServiceProvider|GetRequiredService|GetService|FromServices)\b", code);
+                var path = RelativePath(folder, source);
+                if (path.Split('/')[0] is "bin" or "obj") continue;
+                var entryType = path == "Program.cs"
+                    ? Assembly.Load(Path.GetFileName(folder)).EntryPoint?.DeclaringType?.Name
+                    : null;
+                var error = SourceRules.Check(Path.GetFileName(folder), path, File.ReadAllText(source), entryType);
+                if (error != null) errors.Add($"{RelativePath(root, source)} {error}");
             }
         }
+        Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
+
+        foreach (var (project, direct) in references)
+        {
+            var module = Path.Combine(root, Path.GetDirectoryName(project)!, ModuleRules.ModuleName(project) + ".cs");
+            Assert.True(File.Exists(module), project);
+            Assert.True(ModuleRules.IsValid(project, File.ReadAllText(module), direct, Reachable(project)), project);
+        }
+
+        IEnumerable<string> Reachable(string project)
+        {
+            var seen = new HashSet<string>();
+            var queue = new Queue<string>(references[project]);
+            while (queue.TryDequeue(out var reference))
+            {
+                if (!seen.Add(reference)) continue;
+                yield return reference;
+                foreach (var dependency in references[reference]) queue.Enqueue(dependency);
+            }
+        }
+    }
+
+    private static string RelativePath(string root, string file) =>
+        Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+
+    [Fact]
+    public void Every_http_action_uses_its_injected_contract_or_a_protocol_binding()
+    {
+        var controllers = typeof(UserController).Assembly.GetExportedTypes()
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(ControllerBase)));
+        Assert.All(controllers, controller => Assert.True(ControllerRules.HasValidActions(controller), controller.FullName));
     }
 
     [Fact]

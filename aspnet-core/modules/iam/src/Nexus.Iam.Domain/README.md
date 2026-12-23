@@ -2,11 +2,11 @@
 
 ## 领域规则与仓储接口
 
-[BusinessApplication](Applications/BusinessApplication.cs) 与 [UnifiedSession](Sessions/UnifiedSession.cs) 表达应用和统一会话。[AdministratorGuard](Users/AdministratorGuard.cs) 在同一事务中检查最后管理员，[LoginAttempts](Authentication/LoginAttempts.cs) 和 [PasswordPolicy](Authentication/PasswordPolicy.cs) 处理账号保护。仓储接口约束查询和加锁语义，由 [EF 层](../Nexus.Iam.EntityFrameworkCore/README.md) 实现。
+[BusinessApplication](Applications/Entities/BusinessApplication.cs) 与 [UnifiedSession](Sessions/Entities/UnifiedSession.cs) 表达应用和统一会话。[AdministratorGuard](Users/DomainServices/AdministratorGuard.cs) 在同一事务中检查最后管理员，[LoginAttempts](Authentication/ValueObjects/LoginAttempts.cs) 和 [PasswordPolicy](Authentication/Policies/PasswordPolicy.cs) 处理账号保护。[应用仓储](Applications/Repositories/IApplicationRepository.cs) 和 [审计仓储](Auditing/Repositories/ISecurityLogRepository.cs) 约束查询和加锁语义，由 [EF 层](../Nexus.Iam.EntityFrameworkCore/README.md) 实现。
 
 ## 领域规则
 
-[LoginManager](Authentication/LoginManager.cs) 使用 LoginAttempts 和 [ApplicationAccess](Authorization/ApplicationAccess.cs) 判定登录资格，执行强制改密和失败锁定。[SessionManager](Sessions/DomainServices/SessionManager.cs) 维护会话创建、过期、活动及撤销规则。[ClientAccessManager](Applications/ClientAccessManager.cs) 校验已登记客户端与应用的关系。
+[LoginManager](Authentication/DomainServices/LoginManager.cs) 使用 LoginAttempts 和 [ApplicationAccess](Authorization/DomainServices/ApplicationAccess.cs) 判定登录资格，执行强制改密和失败锁定。[SessionManager](Sessions/DomainServices/SessionManager.cs) 维护会话创建、过期、活动及撤销规则。[ClientAccessManager](Applications/DomainServices/ClientAccessManager.cs) 校验已登记客户端与应用的关系。
 
 [UserAccountManager](Users/DomainServices/UserAccountManager.cs) 维护用户状态、唯一性和凭证规则。[RoleManager](Roles/DomainServices/RoleManager.cs) 负责角色授权变更与系统角色保护。[ApplicationManager](Registration/DomainServices/ApplicationManager.cs) 负责业务应用和客户端注册约束。领域服务在调用方的工作单元内执行，返回领域结果。调用者授权、审计写入及 DTO 映射由应用服务负责。
 

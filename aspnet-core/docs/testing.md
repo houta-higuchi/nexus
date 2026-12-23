@@ -30,19 +30,25 @@
 ```bash
 dotnet restore Nexus.slnx
 dotnet build Nexus.slnx --no-restore
-dotnet test Nexus.slnx --no-build --filter FullyQualifiedName~ArchitectureTests
+dotnet test Nexus.slnx --no-build --filter FullyQualifiedName~IntegrationTests.Architecture
 dotnet test Nexus.slnx --no-build
 ```
 
-只对已构建且配置一致的测试项目使用 `--no-build`。默认测试会跳过需要浏览器的场景。完整 IAM 回归需按集成测试项目 README 准备前端产物、Chrome 和开发证书，再执行 `NEXUS_BROWSER=1 dotnet test Nexus.slnx -- xunit.parallelizeTestCollections=false`。交付时列出实际验证范围、结果和未验证项。缺少工程或必要环境时标明 `BLOCKED` 及原因，不能以构建成功代替测试通过。
+只对已构建且配置一致的测试项目使用 `--no-build`。默认测试会跳过需要浏览器的场景。完整 IAM 回归需按集成测试项目 README 准备前端产物、Chrome 和开发证书，再执行 `NEXUS_BROWSER=1 dotnet test Nexus.slnx --no-build -m:1`。交付时列出实际验证范围、结果和未验证项。缺少工程或必要环境时标明 `BLOCKED` 及原因，不能以构建成功代替测试通过。
 
-## 架构检查的实施顺序
+## 已启用的架构检查
 
-IAM 集成工程的 `Architecture/ArchitectureTests.cs` 已检查项目根源码、部分显式声明及依赖注入约束、分层引用、ABP 模块依赖、服务解析、控制器接口与 API 暴露。以下为增量目标，具体启用项以当前工程为准。
+[IAM 集成工程](../modules/iam/test/Nexus.Iam.IntegrationTests/README.md) 包含下列检查。运行时从测试输出向上查找 Nexus.slnx 和源码。分层测试工程只需保留源码和项目文件，无需单独加载其构建产物。
 
-1. **Static Analysis** 检查项目路径、程序集和模块依赖，识别跨模块内部引用、禁止目录和根目录业务文件。用语法或语义分析检查公开类型数量、文件名、命名空间、DTO 和仓储归属、控制器依赖等，优先使用 Roslyn。排除生成文件、迁移与快照。为特殊 HTTP 签名明确检查范围，继续验证普通控制器实现接口。
-2. **Unit Test** 覆盖规则的正反例，以及领域不变量、映射字段、只读构造参数和异常分支。先核对存量偏差，再逐步强制执行，避免放宽已有检查。
-3. **Integration Test** 验证模块装配、DI 代理、映射器解析、远程描述、路由、授权、敏感字段和审计行为。数据库相关用例使用隔离的实际数据库环境。浏览器自动化归入集成测试。
-4. **Build Verification** 检查解决方案、工程引用、资源路径、生成器及受影响宿主的构建。迁移项目路径时同步验证脚本和发布入口。
+- **Unit Test** 用 [StructureRuleTests](../modules/iam/test/Nexus.Iam.IntegrationTests/Architecture/StructureRuleTests.cs) 验证路径、公开顶级类型数量和文件名、命名空间、技术职责、特殊 HTTP 签名、生成文件、项目和模块依赖的正反例。可单独筛选 `FullyQualifiedName~StructureRuleTests`。
+- **Static Analysis** 用 [ArchitectureTests](../modules/iam/test/Nexus.Iam.IntegrationTests/Architecture/ArchitectureTests.cs) 对照解决方案和四个工程目录。核对项目路径、项目引用、README、模块入口和本地模块依赖。生产项目与分层测试的模块依赖对照直接引用，集成测试可经宿主装配引用图内的模块。另以反射检查 IAM 六层的程序集、ABP 模块依赖和控制器实现。
+- **Integration Test** 验证模块装配、DI 代理、映射器解析、远程描述、路由、授权、敏感字段和审计行为。数据库相关用例使用隔离的实际数据库环境。浏览器自动化归入集成测试。
+- **Build Verification** 检查解决方案、工程引用、资源路径、生成器及受影响宿主的构建。迁移项目路径时同步验证脚本和发布入口。
+
+### 源码和协议边界
+
+路径检查覆盖根目录、禁用目录、领域职责和技术层分组。Roslyn 按 C# 声明检查文件范围命名空间、显式构造函数和属性、服务定位、公开类型独占同名文件，以及 Input、Dto、Repository 和 Controller 的层次和目录。构建输出、生成标记或生成后缀的源码、EF 迁移及模型快照除外。嵌套类型不计入顶级声明。宿主根目录 `Program.cs` 中声明 `static Main` 的实际入口类型可以沿用宿主名称，检查时以编译后程序集的 EntryPoint 确认。其他公开类型仍须与文件同名。
+
+普通控制器须实现并注入同一远程应用服务契约。逐个检查公开操作。文件上传、流、文件结果和显式请求头绑定可以使用独立签名，仍须注入远程契约。同一控制器的普通方法继续对照契约。回调等其他协议差异按实际需求评审并补充正反例。
 
 代码评审判断业务归属、领域规则位置、服务拆分、DTO 复用及抽象成本。评审不替代自动化验收。四类验证无法覆盖必需条件时，在测试设计阶段返回 `needs_input`。仅改文档时至少检查相对链接、目录结构和示例一致性。
