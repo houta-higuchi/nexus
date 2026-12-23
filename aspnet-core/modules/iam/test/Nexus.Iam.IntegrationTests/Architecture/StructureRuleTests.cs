@@ -12,6 +12,18 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
+    [InlineData("app.MapGet(\"/api/config/{key}\", Read);", false)]
+    [InlineData("app.MapForwarder(\"/nacos/{**path}\", target);", false)]
+    [InlineData("[HttpGet(\"configuration\")] void Export() {}", false)]
+    [InlineData("app.MapGet(\"/api/iam/audit\", List);", true)]
+    [InlineData("var url = config[\"Nacos:ServerUrl\"];", true)]
+    public void Http_routes_do_not_offer_configuration_queries_or_proxies(string code, bool expected)
+    {
+        var result = SourceRules.Check("Nexus.WebGateway", "Program.cs", code);
+        Assert.Equal(expected, result == null);
+    }
+
+    [Theory]
     [InlineData("services/src/Nexus.Desk/Nexus.Desk.csproj", true)]
     [InlineData("services/Nexus.Desk/Nexus.Desk.csproj", false)]
     [InlineData("modules/iam/test/Nexus.Iam.Domain.Tests/Nexus.Iam.Domain.Tests.csproj", true)]

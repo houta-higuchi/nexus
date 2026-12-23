@@ -77,6 +77,11 @@ public class ArchitectureTests
         }
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
 
+        const string nacos = "framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj";
+        const string iamHost = "services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj";
+        Assert.Contains(nacos, references[iamHost]);
+        Assert.DoesNotContain(Reachable(nacos), path => path.StartsWith("modules/", StringComparison.Ordinal));
+
         foreach (var (project, direct) in references)
         {
             var module = Path.Combine(root, Path.GetDirectoryName(project)!, ModuleRules.ModuleName(project) + ".cs");
@@ -131,7 +136,11 @@ public class ArchitectureTests
             var project = XDocument.Load(Path.Combine(root, name, name + ".csproj"));
             var references = project.Descendants("ProjectReference")
                 .Select(x => Path.GetFileNameWithoutExtension(x.Attribute("Include")!.Value));
+            Assert.DoesNotContain(project.Descendants("PackageReference"), package =>
+                package.Attribute("Include")?.Value.Contains("Nacos", StringComparison.OrdinalIgnoreCase) == true);
             var assembly = Assembly.Load(name);
+            Assert.DoesNotContain(assembly.GetReferencedAssemblies(), reference =>
+                reference.Name!.Contains("Nacos", StringComparison.OrdinalIgnoreCase));
             var module = Assert.Single(assembly.GetExportedTypes(), t => t.IsSubclassOf(typeof(AbpModule)));
             var dependsOn = module.GetCustomAttributes<DependsOnAttribute>()
                 .SelectMany(a => a.GetDependedTypes()).Select(t => t.Assembly.GetName().Name!)

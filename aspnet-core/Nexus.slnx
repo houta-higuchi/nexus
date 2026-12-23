@@ -2,6 +2,7 @@
   <Folder Name="/framework/" />
   <Folder Name="/framework/src/">
     <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
+    <Project Path="framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj" />
   </Folder>
   <Folder Name="/gateways/" />
   <Folder Name="/gateways/src/">

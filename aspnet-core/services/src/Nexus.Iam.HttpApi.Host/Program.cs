@@ -1,3 +1,4 @@
+using Nexus.Configuration.Nacos.Extensions;
 using Nexus.Iam.HttpApi.Host.BackgroundServices;
 using Nexus.Iam.HttpApi.Host.Middleware;
 using Volo.Abp.AspNetCore;
@@ -18,6 +19,7 @@ public static class IamHost
     {
         var builder = WebApplication.CreateBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
+        await builder.Configuration.AddNacosAsync();
         builder.Host.UseAutofac();
         builder.Services.AddScoped<AuditCleanupJob>();
         builder.Services.AddHostedService<AuditCleanup>();
