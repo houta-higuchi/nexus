@@ -1,0 +1,124 @@
+using Volo.Abp.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Hosting;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+public class AdminLoginTests
+{
+    public AdminLoginTests()
+    {
+    }
+
+    [Fact]
+    public async Task Admin_must_replace_bootstrap_password_before_password_login()
+    {
+        await using var database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await database.StartAsync();
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        settings["ConnectionStrings:Default"] = database.GetConnectionString();
+        settings["AdminPassword"] = "Z!" + Guid.NewGuid();
+        settings["Issuer"] = "https://sso.example.org/";
+        foreach (var code in new[] { "IAM", "File" })
+        {
+            settings[code + ":Home"] = $"https://{code}.example.org/";
+            settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
+        }
+        await Bootstrap.RunAsync(settings);
+        await using var app = await AuthServer.CreateAsync(["--environment=Testing"], settings,
+            web => web.UseTestServer());
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri(settings["Issuer"]!);
+        var context = await client.GetAsync("/auth/context");
+        client.DefaultRequestHeaders.Add("Cookie", context.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var data = await context.Content.ReadFromJsonAsync<JsonElement>();
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
+
+        var password = settings["AdminPassword"]!;
+        async Task<JsonElement> Challenge(string? newPassword = null)
+        {
+            var result = await client.PostAsJsonAsync("/auth/login", new { userName = "admin", password, newPassword });
+            Assert.Equal(409, (int)result.StatusCode);
+            Assert.False(result.Headers.Contains("Set-Cookie"));
+            return await result.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        foreach (var invalid in new[] { null, password, "123456789012345", "password123456789", "fourteenletter", new string('x', 129) })
+        {
+            var challenge = await Challenge(invalid);
+            Assert.Equal("password", challenge.GetProperty("step").GetString());
+            Assert.False(challenge.TryGetProperty("key", out _));
+        }
+        const string next = "quietforestpath";
+        async Task Login(string? newPassword = null)
+        {
+            var result = await client.PostAsJsonAsync("/auth/login", new { userName = "admin", password, newPassword });
+            Assert.Equal(200, (int)result.StatusCode);
+            Assert.True(result.Headers.Contains("Set-Cookie"));
+            var body = await result.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("/", body.GetProperty("redirectUri").GetString());
+            Assert.False(body.TryGetProperty("recoveryCode", out _));
+        }
+        await Login(next);
+        password = next;
+        await Inspection.RunAsync<IdentityFixture>(settings, async services =>
+        {
+            var db = await services.Contexts
+                .GetDbContextAsync();
+            db.Remove(db.Set<Volo.Abp.PermissionManagement.PermissionGrant>().Single(x => x.Name == "IAM.Access"));
+        });
+        var denied = await client.PostAsJsonAsync("/auth/login", new
+        {
+            userName = "admin", password = next,
+            returnUrl = "/connect/authorize?client_id=iam-web&redirect_uri=https://iam.example.org/bff/callback"
+        });
+        Assert.Equal(403, (int)denied.StatusCode);
+        await Login();
+        settings["RecoveryPassword"] = "Z!" + Guid.NewGuid();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Bootstrap.RunAsync(settings, ["recover-admin", "reader"]));
+        await Bootstrap.RunAsync(settings, ["recover-admin", "admin"]);
+        var oldLogin = await client.PostAsJsonAsync("/auth/login", new { userName = "admin", password = next });
+        Assert.Equal(401, (int)oldLogin.StatusCode);
+        password = settings["RecoveryPassword"]!;
+        Assert.Equal("password", (await Challenge()).GetProperty("step").GetString());
+        await Login("river pine leaves");
+        await Inspection.RunAsync<AuditFixture>(settings, async services =>
+        {
+            var logs = await services.Logs.GetListAsync(maxResultCount: 100);
+            var action = Assert.Single(logs, x => x.Action == "OfflineAdminRecovery");
+            Assert.Equal(Environment.UserName, action.UserName);
+            Assert.True(action.ExtraProperties.ContainsKey("TargetId"));
+            Assert.True(JsonSerializer.Serialize(logs).IndexOf(password, StringComparison.Ordinal) < 0);
+        });
+    }
+
+    [BrowserFact]
+    public async Task Administrator_enters_IAM_with_password_alone_after_first_change()
+    {
+        await using var site = new BrowserFixture();
+        await site.StartAsync();
+        var password = new string('p', 110) + " green maple trees";
+        Assert.Equal(128, password.Length);
+        foreach (var first in new[] { true, false })
+        {
+            await using var browser = await site.NewContextAsync();
+            var page = await browser.NewPageAsync();
+            await page.GotoAsync(site.Home);
+            await page.GetByLabel("用户名").FillAsync("admin");
+            await page.Locator("#password").FillAsync(first ? site.Settings["AdminPassword"]! : password);
+            await page.Locator("#password").PressAsync("Enter");
+            if (first)
+            {
+                await page.GetByLabel("新密码").FillAsync(password);
+                await page.GetByLabel("新密码").PressAsync("Enter");
+            }
+            await page.WaitForURLAsync(site.Home + "#/workspace");
+            Assert.Equal(200, (await browser.APIRequest.GetAsync(site.Home + "bff/user")).Status);
+        }
+    }
+}

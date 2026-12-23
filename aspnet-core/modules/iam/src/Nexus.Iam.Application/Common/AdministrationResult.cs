@@ -1,0 +1,20 @@
+using Volo.Abp;
+using static Nexus.Iam.IamErrorCodes;
+
+namespace Nexus.Iam;
+
+internal static class AdministrationResult
+{
+    internal static void Check(this UserResult result, string invalid = InvalidUser,
+        string duplicate = DuplicateUser, string protectedObject = LastAdministrator)
+    {
+        if (result == UserResult.Saved) return;
+        throw new BusinessException(result switch
+        {
+            UserResult.Missing => Missing,
+            UserResult.Duplicate => duplicate,
+            UserResult.LastAdministrator => protectedObject,
+            _ => invalid
+        });
+    }
+}

@@ -1,0 +1,89 @@
+using Microsoft.EntityFrameworkCore;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity;
+using Volo.Abp.PermissionManagement;
+
+namespace Nexus.Iam;
+
+public sealed class RoleRepository : IRoleRepository, ITransientDependency
+{
+    private readonly IDbContextProvider<IamDbContext> databases;
+    private readonly Volo.Abp.Guids.IGuidGenerator ids;
+
+    public RoleRepository(IDbContextProvider<IamDbContext> databases, Volo.Abp.Guids.IGuidGenerator ids)
+    {
+        this.databases = databases;
+        this.ids = ids;
+    }
+
+    private static IQueryable<string> Grants(IamDbContext db, Guid userId) =>
+        from member in db.Set<IdentityUserRole>()
+        join role in db.Set<IdentityRole>() on member.RoleId equals role.Id
+        join grant in db.Set<PermissionGrant>() on role.Name equals grant.ProviderKey
+        where member.UserId == userId && grant.ProviderName == "R"
+        select grant.Name;
+
+    public async Task<bool> AllExistAsync(string[] requested, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<IdentityRole>().CountAsync(r => requested.Contains(r.Name), ct) == requested.Length;
+    }
+
+    public async Task<string[]> AccessNamesAsync(int offset, int count, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Applications.OrderBy(a => a.Code).Skip(offset).Take(count)
+            .Select(a => a.Code + ".Access").ToArrayAsync(ct);
+    }
+
+    public async Task<bool> AllApplicationsExistAsync(string[] requested, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Applications.CountAsync(a => requested.Contains(a.Code + ".Access"), ct) == requested.Length;
+    }
+
+    public async Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<IdentityRole>().OrderBy(r => r.Name).ThenBy(r => r.Id)
+            .Skip((page - 1) * 50).Take(50).Select(r => new RoleGrants(
+            r.Id, r.Name,
+            db.Set<PermissionGrant>().Where(g => g.ProviderName == "R" && g.ProviderKey == r.Name)
+                .OrderBy(g => g.Name).Select(g => g.Name).ToArray()
+        )).ToListAsync(ct);
+    }
+
+    public async Task<string[]> ReplaceGrantsAsync(string name, string[] desired, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var current = await db.Set<PermissionGrant>().Where(g => g.ProviderName == "R" && g.ProviderKey == name)
+            .ToListAsync(ct);
+        db.RemoveRange(current.Where(g => !desired.Contains(g.Name)));
+        foreach (var permission in desired.Except(current.Select(g => g.Name)))
+            db.Add(new PermissionGrant(ids.Create(), permission, "R", name));
+        return current.Select(g => g.Name).ToArray();
+    }
+
+    public async Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await Grants(db, userId).Where(n => n.StartsWith(code + ".")).Distinct().ToListAsync(ct);
+    }
+
+    public async Task<List<BusinessApplication>> AccessibleAsync(Guid userId, int page, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var grants = Grants(db, userId);
+        return await db.Applications.AsNoTracking()
+            .Where(app => app.Enabled && grants.Contains(app.Code + ".Access"))
+            .OrderBy(app => app.Name).ThenBy(app => app.Code).Skip((page - 1) * 50).Take(50).ToListAsync(ct);
+    }
+
+    public async Task<bool> IsActiveAsync(Guid id, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<IdentityUser>().AnyAsync(u => u.Id == id && u.IsActive && !u.IsDeleted, ct)
+            && await db.Applications.AnyAsync(a => a.Code == "IAM" && a.Enabled, ct);
+    }
+}

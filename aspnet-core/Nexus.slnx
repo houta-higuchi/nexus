@@ -8,9 +8,18 @@
   <Folder Name="/modules/" />
   <Folder Name="/modules/iam/" />
   <Folder Name="/modules/iam/src/">
+    <Project Path="modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Domain.Shared/Nexus.Iam.Domain.Shared.csproj" />
     <Project Path="modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/modules/iam/test/">
+    <Project Path="modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/Nexus.Iam.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="modules/iam/test/Nexus.Iam.Application.Tests/Nexus.Iam.Application.Tests.csproj" />
+    <Project Path="modules/iam/test/Nexus.Iam.Domain.Tests/Nexus.Iam.Domain.Tests.csproj" />
+    <Project Path="modules/iam/test/Nexus.Iam.TestBase/Nexus.Iam.TestBase.csproj" />
     <Project Path="modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/services/">

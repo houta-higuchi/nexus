@@ -1,0 +1,18 @@
+# Nexus.Iam.Application
+
+## 应用服务
+
+[UserAppService](Users/UserAppService.cs) 等实现 [Application.Contracts](../Nexus.Iam.Application.Contracts/README.md) 接口。远程调用经控制器进入同一个服务，进程内调用也通过接口解析。业务用例通过 [领域层](../Nexus.Iam.Domain/README.md) 的仓储接口、Identity 管理器与 OpenIddict 管理器访问数据。
+
+认证中心通过 [ILoginAppService](../Nexus.Iam.Application.Contracts/Authentication/ILoginAppService.cs) 调用 [LoginAppService](Authentication/LoginAppService.cs)。应用服务调用领域层的 LoginManager 验证凭证，记录审计，仅在成功时通过 SessionManager 创建会话。服务只返回标识、结果与必要的挑战信息。AuthServer 负责 OIDC、Cookie 和防伪校验，并在完成事务后签入。
+
+[ProfileAppService](Users/ProfileAppService.cs)、[SessionLifecycleAppService](Sessions/SessionLifecycleAppService.cs) 和 [SecurityHistoryAppService](Auditing/SecurityHistoryAppService.cs) 供可信宿主使用。四个本地契约及实现都显式禁用远程服务。用户、角色和注册管理的写操作由应用层检查操作权限，领域管理器执行规则，应用层依据结果保存审计并映射错误。
+
+## 装配和验证
+
+模块入口为 [NexusIamApplicationModule](NexusIamApplicationModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。
+
+```sh
+dotnet build modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj
+dotnet test Nexus.slnx --filter FullyQualifiedName~ApplicationContractsTests
+```

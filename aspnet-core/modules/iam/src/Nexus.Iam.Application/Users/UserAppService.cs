@@ -1,0 +1,125 @@
+using Volo.Abp;
+using Volo.Abp.Identity;
+using Volo.Abp.Application.Services;
+using static Nexus.Iam.IamErrorCodes;
+
+namespace Nexus.Iam;
+
+public class UserAppService : ApplicationService, IUserAppService
+{
+    private readonly UserAccountManager users;
+    private readonly RoleManager roles;
+    private readonly IAdminAccess authorization;
+    private readonly IUserDirectoryRepository directory;
+    private readonly TimeProvider time;
+    private readonly IdentitySecurityLogManager audit;
+
+    public UserAppService(
+        UserAccountManager users,
+        RoleManager roles,
+        IAdminAccess authorization,
+        IUserDirectoryRepository directory,
+        TimeProvider time,
+        IdentitySecurityLogManager audit)
+    {
+        this.users = users;
+        this.roles = roles;
+        this.authorization = authorization;
+        this.directory = directory;
+        this.time = time;
+        this.audit = audit;
+    }
+
+    public virtual async Task<PageResult<UserSummary>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct)
+    {
+        if (pageSize is < 1 or > 100 || page is < 1 || page > int.MaxValue / (pageSize ?? 20) || userName?.Length > 256)
+            throw new BusinessException(InvalidRequest);
+        return await ListAsync(userName, page ?? 1, pageSize ?? 20, ct);
+    }
+
+    public virtual async Task CreateAsync(NewUser input, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.SaveAsync(null, input.UserName, input.Name, input.Email, input.PhoneNumber, input.Password, ct));
+    }
+
+    public virtual async Task UpdateAsync(Guid id, UserProfile input, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.SaveAsync(id, input.UserName, input.Name, input.Email, input.PhoneNumber, null, ct));
+    }
+
+    public virtual async Task SetActiveAsync(Guid id, Activation input, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.ChangeStatusAsync(id, input.IsActive, ct));
+    }
+
+    public virtual async Task UnlockAsync(Guid id, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.UnlockAsync(id, ct));
+    }
+
+    public virtual async Task ResetPasswordAsync(Guid id, PasswordReset input, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.ResetPasswordAsync(id, input.Password, ct));
+    }
+
+    public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.DeleteAsync(id, ct));
+    }
+
+    public virtual async Task ForceLogoutAsync(Guid id, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        await CompleteAsync(await users.ForceLogoutAsync(id, ct));
+    }
+
+    public virtual async Task AssignRolesAsync(Guid id, Membership input, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users", "IAM.Roles");
+        var change = await roles.AssignAsync(id, input.Roles, ct);
+        change.Result.Check();
+        if (change.Action != null)
+            await audit.SaveAsync(new IdentitySecurityLogContext
+            {
+                Identity = "Nexus", ClientId = "IAM", Action = change.Action,
+                ExtraProperties = { ["TargetUserId"] = id, ["Before"] = change.Before, ["After"] = change.After }
+            });
+    }
+
+    private static DateTime? LastLogin(object? value) => value switch
+    {
+        DateTime timestamp => timestamp,
+        System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } json
+            when json.TryGetDateTime(out var parsed) => parsed,
+        string text when DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var parsed) => parsed,
+        _ => null
+    };
+
+    private async Task<PageResult<UserSummary>> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, "IAM.Users");
+        var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct);
+        var items = rows.Select(u => new UserSummary(u.Id, u.UserName, u.Name,
+            UserEmail.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
+            u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(), u.LastModificationTime,
+            LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), u.Roles)).ToArray();
+        return new(total, items);
+    }
+
+    private async Task CompleteAsync(UserChange change)
+    {
+        change.Result.Check();
+        if (change.Action != null)
+            await audit.SaveAsync(new IdentitySecurityLogContext
+            {
+                Identity = "Nexus", Action = change.Action, ClientId = "IAM", UserName = change.UserName
+            });
+    }
+}

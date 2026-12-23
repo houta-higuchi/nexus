@@ -1,0 +1,58 @@
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.Identity;
+using Volo.Abp.PermissionManagement;
+
+namespace Nexus.Iam;
+
+public sealed class AdminAccess : IAdminAccess, ITransientDependency
+{
+    private readonly ApplicationAccess access;
+    private readonly IRoleRepository roles;
+    private readonly Volo.Abp.Users.ICurrentUser actor;
+    private readonly IdentitySecurityLogManager audit;
+
+    public AdminAccess(
+        ApplicationAccess access,
+        IRoleRepository roles,
+        Volo.Abp.Users.ICurrentUser actor,
+        IdentitySecurityLogManager audit)
+    {
+        this.access = access;
+        this.roles = roles;
+        this.actor = actor;
+        this.audit = audit;
+    }
+
+    public async Task RequireAsync(CancellationToken ct, params string[] operations)
+    {
+        if (actor.IsAuthenticated && actor.Id is { } id)
+        {
+            if (await roles.IsActiveAsync(id, ct)
+                && operations.All((await PermissionsAsync(id, "IAM", ct)).Contains)) return;
+        }
+        throw new Volo.Abp.Authorization.AbpAuthorizationException();
+    }
+
+    public Task RecordDenialAsync(string action, string? target) =>
+        audit.SaveAsync(new IdentitySecurityLogContext
+        {
+            Identity = "Nexus", ClientId = "IAM", Action = action, UserName = target
+        });
+
+    public void RequireOwner(Guid? id)
+    {
+        if (!actor.IsAuthenticated || actor.Id == null || actor.Id != id)
+            throw new Volo.Abp.Authorization.AbpAuthorizationException();
+    }
+
+    public async Task<List<ApplicationInput>> ApplicationsAsync(Guid userId, int page, CancellationToken ct)
+    {
+        return (await roles.AccessibleAsync(userId, page, ct))
+            .Select(a => new ApplicationInput(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToList();
+    }
+
+    public async Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)
+    {
+        return await access.PermissionsAsync(userId, code, ct);
+    }
+}

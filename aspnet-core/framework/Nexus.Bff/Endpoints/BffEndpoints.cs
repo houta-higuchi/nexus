@@ -1,0 +1,43 @@
+using Microsoft.AspNetCore.Authentication;
+using System.Text.Json;
+
+namespace Nexus.Bff;
+
+public static class BffEndpoints
+{
+    public static void MapBff(this WebApplication app, string code)
+    {
+        app.MapGet("/bff/login", (string? returnUrl) =>
+        {
+            var path = returnUrl ?? "/";
+            var decoded = Uri.UnescapeDataString(path);
+            if (!path.StartsWith('/') || decoded.StartsWith("//", StringComparison.Ordinal)
+                || decoded.Contains('\\') || decoded.Any(char.IsControl))
+                return Results.BadRequest();
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = path }, ["oidc"]);
+        });
+        app.MapPost(BackchannelEndpoint.Path, (BackchannelEndpoint handler, HttpContext ctx) => handler.ReceiveAsync(ctx));
+        app.MapPost("/bff/logout", (GatewayLogout handler, HttpContext ctx) => handler.LogoutAsync(ctx, code));
+        app.UseMiddleware<SessionMiddleware>(code);
+        app.MapGet("/bff/user/apps", (HttpContext ctx) =>
+            Results.Ok(((JsonElement)ctx.Items["user"]!).GetProperty("applications")));
+        app.MapPost("/bff/activity", () => Results.NoContent());
+        app.MapGet("/bff/user", (HttpContext ctx) =>
+        {
+            var user = (JsonElement)ctx.Items["user"]!;
+            return Results.Ok(new
+            {
+                userId = user.GetProperty("sub"), username = user.GetProperty("userName"),
+                realName = user.GetProperty("realName"), permissions = user.GetProperty("permissions"),
+                roles = Array.Empty<string>(), homePath = "/workspace"
+            });
+        });
+        if (app.Configuration[code + ":Api"] is { } target)
+        {
+            var api = new Uri(target);
+            if (api.Scheme != "https" || api.AbsolutePath != "/" || api.UserInfo + api.Query + api.Fragment != "")
+                throw new InvalidOperationException("API destination must be a trusted HTTPS origin");
+            app.MapForwarder("/api/{**path}", api.AbsoluteUri);
+        }
+    }
+}

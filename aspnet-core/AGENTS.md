@@ -10,11 +10,11 @@
 
 ## 2. 模块与分层
 
-业务代码放在 `modules/<module>/`。新建分层模块时，生产项目放在 `src/`，测试项目放在 `test/`。下表以 IAM 为例，按实际职责选用项目，简单模块无需补齐空层。
+业务代码放在 `modules/<module>/`。生产项目放在 `src/`，测试项目放在 `test/`。业务模块采用下列六层项目结构。确需调整边界时，先记录影响并取得人工评审。
 
 | 项目 | 放置内容 | 依赖边界 |
 | --- | --- | --- |
-| `Nexus.Iam.Domain.Shared`（按需） | 共享枚举、常量、错误码、本地化资源 | 不引用业务实现 |
+| `Nexus.Iam.Domain.Shared` | 共享枚举、常量、错误码、本地化资源 | 不引用业务实现 |
 | `Nexus.Iam.Domain` | 聚合、实体、值对象、领域服务、仓储接口 | 可引用 Domain.Shared，隔离 HTTP 和 EF Core |
 | `Nexus.Iam.Application.Contracts` | 应用服务接口、输入输出 DTO、权限名称 | 可引用 Domain.Shared，不暴露实体 |
 | `Nexus.Iam.Application` | 用例编排、授权、事务边界、DTO 映射 | 引用 Contracts 和 Domain，通过抽象访问数据 |
@@ -25,6 +25,24 @@
 - 跨模块只依赖对方发布的应用契约、API 或集成事件。禁止直接引用对方的实体、仓储、DbContext 或内部表。跨栈接口以公开 API 契约为准。
 - `framework/` 只放已确认可复用的技术组件。`gateways/` 负责入口转发等网关职责。一个宿主可以装配多个模块。
 - 新增模块依赖时同时检查项目引用与 `AbpModule` 上的 `[DependsOn]`。仅声明实际需要加载的模块，避免循环依赖。
+
+- 每个 ABP 项目提供独立的 `Nexus…Module.cs` 和 README.md。启动项目加载自己的根模块，项目引用与模块依赖需要分别声明，避免通过宿主间接获取另一层实现。
+- 对外应用服务在 Application.Contracts 声明 `I…AppService : IApplicationService`，Application 提供继承 `ApplicationService` 的实现，供 ABP 拦截的方法保持可重写。HttpApi 的显式 Controller 实现同一接口，通过构造函数注入接口。保持方法签名、路由、参数绑定和返回契约一致。
+- 面向 RPC 的契约使用可序列化的具名 DTO，不返回实体、匿名对象、元组或查询对象。将来 HttpApi.Client 引用契约并注册代理。宿主内部的令牌操作、后台清理和受信任身份处理不暴露为远程服务。
+- Application 通过 Domain 定义的仓储接口访问数据，禁止引用 EF Core、数据库驱动或 EntityFrameworkCore 项目。宿主负责装配与启动。变更后运行架构测试、模块装配及业务回归，验证程序集依赖、服务解析和 HTTP 契约。
+
+- 所有 .NET 项目按业务功能或职责组织子目录，禁止把源码平铺在项目根目录。根目录保留项目文件、README、模块入口、Program.cs 和必要的构建或运行配置。应用服务及契约按 Users、Roles 等功能分组。控制器、过滤器、中间件、仓储、迁移和测试夹具按职责分目录。移动文件时同步更新项目引用、资源路径和文档链接。
+
+### 2.1 领域服务和应用服务
+
+依照 ABP [领域服务](https://abp.io/docs/latest/framework/architecture/domain-driven-design/domain-services)和[应用服务](https://abp.io/docs/latest/framework/architecture/domain-driven-design/application-services)的职责划分，按以下顺序决定代码位置。
+
+1. 单个聚合或值对象能维护的约束由它自身维护。跨对象、需要仓储或外部领域能力的核心规则放入 Domain 的领域服务。例如登录锁定策略由 LoginAttempts 计算，LoginManager 负责认证和账号状态变更。
+2. 领域服务按职责命名为 XxxManager 等，继承 DomainService 或实现 IDomainService。需要抽象时将接口也放在 Domain。使用领域对象、值对象、标识或领域结果，不依赖应用契约、DTO、HTTP、当前请求、EF 实现或上层服务。参与调用方的工作单元，不控制请求事务的提交。
+3. 每个应用用例通过 Application.Contracts 的 IXxxAppService 与具名 DTO 定义。Application 中的 XxxAppService 继承 ApplicationService，通过构造函数注入依赖，使用可拦截的异步方法。负责调用者权限与归属、用例编排、事务边界、审计、结果映射。查询允许直接通过仓储投影。禁止对外暴露实体，禁止把核心规则复制到应用层或控制器。
+4. 领域访问资格与调用者操作授权分开处理。例如账号锁定和应用准入属于领域规则，是否有权重置他人密码由应用服务检查。登录应用服务调用领域认证和会话管理，失败也要按原约定保存失败次数与审计。跨协议操作需要统一事务时，由外层适配器维持工作单元直到协议处理结束。
+5. 控制器或宿主处理路由、Cookie、CSRF、OIDC 协议和 HTTP 状态。仅本地调用的应用服务在契约和实现上显式标记 [RemoteService(false)]，不生成控制器或代理。凭证禁止进入自动审计。公开服务遵循前述控制器和 RPC 契约约定。
+6. 评审时以领域测试覆盖规则及边界，用应用和集成测试覆盖权限、事务、审计与映射。架构测试检查程序集依赖、服务接口、模块装配以及本地契约未出现在远程 API 描述中。
 
 ## 3. 开发一个用例
 
@@ -38,9 +56,11 @@
 
 ## 4. C# 与 ABP 实现约定
 
+- 手写类型显式声明字段、属性访问器和构造函数。依赖使用 private readonly 字段，在普通构造函数中逐项赋值。字段初始化写全类型，禁止类主构造函数、位置记录、自动属性和表达式体属性。DTO、实体、宿主和测试遵循同一规则。保留框架生成的迁移及快照原貌。
+
 - 类型和公开成员使用 PascalCase，参数与局部变量使用 camelCase，接口以 `I` 开头。遵循项目的可空引用类型设置，明确区分可缺省值和必填值。
 - I/O 调用保持异步，异步方法以 `Async` 结尾，支持取消的调用链传递 `CancellationToken`。避免 `.Result`、`.Wait()` 和请求内未等待的后台任务。
-- 优先使用构造函数注入和 ABP 约定注册。单例不得捕获作用域内的 DbContext 或仓储。依赖动态代理拦截时，检查调用经过 DI 代理，类代理的目标方法可被重写。
+- 所有 .NET 项目的服务依赖统一通过构造函数注入，优先使用 ABP 约定注册。禁止属性注入、业务方法注入以及在业务代码中通过 IServiceProvider、RequestServices 或 LazyServiceProvider 查找服务。Minimal API 路由只绑定请求数据和由框架创建的处理器。容器解析仅限启动入口创建根对象、测试装配及验证容器注册。单例不得捕获作用域内的 DbContext 或仓储。依赖动态代理拦截时，检查调用经过 DI 代理，类代理的目标方法可被重写。
 - 生成 GUID 和读取业务时间优先使用 `IGuidGenerator`、`IClock`。租户、用户和审计身份取自可信上下文，忽略客户端伪造的身份字段。
 - 可预期的业务冲突使用带稳定错误码的 `BusinessException`，例如 `Nexus.Iam:UserAlreadyDisabled`。错误码集中声明，面向用户的消息走本地化。保留框架异常处理和授权语义。
 - 使用结构化日志记录操作、关联标识和必要的业务 ID。禁止记录密码、令牌、Cookie、密钥或完整敏感请求体。凭据通过宿主配置或密钥服务注入。

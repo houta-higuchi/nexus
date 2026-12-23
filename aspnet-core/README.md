@@ -1,4 +1,33 @@
-# IAM 空环境初始化
+# Nexus .NET 后端
+
+以下项目均在 [Nexus.slnx](Nexus.slnx) 中。各项目文档的命令从本目录执行。
+
+| 项目 | 类型 | 何时查看 |
+| --- | --- | --- |
+| [Nexus.DbMigrator](services/Nexus.DbMigrator/README.md) | 控制台 | 创建或升级数据库、初始化管理员、离线恢复 |
+| [Nexus.AuthServer](services/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
+| [Nexus.Iam.HttpApi.Host](services/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
+| [Nexus.WebGateway](gateways/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
+| [Nexus.Bff](framework/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
+| [Nexus.Iam.Domain.Shared](modules/iam/src/Nexus.Iam.Domain.Shared/README.md) | 类库 | 共享定义 |
+| [Nexus.Iam.Domain](modules/iam/src/Nexus.Iam.Domain/README.md) | 类库 | 领域规则与仓储接口 |
+| [Nexus.Iam.Application.Contracts](modules/iam/src/Nexus.Iam.Application.Contracts/README.md) | 类库 | 远程服务契约 |
+| [Nexus.Iam.Application](modules/iam/src/Nexus.Iam.Application/README.md) | 类库 | 应用服务 |
+| [Nexus.Iam.EntityFrameworkCore](modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) | 类库 | 定位 PostgreSQL 仓储、数据库映射和迁移 |
+| [Nexus.Iam.HttpApi](modules/iam/src/Nexus.Iam.HttpApi/README.md) | 类库 | 管理 HTTP 接口 |
+| [Nexus.Iam.TestBase](modules/iam/test/Nexus.Iam.TestBase/README.md) | 类库 | 共享测试装配 |
+| [Nexus.Iam.Domain.Tests](modules/iam/test/Nexus.Iam.Domain.Tests/README.md) | 测试 | 领域测试 |
+| [Nexus.Iam.Application.Tests](modules/iam/test/Nexus.Iam.Application.Tests/README.md) | 测试 | 应用层测试 |
+| [Nexus.Iam.EntityFrameworkCore.Tests](modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/README.md) | 测试 | 持久化测试 |
+| [Nexus.Iam.IntegrationTests](modules/iam/test/Nexus.Iam.IntegrationTests/README.md) | 测试 | 运行专项测试或包含浏览器的全量回归 |
+
+## IAM 应用服务
+
+以创建用户为例，调用方依赖 [IUserAppService](modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs)。[UserController](modules/iam/src/Nexus.Iam.HttpApi/Controllers/UserController.cs) 将 `POST /api/iam/users` 转发到注入的 `IUserAppService.CreateAsync`。[UserAppService](modules/iam/src/Nexus.Iam.Application/Users/UserAppService.cs) 实现该契约。HTTP 入口验证 Bearer 会话和操作权限，应用层也独立校验操作权限。
+
+新增管理操作时，先在 [Application.Contracts](modules/iam/src/Nexus.Iam.Application.Contracts/README.md) 定义异步接口和 DTO，再实现应用服务和控制器。服务端通过 `GET /api/abp/api-definition?includeTypes=true` 提供接口描述。未来的 HttpApi.Client 可依赖契约项目并使用远程服务名 `Iam`。本地登录和令牌操作不对外发布。
+
+## IAM 空环境初始化
 
 完整启动顺序、配置清单与全量浏览器回归见[统一登录部署指南](../docs/iam/login/deployment.md)。
 

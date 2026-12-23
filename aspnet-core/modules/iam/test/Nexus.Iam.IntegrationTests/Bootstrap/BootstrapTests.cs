@@ -1,0 +1,113 @@
+using Nexus.Iam;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Abstractions;
+using Volo.Abp.Identity;
+using Volo.Abp.Uow;
+using Microsoft.Extensions.Configuration;
+using StackExchange.Redis;
+using Testcontainers.PostgreSql;
+using Testcontainers.Redis;
+using Xunit;
+
+public class BootstrapTests
+{
+    public BootstrapTests()
+    {
+    }
+
+    [Fact]
+    public async Task Empty_environment_supports_repeatable_initialization()
+    {
+        await using var database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var redis = new RedisBuilder().WithImage("redis:7-alpine").Build();
+        await Task.WhenAll(database.StartAsync(), redis.StartAsync());
+        using var cache = await ConnectionMultiplexer.ConnectAsync(redis.GetConnectionString());
+        await cache.GetDatabase().PingAsync();
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        settings["ConnectionStrings:Default"] = database.GetConnectionString();
+        settings["AdminPassword"] = "Z!" + Guid.NewGuid();
+        foreach (var code in new[] { "IAM", "File" })
+        {
+            settings[code + ":Home"] = $"https://{code}.example.org/";
+            settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
+        }
+        await using (var host = await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
+            ["--urls=http://127.0.0.1:0"], settings))
+        {
+            await host.StartAsync();
+            using var scope = host.Services.CreateScope();
+            var state = ActivatorUtilities.CreateInstance<MigrationState>(scope.ServiceProvider);
+            using var unit = state.Units.Begin(isTransactional: false);
+            var db = await state.Contexts.GetDbContextAsync();
+            Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
+            Assert.NotEmpty(await db.Database.GetPendingMigrationsAsync());
+            await unit.CompleteAsync();
+            await host.StopAsync();
+        }
+        await Bootstrap.RunAsync(settings);
+        var password = "Ab1!" + Guid.NewGuid();
+        var secret = Guid.NewGuid().ToString("N");
+        await Inspection.RunAsync<SeedFixture>(settings, async services =>
+        {
+            var users = services.Users;
+            var admin = await users.FindByNameAsync("admin");
+            Assert.NotNull(admin);
+            Assert.True(admin.ShouldChangePasswordOnNextLogin);
+            Assert.True((await users.ChangePasswordAsync(admin, settings["AdminPassword"]!, password)).Succeeded);
+            var clients = services.Clients;
+            await clients.UpdateAsync((await clients.FindByClientIdAsync("iam-web"))!, secret);
+        });
+        await Bootstrap.RunAsync(settings);
+        await Inspection.RunAsync<SeedFixture>(settings, async services =>
+        {
+            var users = services.Users;
+            var admin = await users.FindByNameAsync("admin");
+            Assert.NotNull(admin);
+            Assert.True(await users.CheckPasswordAsync(admin, password));
+            Assert.True(await users.IsInRoleAsync(admin, "系统管理员"));
+            Assert.Single(await users.GetUsersInRoleAsync("系统管理员"));
+            var definitions = services.Definitions;
+            var grants = services.Grants;
+            var granted = await grants.GetListAsync("R", "系统管理员");
+            Assert.Equal(9, granted.Count);
+            foreach (var grant in granted) Assert.NotNull(await definitions.GetOrNullAsync(grant.Name));
+            Assert.Contains(granted, g => g.Name == "File.Access");
+            Assert.Contains(granted, g => g.Name == "IAM.Access");
+            var clients = services.Clients;
+            var provider = services.Contexts;
+            var db = await provider.GetDbContextAsync();
+            var applications = await db.Applications.ToListAsync();
+            Assert.Equal(2, applications.Count);
+            Assert.Contains(new Nexus.Iam.BusinessApplication("IAM", "IAM", "https://iam.example.org/", true), applications);
+            Assert.Contains(new Nexus.Iam.BusinessApplication("File", "File", "https://file.example.org/", true), applications);
+            Assert.Equal(2, await clients.CountAsync());
+            Assert.NotNull(await clients.FindByClientIdAsync("file-web"));
+            Assert.True(await clients.ValidateClientSecretAsync((await clients.FindByClientIdAsync("iam-web"))!, secret));
+        });
+    }
+
+    private sealed class MigrationState
+    {
+        private readonly IUnitOfWorkManager _units;
+        private readonly Volo.Abp.EntityFrameworkCore.IDbContextProvider<IamDbContext> _contexts;
+
+        public MigrationState(
+            IUnitOfWorkManager units,
+            Volo.Abp.EntityFrameworkCore.IDbContextProvider<IamDbContext> contexts)
+        {
+            _units = units;
+            _contexts = contexts;
+        }
+
+        public IUnitOfWorkManager Units
+        {
+            get { return _units; }
+        }
+
+        public Volo.Abp.EntityFrameworkCore.IDbContextProvider<IamDbContext> Contexts
+        {
+            get { return _contexts; }
+        }
+    }
+}

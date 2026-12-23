@@ -1,0 +1,41 @@
+# Nexus.Iam.IntegrationTests
+
+ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsModule.cs)。
+
+本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 Testcontainers 创建隔离的 PostgreSQL、Redis 实例。无需启动日常开发数据库或预览服务。
+
+## 选择测试范围
+
+在 `aspnet-core/` 下使用 .NET 10 SDK。运行集成测试前启动 Docker，确保可获取容器镜像。
+
+```sh
+dotnet build modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj
+dotnet test Nexus.slnx --filter FullyQualifiedName~BootstrapTests
+dotnet test Nexus.slnx
+```
+
+默认运行会跳过需要浏览器的用例。要验证完整登录流程，先按[部署指南](../../../../../docs/iam/login/deployment.md)构建 SSO、IAM Admin、File Admin 的 `dist`，安装 Google Chrome 并确认本机有开发 HTTPS 证书。回到 `aspnet-core/` 执行以下命令。
+
+```sh
+dotnet dev-certs https --check
+NEXUS_BROWSER=1 dotnet test Nexus.slnx --filter FullyQualifiedName~DeliveryTests
+NEXUS_BROWSER=1 dotnet test Nexus.slnx -- xunit.parallelizeTestCollections=false
+```
+
+最后一条串行运行测试集合，适合本机资源有限时做全量验收。检查失败数和跳过数均为零。使用 `--no-build` 前必须确认当前配置的项目已重新构建。
+
+[Inspection](Fixtures/Inspection.cs) 在测试工作单元内创建带构造函数依赖的夹具。业务测试按场景选用身份、审计、种子或管理夹具。[架构测试](Architecture/ArchitectureTests.cs) 还会检查项目根目录和生产源码中的服务定位调用。
+
+## 定位失败
+
+| 场景 | 建议先看 |
+| --- | --- |
+| 分层依赖、接口解析与远程 API 描述 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
+| 空库迁移、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
+| 授权码、PKCE、回调和登录保护 | [AuthorizationTests](Authentication/AuthorizationTests.cs)、[ProtectionTests](Authentication/ProtectionTests.cs) |
+| 管理端授权与审计 | [AdminFixture](Fixtures/AdminFixture.cs)、[RoleTests](Administration/RoleTests.cs)、[AuditTests](Administration/AuditTests.cs) |
+| 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
+| 管理员首次改密、创建用户、分配角色与撤权 | [DeliveryTests](Administration/DeliveryTests.cs) |
+| 动态接入第三个应用 | [ThirdClientTests](Gateway/ThirdClientTests.cs) |
+
+若只运行了常规测试，先检查 `NEXUS_BROWSER`。若浏览器页面缺失或仍展示旧内容，检查三个前端的构建产物。排查容器启动问题时先用 `docker info` 确认当前用户可以连接 Docker 引擎。

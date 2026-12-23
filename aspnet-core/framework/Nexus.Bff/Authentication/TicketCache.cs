@@ -1,0 +1,137 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
+using StackExchange.Redis;
+
+namespace Nexus.Bff;
+
+internal sealed class TicketCache : ITicketStore
+{
+    private readonly IConnectionMultiplexer cache;
+    private readonly IOptionsMonitor<OpenIdConnectOptions> options;
+    private readonly TimeProvider time;
+
+    public TicketCache(
+        IConnectionMultiplexer cache,
+        IDataProtectionProvider keys,
+        BffClient application,
+        IOptionsMonitor<OpenIdConnectOptions> options,
+        TimeProvider time)
+    {
+        this.cache = cache;
+        this.options = options;
+        this.time = time;
+        client = application.Id;
+        protector = keys.CreateProtector("Nexus.Bff.Ticket", application.Id);
+    }
+
+    private readonly string client;
+    private readonly IDataProtector protector;
+    private IDatabase Database
+    {
+        get { return cache.GetDatabase(); }
+    }
+
+    public async Task<string> StoreAsync(AuthenticationTicket ticket)
+    {
+        var key = $"{client}:ticket:{Guid.NewGuid():N}";
+        var sid = Guid.Parse(ticket.Principal.FindFirst("sid")!.Value);
+        var index = $"{client}:session:{sid:N}";
+        var ttl = ticket.Properties.ExpiresUtc!.Value - time.GetUtcNow();
+        var transaction = Database.CreateTransaction();
+        var save = transaction.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket)), ttl);
+        var add = transaction.SetAddAsync(index, key);
+        var expire = transaction.KeyExpireAsync(index, ttl);
+        await transaction.ExecuteAsync();
+        await Task.WhenAll(save, add, expire);
+        return key;
+    }
+
+    public static async Task RemoveSessionAsync(IDatabase database, string client, Guid sid)
+    {
+        var index = $"{client}:session:{sid:N}";
+        var keys = (await database.SetMembersAsync(index))
+            .Select(v => (string)v!)
+            .Where(k => k.StartsWith(client + ":ticket:", StringComparison.Ordinal))
+            .Select(k => (RedisKey)k).Append(index).ToArray();
+        await database.KeyDeleteAsync(keys);
+    }
+
+    public Task RenewAsync(string key, AuthenticationTicket ticket) =>
+        Database.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket)),
+            ticket.Properties.ExpiresUtc!.Value - time.GetUtcNow());
+
+    public Task<AuthenticationTicket?> RetrieveAsync(string key) => RetrieveAsync(key, CancellationToken.None);
+
+    public async Task<AuthenticationTicket?> RetrieveAsync(string key, CancellationToken ct)
+    {
+        if (!key.StartsWith(client + ":ticket:", StringComparison.Ordinal)) return null;
+        var db = Database;
+        var lease = key + ":refresh";
+        var owner = Guid.NewGuid().ToString("N");
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var bytes = (byte[]?)await db.StringGetAsync(key);
+            if (bytes == null) return null;
+            var ticket = TicketSerializer.Default.Deserialize(protector.Unprotect(bytes));
+            var props = ticket?.Properties;
+            if (props?.ExpiresUtc is not { } deadline || deadline <= time.GetUtcNow() ||
+                !DateTimeOffset.TryParse(props.GetTokenValue("expires_at"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var accessExpiry)) return null;
+            if (accessExpiry > time.GetUtcNow().AddSeconds(30)) return ticket;
+
+            // Only the owner exchanges the rotating refresh token. Readers retry with the new ticket.
+            if (!await db.LockTakeAsync(lease, owner, TimeSpan.FromSeconds(20)))
+            {
+                await Task.Delay(50, ct);
+                continue;
+            }
+            try
+            {
+                if (await db.StringGetAsync(key) != (RedisValue)bytes) continue;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                if (!await RefreshAsync(props, timeout.Token)) return null;
+                var ttl = deadline - time.GetUtcNow();
+                if (ttl <= TimeSpan.Zero) return null;
+                var transaction = db.CreateTransaction();
+                transaction.AddCondition(Condition.StringEqual(key, bytes));
+                transaction.AddCondition(Condition.StringEqual(lease, owner));
+                var save = transaction.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket!)), ttl);
+                return await transaction.ExecuteAsync() && await save ? ticket : null;
+            }
+            finally
+            {
+                await db.LockReleaseAsync(lease, owner);
+            }
+        }
+        throw new TimeoutException("Session renewal timed out");
+    }
+
+    private async Task<bool> RefreshAsync(AuthenticationProperties props, CancellationToken ct)
+    {
+        var oidc = options.Get("oidc");
+        if (props.GetTokenValue("refresh_token") is not { } token) return false;
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = client, ["client_secret"] = oidc.ClientSecret!,
+            ["grant_type"] = "refresh_token", ["refresh_token"] = token
+        });
+        var now = time.GetUtcNow();
+        using var response = await oidc.Backchannel.PostAsync(new Uri(new Uri(oidc.Authority!), "connect/token"), form, ct);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        if (body.TryGetProperty("error", out var error) && error.GetString() == "invalid_grant") return false;
+        response.EnsureSuccessStatusCode();
+        props.UpdateTokenValue("access_token", body.GetProperty("access_token").GetString()!);
+        if (body.TryGetProperty("refresh_token", out var refresh))
+            props.UpdateTokenValue("refresh_token", refresh.GetString()!);
+        props.UpdateTokenValue("expires_at", now.AddSeconds(body.GetProperty("expires_in").GetInt32()).ToString("O"));
+        return true;
+    }
+
+    public Task RemoveAsync(string key) => Database.KeyDeleteAsync(key);
+}

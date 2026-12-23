@@ -5,9 +5,13 @@ using Microsoft.AspNetCore.DataProtection;
 
 public static class WebGateway
 {
-    public static Task Main(string[] args) => Create(args).RunAsync();
+    public static async Task Main(string[] args)
+    {
+        await using var app = await CreateAsync(args);
+        await app.RunAsync();
+    }
 
-    public static WebApplication Create(string[] args, IConfiguration? settings = null,
+    public static async Task<WebApplication> CreateAsync(string[] args, IConfiguration? settings = null,
         Action<IWebHostBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(args);
@@ -23,41 +27,16 @@ public static class WebGateway
         var config = builder.Configuration;
         var protection = builder.Services.AddDataProtection().SetApplicationName("Nexus.WebGateway." + site);
         if (builder.Environment.IsEnvironment("Testing"))
-            builder.Services.AddSingleton<IDataProtectionProvider>(sp =>
-                sp.GetService<EphemeralDataProtectionProvider>() ?? new EphemeralDataProtectionProvider());
+            builder.Services.AddSingleton<IDataProtectionProvider, TestKeyProvider>();
         else protection.PersistKeysToFileSystem(new DirectoryInfo(config["KeyDirectory"]!))
             .ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
                 config["KeyCertificate"]!, config["KeyCertificatePassword"]));
-        builder.Services.AddHttpForwarder();
+        builder.Host.UseAutofac();
+        await builder.AddApplicationAsync<NexusWebGatewayModule>();
         builder.AddBff(site);
         var app = builder.Build();
-        app.Use(async (ctx, next) =>
-        {
-            var request = ctx.Request;
-            if (!request.IsHttps || !string.Equals(request.Host.Value, home.Authority, StringComparison.OrdinalIgnoreCase))
-            {
-                ctx.Response.StatusCode = 400;
-                return;
-            }
-            if (request.Path != BackchannelEndpoint.Path && !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
-                (request.Headers.Origin != home.GetLeftPart(UriPartial.Authority) ||
-                 request.Headers["X-Nexus-CSRF"] != "1"))
-            {
-                ctx.Response.StatusCode = 403;
-                return;
-            }
-            try
-            {
-                await next();
-            }
-            catch (Exception error) when (!ctx.Response.HasStarted && !ctx.RequestAborted.IsCancellationRequested &&
-                error is StackExchange.Redis.RedisException or TimeoutException or HttpRequestException
-                    or OperationCanceledException or JsonException)
-            {
-                ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                ctx.Response.Headers.CacheControl = "no-store";
-            }
-        });
+        await app.InitializeApplicationAsync();
+        app.UseMiddleware<GatewayRequestMiddleware>(home);
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseAuthentication();

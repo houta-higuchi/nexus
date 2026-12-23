@@ -1,14 +1,9 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Volo.Abp.Uow;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
 using Nexus.Iam;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
-using Volo.Abp.Modularity;
-
-[DependsOn(typeof(AbpAspNetCoreModule), typeof(AbpAutofacModule), typeof(IamModule))]
-public class AuthModule : AbpModule { }
 
 public static class AuthServer
 {
@@ -26,7 +21,7 @@ public static class AuthServer
         var config = builder.Configuration;
         if (settings != null) config.AddConfiguration(settings);
         builder.Host.UseAutofac();
-        await builder.AddApplicationAsync<AuthModule>();
+        await builder.AddApplicationAsync<NexusAuthServerModule>();
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         var services = builder.Services;
@@ -59,31 +54,16 @@ public static class AuthServer
             .ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
                 config["KeyCertificate"]!, config["KeyCertificatePassword"]));
         LoginEndpoints.Configure(services);
+        builder.Services.AddScoped<AuthCorrelationMiddleware>();
+        builder.Services.AddScoped<AuthTransactionMiddleware>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
-        app.Use(async (ctx, next) =>
-        {
-            var id = Guid.NewGuid().ToString("N");
-            ctx.Response.Headers["X-Correlation-Id"] = id;
-            using var correlation = ctx.RequestServices.GetRequiredService<Volo.Abp.Tracing.ICorrelationIdProvider>().Change(id);
-            await next();
-        });
+        app.UseMiddleware<AuthCorrelationMiddleware>();
         app.UseStaticFiles();
         app.MapFallbackToFile("/", "index.html");
         app.MapFallbackToFile("/login", "index.html");
         app.MapFallbackToFile("/profile", "index.html");
-        app.Use(async (ctx, next) =>
-        {
-            if (ctx.Request.Path == "/auth/login")
-            {
-                await next();
-                return;
-            }
-            using var unit = ctx.RequestServices.GetRequiredService<IUnitOfWorkManager>()
-                .Begin(isTransactional: true);
-            await next();
-            await unit.CompleteAsync(ctx.RequestAborted);
-        });
+        app.UseMiddleware<AuthTransactionMiddleware>();
         app.UseAuthentication();
         LoginEndpoints.Map(app);
         ProfileEndpoints.Map(app);

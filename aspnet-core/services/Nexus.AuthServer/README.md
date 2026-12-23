@@ -1,8 +1,26 @@
 # Nexus.AuthServer
 
-在 aspnet-core 目录执行 `dotnet run --project services/Nexus.AuthServer`，使用独立 HTTPS 入口。先用 DbMigrator 初始化同一 PostgreSQL 数据库，设置 ConnectionStrings__Default 和外部 HTTPS 根地址 Issuer。登录页与 AuthServer 同源。
+ABP 模块入口为 [NexusAuthServerModule](NexusAuthServerModule.cs)。
+
+统一登录、应用门户和个人中心共用这个 HTTPS 入口。[Program.cs](Program.cs) 装配 ABP 和 OpenIddict，[LoginEndpoints.cs](Authentication/LoginEndpoints.cs) 注册路由，由 [LoginHandler](Authentication/LoginHandler.cs)、[AuthorizationHandler](Authentication/AuthorizationHandler.cs) 和 [SessionHandler](Authentication/SessionHandler.cs) 分别处理登录、授权和会话请求，[ProfileEndpoints.cs](Profile/ProfileEndpoints.cs) 处理个人资料和设备操作。[ProfileFilter](Profile/ProfileFilter.cs) 校验当前会话与防伪令牌。[BackchannelLogout](Logout/BackchannelLogout.cs) 负责登出通知。
+
+## 构建与启动
+
+先用 [DbMigrator](../Nexus.DbMigrator/README.md) 初始化 PostgreSQL，再按[部署指南](../../../docs/iam/login/deployment.md)构建 SSO 并配置 HTTPS。注入 `ConnectionStrings__Default` 和带尾斜线的 `Issuer`。认证中心与 SSO 页面同源，启动后可通过 `/.well-known/openid-configuration` 检查颁发者及协议端点。
+
+在 `aspnet-core/` 下执行，最后一条命令启动常驻服务。
+
+```sh
+dotnet build services/Nexus.AuthServer/Nexus.AuthServer.csproj
+dotnet test Nexus.slnx --filter FullyQualifiedName~AuthorizationTests
+dotnet run --project services/Nexus.AuthServer -- --webroot="$PWD/../apps/sso/dist"
+```
+
+授权测试使用 Docker 隔离容器。管理员首次改密和跨站登录的浏览器测试见[集成测试说明](../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
 
 生产环境通过配置注入 SigningCertificate、EncryptionCertificate、KeyCertificate 的 PFX 路径及同名追加 Password 的密码。KeyDirectory 指向 AuthServer 实例间共享的受限目录，与网关隔离。Testing 环境仅供自动化测试，会使用临时密钥。
+
+## 登录与会话接口
 
 BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access、state 和 nonce。未登录时转至 /login，页面将 returnUrl 原样传给 GET /auth/context，从响应取得 name、icon 与 csrfToken。POST /auth/login 发送 JSON 字段 userName、password、returnUrl 和请求头 X-CSRF-TOKEN，成功后导航至返回的 redirectUri。门户访问省略 returnUrl。401 统一提示认证失败，403 表示无应用访问权，409 表示还需其他认证步骤。
 

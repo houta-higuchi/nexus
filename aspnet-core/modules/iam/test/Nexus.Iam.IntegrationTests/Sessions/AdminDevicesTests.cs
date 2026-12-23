@@ -1,0 +1,86 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Volo.Abp.Identity;
+using Xunit;
+
+public class AdminDevicesTests
+{
+    public AdminDevicesTests()
+    {
+    }
+
+    private const string Sessions = "/api/iam/sessions";
+
+    [Fact]
+    public async Task Session_query_and_force_logout_require_independent_permissions_and_are_audited()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        using var anonymous = fixture.Api();
+        Assert.Equal(401, (int)(await anonymous.GetAsync(Sessions)).StatusCode);
+        using var api = (await fixture.LoginAsync()).Api;
+        using var replica = await fixture.ReplicaAsync(api);
+        var actor = Guid.Empty;
+        var id = Guid.NewGuid();
+        await Inspection.RunAsync<IdentityFixture>(fixture.Settings, async services =>
+        {
+            var users = services.Users;
+            actor = (await users.FindByNameAsync("reader"))!.Id;
+            var target = new IdentityUser(id, "target", "target@example.org");
+            Assert.True((await users.CreateAsync(target, fixture.Password)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(target, "Reader")).Succeeded);
+        });
+        var first = await fixture.LoginAsync("target");
+        var second = await fixture.LoginAsync("target");
+        Assert.Equal(403, (int)(await api.GetAsync(Sessions)).StatusCode);
+        await fixture.GrantAsync("IAM.Sessions");
+        var list = await api.GetFromJsonAsync<JsonElement>(Sessions);
+        Assert.Equal(3, list.GetProperty("total").GetInt32());
+        Assert.Equal("target", list.GetProperty("items")[0].GetProperty("userName").GetString());
+        Assert.Equal(400, (int)(await api.GetAsync(Sessions + "?page=0")).StatusCode);
+        var path = $"/api/iam/users/{id}/force-logout";
+        Assert.Equal(401, (int)(await anonymous.PostAsync(path, null)).StatusCode);
+        Assert.Equal(403, (int)(await api.PostAsync(path, null)).StatusCode);
+        await fixture.GrantAsync("IAM.Users");
+
+        using var peer = await fixture.AuthReplicaAsync();
+        Task<HttpResponseMessage> Refresh(HttpClient server, string token) => server.PostAsync("/connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = "iam-web", ["client_secret"] = fixture.Settings["IAM:Secret"]!,
+                ["grant_type"] = "refresh_token", ["refresh_token"] = token
+            }));
+        var proof = await Refresh(peer, first.Refresh);
+        proof.EnsureSuccessStatusCode();
+        var rotated = (await proof.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refresh_token").GetString()!;
+        var race = await Task.WhenAll(replica.PostAsync(path, null), Refresh(peer, second.Refresh));
+        Assert.Equal(204, (int)race[0].StatusCode);
+        Assert.True((int)race[1].StatusCode is 200 or 400);
+        var remaining = race[1].IsSuccessStatusCode
+            ? (await race[1].Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refresh_token").GetString()!
+            : second.Refresh;
+        Assert.Equal(400, (int)(await Refresh(peer, rotated)).StatusCode);
+        Assert.Equal(400, (int)(await Refresh(peer, remaining)).StatusCode);
+        Assert.Equal(401, (int)(await first.Api.GetAsync(Sessions)).StatusCode);
+        first.Api.Dispose();
+        var live = await api.GetFromJsonAsync<JsonElement>(Sessions);
+        Assert.Equal(1, live.GetProperty("total").GetInt32());
+        Assert.Equal(401, (int)(await second.Api.GetAsync(Sessions)).StatusCode);
+        second.Api.Dispose();
+        await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
+        {
+            var grants = services.Authorizations;
+            var count = 0;
+            await foreach (var grant in grants.FindBySubjectAsync(id.ToString()))
+            {
+                Assert.Equal("revoked", await grants.GetStatusAsync(grant));
+                count++;
+            }
+            Assert.True(count >= 2);
+            var logs = await services.Logs.GetListAsync();
+            Assert.Contains(logs, x => x.Action == "ForceLogout" && x.UserId == actor && x.UserName == "target");
+            Assert.Contains(logs, x => x.Action == "ForceLogoutDenied" && x.UserId == actor && x.UserName == id.ToString());
+        });
+    }
+}

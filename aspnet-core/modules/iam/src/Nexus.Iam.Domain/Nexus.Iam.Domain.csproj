@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Identity.Domain" />
+    <PackageReference Include="Volo.Abp.OpenIddict.Domain" />
+    <PackageReference Include="Volo.Abp.PermissionManagement.Domain" />
+    <ProjectReference Include="../Nexus.Iam.Domain.Shared/Nexus.Iam.Domain.Shared.csproj" />
+  </ItemGroup>
+</Project>

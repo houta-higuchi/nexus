@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.11" />
     <PackageVersion Include="StackExchange.Redis" Version="3.2.1" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.54.0" />
@@ -16,11 +16,20 @@
     <PackageVersion Include="Volo.Abp.Caching.StackExchangeRedis" Version="10.7.1" />
     <PackageVersion Include="Volo.Abp.Autofac" Version="10.7.1" />
     <PackageVersion Include="Volo.Abp.AspNetCore" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.AspNetCore.Mvc" Version="10.7.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="3.10.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="3.10.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="Volo.Abp.Authorization" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.Core" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.Ddd.Application" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.Ddd.Application.Contracts" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.Ddd.Domain.Shared" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.Identity.Domain" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.OpenIddict.Domain" Version="10.7.1" />
+    <PackageVersion Include="Volo.Abp.PermissionManagement.Domain" Version="10.7.1" />
   </ItemGroup>
 </Project>

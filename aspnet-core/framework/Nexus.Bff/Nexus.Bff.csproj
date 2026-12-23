@@ -4,5 +4,6 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Yarp.ReverseProxy" />
+    <PackageReference Include="Volo.Abp.AspNetCore" />
   </ItemGroup>
 </Project>
