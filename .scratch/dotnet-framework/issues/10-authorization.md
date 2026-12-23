@@ -21,8 +21,17 @@ Blocked by: 09
 
 ## 验收条件
 
-- [ ] Integration Test HTTP 与直接调用分别覆盖缺权限、缺任一联合权限、完整授权和跨用户访问。
-- [ ] Integration Test 强制退出成功及拒绝各自仅一条预期安全事件，失败事务无错误成功记录，敏感参数未写入。
+- [x] Integration Test HTTP 与直接调用分别覆盖缺权限、缺任一联合权限、完整授权和跨用户访问。
+- [x] Integration Test 强制退出成功及拒绝各自仅一条预期安全事件，失败事务无错误成功记录，敏感参数未写入。
 - [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
+
+- [0011 授权与审计](../../../docs/dotnet/framework/changes/0011-authorization.md) · [操作权限](../../../aspnet-core/framework/src/Nexus.Application.Contracts/README.md#操作权限) · [IAM 安全日志](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application/README.md#操作审计与安全事件)。从 09 集成 `ecd1e1c` 建树，确认结构收口 `b067117`、main `ac45f34` 均在先。
+- 在 aspnet-core 使用 SDK 10.0.107，设置 `DOTNET_PROCESSOR_COUNT=2`、`Logging__LogLevel__Default=Warning`。每轮 `out=$(mktemp -d /private/tmp/nexus-fw-10.XXXXXXXX)`，下文目录省略前缀 `/private/tmp/nexus-fw-10.`，命令输出见 log。dotnet test 命令均另带 `-m:1 --logger trx --results-directory "$out"`。真实库使用原始 Testcontainers 夹具和 Docker PostgreSQL，未使用临时适配。未启用浏览器。
+- `dotnet restore Nexus.slnx -m:1 && dotnet build Nexus.slnx --no-restore -m:1` 基线（uUg6Ikn1）和接入后（5hOP4iZ0）均 0 警告、0 错误。
+- `dotnet test framework/test/Nexus.Application.Contracts.Tests --no-restore` 先因缺少权限特性编译失败（pQOYRRzg），补齐联合校验后 19 通过（ki5gPIIi）。再因缺少拒绝事件定义编译失败（6sIZ8DTo），补齐接口映射与事件名后 20 通过（rsIyM9j8）。
+- `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-restore --filter FullyQualifiedName~Every_management_endpoint` 迁移前缺少契约声明，1 失败（k37aVvCN）。补上契约声明、重新 restore 后 1 通过（tsQi0gIS）。用 python3 将 git show ecd1e1c 中每个管理控制器的方法名、权限和拒绝事件与当前方法声明对照，23 个操作完全相同（dEVCCHkD）。
+- `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~DirectLogoutTests` 接入前 1 失败，未找到 ForceLogoutDenied（yoLiTVRU）。
+- 对 test/Nexus.Architecture.Tests、framework/test/Nexus.Application.Contracts.Tests、modules/iam/test/Nexus.Iam.Application.Tests 依次执行 `dotnet test <项目> --no-build`，121、20、20 通过（XUQs6z0H）。`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~Direct_calls_reject_invalid_pagination|FullyQualifiedName~Remote_interfaces_resolve_from_the_container'`，2 通过（oVN69qYN）。以上通过轮次均 0 失败、0 跳过，失败轮次均 0 通过、0 跳过。
+- `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~DirectLogoutTests|FullyQualifiedName~Password_is_excluded|FullyQualifiedName~Assignment_requires_both|FullyQualifiedName~Personal_device_requests|FullyQualifiedName~AdminDevicesTests'`，6 通过、0 失败、0 跳过（Uf5GMOZS）。HTTP 与直接调用联合权限、跨用户设备、审计去重、事务回滚与真实密码输入未泄漏均通过。

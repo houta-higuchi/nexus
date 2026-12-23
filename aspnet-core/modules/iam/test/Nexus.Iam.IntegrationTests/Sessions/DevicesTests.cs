@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -12,6 +14,42 @@ public class DevicesTests
 {
     public DevicesTests()
     {
+    }
+
+    [Fact]
+    public async Task Personal_device_requests_cannot_access_another_users_session()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        using var auth = fixture.Auth();
+        await fixture.LoginSessionAsync(auth, "reader");
+
+        var foreign = Guid.Empty;
+        await Inspection.RunAsync<IdentityFixture>(fixture.Settings, async services =>
+        {
+            foreign = await services.Sessions.CreateAsync((await services.Users.FindByNameAsync("admin"))!.Id);
+        });
+
+        var profile = await auth.GetFromJsonAsync<JsonElement>("/auth/profile");
+        auth.DefaultRequestHeaders.Add("X-CSRF-TOKEN", profile.GetProperty("csrfToken").GetString());
+        var list = await auth.GetFromJsonAsync<JsonElement>("/auth/profile/devices");
+        var own = Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid();
+        Assert.NotEqual(foreign, own);
+        using var response = await auth.PostAsync($"/auth/profile/devices/{foreign}/logout", null);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        await Inspection.RunAsync<IdentityFixture>(fixture.Settings, async services =>
+        {
+            var reader = (await services.Users.FindByNameAsync("reader"))!.Id;
+            var admin = (await services.Users.FindByNameAsync("admin"))!.Id;
+            using var actor = services.Principals.Change(new System.Security.Claims.ClaimsPrincipal(
+                new System.Security.Claims.ClaimsIdentity(
+                    [new(Volo.Abp.Security.Claims.AbpClaimTypes.UserId, reader.ToString())], "Test")));
+            await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(
+                () => services.Sessions.OnlineAsync(admin, own, 1, default));
+            Assert.False(await services.Sessions.EndDeviceAsync(admin, foreign, own, default));
+            Assert.False(await services.Sessions.EndDeviceAsync(reader, foreign, own, default));
+        });
     }
 
     [BrowserFact]

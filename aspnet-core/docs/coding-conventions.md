@@ -73,7 +73,7 @@
 
 ### 权限与准入
 
-权限名称和 PermissionDefinitionProvider 由 Contracts 发布。应用层检查调用者可执行的操作和数据归属。角色约束与应用准入归 Domain。若领域规则需要共享标识，先明确其业务含义，由领域模型或 Domain.Shared 提供，禁止 Domain 反向引用 Contracts。初始化授权由 DbMigrator 等上层执行。迁移 IAM 时分别验证内置权限、动态应用准入标识和初始授权。
+权限名称和 PermissionDefinitionProvider 由 Contracts 发布。可在契约方法上用 [OperationPermission](../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明联合权限，由入口和应用层分别校验。应用层检查调用者可执行的操作和数据归属。角色约束与应用准入归 Domain。若领域规则需要共享标识，先明确其业务含义，由领域模型或 Domain.Shared 提供，禁止 Domain 反向引用 Contracts。初始化授权由 DbMigrator 等上层执行。迁移 IAM 时分别验证内置权限、动态应用准入标识和初始授权。
 
 ### 对象映射
 

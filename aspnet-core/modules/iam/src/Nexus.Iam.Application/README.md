@@ -8,7 +8,9 @@
 
 ## 授权与用例复用
 
-[AdminAccess](Authorization/AdminAccess.cs) 从当前身份取得用户标识。管理操作复核账号和 IAM 的启用状态及全部所需权限，个人操作校验数据归属。认证中心完成会话校验后，使用已验证的用户标识查询应用列表及有效权限。应用访问权和功能权限的过滤由领域层 ApplicationAccess 负责。
+[AdminAccess](Authorization/AdminAccess.cs) 使用契约方法上的权限声明。HTTP 通过控制器接口映射定位声明，应用服务通过 RequireOperationAsync 和 CallerMemberName 定位。委托给本地服务的查询显式传入原契约的方法名。新操作须在契约声明权限，在应用层执行检查，缺失声明一律拒绝。
+
+授权服务从当前身份取得用户标识。管理操作复核账号和 IAM 的启用状态及全部所需权限，个人操作校验数据归属。认证中心完成会话校验后，使用已验证的用户标识查询应用列表及有效权限。应用访问权和功能权限的过滤由领域层 ApplicationAccess 负责。
 
 | 操作 | 入口与职责 |
 | --- | --- |
@@ -22,6 +24,12 @@
 管理列表通过 [PageLimits](Pagination/PageLimits.cs) 复用 [Nexus.Application.Contracts](../../../../framework/src/Nexus.Application.Contracts/README.md) 的页码、页大小和乘积校验。用户每页默认 20、最多 100。角色与权限固定 50。应用和客户端固定 50，且最多 40,000,000 页。会话和审计固定 20。超出范围在应用层抛出 Nexus.Iam:InvalidRequest，管理 API 返回无正文的 400。保留 [IAM 列表返回类型](../Nexus.Iam.Application.Contracts/README.md)，可运行[分页集成测试](../../test/Nexus.Iam.IntegrationTests/Pagination/PaginationTests.cs) 对照 HTTP 与直接调用。
 
 [Nexus.Core 的 BrowserInfo](../../../../framework/src/Nexus.Core/README.md) 从浏览器标识中提取名称。安全历史无法识别时显示“未知”。
+
+## 操作审计与安全事件
+
+普通操作沿用 ABP 审计。用户、角色和应用注册写入成功后，使用 [AdminSecurityLogContext](Auditing/AdminSecurityLogContext.cs) 明确事件和允许记录的字段。授权失败时只有声明了 DeniedAction 的操作记录拒绝事件，检查失败即终止，HTTP 不再转发。
+
+[AdminSecurityLogStore](Auditing/AdminSecurityLogStore.cs) 让管理成功事件通过 Identity 仓储和业务变更一起提交或回滚。拒绝事件沿用 ABP 独立工作单元，调用者回滚仍可追溯。登录、会话等其他事件继续交给原 IdentitySecurityLogStore。安全事件不复制请求正文、凭据或操作参数。
 
 ## 应用信息映射
 

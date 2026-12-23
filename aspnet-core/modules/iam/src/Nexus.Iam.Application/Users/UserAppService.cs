@@ -1,7 +1,7 @@
+using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
-using Nexus.Iam.Permissions;
 using Nexus.Iam.Roles;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
@@ -14,7 +14,7 @@ public class UserAppService : ApplicationService, IUserAppService
 {
     private readonly UserAccountManager users;
     private readonly RoleManager roles;
-    private readonly IAdminAccess authorization;
+    private readonly IAdminOperationAccess authorization;
     private readonly IUserDirectoryRepository directory;
     private readonly TimeProvider time;
     private readonly IdentitySecurityLogManager audit;
@@ -22,7 +22,7 @@ public class UserAppService : ApplicationService, IUserAppService
     public UserAppService(
         UserAccountManager users,
         RoleManager roles,
-        IAdminAccess authorization,
+        IAdminOperationAccess authorization,
         IUserDirectoryRepository directory,
         TimeProvider time,
         IdentitySecurityLogManager audit)
@@ -40,60 +40,61 @@ public class UserAppService : ApplicationService, IUserAppService
         if (userName?.Length > 256)
             throw new BusinessException(InvalidRequest);
         var (number, size) = PageLimits.Users(page, pageSize);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         return await ListAsync(userName, number, size, ct);
     }
 
     public virtual async Task CreateAsync(CreateUserInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         await CompleteAsync(await users.SaveAsync(null, input.UserName, input.Name, input.Email, input.PhoneNumber, input.Password, ct));
     }
 
     public virtual async Task UpdateAsync(Guid id, UpdateUserInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         await CompleteAsync(await users.SaveAsync(id, input.UserName, input.Name, input.Email, input.PhoneNumber, null, ct));
     }
 
     public virtual async Task SetActiveAsync(Guid id, SetUserActiveInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         await CompleteAsync(await users.ChangeStatusAsync(id, input.IsActive, ct));
     }
 
     public virtual async Task UnlockAsync(Guid id, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         await CompleteAsync(await users.UnlockAsync(id, ct));
     }
 
     public virtual async Task ResetPasswordAsync(Guid id, ResetUserPasswordInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         await CompleteAsync(await users.ResetPasswordAsync(id, input.Password, ct));
     }
 
     public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         await CompleteAsync(await users.DeleteAsync(id, ct));
     }
 
     public virtual async Task ForceLogoutAsync(Guid id, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
+        await authorization.RequireOperationAsync<IUserAppService>(ct, id);
         await CompleteAsync(await users.ForceLogoutAsync(id, ct));
     }
 
     public virtual async Task AssignRolesAsync(Guid id, AssignUserRolesInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users, IamPermissions.Roles);
+        await authorization.RequireOperationAsync<IUserAppService>(ct);
         var change = await roles.AssignAsync(id, input.Roles, ct);
         change.Result.ThrowIfFailed();
         if (change.Action != null)
-            await audit.SaveAsync(new IdentitySecurityLogContext
+            await audit.SaveAsync(new AdminSecurityLogContext
             {
-                Identity = "Nexus", ClientId = "IAM", Action = change.Action,
+                ClientId = "IAM", Action = change.Action,
                 ExtraProperties = { ["TargetUserId"] = id, ["Before"] = change.Before, ["After"] = change.After }
             });
     }
@@ -110,7 +111,6 @@ public class UserAppService : ApplicationService, IUserAppService
 
     private async Task<PageResultDto<UserSummaryDto>> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Users);
         var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct);
         var items = rows.Select(u => new UserSummaryDto(u.Id, u.UserName, u.Name,
             UserEmail.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
@@ -123,9 +123,9 @@ public class UserAppService : ApplicationService, IUserAppService
     {
         change.Result.ThrowIfFailed();
         if (change.Action != null)
-            await audit.SaveAsync(new IdentitySecurityLogContext
+            await audit.SaveAsync(new AdminSecurityLogContext
             {
-                Identity = "Nexus", Action = change.Action, ClientId = "IAM", UserName = change.UserName
+                Action = change.Action, ClientId = "IAM", UserName = change.UserName
             });
     }
 }

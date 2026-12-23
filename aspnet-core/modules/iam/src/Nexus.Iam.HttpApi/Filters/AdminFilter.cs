@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Nexus.Domain.Shared.Localization;
 using Nexus.Iam.Authorization;
@@ -15,7 +16,7 @@ namespace Nexus.Iam.HttpApi;
 internal sealed class AdminFilter : IAsyncActionFilter
 {
     private readonly IConfiguration configuration;
-    private readonly IAdminAccess access;
+    private readonly IAdminOperationAccess access;
     private readonly IHttpClientFactory clients;
     private readonly ICurrentPrincipalAccessor principals;
     private readonly IUnitOfWorkManager units;
@@ -23,7 +24,7 @@ internal sealed class AdminFilter : IAsyncActionFilter
 
     public AdminFilter(
         IConfiguration configuration,
-        IAdminAccess access,
+        IAdminOperationAccess access,
         IHttpClientFactory clients,
         ICurrentPrincipalAccessor principals,
         IUnitOfWorkManager units,
@@ -132,17 +133,10 @@ internal sealed class AdminFilter : IAsyncActionFilter
         using var principal = principals.Change(http.User);
         using var unit = units
             .Begin(isTransactional: !HttpMethods.IsGet(http.Request.Method));
-        var policy = http.GetEndpoint()?.Metadata.GetMetadata<IamPermissionAttribute>();
-        var effective = await access.PermissionsAsync(session.Sub, "IAM", ct);
-        if (policy == null || !policy.Names.All(effective.Contains))
-        {
-            if (policy?.DeniedAction != null)
-            {
-                await access.RecordDenialAsync(policy.DeniedAction, http.Request.RouteValues["id"]?.ToString() ?? session.UserName);
-                await unit.CompleteAsync(ct);
-            }
+        if (context.ActionDescriptor is not ControllerActionDescriptor action)
             return new StatusCodeResult(403);
-        }
+        Guid? target = Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id) ? id : null;
+        await access.RequireEndpointAsync(action.MethodInfo, target, ct);
         if (!context.ModelState.IsValid) return new BadRequestResult();
         var executed = await next();
         if (executed.Exception != null && !executed.ExceptionHandled)

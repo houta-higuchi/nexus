@@ -1,7 +1,7 @@
+using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
-using Nexus.Iam.Permissions;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
 using static Nexus.Iam.Errors.RoleErrorCodes;
@@ -12,13 +12,13 @@ public class RoleAppService : ApplicationService, IRoleAppService
 {
     private readonly RoleManager roles;
     private readonly IRoleRepository repository;
-    private readonly IAdminAccess authorization;
+    private readonly IAdminOperationAccess authorization;
     private readonly IdentitySecurityLogManager audit;
 
     public RoleAppService(
         RoleManager roles,
         IRoleRepository repository,
-        IAdminAccess authorization,
+        IAdminOperationAccess authorization,
         IdentitySecurityLogManager audit)
     {
         this.roles = roles;
@@ -29,30 +29,34 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     public virtual async Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct)
     {
-        return await ListAsync(PageLimits.Catalog(page), ct);
+        var number = PageLimits.Catalog(page);
+        await authorization.RequireOperationAsync<IRoleAppService>(ct);
+        return await ListAsync(number, ct);
     }
 
     public virtual async Task<string[]> GetPermissionsAsync(int? page, CancellationToken ct)
     {
-        return await AvailableAsync(PageLimits.Catalog(page), ct);
+        var number = PageLimits.Catalog(page);
+        await authorization.RequireOperationAsync<IRoleAppService>(ct);
+        return await AvailableAsync(number, ct);
     }
 
     public virtual async Task CreateAsync(CreateRoleInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Roles);
+        await authorization.RequireOperationAsync<IRoleAppService>(ct);
         input.Validate();
         await SaveAsync(null, input.Name, input.Permissions, false, ct);
     }
 
     public virtual async Task UpdateAsync(Guid id, UpdateRoleInput input, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Roles);
+        await authorization.RequireOperationAsync<IRoleAppService>(ct);
         await SaveAsync(id, null, input.Permissions, false, ct);
     }
 
     public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Roles);
+        await authorization.RequireOperationAsync<IRoleAppService>(ct);
         await SaveAsync(id, null, null, true, ct);
     }
 
@@ -60,9 +64,9 @@ public class RoleAppService : ApplicationService, IRoleAppService
     {
         var change = await roles.SaveAsync(id, name, permissions, delete, ct);
         change.Result.ThrowIfFailed(InvalidRole, DuplicateRole, ProtectedRole);
-        await audit.SaveAsync(new IdentitySecurityLogContext
+        await audit.SaveAsync(new AdminSecurityLogContext
         {
-            Identity = "Nexus", ClientId = "IAM", Action = change.Action,
+            ClientId = "IAM", Action = change.Action,
             ExtraProperties = { ["RoleId"] = change.Id, ["Role"] = change.Name,
                 ["Before"] = change.Before, ["After"] = change.After }
         });
@@ -70,7 +74,6 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     private async Task<string[]> AvailableAsync(int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Roles);
         var features = ApplicationGrants.Features;
         var offset = (page - 1) * PageLimits.CatalogPageSize;
         var prefix = features.Skip(offset).Take(PageLimits.CatalogPageSize).ToArray();
@@ -80,7 +83,6 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     private async Task<List<RoleSummaryDto>> ListAsync(int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Roles);
         return (await repository.ListAsync(page, ct))
             .Select(r => new RoleSummaryDto(r.Id, r.Name, r.Permissions)).ToList();
     }

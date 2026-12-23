@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Nexus.Core.Browsers;
 using Nexus.Iam.Authorization;
-using Nexus.Iam.Permissions;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
@@ -11,12 +10,12 @@ namespace Nexus.Iam.Auditing;
 [RemoteService(false)]
 public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryAppService
 {
-    private readonly IAdminAccess authorization;
+    private readonly IAdminOperationAccess authorization;
     private readonly ISecurityLogRepository logs;
     private readonly IConfiguration configuration;
 
     public SecurityHistoryAppService(
-        IAdminAccess authorization,
+        IAdminOperationAccess authorization,
         ISecurityLogRepository logs,
         IConfiguration configuration)
     {
@@ -57,7 +56,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
 
     public virtual async Task<List<AuditRowDto>> ListAsync(string? requestId, int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Audit);
+        await authorization.RequireOperationAsync<IAuditAppService>(ct, operation: nameof(IAuditAppService.GetListAsync));
         return (await logs.ListAsync(requestId, page, ct))
             .Select(x => new AuditRowDto(x.Id, x.CreationTime, x.UserId,
                 x.UserId == null ? x.UserName : x.UserId.ToString(), x.UserName, x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),

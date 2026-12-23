@@ -5,6 +5,9 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.Users;
+using Nexus.TestBase.Fixtures;
+using Volo.Abp.Auditing;
 using Volo.Abp.Authorization;
 using Volo.Abp.Identity;
 using Volo.Abp.Security.Claims;
@@ -46,6 +49,35 @@ public class AuditTests
                 await Assert.ThrowsAsync<AbpAuthorizationException>(() => services.History.RecentAsync(reader.Id, default));
             }
             await Assert.ThrowsAsync<AbpAuthorizationException>(() => services.History.RecentAsync(reader.Id, default));
+        });
+    }
+
+    [Fact]
+    public async Task Password_is_excluded_from_application_and_security_audits()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        await fixture.GrantAsync("IAM.Users");
+        var secret = "Canary!" + Guid.NewGuid();
+        await ModuleFixture.RunAsync<NexusIamIntegrationTestsModule>(async services =>
+        {
+            var admin = ActivatorUtilities.CreateInstance<ManagementFixture>(services);
+            var reader = (await admin.Users.FindByNameAsync("reader"))!;
+            using var actor = admin.Principals.Change(new ClaimsPrincipal(
+                new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, reader.Id.ToString())], "Test")));
+            var auditing = services.GetRequiredService<IAuditingManager>();
+            using var audit = auditing.BeginScope();
+            await admin.UserService.CreateAsync(new CreateUserInput("canary", "Sample", null, null, secret));
+            await admin.UserService.GetListAsync(null, 1, 20);
+            var actions = auditing.Current!.Log.Actions;
+            Assert.Contains(actions, action => action.MethodName == nameof(IUserAppService.GetListAsync));
+            Assert.DoesNotContain(actions, action => action.Parameters?.Contains(secret) == true);
+        }, fixture.Settings);
+        await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
+        {
+            var logs = await services.Logs.GetListAsync();
+            Assert.Contains(logs, record => record.UserName == "canary");
+            Assert.DoesNotContain(secret, JsonSerializer.Serialize(logs));
         });
     }
 

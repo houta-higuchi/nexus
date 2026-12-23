@@ -10,7 +10,7 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 ## 内置权限
 
-[IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和七个功能权限。控制器和应用服务使用同一组常量。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 Names 中的权限注册到 ABP 的 Nexus 组，DbMigrator 仅在首次创建 admin 时授予该清单。动态注册的应用访问权由角色管理按应用代码生成。
+[IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和七个功能权限。五组管理接口在方法上用 [OperationPermission](../../../../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明全部必需权限。分配角色同时要求 IAM.Users 与 IAM.Roles。强制下线和会话查询声明各自的拒绝事件名。[IAdminOperationAccess](Authorization/IAdminOperationAccess.cs) 为本地授权接口，入口和服务分别复核同一声明。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 Names 中的权限注册到 ABP 的 Nexus 组，DbMigrator 仅在首次创建 admin 时授予该清单。动态注册的应用访问权由角色管理按应用代码生成。
 
 使用旧版 PermissionNames 或 InitialPermissions 的 .NET 调用方需引用本项目，改用 `Nexus.Iam.Permissions` 下的对应类型并重新编译。已有权限字符串保持不变。
 

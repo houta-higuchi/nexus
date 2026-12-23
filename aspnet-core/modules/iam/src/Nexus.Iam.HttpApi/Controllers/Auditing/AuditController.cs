@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Auditing;
-using Nexus.Iam.Permissions;
 using Volo.Abp;
 using Volo.Abp.AspNetCore.Mvc;
 
@@ -20,7 +19,6 @@ public class AuditController : AbpControllerBase, IAuditAppService
     }
 
     [HttpGet("audit")]
-    [IamPermission(IamPermissions.Audit)]
     public Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct) =>
         service.GetListAsync(requestId, page, ct);
 }

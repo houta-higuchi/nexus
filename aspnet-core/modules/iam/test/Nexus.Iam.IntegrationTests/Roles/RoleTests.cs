@@ -234,6 +234,45 @@ public class RoleTests
         });
     }
 
+    [Theory]
+    [InlineData("IAM.Users", "IAM.Roles")]
+    [InlineData("IAM.Roles", "IAM.Users")]
+    public async Task Assignment_requires_both_permissions_at_both_boundaries(string first, string second)
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        await fixture.GrantAsync(first);
+        using var api = (await fixture.LoginAsync()).Api;
+        var id = Guid.NewGuid();
+        await Inspection.RunAsync<IdentityFixture>(fixture.Settings, async services =>
+        {
+            Assert.True((await services.Users.CreateAsync(new IdentityUser(id, "assignee", "assignee@example.org"))).Succeeded);
+        });
+
+        Task AssignAsync(string[] roles) => Inspection.RunAsync<ManagementFixture>(fixture.Settings, async services =>
+        {
+            var reader = (await services.Users.FindByNameAsync("reader"))!;
+            using var actor = services.Principals.Change(new System.Security.Claims.ClaimsPrincipal(
+                new System.Security.Claims.ClaimsIdentity(
+                    [new(Volo.Abp.Security.Claims.AbpClaimTypes.UserId, reader.Id.ToString())], "Test")));
+            await services.UserService.AssignRolesAsync(id, new AssignUserRolesInput(roles));
+        });
+        Task<HttpResponseMessage> AssignHttpAsync() =>
+            api.PutAsJsonAsync($"{Users}/{id}/roles", new { roles = new[] { "Reader" } });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await AssignHttpAsync()).StatusCode);
+        await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() => AssignAsync(["Reader"]));
+        await fixture.GrantAsync(second);
+        Assert.Equal(HttpStatusCode.NoContent, (await AssignHttpAsync()).StatusCode);
+        await AssignAsync([]);
+        await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
+        {
+            var events = await services.Logs.GetListAsync();
+            Assert.Equal(2, events.Count(e => e.Action == "UserRolesChanged"));
+            Assert.Empty(await services.Users.GetRolesAsync((await services.Users.FindByIdAsync(id.ToString()))!));
+        });
+    }
+
     private class Role
     {
         private readonly Guid _id;

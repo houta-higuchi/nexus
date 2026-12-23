@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Volo.Abp.Ddd.Application.Contracts" />
     <PackageReference Include="Volo.Abp.Authorization" />
+    <ProjectReference Include="../../../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj" />
     <ProjectReference Include="../Nexus.Iam.Domain.Shared/Nexus.Iam.Domain.Shared.csproj" />
   </ItemGroup>
 </Project>

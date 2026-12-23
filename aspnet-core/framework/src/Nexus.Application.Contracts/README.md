@@ -41,3 +41,18 @@ public sealed class GetProductListInput : PageInput
 ## 服务契约
 
 业务接口在自身契约层继承 IApplicationService，并选择 [INexusReadOnlyAppService](Services/INexusReadOnlyAppService.cs) 或 [INexusCrudAppService](Services/INexusCrudAppService.cs)。只读接口提供 GetAsync 和 GetListAsync，可写接口另有 CreateAsync、UpdateAsync 和 DeleteAsync。最后一个参数均为可选取消令牌。类型参数使用具名 DTO、主键和 PageInput 派生类，写入时另传创建与更新输入类型。契约本身不加载 ABP 或发布路由，装配和行为见 [Nexus.Application](../Nexus.Application/README.md)。
+
+## 操作权限
+
+将 [OperationPermission](Authorization/OperationPermissionAttribute.cs) 放在应用服务接口方法上。参数为全部必需的权限名，按区分大小写的完整名称匹配。可选 DeniedAction 标明需要独立记录的拒绝事件。
+
+```csharp
+[OperationPermission("Directory.Users", "Directory.Roles")]
+Task AssignRolesAsync(Guid userId, AssignRolesInput input, CancellationToken ct = default);
+```
+
+- 显式控制器调用 `OperationPermissionAttribute.FindForImplementation<IApplicationService>(action)`，通过接口映射找到契约方法。实现方法无法唯一匹配契约时返回 null。
+- 应用服务调用 `OperationPermissionAttribute.Find<IUserAppService>(nameof(AssignRolesAsync))`。只查找接口本身声明的唯一同名方法。新增操作应使用独立方法名，避免重载。
+- 两个入口都须拒绝缺失、空白或空列表定义。用 `requirement?.IsGranted(effectivePermissions) == true` 校验。有效权限由业务系统根据可信用户、应用准入和授权计算，资源范围另行验证。
+
+特性提供元数据，消费者须显式执行授权。参考 [IAM 契约](../../../modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs) 和 [IAM 授权](../../../modules/iam/src/Nexus.Iam.Application/Authorization/AdminAccess.cs)。权限名仍由业务模块向权限系统注册。

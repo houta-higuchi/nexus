@@ -1,8 +1,11 @@
+using Nexus.Application.Contracts.Authorization;
+using Nexus.Iam.Permissions;
 using Volo.Abp.Application.Services;
 
 namespace Nexus.Iam.Auditing;
 
 public interface IAuditAppService : IApplicationService
 {
+    [OperationPermission(IamPermissions.Audit)]
     Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct = default);
 }

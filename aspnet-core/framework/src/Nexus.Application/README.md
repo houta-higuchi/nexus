@@ -25,3 +25,9 @@ return await query.ToPageAsync(input,
 写入后的普通输出由 Mapperly 创建。业务应用项目直接引用 Riok.Mapperly（PrivateAssets 为 all），在模块 ConfigureServices 内调用一次 `context.Services.AddMapperlyObjectMapper<TModule>();`。ABP 按约定发现 [ReadOnlyMapper](Mappings/ReadOnlyMapper.cs) 的具体映射，不逐对注册。[示例](../../test/Nexus.Application.Tests/Labels/LabelMapper.cs)用 MapperIgnoreSource 排除内部字段。只允许创建新输出，禁止覆盖已有对象。敏感字段和失败结果显式处理，禁止将输入自动写回聚合。
 
 验证命令见[测试说明](../../test/Nexus.Application.Tests/README.md)。IAM 现有服务接入范围与专用查询保留原因见 [IAM 应用层](../../../modules/iam/src/Nexus.Iam.Application/README.md)。
+
+## 授权和审计
+
+显式接口可以在契约方法上使用 [OperationPermission](../Nexus.Application.Contracts/README.md#操作权限)。入口和应用实现各自执行校验，应用层继续负责数据范围。标准 CRUD 的 AuthorizeAsync 仍由业务实现，不会自动从方法名推断权限。
+
+普通操作复用 ABP 的 Audited、DisableAuditing 和 IAuditingManager。按用例启用审计范围，含凭据的操作或字段应禁用自动审计。安全事件的内容和事务归业务模块，例如 [IAM 管理操作](../../../modules/iam/src/Nexus.Iam.Application/README.md#操作审计与安全事件)。请求日志不作为安全记录的来源。

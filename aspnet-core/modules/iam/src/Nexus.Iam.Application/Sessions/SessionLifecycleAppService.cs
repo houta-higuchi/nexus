@@ -1,6 +1,5 @@
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Pagination;
-using Nexus.Iam.Permissions;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
@@ -13,7 +12,7 @@ public class SessionLifecycleAppService : ApplicationService, ISessionLifecycleA
     private readonly SessionManager manager;
     private readonly ISessionRepository repository;
     private readonly TimeProvider time;
-    private readonly IAdminAccess authorization;
+    private readonly IAdminOperationAccess authorization;
     private readonly Volo.Abp.Users.ICurrentUser actor;
     private readonly IdentitySecurityLogManager audit;
 
@@ -21,7 +20,7 @@ public class SessionLifecycleAppService : ApplicationService, ISessionLifecycleA
         SessionManager manager,
         ISessionRepository repository,
         TimeProvider time,
-        IAdminAccess authorization,
+        IAdminOperationAccess authorization,
         Volo.Abp.Users.ICurrentUser actor,
         IdentitySecurityLogManager audit)
     {
@@ -40,7 +39,7 @@ public class SessionLifecycleAppService : ApplicationService, ISessionLifecycleA
 
     public virtual async Task<PageResultDto<DeviceSummaryDto>> OnlineAsync(Guid? owner, Guid? current, int page, CancellationToken ct)
     {
-        if (owner == null) await authorization.RequireAsync(ct, IamPermissions.Sessions);
+        if (owner == null) await authorization.RequireOperationAsync<ISessionAppService>(ct, operation: nameof(ISessionAppService.GetListAsync));
         else authorization.RequireOwner(owner);
         var now = time.GetUtcNow();
         var (total, rows) = await repository.OnlineAsync(owner, current, page, now, ct);

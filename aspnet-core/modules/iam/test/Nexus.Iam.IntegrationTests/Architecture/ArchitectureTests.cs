@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Authorization;
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,20 @@ public class ArchitectureTests
         Assert.Single(contracts.GetExportedTypes(), type =>
             type.Namespace == "Nexus.Iam.Permissions" &&
             type.IsSubclassOf(typeof(Volo.Abp.Authorization.Permissions.PermissionDefinitionProvider)));
+    }
+
+    [Fact]
+    public void Every_management_endpoint_has_a_contract_permission()
+    {
+        foreach (var controller in typeof(UserController).Assembly.GetExportedTypes()
+                     .Where(type => type.IsSubclassOf(typeof(ControllerBase))))
+        {
+            foreach (var action in controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                         .Where(method => method.GetCustomAttributes<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>().Any()))
+            {
+                Assert.NotNull(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action));
+            }
+        }
     }
 
     [Fact]

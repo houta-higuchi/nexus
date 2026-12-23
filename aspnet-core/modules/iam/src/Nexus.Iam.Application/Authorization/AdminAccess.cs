@@ -1,4 +1,8 @@
+using System.Reflection;
+using Nexus.Application.Contracts.Authorization;
+using Volo.Abp.Application.Services;
 using Nexus.Iam.Applications;
+using Nexus.Iam.Auditing;
 using Nexus.Iam.Roles;
 using Volo.Abp.Authorization;
 using Volo.Abp.DependencyInjection;
@@ -8,7 +12,8 @@ using Volo.Abp.Users;
 
 namespace Nexus.Iam.Authorization;
 
-public sealed class AdminAccess : IAdminAccess, ITransientDependency
+[ExposeServices(typeof(IAdminAccess), typeof(IAdminOperationAccess))]
+public sealed class AdminAccess : IAdminOperationAccess, ITransientDependency
 {
     private readonly ApplicationAccess access;
     private readonly IRoleRepository roles;
@@ -30,15 +35,27 @@ public sealed class AdminAccess : IAdminAccess, ITransientDependency
         this.mapper = mapper;
     }
 
-    public async Task RequireAsync(CancellationToken ct, params string[] operations)
+    public Task RequireAsync(CancellationToken ct, params string[] operations) =>
+        CheckAsync(new OperationPermissionAttribute(operations), null, ct);
+
+    public Task RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct) =>
+        CheckAsync(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action), target, ct);
+
+    public Task RequireOperationAsync<TContract>(CancellationToken ct, Guid? target, string operation)
+        where TContract : IApplicationService =>
+        CheckAsync(OperationPermissionAttribute.Find<TContract>(operation), target, ct);
+
+    private async Task CheckAsync(OperationPermissionAttribute? requirement, Guid? target, CancellationToken ct)
     {
         var id = RequireActor();
-        if (!await roles.IsActiveAsync(id, ct))
-            throw new AbpAuthorizationException();
+        if (requirement == null) throw new AbpAuthorizationException();
 
-        var granted = await PermissionsAsync(id, "IAM", ct);
-        if (!operations.All(granted.Contains))
-            throw new AbpAuthorizationException();
+        if (await roles.IsActiveAsync(id, ct) && requirement.IsGranted(await PermissionsAsync(id, "IAM", ct)))
+            return;
+
+        if (requirement.DeniedAction is { } action)
+            await RecordDenialAsync(action, target?.ToString() ?? actor.UserName);
+        throw new AbpAuthorizationException();
     }
 
     public void RequireOwner(Guid? id)
@@ -55,9 +72,9 @@ public sealed class AdminAccess : IAdminAccess, ITransientDependency
     }
 
     public Task RecordDenialAsync(string action, string? target) =>
-        audit.SaveAsync(new IdentitySecurityLogContext
+        audit.SaveAsync(new AdminSecurityLogContext(denied: true)
         {
-            Identity = "Nexus", ClientId = "IAM", Action = action, UserName = target
+            ClientId = "IAM", Action = action, UserName = target
         });
 
     public async Task<List<ApplicationSummaryDto>> ApplicationsAsync(Guid userId, int page, CancellationToken ct)

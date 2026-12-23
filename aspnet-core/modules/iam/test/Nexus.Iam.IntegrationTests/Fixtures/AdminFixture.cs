@@ -76,15 +76,7 @@ public sealed class AdminFixture : IAsyncDisposable
         string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")
     {
         using var client = Auth();
-        var path = $"/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id={clientId}&redirect_uri={callback}";
-        var context = await client.GetAsync("/auth/context?returnUrl=" + Uri.EscapeDataString(path));
-        var data = await context.Content.ReadFromJsonAsync<JsonElement>();
-        client.DefaultRequestHeaders.Add("Cookie", context.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
-        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
-        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, returnUrl = path });
-        login.EnsureSuccessStatusCode();
-        client.DefaultRequestHeaders.Remove("Cookie");
-        client.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var path = await LoginSessionAsync(client, userName, secret, clientId, callback);
         var code = QueryHelpers.ParseQuery((await client.GetAsync(path)).Headers.Location!.Query)["code"].Single()!;
         var tokens = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -97,6 +89,23 @@ public sealed class AdminFixture : IAsyncDisposable
         var api = Api();
         api.DefaultRequestHeaders.Authorization = new("Bearer", body.GetProperty("access_token").GetString());
         return (api, body.GetProperty("refresh_token").GetString()!);
+    }
+
+    public async Task<string> LoginSessionAsync(HttpClient client, string userName, string? secret = null,
+        string clientId = "iam-web", string callback = "https://iam.example.org/bff/callback")
+    {
+        var path = $"/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id={clientId}&redirect_uri={callback}";
+        var context = await client.GetAsync("/auth/context?returnUrl=" + Uri.EscapeDataString(path));
+        var data = await context.Content.ReadFromJsonAsync<JsonElement>();
+        var csrf = context.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        client.DefaultRequestHeaders.Add("Cookie", csrf);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
+        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, returnUrl = path });
+        login.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", csrf + "; " + login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        return path;
     }
 
     public async Task<HttpClient> AuthReplicaAsync()

@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Pagination;
-using Nexus.Iam.Permissions;
 using Nexus.Iam.Sessions;
 using Volo.Abp;
 using Volo.Abp.AspNetCore.Mvc;
@@ -21,7 +20,6 @@ public class SessionController : AbpControllerBase, ISessionAppService
     }
 
     [HttpGet("sessions")]
-    [IamPermission(IamPermissions.Sessions, DeniedAction = "SessionQueryDenied")]
     public Task<PageResultDto<DeviceSummaryDto>> GetListAsync(int? page, CancellationToken ct) =>
         service.GetListAsync(page, ct);
 }
