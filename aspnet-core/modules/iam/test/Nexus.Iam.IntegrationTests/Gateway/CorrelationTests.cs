@@ -1,11 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Security;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
@@ -78,12 +77,9 @@ public sealed class CorrelationTests
         await using var admin = new AdminFixture();
         await admin.StartAsync();
         await admin.GrantAsync("IAM.Audit");
-        using var reader = (await admin.LoginAsync()).Api;
-        var token = reader.DefaultRequestHeaders.Authorization!;
-        var accessToken = Assert.IsType<string>(token.Parameter);
         using var auth = admin.Auth();
-        auth.DefaultRequestHeaders.Authorization = token;
-        var user = await auth.GetFromJsonAsync<JsonElement>("/auth/session?application=IAM");
+        await admin.LoginSessionAsync(auth, "reader");
+        var issuer = new SessionRequests(admin.IssuerHandler());
 
         using var server = Certificate("api");
         using var gateway = Certificate("gateway");
@@ -100,7 +96,7 @@ public sealed class CorrelationTests
         {
             web.ConfigureLogging(log => apiLog.AddTo(log));
             ConfigureListener(web, server, gateway);
-            web.ConfigureServices(s => s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(admin.IssuerHandler));
+            web.ConfigureServices(s => s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => issuer));
         });
         await hosts.StartHostAsync(api);
         var settings = hosts.Settings;
@@ -109,30 +105,11 @@ public sealed class CorrelationTests
         settings["IAM:Secret"] = admin.Settings["IAM:Secret"];
         var proxy = await StartGatewayAsync(hosts, api, server, gateway,
             web => web.ConfigureLogging(log => gatewayLog.AddTo(log)).ConfigureServices(services =>
-                services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = admin.IssuerHandler())),
-            app =>
-            {
-                // A test-only sign-in endpoint issues a real Redis ticket for the AuthServer access token.
-                app.MapGet("/test/sign-in", async (HttpContext context) =>
-                {
-                    var properties = new AuthenticationProperties();
-                    properties.StoreTokens([
-                        new AuthenticationToken { Name = "access_token", Value = accessToken },
-                        new AuthenticationToken { Name = "expires_at", Value = DateTimeOffset.UtcNow.AddMinutes(5).ToString("O") }
-                    ]);
-                    var claims = new ClaimsIdentity([
-                        new Claim("sub", user.GetProperty("sub").GetString()!),
-                        new Claim("sid", Guid.NewGuid().ToString())
-                    ], "session");
-                    await context.SignInAsync("session", new ClaimsPrincipal(claims), properties);
-                });
-            });
-
+                services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = admin.IssuerHandler())));
         using var client = proxy.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
-        using var login = await client.GetAsync("/test/sign-in");
-        login.EnsureSuccessStatusCode();
-        client.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var ticket = await GatewayLogin.SignInAsync(client, auth, "iam-web");
+        client.DefaultRequestHeaders.Add("Cookie", ticket);
         const string header = "X-Correlation-Id";
         var forged = Guid.NewGuid().ToString("N");
         client.DefaultRequestHeaders.Add(header, forged);
@@ -140,14 +117,25 @@ public sealed class CorrelationTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         var id = Assert.Single(denied.Headers.GetValues(header));
         Assert.NotEqual(forged, id);
-        var rows = await reader.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit");
+        var accessToken = Assert.IsType<string>(issuer.AccessToken);
+        Assert.NotEmpty(accessToken);
+        var rows = await client.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit?requestId=" + id);
+        var row = Assert.Single(rows!);
+        Assert.Equal("SessionQueryDenied", row.Action);
+        Assert.Equal(id, row.RequestId);
+        var recent = await client.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit");
+        Assert.Equal(row.Id, Assert.Single(recent!, item => item.Action == "SessionQueryDenied").Id);
+        Assert.Empty((await client.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit?requestId=" + forged))!);
         foreach (var log in new[] { apiLog, gatewayLog })
         {
             Assert.Single(log.Messages, line => line.Contains(id) && line.Contains("403"));
             Assert.DoesNotContain(log.Messages, line => line.Contains(forged) || line.Contains("private-query")
-                || line.Contains(accessToken));
+                || line.Contains(accessToken) || line.Contains(ticket));
         }
-        Assert.Equal(id, Assert.Single(rows!, row => row.Action == "SessionQueryDenied").RequestId);
+        var incoming = gatewayLog.Trace(id);
+        var downstream = apiLog.Trace(id);
+        Assert.Equal(incoming.TraceId, downstream.TraceId);
+        Assert.NotEqual(incoming.SpanId, downstream.SpanId);
     }
 
     private static void ConfigureListener(IWebHostBuilder web, X509Certificate2 server, X509Certificate2 gateway)
@@ -162,7 +150,7 @@ public sealed class CorrelationTests
     }
 
     private static async Task<WebApplication> StartGatewayAsync(TestEnvironment hosts, WebApplication api,
-        X509Certificate2 server, X509Certificate2 gateway, Action<IWebHostBuilder> configure, Action<WebApplication> map)
+        X509Certificate2 server, X509Certificate2 gateway, Action<IWebHostBuilder> configure, Action<WebApplication>? map = null)
     {
         var settings = hosts.Settings;
         settings["IAM:Api"] = api.Urls.Single();
@@ -180,13 +168,28 @@ public sealed class CorrelationTests
                         options.RemoteCertificateValidationCallback = (_, peer, _, _) => server.Equals(peer)));
                 configure(web);
             });
-            map(proxy);
+            map?.Invoke(proxy);
             await hosts.StartHostAsync(proxy);
             return proxy;
         }
         finally
         {
             File.Delete(file);
+        }
+    }
+
+    private sealed class SessionRequests : DelegatingHandler
+    {
+        public string? AccessToken;
+
+        public SessionRequests(HttpMessageHandler inner) : base(inner)
+        {
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            AccessToken = request.Headers.Authorization?.Parameter;
+            return base.SendAsync(request, ct);
         }
     }
 
@@ -204,8 +207,28 @@ public sealed class CorrelationTests
         public ILogger CreateLogger(string categoryName) => this;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel level) => true;
+        private readonly ConcurrentQueue<IReadOnlyList<KeyValuePair<string, object?>>> _requests =
+            new ConcurrentQueue<IReadOnlyList<KeyValuePair<string, object?>>>();
+
         public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, exception) + exception);
+            Func<TState, Exception?, string> formatter)
+        {
+            Messages.Enqueue(formatter(state, exception) + exception);
+            if (state is IReadOnlyList<KeyValuePair<string, object?>> values && values.Any(v => v.Key == "StatusCode"))
+                _requests.Enqueue(values);
+        }
+
+        public (ActivityTraceId TraceId, ActivitySpanId SpanId) Trace(string id)
+        {
+            var request = Assert.Single(_requests, r => r.Any(v => v.Key == "CorrelationId" && Equals(v.Value, id)));
+            var fields = request.ToDictionary();
+            Assert.Equal(403, fields["StatusCode"]);
+            var trace = Assert.IsType<ActivityTraceId>(fields["TraceId"]);
+            var span = Assert.IsType<ActivitySpanId>(fields["SpanId"]);
+            Assert.NotEqual(default, trace);
+            Assert.NotEqual(default, span);
+            return (trace, span);
+        }
 
         public void Dispose()
         {

@@ -28,6 +28,16 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 
 [Desk 示例页](TestData/Desk/index.html) 随项目复制到输出目录下的 `TestData/Desk/`。[BrowserFixture](Fixtures/BrowserFixture.cs) 在第三个站点启动时将该目录作为 Web 根目录。
 
+## 不启用浏览器的联合验收
+
+从 [IAM 兼容基线](../../../../docs/framework/baseline.md#框架接入后的差异) 核对框架迁移范围。下列命令只检查双站点登录和请求追踪。运行全部 IAM 用例时去掉筛选条件。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~SiteSessionTests|FullyQualifiedName~CorrelationTests'
+```
+
+[GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，网关转发到 IAM 的测试使用 Kestrel 和临时证书。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
+
 ## 定位失败
 
 | 场景 | 建议先看 |
@@ -50,7 +60,8 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 | 个人设备归属、直接强制下线拒绝与事务回滚 | [DevicesTests](Sessions/DevicesTests.cs)、[DirectLogoutTests](Sessions/DirectLogoutTests.cs) |
 | Redis 故障、并发续期和站点隔离 | [GatewayTests](Gateway/GatewayTests.cs)、[TicketRenewalTests](Gateway/TicketRenewalTests.cs) |
 | 旧登录 Cookie、跨实例票据和站点密钥隔离 | [DataProtectionTests](Gateway/DataProtectionTests.cs)，无需 Docker |
-| 网关到 IAM 的双向 TLS、请求日志和拒绝审计 | [CorrelationTests](Gateway/CorrelationTests.cs) |
+| 网关到 IAM 的双向 TLS、TraceId 与 SpanId、按响应关联值精确查询拒绝审计 | [CorrelationTests](Gateway/CorrelationTests.cs) |
+| 同一登录分别经过 IAM 和 File 的 OIDC 回调、票据互换与代理隔离 | [SiteSessionTests](Gateway/SiteSessionTests.cs) |
 | 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
 | 管理员首次改密、创建用户、分配角色与撤权 | [DeliveryTests](Administration/DeliveryTests.cs) |
 | 动态接入第三个应用 | [ThirdClientTests](Gateway/ThirdClientTests.cs) |

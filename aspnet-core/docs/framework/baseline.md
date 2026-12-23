@@ -53,3 +53,17 @@ for csproj in services/src/*/*.csproj gateways/src/*/*.csproj; do
 done
 dotnet test Nexus.slnx -m:1 --no-build --logger trx --results-directory obj/baseline/tests --filter 'FullyQualifiedName~ArchitectureTests|FullyQualifiedName~ApplicationContractsTests|FullyQualifiedName~LoginPolicyTests|FullyQualifiedName~PersistenceTests|FullyQualifiedName~BootstrapTests|FullyQualifiedName~Direct_service_calls|FullyQualifiedName~AdminDevicesTests|FullyQualifiedName~AuthorizationTests|FullyQualifiedName~GatewayTests'
 ```
+
+## 框架接入后的差异
+
+[工单 17](../../../.scratch/dotnet-framework/issues/17-iam-integration.md) 以工单 13、14、15、16 全部合入的版本 e5dde5a 对照上面的冻结值。[IAM 集成测试说明](../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md) 列出各场景入口。
+
+| 核对范围 | 框架接入后的行为与验证 |
+|---|---|
+| 工程与部署 | 解决方案增至 43 个项目。新增 26 个框架及其测试项目、1 个架构测试项目。原有项目和四个发布入口保留，IAM 仍按六层装配。架构检查读取项目引用、程序集引用与模块声明。 |
+| 迁移与数据库 | 迁移目录及快照对象与冻结值相同。DbMigrator 经通用迁移入口初始化，业务宿主不自动迁移。数据库诊断分类移入 PostgreSQL 组件。PersistenceTests、BootstrapTests、DatabaseConstraintTests 验证模型、重复初始化、唯一约束、过滤和回滚。 |
+| 管理 API | 五组 23 个操作仍通过显式控制器发布。原控制器上的权限标记移至契约。AdminFilter 和直接调用各自检查当前权限，拒绝事件只写一次。ArchitectureTests、PaginationTests、RoleTests 复核远程描述、参数、DTO、分页和联合权限。 |
+| 错误与事务 | 管理接口沿用空 204、400、404 和带业务码的校验及冲突响应。ConcurrencyProtocolTests 对同类并发冲突验证管理 409 和个人资料 412。AuthServer 仍在认证前打开事务，登录失败记录和成功后写 Cookie 由 AdminLoginTests、ProtectionTests 验证。审计清理由周期任务调度，AuditCleanupTests 验证失败回滚和次日提交。 |
+| 令牌与会话 | 会话校验及登出通知改用命名客户端，默认超时仍为 10 秒、4 秒。AuthorizationTests、RegistrationTests、AdminDevicesTests 验证 PKCE、刷新、客户端轮换、会话并发和强制退出。 |
+| 双站点 | Redis 连接与密钥环由组件统一装配，站点、应用名和票据格式保留。连接串和密钥配置错误在启动阶段发现。GatewayTests、DataProtectionTests、TicketRenewalTests 分别验证来源和代理边界、旧票据与跨实例续期。运行时缓存故障仍返回 503 和 no-store。 |
+| 关联与追踪 | 三个 Web 宿主只启用通用管道的关联、日志及外层异常处理。网关新增唯一的 X-Correlation-Id 响应头，默认各宿主独立生成。启用[双向 TLS](../../gateways/src/Nexus.WebGateway/README.md#跨服务关联)后，可用网关返回的 ID 调用 `GET /api/iam/audit?requestId=<ID>` 查询 IAM 拒绝事件。需要 IAM.Audit。未经验证的上游不能指定审计关联值。 |
