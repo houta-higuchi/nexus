@@ -1,7 +1,10 @@
-using Nexus.Application.Contracts.Authorization;
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.HttpApi.Users;
 using Nexus.Iam.IntegrationTests.Fixtures;
@@ -77,14 +80,42 @@ public class ArchitectureTests
         await fixture.StartAsync();
         using var api = fixture.Api();
         var definition = await api.GetStringAsync("/api/abp/api-definition?includeTypes=true");
+        using var document = JsonDocument.Parse(definition);
+        var descriptions = document.RootElement.GetProperty("modules").EnumerateObject()
+            .SelectMany(module => module.Value.GetProperty("controllers").EnumerateObject())
+            .Select(controller => controller.Value)
+            .Where(controller => controller.GetProperty("type").GetString()!.StartsWith("Nexus.Iam."))
+            .ToArray();
+        var endpoints = fixture.ApiEndpoints().Where(endpoint =>
+            endpoint.RoutePattern.RawText?.StartsWith("api/iam/") == true).ToArray();
+        var routes = endpoints.Select(endpoint =>
+            (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single(), endpoint.RoutePattern.RawText));
+        Assert.Equal(endpoints.Length, routes.Distinct().Count());
+
+        var actions = endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()!)
+            .ToArray();
+        var expected = new List<MethodInfo>();
         foreach (var contract in typeof(IUserAppService).Assembly.GetTypes()
                      .Where(t => t.IsInterface && typeof(IApplicationService).IsAssignableFrom(t)))
         {
             if (contract.GetCustomAttribute<Volo.Abp.RemoteServiceAttribute>()?.IsEnabled == false)
+            {
                 Assert.DoesNotContain(contract.FullName!, definition);
-            else
-                Assert.Contains(contract.FullName!, definition);
+                Assert.DoesNotContain(actions, action => contract.IsAssignableFrom(action.ControllerTypeInfo));
+                continue;
+            }
+
+            Assert.Contains(contract.FullName!, definition);
+            var controller = Assert.Single(typeof(UserController).Assembly.GetExportedTypes(), contract.IsAssignableFrom);
+            var methods = controller.GetInterfaceMap(contract).TargetMethods;
+            expected.AddRange(methods);
+            var description = Assert.Single(descriptions, item => item.GetProperty("type").GetString() == controller.FullName);
+            var names = description.GetProperty("actions").EnumerateObject()
+                .Select(action => action.Value.GetProperty("name").GetString());
+            Assert.Equal(methods.Select(method => method.Name).Order(), names.Order());
         }
+        Assert.Equal(expected.Count, actions.Length);
+        Assert.All(expected, method => Assert.Single(actions, action => action.MethodInfo == method));
         Assert.Contains("Nexus.Iam.Users.IUserAppService", definition);
         foreach (var type in new[]
         {

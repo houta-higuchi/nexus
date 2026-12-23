@@ -41,7 +41,7 @@ internal static class ControllerRules
     public static bool HasValidPublication(Type contract, Type service, IEnumerable<Type> controllers)
     {
         var explicitControllers = controllers.Where(contract.IsAssignableFrom).ToArray();
-        var publication = service.GetCustomAttribute<RemoteServiceAttribute>()?.IsEnabled;
+        var publication = service.GetCustomAttribute<RemoteServiceAttribute>(inherit: false)?.IsEnabled;
         if (contract.GetCustomAttribute<RemoteServiceAttribute>()?.IsEnabled == false)
             return publication == false && explicitControllers.Length == 0;
         if (publication.HasValue) return publication.Value && explicitControllers.Length == 0;

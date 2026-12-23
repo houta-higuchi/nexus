@@ -16,6 +16,7 @@ public sealed class PublicationRuleTests
     [InlineData(typeof(ExplicitService), false, false)]
     [InlineData(typeof(ConventionService), false, true)]
     [InlineData(typeof(ConventionService), true, false)]
+    [InlineData(typeof(InheritedService), false, false)]
     [InlineData(typeof(LocalService), true, false)]
     [InlineData(typeof(LocalService), false, false)]
     public void A_remote_contract_has_one_publication_path(Type service, bool hasController, bool expected)
@@ -51,9 +52,16 @@ public sealed class PublicationRuleTests
     }
 
     [RemoteService(true)]
-    private sealed class ConventionService : ExplicitService
+    private class ConventionService : ExplicitService
     {
         public ConventionService()
+        {
+        }
+    }
+
+    private sealed class InheritedService : ConventionService
+    {
+        public InheritedService()
         {
         }
     }

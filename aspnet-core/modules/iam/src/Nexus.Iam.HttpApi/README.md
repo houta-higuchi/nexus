@@ -12,7 +12,7 @@
 
 ## 装配和验证
 
-模块入口为 [NexusIamHttpApiModule](NexusIamHttpApiModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。
+模块入口为 [NexusIamHttpApiModule](NexusIamHttpApiModule.cs)。项目作为类库加载，通过 [Nexus.HttpApi](../../../../framework/src/Nexus.HttpApi/README.md) 的 AddNexusControllers 注册当前程序集。IAM 不启用约定式发布。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。
 
 ```sh
 dotnet build modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj

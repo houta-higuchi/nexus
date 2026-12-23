@@ -24,4 +24,4 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 
 业务层与宿主均提供模块入口。纯技术库和纯测试可以没有模块入口。装配项目逐项声明需要加载的本地模块，直接引用的纯库不进入 DependsOn。集成测试可在宿主的传递依赖范围内选择要装配的模块。
 
-现有 IAM 服务继续由手写控制器发布。检查约定发布时以服务实现上的显式 `[RemoteService(true)]` 声明为准，不允许同一契约另设手写控制器。该检查只核对声明。约定端点装配和实际路由清单由[发布工单](../../../.scratch/dotnet-framework/issues/13-http-api.md)验证。
+现有 IAM 服务继续由手写控制器发布。检查约定发布时以服务实现上的显式 `[RemoteService(true)]` 声明为准，不允许同一契约另设手写控制器。继承的发布标记不生效。[Nexus.HttpApi](../../framework/src/Nexus.HttpApi/README.md) 按具名契约限制标准操作。[约定发布测试](../../framework/test/Nexus.HttpApi.Tests/Publication/PublicationTests.cs) 和 [IAM 宿主验收](../../modules/iam/test/Nexus.Iam.IntegrationTests/Architecture/ArchitectureTests.cs) 分别对照实际端点和 ABP API 描述。

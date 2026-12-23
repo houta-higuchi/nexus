@@ -2,6 +2,7 @@
   <PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Volo.Abp.AspNetCore.Mvc" />
+    <ProjectReference Include="../../../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj" />
     <ProjectReference Include="../Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj" />
   </ItemGroup>
 </Project>

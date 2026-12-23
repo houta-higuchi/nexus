@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
@@ -69,6 +70,9 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public Task GrantAsync(params string[] permissions) => Inspection.RunAsync<IdentityFixture>(Settings, services =>
         services.Permissions.SeedAsync("R", "Reader", permissions));
+
+    public IEnumerable<RouteEndpoint> ApiEndpoints() =>
+        ((IEndpointRouteBuilder)_api).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
 
     public HttpClient Api() => _api.GetTestClient();
 

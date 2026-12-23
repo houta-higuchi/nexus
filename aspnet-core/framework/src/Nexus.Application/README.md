@@ -8,7 +8,7 @@
 2. 业务 Application 引用 Nexus.Application，在模块上声明 `[DependsOn(typeof(NexusApplicationModule))]`。持久化由宿主另行加载[仓储模块](../Nexus.EntityFrameworkCore/README.md)。通过 DI 解析业务接口调用，保留 ABP 的参数校验、工作单元和代理拦截。
 3. [只读实现](../../test/Nexus.Application.Tests/Labels/LabelDirectoryAppService.cs)继承 `NexusReadOnlyAppService<TEntity, TDto, TKey, TListInput>`，构造注入 IReadOnlyRepository。只提供 GetAsync 与 GetListAsync。详情未找到或不在数据范围内抛出 EntityNotFoundException。
 4. [可写实现](../../test/Nexus.Application.Tests/Labels/LabelAppService.cs)继承 `NexusCrudAppService<TEntity, TDto, TKey, TListInput, TCreateInput, TUpdateInput>`，构造注入 IRepository 和模块的 IObjectMapper。额外提供 CreateAsync、UpdateAsync、DeleteAsync。CreateEntityAsync 构造聚合，UpdateEntityAsync 调用聚合行为。默认键创建时刷新以取得数据库生成的键，其他写入由外层工作单元保存。删除使用仓储语义。复杂删除规则可在派生服务中重写，必须保留授权和数据范围校验。
-5. 在业务模块实现受保护的 AuthorizeAsync。每次调用都须检查对应的 [NexusOperation](Services/NexusOperation.cs)，未知或未授权的操作应拒绝。Scope 默认保留仓储查询，按需限制可见资源，详情、列表、更新与删除均经过该范围。新对象归属由创建逻辑从可信上下文确定。HTTP 发布需另行显式选择。此组件不扫描发布服务。
+5. 在业务模块实现受保护的 AuthorizeAsync。每次调用都须检查对应的 [NexusOperation](Services/NexusOperation.cs)，未知或未授权的操作应拒绝。Scope 默认保留仓储查询，按需限制可见资源，详情、列表、更新与删除均经过该范围。新对象归属由创建逻辑从可信上下文确定。HTTP 发布需另行[显式选择](../Nexus.HttpApi/README.md)。此组件不扫描发布服务。
 
 ## 查询与映射
 

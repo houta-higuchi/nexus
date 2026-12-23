@@ -23,6 +23,8 @@
 | [Nexus.EntityFrameworkCore](framework/src/Nexus.EntityFrameworkCore/README.md) | 类库 | 注册上下文、默认聚合仓储与业务映射 |
 | [Nexus.EntityFrameworkCore.PostgreSql](framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) | 类库 | 按上下文启用 PostgreSQL |
 | [Nexus.EntityFrameworkCore.Tests](framework/test/Nexus.EntityFrameworkCore.Tests/README.md) | 测试 | 验证聚合读写和多上下文配置隔离 |
+| [Nexus.HttpApi](framework/src/Nexus.HttpApi/README.md) | 类库 | 显式控制器、标准服务约定发布与错误处理 |
+| [Nexus.HttpApi.Tests](framework/test/Nexus.HttpApi.Tests/README.md) | 测试 | 核对实际路由、API 描述、绑定和状态码 |
 | [Nexus.HttpClients](framework/src/Nexus.HttpClients/README.md) | 类库 | 出站 HTTP 的命名客户端、超时、脱敏和受信关联 |
 | [Nexus.HttpClients.Tests](framework/test/Nexus.HttpClients.Tests/README.md) | 测试 | 验证出站配置、头隔离和失败处理 |
 | [Nexus.Redis](framework/src/Nexus.Redis/README.md) | 类库 | 按需加载 Redis 连接、验证配置和探测可用性 |

@@ -33,7 +33,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 | 场景 | 建议先看 |
 | --- | --- |
 | 文件、目录、模块与 HTTP 签名的正反例 | [StructureRuleTests](../../../../test/Nexus.Architecture.Tests/Rules/StructureRuleTests.cs) |
-| 分层依赖、接口解析与远程 API 描述 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
+| 分层依赖、接口解析、API 描述与真实端点逐动作唯一性 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
 | IAM 模块映射解析与两种应用输出 | [ApplicationMappingTests](Applications/ApplicationMappingTests.cs) |
 | 空库迁移、种子失败回滚、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
 | 管理 API 409 与个人资料 412 | [ConcurrencyProtocolTests](Bootstrap/ConcurrencyProtocolTests.cs) |

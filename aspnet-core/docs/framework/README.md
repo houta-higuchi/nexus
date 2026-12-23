@@ -13,6 +13,7 @@
 | 如何校验分页、限制排序并保留 IAM 参数 | [分页契约](../../framework/src/Nexus.Application.Contracts/README.md) |
 | 如何实现只读与 CRUD 服务、投影和输出映射 | [Nexus.Application](../../framework/src/Nexus.Application/README.md) · [调用示例与测试](../../framework/test/Nexus.Application.Tests/README.md) |
 | 如何接入聚合仓储与上下文映射 | [EF Core](../../framework/src/Nexus.EntityFrameworkCore/README.md) · [PostgreSQL](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) |
+| 如何发布只读与 CRUD API 并保留特殊协议 | [Nexus.HttpApi](../../framework/src/Nexus.HttpApi/README.md) · [端点与错误验证](../../framework/test/Nexus.HttpApi.Tests/README.md) |
 | 如何配置出站 HTTP 与受信目标 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/README.md) |
 | 如何注册 Redis 和使用可选健康检查 | [Nexus.Redis](../../framework/src/Nexus.Redis/README.md) · [BFF 票据与租约](../../framework/src/Nexus.Bff/README.md) |
 | 如何启动普通 API 和控制关联来源 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/README.md) · [宿主测试](../../framework/test/Nexus.AspNetCore.Tests/README.md) |

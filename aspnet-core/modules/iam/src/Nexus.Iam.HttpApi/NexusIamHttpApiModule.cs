@@ -1,10 +1,11 @@
-using Volo.Abp.AspNetCore.Mvc;
+using Nexus.HttpApi;
+using Nexus.HttpApi.Registration;
 using Volo.Abp.Modularity;
 
 namespace Nexus.Iam.HttpApi;
 
 [DependsOn(typeof(NexusIamApplicationContractsModule),
-    typeof(AbpAspNetCoreMvcModule))]
+    typeof(NexusHttpApiModule))]
 public class NexusIamHttpApiModule : AbpModule
 {
     public NexusIamHttpApiModule()
@@ -14,6 +15,6 @@ public class NexusIamHttpApiModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.AddScoped<AdminFilter>();
-        context.Services.AddControllers().AddApplicationPart(typeof(NexusIamHttpApiModule).Assembly);
+        context.Services.AddNexusControllers<NexusIamHttpApiModule>();
     }
 }

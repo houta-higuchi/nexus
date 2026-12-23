@@ -1,0 +1,7 @@
+# Nexus.HttpApi.Tests
+
+在 aspnet-core 执行 `dotnet test framework/test/Nexus.HttpApi.Tests`。使用 [TestEnvironment](../Nexus.Integration.TestBase/README.md)、[普通启动器](../../src/Nexus.AspNetCore/README.md) 和 TestServer，无需数据库或 Docker。
+
+[测试模块](NexusHttpApiTestsModule.cs) 选择本程序集的标准服务，注册测试认证方案和重复业务码。认证头仅在此测试中构造示例身份。[发布测试](Publication/PublicationTests.cs) 将 API 描述与实际端点逐条对照。Topic 通过继承提供两个读操作，额外的公开删除方法不会发布。Draft 只继承远程标记，Orphan 未声明具名应用服务契约，两者均不发布。
+
+Note 验证五条 CRUD 路由、请求体、主键和空删除响应。不同 ID 触发业务冲突、验证、权限、资源缺失、并发、依赖故障与未知异常。这里不验证持久化，数据库行为见[应用服务测试](../Nexus.Application.Tests/README.md)。IAM 的显式控制器、权限和 409/412 差异由 [IAM 集成测试](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md) 覆盖。
