@@ -33,6 +33,8 @@ docker compose exec redis redis-cli ping
 
 AuthServer 与网关还需分别设置 KeyDirectory、KeyCertificate 和 KeyCertificatePassword。各服务副本共享本服务的受限密钥目录和加密证书，认证中心与网关的目录及证书分离。禁止使用 Testing 环境或把客户端密钥写入前端。
 
+[Data Protection](../../../aspnet-core/framework/src/Nexus.DataProtection/README.md) 在启动时检查三项配置。KeyCertificate 指向带 RSA 私钥的 PFX，密码不能为空。如同时配置了 `Nexus__DataProtection__KeyDirectory`、`Nexus__DataProtection__KeyCertificate` 或 `Nexus__DataProtection__KeyCertificatePassword`，各项优先使用带前缀的值。滚动更新时保持目录、证书及 Site 大小写一致，确保原票据仍可读取。
+
 先串行运行迁移程序，成功后撤下初始管理员密码。重复初始化不会重置已轮换的凭据。按下列顺序在独立进程中启动服务，webroot 指向构建产物。
 
 ```sh

@@ -44,6 +44,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 | 登录设备和安全历史的回退文案、会话标识与替换后的 UTC 时钟 | [SessionCreationTests](Sessions/SessionCreationTests.cs) |
 | 会话查询、强制下线的授权、审计次数和响应关联 ID | [AdminDevicesTests](Sessions/AdminDevicesTests.cs) |
 | Redis 故障、并发续期和站点隔离 | [GatewayTests](Gateway/GatewayTests.cs)、[TicketRenewalTests](Gateway/TicketRenewalTests.cs) |
+| 旧登录 Cookie、跨实例票据和站点密钥隔离 | [DataProtectionTests](Gateway/DataProtectionTests.cs)，无需 Docker |
 | 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
 | 管理员首次改密、创建用户、分配角色与撤权 | [DeliveryTests](Administration/DeliveryTests.cs) |
 | 动态接入第三个应用 | [ThirdClientTests](Gateway/ThirdClientTests.cs) |

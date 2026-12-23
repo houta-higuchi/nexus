@@ -20,6 +20,8 @@ dotnet run --project services/src/Nexus.AuthServer -- --webroot="$PWD/../apps/ss
 
 生产环境通过配置注入 SigningCertificate、EncryptionCertificate、KeyCertificate 的 PFX 路径及同名追加 Password 的密码。KeyDirectory 指向 AuthServer 实例间共享的受限目录，与网关隔离。Testing 环境仅供自动化测试，会使用临时密钥。
 
+[Data Protection](../../../framework/src/Nexus.DataProtection/README.md) 维持应用名 `Nexus.AuthServer`。OpenIddict 的签名和加密证书仍由认证中心独立加载。
+
 ## 登录与会话接口
 
 BFF 请求 GET /connect/authorize，使用 code、S256、openid offline_access、state 和 nonce。未登录时转至 /login，页面将 returnUrl 原样传给 GET /auth/context，从响应取得 name、icon 与 csrfToken。POST /auth/login 发送 JSON 字段 userName、password、returnUrl 和请求头 X-CSRF-TOKEN，成功后导航至返回的 redirectUri。门户访问省略 returnUrl。401 统一提示认证失败，403 表示无应用访问权，409 表示还需其他认证步骤。
