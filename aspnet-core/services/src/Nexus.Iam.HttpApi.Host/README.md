@@ -22,6 +22,24 @@ dotnet build services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj
 dotnet run --project services/src/Nexus.Iam.HttpApi.Host
 ```
 
+## 可选的 Nacos 启动配置
+
+[宿主模块](NexusIamHttpApiHostModule.cs)直接依赖 [Nexus.Configuration.Nacos](../../../framework/src/Nexus.Configuration.Nacos/README.md)。[IamHost.CreateAsync](Program.cs) 在装配 ABP 前完成加载。默认关闭，离线开发无需连接参数。
+
+按组件说明从部署环境注入只读账号、密码和以下引导参数。使用部署环境的真实 Namespace ID。
+
+```sh
+export Nacos__Enabled=true
+export Nacos__ServerUrl=https://config.example.org/nacos
+export Nacos__NamespaceId=staging
+export Nacos__Group=NEXUS
+export Nacos__DataId=iam-api.json
+```
+
+在目标文档发布 `{"Audit":{"RetentionDays":7}}`，撤去同名的命令行和 `Audit__RetentionDays` 环境覆盖后重启。按键优先级从高到低为显式测试覆盖、命令行、环境变量、Nacos、本地应用配置文件、消费者默认值。合法文档缺少该键且无其他来源时，仍保留 90 天。启用后若取不到有效文档，宿主启动失败。
+
+在隔离环境执行下方 Nacos 测试，核对宿主读到 7 且清理保留 6 天前、删除 8 天前的记录。运行中发布或断开不会改变已加载值。回退时先恢复必要的本地配置，再设置 `Nacos__Enabled=false` 并重启，核对审计保留期。缩短保留期前先确认数据保留要求，回退无法恢复已删除的记录。
+
 ## 路由与权限
 
 [AdminFilter](../../../modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 从 Bearer 令牌获取身份，调用认证中心的 `/auth/session?application=IAM` 复核会话，再检查当前有效权限。以下路径均以 `/api/iam` 开头。
@@ -41,5 +59,5 @@ dotnet run --project services/src/Nexus.Iam.HttpApi.Host
 在 `aspnet-core/` 下执行。测试通过 Docker 启动隔离数据库。
 
 ```sh
-dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~AuditTests'
+dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~AuditTests|FullyQualifiedName~Nacos'
 ```
