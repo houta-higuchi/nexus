@@ -4,6 +4,7 @@
 
 | 我要了解 | 阅读入口 |
 |---|---|
+| 如何独立运行架构检查 | [Nexus.Architecture.Tests](../../test/Nexus.Architecture.Tests/README.md) |
 | 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |
 | 项目能引用哪些层 | [依赖方向](dependency-graph.md) |

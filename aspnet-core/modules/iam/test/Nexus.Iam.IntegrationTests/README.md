@@ -24,7 +24,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 
 [xUnit 配置](xunit.runner.json) 关闭本工程测试集合并发。最后一条还限制 MSBuild 并发并输出 TRX 明细，可按开始和结束时间核对串行执行情况。检查失败数和跳过数均为零。使用 `--no-build` 前必须确认当前配置的项目已重新构建。
 
-[Inspection](Fixtures/Inspection.cs) 在测试工作单元内创建带构造函数依赖的夹具。业务测试按场景选用身份、审计、种子或管理夹具。[架构测试](Architecture/ArchitectureTests.cs) 核对项目、C# 源码、模块依赖及服务边界。检查范围和例外见[测试说明](../../../../docs/testing.md)。
+[Inspection](Fixtures/Inspection.cs) 在测试工作单元内创建带构造函数依赖的夹具。业务测试按场景选用身份、审计、种子或管理夹具。[架构测试](Architecture/ArchitectureTests.cs) 核对 IAM 的必要依赖、权限和服务边界。解决方案与源码检查由[独立架构工程](../../../../test/Nexus.Architecture.Tests/README.md)执行。检查范围和例外见[测试说明](../../../../docs/testing.md)。
 
 [Desk 示例页](TestData/Desk/index.html) 随项目复制到输出目录下的 `TestData/Desk/`。[BrowserFixture](Fixtures/BrowserFixture.cs) 在第三个站点启动时将该目录作为 Web 根目录。
 
@@ -32,7 +32,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 
 | 场景 | 建议先看 |
 | --- | --- |
-| 文件、目录、模块与 HTTP 签名的正反例 | [StructureRuleTests](Architecture/StructureRuleTests.cs) |
+| 文件、目录、模块与 HTTP 签名的正反例 | [StructureRuleTests](../../../../test/Nexus.Architecture.Tests/Rules/StructureRuleTests.cs) |
 | 分层依赖、接口解析与远程 API 描述 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
 | IAM 模块映射解析与两种应用输出 | [ApplicationMappingTests](Applications/ApplicationMappingTests.cs) |
 | 空库迁移、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |

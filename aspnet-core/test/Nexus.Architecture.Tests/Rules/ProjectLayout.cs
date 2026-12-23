@@ -1,4 +1,4 @@
-namespace Nexus.Iam.IntegrationTests.Architecture;
+namespace Nexus.Architecture.Tests.Rules;
 
 internal static class ProjectLayout
 {
@@ -6,6 +6,8 @@ internal static class ProjectLayout
     {
         var parts = path.Split('/');
         var name = Path.GetFileNameWithoutExtension(path);
+        if (parts is ["test", _, _])
+            return IsTest(name) && parts[1] == name && parts[2] == name + ".csproj";
         if (parts is ["modules", var module, _, _, _])
         {
             if (!name.StartsWith($"Nexus.{module}.", StringComparison.OrdinalIgnoreCase))
@@ -17,13 +19,14 @@ internal static class ProjectLayout
         return parts[^3] == (IsTest(name) ? "test" : "src") && parts[^2] == name && parts[^1] == name + ".csproj";
     }
 
-    public static bool HasValidDirectory(string project, string path)
+    public static bool HasValidDirectory(string project, string path, bool framework = false)
     {
         var parts = path.Split('/');
         if (parts.Length == 1)
             return path == "Program.cs" || path == project.Replace(".", "") + "Module.cs";
         if (parts.Any(p => p is "Misc" or "Common" or "Helpers" or "Utils"))
             return false;
+        if (framework) return true;
         if (project.EndsWith(".Domain", StringComparison.Ordinal))
             return parts[0] == "Data" || parts.Length >= 3 && !parts.Contains("Dtos");
         if (project.EndsWith(".EntityFrameworkCore", StringComparison.Ordinal))
@@ -38,10 +41,10 @@ internal static class ProjectLayout
     public static bool IsTest(string name) =>
         name.EndsWith("Tests", StringComparison.Ordinal) || name.EndsWith(".TestBase", StringComparison.Ordinal);
 
-    public static string ExpectedNamespace(string project, string path)
+    public static string ExpectedNamespace(string project, string path, bool framework)
     {
         var directories = path.Split('/')[..^1];
-        var layer = string.Join(".", project.Split('.').Skip(2));
+        var layer = framework ? "" : string.Join(".", project.Split('.').Skip(2));
         if (layer is "Domain.Shared" or "Domain" or "Application.Contracts" or "Application")
         {
             var module = project[..^(layer.Length + 1)];

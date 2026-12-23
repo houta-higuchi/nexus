@@ -100,7 +100,7 @@ Nexus.Iam.Application.Contracts/       Nexus.Iam.Application/
 
 ## 宿主、网关与技术组件
 
-`services/`、`gateways/` 和 `framework/` 下的生产项目放在 `src/<项目>/`，独立测试按需放在 `test/<测试项目>/`。跨宿主的 IAM 场景测试保留在 `modules/iam/test/Nexus.Iam.IntegrationTests/`。移动时同步更新解决方案、项目引用、资源路径、启动和部署脚本、测试及文档链接。
+`services/`、`gateways/` 和 `framework/` 下的生产项目放在 `src/<项目>/`，独立测试按需放在 `test/<测试项目>/`。独立架构检查在 [test/Nexus.Architecture.Tests](../test/Nexus.Architecture.Tests/README.md)。纯技术库和纯单元测试可省略 ABP 入口，仍需 README 和职责目录。跨宿主的 IAM 场景测试保留在 `modules/iam/test/Nexus.Iam.IntegrationTests/`。移动时同步更新解决方案、项目引用、资源路径、启动和部署脚本、测试及文档链接。
 
 | 项目 | 目录与职责 |
 | --- | --- |

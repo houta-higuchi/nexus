@@ -3,8 +3,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Domain.Entities;
 
-namespace Nexus.Iam.IntegrationTests.Architecture;
+namespace Nexus.Architecture.Tests.Rules;
 
 internal static class ControllerRules
 {
@@ -35,5 +36,36 @@ internal static class ControllerRules
         return typeof(FileResult).IsAssignableFrom(result) || typeof(Stream).IsAssignableFrom(result) ||
             action.GetParameters().Any(p => typeof(IFormFile).IsAssignableFrom(p.ParameterType) ||
                 typeof(Stream).IsAssignableFrom(p.ParameterType) || p.IsDefined(typeof(FromHeaderAttribute)));
+    }
+
+    public static bool HasValidPublication(Type contract, Type service, IEnumerable<Type> controllers)
+    {
+        var explicitControllers = controllers.Where(contract.IsAssignableFrom).ToArray();
+        var publication = service.GetCustomAttribute<RemoteServiceAttribute>()?.IsEnabled;
+        if (contract.GetCustomAttribute<RemoteServiceAttribute>()?.IsEnabled == false)
+            return publication == false && explicitControllers.Length == 0;
+        if (publication.HasValue) return publication.Value && explicitControllers.Length == 0;
+        return explicitControllers is [var controller] && HasValidActions(controller) &&
+            controller.GetConstructors().Single().GetParameters().Any(p => p.ParameterType == contract);
+    }
+
+    public static bool HasValidContract(Type contract)
+    {
+        var visited = new HashSet<Type>();
+        return contract.GetInterfaces().Append(contract).SelectMany(t => t.GetMethods())
+            .All(m => Safe(m.ReturnType) && m.GetParameters().All(p => Safe(p.ParameterType)));
+
+        bool Safe(Type type)
+        {
+            if (!visited.Add(type)) return true;
+            if (typeof(IEntity).IsAssignableFrom(type) || typeof(IQueryable).IsAssignableFrom(type))
+                return false;
+            if (type.HasElementType) return Safe(type.GetElementType()!);
+            if (!type.GenericTypeArguments.All(Safe)) return false;
+            if (type.Assembly.GetName().Name?.StartsWith("Nexus.") != true) return true;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public;
+            return type.GetProperties(flags).All(p => Safe(p.PropertyType)) &&
+                type.GetFields(flags).All(f => Safe(f.FieldType));
+        }
     }
 }

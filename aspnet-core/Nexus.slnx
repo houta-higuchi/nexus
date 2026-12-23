@@ -30,4 +30,7 @@
     <Project Path="services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
     <Project Path="services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
   </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Nexus.Architecture.Tests/Nexus.Architecture.Tests.csproj" />
+  </Folder>
 </Solution>

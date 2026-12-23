@@ -2,19 +2,20 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Nexus.Iam.IntegrationTests.Architecture;
+namespace Nexus.Architecture.Tests.Rules;
 
 internal static class SourceRules
 {
-    public static string? Check(string project, string path, string source, string? entryType = null)
+    public static string? Check(string project, string path, string source, string? entryType = null,
+        bool framework = false)
     {
         var root = CSharpSyntaxTree.ParseText(source, path: path).GetCompilationUnitRoot();
         if (IsGenerated(project, path, root)) return null;
-        if (!ProjectLayout.HasValidDirectory(project, path)) return "目录不符合职责约定";
+        if (!ProjectLayout.HasValidDirectory(project, path, framework)) return "目录不符合职责约定";
         var topLevel = root.Members.OfType<GlobalStatementSyntax>().Any();
         if (!topLevel || root.Members.Any(m => m is not GlobalStatementSyntax))
         {
-            var expected = ProjectLayout.ExpectedNamespace(project, path);
+            var expected = ProjectLayout.ExpectedNamespace(project, path, framework);
             if (root.Members is not [FileScopedNamespaceDeclarationSyntax ns] || ns.Name.ToString() != expected)
                 return "需要文件范围命名空间 " + expected;
         }
@@ -35,7 +36,7 @@ internal static class SourceRules
                     m.Identifier.ValueText == "Main" && m.Modifiers.Any(SyntaxKind.StaticKeyword));
             if (!entry && type.Modifiers.Any(SyntaxKind.PublicKeyword) && name != Path.GetFileNameWithoutExtension(path))
                 return "公开顶级类型需要同名文件 " + name + ".cs";
-            if (!ProjectLayout.HasValidRole(project, path, name, type is InterfaceDeclarationSyntax))
+            if (!framework && !ProjectLayout.HasValidRole(project, path, name, type is InterfaceDeclarationSyntax))
                 return "类型职责与项目或目录不一致 " + name;
         }
 
@@ -47,7 +48,9 @@ internal static class SourceRules
         if (!ProjectLayout.IsTest(project) && path.Contains('/') &&
             root.DescendantNodes().OfType<SimpleNameSyntax>().Any(n =>
                 n.Identifier.ValueText is "RequestServices" or "LazyServiceProvider" or "IServiceProvider"
-                    or "GetRequiredService" or "GetService" or "FromServices" or "FromServicesAttribute"))
+                    or "GetRequiredService" or "GetService" or "GetServices" or "GetKeyedService"
+                    or "GetRequiredKeyedService" or "FromServices" or "FromServicesAttribute"
+                    or "FromKeyedServices" or "FromKeyedServicesAttribute"))
             return "服务只能在装配边界解析";
         return null;
     }

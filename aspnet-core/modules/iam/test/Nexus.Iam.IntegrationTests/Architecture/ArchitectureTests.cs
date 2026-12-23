@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Xml.Linq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.EntityFrameworkCore;
@@ -20,7 +19,7 @@ public class ArchitectureTests
     {
     }
 
-    private static readonly Dictionary<string, string[]> Allowed = new Dictionary<string, string[]>()
+    private static readonly Dictionary<string, string[]> RequiredIamLayers = new Dictionary<string, string[]>()
     {
         ["Domain.Shared"] = Array.Empty<string>(),
         ["Domain"] = new string[] { "Domain.Shared" },
@@ -29,84 +28,6 @@ public class ArchitectureTests
         ["EntityFrameworkCore"] = new string[] { "Domain" },
         ["HttpApi"] = new string[] { "Application.Contracts" }
     };
-
-    private static DirectoryInfo SolutionDirectory()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "Nexus.slnx")))
-            directory = directory.Parent;
-        Assert.NotNull(directory);
-        return directory;
-    }
-
-    [Fact]
-    public void Solution_projects_and_source_files_follow_the_layout()
-    {
-        var root = SolutionDirectory().FullName;
-        var projects = XDocument.Load(Path.Combine(root, "Nexus.slnx")).Descendants("Project")
-            .Select(p => p.Attribute("Path")!.Value).ToArray();
-        var onDisk = new[] { "framework", "gateways", "modules", "services" }
-            .SelectMany(area => Directory.EnumerateFiles(Path.Combine(root, area), "*.csproj", SearchOption.AllDirectories))
-            .Select(file => RelativePath(root, file))
-            .Where(path => !path.Split('/').Any(p => p is "bin" or "obj"));
-        Assert.Equal(onDisk.Order(), projects.Order());
-
-        var references = new Dictionary<string, string[]>();
-        var errors = new List<string>();
-        foreach (var project in projects)
-        {
-            Assert.True(ProjectLayout.IsValid(project), project);
-            var file = Path.Combine(root, project);
-            var folder = Path.GetDirectoryName(file)!;
-            Assert.True(File.Exists(Path.Combine(folder, "README.md")), project);
-            references[project] = XDocument.Load(file).Descendants("ProjectReference")
-                .Select(r => Path.GetFullPath(r.Attribute("Include")!.Value.Replace('\\', '/'), folder))
-                .Select(target => RelativePath(root, target)).ToArray();
-            Assert.All(references[project], target => Assert.Contains(target, projects));
-
-            foreach (var source in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
-            {
-                var path = RelativePath(folder, source);
-                if (path.Split('/')[0] is "bin" or "obj") continue;
-                var entryType = path == "Program.cs"
-                    ? Assembly.Load(Path.GetFileName(folder)).EntryPoint?.DeclaringType?.Name
-                    : null;
-                var error = SourceRules.Check(Path.GetFileName(folder), path, File.ReadAllText(source), entryType);
-                if (error != null) errors.Add($"{RelativePath(root, source)} {error}");
-            }
-        }
-        Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-
-        foreach (var (project, direct) in references)
-        {
-            var module = Path.Combine(root, Path.GetDirectoryName(project)!, ModuleRules.ModuleName(project) + ".cs");
-            Assert.True(File.Exists(module), project);
-            Assert.True(ModuleRules.IsValid(project, File.ReadAllText(module), direct, Reachable(project)), project);
-        }
-
-        IEnumerable<string> Reachable(string project)
-        {
-            var seen = new HashSet<string>();
-            var queue = new Queue<string>(references[project]);
-            while (queue.TryDequeue(out var reference))
-            {
-                if (!seen.Add(reference)) continue;
-                yield return reference;
-                foreach (var dependency in references[reference]) queue.Enqueue(dependency);
-            }
-        }
-    }
-
-    private static string RelativePath(string root, string file) =>
-        Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
-
-    [Fact]
-    public void Every_http_action_uses_its_injected_contract_or_a_protocol_binding()
-    {
-        var controllers = typeof(UserController).Assembly.GetExportedTypes()
-            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(ControllerBase)));
-        Assert.All(controllers, controller => Assert.True(ControllerRules.HasValidActions(controller), controller.FullName));
-    }
 
     [Fact]
     public void Contracts_publish_the_builtin_permission_names_and_definition_provider()
@@ -121,27 +42,16 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void Layer_references_and_module_dependencies_match()
+    public void Iam_still_loads_all_six_layers_with_their_required_dependencies()
     {
-        var directory = SolutionDirectory();
-        var root = Path.Combine(directory.FullName, "modules", "iam", "src");
-        foreach (var (layer, dependencies) in Allowed)
+        foreach (var (layer, dependencies) in RequiredIamLayers)
         {
-            var name = "Nexus.Iam." + layer;
-            var project = XDocument.Load(Path.Combine(root, name, name + ".csproj"));
-            var references = project.Descendants("ProjectReference")
-                .Select(x => Path.GetFileNameWithoutExtension(x.Attribute("Include")!.Value));
-            var assembly = Assembly.Load(name);
+            var assembly = Assembly.Load("Nexus.Iam." + layer);
             var module = Assert.Single(assembly.GetExportedTypes(), t => t.IsSubclassOf(typeof(AbpModule)));
             var dependsOn = module.GetCustomAttributes<DependsOnAttribute>()
                 .SelectMany(a => a.GetDependedTypes()).Select(t => t.Assembly.GetName().Name!)
-                .Where(n => n.StartsWith("Nexus.", StringComparison.Ordinal));
-            var expected = dependencies.Select(d => "Nexus.Iam." + d).Order().ToArray();
-            Assert.Equal(expected, references.Order());
-            Assert.Equal(expected, dependsOn.Order());
-            if (layer != "EntityFrameworkCore")
-                Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a =>
-                    a.Name!.Contains("EntityFrameworkCore") || a.Name.StartsWith("Npgsql"));
+                .Where(n => n.StartsWith("Nexus.Iam.", StringComparison.Ordinal));
+            Assert.Equal(dependencies.Select(d => "Nexus.Iam." + d).Order(), dependsOn.Order());
         }
     }
 

@@ -14,7 +14,7 @@
 | EntityFrameworkCore.Tests | 实体配置、仓储、事务及数据库约束 | `Sessions/SessionRepositoryTests.cs` |
 | IntegrationTests | HTTP、真实宿主、跨组件流程、浏览器集成及架构检查 | `Users/UserManagementTests.cs`、`Users/UserBrowserTests.cs` |
 
-分层测试镜像业务名称，文件多时再细分职责。集成测试按业务场景分组，浏览器和 HTTP 测试同目录。跨场景装配、数据和架构检查分别放 Fixtures、TestData 和 Architecture。需要独立运行或共享检查时再考虑 HttpApi.Tests 或 Architecture.Tests。技术项目的独立测试目标路径见[目录规范](project-structure.md)。
+分层测试镜像业务名称，文件多时再细分职责。集成测试按业务场景分组，浏览器和 HTTP 测试同目录。跨场景装配、数据和架构检查分别放 Fixtures、TestData 和 Architecture。跨项目检查在 [Nexus.Architecture.Tests](../test/Nexus.Architecture.Tests/README.md)，无需 Docker。技术项目的独立测试目标路径见[目录规范](project-structure.md)。
 
 ## 验证选择
 
@@ -30,7 +30,8 @@
 ```bash
 dotnet restore Nexus.slnx
 dotnet build Nexus.slnx --no-restore
-dotnet test Nexus.slnx --no-build --filter FullyQualifiedName~IntegrationTests.Architecture
+dotnet test test/Nexus.Architecture.Tests --no-build -m:1
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 --filter FullyQualifiedName~Architecture
 dotnet test Nexus.slnx --no-build
 ```
 
@@ -38,10 +39,10 @@ dotnet test Nexus.slnx --no-build
 
 ## 已启用的架构检查
 
-[IAM 集成工程](../modules/iam/test/Nexus.Iam.IntegrationTests/README.md) 包含下列检查。运行时从测试输出向上查找 Nexus.slnx 和源码。分层测试工程只需保留源码和项目文件，无需单独加载其构建产物。
+[通用架构检查](../test/Nexus.Architecture.Tests/README.md) 从测试输出向上查找 Nexus.slnx 和源码，自动引用生产项目进行反射检查。[IAM 集成工程](../modules/iam/test/Nexus.Iam.IntegrationTests/README.md) 保留六层必需依赖、权限名称、显式控制器、容器解析与真实 API 描述验收。
 
-- **Unit Test** 用 [StructureRuleTests](../modules/iam/test/Nexus.Iam.IntegrationTests/Architecture/StructureRuleTests.cs) 验证路径、公开顶级类型数量和文件名、命名空间、技术职责、特殊 HTTP 签名、生成文件、项目和模块依赖的正反例。可单独筛选 `FullyQualifiedName~StructureRuleTests`。
-- **Static Analysis** 用 [ArchitectureTests](../modules/iam/test/Nexus.Iam.IntegrationTests/Architecture/ArchitectureTests.cs) 对照解决方案和四个工程目录。核对项目路径、项目引用、README、模块入口和本地模块依赖。检查模块入口时解析当前源码作用域中的特性及类型别名。生产项目与分层测试的模块依赖对照直接引用，集成测试可经宿主装配引用图内的模块。另以反射检查 IAM 六层的程序集、ABP 模块依赖和控制器实现。
+- **Unit Test** 用 [StructureRuleTests](../test/Nexus.Architecture.Tests/Rules/StructureRuleTests.cs)、[DependencyRuleTests](../test/Nexus.Architecture.Tests/Rules/DependencyRuleTests.cs) 和 [PublicationRuleTests](../test/Nexus.Architecture.Tests/Rules/PublicationRuleTests.cs) 验证源码、引用与发布规则的正反例。
+- **Static Analysis** 用 [ArchitectureTests](../test/Nexus.Architecture.Tests/Solution/ArchitectureTests.cs) 对照解决方案与 framework、gateways、modules、services、test。核对路径、项目引用、README、包、程序集引用和模块入口。按[依赖方向](framework/dependency-graph.md)区分业务层、框架、宿主和测试。模块声明解析作用域内的类型与特性别名，只比对需要加载的本地模块。集成测试可通过宿主加载引用图内的模块。公开服务接口检查嵌套输入、返回值的实体和查询对象，以及显式控制器与约定声明的互斥。
 - **Integration Test** 验证模块装配、DI 代理、映射器解析、远程描述、路由、授权、敏感字段和审计行为。数据库相关用例使用隔离的实际数据库环境。浏览器自动化归入集成测试。
 - **Build Verification** 检查解决方案、工程引用、资源路径、生成器及受影响宿主的构建。迁移项目路径时同步验证脚本和发布入口。
 

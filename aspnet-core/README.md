@@ -19,6 +19,7 @@
 | [Nexus.Iam.Domain.Tests](modules/iam/test/Nexus.Iam.Domain.Tests/README.md) | 测试 | 领域测试 |
 | [Nexus.Iam.Application.Tests](modules/iam/test/Nexus.Iam.Application.Tests/README.md) | 测试 | 应用层测试 |
 | [Nexus.Iam.EntityFrameworkCore.Tests](modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/README.md) | 测试 | 持久化测试 |
+| [Nexus.Architecture.Tests](test/Nexus.Architecture.Tests/README.md) | 测试 | 解决方案、源码、依赖、契约与发布检查 |
 | [Nexus.Iam.IntegrationTests](modules/iam/test/Nexus.Iam.IntegrationTests/README.md) | 测试 | 运行专项测试或包含浏览器的全量回归 |
 
 ## IAM 应用服务

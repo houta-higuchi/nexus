@@ -1,20 +1,22 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Nexus.Iam.IntegrationTests.Architecture;
+namespace Nexus.Architecture.Tests.Rules;
 
 internal static class ModuleRules
 {
-    public static bool IsValid(string path, string source, string[] references, IEnumerable<string> reachable)
+    public static bool IsValid(string path, string? source, string[] references, IEnumerable<string> reachable,
+        IReadOnlySet<string>? modules = null)
     {
-        if (path.Split('/') is ["modules", var owner, "src", ..])
+        if (!references.All(r => DependencyRules.CanReference(path, r))) return false;
+        if (source == null)
+            return path.StartsWith("framework/") || ProjectLayout.IsTest(Path.GetFileNameWithoutExtension(path));
+
+        // 纯库只参与编译依赖检查，不能被列为待装配的模块。
+        if (modules != null)
         {
-            foreach (var reference in references)
-            {
-                if (reference.Split('/') is ["modules", var other, ..] && owner != other &&
-                    !reference.EndsWith(".Application.Contracts.csproj", StringComparison.Ordinal))
-                    return false;
-            }
+            references = references.Where(modules.Contains).ToArray();
+            reachable = reachable.Where(modules.Contains);
         }
 
         var classes = CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()

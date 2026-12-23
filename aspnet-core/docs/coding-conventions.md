@@ -13,7 +13,7 @@
 | `Directory.Build.targets` | 需要时增加统一构建检查 |
 | `Nexus.slnx` | 解决方案组织，虚拟目录尽量对应物理目录 |
 
-项目文件只声明所需依赖，特有配置说明理由。项目引用和 ABP 的 `[DependsOn]` 分别检查，确保直接使用的层有明确依赖。
+项目文件只声明所需依赖，特有配置说明理由。纯技术库和纯单元测试可省略模块入口。需要装配的项目直接继承 AbpModule。项目引用和 ABP 的 `[DependsOn]` 分别检查，确保直接使用的层有明确依赖。
 
 ## 领域服务和应用服务
 
@@ -89,12 +89,12 @@
 ## EF Core 装配与仓储
 
 1. DbContext 保留 DbSet 和装配入口。先调用基类及所需 ABP 模块配置，再调用本模块的 ModelBuilder 扩展，例如 `builder.ConfigureIam()`。
-2. 扩展方法逐项注册独立的 `IEntityTypeConfiguration<T>`。ABP 内置模型的补充配置排在默认配置之后。检查索引、过滤条件、主键和并发标记。参见 [ABP EF Core 集成建议](https://github.com/abpframework/abp/blob/dev/docs/en/framework/architecture/best-practices/entity-framework-core-integration.md)。
-3. 标准聚合优先复用 ABP 仓储。确有自定义需求才增加接口和 `EfCoreXxxRepository`，标准实现优先继承 EfCoreRepository。特殊查询可用专用接口。数据库 LINQ、SQL、锁和查询优化留在实现内。
+2. 独立的 `IEntityTypeConfiguration<T>` 按上下文发现，避免跨上下文套用。现有逐项注册在迁移后移除。ABP 内置模型的补充配置排在默认配置之后。检查索引、过滤条件、主键和并发标记。参见 [ABP EF Core 集成建议](https://github.com/abpframework/abp/blob/dev/docs/en/framework/architecture/best-practices/entity-framework-core-integration.md)。
+3. 标准聚合优先复用 ABP 仓储。确有自定义需求才增加接口和 `EfCoreXxxRepository`，标准实现优先继承 EfCoreRepository。特殊查询可用专用接口。Application 可在工作单元内通过通用仓储组合提供程序无关的 LINQ，使用异步执行抽象。SQL、行锁和提供程序专用查询留在实现内。
 4. 设计时工厂单独命名为 XxxDbContextFactory。模块维护迁移和快照，DbMigrator 调度执行。业务宿主不在启动时自动迁移数据库。
 
 ## HTTP 与应用契约
 
-普通业务 API 使用显式控制器，实现与注入同一个应用服务接口。沿用请求方法、路由、参数绑定和响应契约。RPC 使用可序列化的具名 DTO，禁止返回实体、匿名对象、元组或查询对象。仅经明确评审的场景启用自动控制器，验证无重复暴露。
+IAM 和特殊协议保留显式控制器。普通手写操作实现与注入同一个应用服务接口。沿用请求方法、路由、参数绑定和响应契约。RPC 使用可序列化的具名 DTO，禁止返回实体、匿名对象、元组或查询对象。新标准 CRUD 可以显式选择约定发布，禁止默认发布全部应用服务。同一操作只发布一次。本地服务在接口和实现上均标记 `[RemoteService(false)]`。
 
 文件上传下载、流、响应头和回调等特殊协议可使用独立签名。仅在存在协议差异时增加 Request 或 Response，控制器完成转换后调用应用服务契约。`IFormFile` 和 `HttpContext` 留在 HTTP 适配层。迁移过滤器时保留身份、权限、拒绝审计、事务和错误转换的顺序，并验证应用层自身的授权。

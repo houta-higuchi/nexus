@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Nexus.Iam.Users;
+using Volo.Abp;
+using Volo.Abp.Application.Services;
 using Xunit;
 
-namespace Nexus.Iam.IntegrationTests.Architecture;
+namespace Nexus.Architecture.Tests.Rules;
 
 public sealed class StructureRuleTests
 {
@@ -12,6 +13,11 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
+    [InlineData("test/Nexus.Architecture.Tests/Nexus.Architecture.Tests.csproj", true)]
+    [InlineData("test/Nexus.Desk/Nexus.Desk.csproj", false)]
+    [InlineData("framework/test/Nexus.TestBase/Nexus.TestBase.csproj", true)]
+    [InlineData("framework/test/Nexus.Core.Tests/Nexus.Core.Tests.csproj", true)]
+    [InlineData("framework/src/Nexus.Core/Nexus.Core.csproj", true)]
     [InlineData("services/src/Nexus.Desk/Nexus.Desk.csproj", true)]
     [InlineData("services/Nexus.Desk/Nexus.Desk.csproj", false)]
     [InlineData("modules/iam/test/Nexus.Iam.Domain.Tests/Nexus.Iam.Domain.Tests.csproj", true)]
@@ -51,6 +57,7 @@ public sealed class StructureRuleTests
     [InlineData("Role", "public class Role { public int Number { get; set; } }", false)]
     [InlineData("Role", "public class Role { public string Name => string.Empty; }", false)]
     [InlineData("Role", "public class Role { void Load() => provider.GetService<Role>(); }", false)]
+    [InlineData("Role", "public class Role { void Load() => provider.GetRequiredKeyedService<Role>(1); }", false)]
     [InlineData("Role", "public class Role {} // GetService", true)]
     public void Only_one_explicit_public_top_level_declaration_matches_its_file(
         string file, string declaration, bool expected)
@@ -77,11 +84,15 @@ public sealed class StructureRuleTests
     [InlineData("Nexus.Iam.HttpApi", "Controllers/Users/UserController.cs", "Nexus.Iam.HttpApi.Users", "class UserController", true)]
     [InlineData("Nexus.Iam.HttpApi", "Controllers/Users/UserController.cs", "Nexus.Iam.HttpApi.Controllers.Users", "class UserController", false)]
     [InlineData("Nexus.Iam.Domain.Tests", "Users/UserTests.cs", "Nexus.Iam.Domain.Tests.Users", "class UserTests", true)]
+    [InlineData("Nexus.EntityFrameworkCore", "Registration/Registration.cs", "Nexus.EntityFrameworkCore.Registration", "class Registration", true)]
+    [InlineData("Nexus.Application.Contracts", "Pagination/PageInput.cs", "Nexus.Application.Contracts.Pagination", "class PageInput", true)]
+    [InlineData("Nexus.HttpApi", "Publishing/Endpoint.cs", "Nexus.HttpApi.Publishing", "class Endpoint", true)]
     [InlineData("Nexus.Bff", "Endpoints/Callback.cs", "Nexus.Bff", "class Callback", false)]
     public void Namespace_and_declaration_belong_to_the_same_layer_and_responsibility(
         string project, string path, string ns, string type, bool expected)
     {
-        var result = SourceRules.Check(project, path, $"namespace {ns}; public {type} {{}}");
+        var result = SourceRules.Check(project, path, $"namespace {ns}; public {type} {{}}",
+            framework: project is "Nexus.EntityFrameworkCore" or "Nexus.Application.Contracts" or "Nexus.HttpApi" or "Nexus.Bff");
         Assert.Equal(expected, result == null);
     }
 
@@ -101,7 +112,7 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
-    [InlineData(typeof(Nexus.Iam.HttpApi.Users.UserController), true)]
+    [InlineData(typeof(PublicationRuleTests.ReportController), true)]
     [InlineData(typeof(UploadController), true)]
     [InlineData(typeof(MixedController), false)]
     [InlineData(typeof(InheritedController), false)]
@@ -123,7 +134,7 @@ public sealed class StructureRuleTests
 
     private sealed class InheritedController : ExportController
     {
-        public InheritedController(IUserAppService service)
+        public InheritedController(PublicationRuleTests.IReport service)
         {
         }
 
@@ -132,7 +143,7 @@ public sealed class StructureRuleTests
 
     private sealed class UploadController : ControllerBase
     {
-        public UploadController(IUserAppService service)
+        public UploadController(PublicationRuleTests.IReport service)
         {
         }
 
@@ -144,7 +155,7 @@ public sealed class StructureRuleTests
 
     private sealed class MixedController : ControllerBase
     {
-        public MixedController(IUserAppService service)
+        public MixedController(PublicationRuleTests.IReport service)
         {
         }
 
@@ -152,9 +163,14 @@ public sealed class StructureRuleTests
         public IActionResult Get() => Ok();
     }
 
+    [RemoteService(false)]
+    private interface ILocalService : IApplicationService
+    {
+    }
+
     private sealed class LocalController : ControllerBase
     {
-        public LocalController(IProfileAppService service)
+        public LocalController(ILocalService service)
         {
         }
 
