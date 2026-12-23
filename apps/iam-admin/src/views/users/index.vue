@@ -1,63 +1,58 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import type { UpdateUserInput, User } from '#/api/user';
+import type { ModalScope } from '#/hooks';
+
+import { computed, onMounted, ref } from 'vue';
 
 import { useAccessStore } from '@vben/stores';
 import { Page } from '@vben/common-ui';
 import {
-  Alert, Button, Card, Form, FormItem, Input, Modal, Popconfirm, Select, Space, Table, Tag,
+  Alert, Button, Card, Popconfirm, Space, Table, Tag,
 } from 'ant-design-vue';
 
 import {
   createUser, deleteUser, forceLogoutUser, getRoleNames, getUserList, resetUserPassword,
-  setUserActive, setUserRoles, unlockUser, updateUser, type User,
+  setUserActive, setUserRoles, unlockUser, updateUser,
 } from '#/api/user';
+import { useForm, useModal } from '#/hooks';
+
+import { columns } from './config/columns';
+import { passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
+import { passwordFormConfig } from './config/password-form';
+import { getRoleFormConfig } from './config/role-form';
+import { searchFormConfig } from './config/search';
+import { getUserFormConfig } from './config/user-form';
 
 const access = useAccessStore();
-const resetting = ref<User>();
-const assigning = ref<User>();
-const roleOptions = ref<string[]>([]);
-const selected = ref<string[]>([]);
 
-async function chooseRoles(user: User) {
-  error.value = '';
-  try {
-    roleOptions.value = await getRoleNames();
-    selected.value = [...user.roles];
-    assigning.value = user;
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
+// 查询
+const filter = ref('');
+const [SearchForm, searchFormApi] = useForm<{ userName?: string }>(searchFormConfig, {
+  onSubmit: handleSearch,
+  onReset: handleSearch,
+});
+
+function handleSearch({ userName }: { userName?: string } = {}) {
+  filter.value = userName?.trim() ?? '';
+  return loadUsers();
 }
 
+// 列表与行操作
 const rows = ref<User[]>([]);
 const page = ref(1);
 const total = ref(0);
 const pageSize = 20;
-const search = ref('');
-const filter = ref('');
 const loading = ref(false);
-const saving = ref(false);
-const error = ref('');
-const open = ref(false);
-const editing = ref('');
-const draft = reactive({ email: '', name: '', password: '', phoneNumber: '', userName: '' });
+const savingRow = ref(false);
+const loadError = ref('');
+const actionError = ref('');
 let requestId = 0;
 
-const columns = [
-  { dataIndex: 'userName', title: '用户名' },
-  { dataIndex: 'name', title: '姓名' },
-  { key: 'status', title: '状态' },
-  { key: 'roles', title: '角色' },
-  { dataIndex: 'creationTime', title: '创建时间' },
-  { dataIndex: 'lastModificationTime', title: '修改时间' },
-  { dataIndex: 'lastLoginTime', title: '最后登录时间' },
-  { key: 'actions', title: '操作', width: 560 },
-];
-
-async function load(number = 1) {
+async function loadUsers(number = 1, source: 'query' | 'refresh' = 'query') {
   const id = ++requestId;
   loading.value = true;
-  error.value = '';
+  loadError.value = '';
+  actionError.value = '';
   try {
     const result = await getUserList({ page: number, pageSize, userName: filter.value });
     if (id !== requestId) return;
@@ -68,83 +63,201 @@ async function load(number = 1) {
     if (id !== requestId) return;
     rows.value = [];
     total.value = 0;
-    error.value = (e as Error).message;
+    page.value = number;
+    loadError.value = source === 'refresh'
+      ? '操作已成功，列表刷新失败，请重试读取。'
+      : (e as Error).message;
   } finally {
     if (id === requestId) loading.value = false;
   }
 }
 
-function edit(user?: User) {
-  editing.value = user?.id ?? '';
-  Object.assign(draft, {
-    email: user?.email ?? '', name: user?.name ?? '', password: '',
-    phoneNumber: user?.phoneNumber ?? '', userName: user?.userName ?? '',
-  });
-  error.value = '';
-  open.value = true;
-}
-
-function close() {
-  draft.password = '';
-  resetting.value = undefined;
-  assigning.value = undefined;
-  open.value = false;
-  error.value = '';
-}
-
-async function mutate(write: () => Promise<void>, action?: 'create' | 'delete') {
-  if (saving.value) return;
-  saving.value = true;
+async function handleRowAction(write: () => Promise<void>, action?: 'delete') {
+  if (savingRow.value) return;
+  savingRow.value = true;
   try {
     await write();
-    close();
-    if (action === 'create') filter.value = search.value = '';
     const next = action === 'delete' && rows.value.length === 1 ? page.value - 1 : page.value;
-    await load(action === 'create' ? 1 : Math.max(1, next));
+    await loadUsers(Math.max(1, next), 'refresh');
   } catch (e) {
-    error.value = (e as Error).message;
+    actionError.value = (e as Error).message;
   } finally {
-    saving.value = false;
+    savingRow.value = false;
   }
 }
 
-function save() {
-  const { password, name, userName } = draft;
-  if (!userName.trim() || !name.trim() ||
-      (!editing.value && (!password.trim() || password.length < 15))) {
-    error.value = '请输入用户名、姓名及创建时所需的 15 至 128 位密码';
+// 新增与编辑
+const editing = ref(false);
+const userReady = ref(false);
+const userError = ref('');
+const [UserForm, userFormApi] = useForm<UpdateUserInput & { password?: string }>(
+  computed(() => getUserFormConfig(editing.value)),
+);
+const [UserModal, userModalApi] = useModal<User>(userModalConfig, {
+  onOpened: handleUserOpened,
+  onConfirm: handleUserSave,
+  onBeforeClose: () => userFormApi.resetForm(),
+});
+
+function handleEditUser(user?: User) {
+  editing.value = !!user;
+  userError.value = '';
+  userReady.value = false;
+  userModalApi.setState({ title: user ? '编辑用户' : '新增用户' });
+  userModalApi.open(user);
+}
+
+async function handleUserOpened(scope: ModalScope<User>) {
+  await userFormApi.resetForm();
+  if (!scope.isCurrent()) return;
+  const user = scope.getData();
+  if (user) {
+    await userFormApi.setValues({
+      email: user.email ?? '',
+      name: user.name,
+      phoneNumber: user.phoneNumber ?? '',
+      userName: user.userName,
+    });
+  }
+  if (scope.isCurrent()) userReady.value = true;
+}
+
+async function handleUserSave(scope: ModalScope<User>) {
+  userError.value = '';
+  const values = await userFormApi.validateAndGetValues();
+  if (!values || !scope.isCurrent()) return;
+  const user = scope.getData();
+  const { email, name, phoneNumber, userName, password } = values;
+  const profile = { email, name, phoneNumber, userName };
+  try {
+    if (user) await updateUser(user.id, profile);
+    else if (password) await createUser({ ...profile, password });
+    else return;
+  } catch (e) {
+    if (scope.isCurrent()) userError.value = (e as Error).message;
     return;
   }
-  return editing.value
-    ? mutate(() => updateUser(editing.value, draft))
-    : mutate(() => createUser(draft), 'create');
+  if (!scope.isCurrent()) return;
+  await scope.close();
+  if (!user) {
+    await searchFormApi.resetForm();
+    filter.value = '';
+  }
+  await loadUsers(user ? page.value : 1, 'refresh');
 }
 
-function savePassword() {
-  const user = resetting.value;
-  if (user) return mutate(() => resetUserPassword(user.id, { password: draft.password }));
+// 重置密码
+const passwordReady = ref(false);
+const passwordError = ref('');
+const [PasswordForm, passwordFormApi] = useForm<{ password: string }>(passwordFormConfig);
+const [PasswordModal, passwordModalApi] = useModal<User>(passwordModalConfig, {
+  async onOpened(scope) {
+    await passwordFormApi.resetForm();
+    if (scope.isCurrent()) passwordReady.value = true;
+  },
+  onBeforeClose: () => passwordFormApi.resetForm(),
+  onConfirm: handlePasswordSave,
+});
+
+function handleResetPassword(user: User) {
+  passwordReady.value = false;
+  passwordError.value = '';
+  passwordModalApi.setState({ title: `重置密码 · ${user.userName}` });
+  passwordModalApi.open(user);
 }
 
-function saveRoles() {
-  const user = assigning.value;
-  if (user) return mutate(() => setUserRoles(user.id, { roles: selected.value }));
+async function handlePasswordSave(scope: ModalScope<User>) {
+  passwordError.value = '';
+  const values = await passwordFormApi.validateAndGetValues();
+  const user = scope.getData();
+  if (!user || !values || !scope.isCurrent()) return;
+  try {
+    await resetUserPassword(user.id, values);
+  } catch (e) {
+    if (scope.isCurrent()) passwordError.value = (e as Error).message;
+    return;
+  }
+  if (!scope.isCurrent()) return;
+  await scope.close();
+  await loadUsers(page.value, 'refresh');
 }
 
-onMounted(() => load());
+// 分配角色
+const roleOptions = ref<string[]>([]);
+const roleReady = ref(false);
+const roleError = ref('');
+const [RoleForm, roleFormApi] = useForm<{ roles: string[] }>(
+  computed(() => getRoleFormConfig(roleOptions.value)),
+);
+const [RoleModal, roleModalApi] = useModal<User>(roleModalConfig, {
+  onOpened: loadRoles,
+  onConfirm: handleRoleSave,
+});
+
+function handleAssignRoles(user: User) {
+  roleReady.value = false;
+  roleError.value = '';
+  roleModalApi.setState({ title: `分配角色 · ${user.userName}` });
+  roleModalApi.open(user);
+}
+
+function handleRetryRoles() {
+  const user = roleModalApi.getData();
+  if (user) handleAssignRoles(user);
+}
+
+async function loadRoles(scope: ModalScope<User>) {
+  try {
+    await roleFormApi.resetForm();
+    const user = scope.getData();
+    if (!scope.isCurrent() || !user) return;
+    const options = await getRoleNames();
+    if (!scope.isCurrent()) return;
+    roleOptions.value = options;
+    await roleFormApi.setValues({ roles: [...user.roles] });
+    if (scope.isCurrent()) roleReady.value = true;
+  } catch (e) {
+    if (scope.isCurrent()) roleError.value = (e as Error).message;
+    // 由 Modal 保持禁止确认，重试时重新初始化本次授权。
+    throw e;
+  }
+}
+
+async function handleRoleSave(scope: ModalScope<User>) {
+  roleError.value = '';
+  const values = await roleFormApi.validateAndGetValues();
+  const user = scope.getData();
+  if (!user || !values || !scope.isCurrent()) return;
+  try {
+    await setUserRoles(user.id, values);
+  } catch (e) {
+    if (scope.isCurrent()) roleError.value = (e as Error).message;
+    return;
+  }
+  if (!scope.isCurrent()) return;
+  await scope.close();
+  await loadUsers(page.value, 'refresh');
+}
+
+onMounted(() => loadUsers());
 </script>
 
 <template>
   <Page>
     <Card title="用户管理">
       <template #extra>
-        <Button type="primary" :disabled="saving" @click="edit()">新增用户</Button>
+        <Button type="primary" :disabled="savingRow" @click="handleEditUser()">新增用户</Button>
       </template>
-      <Input.Search v-model:value="search" class="mb-4 max-w-sm" placeholder="按用户名搜索"
-        allow-clear enter-button="搜索" @search="filter = search.trim(); load()" />
-      <Alert v-if="error && !open && !assigning && !resetting" type="error" class="mb-4" :message="error" />
+      <SearchForm />
+      <Alert v-if="loadError" type="error" class="mb-4" :message="loadError">
+        <template #action>
+          <Button size="small" @click="loadUsers(page)">重试读取</Button>
+        </template>
+      </Alert>
+      <Alert v-if="actionError" type="error" class="mb-4" :message="actionError" />
       <Table row-key="id" :loading="loading" :data-source="rows" :columns="columns"
         :scroll="{ x: 1120 }" :pagination="{ current: page, pageSize, total, showSizeChanger: false }"
-        @change="(p) => load(p.current)">
+        @change="(p) => loadUsers(p.current)">
         <template #bodyCell="{ column, record, text }">
           <template v-if="column.key === 'status'">
             <Tag :color="record.isActive ? 'green' : 'default'">
@@ -154,25 +267,25 @@ onMounted(() => load());
           </template>
           <template v-else-if="column.key === 'roles'">{{ record.roles.join('、') || '—' }}</template>
           <Space v-else-if="column.key === 'actions'">
-            <Button type="link" size="small" :disabled="saving" @click="edit(record as User)">编辑</Button>
+            <Button type="link" size="small" :disabled="savingRow" @click="handleEditUser(record as User)">编辑</Button>
             <Button v-if="access.accessCodes.includes('IAM.Roles')" type="link" size="small"
-              :disabled="saving" @click="chooseRoles(record as User)">分配角色</Button>
+              :disabled="savingRow" @click="handleAssignRoles(record as User)">分配角色</Button>
             <Popconfirm :title="record.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
-              @confirm="mutate(() => setUserActive(record.id, { isActive: !record.isActive }))">
-              <Button type="link" size="small" :disabled="saving">{{ record.isActive ? '停用' : '启用' }}</Button>
+              @confirm="handleRowAction(() => setUserActive(record.id, { isActive: !record.isActive }))">
+              <Button type="link" size="small" :disabled="savingRow">{{ record.isActive ? '停用' : '启用' }}</Button>
             </Popconfirm>
             <Popconfirm v-if="record.isLocked" title="解除登录锁定？"
-              @confirm="mutate(() => unlockUser(record.id))">
-              <Button type="link" size="small" :disabled="saving">解锁</Button>
+              @confirm="handleRowAction(() => unlockUser(record.id))">
+              <Button type="link" size="small" :disabled="savingRow">解锁</Button>
             </Popconfirm>
-            <Button type="link" size="small" :disabled="saving"
-              @click="error = ''; resetting = record as User">重置密码</Button>
+            <Button type="link" size="small" :disabled="savingRow"
+              @click="handleResetPassword(record as User)">重置密码</Button>
             <Popconfirm :title="`强制 ${record.userName} 的所有设备下线？`"
-              @confirm="mutate(() => forceLogoutUser(record.id))">
-              <Button type="link" size="small" danger :disabled="saving">强制下线</Button>
+              @confirm="handleRowAction(() => forceLogoutUser(record.id))">
+              <Button type="link" size="small" danger :disabled="savingRow">强制下线</Button>
             </Popconfirm>
-            <Popconfirm title="删除此用户并退出所有设备？" @confirm="mutate(() => deleteUser(record.id), 'delete')">
-              <Button type="link" size="small" danger :disabled="saving">删除</Button>
+            <Popconfirm title="删除此用户并退出所有设备？" @confirm="handleRowAction(() => deleteUser(record.id), 'delete')">
+              <Button type="link" size="small" danger :disabled="savingRow">删除</Button>
             </Popconfirm>
           </Space>
           <template v-else-if="String(column.dataIndex).endsWith('Time')">
@@ -181,37 +294,20 @@ onMounted(() => load());
         </template>
       </Table>
     </Card>
-    <Modal v-if="resetting" open :title="`重置密码 · ${resetting.userName}`" ok-text="重置"
-      :confirm-loading="saving" @cancel="close"
-      @ok="savePassword">
-      <Alert v-if="error" type="error" :message="error" />
-      <p>所有设备将退出登录，用户下次登录时必须更换密码。已锁定的账号需另行解锁。</p>
-      <Input.Password v-model:value="draft.password" :maxlength="128" autocomplete="new-password"
-        placeholder="临时密码，15 至 128 位" />
-    </Modal>
-    <Modal v-if="assigning" open :title="`分配角色 · ${assigning.userName}`" ok-text="保存"
-      :confirm-loading="saving" @cancel="close"
-      @ok="saveRoles">
-      <Alert v-if="error" type="error" :message="error" />
-      <Select v-model:value="selected" mode="multiple" class="w-full" placeholder="无角色"
-        :options="roleOptions.map(value => ({ value }))" />
-    </Modal>
-    <Modal :open="open" :title="editing ? '编辑用户' : '新增用户'" ok-text="保存"
-      :confirm-loading="saving" @ok="save" @cancel="close">
-      <Alert v-if="error" class="mb-4" type="error" :message="error" />
-      <Form layout="vertical" :model="draft" @finish="save">
-        <FormItem label="用户名" name="userName" required>
-          <Input v-model:value="draft.userName" :maxlength="256" />
-        </FormItem>
-        <FormItem label="姓名" name="name" required>
-          <Input v-model:value="draft.name" :maxlength="64" />
-        </FormItem>
-        <FormItem v-if="!editing" label="初始密码" name="password" required>
-          <Input.Password v-model:value="draft.password" :maxlength="128" autocomplete="new-password" placeholder="15 至 128 位" />
-        </FormItem>
-        <FormItem label="邮箱" name="email"><Input v-model:value="draft.email" :maxlength="256" /></FormItem>
-        <FormItem label="手机号" name="phoneNumber"><Input v-model:value="draft.phoneNumber" :maxlength="16" /></FormItem>
-      </Form>
-    </Modal>
+    <PasswordModal>
+      <Alert v-if="passwordError" type="error" :message="passwordError" />
+      <p class="mb-4">所有设备将退出登录，用户下次登录时必须更换密码。已锁定的账号需另行解锁。</p>
+      <div v-show="passwordReady"><PasswordForm /></div>
+    </PasswordModal>
+    <RoleModal>
+      <Alert v-if="roleError" type="error" class="mb-4" :message="roleError" />
+      <Button v-if="!roleReady && roleError" @click="handleRetryRoles">重新加载角色</Button>
+      <p v-else-if="!roleReady">正在加载角色…</p>
+      <div v-show="roleReady"><RoleForm /></div>
+    </RoleModal>
+    <UserModal>
+      <Alert v-if="userError" type="error" class="mb-4" :message="userError" />
+      <div v-show="userReady"><UserForm /></div>
+    </UserModal>
   </Page>
 </template>

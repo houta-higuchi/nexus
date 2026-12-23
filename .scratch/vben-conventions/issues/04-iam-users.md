@@ -14,3 +14,18 @@ Blocked by: 01, 02, 03
 - 复用现有浏览器测试方式，运行组件与页面回归，在 IAM Admin 根目录执行类型检查及生产构建，记录命令和结果。
 
 ## Comments
+
+### 2026-12-23 实施与验证
+
+- 从 `vben-conventions-integration` 的 `9c88a24` 开始。由 [hooks 入口](../../../apps/iam-admin/src/hooks/index.ts) 导出两组 API 和类型。[用户管理](../../../apps/iam-admin/src/views/users/index.vue) 通过具名方法调用 IAM 接口。查询、列、表单和弹窗配置位于[同级目录](../../../apps/iam-admin/src/views/users/config/)。三个弹窗的展示参数简短，合并放在 `modals.ts`。没有改动其他页面、依赖、vendor 或后端。
+- 在[浏览器测试](../../../apps/iam-admin/tests/users.test.mjs)逐项先观察失败再接线。首次没有重置查询入口，新增无效时没有字段提示，短临时密码会直接发出写请求。接入 Form 后校验失败不写入。新增和编辑共用一个实例，重置密码单独维护。两处密码表单均在关闭前重置。
+- 角色请求被拒时保留弹窗并禁止保存，重试通过后再回填。对不同用户和同一用户先后打开三次，最后才返回前两次响应，验证保留最新选择和写入目标。列表读取也覆盖新请求先返回的场景。
+- 编辑请求返回 403 时只出现一次提示，保留输入。重试成功但刷新返回 503 时，最初列表会展示通用的“操作失败”，已改成独立的刷新失败提示与重试读取入口。重试只发送原条件和原页码的 GET。
+- 集成测试使用 Chrome 操作真实 `/#/users`，拦截 BFF 与 IAM HTTP 响应。验证前端处理拒绝响应、权限可见性及请求契约，未启动真实网关和后端。
+
+在 `apps/iam-admin` 根目录执行，Node 24.19.0、pnpm 10.33.4，使用 `GOMAXPROCS=2 RAYON_NUM_THREADS=2`。
+
+- `corepack pnpm install --offline --frozen-lockfile` 安装通过。
+- Integration Test 通过 `corepack pnpm test`，共 24 项，0 失败，0 跳过。包括表单和弹窗各 6 项、用户 API 2 项及页面 10 项。无效输入用例中 Vben 打印预期的校验错误。
+- Static Analysis 通过 `corepack pnpm typecheck`，页面只引用本应用的用户 API 和封装，工单链接与 `git diff --cached --check` 检查通过。
+- Build Verification 通过 `corepack pnpm build`，转换 7923 个模块，生成 `dist/index.html`。
