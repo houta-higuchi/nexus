@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { UpdateUserInput, User } from '#/api/user';
 import type { ModalScope } from '#/hooks';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { useAccessStore } from '@vben/stores';
 import { Page } from '@vben/common-ui';
 import {
-  Alert, Button, Card, Popconfirm, Space, Table, Tag,
+  Alert, Button, Card, Popconfirm, Space, Tag,
 } from 'ant-design-vue';
 
+import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   createUser, deleteUser, forceLogoutUser, getRoleNames, getUserList, resetUserPassword,
   setUserActive, setUserRoles, unlockUser, updateUser,
@@ -25,65 +27,77 @@ import { getUserFormConfig } from './config/user-form';
 
 const access = useAccessStore();
 
-// 查询
-const filter = ref('');
-const [SearchForm, searchFormApi] = useForm<{ userName?: string }>(searchFormConfig, {
-  onSubmit: handleSearch,
-  onReset: handleSearch,
-});
-
-function handleSearch({ userName }: { userName?: string } = {}) {
-  filter.value = userName?.trim() ?? '';
-  return loadUsers();
-}
-
-// 列表与行操作
-const rows = ref<User[]>([]);
-const page = ref(1);
-const total = ref(0);
-const pageSize = 20;
-const loading = ref(false);
-const savingRow = ref(false);
+// 查询与分页
 const loadError = ref('');
 const actionError = ref('');
 let requestId = 0;
-let targetPage = 1;
+// VXE 在 ajax.query 等待期间会忽略后续查询。在 beforeQuery 等待网络，
+// 仅放行最新成功请求，query 将同一结果交给适配器映射。
+const reads = new WeakMap<object, ReturnType<typeof getUserList>>();
+const [UserGrid, gridApi] = useVbenVxeGrid<User>({
+  formOptions: searchFormConfig,
+  // 只遮住表体，读取期间仍可提交查询和翻页。
+  gridClass: 'before:pointer-events-none',
+  gridOptions: {
+    columns,
+    rowConfig: { keyField: 'id' },
+    pagerConfig: {
+      pageSize: 20,
+      layouts: ['Total', 'PrevPage', 'Number', 'NextPage'],
+      slots: { total: 'pageSummary' },
+    },
+    proxyConfig: {
+      ajax: {
+        async beforeQuery(params, options?: { refresh?: boolean }) {
+          const id = ++requestId;
+          const { userName } = gridApi.formApi.getLatestSubmissionValues();
+          gridApi.setLoading(true);
+          loadError.value = '';
+          actionError.value = '';
+          const read = getUserList({
+            page: params.page.currentPage,
+            pageSize: params.page.pageSize,
+            userName: userName?.trim() ?? '',
+          });
+          try {
+            await read;
+            if (id !== requestId) return false;
+            reads.set(params, read);
+            return true;
+          } catch (error) {
+            if (id !== requestId) return false;
+            gridApi.grid.loadData([]);
+            loadError.value = options?.refresh
+              ? '操作已成功，列表刷新失败，请重试读取。'
+              : (error as Error).message;
+            return false;
+          } finally {
+            if (id === requestId) gridApi.setLoading(false);
+          }
+        },
+        query: (params) => reads.get(params)!,
+      },
+    },
+  } satisfies VxeTableGridOptions<User>,
+});
 
-async function loadUsers(number = 1, source: 'query' | 'refresh' = 'query') {
-  const id = ++requestId;
-  targetPage = number;
-  loading.value = true;
-  loadError.value = '';
-  actionError.value = '';
-  try {
-    const result = await getUserList({ page: number, pageSize, userName: filter.value });
-    if (id !== requestId) return;
-    rows.value = result.items;
-    page.value = number;
-    total.value = result.total;
-  } catch (e) {
-    if (id !== requestId) return;
-    rows.value = [];
-    total.value = 0;
-    page.value = number;
-    loadError.value = source === 'refresh'
-      ? '操作已成功，列表刷新失败，请重试读取。'
-      : (e as Error).message;
-  } finally {
-    if (id === requestId) loading.value = false;
-  }
-}
+// 行操作
+const savingRow = ref(false);
+const loading = gridApi.useStore((state) => state.gridOptions?.loading);
+const rowDisabled = computed(() => savingRow.value || loading.value);
 
 async function handleRowAction(write: () => Promise<void>, action?: 'delete') {
-  if (savingRow.value) return;
+  if (rowDisabled.value) return;
   const originalQuery = requestId;
-  const deletingLast = action === 'delete' && !loading.value && rows.value.length === 1;
+  const grid = gridApi.grid;
+  const page = grid.getCurrentPage();
+  const deletingLast = action === 'delete' && page > 1 && grid.getProxyInfo()?.data.length === 1;
   savingRow.value = true;
   try {
     await write();
     // 写入期间可能已搜索或翻页，只有原查询仍有效时才能回退。
-    const next = deletingLast && originalQuery === requestId ? targetPage - 1 : targetPage;
-    await loadUsers(Math.max(1, next), 'refresh');
+    if (deletingLast && originalQuery === requestId) await grid.setCurrentPage(page - 1);
+    await gridApi.query({ refresh: true });
   } catch (e) {
     actionError.value = (e as Error).message;
   } finally {
@@ -144,11 +158,10 @@ async function handleUserSave(scope: ModalScope<User>) {
   }
   if (!scope.isCurrent()) return;
   await scope.close();
-  if (!user) {
-    await searchFormApi.resetForm();
-    filter.value = '';
-  }
-  await loadUsers(user ? targetPage : 1, 'refresh');
+  if (user) return gridApi.query({ refresh: true });
+  await gridApi.formApi.resetForm();
+  gridApi.formApi.setLatestSubmissionValues({ userName: '' });
+  await gridApi.reload({ refresh: true });
 }
 
 // 重置密码
@@ -184,7 +197,7 @@ async function handlePasswordSave(scope: ModalScope<User>) {
   }
   if (!scope.isCurrent()) return;
   await scope.close();
-  await loadUsers(targetPage, 'refresh');
+  await gridApi.query({ refresh: true });
 }
 
 // 分配角色
@@ -241,10 +254,8 @@ async function handleRoleSave(scope: ModalScope<User>) {
   }
   if (!scope.isCurrent()) return;
   await scope.close();
-  await loadUsers(targetPage, 'refresh');
+  await gridApi.query({ refresh: true });
 }
-
-onMounted(() => loadUsers());
 </script>
 
 <template>
@@ -253,51 +264,52 @@ onMounted(() => loadUsers());
       <template #extra>
         <Button type="primary" :disabled="savingRow" @click="handleEditUser()">新增用户</Button>
       </template>
-      <SearchForm />
       <Alert v-if="loadError" type="error" class="mb-4" :message="loadError">
         <template #action>
-          <Button size="small" @click="loadUsers(page)">重试读取</Button>
+          <Button size="small" @click="gridApi.query()">重试读取</Button>
         </template>
       </Alert>
       <Alert v-if="actionError" type="error" class="mb-4" :message="actionError" />
-      <Table row-key="id" :loading="loading" :data-source="rows" :columns="columns"
-        :scroll="{ x: 1120 }" :pagination="{ current: page, pageSize, total, showSizeChanger: false }"
-        @change="(p) => loadUsers(p.current)">
-        <template #bodyCell="{ column, record, text }">
-          <template v-if="column.key === 'status'">
-            <Tag :color="record.isActive ? 'green' : 'default'">
-              {{ record.isActive ? '启用' : '停用' }}
-            </Tag>
-            <Tag v-if="record.isLocked" color="orange">已锁定</Tag>
-          </template>
-          <template v-else-if="column.key === 'roles'">{{ record.roles.join('、') || '—' }}</template>
-          <Space v-else-if="column.key === 'actions'">
-            <Button type="link" size="small" :disabled="savingRow" @click="handleEditUser(record as User)">编辑</Button>
+      <UserGrid>
+        <template #loading><span role="status">正在加载用户…</span></template>
+        <template #empty>
+          <span v-if="!loading && !loadError">没有匹配的用户</span>
+        </template>
+        <template #pageSummary="{ total, currentPage }">
+          <span v-if="!loading && !loadError">共 {{ total }} 条，第 {{ currentPage }} 页</span>
+        </template>
+        <template #status="{ row }">
+          <Tag :color="row.isActive ? 'green' : 'default'">
+            {{ row.isActive ? '启用' : '停用' }}
+          </Tag>
+          <Tag v-if="row.isLocked" color="orange">已锁定</Tag>
+        </template>
+        <template #roles="{ row }">{{ row.roles.join('、') || '—' }}</template>
+        <template #actions="{ row }">
+          <Space>
+            <Button type="link" size="small" :disabled="rowDisabled" @click="handleEditUser(row)">编辑</Button>
             <Button v-if="access.accessCodes.includes('IAM.Roles')" type="link" size="small"
-              :disabled="savingRow" @click="handleAssignRoles(record as User)">分配角色</Button>
-            <Popconfirm :title="record.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
-              @confirm="handleRowAction(() => setUserActive(record.id, { isActive: !record.isActive }))">
-              <Button type="link" size="small" :disabled="savingRow">{{ record.isActive ? '停用' : '启用' }}</Button>
+              :disabled="rowDisabled" @click="handleAssignRoles(row)">分配角色</Button>
+            <Popconfirm :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
+              @confirm="handleRowAction(() => setUserActive(row.id, { isActive: !row.isActive }))">
+              <Button type="link" size="small" :disabled="rowDisabled">{{ row.isActive ? '停用' : '启用' }}</Button>
             </Popconfirm>
-            <Popconfirm v-if="record.isLocked" title="解除登录锁定？"
-              @confirm="handleRowAction(() => unlockUser(record.id))">
-              <Button type="link" size="small" :disabled="savingRow">解锁</Button>
+            <Popconfirm v-if="row.isLocked" title="解除登录锁定？"
+              @confirm="handleRowAction(() => unlockUser(row.id))">
+              <Button type="link" size="small" :disabled="rowDisabled">解锁</Button>
             </Popconfirm>
-            <Button type="link" size="small" :disabled="savingRow"
-              @click="handleResetPassword(record as User)">重置密码</Button>
-            <Popconfirm :title="`强制 ${record.userName} 的所有设备下线？`"
-              @confirm="handleRowAction(() => forceLogoutUser(record.id))">
-              <Button type="link" size="small" danger :disabled="savingRow">强制下线</Button>
+            <Button type="link" size="small" :disabled="rowDisabled"
+              @click="handleResetPassword(row)">重置密码</Button>
+            <Popconfirm :title="`强制 ${row.userName} 的所有设备下线？`"
+              @confirm="handleRowAction(() => forceLogoutUser(row.id))">
+              <Button type="link" size="small" danger :disabled="rowDisabled">强制下线</Button>
             </Popconfirm>
-            <Popconfirm title="删除此用户并退出所有设备？" @confirm="handleRowAction(() => deleteUser(record.id), 'delete')">
-              <Button type="link" size="small" danger :disabled="savingRow">删除</Button>
+            <Popconfirm title="删除此用户并退出所有设备？" @confirm="handleRowAction(() => deleteUser(row.id), 'delete')">
+              <Button type="link" size="small" danger :disabled="rowDisabled">删除</Button>
             </Popconfirm>
           </Space>
-          <template v-else-if="String(column.dataIndex).endsWith('Time')">
-            {{ text ? new Date(text).toLocaleString() : '—' }}
-          </template>
         </template>
-      </Table>
+      </UserGrid>
     </Card>
     <PasswordModal>
       <Alert v-if="passwordError" type="error" :message="passwordError" />

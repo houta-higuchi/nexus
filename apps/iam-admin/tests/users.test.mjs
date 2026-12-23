@@ -17,7 +17,20 @@ const user = {
   roles: ['Reader'],
 };
 
+const other = {
+  ...user,
+  id: '00000000-0000-0000-0000-000000000043',
+  userName: 'brian',
+  name: 'Brian',
+  roles: ['Editor'],
+};
+
+function listQuery(page, userName = '') {
+  return { page: String(page), pageSize: '20', userName };
+}
+
 async function openUsers(t, {
+  firstError,
   items = [user],
   total = items.length,
   permissions = ['IAM.Access', 'IAM.Users', 'IAM.Roles'],
@@ -30,40 +43,46 @@ async function openUsers(t, {
     permissions,
   } }));
   await page.route('**/bff/activity', (route) => route.fulfill({ status: 204 }));
-  await page.route('**/api/iam/users**', (route) => {
-    const req = route.request();
+  page.on('request', (req) => {
     const url = new URL(req.url());
-    if (req.method() === 'GET' && url.pathname === '/api/iam/users') {
+    if (url.pathname === '/api/iam/users' && req.method() === 'GET') {
       queries.push(Object.fromEntries(url.searchParams));
+    } else if (url.pathname.startsWith('/api/iam/users')) {
+      writes.push([req.method(), url.pathname, req.postDataJSON()]);
+    }
+  });
+  await page.route('**/api/iam/users**', (route) => {
+    if (route.request().method() === 'GET') {
       return route.fulfill({ json: { items, total } });
     }
-    writes.push([req.method(), url.pathname, req.postDataJSON()]);
     return route.fulfill({ status: 204 });
   });
+  if (firstError) {
+    await page.route('**/api/iam/users?*', (route) =>
+      route.fulfill({ status: 503, json: { message: firstError } }), { times: 1 });
+  }
   await page.goto('/#/users', { waitUntil: 'domcontentloaded' });
   const row = page.getByRole('row').filter({ hasText: 'alex' });
   const loaded = permissions.includes('IAM.Users') ? row : page.getByText('哎呀！未找到页面');
-  await loaded.waitFor({ timeout: 120_000 });
+  await (firstError ? page.getByText(firstError) : loaded).waitFor({ timeout: 120_000 });
   return { page, row, queries, writes };
 }
 
-test('用户管理按用户名查询，新增、编辑和重置密码各自提交指定字段', async (t) => {
-  const { page, row, queries, writes } = await openUsers(t, { total: 21 });
+async function openFilteredPage(page, number = 2) {
   const search = page.getByPlaceholder('按用户名搜索');
-  await search.fill('alex');
-  await Promise.all([
-    page.waitForResponse('**/api/iam/users?*'),
-    search.press('Enter'),
-  ]);
-  assert.deepEqual(queries, [
-    { page: '1', pageSize: '20', userName: '' },
-    { page: '1', pageSize: '20', userName: 'alex' },
-  ]);
+  await search.fill(' alex ');
+  await Promise.all([page.waitForResponse('**/api/iam/users?*'), search.press('Enter')]);
+  await search.fill('草稿');
+  await page.getByRole('button', { name: String(number), exact: true }).click();
+  await page.getByText(`第 ${number} 页`).waitFor();
+  return search;
+}
 
-  await Promise.all([
-    page.waitForResponse('**/api/iam/users?*'),
-    page.getByTitle('2', { exact: true }).click(),
-  ]);
+test('新增后清空查询，编辑和重置密码各自提交指定字段并刷新筛选页', async (t) => {
+  const { page, row, queries, writes } = await openUsers(t, { total: 21 });
+  const search = await openFilteredPage(page);
+  const cells = await row.getByRole('cell').allInnerTexts();
+  assert.deepEqual(cells.slice(5, 7), ['—', '—']);
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: '新增用户' }).click();
   await dialog.getByText('新增用户', { exact: true }).waitFor();
@@ -77,10 +96,9 @@ test('用户管理按用户名查询，新增、编辑和重置密码各自提�
   await dialog.waitFor({ state: 'hidden' });
 
   assert.equal(await search.inputValue(), '');
-  assert.deepEqual(queries.slice(2), [
-    { page: '2', pageSize: '20', userName: 'alex' },
-    { page: '1', pageSize: '20', userName: '' },
-  ]);
+  await page.getByText('共 21 条，第 1 页').waitFor();
+  assert.deepEqual(queries, [listQuery(1), listQuery(1, 'alex'), listQuery(2, 'alex'), listQuery(1)]);
+  await openFilteredPage(page);
   await row.getByRole('button', { name: /编\s*辑/ }).click();
   await dialog.getByText('编辑用户', { exact: true }).waitFor();
   await dialog.getByLabel('姓名').fill('Alex Chen');
@@ -93,6 +111,10 @@ test('用户管理按用户名查询，新增、编辑和重置密码各自提�
   await dialog.getByRole('button', { name: /^重\s*置$/ }).click();
   await dialog.waitFor({ state: 'hidden' });
 
+  await page.getByText('共 21 条，第 2 页').waitFor();
+  assert.deepEqual(queries.slice(4), [
+    listQuery(1, 'alex'), listQuery(2, 'alex'), listQuery(2, 'alex'), listQuery(2, 'alex'),
+  ]);
   assert.deepEqual(writes, [
     ['POST', '/api/iam/users', {
       userName: 'brian', name: 'Brian', email: '', phoneNumber: '', password: 'initial-password',
@@ -105,7 +127,8 @@ test('用户管理按用户名查询，新增、编辑和重置密码各自提�
 });
 
 test('读取角色被拒时不提交，重试后按目标用户分配角色', async (t) => {
-  const { page, row, writes } = await openUsers(t);
+  const { page, row, queries, writes } = await openUsers(t, { total: 21 });
+  await openFilteredPage(page);
   const reads = [];
   await page.route('**/api/iam/roles**', (route) => {
     const request = route.request();
@@ -129,6 +152,7 @@ test('读取角色被拒时不提交，重试后按目标用户分配角色', as
   await dialog.getByRole('button', { name: /保\s*存/ }).click();
   await dialog.waitFor({ state: 'hidden' });
 
+  assert.deepEqual(queries, [listQuery(1), listQuery(1, 'alex'), listQuery(2, 'alex'), listQuery(2, 'alex')]);
   assert.deepEqual(reads, [['GET', '?page=1'], ['GET', '?page=1']]);
   assert.deepEqual(writes, [
     ['PUT', `/api/iam/users/${user.id}/roles`, { roles: ['Reader', 'Editor'] }],
@@ -138,6 +162,12 @@ test('读取角色被拒时不提交，重试后按目标用户分配角色', as
 test('启停、解锁、强制下线和软删除确认后只作用于选中用户', async (t) => {
   const target = { ...user };
   const { page, row, queries, writes } = await openUsers(t, { items: [target], total: 21 });
+
+  await openFilteredPage(page);
+  await row.getByRole('button', { name: /删\s*除/ }).click();
+  await page.getByRole('button', { name: /^取\s*消$/ }).click();
+  await page.getByText('删除此用户并退出所有设备？').waitFor({ state: 'hidden' });
+  assert.deepEqual(writes, []);
 
   async function confirm(action, prompt) {
     await row.getByRole('button', { name: action }).click();
@@ -156,13 +186,13 @@ test('启停、解锁、强制下线和软删除确认后只作用于选中用�
   target.isLocked = false;
   await confirm(/解\s*锁/, '解除登录锁定？');
   await confirm('强制下线', '强制 alex 的所有设备下线？');
-  await Promise.all([
-    page.waitForResponse('**/api/iam/users?*'),
-    page.getByTitle('2', { exact: true }).click(),
-  ]);
   await confirm(/删\s*除/, '删除此用户并退出所有设备？');
+  await page.getByText('共 21 条，第 1 页').waitFor();
 
-  assert.deepEqual(queries.slice(-2).map((query) => query.page), ['2', '1']);
+  const second = listQuery(2, 'alex');
+  assert.deepEqual(queries, [
+    listQuery(1), listQuery(1, 'alex'), second, second, second, second, second, listQuery(1, 'alex'),
+  ]);
   const path = `/api/iam/users/${user.id}`;
   assert.deepEqual(writes, [
     ['PUT', `${path}/active`, { isActive: false }],
@@ -179,16 +209,26 @@ test('分页沿用已提交的用户名，重置仅查询一次并返回首页',
   async function query(action) {
     await Promise.all([page.waitForResponse('**/api/iam/users?*'), action()]);
   }
+  await page.getByText('共 21 条，第 1 页').waitFor();
+  const next = page.getByRole('button', { name: '2', exact: true });
+  await query(() => next.click());
   await search.fill(' alex ');
-  await query(() => search.press('Enter'));
+  await query(() => page.getByRole('button', { name: /搜\s*索/ }).click());
+  await page.getByText('共 21 条，第 1 页').waitFor();
   await search.fill('brian');
-  await query(() => page.getByTitle('2', { exact: true }).click());
+  assert.equal(queries.length, 3);
+  await query(() => next.click());
+  await page.getByText('共 21 条，第 2 页').waitFor();
+  await query(() => search.press('Enter'));
+  await query(() => next.click());
   const reset = page.getByRole('button', { name: '重置查询' });
   assert.equal(await reset.count(), 1);
   await query(() => reset.click());
+  await page.getByText('共 21 条，第 1 页').waitFor();
   assert.equal(await search.inputValue(), '');
-  assert.deepEqual(queries.map(({ page, userName }) => [page, userName]), [
-    ['1', ''], ['1', 'alex'], ['2', 'alex'], ['1', ''],
+  assert.deepEqual(queries, [
+    listQuery(1), listQuery(2), listQuery(1, 'alex'), listQuery(2, 'alex'),
+    listQuery(1, 'brian'), listQuery(2, 'brian'), listQuery(1),
   ]);
 });
 
@@ -256,17 +296,39 @@ test('重置密码拒绝无效输入，关闭后清除临时密码和错误，�
   assert.deepEqual(writes, []);
 });
 
+test('首次读取失败可重试，新搜索替代旧错误，区分空结果与失败', async (t) => {
+  const { page, row, queries, writes } = await openUsers(t, { firstError: '用户列表暂不可用' });
+  const retry = page.getByRole('button', { name: '重试读取' });
+  const empty = page.getByText('没有匹配的用户').filter({ visible: true });
+  assert.equal(await empty.count(), 0);
+  await retry.click();
+  await row.waitFor();
+  assert.equal(await page.getByText('用户列表暂不可用').count(), 0);
+
+  const search = page.getByPlaceholder('按用户名搜索');
+  await page.route('**/api/iam/users?*', (route) => route.fulfill({ status: 403 }), { times: 1 });
+  await search.fill('denied');
+  await search.press('Enter');
+  await retry.waitFor();
+  assert.equal(await row.isVisible(), false);
+  assert.equal(await empty.count(), 0);
+  assert.equal(await page.getByText('共 1 条，第 1 页').count(), 0);
+
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }), { times: 1 });
+  await search.fill('unknown');
+  await search.press('Enter');
+  await empty.waitFor();
+  await page.getByText('共 0 条，第 1 页').waitFor();
+  assert.equal(await retry.count(), 0);
+  assert.equal(await page.getByText('无权执行该操作').count(), 0);
+  assert.deepEqual(queries, [listQuery(1), listQuery(1), listQuery(1, 'denied'), listQuery(1, 'unknown')]);
+  assert.deepEqual(writes, []);
+});
+
 test('编辑被拒只提示一次并保留输入，重试成功后刷新失败只重读原筛选页', async (t) => {
   const { page, row, queries, writes } = await openUsers(t, { total: 21 });
-  const search = page.getByPlaceholder('按用户名搜索');
-  await search.fill('alex');
-  await Promise.all([page.waitForResponse('**/api/iam/users?*'), search.press('Enter')]);
-  await search.fill('草稿');
-  await Promise.all([
-    page.waitForResponse('**/api/iam/users?*'),
-    page.getByTitle('2', { exact: true }).click(),
-  ]);
-
+  const search = await openFilteredPage(page);
   await page.route('**/api/iam/users/' + user.id, (route) => route.fulfill({ status: 403 }), { times: 1 });
   await row.getByRole('button', { name: '编辑' }).click();
   const dialog = page.getByRole('dialog');
@@ -279,20 +341,22 @@ test('编辑被拒只提示一次并保留输入，重试成功后刷新失败�
   assert.equal(await name.inputValue(), 'Alex Chen');
   assert.equal(queries.length, 3);
 
-  const failed = page.waitForRequest('**/api/iam/users?*');
   await page.route('**/api/iam/users?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
   await save.click();
   await dialog.waitFor({ state: 'hidden' });
   const expected = { page: '2', pageSize: '20', userName: 'alex' };
-  assert.deepEqual(Object.fromEntries(new URL((await failed).url()).searchParams), expected);
   await page.getByText(/操作已成功，列表刷新失败/).waitFor();
   assert.equal(await page.getByText(/操作失败/).count(), 0);
+  assert.equal(await row.isVisible(), false);
+  assert.deepEqual(queries.slice(3), [expected]);
   await page.getByRole('button', { name: '重试读取' }).click();
   await row.waitFor();
-  assert.equal(queries.length, 4);
-  assert.deepEqual(queries.at(-1), expected);
+  assert.deepEqual(queries.slice(3), [expected, expected]);
   assert.equal(await search.inputValue(), '草稿');
-  assert.equal(writes.length, 1);
+  const edit = ['PUT', `/api/iam/users/${user.id}`, {
+    userName: 'alex', name: 'Alex Chen', email: 'alex@example.org', phoneNumber: '13000000000',
+  }];
+  assert.deepEqual(writes, [edit, edit]);
 });
 
 test('没有用户管理权限时直接访问用户路由不展示页面也不查询用户', async (t) => {
@@ -301,7 +365,7 @@ test('没有用户管理权限时直接访问用户路由不展示页面也不�
   assert.deepEqual(queries, []);
 });
 
-test('无角色管理权限仍展示角色、状态和时间，较早的搜索结果不覆盖新列表', async (t) => {
+test('无角色管理权限仍展示完整列、角色、状态和本地时间，可横向浏览并编辑', async (t) => {
   const target = {
     ...user, roles: ['Reader', 'Editor'],
     lastLoginTime: '2026-03-01T15:00:00Z',
@@ -320,28 +384,78 @@ test('无角色管理权限仍展示角色、状态和时间，较早的搜索�
   );
   assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(4, 7), times);
 
-  const search = page.getByPlaceholder('按用户名搜索');
-  let old;
-  await page.route('**/api/iam/users?*', (route) => { old = route; }, { times: 1 });
-  await search.fill('old');
-  await Promise.all([page.waitForRequest('**/api/iam/users?*'), search.press('Enter')]);
-  await search.fill('alex');
-  await Promise.all([page.waitForResponse('**/api/iam/users?*'), search.press('Enter')]);
-  await old.fulfill({ json: { items: [], total: 0 } });
-  await (await old.request().response()).finished();
-  await row.getByRole('button', { name: '编辑' }).click();
+  const headings = page.getByRole('row').filter({ hasText: '最后登录时间' });
+  assert.deepEqual(await headings.getByRole('cell').allInnerTexts(), [
+    '用户名', '姓名', '状态', '角色', '创建时间', '修改时间', '最后登录时间', '操作',
+  ]);
+  assert.deepEqual((await row.getByRole('cell').allInnerTexts()).slice(0, 2), ['alex', 'Alex']);
+  const edit = row.getByRole('button', { name: '编辑' });
+  await edit.click();
   await page.getByRole('dialog').getByLabel('姓名').waitFor();
   assert.equal(await row.isVisible(), true);
 });
 
+async function holdRequest(page, pattern, action) {
+  const pending = Promise.withResolvers();
+  await page.route(pattern, pending.resolve, { times: 1 });
+  await Promise.all([page.waitForRequest(pattern), action()]);
+  return pending.promise;
+}
+
+async function pendingRead(page, value) {
+  const search = page.getByPlaceholder('按用户名搜索');
+  await search.fill(value);
+  return holdRequest(page, '**/api/iam/users?*', () =>
+    page.getByRole('button', { name: /搜\s*索/ }).click());
+}
+
+async function respond(route, response) {
+  await route.fulfill(response);
+  await (await route.request().response()).finished();
+}
+
+test('乱序读取不提前结束加载，迟到的成功与失败不覆盖新结果或错误', async (t) => {
+  const { page, row, queries } = await openUsers(t, { total: 21 });
+  const loading = page.getByRole('status').filter({ hasText: '正在加载用户' });
+  const retry = page.getByRole('button', { name: '重试读取' });
+  const empty = { json: { items: [], total: 0 } };
+  const early = await pendingRead(page, 'early');
+  const late = await pendingRead(page, 'late');
+  const rejected = await pendingRead(page, 'rejected');
+  const latest = await pendingRead(page, 'alex');
+  await respond(early, empty);
+  await loading.waitFor();
+  assert.equal(await row.getByRole('button', { name: '编辑' }).isEnabled(), false);
+  await respond(latest, { json: { items: [user], total: 21 } });
+  await page.getByText('共 21 条，第 1 页').waitFor();
+  await page.getByRole('button', { name: '2', exact: true }).click();
+  await page.getByText('共 21 条，第 2 页').waitFor();
+  await respond(late, empty);
+  await respond(rejected, { status: 403 });
+  await row.getByRole('button', { name: '编辑' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('姓名').waitFor();
+  assert.equal(await page.getByText('共 21 条，第 2 页').isVisible(), true);
+  assert.equal(await retry.count(), 0);
+  assert.equal(await loading.count(), 0);
+  await dialog.getByRole('button', { name: /取\s*消/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  const stale = await pendingRead(page, 'stale');
+  const failed = await pendingRead(page, 'failed');
+  await respond(failed, { status: 403 });
+  await retry.waitFor();
+  await respond(stale, { json: { items: [user], total: 21 } });
+  await page.getByPlaceholder('按用户名搜索').focus();
+  assert.equal(await page.getByText('无权执行该操作').isVisible(), true);
+  assert.equal(await row.isVisible(), false);
+  assert.deepEqual(queries, [
+    listQuery(1), listQuery(1, 'early'), listQuery(1, 'late'), listQuery(1, 'rejected'),
+    listQuery(1, 'alex'), listQuery(2, 'alex'), listQuery(1, 'stale'), listQuery(1, 'failed'),
+  ]);
+});
+
 test('切换用户并重开同一用户，之前的角色请求不能覆盖本次选择', async (t) => {
-  const other = {
-    ...user,
-    id: '00000000-0000-0000-0000-000000000043',
-    userName: 'brian',
-    name: 'Brian',
-    roles: ['Editor'],
-  };
   const { page, row, writes } = await openUsers(t, { items: [user, other] });
   const brian = page.getByRole('row').filter({ hasText: 'brian' });
   const dialog = page.getByRole('dialog');
@@ -406,29 +520,64 @@ test('编辑时邮箱和手机号格式错误不写入，允许清空和填写�
   ]);
 });
 
-test('删除末行时翻页，写入完成后按在途的目标页刷新，不回退新查询', async (t) => {
-  const { page, row, queries } = await openUsers(t, { total: 61 });
-  await Promise.all([
-    page.waitForResponse('**/api/iam/users?*'),
-    page.getByTitle('4', { exact: true }).click(),
-  ]);
-  const deletion = Promise.withResolvers();
-  await page.route('**/api/iam/users/' + user.id, deletion.resolve);
+async function confirmDelete(page, row) {
   await row.getByRole('button', { name: /删\s*除/ }).click();
   await page.getByRole('button', { name: /^确\s*定$/ }).click();
-  const write = await deletion.promise;
+}
 
-  const loading = Promise.withResolvers();
-  await page.route('**/api/iam/users?*', loading.resolve, { times: 1 });
-  await page.getByTitle('2', { exact: true }).click();
-  const pending = await loading.promise;
-  await Promise.all([
-    page.waitForResponse('**/api/iam/users?*'),
-    write.fulfill({ status: 204 }),
-  ]);
-  assert.deepEqual(queries.at(-1), { page: '2', pageSize: '20', userName: '' });
-  await pending.fulfill({ json: { items: [], total: 0 } });
-  await (await pending.request().response()).finished();
-  await row.getByRole('button', { name: '编辑' }).click();
-  await page.getByRole('dialog').getByLabel('姓名').waitFor();
+test('删除首页唯一行只刷新第 1 页', async (t) => {
+  const { page, row, queries, writes } = await openUsers(t);
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }));
+  await confirmDelete(page, row);
+  await page.getByText('共 0 条，第 1 页').waitFor();
+  assert.deepEqual(writes, [['DELETE', `/api/iam/users/${user.id}`, null]]);
+  assert.deepEqual(queries, [listQuery(1), listQuery(1)]);
 });
+
+test('删除普通行只刷新当前页，操作目标与剩余用户独立', async (t) => {
+  const { page, row, queries, writes } = await openUsers(t, { items: [user, other], total: 22 });
+  await page.getByRole('button', { name: '2', exact: true }).click();
+  await page.getByText('共 22 条，第 2 页').waitFor();
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ json: { items: [user], total: 21 } }));
+  const brian = page.getByRole('row').filter({ hasText: 'brian' });
+  await confirmDelete(page, brian);
+  await page.getByText('共 21 条，第 2 页').waitFor();
+  await brian.waitFor({ state: 'hidden' });
+  assert.equal(await row.isVisible(), true);
+  assert.deepEqual(writes, [['DELETE', `/api/iam/users/${other.id}`, null]]);
+  assert.deepEqual(queries, [listQuery(1), listQuery(2), listQuery(2)]);
+});
+
+for (const change of ['翻页', '改搜']) {
+  test(`第 4 页删除末行时${change}，按在途目标刷新，迟到的读取不覆盖结果`, async (t) => {
+    const { page, row, queries, writes } = await openUsers(t, { total: 61 });
+    await openFilteredPage(page, 4);
+    const path = `/api/iam/users/${user.id}`;
+    const write = await holdRequest(page, '**' + path, () => confirmDelete(page, row));
+    const paging = change === '翻页';
+    const pending = paging
+      ? await holdRequest(page, '**/api/iam/users?*', () =>
+          page.getByRole('button', { name: '2', exact: true }).click())
+      : await pendingRead(page, 'brian');
+
+    const updated = paging ? { ...other, userName: 'alex2' } : other;
+    const total = paging ? 60 : 1;
+    await page.route('**/api/iam/users?*', (route) =>
+      route.fulfill({ json: { items: [updated], total } }));
+    await write.fulfill({ status: 204 });
+    const summary = page.getByText(paging ? '共 60 条，第 2 页' : '共 1 条，第 1 页');
+    await summary.waitFor();
+    await respond(pending, { json: { items: [], total: 0 } });
+    const refreshed = page.getByRole('row').filter({ hasText: updated.userName });
+    await refreshed.getByRole('button', { name: '编辑' }).click();
+    const name = page.getByRole('dialog').getByLabel('姓名');
+    await name.waitFor();
+    assert.equal(await name.inputValue(), 'Brian');
+    assert.equal(await summary.isVisible(), true);
+    const target = paging ? listQuery(2, 'alex') : listQuery(1, 'brian');
+    assert.deepEqual(queries, [listQuery(1), listQuery(1, 'alex'), listQuery(4, 'alex'), target, target]);
+    assert.deepEqual(writes, [['DELETE', path, null]]);
+  });
+}

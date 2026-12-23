@@ -2,6 +2,8 @@ import type { FormConfig } from '#/hooks';
 
 export const searchFormConfig = {
   layout: 'inline',
+  showCollapseButton: false,
+  submitOnChange: false,
   showDefaultActions: true,
   submitOnEnter: true,
   submitButtonOptions: { content: '搜索' },
