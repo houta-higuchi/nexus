@@ -1,0 +1,45 @@
+# Nexus.Iam.Application.Contracts
+
+## 远程服务契约
+
+ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUserAppService`。用户输入和输出同样使用 `Nexus.Iam.Users`，分页结果使用 `Nexus.Iam.Pagination`。从旧版模块根命名空间升级的 .NET 调用方需更新引用并重新编译。HTTP 路由和 JSON 字段保持兼容。
+
+用户、角色、应用与客户端、在线会话、审计分别由 [IUserAppService](Users/IUserAppService.cs)、[IRoleAppService](Roles/IRoleAppService.cs)、[IRegistrationAppService](Registration/IRegistrationAppService.cs)、[ISessionAppService](Sessions/ISessionAppService.cs)、[IAuditAppService](Auditing/IAuditAppService.cs) 定义。
+
+控制器和应用服务实现相同的接口。后续 HttpApi.Client 可直接引用该程序集，将接口绑定到远程服务 Iam。本次仅提供契约与服务端，未生成客户端。
+
+## 内置权限
+
+[IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和七个功能权限。控制器和应用服务使用同一组常量。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 Names 中的权限注册到 ABP 的 Nexus 组，DbMigrator 仅在首次创建 admin 时授予该清单。动态注册的应用访问权由角色管理按应用代码生成。
+
+使用旧版 PermissionNames 或 InitialPermissions 的 .NET 调用方需引用本项目，改用 `Nexus.Iam.Permissions` 下的对应类型并重新编译。已有权限字符串保持不变。
+
+## 按调用方查找 DTO
+
+创建和更新分别使用独立的 Input。输出以 Dto 结尾。升级 .NET 调用方时按接口签名更新类型并重新编译。HTTP 调用方保持原请求格式，列表查询继续按原名称绑定查询参数。
+
+| 业务 | 输入 | 输出 |
+| --- | --- | --- |
+| 用户与个人资料 | [用户输入](Users/Inputs/) 包括 CreateUserInput、UpdateUserInput 和单独的重置密码、个人改密输入 | [UserSummaryDto](Users/Outputs/UserSummaryDto.cs) 不含密码 |
+| 角色 | [创建及更新](Roles/Inputs/) | [RoleSummaryDto](Roles/Outputs/RoleSummaryDto.cs) |
+| 业务应用 | [创建及更新](Applications/Inputs/) | 管理列表和门户使用 [ApplicationSummaryDto](Applications/Outputs/ApplicationSummaryDto.cs)，登录解析使用 [LoginApplicationDto](Authentication/Outputs/LoginApplicationDto.cs) |
+| OAuth 客户端 | [注册及更新](Registration/Inputs/) | [ClientSummaryDto](Registration/Outputs/ClientSummaryDto.cs) 不含密钥，创建与轮换才返回 [ClientSecretDto](Registration/Outputs/ClientSecretDto.cs) |
+| 会话 | 受信任宿主从声明构造 [SessionIdentityInput](Sessions/Inputs/SessionIdentityInput.cs)，供会话校验与登出使用 | [DeviceSummaryDto](Sessions/Outputs/DeviceSummaryDto.cs) |
+| 审计 | 请求 ID、页码 | [管理和个人历史输出](Auditing/Outputs/) 分别可见操作及个人登录结果 |
+
+[CreateRoleInput](Roles/Inputs/CreateRoleInput.cs) 在应用服务授权后校验。角色名去除首尾空白后须为 1 至 64 个字符，权限数组必填且允许为空数组。输入无效时沿用 HTTP 400 和 `Nexus.Iam:InvalidRole`。角色名创建后固定。[UpdateRoleInput](Roles/Inputs/UpdateRoleInput.cs) 的 `name` 字段仅为兼容旧请求保留，更新只修改权限。
+
+用户和会话列表共用 [PageResultDto](Pagination/PageResultDto.cs)，沿用从 1 开始的页码、`total` 和 `items`。应用、客户端、角色和审计列表仍返回数组。
+
+## 仅本地调用的应用契约
+
+[登录](Authentication/ILoginAppService.cs)、[会话生命周期](Sessions/ISessionLifecycleAppService.cs)、[个人资料](Users/IProfileAppService.cs) 和 [安全历史](Auditing/ISecurityHistoryAppService.cs) 同样继承 IApplicationService。它们使用具名 DTO，标注 [RemoteService(false)]，不提供控制器或客户端代理。凭证属性禁用审计。
+
+## 装配和验证
+
+模块入口为 [NexusIamApplicationContractsModule](NexusIamApplicationContractsModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。
+
+```sh
+dotnet build modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj
+dotnet test Nexus.slnx --filter FullyQualifiedName~ApplicationContractsTests
+```

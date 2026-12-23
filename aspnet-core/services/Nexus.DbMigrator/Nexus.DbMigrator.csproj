@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Volo.Abp.Autofac" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
-    <ProjectReference Include="../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
-  </ItemGroup>
-</Project>

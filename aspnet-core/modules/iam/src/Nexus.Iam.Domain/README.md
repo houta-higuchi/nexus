@@ -1,0 +1,26 @@
+# Nexus.Iam.Domain
+
+## 领域规则与仓储接口
+
+[BusinessApplication](Applications/Entities/BusinessApplication.cs) 与 [UnifiedSession](Sessions/Entities/UnifiedSession.cs) 表达应用和统一会话。[AdministratorGuard](Users/DomainServices/AdministratorGuard.cs) 在同一事务中检查最后管理员，[LoginAttempts](Authentication/ValueObjects/LoginAttempts.cs) 和 [PasswordPolicy](Authentication/Policies/PasswordPolicy.cs) 处理账号保护。[应用仓储](Applications/Repositories/IApplicationRepository.cs) 和 [审计仓储](Auditing/Repositories/ISecurityLogRepository.cs) 约束查询和加锁语义，由 [EF 层](../Nexus.Iam.EntityFrameworkCore/README.md) 实现。
+
+## 领域规则
+
+[LoginManager](Authentication/DomainServices/LoginManager.cs) 使用 LoginAttempts 和 [ApplicationAccess](Authorization/DomainServices/ApplicationAccess.cs) 判定登录资格，执行强制改密和失败锁定。[SessionManager](Sessions/DomainServices/SessionManager.cs) 维护会话创建、过期、活动及撤销规则。[ClientAccessManager](Applications/DomainServices/ClientAccessManager.cs) 校验已登记客户端与应用的关系。
+
+[UserAccountManager](Users/DomainServices/UserAccountManager.cs) 维护用户状态、唯一性和凭证规则。[RoleManager](Roles/DomainServices/RoleManager.cs) 负责角色授权变更与系统角色保护。[ApplicationManager](Registration/DomainServices/ApplicationManager.cs) 负责业务应用和客户端注册约束。领域服务在调用方的工作单元内执行，返回领域结果。调用者授权、审计写入及 DTO 映射由应用服务负责。
+
+角色可授予[已知功能](../Nexus.Iam.Domain.Shared/Authorization/Constants/ApplicationGrants.cs)和已登记应用的访问权。ApplicationAccess 仅返回当前应用的授权，缺少对应的 `<应用代码>.Access` 时功能权限全部无效。新应用可以单独授予访问权，例如 `Desk.Access`。
+
+## 查询和执行结果
+
+[会话仓储](Sessions/Repositories/ISessionRepository.cs) 返回 [在线会话投影](Sessions/ReadModels/OnlineSession.cs)。[会话状态](Sessions/Enums/SessionState.cs) 由会话服务判定。用户和角色的 [查询投影](Users/ReadModels/UserDirectoryEntry.cs) 与 [角色授权](Roles/ReadModels/RoleGrants.cs) 分别放在各自的 ReadModels 目录。执行结果见 [UserChange](Users/Results/UserChange.cs)、[RoleChange](Roles/Results/RoleChange.cs) 和 [SecretRotation](Registration/Results/SecretRotation.cs)。
+
+## 装配和验证
+
+模块入口为 [NexusIamDomainModule](NexusIamDomainModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。
+
+```sh
+dotnet build modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj
+dotnet test Nexus.slnx --filter FullyQualifiedName~SessionLifetimeTests
+```

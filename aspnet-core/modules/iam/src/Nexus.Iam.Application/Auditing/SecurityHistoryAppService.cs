@@ -1,0 +1,67 @@
+using Microsoft.Extensions.Configuration;
+using Nexus.Iam.Authentication;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Permissions;
+using Volo.Abp;
+using Volo.Abp.Application.Services;
+using Volo.Abp.Identity;
+
+namespace Nexus.Iam.Auditing;
+
+[RemoteService(false)]
+public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryAppService
+{
+    private readonly IAdminAccess authorization;
+    private readonly ISecurityLogRepository logs;
+    private readonly IConfiguration configuration;
+
+    public SecurityHistoryAppService(
+        IAdminAccess authorization,
+        ISecurityLogRepository logs,
+        IConfiguration configuration)
+    {
+        this.authorization = authorization;
+        this.logs = logs;
+        this.configuration = configuration;
+    }
+
+    public virtual async Task PurgeAsync(DateTime utcNow, CancellationToken ct)
+    {
+        var days = configuration.GetValue("Audit:RetentionDays", 90);
+        if (days < 1) throw new InvalidOperationException("Audit:RetentionDays must be positive");
+        var cutoff = utcNow.AddDays(-days);
+        await logs.PurgeAsync(cutoff, ct);
+    }
+
+    private static string Result(string? action) => action switch
+    {
+        "UnknownUser" or "Disabled" or "Locked" or "BadPassword" or "InvalidTotp" => "失败",
+        "AccessDenied" or "SessionQueryDenied" or "ForceLogoutDenied" or "SourceThrottled" or "AccountThrottled" => "拒绝",
+        "AdditionalSteps" => "待验证",
+        _ => "成功"
+    };
+
+    private static string Device(string? browser) => BrowserInfo.BrowserName(browser) ?? "未知";
+
+    private static readonly string[] LoginActions =
+        new string[] { "Success", "BadPassword", "Locked", "Disabled", "AccessDenied", "InvalidTotp" };
+
+    public virtual async Task<List<RecentLoginDto>> RecentAsync(Guid owner, CancellationToken ct)
+    {
+        authorization.RequireOwner(owner);
+        return (await logs.RecentAsync(owner, LoginActions, ct))
+            .Select(x => new RecentLoginDto(x.CreationTime, x.ClientId ?? "SSO",
+                x.ClientIpAddress, Device(x.BrowserInfo), x.Action == "Success" ? "成功" : "失败"))
+            .ToList();
+    }
+
+    public virtual async Task<List<AuditRowDto>> ListAsync(string? requestId, int page, CancellationToken ct)
+    {
+        await authorization.RequireAsync(ct, IamPermissions.Audit);
+        return (await logs.ListAsync(requestId, page, ct))
+            .Select(x => new AuditRowDto(x.Id, x.CreationTime, x.UserId,
+                x.UserId == null ? x.UserName : x.UserId.ToString(), x.UserName, x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),
+                x.ClientIpAddress, Device(x.BrowserInfo), x.Action, Result(x.Action), x.CorrelationId))
+            .ToList();
+    }
+}

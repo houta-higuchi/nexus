@@ -1,21 +1,33 @@
 <Solution>
-  <Folder Name="/framework/">
-    <Project Path="framework/Nexus.Bff/Nexus.Bff.csproj" />
+  <Folder Name="/framework/" />
+  <Folder Name="/framework/src/">
+    <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
   </Folder>
-  <Folder Name="/gateways/">
-    <Project Path="gateways/Nexus.WebGateway/Nexus.WebGateway.csproj" />
+  <Folder Name="/gateways/" />
+  <Folder Name="/gateways/src/">
+    <Project Path="gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
   </Folder>
   <Folder Name="/modules/" />
   <Folder Name="/modules/iam/" />
   <Folder Name="/modules/iam/src/">
+    <Project Path="modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj" />
+    <Project Path="modules/iam/src/Nexus.Iam.Domain.Shared/Nexus.Iam.Domain.Shared.csproj" />
     <Project Path="modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/modules/iam/test/">
+    <Project Path="modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/Nexus.Iam.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="modules/iam/test/Nexus.Iam.Application.Tests/Nexus.Iam.Application.Tests.csproj" />
+    <Project Path="modules/iam/test/Nexus.Iam.Domain.Tests/Nexus.Iam.Domain.Tests.csproj" />
+    <Project Path="modules/iam/test/Nexus.Iam.TestBase/Nexus.Iam.TestBase.csproj" />
     <Project Path="modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTests.csproj" />
   </Folder>
-  <Folder Name="/services/">
-    <Project Path="services/Nexus.AuthServer/Nexus.AuthServer.csproj" />
-    <Project Path="services/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
-    <Project Path="services/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
+  <Folder Name="/services/" />
+  <Folder Name="/services/src/">
+    <Project Path="services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
+    <Project Path="services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
+    <Project Path="services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />
   </Folder>
 </Solution>

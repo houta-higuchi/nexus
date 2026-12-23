@@ -1,0 +1,18 @@
+# Nexus.Iam.HttpApi
+
+## 管理 HTTP 接口
+
+[控制器](Controllers/) 按 Users、Roles、Registration、Sessions 和 Auditing 分组，分别实现并注入对应的[应用服务契约](../Nexus.Iam.Application.Contracts/README.md)。例如 [UserController](Controllers/Users/UserController.cs) 将 `/api/iam/users` 下的请求转交 `IUserAppService`。当前操作直接绑定契约参数与 DTO。
+
+[IamPermissionAttribute](Attributes/IamPermissionAttribute.cs) 标明操作所需的全部权限及可选的拒绝审计动作。[AdminFilter](Filters/AdminFilter.cs) 验证 Bearer 会话，在工作单元内校验权限，按标记记录拒绝事件，并将业务异常转换为 HTTP 响应。路由与权限表见 [IAM API 宿主](../../../../services/src/Nexus.Iam.HttpApi.Host/README.md)。
+
+修改控制器后检查 ABP API 描述、原有请求路径和 HTTP 状态码。不要在本层注入应用服务实现类或数据库上下文。
+
+## 装配和验证
+
+模块入口为 [NexusIamHttpApiModule](NexusIamHttpApiModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。
+
+```sh
+dotnet build modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj
+dotnet test Nexus.slnx --filter FullyQualifiedName~ArchitectureTests
+```

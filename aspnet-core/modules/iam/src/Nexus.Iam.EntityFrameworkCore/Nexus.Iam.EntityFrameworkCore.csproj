@@ -7,5 +7,6 @@
     <PackageReference Include="Volo.Abp.SettingManagement.EntityFrameworkCore" />
     <PackageReference Include="Volo.Abp.AuditLogging.EntityFrameworkCore" />
     <PackageReference Include="Volo.Abp.Caching.StackExchangeRedis" />
+    <ProjectReference Include="../Nexus.Iam.Domain/Nexus.Iam.Domain.csproj" />
   </ItemGroup>
 </Project>

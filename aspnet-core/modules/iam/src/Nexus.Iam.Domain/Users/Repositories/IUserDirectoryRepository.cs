@@ -1,0 +1,10 @@
+namespace Nexus.Iam.Users;
+
+public interface IUserDirectoryRepository
+{
+    Task LockAdministratorsAsync(CancellationToken ct);
+    Task<(bool IsAdministrator, bool HasOtherActiveAdministrator)> AdministratorsAsync(Guid userId, DateTimeOffset now, CancellationToken ct);
+    Task LockLoginAsync(string? normalizedName, CancellationToken ct);
+    Task<bool> HasDuplicateAsync(Guid? id, string? normalizedName, string? normalizedEmail, string? phone, CancellationToken ct);
+    Task<(int Total, List<UserDirectoryEntry> Rows)> ListAsync(string? userName, int page, int pageSize, CancellationToken ct);
+}

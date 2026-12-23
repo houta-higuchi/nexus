@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <ItemGroup>
-    <ProjectReference Include="../../framework/Nexus.Bff/Nexus.Bff.csproj" />
-  </ItemGroup>
-</Project>

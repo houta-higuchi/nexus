@@ -58,7 +58,7 @@ pnpm preview    # 预览构建产物
 
 ## 4. 真实登录
 
-分别在 iam-admin、file-admin 和 sso 目录安装、构建，按 [WebGateway 运行说明](../aspnet-core/gateways/Nexus.WebGateway/README.md) 启动 HTTPS 服务。Vite 单独启动仅用于调试前端资源。
+分别在 iam-admin、file-admin 和 sso 目录安装、构建，按 [WebGateway 运行说明](../aspnet-core/gateways/src/Nexus.WebGateway/README.md) 启动 HTTPS 服务。Vite 单独启动仅用于调试前端资源。
 
 ## 5. 常见问题
 

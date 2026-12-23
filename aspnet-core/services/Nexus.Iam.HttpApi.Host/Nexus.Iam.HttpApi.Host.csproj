@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <ItemGroup>
-    <PackageReference Include="Volo.Abp.AspNetCore" />
-    <PackageReference Include="Volo.Abp.Autofac" />
-    <ProjectReference Include="../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
-  </ItemGroup>
-</Project>
