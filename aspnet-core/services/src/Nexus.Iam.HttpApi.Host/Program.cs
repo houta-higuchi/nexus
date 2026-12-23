@@ -15,11 +15,11 @@ public static class IamHost
     }
 
     public static async Task<WebApplication> CreateAsync(string[] args, IConfiguration? configuration = null,
-        Action<IWebHostBuilder>? configure = null)
+        Action<IWebHostBuilder>? configure = null, CancellationToken cancellationToken = default)
     {
         var builder = WebApplication.CreateBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
-        await builder.Configuration.AddNacosAsync();
+        await builder.Configuration.AddNacosAsync(cancellationToken);
         builder.Host.UseAutofac();
         builder.Services.AddScoped<AuditCleanupJob>();
         builder.Services.AddHostedService<AuditCleanup>();
