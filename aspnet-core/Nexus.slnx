@@ -29,6 +29,7 @@
     <Project Path="framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase.Tests/Nexus.Integration.TestBase.Tests.csproj" />
     <Project Path="framework/test/Nexus.Redis.Tests/Nexus.Redis.Tests.csproj" />
+    <Project Path="framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj" />
     <Project Path="framework/test/Nexus.TestBase/Nexus.TestBase.csproj" />
     <Project Path="framework/test/Nexus.TestBase.Tests/Nexus.TestBase.Tests.csproj" />
   </Folder>

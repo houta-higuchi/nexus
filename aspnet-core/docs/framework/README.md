@@ -20,7 +20,7 @@
 | 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |
 | 项目能引用哪些层 | [依赖方向](dependency-graph.md) |
-| 如何验收普通服务和仓储 | [快速入门目标](getting-started.md) |
+| 如何运行 Product 与 Category 隔离样例 | [快速入门](getting-started.md) |
 | 何时保留专用实现 | [扩展指南](extension-guide.md) |
 | 用户故事、验收场景与首期范围 | [正式规格](../../../.scratch/dotnet-framework/spec.md) |
 | 全部决策、实施顺序、验收命令 | [详细设计与工单索引](../../../.scratch/dotnet-framework/design.md) |

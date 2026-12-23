@@ -112,6 +112,28 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
+    [InlineData("Migrations/20261222162400_Initial.cs", "Initial : Migration", true)]
+    [InlineData("Migrations/20261222162400_Initial.cs", "Initial", false)]
+    [InlineData("Migrations/20261222162400_Initial.cs", "Other : Migration", false)]
+    [InlineData("Migrations/Initial.cs", "Initial : Migration", false)]
+    [InlineData("Data/20261222162400_Initial.cs", "Initial : Migration", false)]
+    public void Integration_migrations_require_matching_ef_declarations(string path, string declaration, bool expected)
+    {
+        var source = $$"""
+            namespace Nexus.Sample.IntegrationTests.Migrations
+            {
+                public partial class {{declaration}}
+                {
+                    protected override void Up(MigrationBuilder migrationBuilder) {}
+                    protected override void Down(MigrationBuilder migrationBuilder) {}
+                }
+            }
+            """;
+        var result = SourceRules.Check("Nexus.Sample.IntegrationTests", path, source, framework: true);
+        Assert.Equal(expected, result == null);
+    }
+
+    [Theory]
     [InlineData(typeof(PublicationRuleTests.ReportController), true)]
     [InlineData(typeof(UploadController), true)]
     [InlineData(typeof(MixedController), false)]
