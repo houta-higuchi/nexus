@@ -37,3 +37,7 @@ public sealed class GetProductListInput : PageInput
 已有模块可复用 `PageInput.IsValidPage(page, pageSize)`，自行补齐缺省值和更严格的业务上限。[IAM 适配](../../../modules/iam/src/Nexus.Iam.Application/Pagination/PageLimits.cs) 保留原接口和 [IAM 的 PageResultDto](../../../modules/iam/src/Nexus.Iam.Application.Contracts/Pagination/PageResultDto.cs)，不将本项目的输入或输出发布到旧 API。
 
 在 aspnet-core 下执行 `dotnet test framework/test/Nexus.Application.Contracts.Tests`，参考[可编译查询示例](../../test/Nexus.Application.Contracts.Tests/Pagination/PageInputTests.cs)。IAM 端按[测试环境](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)准备 Docker，执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter FullyQualifiedName~PaginationTests`。
+
+## 服务契约
+
+业务接口在自身契约层继承 IApplicationService，并选择 [INexusReadOnlyAppService](Services/INexusReadOnlyAppService.cs) 或 [INexusCrudAppService](Services/INexusCrudAppService.cs)。只读接口提供 GetAsync 和 GetListAsync，可写接口另有 CreateAsync、UpdateAsync 和 DeleteAsync。最后一个参数均为可选取消令牌。类型参数使用具名 DTO、主键和 PageInput 派生类，写入时另传创建与更新输入类型。契约本身不加载 ABP 或发布路由，装配和行为见 [Nexus.Application](../Nexus.Application/README.md)。

@@ -1,11 +1,11 @@
 using Nexus.Iam.Applications;
 using Riok.Mapperly.Abstractions;
-using Volo.Abp.Mapperly;
+using Nexus.Application.Mappings;
 
 namespace Nexus.Iam.Authentication;
 
 [Mapper(AutoUserMappings = false)]
-public partial class LoginApplicationMapper : MapperBase<BusinessApplication, LoginApplicationDto>
+public partial class LoginApplicationMapper : ReadOnlyMapper<BusinessApplication, LoginApplicationDto>
 {
     public LoginApplicationMapper()
     {
@@ -13,9 +13,4 @@ public partial class LoginApplicationMapper : MapperBase<BusinessApplication, Lo
 
     [MapperIgnoreSource(nameof(BusinessApplication.Home))]
     public override partial LoginApplicationDto Map(BusinessApplication source);
-
-    public override void Map(BusinessApplication source, LoginApplicationDto destination)
-    {
-        throw new NotSupportedException("LoginApplicationDto is read-only.");
-    }
 }

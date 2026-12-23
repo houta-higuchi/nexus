@@ -77,6 +77,8 @@
 
 ### 对象映射
 
+新目录的列表与详情可复用 [Nexus.Application](../framework/src/Nexus.Application/README.md) 的强类型查询与只读服务。标准写入按需选择 CRUD 基类。复用时仍由业务模块实现操作授权、数据范围和聚合行为。复杂流程继续保留独立用例。
+
 常规映射使用 Mapperly，应用服务通过构造函数注入 ABP 的模块级映射抽象，如 `IObjectMapper<NexusIamApplicationModule>`。在使用映射的项目中核实映射包、源生成器、模块注册和服务解析，不能以存在传递依赖推断配置已生效。详见 [ABP 对象映射](https://abp.io/docs/latest/framework/infrastructure/object-to-object-mapping)。
 
 | 场景 | 做法 |
@@ -88,7 +90,7 @@
 
 ## EF Core 装配与仓储
 
-1. DbContext 保留 DbSet 和装配入口。先调用基类，再由模块的 ModelBuilder 扩展（如 `builder.ConfigureIam()`）依次应用 ABP 默认配置、业务映射和显式覆盖。
+1. DbContext 保留 DbSet 和装配入口。ABP 基类只为调用时已在模型中的实体配置查询过滤器。直接声明 DbSet 的上下文先调用基类。涉及导入 Identity、权限等内置模块的上下文，先导入这些模型，再调用基类。随后应用业务映射和显式覆盖。参见 [IamDbContext](../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Data/IamDbContext.cs)。
 2. 独立的 `IEntityTypeConfiguration<T>` 用 [NexusConfiguration](../framework/src/Nexus.EntityFrameworkCore/README.md) 标注上下文，按需指定顺序，避免重复注册。ABP 内置模型的补充配置排在默认配置之后。检查索引、过滤条件、主键和并发标记。参见 [ABP EF Core 集成建议](https://github.com/abpframework/abp/blob/dev/docs/en/framework/architecture/best-practices/entity-framework-core-integration.md)。
 3. 标准聚合优先复用 ABP 仓储。确有自定义需求才增加接口和 `EfCoreXxxRepository`，标准实现优先继承 EfCoreRepository。特殊查询可用专用接口。Application 可在工作单元内通过通用仓储组合提供程序无关的 LINQ，使用异步执行抽象。SQL、行锁和提供程序专用查询留在实现内。
 4. 设计时工厂单独命名为 XxxDbContextFactory。模块维护迁移和快照，DbMigrator 调度执行。业务宿主不在启动时自动迁移数据库。

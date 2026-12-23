@@ -10,7 +10,7 @@
 
 [LoginManager](Authentication/DomainServices/LoginManager.cs) 使用 LoginAttempts 和 [ApplicationAccess](Authorization/DomainServices/ApplicationAccess.cs) 判定登录资格，执行强制改密和失败锁定。[SessionManager](Sessions/DomainServices/SessionManager.cs) 维护会话创建、过期、活动及撤销规则。[ClientAccessManager](Applications/DomainServices/ClientAccessManager.cs) 校验已登记客户端与应用的关系。
 
-[UserAccountManager](Users/DomainServices/UserAccountManager.cs) 维护用户状态、唯一性和凭证规则。[RoleManager](Roles/DomainServices/RoleManager.cs) 负责角色授权变更与系统角色保护。[ApplicationManager](Registration/DomainServices/ApplicationManager.cs) 负责业务应用和客户端注册约束。领域服务在调用方的工作单元内执行，返回领域结果。调用者授权、审计写入及 DTO 映射由应用服务负责。
+[UserAccountManager](Users/DomainServices/UserAccountManager.cs) 维护用户状态、唯一性和凭证规则。保存资料时，Identity 返回的 ConcurrencyFailure 恢复为 ABP 并发异常，由调用协议决定响应。其他校验失败仍返回无效输入。[RoleManager](Roles/DomainServices/RoleManager.cs) 负责角色授权变更与系统角色保护。[ApplicationManager](Registration/DomainServices/ApplicationManager.cs) 负责业务应用和客户端注册约束。领域服务在调用方的工作单元内执行，返回领域结果。调用者授权、审计写入及 DTO 映射由应用服务负责。
 
 角色可授予[已知功能](../Nexus.Iam.Domain.Shared/Authorization/Constants/ApplicationGrants.cs)和已登记应用的访问权。ApplicationAccess 仅返回当前应用的授权，缺少对应的 `<应用代码>.Access` 时功能权限全部无效。新应用可以单独授予访问权，例如 `Desk.Access`。
 

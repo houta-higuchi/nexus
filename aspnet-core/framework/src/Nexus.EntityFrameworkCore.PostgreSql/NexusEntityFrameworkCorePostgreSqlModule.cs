@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.EntityFrameworkCore.PostgreSql.Configuration;
 using Nexus.EntityFrameworkCore.Registration;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore.PostgreSql;
@@ -15,6 +16,6 @@ public class NexusEntityFrameworkCorePostgreSqlModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
-        context.Services.AddSingleton<NexusDbContextProvider>(database => database.UseNpgsql());
+        context.Services.AddSingleton<NexusDbContextProvider>(database => database.UseNpgsql(PostgreSqlOptions.Configure));
     }
 }

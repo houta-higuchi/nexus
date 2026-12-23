@@ -25,11 +25,17 @@
 
 ## 应用信息映射
 
-[NexusIamApplicationModule](NexusIamApplicationModule.cs) 注册 Mapperly，使用映射的服务通过构造函数注入 `IObjectMapper<NexusIamApplicationModule>`。应用层直接引用 Riok.Mapperly 以启用源生成器。
+[NexusIamApplicationModule](NexusIamApplicationModule.cs) 加载 [Nexus.Application](../../../../framework/src/Nexus.Application/README.md)，通过 AddMapperlyObjectMapper 按模块启用映射。两种只读输出继承 [ReadOnlyMapper](../../../../framework/src/Nexus.Application/Mappings/ReadOnlyMapper.cs)。使用映射的服务通过构造函数注入 `IObjectMapper<NexusIamApplicationModule>`。应用层直接引用 Riok.Mapperly 以启用源生成器。
 
 - 管理端和门户分别查询应用，复用 [ApplicationSummaryMapper](Applications/Mappings/ApplicationSummaryMapper.cs) 输出应用标识、名称、主页、图标和启用状态。
 - 登录解析使用 [LoginApplicationMapper](Authentication/Mappings/LoginApplicationMapper.cs)，省略主页，保留客户端生效后的启用状态。目标不存在时服务返回 null。
 - 两个输出 DTO 只支持创建新实例。登录失败与挑战由 [LoginResultMapper](Authentication/Mappings/LoginResultMapper.cs) 显式构造，均不返回用户或会话标识。
+
+## 保留的查询与写入
+
+[RegistrationAppService](Registration/RegistrationAppService.cs) 的业务应用列表继续使用 [EfCoreApplicationRepository](../Nexus.Iam.EntityFrameworkCore/Repositories/Applications/EfCoreApplicationRepository.cs)。BusinessApplication 是按 Code 标识、按五个字段判等的对象，没有 ABP 实体主键。列表每页 50 项、无总数，五列全部用于应用摘要。更新须保留 EF 跟踪的原值及四个并发字段。客户端查询仍通过 OpenIddict 描述符处理回调和启用状态。
+
+用户目录需投影角色集合、锁定状态和扩展属性，角色查询需按授权过滤应用。会话读写涉及在线状态、行锁和条件更新。审计查询按安全事件来源筛选并与批量清理共用范围。这些用例保持专用仓储和已发布的返回类型。普通聚合接入方式见[应用组件示例](../../../../framework/test/Nexus.Application.Tests/README.md)。
 
 ## 装配和验证
 

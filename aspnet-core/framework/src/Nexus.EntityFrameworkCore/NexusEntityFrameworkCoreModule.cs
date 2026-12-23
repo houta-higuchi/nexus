@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.EntityFrameworkCore.Migration;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.Modularity;
 
@@ -8,5 +10,10 @@ public class NexusEntityFrameworkCoreModule : AbpModule
 {
     public NexusEntityFrameworkCoreModule()
     {
+    }
+
+    public override void ConfigureServices(ServiceConfigurationContext context)
+    {
+        context.Services.AddTransient(typeof(MigrationRunner<,>));
     }
 }
