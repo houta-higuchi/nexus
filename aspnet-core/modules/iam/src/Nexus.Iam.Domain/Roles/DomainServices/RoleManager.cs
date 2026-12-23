@@ -59,7 +59,7 @@ public class RoleManager : DomainService
         IdentityRole role;
         if (id == null)
         {
-            if (name is not { Length: > 0 and <= 64 }) return new RoleChange(UserResult.Invalid);
+            if (name is not { Length: > 0 and <= RoleLimits.MaxNameLength }) return new RoleChange(UserResult.Invalid);
             if (await roles.FindByNameAsync(name) != null) return new RoleChange(UserResult.Duplicate);
             role = new IdentityRole(ids.Create(), name);
             if (!(await roles.CreateAsync(role)).Succeeded) return new RoleChange(UserResult.Invalid);

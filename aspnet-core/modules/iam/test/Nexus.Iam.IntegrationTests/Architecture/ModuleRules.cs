@@ -22,10 +22,22 @@ internal static class ModuleRules
         if (classes is not [var module] || module.BaseList?.Types.Any(t =>
                 t.Type.GetLastToken().ValueText == "AbpModule") != true)
             return false;
+        var aliases = module.Ancestors().SelectMany(scope => scope.ChildNodes().OfType<UsingDirectiveSyntax>())
+            .Where(u => u.Alias != null).ToArray();
+
+        string Resolve(TypeSyntax type, bool attribute = false)
+        {
+            var name = type.GetLastToken().ValueText;
+            if (type is not IdentifierNameSyntax) return name;
+            var alias = aliases.FirstOrDefault(u => u.Alias!.Name.Identifier.ValueText == name ||
+                attribute && u.Alias!.Name.Identifier.ValueText == name + "Attribute");
+            return alias?.NamespaceOrType.GetLastToken().ValueText ?? name;
+        }
+
         var dependencies = module.AttributeLists.SelectMany(list => list.Attributes)
-            .Where(a => a.Name.GetLastToken().ValueText is "DependsOn" or "DependsOnAttribute")
+            .Where(a => Resolve(a.Name, attribute: true) is "DependsOn" or "DependsOnAttribute")
             .SelectMany(a => a.DescendantNodes().OfType<TypeOfExpressionSyntax>())
-            .Select(t => t.Type.GetLastToken().ValueText)
+            .Select(t => Resolve(t.Type))
             .Where(t => t.StartsWith("Nexus", StringComparison.Ordinal)).ToHashSet();
 
         // 集成测试通过多个宿主引用业务层，测试模块只装配实际使用的模块。

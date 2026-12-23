@@ -6,6 +6,8 @@
 
 [通用错误](Errors/IamErrorCodes.cs)、[用户错误](Errors/UserErrorCodes.cs)、[角色错误](Errors/RoleErrorCodes.cs) 和 [注册错误](Errors/RegistrationErrorCodes.cs) 使用稳定字符串。[中文资源](Localization/AdminMessages.resx) 以原错误码为键。
 
+[角色名长度](Roles/Constants/RoleLimits.cs) 由角色创建输入和领域服务共享，按去除首尾空白后的名称校验。
+
 [密码长度](Authentication/Constants/PasswordLimits.cs) 用于领域密码策略、用户操作和登录宿主的长度检查。[LoginOutcome](Authentication/Enums/LoginOutcome.cs) 表示认证结果。[UserResult](Users/Enums/UserResult.cs) 由账号、角色、注册领域操作和个人资料契约共享，应用层按业务转换为错误码。Domain 和 Application.Contracts 均可引用本程序集。
 
 [ApplicationGrants](Authorization/Constants/ApplicationGrants.cs) 提供可分配的功能标识和应用访问权后缀 `.Access`。领域规则、数据库查询和权限契约共享这些标识。ABP 权限清单位于 [Application.Contracts](../Nexus.Iam.Application.Contracts/Permissions/IamPermissions.cs)。

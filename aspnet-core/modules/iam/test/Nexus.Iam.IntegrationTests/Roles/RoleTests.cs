@@ -20,6 +20,36 @@ public class RoleTests
     private const string Users = "/api/iam/users";
 
     [Fact]
+    public async Task Creation_checks_permission_before_input_and_legacy_updates_keep_the_role_name()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        using var api = (await fixture.LoginAsync()).Api;
+        Task<HttpResponseMessage> CreateAsync(string? name, string[]? permissions) =>
+            api.PostAsJsonAsync(Roles, new { name, permissions });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await CreateAsync(" ", null)).StatusCode);
+        await fixture.GrantAsync("IAM.Roles");
+        var name = new string('A', 64);
+        foreach (var invalid in new (string? Name, string[]? Permissions)[]
+                 { (null, []), (" ", []), (name + "A", []), ("Reader", null) })
+        {
+            using var response = await CreateAsync(invalid.Name, invalid.Permissions);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("Nexus.Iam:InvalidRole", error.GetProperty("code").GetString());
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await CreateAsync($" {name} ", [])).StatusCode);
+        var created = (await api.GetFromJsonAsync<Role[]>(Roles))!.Single(r => r.Name == name);
+        var legacy = new { name = "Renamed", permissions = new[] { "IAM.Access" } };
+        Assert.Equal(HttpStatusCode.NoContent, (await api.PutAsJsonAsync($"{Roles}/{created.Id}", legacy)).StatusCode);
+        var updated = (await api.GetFromJsonAsync<Role[]>(Roles))!.Single(r => r.Id == created.Id);
+        Assert.Equal(name, updated.Name);
+        Assert.Equal(["IAM.Access"], updated.Permissions);
+    }
+
+    [Fact]
     public async Task Maintain_independent_grants_and_protect_system_role()
     {
         await using var fixture = new AdminFixture();

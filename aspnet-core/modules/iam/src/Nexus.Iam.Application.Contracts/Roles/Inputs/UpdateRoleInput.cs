@@ -11,6 +11,7 @@ public sealed class UpdateRoleInput
         _permissions = permissions;
     }
 
+    // 仅为兼容旧 JSON 请求保留。角色名称在创建后固定，更新只修改权限。
     public string? Name
     {
         get { return _name; }

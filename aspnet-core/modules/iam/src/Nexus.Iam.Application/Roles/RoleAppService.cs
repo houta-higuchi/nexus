@@ -45,22 +45,25 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     public virtual async Task CreateAsync(CreateRoleInput input, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, IamPermissions.Roles);
+        input.Validate();
         await SaveAsync(null, input.Name, input.Permissions, false, ct);
     }
 
     public virtual async Task UpdateAsync(Guid id, UpdateRoleInput input, CancellationToken ct)
     {
-        await SaveAsync(id, input.Name, input.Permissions, false, ct);
+        await authorization.RequireAsync(ct, IamPermissions.Roles);
+        await SaveAsync(id, null, input.Permissions, false, ct);
     }
 
     public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
     {
+        await authorization.RequireAsync(ct, IamPermissions.Roles);
         await SaveAsync(id, null, null, true, ct);
     }
 
     private async Task SaveAsync(Guid? id, string? name, string[]? permissions, bool delete, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, IamPermissions.Roles);
         var change = await roles.SaveAsync(id, name, permissions, delete, ct);
         change.Result.ThrowIfFailed(InvalidRole, DuplicateRole, ProtectedRole);
         await audit.SaveAsync(new IdentitySecurityLogContext

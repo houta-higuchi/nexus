@@ -61,6 +61,11 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
+    [InlineData("Nexus.Iam.Application", "Organizations/Departments/DepartmentAppService.cs", "Nexus.Iam.Organizations.Departments", "class DepartmentAppService", true)]
+    [InlineData("Nexus.Iam.Application", "Organizations/Departments/DepartmentAppService.cs", "Nexus.Iam.Organizations", "class DepartmentAppService", false)]
+    [InlineData("Nexus.Iam.Application.Contracts", "Organizations/Departments/IDepartmentAppService.cs", "Nexus.Iam.Organizations.Departments", "interface IDepartmentAppService", true)]
+    [InlineData("Nexus.Iam.Application.Contracts", "Organizations/Departments/Inputs/CreateDepartmentInput.cs", "Nexus.Iam.Organizations.Departments", "class CreateDepartmentInput", true)]
+    [InlineData("Nexus.Iam.Domain", "Organizations/Departments/Entities/Department.cs", "Nexus.Iam.Organizations.Departments", "class Department", true)]
     [InlineData("Nexus.Iam.Domain", "Users/Repositories/IUserRepository.cs", "Nexus.Iam.Users", "interface IUserRepository", true)]
     [InlineData("Nexus.Iam.Domain", "Users/Entities/IUserRepository.cs", "Nexus.Iam.Users", "interface IUserRepository", false)]
     [InlineData("Nexus.Iam.Domain", "Users/Entities/UserDto.cs", "Nexus.Iam.Users", "class UserDto", false)]
@@ -99,11 +104,30 @@ public sealed class StructureRuleTests
     [InlineData(typeof(Nexus.Iam.HttpApi.Users.UserController), true)]
     [InlineData(typeof(UploadController), true)]
     [InlineData(typeof(MixedController), false)]
+    [InlineData(typeof(InheritedController), false)]
     [InlineData(typeof(LocalController), false)]
     public void Protocol_exceptions_are_limited_to_individual_actions_with_remote_contracts(
         Type controller, bool expected)
     {
         Assert.Equal(expected, ControllerRules.HasValidActions(controller));
+    }
+
+    private abstract class ExportController : ControllerBase
+    {
+        protected ExportController()
+        {
+        }
+
+        public IActionResult Get() => Ok();
+    }
+
+    private sealed class InheritedController : ExportController
+    {
+        public InheritedController(IUserAppService service)
+        {
+        }
+
+        public IActionResult Upload(IFormFile file) => Ok();
     }
 
     private sealed class UploadController : ControllerBase
@@ -113,6 +137,8 @@ public sealed class StructureRuleTests
         }
 
         public IActionResult Upload(IFormFile file) => Ok();
+        [NonAction]
+        public IActionResult Helper() => Ok();
         public Task<Stream> Download() => Task.FromResult(Stream.Null);
     }
 
@@ -147,6 +173,30 @@ public sealed class StructureRuleTests
         var target = $"modules/{reference.Split('.')[1].ToLowerInvariant()}/src/{reference}/{reference}.csproj";
         const string project = "modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj";
         Assert.Equal(expected, ModuleRules.IsValid(project, source, [target], [target]));
+    }
+
+    [Theory]
+    [InlineData("DependsOn", "DomainAlias", false)]
+    [InlineData("Dependency", "NexusIamDomainModule", false)]
+    [InlineData("Dependency", "DomainAlias", false)]
+    [InlineData("Dependency", "ApplicationAlias", true)]
+    public void Module_aliases_cannot_hide_a_transitive_dependency(string attribute, string type, bool expected)
+    {
+        const string project = "services/src/Nexus.Desk/Nexus.Desk.csproj";
+        const string direct = "modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj";
+        const string indirect = "modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj";
+        var required = type == "ApplicationAlias" ? "" : "[DependsOn(typeof(NexusIamApplicationModule))]";
+        var source = $$"""
+            using Volo.Abp.Modularity;
+            using Nexus.Iam;
+            using DomainAlias = global::Nexus.Iam.NexusIamDomainModule;
+            using ApplicationAlias = Nexus.Iam.NexusIamApplicationModule;
+            using Dependency = Volo.Abp.Modularity.DependsOnAttribute;
+            {{required}}
+            [{{attribute}}(typeof({{type}}))]
+            public class NexusDeskModule : AbpModule {}
+            """;
+        Assert.Equal(expected, ModuleRules.IsValid(project, source, [direct], [direct, indirect]));
     }
 
     [Theory]

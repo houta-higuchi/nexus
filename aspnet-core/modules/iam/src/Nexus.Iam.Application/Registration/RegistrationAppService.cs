@@ -47,14 +47,14 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     public virtual async Task CreateApplicationAsync(CreateApplicationInput input, CancellationToken ct)
     {
-        await SaveApplicationAsync(null, new BusinessApplication(input.Code, input.Name,
-            input.Home, input.Enabled, input.Icon), ct);
+        await SaveApplicationAsync(null, new BusinessApplication(
+            code: input.Code, name: input.Name, home: input.Home, enabled: input.Enabled, icon: input.Icon), ct);
     }
 
     public virtual async Task UpdateApplicationAsync(string code, UpdateApplicationInput input, CancellationToken ct)
     {
-        await SaveApplicationAsync(code, new BusinessApplication(input.Code, input.Name,
-            input.Home, input.Enabled, input.Icon), ct);
+        await SaveApplicationAsync(code, new BusinessApplication(
+            code: input.Code, name: input.Name, home: input.Home, enabled: input.Enabled, icon: input.Icon), ct);
     }
 
     public virtual async Task<List<ClientSummaryDto>> GetClientsAsync(int? page, CancellationToken ct)
@@ -66,8 +66,9 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     public virtual async Task<ClientSecretDto> CreateClientAsync(CreateClientInput input, CancellationToken ct)
     {
-        var secret = await SaveClientAsync(null, new ClientRegistration(input.ClientId, input.Application,
-            input.Name, input.Callback, input.Logout, input.Scope, input.Enabled), ct);
+        var secret = await SaveClientAsync(null, new ClientRegistration(
+            clientId: input.ClientId, application: input.Application, name: input.Name,
+            callback: input.Callback, logout: input.Logout, scope: input.Scope, enabled: input.Enabled), ct);
         return new ClientSecretDto(secret!);
     }
 
@@ -81,8 +82,9 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     public virtual async Task UpdateClientAsync(string id, UpdateClientInput input, CancellationToken ct)
     {
-        await SaveClientAsync(id, new ClientRegistration(input.ClientId, input.Application,
-            input.Name, input.Callback, input.Logout, input.Scope, input.Enabled), ct);
+        await SaveClientAsync(id, new ClientRegistration(
+            clientId: input.ClientId, application: input.Application, name: input.Name,
+            callback: input.Callback, logout: input.Logout, scope: input.Scope, enabled: input.Enabled), ct);
     }
 
     private async Task SaveApplicationAsync(string? code, BusinessApplication application, CancellationToken ct)

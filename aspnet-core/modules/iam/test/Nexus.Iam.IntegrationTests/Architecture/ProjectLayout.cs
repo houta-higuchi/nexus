@@ -45,7 +45,12 @@ internal static class ProjectLayout
         if (layer is "Domain.Shared" or "Domain" or "Application.Contracts" or "Application")
         {
             var module = project[..^(layer.Length + 1)];
-            if (directories.Length > 1) directories = directories[..^1];
+            if (directories.Length > 1 && directories[^1] is
+                "Constants" or "Enums" or "Entities" or "ValueObjects" or "DomainServices" or "Policies" or
+                "Repositories" or "ReadModels" or "Results" or "Specifications" or "Exceptions" or
+                "Events" or "EventHandlers" or "Inputs" or "Outputs" or "Mappings" or "Validators" or
+                "Queries" or "Workflows" or "BackgroundJobs")
+                directories = directories[..^1];
             return string.Join(".", directories.Prepend(module));
         }
         if (layer is "EntityFrameworkCore" or "HttpApi")

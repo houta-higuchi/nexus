@@ -19,8 +19,11 @@ internal static class ControllerRules
 
         var implemented = contracts.Where(t => t.IsAssignableFrom(controller))
             .SelectMany(t => controller.GetInterfaceMap(t).TargetMethods).ToHashSet();
-        var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(m => !m.IsSpecialName && !m.IsDefined(typeof(NonActionAttribute)));
+        var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(m => !m.IsSpecialName && !m.IsGenericMethod && !m.IsAbstract &&
+                !m.IsDefined(typeof(NonActionAttribute)) && m.GetBaseDefinition().DeclaringType != typeof(object));
+        if (typeof(IDisposable).IsAssignableFrom(controller))
+            actions = actions.Except(controller.GetInterfaceMap(typeof(IDisposable)).TargetMethods);
         return actions.All(m => implemented.Contains(m) || HasProtocolBinding(m));
     }
 

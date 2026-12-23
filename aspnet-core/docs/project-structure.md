@@ -126,4 +126,4 @@ Program.cs 管理宿主创建、启动和关闭。根模块声明依赖、装配
 | EF Core、HttpApi | 项目标识加业务名，无业务归属时可用项目根 | `Nexus.Iam.EntityFrameworkCore.Users`、`Nexus.Iam.HttpApi.Users` |
 | 宿主、网关、Framework、测试 | 完整项目名起步，加职责或业务 | `Nexus.Iam.HttpApi.Host.Middleware`、`Nexus.Bff.Authentication`、`Nexus.Iam.Domain.Tests.Users` |
 
-同一业务的跨层类型共享命名空间时，仍由程序集引用约束依赖。修改公开类型全名之前检查客户端、反射、资源、持久化及 API 描述中的引用。
+多级业务目录保留各级业务名，只省略末尾的技术职责目录。例如 `Organizations/Departments/DepartmentAppService.cs` 和 `Organizations/Departments/Inputs/CreateDepartmentInput.cs` 均使用 `Nexus.Iam.Organizations.Departments`。同一业务的跨层类型共享命名空间时，仍由程序集引用约束依赖。修改公开类型全名之前检查客户端、反射、资源、持久化及 API 描述中的引用。
