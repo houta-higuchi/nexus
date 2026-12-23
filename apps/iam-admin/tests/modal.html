@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import '@vben/styles';
+      import { unmountGlobalLoading } from '@vben/utils';
+      import { createApp, h } from 'vue';
+      import { useModal } from '../src/hooks/modal';
+
+      createApp({
+        setup() {
+          const [Details, details] = useModal({ title: '详情' });
+          const [Editor, editor] = useModal(
+            { title: '编辑', cancelText: '取消', confirmText: '保存' },
+            {
+              async onOpened(scope) {
+                if (!window.loads) return;
+                const load = Promise.withResolvers();
+                window.loads.push(load);
+                const title = await load.promise;
+                scope.setState({ title });
+              },
+              async onConfirm(scope) {
+                const save = Promise.withResolvers();
+                window.saves.push(save);
+                if (await save.promise) await scope.close();
+              },
+              onBeforeClose: () => window.allowClose,
+              async onClosed() {
+                window.closedCount++;
+                await window.afterClose?.promise;
+              },
+            },
+          );
+          Object.assign(window, { details, editor, closedCount: 0, saves: [] });
+          return () => [
+            h(Details, () => '独立内容'),
+            h(Editor, () => '编辑内容'),
+          ];
+        },
+      }).mount('#app');
+      unmountGlobalLoading();
+    </script>
+  </body>
+</html>
