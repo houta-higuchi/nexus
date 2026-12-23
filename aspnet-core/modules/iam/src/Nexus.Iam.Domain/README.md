@@ -4,6 +4,8 @@
 
 [BusinessApplication](Applications/Entities/BusinessApplication.cs) 与 [UnifiedSession](Sessions/Entities/UnifiedSession.cs) 表达应用和统一会话。[AdministratorGuard](Users/DomainServices/AdministratorGuard.cs) 在同一事务中检查最后管理员，[LoginAttempts](Authentication/ValueObjects/LoginAttempts.cs) 和 [PasswordPolicy](Authentication/Policies/PasswordPolicy.cs) 处理账号保护。[应用仓储](Applications/Repositories/IApplicationRepository.cs) 和 [审计仓储](Auditing/Repositories/ISecurityLogRepository.cs) 约束查询和加锁语义，由 [EF 层](../Nexus.Iam.EntityFrameworkCore/README.md) 实现。
 
+业务应用的 Code、Name、Home、Enabled、Icon 共同参与比较。统一会话的 Touch、End 保留旧实例并返回新状态。两者保留专用模型和仓储，避免改变相等性、并发条件或表字段。新聚合可直接采用 [ABP 领域约定](../../../../framework/test/Nexus.Domain.Tests/README.md)。
+
 ## 领域规则
 
 [LoginManager](Authentication/DomainServices/LoginManager.cs) 使用 LoginAttempts 和 [ApplicationAccess](Authorization/DomainServices/ApplicationAccess.cs) 判定登录资格，执行强制改密和失败锁定。[SessionManager](Sessions/DomainServices/SessionManager.cs) 维护会话创建、过期、活动及撤销规则。[ClientAccessManager](Applications/DomainServices/ClientAccessManager.cs) 校验已登记客户端与应用的关系。
