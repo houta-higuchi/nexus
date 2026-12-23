@@ -2,6 +2,8 @@
 
 [IAM](../iam-admin/src/hooks/index.ts) 和 [File](../file-admin/src/hooks/index.ts) 分别从本应用 `#/hooks` 导出相同契约。首参传完整配置，第二个可选参数传业务事件。每次调用返回组件和独立 API。表单可独立查询，弹窗可独立展示详情，也可通过默认插槽放入多个组件。弹窗不查找或重置子表单。
 
+[用户管理列表](examples/user-management.md)的查询配置通过 Grid 的 `formOptions` 传入。Grid 负责提交和重置，`gridApi.formApi` 仅用于该查询。独立表单和弹窗内的表单继续使用下述 `useForm` 契约。
+
 ## useForm
 
 [表单实现](../iam-admin/src/hooks/form.ts)导出 `FormConfig`、`FormSchema`、`FormEvents<T>` 和 `FormApi<T>`。用 `useForm<T>(config, events?)` 声明字段对象类型。Form 通过本应用[适配器](../iam-admin/src/adapter/form.ts)管理输入和双向绑定。页面通过 API 读写，避免维护另一份草稿。
@@ -16,7 +18,7 @@
 
 配置接受 `MaybeRef<FormConfig>`。字段之间用 `dependencies` 联动。字段和联动的 `rules` 支持适配器注册的 `required`、`selectRequired`、Zod 规则与 `null`。外部状态影响多个字段时用 `computed` 返回新配置，保留不受影响的输入。见[联动和远程选项示例](../iam-admin/tests/FormHost.vue)。
 
-默认 `showDefaultActions` 和 `submitOnEnter` 均为 `false`。[独立查询](../iam-admin/src/views/users/config/search.ts)显式开启，提交校验通过后调用 `onSubmit(values)`，点击重置时先重置再调用 `onReset()`。若启用 `submitOnChange`，程序重置和点击重置都不会额外触发 `onSubmit`，再次修改输入后恢复自动查询。弹窗表单只从 `onConfirm` 校验取值。若支持回车确认，也要经过同一个防重入口。
+默认 `showDefaultActions` 和 `submitOnEnter` 均为 `false`。[独立查询示例](../iam-admin/tests/FormHost.vue)显式开启这两项，提交校验通过后调用 `onSubmit(values)`，点击重置时先重置再调用 `onReset()`。若启用 `submitOnChange`，程序重置和点击重置都不会额外触发 `onSubmit`，再次修改输入后恢复自动查询。弹窗表单只从 `onConfirm` 校验取值。若支持回车确认，也要经过同一个防重入口。
 
 ## useModal
 

@@ -1,23 +1,61 @@
 # IAM 用户管理页示例
 
-以下片段摘自[用户管理页](../../iam-admin/src/views/users/index.vue)。页面直接使用本应用的 [useForm 和 useModal](../form-and-modal.md)。查询表单独立运行，新增与编辑共用一组实例，重置密码和分配角色各有自己的表单与弹窗。
+[用户管理页](../../iam-admin/src/views/users/index.vue)使用本应用的 [Grid 适配器](../../iam-admin/src/adapter/vxe-table.ts)查询用户。新增与编辑共用一组 [useForm 和 useModal](../form-and-modal.md) 实例，重置密码和分配角色各有一组。以下片段均摘自该页。
+
+## 配置查询、分页和列
+
+`useVbenVxeGrid<User>` 返回 `[UserGrid, gridApi]`。`formOptions` 接收[查询配置](../../iam-admin/src/views/users/config/search.ts)（`satisfies FormConfig`）。`gridOptions` 用 `satisfies VxeTableGridOptions<User>` 检查，按用户 ID 标识行，每页固定 20 条。
+
+```ts
+columns,
+rowConfig: { keyField: 'id' },
+pagerConfig: {
+  pageSize: 20,
+  layouts: ['Total', 'PrevPage', 'Number', 'NextPage'],
+  slots: { total: 'pageSummary' },
+},
+```
+
+[列配置](../../iam-admin/src/views/users/config/columns.ts)用 `VxeTableGridColumns<User>` 约束，指定列宽、本地时间格式和插槽名。宽表可横向浏览。`<UserGrid>` 中的 `#pageSummary` 展示总数与页码，`#status` 展示启停与锁定状态，`#actions` 组合权限判断、按钮和确认框。角色列通过 `slots: { default: 'roles' }` 对应以下插槽。
+
+```vue
+<template #roles="{ row }">{{ row.roles.join('、') || '—' }}</template>
+```
 
 ## 搜索后修改输入，再翻页
 
-```ts
-const filter = ref('');
-const [SearchForm, searchFormApi] = useForm<{ userName?: string }>(searchFormConfig, {
-  onSubmit: handleSearch,
-  onReset: handleSearch,
-});
+Grid 自动读取第 1 页。点击搜索或按回车提交 `alex` 时只查询一次，回到首页。再输入 `brian` 而不提交，翻到第 2 页仍查 `alex`。重置查询同时清空输入与提交值，只读一次第 1 页。
 
-function handleSearch({ userName }: { userName?: string } = {}) {
-  filter.value = userName?.trim() ?? '';
-  return loadUsers();
-}
+`proxyConfig.ajax.beforeQuery` 读取最近提交的用户名，去掉首尾空白，按 Grid 的目标页调用 [getUserList](../../iam-admin/src/api/user/index.ts)。
+
+```ts
+const id = ++requestId;
+const { userName } = gridApi.formApi.getLatestSubmissionValues();
+gridApi.setLoading(true);
+loadError.value = '';
+actionError.value = '';
+const read = getUserList({
+  page: params.page.currentPage,
+  pageSize: params.page.pageSize,
+  userName: userName?.trim() ?? '',
+});
 ```
 
-[查询配置](../../iam-admin/src/views/users/config/search.ts)开启搜索和重置按钮。查询输入由 Form 持有，提交或点击重置后才应用新条件。页面挂载时加载一次，翻页调用 `loadUsers(p.current)` 并沿用已提交条件。每次读取递增 `requestId`，只有最新请求能更新列表、错误或加载状态。发起查询时记录目标页 `targetPage`，`page` 随结果更新。若写入期间用户已搜索或翻页，行操作成功后刷新最新条件与目标页。只有原查询未改变且删除的是该页最后一行时才回退。
+## 只显示最新查询的结果
+
+试点发现，在 `ajax.query` 等待网络响应时，VXE 会忽略后续查询。因此页面在 `beforeQuery` 等待读取完成。每次请求递增 `requestId`，旧请求无论成功或失败，代理都返回 `false`。最新请求成功后，页面以 `params` 为键把请求存入 `WeakMap`，`query: (params) => reads.get(params)!` 复用同一次读取，由适配器映射 `items` 和 `total`。
+
+只有最新请求能结束加载。加载中禁用行操作，仍可搜索和翻页。最新读取失败时清空旧行，隐藏总数和空结果提示，保留目标页。`gridApi.query` 和 `reload` 会捕获异常，因此页面在代理中判断读取是否成功。
+
+## 写入成功后刷新哪一页
+
+| 操作 | 刷新规则 |
+| --- | --- |
+| 新增 | 清空输入和已提交值，用 `gridApi.reload({ refresh: true })` 回首页 |
+| 编辑、重置密码、分配角色、启停、解锁、强制下线 | 用 `gridApi.query({ refresh: true })` 刷新最新已提交条件和目标页，包括尚在加载的页 |
+| 删除 | 发起时已加载、只有一行、页码大于 1，且写入期间 `requestId` 未变，才先 `setCurrentPage(page - 1)` 再查询一次。其他情况直接刷新最新目标页 |
+
+`refresh: true` 让代理在读取失败时提示“操作已成功，列表刷新失败，请重试读取。”点击“重试读取”调用 `gridApi.query()`，只按失败时的条件和页码发一次 GET。新查询会清除旧错误和重试入口。
 
 ## 从编辑切换到新增
 
@@ -62,17 +100,16 @@ async function handleUserSave(scope: ModalScope<User>) {
   }
   if (!scope.isCurrent()) return;
   await scope.close();
-  if (!user) {
-    await searchFormApi.resetForm();
-    filter.value = '';
-  }
-  await loadUsers(user ? targetPage : 1, 'refresh');
+  if (user) return gridApi.query({ refresh: true });
+  await gridApi.formApi.resetForm();
+  gridApi.formApi.setLatestSubmissionValues({ userName: '' });
+  await gridApi.reload({ refresh: true });
 }
 ```
 
-邮箱和手机号可留空，格式校验与 IAM 保持一致，保留域名 `@nexus.invalid` 不可使用。校验失败不会写入。写入失败时弹窗保留输入并展示一次错误，确认按钮恢复后可重试。写入成功后，新增清空筛选并回到首页，编辑保留条件和页码。若随后读取失败，页面提示“操作已成功，列表刷新失败，请重试读取。”点击“重试读取”只查询当前页。
+邮箱和手机号可留空，格式校验与 IAM 保持一致，保留域名 `@nexus.invalid` 不可使用。校验失败不会写入。写入失败时弹窗保留输入并展示一次错误，确认按钮恢复后可重试。写入成功先关闭弹窗，再刷新列表。
 
-[用户 API](../../iam-admin/src/api/user/index.ts)在发出请求前再次选取允许的字段。编辑只发 `email`、`name`、`phoneNumber` 和 `userName`，新增额外发送 `password`。重置密码使用[独立表单](../../iam-admin/src/views/users/config/password-form.ts)，`resetUserPassword(user.id, values)` 只给目标用户发送临时密码。两个表单复用字段定义，各自维护输入和错误。
+[用户 API](../../iam-admin/src/api/user/index.ts)在发出请求前再次选取允许的字段。编辑只发 `email`、`name`、`phoneNumber` 和 `userName`，新增额外发送 `password`。重置密码使用[单独的弹窗表单](../../iam-admin/src/views/users/config/password-form.ts)，`resetUserPassword(user.id, values)` 只给目标用户发送临时密码。两个表单复用字段定义，各自维护输入和错误。
 
 ## 角色加载失败后重试
 
@@ -100,6 +137,6 @@ async function loadRoles(scope: ModalScope<User>) {
 }
 ```
 
-每次重试都会重新打开，产生新的 `scope`。即使先后打开同一用户，迟到的响应也无法覆盖本次选项。读取成功后，[角色配置](../../iam-admin/src/views/users/config/role-form.ts)展示选项，表单回填用户已有角色。读取失败时保留错误并重新抛出，弹窗继续禁止确认，避免把失败当作空角色列表提交。
+访问页面需要 `IAM.Users`。没有 `IAM.Roles` 时仍可查看角色，无法分配。每次重试都会重新打开弹窗，产生新的 `scope`。即使先后打开同一用户，迟到的响应也无法覆盖本次选项。读取成功后，[角色配置](../../iam-admin/src/views/users/config/role-form.ts)展示选项，表单回填用户已有角色。读取失败时保留错误并重新抛出，弹窗继续禁止确认，避免把失败当作空角色列表提交。
 
 [页面测试](../../iam-admin/tests/users.test.mjs)覆盖上述操作，以及权限、启停、解锁、强制下线和软删除。[请求测试](../../iam-admin/tests/users-api.test.mjs)检查多余字段被过滤、空列表和拒绝响应可区分。执行方式见[开发指南](../README.md)。

@@ -6,7 +6,7 @@
 
 | 改动 | 位置 | 约定 |
 | --- | --- | --- |
-| 调整查询条件或表格列 | [search.ts](../iam-admin/src/views/users/config/search.ts)、[columns.ts](../iam-admin/src/views/users/config/columns.ts) | 查询用 Form，列用类型化数组，按钮和复杂单元格用 Vue 插槽 |
+| 调整查询条件或表格列 | [search.ts](../iam-admin/src/views/users/config/search.ts)、[columns.ts](../iam-admin/src/views/users/config/columns.ts) | 查询配置用 `FormConfig`，列用 `VxeTableGridColumns<User>`，按钮和复杂单元格用 Vue 插槽 |
 | 调整布局、默认值、校验、显隐、国际化 | [user-form.ts](../iam-admin/src/views/users/config/user-form.ts)、[password-form.ts](../iam-admin/src/views/users/config/password-form.ts) | 用 TypeScript 对象和 `schema` 数组，以 `satisfies FormConfig` 或工厂返回类型约束字段 |
 | 改标题和按钮文字 | [modals.ts](../iam-admin/src/views/users/config/modals.ts) | 简短配置可放在一起，临时标题用 `setState` |
 | 改权限展示、初始化、保存顺序或刷新策略 | [index.vue](../iam-admin/src/views/users/index.vue) | 页面引入同级 `config/`，业务事件独立传入，禁止在配置中写数据、导航、刷新或控制弹窗 |
@@ -14,12 +14,20 @@
 
 表单值与 DTO 一致时可直接传递。有差异时按操作显式选取或转换字段。隐藏、禁用和类型断言都不能过滤运行时属性。业务 API 不操纵页面，普通增删改查无需另加 Service 或 Mapper。
 
+## 接入服务端分页列表
+
+接口按页返回 `items` 和真实 `total` 时，优先从本应用 `#/adapter/vxe-table` 引入 `useVbenVxeGrid`。先核对本地映射和自动加载设置，参见 [IAM 适配器](../iam-admin/src/adapter/vxe-table.ts)。安全审计等接口缺少总数时，单独评估导航方式，不能用当前页行数推算总数。
+
+- 将同级查询配置传给 `formOptions`，由 Grid 管理输入和已提交值。翻页只用已提交条件。同一查询不再挂载独立表单。
+- 在 `gridOptions` 中配置列、稳定行键和 `pagerConfig`，通过 `proxyConfig.ajax` 调用具名 API。Grid 自动加载首屏，持有行、页码、总数和加载状态。页面无需另存副本或在挂载时再读一次。
+- 页面判断哪个响应仍有效、写入后刷新哪一页，以及读取失败如何重试。参见[用户管理示例](examples/user-management.md)中的并发查询与删除回退。
+
 ## 组织页面
 
 导入与共享状态放在开头，按查询、列表、用户维护、重置密码、分配角色分区。每区就近放状态、组件和事件，页面生命周期集中在末尾。
 
-- 组件用业务名加 `Form` 或 `Modal`，实例用相应小驼峰名加 `Api`，例如 `UserForm`、`userFormApi`、`UserModal`、`userModalApi`。交互用 `handleEditUser`，加载用 `loadUsers`，请求用 `getUserList` 等具名方法。
-- 同页可直接组合多个实例。新增和编辑默认共用一组。重置密码和分配角色各自管理输入、就绪状态、提交与错误。保留已有表格和分页能力，自动加载与手动加载只选一个入口，分页沿用上次已提交的条件。
+- 表单和弹窗组件用业务名加 `Form` 或 `Modal`，实例用相应小驼峰名加 `Api`，例如 `UserForm`、`userFormApi`、`UserModal`、`userModalApi`。交互用 `handleEditUser`，请求用 `getUserList` 等具名方法。
+- 同页可直接组合多个实例。新增和编辑默认共用一组。重置密码和分配角色各自管理输入、就绪状态、提交与错误。
 - 页面私有类型、`components/`、`hooks/` 按需建立。具有独立复杂流程的表单或弹窗可提取到私有组件，内部继续使用[相同封装](form-and-modal.md)，页面传入上下文并响应结果。真实复用或需要独立维护复杂状态、订阅等生命周期时，若输入输出清晰且能降低理解成本，再提取 hook。跨页复用后再考虑提升到应用级目录。
 - 不按文件行数或弹窗数量拆分。评审时检查能否在一个分区读懂打开、校验、写入、关闭和刷新，以及一个操作失败会不会改变另一个操作的输入或提交状态。
 
