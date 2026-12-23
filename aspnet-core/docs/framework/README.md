@@ -7,7 +7,10 @@
 | 如何独立运行架构检查 | [Nexus.Architecture.Tests](../../test/Nexus.Architecture.Tests/README.md) |
 | 如何启动测试模块和隔离环境 | [模块与测试时钟](../../framework/test/Nexus.TestBase/README.md) · [容器与宿主](../../framework/test/Nexus.Integration.TestBase/README.md) |
 | 如何识别浏览器并保留调用方的回退文字 | [Nexus.Core](../../framework/src/Nexus.Core/README.md) |
+| 如何跨副本读取票据并保持站点隔离 | [Nexus.DataProtection](../../framework/src/Nexus.DataProtection/README.md) |
 | 如何本地化错误和选用领域类型 | [共享错误资源](../../framework/src/Nexus.Domain.Shared/README.md) · [领域约定](../../framework/test/Nexus.Domain.Tests/README.md) |
+| 如何校验分页、限制排序并保留 IAM 参数 | [分页契约](../../framework/src/Nexus.Application.Contracts/README.md) |
+| 如何实现只读与 CRUD 服务、投影和输出映射 | [Nexus.Application](../../framework/src/Nexus.Application/README.md) · [调用示例与测试](../../framework/test/Nexus.Application.Tests/README.md) |
 | 如何接入聚合仓储与上下文映射 | [EF Core](../../framework/src/Nexus.EntityFrameworkCore/README.md) · [PostgreSQL](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) |
 | 如何配置出站 HTTP 与受信目标 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/README.md) |
 | 如何注册 Redis 和使用可选健康检查 | [Nexus.Redis](../../framework/src/Nexus.Redis/README.md) · [BFF 票据与租约](../../framework/src/Nexus.Bff/README.md) |

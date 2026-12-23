@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Ddd.Application" />
+    <PackageReference Include="Volo.Abp.Mapperly" />
+    <ProjectReference Include="../Nexus.Application.Contracts/Nexus.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -68,7 +68,7 @@
 
 - 从聚合对应的服务开始。按调用者、权限、发布方式和独立流程拆分，如管理员的 UserAppService 与个人自助的 ProfileAppService。同一业务可有多个服务，无需按行数拆分或强制分离读写。
 - 同一模块内默认避免应用服务互调。可复用查询提取到 Queries，流程提取到 Workflows，授权放 Authorization，核心规则交给领域对象或服务。复用完整用例时通过接口调用，确认没有循环，验证权限、审计、工作单元及失败语义。
-- 输入按用例独立定义，创建、更新各用自己的 Input，输出用 Dto 后缀。输入与输出分离，含义和可见范围一致的输出可以复用。分页优先用 ABP 基础类型，已有 API 先核对总数字段、页码语义和序列化格式。
+- 输入按用例独立定义，创建、更新各用自己的 Input，输出用 Dto 后缀。输入与输出分离，含义和可见范围一致的输出可以复用。按页码查询的新列表使用 [PageInput 和 PageResultDto](../framework/src/Nexus.Application.Contracts/README.md)。已发布接口保留总数字段、页码语义和序列化格式，适配层可复用 PageInput.IsValidPage。
 - Contracts 负责必填、长度、范围、格式和基本字段关系，优先使用 Data Annotations 与 ABP 验证。应用层处理上下文和复杂组合条件，必要时提取 Validators。状态变更、唯一性、密码策略等约束由领域层维护。不要为简单校验引入新的验证框架。
 
 ### 权限与准入
@@ -76,6 +76,8 @@
 权限名称和 PermissionDefinitionProvider 由 Contracts 发布。应用层检查调用者可执行的操作和数据归属。角色约束与应用准入归 Domain。若领域规则需要共享标识，先明确其业务含义，由领域模型或 Domain.Shared 提供，禁止 Domain 反向引用 Contracts。初始化授权由 DbMigrator 等上层执行。迁移 IAM 时分别验证内置权限、动态应用准入标识和初始授权。
 
 ### 对象映射
+
+新目录的列表与详情可复用 [Nexus.Application](../framework/src/Nexus.Application/README.md) 的强类型查询与只读服务。标准写入按需选择 CRUD 基类。复用时仍由业务模块实现操作授权、数据范围和聚合行为。复杂流程继续保留独立用例。
 
 常规映射使用 Mapperly，应用服务通过构造函数注入 ABP 的模块级映射抽象，如 `IObjectMapper<NexusIamApplicationModule>`。在使用映射的项目中核实映射包、源生成器、模块注册和服务解析，不能以存在传递依赖推断配置已生效。详见 [ABP 对象映射](https://abp.io/docs/latest/framework/infrastructure/object-to-object-mapping)。
 

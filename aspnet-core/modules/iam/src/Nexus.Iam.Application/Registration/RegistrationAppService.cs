@@ -40,9 +40,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     public virtual async Task<List<ApplicationSummaryDto>> GetApplicationsAsync(int? page, CancellationToken ct)
     {
-        if (page is < 1 or > PageLimits.MaxRegistrationPage)
-            throw new BusinessException(InvalidRequest);
-        return await ApplicationsAsync(page ?? 1, ct);
+        return await ApplicationsAsync(PageLimits.Registration(page), ct);
     }
 
     public virtual async Task CreateApplicationAsync(CreateApplicationInput input, CancellationToken ct)
@@ -59,9 +57,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     public virtual async Task<List<ClientSummaryDto>> GetClientsAsync(int? page, CancellationToken ct)
     {
-        if (page is < 1 or > PageLimits.MaxRegistrationPage)
-            throw new BusinessException(InvalidRequest);
-        return await ClientsAsync(page ?? 1, ct);
+        return await ClientsAsync(PageLimits.Registration(page), ct);
     }
 
     public virtual async Task<ClientSecretDto> CreateClientAsync(CreateClientInput input, CancellationToken ct)

@@ -8,8 +8,14 @@
 | [Nexus.AuthServer](services/src/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
 | [Nexus.Iam.HttpApi.Host](services/src/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
 | [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
+| [Nexus.Application.Contracts](framework/src/Nexus.Application.Contracts/README.md) | 纯 .NET 类库 | 新列表的分页输入、排序白名单和 total/items 结果 |
+| [Nexus.Application.Contracts.Tests](framework/test/Nexus.Application.Contracts.Tests/README.md) | 测试 | 分页边界、排序和 JSON 契约 |
+| [Nexus.Application](framework/src/Nexus.Application/README.md) | 类库 | 只读与 CRUD 服务、强类型分页、模块输出映射 |
+| [Nexus.Application.Tests](framework/test/Nexus.Application.Tests/README.md) | 测试 | 直接调用授权、领域写入和 SQL 投影 |
 | [Nexus.Core](framework/src/Nexus.Core/README.md) | 纯 .NET 类库 | 从 User-Agent 文本提取浏览器名称 |
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
+| [Nexus.DataProtection](framework/src/Nexus.DataProtection/README.md) | 类库 | 加载密钥环证书和隔离各宿主的票据 |
+| [Nexus.DataProtection.Tests](framework/test/Nexus.DataProtection.Tests/README.md) | 测试 | 验证启动校验和临时密钥替换 |
 | [Nexus.Domain.Shared](framework/src/Nexus.Domain.Shared/README.md) | 纯 .NET 类库 | 错误资源查找、格式参数和回退 |
 | [Nexus.Domain.Tests](framework/test/Nexus.Domain.Tests/README.md) | 测试 | 错误消息和 ABP 领域约定 |
 | [Nexus.EntityFrameworkCore](framework/src/Nexus.EntityFrameworkCore/README.md) | 类库 | 注册上下文、默认聚合仓储与业务映射 |

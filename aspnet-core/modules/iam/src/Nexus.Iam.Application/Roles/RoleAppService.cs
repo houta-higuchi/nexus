@@ -2,10 +2,8 @@ using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
 using Nexus.Iam.Permissions;
-using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
-using static Nexus.Iam.Errors.IamErrorCodes;
 using static Nexus.Iam.Errors.RoleErrorCodes;
 
 namespace Nexus.Iam.Roles;
@@ -31,16 +29,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     public virtual async Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct)
     {
-        if (page is < 1 or > int.MaxValue / PageLimits.CatalogPageSize)
-            throw new BusinessException(InvalidRequest);
-        return await ListAsync(page ?? 1, ct);
+        return await ListAsync(PageLimits.Catalog(page), ct);
     }
 
     public virtual async Task<string[]> GetPermissionsAsync(int? page, CancellationToken ct)
     {
-        if (page is < 1 or > int.MaxValue / PageLimits.CatalogPageSize)
-            throw new BusinessException(InvalidRequest);
-        return await AvailableAsync(page ?? 1, ct);
+        return await AvailableAsync(PageLimits.Catalog(page), ct);
     }
 
     public virtual async Task CreateAsync(CreateRoleInput input, CancellationToken ct)

@@ -16,8 +16,8 @@ public class AuditAppService : ApplicationService, IAuditAppService
 
     public virtual async Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct)
     {
-        if (requestId?.Length > 64 || page is < 1 or > int.MaxValue / PageLimits.HistoryPageSize)
+        if (requestId?.Length > 64)
             throw new BusinessException(InvalidRequest);
-        return await history.ListAsync(requestId, page ?? 1, ct);
+        return await history.ListAsync(requestId, PageLimits.History(page), ct);
     }
 }

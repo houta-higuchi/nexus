@@ -1,14 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
-using Volo.Abp.Application;
-using Volo.Abp.Mapperly;
+using Nexus.Application;
 using Volo.Abp.Modularity;
 
 namespace Nexus.Iam;
 
 [DependsOn(typeof(NexusIamDomainModule),
     typeof(NexusIamApplicationContractsModule),
-    typeof(AbpDddApplicationModule),
-    typeof(AbpMapperlyModule))]
+    typeof(NexusApplicationModule))]
 public class NexusIamApplicationModule : AbpModule
 {
     public NexusIamApplicationModule()
