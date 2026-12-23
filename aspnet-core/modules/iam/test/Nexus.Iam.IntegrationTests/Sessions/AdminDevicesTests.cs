@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Iam.Auditing;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Volo.Abp.Identity;
 using Xunit;
@@ -81,9 +82,17 @@ public class AdminDevicesTests
                 count++;
             }
             Assert.True(count >= 2);
-            var logs = await services.Logs.GetListAsync();
-            Assert.Contains(logs, x => x.Action == "ForceLogout" && x.UserId == actor && x.UserName == "target");
-            Assert.Contains(logs, x => x.Action == "ForceLogoutDenied" && x.UserId == actor && x.UserName == id.ToString());
         });
+        await fixture.GrantAsync("IAM.Audit");
+        var rows = await api.GetFromJsonAsync<AuditRow[]>("/api/iam/audit");
+        void AssertEvent(string action, string target)
+        {
+            var row = Assert.Single(rows!, x => x.Action == action);
+            Assert.Equal(actor, row.ActorId);
+            Assert.Equal(target, row.Target);
+        }
+        AssertEvent("SessionQueryDenied", "reader");
+        AssertEvent("ForceLogoutDenied", id.ToString());
+        AssertEvent("ForceLogout", "target");
     }
 }
