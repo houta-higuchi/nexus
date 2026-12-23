@@ -2,12 +2,12 @@
 
 [返回入口](README.md) · [示例验收工单](../../../.scratch/dotnet-framework/issues/18-sample.md)
 
-下表用于验收新模块的开发体验。目标接口尚未发布。当前工程按[现行目录规范](../project-structure.md)和[编码约定](../coding-conventions.md)接入。
+下表用于验收新模块的开发体验。[DbContext 与仓储](../../framework/src/Nexus.EntityFrameworkCore/README.md) 已有[可运行示例](../../framework/test/Nexus.EntityFrameworkCore.Tests/README.md)。当前工程按[现行目录规范](../project-structure.md)和[编码约定](../coding-conventions.md)接入。
 
 | 步骤 | 开发者编写 | 从测试观察的结果 |
 |---|---|---|
 | 1 | 定义 Product 聚合和只读 Category | 普通实体不引入 HTTP 或 EF |
-| 2 | 继承约定 DbContext，声明 DbSet，模块调用 AddNexusDbContext | 可解析通用仓储，专用配置被发现一次 |
+| 2 | 继承 AbpDbContext，声明 DbSet，模块调用 AddNexusDbContext | 可解析通用仓储，专用配置被发现一次 |
 | 3 | 声明 DTO、映射、输入和权限 | 默认分页 20，非法页码和越权请求被拒绝 |
 | 4 | 选择 CRUD 或只读契约，显式选择远程发布 | 无手写转发控制器，Category 没有写端点 |
 | 5 | 引入 Web 模块并调用普通启动器 | 无手写请求管道，响应带单一关联 ID |

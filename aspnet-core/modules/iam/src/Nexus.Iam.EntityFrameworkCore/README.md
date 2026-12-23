@@ -4,7 +4,7 @@
 
 ## 从需求定位代码
 
-[IamDbContext](Data/IamDbContext.cs) 保留 DbSet 与模型装配入口。依次配置 Identity、OpenIddict、权限、设置与审计后，[ConfigureIam](Data/IamDbContextModelBuilderExtensions.cs) 逐项应用以下映射。[IamDbContextFactory](Data/IamDbContextFactory.cs) 供 EF 工具在设计时创建上下文。
+[IamDbContext](Data/IamDbContext.cs) 保留 DbSet 与模型装配入口。[ConfigureIam](Data/IamDbContextModelBuilderExtensions.cs) 依次配置 Identity、OpenIddict、权限、设置与审计，再通过 [ApplyNexusConfigurations](../../../../framework/src/Nexus.EntityFrameworkCore/Mapping/NexusModelBuilderExtensions.cs) 发现当前程序集内带 `[NexusConfiguration<IamDbContext>]` 的映射。新增独立配置无需维护清单。[IamDbContextFactory](Data/IamDbContextFactory.cs) 供 EF 工具在设计时创建上下文。
 
 | 业务 | 映射 | 仓储 |
 | --- | --- | --- |
@@ -15,7 +15,9 @@
 | 统一会话 | [用户与结束时间联合索引](Configurations/Sessions/UnifiedSessionConfiguration.cs) | [加锁读取、批量结束会话](Repositories/Sessions/EfCoreSessionRepository.cs) |
 | 安全日志 | ABP Identity 默认映射 | [查询和清理审计记录](Repositories/Auditing/EfCoreSecurityLogRepository.cs) |
 
-五个 `EfCore…Repository` 实现通过 `ITransientDependency` 按 ABP 约定注册为对应的领域接口。模块对同一工作单元内的 Identity 和 IAM 上下文统一注册两个保存拦截器。
+[AddNexusDbContext](../../../../framework/src/Nexus.EntityFrameworkCore/README.md) 注册 IamDbContext。BusinessApplication 和 UnifiedSession 沿用原有 POCO，五个 `EfCore…Repository` 通过 `ITransientDependency` 按 ABP 约定注册为领域接口。自然键、相等性、跟踪更新与行锁仍由专用实现维护。
+
+[PostgreSQL 模块](../../../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) 为 IAM 提供运行时配置。Identity、OpenIddict、PermissionManagement 已由各自 ABP 模块注册，通过 `ConfigureNexusDbContext` 接入同一提供程序。两个保存拦截器限定到这四个上下文。
 
 - [SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 为新建的 Nexus 和 Nexus.DbMigrator 安全日志补齐缺失的时间和关联标识，时间来自注入的 `TimeProvider`，按 UTC 写入，按允许列表过滤额外字段。
 - [UniqueConstraintInterceptor](Interceptors/UniqueConstraintInterceptor.cs) 将异步保存时 PostgreSQL 唯一约束冲突转换成 `Nexus.Iam:DuplicateRecord` 业务异常。

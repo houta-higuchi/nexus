@@ -8,6 +8,7 @@
 | 如何启动测试模块和隔离环境 | [模块与测试时钟](../../framework/test/Nexus.TestBase/README.md) · [容器与宿主](../../framework/test/Nexus.Integration.TestBase/README.md) |
 | 如何识别浏览器并保留调用方的回退文字 | [Nexus.Core](../../framework/src/Nexus.Core/README.md) |
 | 如何本地化错误和选用领域类型 | [共享错误资源](../../framework/src/Nexus.Domain.Shared/README.md) · [领域约定](../../framework/test/Nexus.Domain.Tests/README.md) |
+| 如何接入聚合仓储与上下文映射 | [EF Core](../../framework/src/Nexus.EntityFrameworkCore/README.md) · [PostgreSQL](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) |
 | 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |
 | 项目能引用哪些层 | [依赖方向](dependency-graph.md) |

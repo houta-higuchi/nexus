@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
 
 namespace Nexus.Iam.EntityFrameworkCore.Applications;
 
+[NexusConfiguration<IamDbContext>]
 internal sealed class BusinessApplicationConfiguration : IEntityTypeConfiguration<BusinessApplication>
 {
     public BusinessApplicationConfiguration()

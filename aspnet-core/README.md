@@ -12,6 +12,9 @@
 | [Nexus.Core.Tests](framework/test/Nexus.Core.Tests/README.md) | 测试 | 独立验证浏览器标记与未知值 |
 | [Nexus.Domain.Shared](framework/src/Nexus.Domain.Shared/README.md) | 纯 .NET 类库 | 错误资源查找、格式参数和回退 |
 | [Nexus.Domain.Tests](framework/test/Nexus.Domain.Tests/README.md) | 测试 | 错误消息和 ABP 领域约定 |
+| [Nexus.EntityFrameworkCore](framework/src/Nexus.EntityFrameworkCore/README.md) | 类库 | 注册上下文、默认聚合仓储与业务映射 |
+| [Nexus.EntityFrameworkCore.PostgreSql](framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) | 类库 | 按上下文启用 PostgreSQL |
+| [Nexus.EntityFrameworkCore.Tests](framework/test/Nexus.EntityFrameworkCore.Tests/README.md) | 测试 | 验证聚合读写和多上下文配置隔离 |
 | [Nexus.Bff](framework/src/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
 | [Nexus.Iam.Domain.Shared](modules/iam/src/Nexus.Iam.Domain.Shared/README.md) | 类库 | 共享定义 |
 | [Nexus.Iam.Domain](modules/iam/src/Nexus.Iam.Domain/README.md) | 类库 | 领域规则与仓储接口 |
