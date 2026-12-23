@@ -25,3 +25,5 @@
 [管理 API](../../../../aspnet-core/services/src/Nexus.Iam.HttpApi.Host/Program.cs) 与[认证中心](../../../../aspnet-core/services/src/Nexus.AuthServer/Authentication/LoginEndpoints.cs) 复用工厂、超时验证和出站处理器。移除框架默认日志中的 URL，保留类别和方法。Issuer 单独启用 HTTPS 精确源校验，从 ABP 当前上下文逐次读取关联 ID，拒绝预置同名头。logout 保持无关联值、无 Cookie 和单次发送。现有 OnCompleted 回调、警告及签名表单未改。
 
 24 个项目构建 0 警告、0 错误。独测 12 项、通用架构 115 项通过。IAM 架构 4 项、真实宿主 2 项通过，以上均 0 失败、0 跳过。认证中心在下游模拟 503 后仍返回 204，提交后的会话与刷新授权保持已撤销。
+
+同步 05 集成 `e1ab50f` 后，26 个项目构建 0 警告、0 错误。合并只涉及解决方案及两份 README 的新增条目。复验通用架构 121 项、客户端独测 12 项通过，0 失败、0 跳过。宿主回归沿用本单合并前的两组验收，浏览器及全量回归留给联合验收。
