@@ -40,7 +40,7 @@
 | [13 HTTP 发布、错误与契约边界](../../../../.scratch/dotnet-framework/issues/13-http-api.md) | `e5dde5a` | `e5dde5a` |
 | [18 独立 Product 与 Category 开发体验验收](../../../../.scratch/dotnet-framework/issues/18-sample.md) | `59ad7bf` | `59ad7bf` |
 | [17 IAM 与宿主联合兼容性复验](../../../../.scratch/dotnet-framework/issues/17-iam-integration.md) | `4c2a41e` | `f7db432` |
-| [19 首期全量回归与文档收口](../../../../.scratch/dotnet-framework/issues/19-acceptance.md) | `628b1c1` | `628b1c1` |
+| [19 首期全量回归与文档收口](../../../../.scratch/dotnet-framework/issues/19-acceptance.md) | `628b1c1` | `37bf452` |
 
 回退时先按 [Blocked by 依赖](../../../../.scratch/dotnet-framework/design.md#p0-工单与并行顺序) 找到依赖本单的后续工单，逆序撤回相关增量，核实共享项目表、包版本、模块装配和宿主入口仍保留其他功能。单独回退某项前复核实际项目引用。例如撤回 PostgreSQL 组件前先处理依赖它的持久化与样例。保留已有迁移、数据库、密钥环和变更历史。按受影响的消费者重跑架构、宿主与协议回归。
 
