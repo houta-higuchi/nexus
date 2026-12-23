@@ -13,7 +13,6 @@ using Testcontainers.PostgreSql;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using AuthHost = Nexus.AuthServer.AuthServer;
-using DbBootstrap = Nexus.DbMigrator.Bootstrap;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
 
@@ -23,7 +22,7 @@ public sealed class AdminFixture : IAsyncDisposable
     {
     }
 
-    private readonly PostgreSqlContainer database = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    private readonly PostgreSqlContainer database = IamDatabase.Create();
     public readonly string Password = "Ab!" + Guid.NewGuid();
     private readonly List<WebApplication> hosts = new List<WebApplication>();
     private readonly IConfiguration _settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
@@ -35,16 +34,7 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public async Task StartAsync(TimeProvider? time = null)
     {
-        await database.StartAsync();
-        Settings["ConnectionStrings:Default"] = database.GetConnectionString();
-        Settings["AdminPassword"] = "Z!" + Guid.NewGuid();
-        Settings["Issuer"] = "https://sso.example.org/";
-        foreach (var code in new[] { "IAM", "File" })
-        {
-            Settings[code + ":Home"] = $"https://{code}.example.org/";
-            Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
-        }
-        await DbBootstrap.RunAsync(Settings);
+        await IamDatabase.StartAsync(database, Settings);
         await LoginFixture.CreateReaderAsync(Settings, Password);
         var auth = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
             .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));

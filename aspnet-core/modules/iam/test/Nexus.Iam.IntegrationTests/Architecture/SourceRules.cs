@@ -60,14 +60,47 @@ internal static class SourceRules
             .Where(call => call.Expression is MemberAccessExpressionSyntax member &&
                 member.Name.Identifier.ValueText is "Map" or "MapGet" or "MapPost" or "MapMethods" or
                     "MapPut" or "MapDelete" or "MapPatch" or "MapGroup" or "MapForwarder")
-            .Select(call => call.ArgumentList.Arguments.FirstOrDefault()?.Expression);
+            .Select(call => call.ArgumentList.Arguments);
         var attributes = root.DescendantNodes().OfType<AttributeSyntax>()
             .Where(attr => attr.Name.GetLastToken().ValueText is "Route" or "HttpGet" or "HttpPost" or
                 "HttpPut" or "HttpDelete" or "HttpPatch")
             .Select(attr => attr.ArgumentList?.Arguments.FirstOrDefault()?.Expression);
-        return mappings.Concat(attributes).OfType<LiteralExpressionSyntax>()
-            .SelectMany(route => route.Token.ValueText.Split('/'))
-            .Any(segment => segment.ToLowerInvariant() is "nacos" or "config" or "configs" or "configuration" or "configurations");
+        return attributes.Any(IsConfigurationPath) || mappings.Any(args =>
+            IsConfigurationPath(args.FirstOrDefault()?.Expression) ||
+            args.LastOrDefault()?.Expression is ParenthesizedLambdaExpressionSyntax handler &&
+            ReadsConfiguration(handler));
+    }
+
+    private static bool IsConfigurationPath(ExpressionSyntax? expression)
+    {
+        if (expression is not LiteralExpressionSyntax literal) return false;
+        var segments = literal.Token.ValueText.ToLowerInvariant().Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Contains("nacos") ||
+            segments is ["config" or "configs" or "configuration" or "configurations", ..] or
+                ["api", "config" or "configs" or "configuration" or "configurations", ..];
+    }
+
+    private static bool ReadsConfiguration(ParenthesizedLambdaExpressionSyntax handler)
+    {
+        var names = handler.ParameterList.Parameters
+            .Where(p => p.Type?.GetLastToken().ValueText == "IConfiguration")
+            .Select(p => p.Identifier.ValueText).ToHashSet();
+        if (names.Count == 0) return false;
+
+        foreach (var name in handler.Body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+        {
+            if (!names.Contains(name.Identifier.ValueText)) continue;
+            if (name.Parent is ElementAccessExpressionSyntax index && index.Expression == name &&
+                index.ArgumentList.Arguments.FirstOrDefault()?.Expression is not LiteralExpressionSyntax)
+                return true;
+            if (name.Parent is MemberAccessExpressionSyntax member && member.Expression == name &&
+                member.Parent is InvocationExpressionSyntax call &&
+                (member.Name.Identifier.ValueText is "AsEnumerable" or "GetChildren" ||
+                 member.Name.Identifier.ValueText is "GetValue" or "GetSection" or "GetRequiredSection" &&
+                 call.ArgumentList.Arguments.FirstOrDefault()?.Expression is not LiteralExpressionSyntax))
+                return true;
+        }
+        return false;
     }
 
     private static bool IsGenerated(string project, string path, CompilationUnitSyntax root)

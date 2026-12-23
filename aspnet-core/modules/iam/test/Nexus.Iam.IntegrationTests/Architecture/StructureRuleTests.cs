@@ -12,6 +12,12 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
+    [InlineData("app.MapGet(\"/api/iam/config\", ReadDisplaySettings);", true)]
+    [InlineData("app.MapGet(\"/api/settings/{key}\", (string key, IConfiguration c) => c[key]);", false)]
+    [InlineData("app.MapGet(\"/api/settings\", (string key, IConfiguration c) => c.GetValue<string>(key));", false)]
+    [InlineData("app.MapGet(\"/api/settings\", (IConfiguration c) => c.AsEnumerable());", false)]
+    [InlineData("app.MapGet(\"/api/settings/{key}\", (string key, Catalog c) => c[key]);", true)]
+    [InlineData("app.MapGet(\"/api/iam/config\", (IConfiguration c) => c[\"Public:Theme\"]);", true)]
     [InlineData("app.MapGet(\"/api/config/{key}\", Read);", false)]
     [InlineData("app.MapForwarder(\"/nacos/{**path}\", target);", false)]
     [InlineData("[HttpGet(\"configuration\")] void Export() {}", false)]

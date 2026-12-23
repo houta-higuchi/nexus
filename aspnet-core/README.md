@@ -8,6 +8,7 @@
 | [Nexus.AuthServer](services/src/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
 | [Nexus.Iam.HttpApi.Host](services/src/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
 | [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
+| [Nexus.Configuration.Nacos](framework/src/Nexus.Configuration.Nacos/README.md) | 类库 | 从 Nacos 加载服务启动配置，排查鉴权、超时和配置覆盖 |
 | [Nexus.Bff](framework/src/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
 | [Nexus.Iam.Domain.Shared](modules/iam/src/Nexus.Iam.Domain.Shared/README.md) | 类库 | 共享定义 |
 | [Nexus.Iam.Domain](modules/iam/src/Nexus.Iam.Domain/README.md) | 类库 | 领域规则与仓储接口 |
@@ -113,4 +114,6 @@ IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.A
 
 认证中心和 IAM API 宿主为各自收到的请求生成响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
 
-IAM API 宿主启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。
+IAM API 宿主启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。默认保留 90 天，保留天数须为正整数。过期删除不可恢复。
+
+可按[部署说明](../docs/framework/configuration-center/deployment.md)为 IAM API 启用 Nacos，在服务文档中设置 `Audit:RetentionDays`，重启后生效。环境变量 `Audit__RetentionDays` 优先于远程值。默认关闭接入，浏览器禁止访问 Nacos。
