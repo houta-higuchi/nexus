@@ -21,8 +21,12 @@ Blocked by: None
 
 ## 验收条件
 
-- [ ] Build Verification 构建并发布现有宿主，记录基线 SHA 和产物入口。
-- [ ] Integration Test 保存可重跑的授权、审计次数、协议与模型基线，结构任务未收口时不得进入后续工单。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] Build Verification 构建并发布现有宿主，记录基线 SHA 和产物入口。
+- [x] Integration Test 保存可重跑的授权、审计次数、协议与模型基线，结构任务未收口时不得进入后续工单。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
+
+- [变更记录 0002](../../../docs/dotnet/framework/changes/0002-baseline.md) 已核对结构工单 06–10、最终集成 `b067117` 与本地 main `ac45f34`。从 `nexus-framework-integration` 的 `38066fd` 建立独立工作树。未增加项目、包或模块依赖。
+- 在 aspnet-core 使用 SDK 10.0.107 执行 `dotnet restore Nexus.slnx`、`dotnet build Nexus.slnx -m:1 --no-restore`，0 警告、0 错误。按[兼容基线](../../../aspnet-core/docs/framework/baseline.md#重跑专项)逐个执行 `dotnet publish "$csproj" -m:1 --no-restore -c Release -o "$out"`，四个宿主均成功，入口为 `obj/baseline/publish/<程序集名>/<程序集名>.dll`。
+- 使用上述基线中的筛选条件执行 `dotnet test Nexus.slnx -m:1 --no-build --logger trx --results-directory obj/baseline/tests --filter …`。四份 TRX 确认 26 项通过，0 失败、0 跳过，覆盖直接授权、HTTP 拒绝与成功审计关联、OIDC、网关、迁移和架构。错配关联 ID 的负对照单独执行，按预期失败。未选择浏览器和全量回归，发布产物启动留给最终验收。

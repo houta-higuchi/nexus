@@ -37,7 +37,8 @@ public class AdminDevicesTests
         });
         var first = await fixture.LoginAsync("target");
         var second = await fixture.LoginAsync("target");
-        Assert.Equal(403, (int)(await api.GetAsync(Sessions)).StatusCode);
+        using var queryDenied = await api.GetAsync(Sessions);
+        Assert.Equal(403, (int)queryDenied.StatusCode);
         await fixture.GrantAsync("IAM.Sessions");
         var list = await api.GetFromJsonAsync<JsonElement>(Sessions);
         Assert.Equal(3, list.GetProperty("total").GetInt32());
@@ -45,7 +46,8 @@ public class AdminDevicesTests
         Assert.Equal(400, (int)(await api.GetAsync(Sessions + "?page=0")).StatusCode);
         var path = $"/api/iam/users/{id}/force-logout";
         Assert.Equal(401, (int)(await anonymous.PostAsync(path, null)).StatusCode);
-        Assert.Equal(403, (int)(await api.PostAsync(path, null)).StatusCode);
+        using var logoutDenied = await api.PostAsync(path, null);
+        Assert.Equal(403, (int)logoutDenied.StatusCode);
         await fixture.GrantAsync("IAM.Users");
 
         using var peer = await fixture.AuthReplicaAsync();
@@ -85,14 +87,19 @@ public class AdminDevicesTests
         });
         await fixture.GrantAsync("IAM.Audit");
         var rows = await api.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit");
-        void AssertEvent(string action, string target)
+        void AssertEvent(HttpResponseMessage response, string action, string target, string result)
         {
             var row = Assert.Single(rows!, x => x.Action == action);
+            var requestId = Assert.Single(response.Headers.GetValues("X-Correlation-Id"));
+            Assert.False(string.IsNullOrWhiteSpace(requestId));
+            Assert.Equal(requestId, row.RequestId);
+            Assert.Single(rows!, x => x.RequestId == requestId);
+            Assert.Equal(result, row.Result);
             Assert.Equal(actor, row.ActorId);
             Assert.Equal(target, row.Target);
         }
-        AssertEvent("SessionQueryDenied", "reader");
-        AssertEvent("ForceLogoutDenied", id.ToString());
-        AssertEvent("ForceLogout", "target");
+        AssertEvent(queryDenied, "SessionQueryDenied", "reader", "拒绝");
+        AssertEvent(logoutDenied, "ForceLogoutDenied", id.ToString(), "拒绝");
+        AssertEvent(race[0], "ForceLogout", "target", "成功");
     }
 }

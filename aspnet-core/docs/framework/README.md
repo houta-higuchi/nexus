@@ -1,9 +1,10 @@
 # Nexus Framework
 
-**设计阶段**　本文档区分已存在的组件和待实施能力。设计取样版本为 dd271ca。现有浏览器会话与转发组件见 [Nexus.Bff 使用说明](../../framework/Nexus.Bff/README.md)。目录重构完成时需同步该入口。
+**实施基线**　从工程结构重构合入本地 main 的 `ac45f34` 开始比对。现有浏览器会话与转发组件见 [Nexus.Bff 使用说明](../../framework/src/Nexus.Bff/README.md)。
 
 | 我要了解 | 阅读入口 |
 |---|---|
+| 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |
 | 项目能引用哪些层 | [依赖方向](dependency-graph.md) |
 | 如何验收普通服务和仓储 | [快速入门目标](getting-started.md) |
