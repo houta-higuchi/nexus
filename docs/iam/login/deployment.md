@@ -43,7 +43,7 @@ Site=IAM dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../ap
 Site=File dotnet run --project gateways/Nexus.WebGateway -- --webroot="$PWD/../apps/file-admin/dist"
 ```
 
-从 IAM 登录 admin，按提示更换密码并绑定 TOTP，离线保存一次性恢复码。创建普通用户，分配含 IAM.Access 和 File.Access 的角色，另用角色授予 File.Workbench。管理员恢复与审计保留见[后端运维说明](../../../aspnet-core/README.md)。新增站点见[第三应用接入](third-client.md)。
+从 IAM 登录 admin，按提示更换密码。创建普通用户，分配含 IAM.Access 和 File.Access 的角色，另用角色授予 File.Workbench。管理员恢复与审计保留见[后端运维说明](../../../aspnet-core/README.md)。新增站点见[第三应用接入](third-client.md)。
 
 ## 自动化验收
 

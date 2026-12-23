@@ -102,6 +102,12 @@ public sealed class SessionService(IDbContextProvider<IamDbContext> databases, T
         units.Current!.OnCompleted(() => Task.WhenAll(targets.Select(t => logout.SendAsync(t.Key, t.Value, id))));
     }
 
+    public Task<int> RevokeAfterPasswordResetAsync(Volo.Abp.Identity.IdentityUser user)
+    {
+        if (!user.ShouldChangePasswordOnNextLogin) throw new InvalidOperationException("Expected a temporary password.");
+        return RevokeAsync(user.Id);
+    }
+
     internal async Task<int> RevokeAsync(Guid userId, Guid? onlySessionId = null, Guid? exceptSessionId = null,
         CancellationToken ct = default)
     {

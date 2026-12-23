@@ -27,11 +27,6 @@ public class DeliveryTests
         var replacement = "Z!" + Guid.NewGuid();
         await console.GetByLabel("新密码").FillAsync(replacement);
         await console.GetByLabel("新密码").PressAsync("Enter");
-        var key = await console.Locator("#key").InnerTextAsync();
-        await console.Locator("#otp").FillAsync(AdminLoginTests.Totp(key));
-        await console.Locator("#otp").PressAsync("Enter");
-        var recovery = await console.Locator("#recovery").InnerTextAsync();
-        await console.GetByText("已保存，继续").ClickAsync();
         await console.WaitForURLAsync(target);
         var api = admin.APIRequest;
         var users = site.Home + "api/iam/users";
@@ -86,11 +81,11 @@ public class DeliveryTests
 
         var response = await api.GetAsync(site.Home + "api/iam/audit");
         var events = (await response.JsonAsync())!.Value.EnumerateArray().Select(row => row.GetProperty("action").GetString()).ToArray();
-        foreach (var action in new[] { "PasswordChanged", "TotpEnrolled", "Success", "UserCreated", "RoleCreated",
+        foreach (var action in new[] { "PasswordChanged", "Success", "UserCreated", "RoleCreated",
                      "UserRolesChanged", "Logout", "UserDisabled" })
             Assert.Contains(action, events);
         var audit = await response.TextAsync();
-        foreach (var secret in new[] { replacement, key, recovery, site.Password, site.Settings["AdminPassword"]!,
+        foreach (var secret in new[] { replacement, site.Password, site.Settings["AdminPassword"]!,
                      site.Settings["IAM:Secret"]!, site.Settings["File:Secret"]! })
             Assert.False(audit.Contains(secret, StringComparison.Ordinal));
     }

@@ -3,7 +3,7 @@ using Nexus.Iam;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
 
-public sealed class OfflineRecovery(IdentityUserManager users, AdministratorFactor factor,
+public sealed class OfflineRecovery(IdentityUserManager users, SessionService sessions,
     AdministratorGuard guard, IdentitySecurityLogManager audit) : ITransientDependency
 {
     public async Task RunAsync(string name, string password)
@@ -18,7 +18,8 @@ public sealed class OfflineRecovery(IdentityUserManager users, AdministratorFact
         (await users.SetLockoutEndDateAsync(user, null)).CheckErrors();
         (await users.ResetAccessFailedCountAsync(user)).CheckErrors();
         user.SetShouldChangePasswordOnNextLogin(true);
-        await factor.ResetAsync(user);
+        (await users.UpdateAsync(user)).CheckErrors();
+        await sessions.RevokeAfterPasswordResetAsync(user);
         await audit.SaveAsync(new IdentitySecurityLogContext
         {
             Identity = "Nexus.DbMigrator", Action = "OfflineAdminRecovery",

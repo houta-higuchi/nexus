@@ -11,12 +11,8 @@ const busy = ref(false);
 const visible = ref(false);
 const userName = ref('');
 const password = ref('');
-const step = ref<'login' | 'password' | 'enroll' | 'verify' | 'saved'>('login');
+const step = ref<'login' | 'password'>('login');
 const newPassword = ref('');
-const otp = ref('');
-const key = ref('');
-const recovery = ref('');
-const destination = ref('');
 const unavailable = '认证服务暂不可用，请重试';
 
 async function load() {
@@ -59,32 +55,25 @@ async function login() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': context.value.csrfToken },
       body: JSON.stringify({ userName: userName.value, password: password.value, returnUrl,
-        newPassword: newPassword.value || undefined, otp: otp.value || undefined }),
+        newPassword: newPassword.value || undefined }),
     });
     if (response.status === 409) {
       const challenge = await response.json();
-      if (challenge.changed) password.value = newPassword.value;
-      newPassword.value = otp.value = '';
-      step.value = challenge.step;
-      key.value = challenge.key ?? '';
-      if (challenge.invalid) error.value = challenge.step === 'password'
-        ? '请更换密码，避免旧密码或常见弱密码' : '验证码无效，请重试';
+      newPassword.value = '';
+      step.value = 'password';
+      if (challenge.invalid) error.value = '请更换密码，避免旧密码或常见弱密码';
       busy.value = false;
       return;
     }
     if (response.status === 401) {
       step.value = 'login';
-      password.value = newPassword.value = otp.value = key.value = '';
+      password.value = newPassword.value = '';
     }
     if (response.ok) {
-      const { redirectUri, recoveryCode } = await response.json();
+      const { redirectUri } = await response.json();
       if (redirectUri === '/' || redirectUri.startsWith('/connect/authorize?')) {
-        password.value = otp.value = key.value = newPassword.value = '';
-        if (recoveryCode) {
-          destination.value = redirectUri;
-          recovery.value = recoveryCode;
-          step.value = 'saved';
-        } else location.replace(redirectUri);
+        password.value = newPassword.value = '';
+        location.replace(redirectUri);
         return;
       }
     }
@@ -97,10 +86,6 @@ async function login() {
     error.value = unavailable;
   }
   busy.value = false;
-}
-function proceed() {
-  recovery.value = '';
-  location.replace(destination.value);
 }
 onMounted(load);
 </script>
@@ -119,12 +104,7 @@ onMounted(load);
       <h2>统一登录</h2>
       <p v-if="error" role="alert">{{ error }}</p>
       <a v-if="error.startsWith('403 ')" href="/">返回门户</a>
-      <div v-if="step === 'saved'">
-        <p>请离线保存一次性恢复码。此码只显示一次，使用后需重新绑定验证器。</p>
-        <code id="recovery">{{ recovery }}</code>
-        <button type="button" @click="proceed">已保存，继续</button>
-      </div>
-      <form v-else-if="context" @submit.prevent="login">
+      <form v-if="context" @submit.prevent="login">
         <template v-if="step === 'login'">
           <label for="username">用户名</label>
           <input id="username" v-model="userName" name="username" autocomplete="username" required maxlength="256" />
@@ -135,19 +115,11 @@ onMounted(load);
             <button type="button" @click="visible = !visible">{{ visible ? '隐藏' : '显示' }}</button>
           </div>
         </template>
-        <template v-else-if="step === 'password'">
+        <template v-else>
           <label for="new-password">新密码</label>
           <small>首次登录或重置后需更换密码，请输入 15～128 个字符。</small>
           <input id="new-password" v-model="newPassword" type="password" autocomplete="new-password"
             required minlength="15" maxlength="128" />
-        </template>
-        <template v-else>
-          <template v-if="key">
-            <p>请在验证器中手动添加 Nexus 的时间型密钥，然后输入六位验证码。</p>
-            <code id="key">{{ key }}</code>
-          </template>
-          <label for="otp">{{ key ? '验证码' : '验证码或一次性恢复码' }}</label>
-          <input id="otp" v-model.trim="otp" autocomplete="one-time-code" required maxlength="32" />
         </template>
         <button type="submit" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
         <small>忘记密码？请联系管理员。</small>
