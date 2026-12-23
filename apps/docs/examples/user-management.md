@@ -16,7 +16,7 @@ pagerConfig: {
 },
 ```
 
-[列配置](../../iam-admin/src/views/users/config/columns.ts)用 `VxeTableGridColumns<User>` 约束，指定列宽、本地时间格式和插槽名。宽表可横向浏览。`<UserGrid>` 中的 `#pageSummary` 展示总数与页码，`#status` 展示启停与锁定状态，`#actions` 组合权限判断、按钮和确认框。角色列通过 `slots: { default: 'roles' }` 对应以下插槽。
+[列配置](../../iam-admin/src/views/users/config/columns.ts)用 `VxeTableGridColumns<User>` 约束回调的行类型。VXE 的 `field` 默认允许任意字符串，因此本地 `UserColumn` 将它收窄为可选的 `keyof User`，并用 `satisfies UserColumn[]` 检查列配置。状态和操作等纯插槽列可省略字段名。宽表可横向浏览。`<UserGrid>` 中的 `#pageSummary` 展示总数与页码，`#status` 展示启停与锁定状态，`#actions` 组合权限判断、按钮和确认框。角色列通过 `slots: { default: 'roles' }` 对应以下插槽。
 
 ```vue
 <template #roles="{ row }">{{ row.roles.join('、') || '—' }}</template>
@@ -29,23 +29,30 @@ Grid 自动读取第 1 页。点击搜索或按回车提交 `alex` 时只查询�
 `proxyConfig.ajax.beforeQuery` 读取最近提交的用户名，去掉首尾空白，按 Grid 的目标页调用 [getUserList](../../iam-admin/src/api/user/index.ts)。
 
 ```ts
-const id = ++requestId;
-const { userName } = gridApi.formApi.getLatestSubmissionValues();
-gridApi.setLoading(true);
-loadError.value = '';
-actionError.value = '';
-const read = getUserList({
-  page: params.page.currentPage,
-  pageSize: params.page.pageSize,
-  userName: userName?.trim() ?? '',
-});
+while (id === requestId) {
+  const read = getUserList({ page, pageSize, userName: userName?.trim() ?? '' });
+  const { total } = await read;
+  if (id !== requestId) return false;
+  const lastPage = Math.ceil(total / pageSize);
+  // VXE 只会修正越界页码。仅在有数据且页码严格减小时补读。
+  if (lastPage > 0 && lastPage < page) {
+    page = lastPage;
+    await gridApi.grid.setCurrentPage(page);
+    continue;
+  }
+  reads.set(params, read);
+  return true;
+}
+return false;
 ```
 
 ## 只显示最新查询的结果
 
 试点发现，在 `ajax.query` 等待网络响应时，VXE 会忽略后续查询。因此页面在 `beforeQuery` 等待读取完成。每次请求递增 `requestId`，旧请求无论成功或失败，代理都返回 `false`。最新请求成功后，页面以 `params` 为键把请求存入 `WeakMap`，`query: (params) => reads.get(params)!` 复用同一次读取，由适配器映射 `items` 和 `total`。
 
-只有最新请求能结束加载。加载中禁用行操作，仍可搜索和翻页。最新读取失败时清空旧行，隐藏总数和空结果提示，保留目标页。`gridApi.query` 和 `reload` 会捕获异常，因此页面在代理中判断读取是否成功。
+只有最新请求能结束加载。行操作的写锁在写入结束时释放。加载中由 Grid 的 `loading` 禁用行操作，仍可搜索和翻页。新查询完成后，即使旧刷新仍未返回，也可编辑和新增。
+
+最新读取失败时清空旧行，隐藏总数和空结果提示，保留目标页。普通读取失败且服务端消息为空或只有空白时显示“用户列表读取失败，请重试。”`gridApi.query` 和 `reload` 会捕获异常，因此页面在代理中判断读取是否成功。
 
 ## 写入成功后刷新哪一页
 
@@ -55,7 +62,9 @@ const read = getUserList({
 | 编辑、重置密码、分配角色、启停、解锁、强制下线 | 用 `gridApi.query({ refresh: true })` 刷新最新已提交条件和目标页，包括尚在加载的页 |
 | 删除 | 发起时已加载、只有一行、页码大于 1，且写入期间 `requestId` 未变，才先 `setCurrentPage(page - 1)` 再查询一次。其他情况直接刷新最新目标页 |
 
-`refresh: true` 让代理在读取失败时提示“操作已成功，列表刷新失败，请重试读取。”点击“重试读取”调用 `gridApi.query()`，只按失败时的条件和页码发一次 GET。新查询会清除旧错误和重试入口。
+编辑用户名可能使用户不再符合筛选条件。例如第 2 页的唯一用户改名后，原页返回空列表，总数降到 20。VXE 只会修正页码，因此页面在 `beforeQuery` 通过 `setCurrentPage` 切到第 1 页并按已提交条件补读。仅当总数大于零且最后有效页小于请求页时才补读，页码严格递减。正常查询、零结果和已回到有效页的删除都无需补读。每次等待后检查请求序号，迟到的响应不能改动新查询。补读失败后重试修正后的页码。
+
+`refresh: true` 让代理在读取失败时提示“操作已成功，列表刷新失败，请重试读取。”点击“重试读取”调用 `gridApi.query()`，按失败时的条件和页码重读，不再提交写入。新查询会清除旧错误和重试入口。
 
 ## 从编辑切换到新增
 

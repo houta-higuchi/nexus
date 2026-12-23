@@ -39,3 +39,21 @@ IAM 用户管理使用本地 `useVbenVxeGrid<User>`，由 Grid 管理查询输�
 | Static Analysis | `corepack pnpm typecheck` 通过。核对配置类型、单一查询入口和模块边界，未引入跨应用依赖。 |
 | Build Verification | `corepack pnpm build` 通过，转换 8326 个模块，确认生成非空的 `dist/index.html` 和用户页脚本。 |
 | Static Analysis（文档） | [工单 02](../../../../.scratch/vben-grid/issues/02-docs.md)核对目录、相对链接、6 段页面示例、两端的公开导出、适配器映射及验证命令。仅改文档，沿用工单 01 的产品验证结果。 |
+
+### 评审修正范围
+
+在本次试点范围内修正空白错误消息导致的误报、筛选结果减少后目标页越界和旧刷新阻塞新操作的问题。用户列的字段名按用户属性检查，删除并发用例集中声明场景数据。沿用真实页面与 HTTP 边界验证，检查越界后读取次数、重试与乱序行为，同步页面约定与示例。既有不涉及范围保持不变。
+
+### 评审修正与验证
+
+在 Chrome 复现了普通读取失败却提示没有匹配用户、筛选后页码越界却未补读、旧刷新悬挂导致新结果无法编辑的问题。普通读取失败时空白消息使用兜底提示。VXE 只会钳制页码，页面改为在代理交付结果前用 `setCurrentPage` 切到最后有效页并补读。只有总数大于零且目标页严格减小时才补读，沿用原查询条件、请求序号和刷新语义。行写入结束即释放写锁，读取期间由 Grid 控制行操作。两种删除并发用例集中声明场景数据。
+
+用户列将可选 `field` 限定为 `keyof User`。使用临时列配置将 `userName` 改成 `userNmae`，修正前类型检查通过，修正后得到 TS2820，提示正确字段名。临时文件已移除。
+
+在 `apps/iam-admin` 根目录使用 Node 24.19.0、pnpm 10.33.4 和 `GOMAXPROCS=2 RAYON_NUM_THREADS=2` 验证。`corepack pnpm install --offline --frozen-lockfile` 成功，已核对 Vite 配置 stub。
+
+- Integration Test 初次全量测试中，编辑弹窗尚未回填便读取了用户名。改为等待输入框可见后再断言，重跑 `corepack pnpm test` 通过 37 项，0 失败，0 跳过。沿用 Chrome 真实页面和 HTTP 拦截，未联调真实网关及后端。
+- Static Analysis 恢复正式配置后 `corepack pnpm typecheck` 通过。核对 3 份文档的 40 个相对链接及 6 段页面示例，均与当前目录和源码一致。
+- Build Verification 通过 `corepack pnpm build`，转换 8326 个模块，核对非空的 `dist/index.html` 和包含兜底消息的 `dist/js/users-DLBHQrZ7.js`。
+
+全量重跑时 Vite 记录了一次 `ResizeObserver loop completed with undelivered notifications`。使用临时 `window.error` 监听器单独复跑该场景 3 次，全部通过，其中 1 次出现相同通知。当时已确认解锁，加载反馈与确认框同时可见。事件来源为用户页第 0 行，无 JavaScript 调用栈，`@vite/client:370` 为错误转发位置，无法定位具体组件。未观察到该通知影响后续搜索、编辑和新增按钮状态、编辑目标、请求次数或迟到响应隔离。未屏蔽通知或改动全局行为。

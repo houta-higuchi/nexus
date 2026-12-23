@@ -6,7 +6,7 @@
 
 | 改动 | 位置 | 约定 |
 | --- | --- | --- |
-| 调整查询条件或表格列 | [search.ts](../iam-admin/src/views/users/config/search.ts)、[columns.ts](../iam-admin/src/views/users/config/columns.ts) | 查询配置用 `FormConfig`，列用 `VxeTableGridColumns<User>`，按钮和复杂单元格用 Vue 插槽 |
+| 调整查询条件或表格列 | [search.ts](../iam-admin/src/views/users/config/search.ts)、[columns.ts](../iam-admin/src/views/users/config/columns.ts) | 查询配置用 `FormConfig`，列从 `VxeTableGridColumns<User>` 取单列类型并将 `field` 限为 `keyof User`，按钮和复杂单元格用 Vue 插槽 |
 | 调整布局、默认值、校验、显隐、国际化 | [user-form.ts](../iam-admin/src/views/users/config/user-form.ts)、[password-form.ts](../iam-admin/src/views/users/config/password-form.ts) | 用 TypeScript 对象和 `schema` 数组，以 `satisfies FormConfig` 或工厂返回类型约束字段 |
 | 改标题和按钮文字 | [modals.ts](../iam-admin/src/views/users/config/modals.ts) | 简短配置可放在一起，临时标题用 `setState` |
 | 改权限展示、初始化、保存顺序或刷新策略 | [index.vue](../iam-admin/src/views/users/index.vue) | 页面引入同级 `config/`，业务事件独立传入，禁止在配置中写数据、导航、刷新或控制弹窗 |
@@ -20,7 +20,7 @@
 
 - 将同级查询配置传给 `formOptions`，由 Grid 管理输入和已提交值。翻页只用已提交条件。同一查询不再挂载独立表单。
 - 在 `gridOptions` 中配置列、稳定行键和 `pagerConfig`，通过 `proxyConfig.ajax` 调用具名 API。Grid 自动加载首屏，持有行、页码、总数和加载状态。页面无需另存副本或在挂载时再读一次。
-- 页面判断哪个响应仍有效、写入后刷新哪一页，以及读取失败如何重试。参见[用户管理示例](examples/user-management.md)中的并发查询与删除回退。
+- 页面判断哪个响应仍有效、写入后刷新哪一页，以及读取失败如何重试。参见[用户管理示例](examples/user-management.md)中的并发查询、删除回退与越界补读。
 
 ## 组织页面
 

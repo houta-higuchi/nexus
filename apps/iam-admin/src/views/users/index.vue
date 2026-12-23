@@ -54,22 +54,30 @@ const [UserGrid, gridApi] = useVbenVxeGrid<User>({
           gridApi.setLoading(true);
           loadError.value = '';
           actionError.value = '';
-          const read = getUserList({
-            page: params.page.currentPage,
-            pageSize: params.page.pageSize,
-            userName: userName?.trim() ?? '',
-          });
+          const { pageSize } = params.page;
+          let page = params.page.currentPage;
           try {
-            await read;
-            if (id !== requestId) return false;
-            reads.set(params, read);
-            return true;
+            while (id === requestId) {
+              const read = getUserList({ page, pageSize, userName: userName?.trim() ?? '' });
+              const { total } = await read;
+              if (id !== requestId) return false;
+              const lastPage = Math.ceil(total / pageSize);
+              // VXE 只会修正越界页码。仅在有数据且页码严格减小时补读。
+              if (lastPage > 0 && lastPage < page) {
+                page = lastPage;
+                await gridApi.grid.setCurrentPage(page);
+                continue;
+              }
+              reads.set(params, read);
+              return true;
+            }
+            return false;
           } catch (error) {
             if (id !== requestId) return false;
             gridApi.grid.loadData([]);
             loadError.value = options?.refresh
               ? '操作已成功，列表刷新失败，请重试读取。'
-              : (error as Error).message;
+              : (error as Error).message.trim() || '用户列表读取失败，请重试。';
             return false;
           } finally {
             if (id === requestId) gridApi.setLoading(false);
@@ -95,14 +103,15 @@ async function handleRowAction(write: () => Promise<void>, action?: 'delete') {
   savingRow.value = true;
   try {
     await write();
-    // 写入期间可能已搜索或翻页，只有原查询仍有效时才能回退。
-    if (deletingLast && originalQuery === requestId) await grid.setCurrentPage(page - 1);
-    await gridApi.query({ refresh: true });
   } catch (e) {
     actionError.value = (e as Error).message;
+    return;
   } finally {
     savingRow.value = false;
   }
+  // 写入期间可能已搜索或翻页，只有原查询仍有效时才能回退。
+  if (deletingLast && originalQuery === requestId) await grid.setCurrentPage(page - 1);
+  await gridApi.query({ refresh: true });
 }
 
 // 新增与编辑

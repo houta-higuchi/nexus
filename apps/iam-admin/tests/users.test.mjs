@@ -78,6 +78,75 @@ async function openFilteredPage(page, number = 2) {
   return search;
 }
 
+test('读取失败的消息为空或只有空白时显示错误并允许重试', async (t) => {
+  const { page, row, queries } = await openUsers(t);
+  for (const message of ['', '  ']) {
+    const read = await pendingRead(page, 'alex');
+    await respond(read, { status: 503, json: { message } });
+    await row.waitFor({ state: 'hidden' });
+    assert.equal(await page.getByText('没有匹配的用户').filter({ visible: true }).count(), 0);
+    await page.getByText('用户列表读取失败，请重试。').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: '重试读取' }).click();
+    await row.waitFor();
+  }
+  assert.deepEqual(queries, [listQuery(1), ...Array(4).fill(listQuery(1, 'alex'))]);
+});
+
+test('编辑后原筛选页越界，补读最后有效页并保持查询草稿', async (t) => {
+  const { page, row, queries, writes } = await openUsers(t, { total: 21 });
+  const search = await openFilteredPage(page);
+  await row.getByRole('button', { name: '编辑' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('用户名').fill('charlie');
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ json: { items: [{ ...other, userName: 'alex2' }], total: 20 } }));
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ json: { items: [], total: 20 } }), { times: 1 });
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await page.getByText('共 20 条，第 1 页').waitFor();
+  assert.deepEqual(queries.slice(3), [listQuery(2, 'alex'), listQuery(1, 'alex')]);
+  await page.getByText('alex2', { exact: true }).waitFor();
+  assert.equal(await search.inputValue(), '草稿');
+  assert.equal(writes.length, 1);
+});
+
+test('越界补读失败只重试修正后的目标页', async (t) => {
+  const { page, queries } = await openUsers(t, { total: 61 });
+  await openFilteredPage(page, 4);
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ status: 503 }), { times: 1 });
+  await page.route('**/api/iam/users?*', (route) =>
+    route.fulfill({ json: { items: [], total: 21 } }), { times: 1 });
+  await page.getByRole('button', { name: '3', exact: true }).click();
+  await page.getByRole('button', { name: '重试读取' }).click();
+  await page.getByText('共 61 条，第 2 页').waitFor();
+  assert.deepEqual(queries.slice(3), [listQuery(3, 'alex'), listQuery(2, 'alex'), listQuery(2, 'alex')]);
+});
+
+test('行操作成功后的越界补读未结束，新查询成功即可编辑和新增', async (t) => {
+  const { page, row, queries, writes } = await openUsers(t, { total: 21 });
+  await openFilteredPage(page);
+  await row.getByRole('button', { name: '解锁' }).click();
+  const refresh = await holdRequest(page, '**/api/iam/users?*', () =>
+    page.getByRole('button', { name: /^确\s*定$/ }).click());
+  const correction = await holdRequest(page, '**/api/iam/users?*', () =>
+    respond(refresh, { json: { items: [], total: 20 } }));
+  const next = await pendingRead(page, 'brian');
+  await respond(next, { json: { items: [other], total: 1 } });
+  const brian = page.getByRole('row').filter({ hasText: 'brian' });
+  await brian.waitFor();
+  assert.equal(await brian.getByRole('button', { name: '编辑' }).isEnabled(), true);
+  assert.equal(await page.getByRole('button', { name: '新增用户' }).isEnabled(), true);
+  await respond(correction, { status: 503 });
+  await brian.getByRole('button', { name: '编辑' }).click();
+  const userName = page.getByRole('dialog').getByLabel('用户名');
+  await userName.waitFor();
+  assert.equal(await userName.inputValue(), 'brian');
+  assert.equal(await page.getByRole('button', { name: '重试读取' }).count(), 0);
+  assert.deepEqual(queries.slice(3), [listQuery(2, 'alex'), listQuery(1, 'alex'), listQuery(1, 'brian')]);
+  assert.deepEqual(writes, [['PUT', `/api/iam/users/${user.id}/unlock`, {}]]);
+});
+
 test('新增后清空查询，编辑和重置密码各自提交指定字段并刷新筛选页', async (t) => {
   const { page, row, queries, writes } = await openUsers(t, { total: 21 });
   const search = await openFilteredPage(page);
@@ -550,24 +619,36 @@ test('删除普通行只刷新当前页，操作目标与剩余用户独立', as
   assert.deepEqual(queries, [listQuery(1), listQuery(2), listQuery(2)]);
 });
 
-for (const change of ['翻页', '改搜']) {
+const deleteScenarios = [
+  {
+    change: '翻页',
+    start: (page) => holdRequest(page, '**/api/iam/users?*', () =>
+      page.getByRole('button', { name: '2', exact: true }).click()),
+    updated: { ...other, userName: 'alex2' },
+    total: 60,
+    target: listQuery(2, 'alex'),
+  },
+  {
+    change: '改搜',
+    start: (page) => pendingRead(page, 'brian'),
+    updated: other,
+    total: 1,
+    target: listQuery(1, 'brian'),
+  },
+];
+
+for (const { change, start, updated, total, target } of deleteScenarios) {
   test(`第 4 页删除末行时${change}，按在途目标刷新，迟到的读取不覆盖结果`, async (t) => {
     const { page, row, queries, writes } = await openUsers(t, { total: 61 });
     await openFilteredPage(page, 4);
     const path = `/api/iam/users/${user.id}`;
     const write = await holdRequest(page, '**' + path, () => confirmDelete(page, row));
-    const paging = change === '翻页';
-    const pending = paging
-      ? await holdRequest(page, '**/api/iam/users?*', () =>
-          page.getByRole('button', { name: '2', exact: true }).click())
-      : await pendingRead(page, 'brian');
+    const pending = await start(page);
 
-    const updated = paging ? { ...other, userName: 'alex2' } : other;
-    const total = paging ? 60 : 1;
     await page.route('**/api/iam/users?*', (route) =>
       route.fulfill({ json: { items: [updated], total } }));
     await write.fulfill({ status: 204 });
-    const summary = page.getByText(paging ? '共 60 条，第 2 页' : '共 1 条，第 1 页');
+    const summary = page.getByText(`共 ${total} 条，第 ${target.page} 页`);
     await summary.waitFor();
     await respond(pending, { json: { items: [], total: 0 } });
     const refreshed = page.getByRole('row').filter({ hasText: updated.userName });
@@ -576,7 +657,6 @@ for (const change of ['翻页', '改搜']) {
     await name.waitFor();
     assert.equal(await name.inputValue(), 'Brian');
     assert.equal(await summary.isVisible(), true);
-    const target = paging ? listQuery(2, 'alex') : listQuery(1, 'brian');
     assert.deepEqual(queries, [listQuery(1), listQuery(1, 'alex'), listQuery(4, 'alex'), target, target]);
     assert.deepEqual(writes, [['DELETE', path, null]]);
   });

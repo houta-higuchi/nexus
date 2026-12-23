@@ -1,6 +1,8 @@
 import type { VxeTableGridColumns } from '#/adapter/vxe-table';
 import type { User } from '#/api/user';
 
+type UserColumn = NonNullable<VxeTableGridColumns<User>>[number] & { field?: keyof User };
+
 function localTime({ cellValue }: { cellValue: null | string }) {
   return cellValue ? new Date(cellValue).toLocaleString() : '—';
 }
@@ -14,4 +16,4 @@ export const columns = [
   { field: 'lastModificationTime', title: '修改时间', width: 170, formatter: localTime },
   { field: 'lastLoginTime', title: '最后登录时间', width: 170, formatter: localTime },
   { title: '操作', width: 560, slots: { default: 'actions' } },
-] satisfies VxeTableGridColumns<User>;
+] satisfies UserColumn[];
