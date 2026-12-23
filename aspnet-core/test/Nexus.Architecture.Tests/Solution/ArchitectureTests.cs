@@ -124,6 +124,22 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Published_error_codes_are_well_formed_and_unique_across_production_assemblies()
+    {
+        var codes = projects.Where(project => project.Split('/')[^3] == "src")
+            .Select(project => Assembly.Load(Path.GetFileNameWithoutExtension(project)))
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => type.Name.EndsWith("ErrorCodes", StringComparison.Ordinal))
+            .SelectMany(type => type.GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string?)field.GetRawConstantValue() ?? "")
+            .ToArray();
+
+        Assert.NotEmpty(codes);
+        Assert.Empty(ErrorCodeRules.InvalidOrDuplicate(codes));
+    }
+
+    [Fact]
     public void Every_http_action_uses_its_injected_contract_or_a_protocol_binding()
     {
         var layers = projects.Where(p => p.Split('/') is ["modules", _, "src", ..])

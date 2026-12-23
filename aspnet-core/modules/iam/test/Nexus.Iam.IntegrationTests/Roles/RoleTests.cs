@@ -64,7 +64,12 @@ public class RoleTests
         var input = new { name = "Viewer", permissions = new[] { "Desk.Access", "IAM.Users", "IAM.Users" } };
         Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsJsonAsync(Roles, input)).StatusCode);
         await fixture.GrantAsync("IAM.Roles");
-        Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync(Roles + "?page=0")).StatusCode);
+        using var invalid = await api.GetAsync(Roles + "?page=0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Empty(await invalid.Content.ReadAsByteArrayAsync());
+        using var missing = await api.DeleteAsync($"{Roles}/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Empty(await missing.Content.ReadAsByteArrayAsync());
         Assert.Empty((await api.GetFromJsonAsync<Role[]>(Roles + "?page=2"))!);
         Assert.Empty((await api.GetFromJsonAsync<string[]>(Roles + "/permissions?page=2"))!);
         Assert.Contains("Desk.Access", (await api.GetFromJsonAsync<string[]>(Roles + "/permissions"))!);
@@ -78,8 +83,15 @@ public class RoleTests
         var viewer = roles!.Single(r => r.Name == input.name);
         Assert.Equal(["Desk.Access", "IAM.Users"], viewer.Permissions.Order());
         var system = roles!.Single(r => r.Name == "系统管理员");
-        Assert.Equal(HttpStatusCode.Conflict, (await api.DeleteAsync($"{Roles}/{system.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await api.PutAsJsonAsync($"{Roles}/{system.Id}", new { permissions = Array.Empty<string>() })).StatusCode);
+        using var deletion = await api.DeleteAsync($"{Roles}/{system.Id}");
+        using var update = await api.PutAsJsonAsync($"{Roles}/{system.Id}", new { permissions = Array.Empty<string>() });
+        foreach (var denial in new[] { deletion, update })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, denial.StatusCode);
+            var body = await denial.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("Nexus.Iam:ProtectedRole", body.GetProperty("code").GetString());
+            Assert.Equal("系统管理员授权受保护", body.GetProperty("message").GetString());
+        }
         var path = $"{Roles}/{viewer.Id}";
         Assert.Equal(HttpStatusCode.BadRequest, (await api.PutAsJsonAsync(path, new { permissions = new[] { "IAM.Unknown" } })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await api.PutAsJsonAsync(path, new { permissions = new[] { "IAM.Access" } })).StatusCode);

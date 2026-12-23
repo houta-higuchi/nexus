@@ -1,9 +1,9 @@
 using System.Net.Http.Headers;
-using System.Resources;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Nexus.Domain.Shared.Localization;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Volo.Abp;
@@ -19,19 +19,22 @@ internal sealed class AdminFilter : IAsyncActionFilter
     private readonly IHttpClientFactory clients;
     private readonly ICurrentPrincipalAccessor principals;
     private readonly IUnitOfWorkManager units;
+    private readonly ErrorMessages<NexusIamDomainSharedModule> messages;
 
     public AdminFilter(
         IConfiguration configuration,
         IAdminAccess access,
         IHttpClientFactory clients,
         ICurrentPrincipalAccessor principals,
-        IUnitOfWorkManager units)
+        IUnitOfWorkManager units,
+        ErrorMessages<NexusIamDomainSharedModule> messages)
     {
         this.configuration = configuration;
         this.access = access;
         this.clients = clients;
         this.principals = principals;
         this.units = units;
+        this.messages = messages;
     }
 
     private sealed class Session
@@ -56,8 +59,6 @@ internal sealed class AdminFilter : IAsyncActionFilter
         }
     }
 
-    private static readonly ResourceManager Messages = new ResourceManager("Nexus.Iam.Domain.Shared.Localization.AdminMessages", typeof(IamErrorCodes).Assembly);
-
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         ActionExecutedContext? executed = null;
@@ -73,7 +74,7 @@ internal sealed class AdminFilter : IAsyncActionFilter
                 IamErrorCodes.Missing => new NotFoundResult(),
                 IamErrorCodes.InvalidRequest => new BadRequestResult(),
                 UserErrorCodes.InvalidUser or RoleErrorCodes.InvalidRole or RegistrationErrorCodes.InvalidRegistration =>
-                    new BadRequestObjectResult(new { code = e.Code, message = Messages.GetString(e.Code) }),
+                    new BadRequestObjectResult(new { code = e.Code, message = messages.Get(e.Code) }),
                 _ => Conflict(e.Code)
             };
         }
@@ -94,7 +95,7 @@ internal sealed class AdminFilter : IAsyncActionFilter
         }
     }
 
-    private static IActionResult Conflict(string code) => new ConflictObjectResult(new { code, message = Messages.GetString(code) });
+    private IActionResult Conflict(string code) => new ConflictObjectResult(new { code, message = messages.Get(code) });
 
     private async Task<IActionResult> ExecuteAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
