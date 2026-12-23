@@ -4,9 +4,15 @@
 
 ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUserAppService`。用户输入和输出同样使用 `Nexus.Iam.Users`，分页结果使用 `Nexus.Iam.Pagination`。从旧版模块根命名空间升级的 .NET 调用方需更新引用并重新编译。HTTP 路由和 JSON 字段保持兼容。
 
-用户、角色、应用与客户端、在线会话、审计分别由 [IUserAppService](Users/IUserAppService.cs)、[IRoleAppService](Roles/IRoleAppService.cs)、[IRegistrationAppService](Registration/IRegistrationAppService.cs)、[ISessionAppService](Sessions/ISessionAppService.cs)、[IAuditAppService](Auditing/IAuditAppService.cs) 定义。权限定义见 [InitialPermissions](Authorization/InitialPermissions.cs)。
+用户、角色、应用与客户端、在线会话、审计分别由 [IUserAppService](Users/IUserAppService.cs)、[IRoleAppService](Roles/IRoleAppService.cs)、[IRegistrationAppService](Registration/IRegistrationAppService.cs)、[ISessionAppService](Sessions/ISessionAppService.cs)、[IAuditAppService](Auditing/IAuditAppService.cs) 定义。
 
 控制器和应用服务实现相同的接口。后续 HttpApi.Client 可直接引用该程序集，将接口绑定到远程服务 Iam。本次仅提供契约与服务端，未生成客户端。
+
+## 内置权限
+
+[IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和七个功能权限。控制器和应用服务使用同一组常量。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 Names 中的权限注册到 ABP 的 Nexus 组，DbMigrator 仅在首次创建 admin 时授予该清单。动态注册的应用访问权由角色管理按应用代码生成。
+
+使用旧版 PermissionNames 或 InitialPermissions 的 .NET 调用方需引用本项目，改用 `Nexus.Iam.Permissions` 下的对应类型并重新编译。已有权限字符串保持不变。
 
 ## 按调用方查找 DTO
 

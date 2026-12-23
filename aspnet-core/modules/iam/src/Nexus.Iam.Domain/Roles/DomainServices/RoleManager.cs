@@ -52,8 +52,7 @@ public class RoleManager : DomainService
         if (!delete)
         {
             if (permissions == null) return new RoleChange(UserResult.Invalid);
-            var requested = permissions.Except(PermissionNames.Names.Where(n =>
-                !n.EndsWith(".Access", StringComparison.Ordinal))).ToArray();
+            var requested = permissions.Except(ApplicationGrants.Features).ToArray();
             if (!await repository.AllApplicationsExistAsync(requested, ct))
                 return new RoleChange(UserResult.Invalid);
         }

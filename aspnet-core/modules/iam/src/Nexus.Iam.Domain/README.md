@@ -10,6 +10,8 @@
 
 [UserAccountManager](Users/DomainServices/UserAccountManager.cs) 维护用户状态、唯一性和凭证规则。[RoleManager](Roles/DomainServices/RoleManager.cs) 负责角色授权变更与系统角色保护。[ApplicationManager](Registration/DomainServices/ApplicationManager.cs) 负责业务应用和客户端注册约束。领域服务在调用方的工作单元内执行，返回领域结果。调用者授权、审计写入及 DTO 映射由应用服务负责。
 
+角色可授予[已知功能](../Nexus.Iam.Domain.Shared/Authorization/Constants/ApplicationGrants.cs)和已登记应用的访问权。ApplicationAccess 仅返回当前应用的授权，缺少对应的 `<应用代码>.Access` 时功能权限全部无效。新应用可以单独授予访问权，例如 `Desk.Access`。
+
 ## 查询和执行结果
 
 [会话仓储](Sessions/Repositories/ISessionRepository.cs) 返回 [在线会话投影](Sessions/ReadModels/OnlineSession.cs)。[会话状态](Sessions/Enums/SessionState.cs) 由会话服务判定。用户和角色的 [查询投影](Users/ReadModels/UserDirectoryEntry.cs) 与 [角色授权](Roles/ReadModels/RoleGrants.cs) 分别放在各自的 ReadModels 目录。执行结果见 [UserChange](Users/Results/UserChange.cs)、[RoleChange](Roles/Results/RoleChange.cs) 和 [SecretRotation](Registration/Results/SecretRotation.cs)。

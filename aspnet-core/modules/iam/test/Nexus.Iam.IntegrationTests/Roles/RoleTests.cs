@@ -143,6 +143,35 @@ public class RoleTests
     }
 
     [Fact]
+    public async Task Effective_grants_require_access_to_the_requested_application()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        await fixture.GrantAsync("IAM.Applications", "File.Workbench");
+        using var api = (await fixture.LoginAsync()).Api;
+        (await api.PostAsJsonAsync("/api/iam/applications",
+            new { code = "Desk", name = "Desk", home = "https://desk.example.org/", enabled = true }))
+            .EnsureSuccessStatusCode();
+
+        await Inspection.RunAsync<ManagementFixture>(fixture.Settings, async services =>
+        {
+            var reader = (await services.Users.FindByNameAsync("reader"))!;
+            Assert.Equal(["IAM.Access", "IAM.Applications"],
+                (await services.Access.PermissionsAsync(reader.Id, "IAM")).Order());
+            Assert.Empty(await services.Access.PermissionsAsync(reader.Id, "File"));
+        });
+
+        await fixture.GrantAsync("File.Access", "Desk.Access");
+        await Inspection.RunAsync<ManagementFixture>(fixture.Settings, async services =>
+        {
+            var reader = (await services.Users.FindByNameAsync("reader"))!;
+            Assert.Equal(["File.Access", "File.Workbench"],
+                (await services.Access.PermissionsAsync(reader.Id, "File")).Order());
+            Assert.Equal("Desk.Access", Assert.Single(await services.Access.PermissionsAsync(reader.Id, "Desk")));
+        });
+    }
+
+    [Fact]
     public async Task Direct_service_calls_require_operation_permissions()
     {
         await using var fixture = new AdminFixture();

@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Applications;
-using Nexus.Iam.Authorization;
 using Nexus.Iam.EntityFrameworkCore;
+using Nexus.Iam.Permissions;
 using OpenIddict.Abstractions;
 using Volo.Abp.Data;
 using Volo.Abp.DependencyInjection;
@@ -61,7 +61,7 @@ public sealed class InitialSeed : IDataSeedContributor, ITransientDependency
                 throw new InvalidOperationException("Invalid AdminPassword length");
             (await users.CreateAsync(admin, password)).CheckErrors();
             (await users.AddToRoleAsync(admin, Administrator)).CheckErrors();
-            await grants.SeedAsync("R", Administrator, PermissionNames.Names.ToArray());
+            await grants.SeedAsync("R", Administrator, IamPermissions.Names.ToArray());
         }
 
         foreach (var code in new[] { "IAM", "File" })

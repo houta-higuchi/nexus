@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Iam.Applications;
+using Nexus.Iam.Authorization;
 using Nexus.Iam.Roles;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
@@ -36,13 +37,13 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
     {
         var db = await databases.GetDbContextAsync();
         return await db.Applications.OrderBy(a => a.Code).Skip(offset).Take(count)
-            .Select(a => a.Code + ".Access").ToArrayAsync(ct);
+            .Select(a => a.Code + ApplicationGrants.AccessSuffix).ToArrayAsync(ct);
     }
 
     public async Task<bool> AllApplicationsExistAsync(string[] requested, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.Applications.CountAsync(a => requested.Contains(a.Code + ".Access"), ct) == requested.Length;
+        return await db.Applications.CountAsync(a => requested.Contains(a.Code + ApplicationGrants.AccessSuffix), ct) == requested.Length;
     }
 
     public async Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct)
@@ -78,7 +79,7 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         var db = await databases.GetDbContextAsync();
         var grants = Grants(db, userId);
         return await db.Applications.AsNoTracking()
-            .Where(app => app.Enabled && grants.Contains(app.Code + ".Access"))
+            .Where(app => app.Enabled && grants.Contains(app.Code + ApplicationGrants.AccessSuffix))
             .OrderBy(app => app.Name).ThenBy(app => app.Code).Skip((page - 1) * 50).Take(50).ToListAsync(ct);
     }
 

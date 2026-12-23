@@ -1,3 +1,4 @@
+using Nexus.Iam.Authorization;
 using Nexus.Iam.Registration;
 using Nexus.Iam.Roles;
 using Nexus.Iam.Users;
@@ -8,6 +9,7 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class ManagementFixture
 {
+    private readonly IAdminAccess _access;
     private readonly IdentityUserManager _users;
     private readonly IUserAppService _userService;
     private readonly IRoleAppService _roleService;
@@ -15,17 +17,24 @@ internal sealed class ManagementFixture
     private readonly ICurrentPrincipalAccessor _principals;
 
     public ManagementFixture(
+        IAdminAccess access,
         IdentityUserManager users,
         IUserAppService userService,
         IRoleAppService roleService,
         IRegistrationAppService registrationService,
         ICurrentPrincipalAccessor principals)
     {
+        _access = access;
         _users = users;
         _userService = userService;
         _roleService = roleService;
         _registrationService = registrationService;
         _principals = principals;
+    }
+
+    public IAdminAccess Access
+    {
+        get { return _access; }
     }
 
     public IdentityUserManager Users

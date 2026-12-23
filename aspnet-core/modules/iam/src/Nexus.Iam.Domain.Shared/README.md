@@ -8,6 +8,8 @@
 
 [密码长度](Authentication/Constants/PasswordLimits.cs) 用于领域密码策略、用户操作和登录宿主的长度检查。[LoginOutcome](Authentication/Enums/LoginOutcome.cs) 表示认证结果。[UserResult](Users/Enums/UserResult.cs) 由账号、角色、注册领域操作和个人资料契约共享，应用层按业务转换为错误码。Domain 和 Application.Contracts 均可引用本程序集。
 
+[ApplicationGrants](Authorization/Constants/ApplicationGrants.cs) 提供可分配的功能标识和应用访问权后缀 `.Access`。领域规则、数据库查询和权限契约共享这些标识。ABP 权限清单位于 [Application.Contracts](../Nexus.Iam.Application.Contracts/Permissions/IamPermissions.cs)。
+
 ## 装配和验证
 
 模块入口为 [NexusIamDomainSharedModule](NexusIamDomainSharedModule.cs)。项目作为类库加载。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。

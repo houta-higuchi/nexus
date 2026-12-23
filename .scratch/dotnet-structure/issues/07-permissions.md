@@ -11,9 +11,11 @@ Blocked by: 05
 
 ## 验收条件
 
-- [ ] Static Analysis 验证项目和模块依赖，比较权限清单及授权种子。
-- [ ] Integration Test 验证 IAM、File、动态应用准入、禁用账号、无准入权限时的功能权限过滤及重复初始化。
+- [x] Static Analysis 验证项目和模块依赖，比较权限清单及授权种子。
+- [x] Integration Test 验证 IAM、File、动态应用准入、禁用账号、无准入权限时的功能权限过滤及重复初始化。
 
 ## Comments
 
 - 已通过人工评审。由 Application.Contracts 发布权限名称和定义。领域使用独立定义或共享标识，保留动态应用准入、原权限字符串和初始授权。前置工单通过后再实施。
+- 已实施并验证，见[变更记录 0033](../../../docs/iam/login/changes/0033-structure-permissions.md)。Contracts 发布九个内置权限及 ABP 定义，Domain.Shared 共享功能标识和准入后缀。核对 42 个授权点和种子，未改变原权限值或默认授权，未新增项目依赖。
+- 解决方案构建 0 警告、0 错误。专项 33 项通过，0 失败、0 跳过，含 IAM、File、动态应用、禁用账号、缺少访问权及重复初始化。浏览器全量由工单 10 执行。

@@ -2,6 +2,7 @@ using Nexus.Iam.Applications;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
+using Nexus.Iam.Permissions;
 using OpenIddict.Abstractions;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
@@ -68,7 +69,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     public virtual async Task<ClientSecretDto> RotateAsync(string id, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Clients");
+        await authorization.RequireAsync(ct, IamPermissions.Clients);
         var rotation = await registration.RotateAsync(id, ct) ?? throw new BusinessException(Missing);
         await RecordAsync("ClientSecretRotated", rotation.Application, id, rotation.Enabled);
         return new ClientSecretDto(rotation.Secret);
@@ -82,14 +83,14 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     private async Task SaveApplicationAsync(string? code, BusinessApplication application, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Applications");
+        await authorization.RequireAsync(ct, IamPermissions.Applications);
         (await registration.SaveAsync(code, application, ct)).Check(InvalidRegistration, DuplicateIdentifier);
         await RecordAsync(code == null ? "ApplicationCreated" : "ApplicationUpdated", application.Code, null, application.Enabled);
     }
 
     private async Task<string?> SaveClientAsync(string? id, ClientRegistration client, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Clients");
+        await authorization.RequireAsync(ct, IamPermissions.Clients);
         var (result, secret) = await registration.SaveClientAsync(id, client, ct);
         result.Check(InvalidRegistration, DuplicateIdentifier);
         await RecordAsync(id == null ? "ClientCreated" : "ClientUpdated", client.Application, client.ClientId, client.Enabled);
@@ -98,7 +99,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     private async Task<List<ApplicationSummaryDto>> ApplicationsAsync(int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Applications");
+        await authorization.RequireAsync(ct, IamPermissions.Applications);
         return (await applications.ListAsync(page, ct))
             .Select(a => new ApplicationSummaryDto(a.Code, a.Name, a.Home, a.Icon, a.Enabled)).ToList();
     }
@@ -112,7 +113,7 @@ public class RegistrationAppService : ApplicationService, IRegistrationAppServic
 
     private async Task<List<ClientSummaryDto>> ClientsAsync(int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Clients");
+        await authorization.RequireAsync(ct, IamPermissions.Clients);
         var items = new List<ClientSummaryDto>();
         await foreach (var client in clients.ListAsync(PageLimits.CatalogPageSize, (page - 1) * PageLimits.CatalogPageSize, ct))
         {

@@ -19,8 +19,11 @@ public class ApplicationAccess : DomainService
 
     public static HashSet<string> ForApplication(string code, IEnumerable<string> grants)
     {
-        var effective = grants.Where(name => name.StartsWith(code + ".", StringComparison.Ordinal) &&
-            (name == code + ".Access" || PermissionNames.Names.Contains(name))).ToHashSet(StringComparer.Ordinal);
-        return effective.Contains(code + ".Access") ? effective : [];
+        var access = code + ApplicationGrants.AccessSuffix;
+        var prefix = code + ".";
+        var effective = grants.Where(name => name == access ||
+            (name.StartsWith(prefix, StringComparison.Ordinal) && ApplicationGrants.Features.Contains(name)))
+            .ToHashSet(StringComparer.Ordinal);
+        return effective.Contains(access) ? effective : [];
     }
 }

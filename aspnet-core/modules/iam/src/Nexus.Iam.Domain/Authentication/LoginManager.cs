@@ -54,7 +54,7 @@ public class LoginManager : DomainService
     {
         if (code == null) return true;
         if ((await applications.FindAsync(code, ct))?.Enabled != true) return false;
-        return (await permissions.PermissionsAsync(user.Id, code, ct)).Contains(code + ".Access");
+        return (await permissions.PermissionsAsync(user.Id, code, ct)).Contains(code + ApplicationGrants.AccessSuffix);
     }
 
     public async Task<LoginResult> AuthenticateAsync(

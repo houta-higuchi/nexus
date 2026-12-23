@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Authentication;
 using Nexus.Iam.Authorization;
+using Nexus.Iam.Permissions;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
@@ -53,7 +54,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
 
     public virtual async Task<List<AuditRowDto>> ListAsync(string? requestId, int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Audit");
+        await authorization.RequireAsync(ct, IamPermissions.Audit);
         return (await logs.ListAsync(requestId, page, ct))
             .Select(x => new AuditRowDto(x.Id, x.CreationTime, x.UserId,
                 x.UserId == null ? x.UserName : x.UserId.ToString(), x.UserName, x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),

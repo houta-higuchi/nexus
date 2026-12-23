@@ -22,7 +22,7 @@ dotnet build services/Nexus.DbMigrator/Nexus.DbMigrator.csproj
 dotnet run --project services/Nexus.DbMigrator
 ```
 
-初始化会创建 admin、系统管理员角色、IAM 和 File 应用，以及 `iam-web` 和 `file-web` 客户端。重复运行会跳过已存在的种子对象，不会轮换密码或密钥。完成后撤下迁移进程的初始凭据。继续按[部署指南](../../../docs/iam/login/deployment.md)启动各服务。
+初始化会创建 admin、系统管理员角色、IAM 和 File 应用，以及 `iam-web` 和 `file-web` 客户端。首次创建 admin 时向系统管理员授予 [IAM 和 File 的内置权限](../../modules/iam/src/Nexus.Iam.Application.Contracts/Permissions/IamPermissions.cs)。重复运行会跳过已存在的种子对象，不会轮换密码或密钥。完成后撤下迁移进程的初始凭据。继续按[部署指南](../../../docs/iam/login/deployment.md)启动各服务。
 
 ## 离线恢复
 

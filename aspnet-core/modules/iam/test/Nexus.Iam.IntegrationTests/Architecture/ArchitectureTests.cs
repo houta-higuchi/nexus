@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.HttpApi.Users;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.Permissions;
 using Nexus.Iam.TestBase.Fixtures;
 using Nexus.Iam.Users;
 using Volo.Abp.Application.Services;
@@ -69,6 +70,18 @@ public class ArchitectureTests
                 Assert.DoesNotMatch(@"\b(RequestServices|LazyServiceProvider|IServiceProvider|GetRequiredService|GetService|FromServices)\b", code);
             }
         }
+    }
+
+    [Fact]
+    public void Contracts_publish_the_builtin_permission_names_and_definition_provider()
+    {
+        var contracts = typeof(IUserAppService).Assembly;
+        Assert.Same(contracts, typeof(IamPermissions).Assembly);
+        Assert.Equal(["IAM.Access", "File.Access", "IAM.Users", "IAM.Roles", "IAM.Applications",
+            "IAM.Clients", "IAM.Sessions", "IAM.Audit", "File.Workbench"], IamPermissions.Names);
+        Assert.Single(contracts.GetExportedTypes(), type =>
+            type.Namespace == "Nexus.Iam.Permissions" &&
+            type.IsSubclassOf(typeof(Volo.Abp.Authorization.Permissions.PermissionDefinitionProvider)));
     }
 
     [Fact]

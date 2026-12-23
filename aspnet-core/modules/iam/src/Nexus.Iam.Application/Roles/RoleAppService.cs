@@ -1,6 +1,7 @@
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
+using Nexus.Iam.Permissions;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
@@ -59,7 +60,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     private async Task SaveAsync(Guid? id, string? name, string[]? permissions, bool delete, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Roles");
+        await authorization.RequireAsync(ct, IamPermissions.Roles);
         var change = await roles.SaveAsync(id, name, permissions, delete, ct);
         change.Result.Check(InvalidRole, DuplicateRole, ProtectedRole);
         await audit.SaveAsync(new IdentitySecurityLogContext
@@ -72,17 +73,17 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     private async Task<string[]> AvailableAsync(int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Roles");
-        var features = PermissionNames.Names.Where(n => !n.EndsWith(".Access", StringComparison.Ordinal)).ToArray();
+        await authorization.RequireAsync(ct, IamPermissions.Roles);
+        var features = ApplicationGrants.Features;
         var offset = (page - 1) * PageLimits.CatalogPageSize;
         var prefix = features.Skip(offset).Take(PageLimits.CatalogPageSize).ToArray();
-        var access = await repository.AccessNamesAsync(Math.Max(0, offset - features.Length), PageLimits.CatalogPageSize - prefix.Length, ct);
+        var access = await repository.AccessNamesAsync(Math.Max(0, offset - features.Count), PageLimits.CatalogPageSize - prefix.Length, ct);
         return [.. prefix, .. access];
     }
 
     private async Task<List<RoleSummaryDto>> ListAsync(int page, CancellationToken ct)
     {
-        await authorization.RequireAsync(ct, "IAM.Roles");
+        await authorization.RequireAsync(ct, IamPermissions.Roles);
         return (await repository.ListAsync(page, ct))
             .Select(r => new RoleSummaryDto(r.Id, r.Name, r.Permissions)).ToList();
     }
