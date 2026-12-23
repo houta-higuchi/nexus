@@ -53,7 +53,7 @@ public class AuditTests
     }
 
     [Fact]
-    public async Task Password_is_excluded_from_application_and_security_audits()
+    public async Task Password_is_excluded_from_application_and_security_auditsAsync()
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();

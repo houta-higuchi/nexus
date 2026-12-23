@@ -52,7 +52,7 @@ public class LabelServiceTests
     }
 
     [Fact]
-    public async Task Domain_writes_are_visible_through_scoped_read_only_projections()
+    public async Task Domain_writes_are_visible_through_scoped_read_only_projectionsAsync()
     {
         await using var environment = new TestEnvironment();
         await environment.StartPostgreSqlAsync();

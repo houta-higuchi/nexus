@@ -17,7 +17,7 @@ public class DevicesTests
     }
 
     [Fact]
-    public async Task Personal_device_requests_cannot_access_another_users_session()
+    public async Task Personal_device_requests_cannot_access_another_users_sessionAsync()
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();

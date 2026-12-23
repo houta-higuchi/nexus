@@ -6,7 +6,7 @@
 
 [PageInput](Pagination/PageInput.cs) 默认 Page 为 1、PageSize 为 20，Sorting 为 null。页码从 1 开始，每页 1 至 100 条。页码与页大小的乘积最多为 Int32.MaxValue，先做除法比较，再计算偏移量。以每页 100 条为例，最后允许的页码是 21,474,836。
 
-HTTP 模型或 ABP 使用 Data Annotations 的 IValidatableObject 入口校验。应用层在查询前调用 `input.GetOffset()`，直接调用也会校验。无效时抛出 ValidationException。协议层负责映射到参数错误。
+HTTP 模型或 ABP 使用 Data Annotations 的 IValidatableObject 入口校验。应用层在查询前调用 `input.GetOffset()`，直接调用也会校验。无效时抛出 ValidationException。协议层负责映射到参数错误。分页与排序的校验消息通过 [Nexus.Domain.Shared](../Nexus.Domain.Shared/README.md) 读取嵌入资源，按 CurrentUICulture 选择英文或默认中文。
 
 排序默认关闭。每种查询在具名输入内声明允许的完整排序值，区分大小写。缺省使用 null。以下输入只允许 Name 或 Name desc，其他值和拼接的表达式均拒绝。白名单是受保护的成员，客户端不能提交。
 

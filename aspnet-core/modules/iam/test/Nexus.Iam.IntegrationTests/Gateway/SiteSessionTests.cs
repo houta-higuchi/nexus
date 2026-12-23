@@ -18,7 +18,7 @@ public sealed class SiteSessionTests
     }
 
     [Fact]
-    public async Task One_login_issues_independent_IAM_and_File_tickets()
+    public async Task One_login_issues_independent_IAM_and_File_ticketsAsync()
     {
         await using var admin = new AdminFixture();
         await admin.StartAsync();

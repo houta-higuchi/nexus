@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using Nexus.TestBase.Logging;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
@@ -31,7 +31,7 @@ public sealed class CorrelationTests
     }
 
     [Fact]
-    public async Task Proxy_uses_its_client_certificate_and_keeps_a_single_response_id()
+    public async Task Proxy_uses_its_client_certificate_and_keeps_a_single_response_idAsync()
     {
         using var server = Certificate("api");
         using var gateway = Certificate("gateway");
@@ -72,7 +72,7 @@ public sealed class CorrelationTests
     }
 
     [Fact]
-    public async Task Gateway_replaces_external_id_and_mutual_TLS_links_it_to_the_IAM_denial()
+    public async Task Gateway_replaces_external_id_and_mutual_TLS_links_it_to_the_IAM_denialAsync()
     {
         await using var admin = new AdminFixture();
         await admin.StartAsync();
@@ -90,11 +90,11 @@ public sealed class CorrelationTests
             {
                 ["Nexus:Web:TrustedClientCertificateSha256"] = gateway.GetCertHashString(HashAlgorithmName.SHA256)
             }).Build();
-        var apiLog = new RequestLog();
-        var gatewayLog = new RequestLog();
+        var apiLog = new CapturedLogs();
+        var gatewayLog = new CapturedLogs();
         var api = await IamHost.CreateAsync(["--environment=Testing"], apiSettings, web =>
         {
-            web.ConfigureLogging(log => apiLog.AddTo(log));
+            web.ConfigureLogging(log => Capture(log, apiLog));
             ConfigureListener(web, server, gateway);
             web.ConfigureServices(s => s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => issuer));
         });
@@ -104,7 +104,7 @@ public sealed class CorrelationTests
         settings["IAM:Home"] = admin.Settings["IAM:Home"];
         settings["IAM:Secret"] = admin.Settings["IAM:Secret"];
         var proxy = await StartGatewayAsync(hosts, api, server, gateway,
-            web => web.ConfigureLogging(log => gatewayLog.AddTo(log)).ConfigureServices(services =>
+            web => web.ConfigureLogging(log => Capture(log, gatewayLog)).ConfigureServices(services =>
                 services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = admin.IssuerHandler())));
         using var client = proxy.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
@@ -132,8 +132,8 @@ public sealed class CorrelationTests
             Assert.DoesNotContain(log.Messages, line => line.Contains(forged) || line.Contains("private-query")
                 || line.Contains(accessToken) || line.Contains(ticket));
         }
-        var incoming = gatewayLog.Trace(id);
-        var downstream = apiLog.Trace(id);
+        var incoming = Trace(gatewayLog, id);
+        var downstream = Trace(apiLog, id);
         Assert.Equal(incoming.TraceId, downstream.TraceId);
         Assert.NotEqual(incoming.SpanId, downstream.SpanId);
     }
@@ -193,46 +193,24 @@ public sealed class CorrelationTests
         }
     }
 
-    private sealed class RequestLog : ILoggerProvider, ILogger
+    private static void Capture(ILoggingBuilder builder, CapturedLogs logs)
     {
-        public readonly ConcurrentQueue<string> Messages = new ConcurrentQueue<string>();
+        builder.AddProvider(logs)
+            .AddFilter("Nexus.AspNetCore", LogLevel.Information)
+            .AddFilter("Yarp", LogLevel.Information);
+    }
 
-        public void AddTo(ILoggingBuilder builder)
-        {
-            builder.AddProvider(this)
-                .AddFilter("Nexus.AspNetCore", LogLevel.Information)
-                .AddFilter("Yarp", LogLevel.Information);
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        private readonly ConcurrentQueue<IReadOnlyList<KeyValuePair<string, object?>>> _requests =
-            new ConcurrentQueue<IReadOnlyList<KeyValuePair<string, object?>>>();
-
-        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            Messages.Enqueue(formatter(state, exception) + exception);
-            if (state is IReadOnlyList<KeyValuePair<string, object?>> values && values.Any(v => v.Key == "StatusCode"))
-                _requests.Enqueue(values);
-        }
-
-        public (ActivityTraceId TraceId, ActivitySpanId SpanId) Trace(string id)
-        {
-            var request = Assert.Single(_requests, r => r.Any(v => v.Key == "CorrelationId" && Equals(v.Value, id)));
-            var fields = request.ToDictionary();
-            Assert.Equal(403, fields["StatusCode"]);
-            var trace = Assert.IsType<ActivityTraceId>(fields["TraceId"]);
-            var span = Assert.IsType<ActivitySpanId>(fields["SpanId"]);
-            Assert.NotEqual(default, trace);
-            Assert.NotEqual(default, span);
-            return (trace, span);
-        }
-
-        public void Dispose()
-        {
-        }
+    private static (ActivityTraceId TraceId, ActivitySpanId SpanId) Trace(CapturedLogs logs, string id)
+    {
+        var request = Assert.Single(logs.Records, record => record.Any(v => v.Key == "StatusCode") &&
+            record.Any(v => v.Key == "CorrelationId" && Equals(v.Value, id)));
+        var fields = request.ToDictionary();
+        Assert.Equal(403, fields["StatusCode"]);
+        var trace = Assert.IsType<ActivityTraceId>(fields["TraceId"]);
+        var span = Assert.IsType<ActivitySpanId>(fields["SpanId"]);
+        Assert.NotEqual(default, trace);
+        Assert.NotEqual(default, span);
+        return (trace, span);
     }
 
     private static X509Certificate2 Certificate(string name)

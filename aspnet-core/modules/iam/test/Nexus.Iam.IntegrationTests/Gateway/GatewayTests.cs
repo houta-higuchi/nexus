@@ -57,7 +57,7 @@ public class GatewayTests
     }
 
     [Fact]
-    public async Task Gateway_rejects_an_invalid_cache_configuration_at_startup()
+    public async Task Gateway_rejects_an_invalid_cache_configuration_at_startupAsync()
     {
         await using var environment = new TestEnvironment();
         var settings = environment.Settings;

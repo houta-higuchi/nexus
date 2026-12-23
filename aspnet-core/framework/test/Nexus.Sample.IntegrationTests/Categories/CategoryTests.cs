@@ -15,7 +15,7 @@ public sealed class CategoryTests
     }
 
     [Fact]
-    public async Task Migrated_catalog_exposes_only_list_and_detail_for_categories()
+    public async Task Migrated_catalog_exposes_only_list_and_detail_for_categoriesAsync()
     {
         await using var environment = new TestEnvironment();
         var host = await CatalogFixture.StartAsync(environment);

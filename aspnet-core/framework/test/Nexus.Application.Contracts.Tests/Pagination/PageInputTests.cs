@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Globalization;
 using Nexus.Application.Contracts.Pagination;
 using Xunit;
 
@@ -9,6 +10,26 @@ public class PageInputTests
 {
     public PageInputTests()
     {
+    }
+
+    [Theory]
+    [InlineData("en-US", "Page", "Unsupported sorting.")]
+    [InlineData("zh-CN", "页码", "不支持该排序方式。")]
+    public void Invalid_inputs_use_the_callers_language(string culture, string page, string sorting)
+    {
+        var original = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            var input = new PageInput { Page = 0, Sorting = "id" };
+            var errors = input.Validate(new ValidationContext(input)).ToArray();
+            Assert.StartsWith(page, errors[0].ErrorMessage);
+            Assert.Equal(sorting, errors[1].ErrorMessage);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = original;
+        }
     }
 
     [Fact]

@@ -22,7 +22,7 @@ public class AuditCleanupTests
     }
 
     [Fact]
-    public async Task Failed_cleanup_preserves_the_login_until_the_next_daily_transaction()
+    public async Task Failed_cleanup_preserves_the_login_until_the_next_daily_transactionAsync()
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();

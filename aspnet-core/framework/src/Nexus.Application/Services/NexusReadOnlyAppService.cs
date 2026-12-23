@@ -33,7 +33,7 @@ public abstract class NexusReadOnlyAppService<TEntity, TDto, TKey, TListInput>
 
     protected virtual IOrderedQueryable<TEntity> Sort(IQueryable<TEntity> query, string? sorting)
     {
-        if (sorting != null) throw new ValidationException("不支持该排序方式。");
+        if (sorting != null) throw new ValidationException(PageInput.UnsupportedSorting(), null, sorting);
         return query.OrderBy(entity => entity.Id);
     }
 

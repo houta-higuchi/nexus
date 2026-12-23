@@ -2,11 +2,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Nexus.HttpApi.Tests.Catalog;
 
-public sealed class NoteInput
+public sealed class CreateNoteInput
 {
     private int _quantity;
 
-    public NoteInput()
+    public CreateNoteInput()
     {
     }
 

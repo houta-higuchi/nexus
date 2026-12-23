@@ -16,7 +16,7 @@ public class PeriodicWorkerTests
     }
 
     [Fact]
-    public async Task Starts_immediately_and_creates_a_fresh_scope_each_day()
+    public async Task Starts_immediately_and_creates_a_fresh_scope_each_dayAsync()
     {
         var clock = new FakeTimeProvider();
         await ModuleFixture.RunAsync<NexusBackgroundWorkersTestsModule>(async services =>
@@ -40,7 +40,7 @@ public class PeriodicWorkerTests
     }
 
     [Fact]
-    public async Task A_failed_run_releases_its_scope_before_a_pending_tick_then_stop_cancels_the_next_run()
+    public async Task A_failed_run_releases_its_scope_before_a_pending_tick_then_stop_cancels_the_next_runAsync()
     {
         var clock = new FakeTimeProvider();
         await ModuleFixture.RunAsync<NexusBackgroundWorkersTestsModule>(async services =>
@@ -64,7 +64,7 @@ public class PeriodicWorkerTests
     }
 
     [Fact]
-    public async Task Configured_worker_opens_an_independent_transaction_every_hour()
+    public async Task Configured_worker_opens_an_independent_transaction_every_hourAsync()
     {
         var clock = new FakeTimeProvider();
         using var settings = new ConfigurationManager();
@@ -97,7 +97,7 @@ public class PeriodicWorkerTests
     [InlineData("00:00:00")]
     [InlineData("00:00:00.0001")]
     [InlineData("50.00:00:00")]
-    public async Task Invalid_period_is_rejected_at_startup(string period)
+    public async Task Invalid_period_is_rejected_at_startupAsync(string period)
     {
         using var settings = new ConfigurationManager();
         const string key = "Nexus:BackgroundWorkers:ProbeJob:Period";

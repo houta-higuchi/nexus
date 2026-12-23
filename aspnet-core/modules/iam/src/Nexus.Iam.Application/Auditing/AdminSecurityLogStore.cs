@@ -33,15 +33,15 @@ public sealed class AdminSecurityLogStore : ISecurityLogStore, ITransientDepende
 
     public Task SaveAsync(SecurityLogInfo info)
     {
-        if (info.Identity != "Nexus" ||
-            !info.ExtraProperties.Remove(nameof(AdminSecurityLogContext), out var marker) || marker is not bool denied)
+        var kind = AdminSecurityLogContext.TakeEventKind(info);
+        if (kind == AdminSecurityLogContext.EventKind.Ordinary)
             return _independent.SaveAsync(info);
 
         if (!_options.IsEnabled) return Task.CompletedTask;
         info.UserId = _actor.Id;
         info.UserName ??= _actor.UserName;
         // IdentitySecurityLogStore starts a separate unit of work. Only denials must survive rollback.
-        return denied
+        return kind == AdminSecurityLogContext.EventKind.Denial
             ? _independent.SaveAsync(info)
             : _logs.InsertAsync(new IdentitySecurityLog(_ids, info));
     }

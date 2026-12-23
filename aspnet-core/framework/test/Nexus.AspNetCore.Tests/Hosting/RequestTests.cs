@@ -1,14 +1,17 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Nexus.AspNetCore.Hosting;
 using Nexus.Integration.TestBase.Fixtures;
 using Volo.Abp.Auditing;
+using Nexus.TestBase.Logging;
 using Xunit;
 
 namespace Nexus.AspNetCore.Tests.Hosting;
@@ -22,19 +25,55 @@ public sealed class RequestTests
     {
     }
 
-    [Fact]
-    public async Task External_value_is_replaced_once_for_response_log_and_audit()
+    [Theory]
+    [InlineData("/success", 200)]
+    [InlineData("/failure", 500)]
+    public async Task Request_log_keeps_the_resolved_tenant_after_scope_exitAsync(string path, int status)
     {
         await using var fixture = new TestEnvironment();
         fixture.Settings["Logging:LogLevel:Default"] = "Information";
-        var logs = new Capture();
+        var logs = new CapturedLogs();
         var app = await NexusApplication.CreateAsync<NexusAspNetCoreTestsModule>([], fixture.Settings,
             web => web.UseTestServer().ConfigureLogging(log => log.AddProvider(logs)));
-        app.MapPost("/items/{key}", (HttpContext context, IAuditingManager auditing) =>
-        {
-            context.Response.Headers.Append(Header, "another");
-            return auditing.Current?.Log.CorrelationId ?? "no-audit";
-        });
+        app.MapGet("/success", () => Results.Ok());
+        app.MapGet("/failure", IResult () => throw new InvalidOperationException());
+        await fixture.StartHostAsync(app);
+        using var client = app.GetTestClient();
+        using var response = await client.GetAsync(path);
+        Assert.Equal(status, (int)response.StatusCode);
+        var id = Assert.Single(response.Headers.GetValues(Header));
+        Assert.Single(logs.Messages, line => line.Contains(id) &&
+            line.Contains("TenantId=" + NexusAspNetCoreTestsModule.TenantId) && line.Contains(status.ToString()));
+    }
+
+    [Theory]
+    [InlineData("zh-CN", "服务器内部错误。")]
+    [InlineData("en-US", "Internal server error.")]
+    public async Task Unhandled_errors_follow_request_languageAsync(string language, string expected)
+    {
+        await using var fixture = new TestEnvironment();
+        var app = await NexusApplication.CreateAsync<NexusAspNetCoreTestsModule>([], fixture.Settings,
+            web => web.UseTestServer());
+        app.MapGet("/failure", IResult () => throw new InvalidOperationException("private-exception"));
+        await fixture.StartHostAsync(app);
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+        using var response = await client.GetAsync("/failure");
+        Assert.Equal(500, (int)response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(expected, body.GetProperty("error").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task External_value_is_replaced_once_for_response_log_and_auditAsync()
+    {
+        await using var fixture = new TestEnvironment();
+        fixture.Settings["Logging:LogLevel:Default"] = "Information";
+        var logs = new CapturedLogs();
+        var app = await NexusApplication.CreateAsync<NexusAspNetCoreTestsModule>([], fixture.Settings,
+            web => web.UseTestServer().ConfigureLogging(log => log.AddProvider(logs))
+                .ConfigureServices(services => services.AddScoped<AuditProbe>()));
+        app.MapPost("/items/{key}", (HttpContext context, AuditProbe handler) => handler.Read(context));
         await fixture.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.Add(Header, Spoofed);
@@ -53,11 +92,11 @@ public sealed class RequestTests
     [Theory]
     [InlineData("/denied", 403)]
     [InlineData("/failure", 500)]
-    public async Task Rejection_and_exception_keep_the_response_id_and_hide_secrets(string path, int status)
+    public async Task Rejection_and_exception_keep_the_response_id_and_hide_secretsAsync(string path, int status)
     {
         await using var fixture = new TestEnvironment();
         fixture.Settings["Logging:LogLevel:Default"] = "Information";
-        var logs = new Capture();
+        var logs = new CapturedLogs();
         var app = await NexusApplication.CreateAsync<NexusAspNetCoreTestsModule>([], fixture.Settings,
             web => web.UseTestServer().ConfigureLogging(log => log.AddProvider(logs)));
         app.MapGet("/denied", () => Results.StatusCode(403));
@@ -78,7 +117,7 @@ public sealed class RequestTests
     }
 
     [Fact]
-    public async Task Only_a_pinned_TLS_peer_can_supply_one_nonempty_correlation_value()
+    public async Task Only_a_pinned_TLS_peer_can_supply_one_nonempty_correlation_valueAsync()
     {
         using var key = ECDsa.Create();
         var request = new CertificateRequest("CN=gateway", key, HashAlgorithmName.SHA256);
@@ -111,19 +150,19 @@ public sealed class RequestTests
         Assert.NotEqual(Guid.Empty.ToString("N"), await SendAsync(certificate, "https", Guid.Empty.ToString("N")));
     }
 
-    private sealed class Capture : ILoggerProvider, ILogger
+    private sealed class AuditProbe
     {
-        public readonly ConcurrentQueue<string> Messages = new ConcurrentQueue<string>();
+        private readonly IAuditingManager auditing;
 
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-
-        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, exception) + exception);
-
-        public void Dispose()
+        public AuditProbe(IAuditingManager auditing)
         {
+            this.auditing = auditing;
+        }
+
+        public string Read(HttpContext context)
+        {
+            context.Response.Headers.Append(Header, "another");
+            return auditing.Current?.Log.CorrelationId ?? "no-audit";
         }
     }
 }

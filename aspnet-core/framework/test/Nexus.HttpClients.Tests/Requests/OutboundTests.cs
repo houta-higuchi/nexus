@@ -3,14 +3,19 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nexus.HttpClients.Configuration;
+using Nexus.TestBase.Logging;
 using Xunit;
 
 namespace Nexus.HttpClients.Tests.Requests;
 
 public sealed class OutboundTests
 {
+    public OutboundTests()
+    {
+    }
+
     [Fact]
-    public async Task Failed_logout_is_sent_once_without_ambient_headers()
+    public async Task Failed_logout_is_sent_once_without_ambient_headersAsync()
     {
         var attempts = 0;
         var services = new ServiceCollection();
@@ -43,7 +48,7 @@ public sealed class OutboundTests
     [InlineData("https://sso.example.other/auth/session", null, false)]
     [InlineData("https://sso.example/auth/session", "other.example", false)]
     [InlineData("https://user@sso.example/auth/session", null, false)]
-    public async Task Only_the_trusted_origin_receives_the_current_id_and_explicit_token(
+    public async Task Only_the_trusted_origin_receives_the_current_id_and_explicit_tokenAsync(
         string target, string? host, bool trusted)
     {
         var current = Guid.NewGuid().ToString("N");
@@ -78,10 +83,10 @@ public sealed class OutboundTests
     }
 
     [Fact]
-    public async Task Cancellation_reaches_the_remote_without_sensitive_logs()
+    public async Task Cancellation_reaches_the_remote_without_sensitive_logsAsync()
     {
         using var cancellation = new CancellationTokenSource();
-        var logs = new CaptureLogs();
+        var logs = new CapturedLogs();
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
         services.AddSingleton<IConfiguration>(new ConfigurationManager());
@@ -100,28 +105,6 @@ public sealed class OutboundTests
             client.PostAsync("https://client.example/private-path?q=private-query", content, cancellation.Token));
         Assert.Contains(logs.Messages, line => line.Contains("POST"));
         Assert.DoesNotContain(logs.Messages, line => line.Contains("private"));
-    }
-
-    private sealed class CaptureLogs : ILoggerProvider, ILogger
-    {
-        public readonly List<string> Messages = new List<string>();
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
-        {
-            Messages.Add(state.ToString()!);
-            return null;
-        }
-
-        public bool IsEnabled(LogLevel level) => true;
-
-        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception) + exception);
-
-        public void Dispose()
-        {
-        }
     }
 
     private sealed class Remote : HttpMessageHandler

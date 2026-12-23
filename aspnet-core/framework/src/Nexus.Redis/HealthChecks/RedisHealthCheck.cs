@@ -1,14 +1,14 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Nexus.Redis.Connections;
 using StackExchange.Redis;
 
 namespace Nexus.Redis.HealthChecks;
 
 internal sealed class RedisHealthCheck : IHealthCheck
 {
-    private readonly Func<IConnectionMultiplexer> _connection;
+    private readonly RedisConnection _connection;
 
-    // Resolve on demand so an initial connection failure is also reported as unhealthy.
-    public RedisHealthCheck(Func<IConnectionMultiplexer> connection)
+    public RedisHealthCheck(RedisConnection connection)
     {
         _connection = connection;
     }
@@ -16,10 +16,10 @@ internal sealed class RedisHealthCheck : IHealthCheck
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            await _connection().GetDatabase().PingAsync().WaitAsync(cancellationToken);
+            var connection = await _connection.GetAsync(cancellationToken);
+            await connection.GetDatabase().PingAsync().WaitAsync(cancellationToken);
             return HealthCheckResult.Healthy();
         }
         catch (Exception error) when (error.GetBaseException() is RedisException or TimeoutException ||

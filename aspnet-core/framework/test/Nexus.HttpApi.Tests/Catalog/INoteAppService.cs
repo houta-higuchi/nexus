@@ -5,6 +5,6 @@ using Volo.Abp.Application.Services;
 namespace Nexus.HttpApi.Tests.Catalog;
 
 public interface INoteAppService : IApplicationService,
-    INexusCrudAppService<TopicDto, int, PageInput, NoteInput, NoteInput>
+    INexusCrudAppService<TopicDto, int, PageInput, CreateNoteInput, UpdateNoteInput>
 {
 }

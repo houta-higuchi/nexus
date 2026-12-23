@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Nexus.Application.Contracts.Pagination;
+using Nexus.Application.Contracts.Services;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Xunit;
@@ -14,7 +16,7 @@ public sealed class PublicationRuleTests
     [Theory]
     [InlineData(typeof(ExplicitService), true, true)]
     [InlineData(typeof(ExplicitService), false, false)]
-    [InlineData(typeof(ConventionService), false, true)]
+    [InlineData(typeof(ConventionService), false, false)]
     [InlineData(typeof(ConventionService), true, false)]
     [InlineData(typeof(InheritedService), false, false)]
     [InlineData(typeof(LocalService), true, false)]
@@ -23,6 +25,44 @@ public sealed class PublicationRuleTests
     {
         var controllers = hasController ? new[] { typeof(ReportController) } : Array.Empty<Type>();
         Assert.Equal(expected, ControllerRules.HasValidPublication(typeof(IReport), service, controllers));
+    }
+
+    [Theory]
+    [InlineData(typeof(Reader), true)]
+    [InlineData(typeof(LocalReader), false)]
+    public void Convention_requires_a_named_standard_contract_and_no_local_interfaces(Type service, bool expected)
+    {
+        Assert.Equal(expected, ControllerRules.HasValidPublication(typeof(IReader), service, []));
+    }
+
+    private interface IReader : IApplicationService, INexusReadOnlyAppService<string, int, PageInput>
+    {
+    }
+
+    [RemoteService(true)]
+    private class Reader : IReader
+    {
+        public Reader()
+        {
+        }
+
+        public Task<string> GetAsync(int id, CancellationToken cancellationToken) => Task.FromResult("Report");
+
+        public Task<PageResultDto<string>> GetListAsync(PageInput input, CancellationToken cancellationToken) =>
+            Task.FromResult(new PageResultDto<string>(0, []));
+    }
+
+    [RemoteService(false)]
+    private interface ILocal : IApplicationService
+    {
+    }
+
+    [RemoteService(true)]
+    private sealed class LocalReader : Reader, ILocal
+    {
+        public LocalReader()
+        {
+        }
     }
 
     internal interface IReport : IApplicationService

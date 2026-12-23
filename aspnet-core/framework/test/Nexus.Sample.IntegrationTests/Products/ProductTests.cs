@@ -25,7 +25,7 @@ public sealed class ProductTests
     }
 
     [Fact]
-    public async Task Editor_can_create_rename_and_soft_delete_with_actor_audit()
+    public async Task Editor_can_create_rename_and_soft_delete_with_actor_auditAsync()
     {
         await using var environment = new TestEnvironment();
         var host = await CatalogFixture.StartAsync(environment);
@@ -74,7 +74,7 @@ public sealed class ProductTests
     }
 
     [Fact]
-    public async Task Products_are_filtered_before_count_and_ties_are_stable_across_pages()
+    public async Task Products_are_filtered_before_count_and_ties_are_stable_across_pagesAsync()
     {
         await using var environment = new TestEnvironment();
         var host = await CatalogFixture.StartAsync(environment);
@@ -99,7 +99,7 @@ public sealed class ProductTests
     }
 
     [Fact]
-    public async Task Readers_cannot_write_and_direct_calls_also_check_permissions_and_input()
+    public async Task Readers_cannot_write_and_direct_calls_also_check_permissions_and_inputAsync()
     {
         await using var environment = new TestEnvironment();
         var host = await CatalogFixture.StartAsync(environment);

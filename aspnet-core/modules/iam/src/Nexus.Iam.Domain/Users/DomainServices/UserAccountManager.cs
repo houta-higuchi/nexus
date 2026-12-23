@@ -133,7 +133,7 @@ public class UserAccountManager : DomainService
 
         if (active.HasValue) user.SetIsActive(active.Value);
         var result = active.HasValue ? await users.UpdateAsync(user) : await users.DeleteAsync(user);
-        if (!result.Succeeded) return new UserChange(UserResult.Invalid);
+        if (!WriteSucceeded(result)) return new UserChange(UserResult.Invalid);
         if (active != true) await sessions.RevokeAsync(id, ct: ct);
         return new UserChange(UserResult.Saved, user.UserName, active switch
         {

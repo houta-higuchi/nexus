@@ -17,7 +17,7 @@ public sealed class ProductSearchTests
     }
 
     [Fact]
-    public async Task PostgreSql_pattern_search_coexists_with_the_default_repository()
+    public async Task PostgreSql_pattern_search_coexists_with_the_default_repositoryAsync()
     {
         await using var environment = new TestEnvironment();
         var host = await CatalogFixture.StartAsync(environment);

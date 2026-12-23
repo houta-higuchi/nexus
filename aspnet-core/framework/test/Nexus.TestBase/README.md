@@ -1,5 +1,7 @@
 # Nexus.TestBase
 
+[CapturedLogs](Logging/CapturedLogs.cs) 可单独作为 ILoggerProvider 使用。Messages 包含日志作用域、格式化消息和异常，Records 保留结构化字段的原始类型，便于核对关联标识和排查敏感数据泄露。
+
 引用本类库，让测试模块通过 `[DependsOn(typeof(NexusTestBaseModule))]` 加载 Autofac。用 [ModuleFixture](Fixtures/ModuleFixture.cs) 启动指定的 ABP 模块并在独立作用域内运行回调。回调成功、异常或取消后都先释放作用域再关闭应用。服务仅在回调期有效。
 
 ```csharp

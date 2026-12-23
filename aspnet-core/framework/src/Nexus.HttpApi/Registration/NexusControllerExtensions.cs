@@ -28,15 +28,17 @@ public static class NexusControllerExtensions
             }));
     }
 
-    private static bool IsPublished(Type service) =>
+    public static bool CanPublish(Type contract, Type service) =>
+        contract.IsInterface && contract.IsAssignableFrom(service) &&
+        typeof(IApplicationService).IsAssignableFrom(contract) &&
         service.GetCustomAttribute<RemoteServiceAttribute>(inherit: false)?.IsEnabled == true &&
         service.GetInterfaces().All(type => type.GetCustomAttribute<RemoteServiceAttribute>()?.IsEnabled != false) &&
-        StandardContracts(service).Any();
+        StandardContracts(contract).Any();
+
+    private static bool IsPublished(Type service) => service.GetInterfaces().Any(contract => CanPublish(contract, service));
 
     // 以具名业务契约声明的能力为准，避免从实现或其基类带出额外写操作。
-    private static IEnumerable<Type> StandardContracts(Type service) => service.GetInterfaces()
-        .Where(typeof(IApplicationService).IsAssignableFrom)
-        .SelectMany(contract => contract.GetInterfaces())
+    private static IEnumerable<Type> StandardContracts(Type contract) => contract.GetInterfaces()
         .Where(type => type.IsGenericType &&
             (type.GetGenericTypeDefinition() == typeof(INexusReadOnlyAppService<,,>) ||
              type.GetGenericTypeDefinition() == typeof(INexusCrudAppService<,,,,>)))
@@ -45,7 +47,8 @@ public static class NexusControllerExtensions
     private static void RestrictActions(ControllerModel controller)
     {
         var service = controller.ControllerType;
-        var allowed = StandardContracts(service)
+        var allowed = service.GetInterfaces().Where(typeof(IApplicationService).IsAssignableFrom)
+            .SelectMany(StandardContracts)
             .SelectMany(type => service.GetInterfaceMap(type).TargetMethods).ToHashSet();
         controller.Actions.RemoveAll(action => !allowed.Contains(action.ActionMethod));
     }

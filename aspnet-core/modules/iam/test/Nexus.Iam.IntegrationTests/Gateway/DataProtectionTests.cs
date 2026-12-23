@@ -27,7 +27,7 @@ public sealed class DataProtectionTests : IDisposable
     }
 
     [Fact]
-    public async Task Hosts_read_legacy_tickets_only_in_the_original_application()
+    public async Task Hosts_read_legacy_tickets_only_in_the_original_applicationAsync()
     {
         await using var environment = new TestEnvironment();
         var settings = environment.Settings;
@@ -83,7 +83,7 @@ public sealed class DataProtectionTests : IDisposable
     }
 
     [Fact]
-    public async Task Testing_hosts_can_share_memory_keys_without_touching_the_deployment_directory()
+    public async Task Testing_hosts_can_share_memory_keys_without_touching_the_deployment_directoryAsync()
     {
         await using var environment = new TestEnvironment();
         var settings = environment.Settings;

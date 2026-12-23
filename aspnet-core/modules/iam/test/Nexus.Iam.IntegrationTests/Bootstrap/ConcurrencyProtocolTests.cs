@@ -14,11 +14,11 @@ public class ConcurrencyProtocolTests
     }
 
     [Fact]
-    public async Task The_same_stale_user_update_returns_admin_conflict_and_profile_precondition_failed()
+    public async Task The_same_stale_user_update_returns_admin_conflict_and_profile_precondition_failedAsync()
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();
-        await fixture.GrantAsync("IAM.Users");
+        await fixture.GrantAsync("IAM.Users", "IAM.Audit");
         using var api = (await fixture.LoginAsync()).Api;
         using var profile = fixture.Auth();
         await SignInAsync(profile, fixture.Password);
@@ -33,7 +33,8 @@ public class ConcurrencyProtocolTests
                 CREATE FUNCTION skip_stale_write() RETURNS trigger LANGUAGE plpgsql AS
                 $$ BEGIN RETURN NULL; END; $$;
                 CREATE TRIGGER stale_write BEFORE UPDATE ON "AbpUsers"
-                FOR EACH ROW WHEN (NEW."Name" = 'stale') EXECUTE FUNCTION skip_stale_write();
+                FOR EACH ROW WHEN (NEW."Name" = 'stale' OR OLD."IsActive" <> NEW."IsActive"
+                    OR OLD."IsDeleted" <> NEW."IsDeleted") EXECUTE FUNCTION skip_stale_write();
                 """);
         });
 
@@ -49,6 +50,18 @@ public class ConcurrencyProtocolTests
         var error = await admin.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Nexus.Iam:ConcurrencyConflict", error.GetProperty("code").GetString());
         Assert.Empty(await personal.Content.ReadAsStringAsync());
+
+        using var disable = await api.PutAsJsonAsync($"/api/iam/users/{id}/active", new { isActive = false });
+        using var delete = await api.DeleteAsync($"/api/iam/users/{id}");
+        foreach (var response in new[] { disable, delete })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var conflict = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("Nexus.Iam:ConcurrencyConflict", conflict.GetProperty("code").GetString());
+        }
+        var audit = await api.GetStringAsync("/api/iam/audit");
+        Assert.DoesNotContain("UserDisabled", audit);
+        Assert.DoesNotContain("UserDeleted", audit);
     }
 
     private static async Task SignInAsync(HttpClient client, string password)

@@ -4,12 +4,14 @@ public static class TrustedCorrelation
 {
     public const string Header = "X-Correlation-Id";
 
+    public static bool IsValid(string? value) =>
+        value is { Length: 32 } && Guid.TryParseExact(value, "N", out var id) && id != Guid.Empty;
+
     public static bool Write(HttpRequestMessage request, Uri? trustedOrigin, string? correlationId)
     {
         request.Headers.Remove(Header);
         request.Content?.Headers.Remove(Header);
-        if (!MatchesOrigin(request, trustedOrigin) || correlationId?.Length != 32 ||
-            !Guid.TryParseExact(correlationId, "N", out var id) || id == Guid.Empty)
+        if (!MatchesOrigin(request, trustedOrigin) || !IsValid(correlationId))
             return false;
 
         request.Headers.Add(Header, correlationId);

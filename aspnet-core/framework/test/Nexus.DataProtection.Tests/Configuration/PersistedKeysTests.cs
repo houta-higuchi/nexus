@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nexus.DataProtection.Configuration;
+using Nexus.TestBase.Logging;
 using Xunit;
 
 namespace Nexus.DataProtection.Tests.Configuration;
@@ -17,7 +18,7 @@ public class PersistedKeysTests
     }
 
     [Fact]
-    public async Task Configuration_and_code_overrides_reopen_the_protected_ring_without_logging_the_password()
+    public async Task Configuration_and_code_overrides_reopen_the_protected_ring_without_logging_the_passwordAsync()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -30,7 +31,7 @@ public class PersistedKeysTests
             var now = DateTimeOffset.UtcNow;
             using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
             await File.WriteAllBytesAsync(file, certificate.Export(X509ContentType.Pfx, password));
-            var logs = new CaptureLogs();
+            var logs = new CapturedLogs();
 
             IHost Build(string supplied)
             {
@@ -62,21 +63,6 @@ public class PersistedKeysTests
         finally
         {
             root.Delete(true);
-        }
-    }
-
-    private sealed class CaptureLogs : ILoggerProvider, ILogger
-    {
-        public readonly List<string> Messages = new List<string>();
-
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception) + exception);
-
-        public void Dispose()
-        {
         }
     }
 }

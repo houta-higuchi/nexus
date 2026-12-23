@@ -21,7 +21,7 @@ public class PaginationTests
     }
 
     [Fact]
-    public async Task Management_lists_keep_their_response_shapes_and_reject_invalid_pages_with_empty_400()
+    public async Task Management_lists_keep_their_response_shapes_and_reject_invalid_pages_with_empty_400Async()
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();

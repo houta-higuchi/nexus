@@ -18,12 +18,12 @@
 |---|---|---|
 | Topic 只读 | GET /api/app/topic，GET /api/app/topic/{id} | 列表用查询参数，如 page=2&pageSize=10。详情从路径取 id |
 | Note CRUD | GET /api/app/note，GET /api/app/note/{id} | 同上 |
-| Note 写入 | POST /api/app/note，PUT /api/app/note/{id} | 输入 DTO 用 JSON 请求体 |
+| Note 写入 | POST /api/app/note，PUT /api/app/note/{id} | JSON 请求体分别使用 CreateNoteInput 的 quantity 与 UpdateNoteInput 的 adjustment |
 | Note 删除 | DELETE /api/app/note/{id} | 成功返回空 204 |
 
 ## 错误与兼容
 
-成功直接返回 DTO。普通 MVC 异常沿用 ABP 的 error 结构。校验失败 400，缺失资源 404，并发冲突 409，未知异常默认脱敏 500，依赖请求异常和超时 503。模块用 ABP 的 AbpExceptionHttpStatusCodeOptions 指定业务码含义，避免把全部业务错误都当作冲突。配置见[测试模块](../../test/Nexus.HttpApi.Tests/NexusHttpApiTestsModule.cs)。
+成功直接返回 DTO。普通 MVC 异常沿用 ABP 的 error 结构。校验失败 400，缺失资源 404，并发冲突 409，未知异常默认脱敏 500，依赖请求异常和超时 503。与普通宿主共享 [Nexus.HttpClients 故障判断](../Nexus.HttpClients/Requests/DependencyFailure.cs)，识别 HttpClient.Timeout 产生的内层超时，排除请求方取消。模块用 ABP 的 AbpExceptionHttpStatusCodeOptions 指定业务码含义，避免把全部业务错误都当作冲突。配置见[测试模块](../../test/Nexus.HttpApi.Tests/NexusHttpApiTestsModule.cs)。
 
 ```csharp
 Configure<AbpExceptionHttpStatusCodeOptions>(options =>

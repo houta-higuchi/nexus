@@ -9,6 +9,10 @@ namespace Nexus.HttpClients.Tests.Configuration;
 
 public sealed class ClientTests
 {
+    public ClientTests()
+    {
+    }
+
     [Fact]
     public void Configuration_overrides_only_the_named_timeout()
     {
@@ -30,7 +34,7 @@ public sealed class ClientTests
     [InlineData("00:00:00")]
     [InlineData("-00:00:01")]
     [InlineData("30.00:00:00")]
-    public async Task Invalid_named_timeout_prevents_startup(string value)
+    public async Task Invalid_named_timeout_prevents_startupAsync(string value)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration["Nexus:HttpClients:Issuer:Timeout"] = value;

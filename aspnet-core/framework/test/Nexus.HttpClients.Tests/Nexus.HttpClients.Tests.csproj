@@ -4,5 +4,6 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
+    <ProjectReference Include="../Nexus.TestBase/Nexus.TestBase.csproj" />
   </ItemGroup>
 </Project>

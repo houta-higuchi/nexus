@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Nexus.AspNetCore.Hosting;
@@ -15,7 +17,7 @@ public sealed class PublicationTests
     }
 
     [Fact]
-    public async Task Only_declared_crud_and_read_actions_are_routable_and_described_once()
+    public async Task Only_declared_crud_and_read_actions_are_routable_and_described_onceAsync()
     {
         await using var environment = new TestEnvironment();
         var app = await NexusApplication.CreateAsync<NexusHttpApiTestsModule>([], environment.Settings,
@@ -38,16 +40,23 @@ public sealed class PublicationTests
             .SelectMany(controller => controller.Value.GetProperty("actions").EnumerateObject())
             .Select(action => action.Value)
             .Where(action => action.GetProperty("url").GetString()!.StartsWith("api/app/"))
+            .ToArray();
+        foreach (var (verb, type) in new[] { ("POST", "CreateNoteInput"), ("PUT", "UpdateNoteInput") })
+        {
+            var action = Assert.Single(actions, item => item.GetProperty("httpMethod").GetString() == verb);
+            Assert.Contains(type, action.GetProperty("parameters").GetRawText());
+        }
+        var descriptions = actions
             .Select(action => action.GetProperty("httpMethod").GetString() + " " + action.GetProperty("url").GetString())
             .Order();
-        Assert.Equal(routes, actions);
+        Assert.Equal(routes, descriptions);
         var result = await client.GetFromJsonAsync<JsonElement>("/api/app/topic?page=3&pageSize=7");
         Assert.Equal(15, result.GetProperty("items")[0].GetProperty("id").GetInt32());
         Assert.Equal(19, (await client.GetFromJsonAsync<JsonElement>("/api/app/topic/19")).GetProperty("id").GetInt32());
     }
 
     [Fact]
-    public async Task Crud_binds_the_key_and_body_and_returns_an_empty_delete_response()
+    public async Task Crud_binds_the_key_and_body_and_returns_an_empty_delete_responseAsync()
     {
         await using var environment = new TestEnvironment();
         var app = await NexusApplication.CreateAsync<NexusHttpApiTestsModule>([], environment.Settings,
@@ -57,7 +66,7 @@ public sealed class PublicationTests
         using var created = await client.PostAsJsonAsync("/api/app/note", new { quantity = 7 });
         created.EnsureSuccessStatusCode();
         Assert.Equal(7, (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32());
-        using var updated = await client.PutAsJsonAsync("/api/app/note/10", new { quantity = 3 });
+        using var updated = await client.PutAsJsonAsync("/api/app/note/10", new { adjustment = 3 });
         updated.EnsureSuccessStatusCode();
         Assert.Equal(13, (await updated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32());
         using var invalid = await client.PostAsJsonAsync("/api/app/note", new { quantity = 101 });
@@ -78,13 +87,18 @@ public sealed class PublicationTests
     [InlineData("/api/app/note/6", 401)]
     [InlineData("/api/app/note/6", 403)]
     [InlineData("/api/app/note/7", 400)]
+    [InlineData("/api/app/note/8", 503)]
+    [InlineData("/dependency", 503)]
+    [InlineData("/cancel", 500)]
     [InlineData("/api/app/topic?page=0", 400)]
     [InlineData("/api/app/topic/invalid", 400)]
-    public async Task Errors_preserve_the_protocol_without_disclosing_exception_details(string path, int status)
+    public async Task Errors_preserve_the_protocol_without_disclosing_exception_detailsAsync(string path, int status)
     {
         await using var environment = new TestEnvironment();
         var app = await NexusApplication.CreateAsync<NexusHttpApiTestsModule>([], environment.Settings,
             web => web.UseTestServer());
+        app.MapGet("/dependency", IResult () => throw new HttpRequestException("private-host"));
+        app.MapGet("/cancel", IResult () => throw new OperationCanceledException("private-cancel"));
         await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         if (status == 403) client.DefaultRequestHeaders.Add("Authorization", "Test reader");

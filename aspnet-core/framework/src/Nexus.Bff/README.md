@@ -1,6 +1,6 @@
 # Nexus.Bff
 
-ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加载 [Nexus.Redis](../Nexus.Redis/README.md)。登录上下文、票据与后通道登出在同一宿主复用一个连接。
+ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加载 [Nexus.Redis](../Nexus.Redis/README.md)。登录上下文、票据与后通道登出在同一宿主通过 RedisConnection.GetAsync 异步取得共享连接。受保护请求即使没有票据，也先确认冷连接可用，保留故障时的 503 和 no-store。
 
 这个类库为 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 提供浏览器登录、服务端票据管理和 API 转发能力。浏览器只保存当前站点的会话 Cookie，令牌由网关保管。要启动站点，请运行 WebGateway。
 

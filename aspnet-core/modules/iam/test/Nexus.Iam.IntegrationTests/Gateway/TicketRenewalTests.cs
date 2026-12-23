@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Nexus.Integration.TestBase.Fixtures;
 using Nexus.TestBase.Timing;
+using Nexus.Redis.Connections;
 using StackExchange.Redis;
 using Xunit;
 using GatewayHost = Nexus.WebGateway.WebGateway;
@@ -32,7 +33,7 @@ public class TicketRenewalTests
     }
 
     [Fact]
-    public async Task Replicas_share_one_exchange_and_keep_other_clients_isolated()
+    public async Task Replicas_share_one_exchange_and_keep_other_clients_isolatedAsync()
     {
         await using var environment = new TestEnvironment();
         await environment.StartRedisAsync();
@@ -64,7 +65,7 @@ public class TicketRenewalTests
     [InlineData("replaced")]
     [InlineData("lease-lost")]
     [InlineData("expired")]
-    public async Task Late_exchange_cannot_overwrite_new_state(string scenario)
+    public async Task Late_exchange_cannot_overwrite_new_stateAsync(string scenario)
     {
         await using var environment = new TestEnvironment();
         await environment.StartRedisAsync();
@@ -127,7 +128,8 @@ public class TicketRenewalTests
             }));
         await environment.StartHostAsync(gateway);
         var session = gateway.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("session");
-        return (session.SessionStore!, gateway.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase());
+        var connection = await gateway.Services.GetRequiredService<RedisConnection>().GetAsync();
+        return (session.SessionStore!, connection.GetDatabase());
     }
 
     private AuthenticationTicket CreateTicket(string token, bool refresh = true)

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Nexus.Domain.Shared.Localization;
 
 namespace Nexus.Application.Contracts.Pagination;
 
@@ -8,6 +9,7 @@ public class PageInput : IValidatableObject
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
 
+    private static readonly ErrorMessages<PageInput> Messages = new ErrorMessages<PageInput>("Localization.Pagination");
     private int _page;
     private int _pageSize;
     private string? _sorting;
@@ -48,11 +50,16 @@ public class PageInput : IValidatableObject
     {
         if (!IsValidPage(Page, PageSize))
             yield return new ValidationResult(
-                $"页码须为正数，每页 1 至 {MaxPageSize} 项，页码与页大小的乘积不能超过 {int.MaxValue}。",
+                Messages.Get("InvalidPage", MaxPageSize, int.MaxValue),
                 [nameof(Page), nameof(PageSize)]);
 
         if (Sorting != null && !AllowedSortings.Contains(Sorting, StringComparer.Ordinal))
-            yield return new ValidationResult("不支持该排序方式。", [nameof(Sorting)]);
+            yield return UnsupportedSorting();
+    }
+
+    public static ValidationResult UnsupportedSorting()
+    {
+        return new ValidationResult(Messages.Get("UnsupportedSorting"), [nameof(Sorting)]);
     }
 
     public int GetOffset()

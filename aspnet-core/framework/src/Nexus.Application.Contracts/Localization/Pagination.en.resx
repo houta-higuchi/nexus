@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="InvalidPage"><value>Page must be positive with 1 to {0} items per page. Page times page size cannot exceed {1}.</value></data>
+  <data name="UnsupportedSorting"><value>Unsupported sorting.</value></data>
+</root>

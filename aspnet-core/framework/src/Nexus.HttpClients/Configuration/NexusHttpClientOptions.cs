@@ -6,6 +6,10 @@ public sealed class NexusHttpClientOptions
     private Uri? trustedOrigin;
     private Func<string?>? currentId;
 
+    public NexusHttpClientOptions()
+    {
+    }
+
     public TimeSpan Timeout
     {
         get { return timeout; }

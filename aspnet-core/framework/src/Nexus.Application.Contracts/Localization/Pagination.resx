@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="InvalidPage"><value>页码须为正数，每页 1 至 {0} 项，页码与页大小的乘积不能超过 {1}。</value></data>
+  <data name="UnsupportedSorting"><value>不支持该排序方式。</value></data>
+</root>

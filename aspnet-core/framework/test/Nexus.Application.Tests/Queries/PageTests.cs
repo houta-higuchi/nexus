@@ -13,7 +13,7 @@ public class PageTests
     }
 
     [Fact]
-    public async Task A_filtered_page_preserves_total_and_orders_ties_by_unique_key()
+    public async Task A_filtered_page_preserves_total_and_orders_ties_by_unique_keyAsync()
     {
         var input = new ListInput { PageSize = 1, Sorting = "Name desc" };
         var first = await ReadAsync(input);

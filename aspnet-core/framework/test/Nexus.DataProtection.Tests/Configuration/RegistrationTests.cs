@@ -28,7 +28,7 @@ public class RegistrationTests
     }
 
     [Fact]
-    public async Task Unreadable_certificate_reports_the_setting_without_the_file_contents_path_or_password()
+    public async Task Unreadable_certificate_reports_the_setting_without_the_file_contents_path_or_passwordAsync()
     {
         var directory = Directory.CreateTempSubdirectory();
         try

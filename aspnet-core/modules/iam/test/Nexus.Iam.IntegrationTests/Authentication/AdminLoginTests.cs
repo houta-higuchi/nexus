@@ -39,20 +39,8 @@ public class AdminLoginTests
         }
         await environment.StartPostgreSqlAsync(config => DbBootstrap.RunAsync(config));
         var app = await AuthHost.CreateAsync(["--environment=Testing"], settings,
-            web => web.UseTestServer());
-        app.MapPost("/test/rollback", async Task<IResult> (IDbContextProvider<IamDbContext> contexts,
-            IdentitySecurityLogManager audit, IUnitOfWorkManager units) =>
-        {
-            if (units.Current is not { Options.IsTransactional: true } transaction) return Results.BadRequest();
-            var db = await contexts.GetDbContextAsync();
-            db.Applications.Add(new BusinessApplication("Probe", "Probe", "https://probe.example.org/", true));
-            await transaction.SaveChangesAsync();
-            if (!await db.Applications.AnyAsync(x => x.Code == "Probe")) return Results.BadRequest();
-
-            // Identity security events commit independently of the ordinary request write.
-            await audit.SaveAsync(new IdentitySecurityLogContext { Identity = "Nexus", Action = "RollbackProbe" });
-            throw new InvalidOperationException("private-exception");
-        });
+            web => web.UseTestServer().ConfigureServices(services => services.AddScoped<RollbackProbe>()));
+        app.MapPost("/test/rollback", (RollbackProbe handler, CancellationToken ct) => handler.RunAsync(ct));
         await environment.StartHostAsync(app);
         using var client = app.GetTestClient();
         client.BaseAddress = new Uri(settings["Issuer"]!);
@@ -155,6 +143,34 @@ public class AdminLoginTests
             }
             await page.WaitForURLAsync(site.Home + "#/workspace");
             Assert.Equal(200, (await browser.APIRequest.GetAsync(site.Home + "bff/user")).Status);
+        }
+    }
+
+    private sealed class RollbackProbe
+    {
+        private readonly IDbContextProvider<IamDbContext> contexts;
+        private readonly IdentitySecurityLogManager audit;
+        private readonly IUnitOfWorkManager units;
+
+        public RollbackProbe(IDbContextProvider<IamDbContext> contexts,
+            IdentitySecurityLogManager audit, IUnitOfWorkManager units)
+        {
+            this.contexts = contexts;
+            this.audit = audit;
+            this.units = units;
+        }
+
+        public async Task<IResult> RunAsync(CancellationToken ct)
+        {
+            if (units.Current is not { Options.IsTransactional: true } transaction) return Results.BadRequest();
+            var db = await contexts.GetDbContextAsync();
+            db.Applications.Add(new BusinessApplication("Probe", "Probe", "https://probe.example.org/", true));
+            await transaction.SaveChangesAsync(ct);
+            if (!await db.Applications.AnyAsync(x => x.Code == "Probe", ct)) return Results.BadRequest();
+
+            // Identity security events commit independently of the ordinary request write.
+            await audit.SaveAsync(new IdentitySecurityLogContext { Identity = "Nexus", Action = "RollbackProbe" });
+            throw new InvalidOperationException("private-exception");
         }
     }
 }

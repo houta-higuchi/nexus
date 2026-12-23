@@ -1,9 +1,14 @@
+using System.Resources;
+using Microsoft.AspNetCore.Localization;
 using Volo.Abp.Http;
+using Nexus.HttpClients.Requests;
 
 namespace Nexus.AspNetCore.Middleware;
 
 internal sealed class RequestExceptionMiddleware
 {
+    private static readonly ResourceManager Messages =
+        new ResourceManager("Nexus.AspNetCore.Localization.RequestErrors", typeof(RequestExceptionMiddleware).Assembly);
     private readonly RequestDelegate next;
     private readonly bool ordinaryApi;
 
@@ -22,12 +27,23 @@ internal sealed class RequestExceptionMiddleware
         catch (Exception error) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
         {
             context.Response.Clear();
-            context.Response.StatusCode = error is BadHttpRequestException badRequest
-                ? badRequest.StatusCode
-                : StatusCodes.Status500InternalServerError;
+            context.Response.StatusCode = error switch
+            {
+                BadHttpRequestException badRequest => badRequest.StatusCode,
+                _ when ordinaryApi && DependencyFailure.IsUnavailable(error, context.RequestAborted) =>
+                    StatusCodes.Status503ServiceUnavailable,
+                _ => StatusCodes.Status500InternalServerError
+            };
             if (ordinaryApi)
             {
-                var message = context.Response.StatusCode == 500 ? "Internal server error." : "Invalid request.";
+                var key = context.Response.StatusCode switch
+                {
+                    StatusCodes.Status503ServiceUnavailable => "Unavailable",
+                    StatusCodes.Status500InternalServerError => "InternalError",
+                    _ => "InvalidRequest"
+                };
+                var culture = context.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture;
+                var message = Messages.GetString(key, culture) ?? key;
                 await context.Response.WriteAsJsonAsync(new RemoteServiceErrorResponse(
                     new RemoteServiceErrorInfo(message)), context.RequestAborted);
             }

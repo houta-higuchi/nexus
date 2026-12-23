@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using Microsoft.Extensions.Options;
 using Volo.Abp.AspNetCore.ExceptionHandling;
+using Nexus.HttpClients.Requests;
 
 namespace Nexus.HttpApi.Errors;
 
@@ -15,7 +16,7 @@ internal sealed class NexusHttpStatusCodeFinder : DefaultHttpExceptionStatusCode
         exception switch
         {
             ValidationException => HttpStatusCode.BadRequest,
-            HttpRequestException or TimeoutException => HttpStatusCode.ServiceUnavailable,
+            _ when DependencyFailure.IsUnavailable(exception, context.RequestAborted) => HttpStatusCode.ServiceUnavailable,
             _ => base.GetStatusCode(context, exception)
         };
 }

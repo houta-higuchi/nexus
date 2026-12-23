@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
+using Nexus.Redis.Connections;
 
 namespace Nexus.Bff.Middleware;
 
@@ -9,12 +10,15 @@ internal sealed class SessionMiddleware
 {
     private readonly RequestDelegate next;
     private readonly string code;
+    private readonly RedisConnection redis;
     private readonly IOptionsMonitor<OpenIdConnectOptions> options;
 
-    public SessionMiddleware(RequestDelegate next, string code, IOptionsMonitor<OpenIdConnectOptions> options)
+    public SessionMiddleware(RequestDelegate next, string code, IOptionsMonitor<OpenIdConnectOptions> options,
+        RedisConnection redis)
     {
         this.next = next;
         this.code = code;
+        this.redis = redis;
         this.options = options;
     }
 
@@ -35,6 +39,8 @@ internal sealed class SessionMiddleware
             return;
         }
 
+        // A cold cache outage must remain a dependency failure even for requests without a ticket.
+        await redis.GetAsync(ctx.RequestAborted);
         var token = await ctx.GetTokenAsync("access_token");
         if (token == null)
         {

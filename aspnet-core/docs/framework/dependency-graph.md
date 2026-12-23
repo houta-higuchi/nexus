@@ -25,7 +25,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | 项目 | 直接引用 |
 |---|---|
 | [Nexus.Application](../../framework/src/Nexus.Application/Nexus.Application.csproj) | Nexus.Application.Contracts |
-| [Nexus.Application.Contracts](../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj) | 无 |
+| [Nexus.Application.Contracts](../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj) | Nexus.Domain.Shared |
 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients |
 | [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj) | 无 |
 | [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.Redis |
@@ -34,7 +34,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Domain.Shared](../../framework/src/Nexus.Domain.Shared/Nexus.Domain.Shared.csproj) | 无 |
 | [Nexus.EntityFrameworkCore](../../framework/src/Nexus.EntityFrameworkCore/Nexus.EntityFrameworkCore.csproj) | 无 |
 | [Nexus.EntityFrameworkCore.PostgreSql](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj) | Nexus.EntityFrameworkCore |
-| [Nexus.HttpApi](../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj) | Nexus.Application.Contracts |
+| [Nexus.HttpApi](../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj) | Nexus.Application.Contracts, Nexus.HttpClients |
 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj) | 无 |
 | [Nexus.Redis](../../framework/src/Nexus.Redis/Nexus.Redis.csproj) | 无 |
 | [Nexus.Sample.IntegrationTests](../../framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.AspNetCore, Nexus.EntityFrameworkCore.PostgreSql, Nexus.HttpApi, Nexus.Integration.TestBase, Nexus.TestBase |

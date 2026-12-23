@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="InternalError"><value>服务器内部错误。</value></data>
+  <data name="InvalidRequest"><value>请求无效。</value></data>
+  <data name="Unavailable"><value>服务暂不可用。</value></data>
+</root>

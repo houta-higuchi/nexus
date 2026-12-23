@@ -6,6 +6,10 @@ public sealed class NexusWebOptions
     private string? corsPolicy;
     private Action<IApplicationBuilder>? configureTenant;
 
+    public NexusWebOptions()
+    {
+    }
+
     public bool OrdinaryApi
     {
         get { return ordinaryApi; }

@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Nexus.AspNetCore.Middleware;
 using Nexus.AspNetCore.Options;
 using Volo.Abp;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
 using Volo.Abp.Modularity;
+using Volo.Abp.Localization;
 
 namespace Nexus.AspNetCore;
 
@@ -24,9 +26,21 @@ public class NexusAspNetCoreModule : AbpModule
             .AddFilter("Microsoft.AspNetCore.Http.Result.RedirectResult", LogLevel.Warning)
             .AddFilter("Yarp.ReverseProxy.Forwarder.HttpForwarder", LogLevel.Warning)
             .AddFilter("Volo.Abp.Auditing.SimpleLogAuditingStore", LogLevel.None));
+        services.AddOptions<TrustedClientOptions>()
+            .Configure<IConfiguration>((client, config) => client.Fingerprint = config[TrustedClientOptions.Key])
+            .Validate(client => client.Fingerprint is null ||
+                client.Fingerprint is { Length: 64 } value && value.All(char.IsAsciiHexDigit), TrustedClientOptions.Key)
+            .ValidateOnStart();
         services.AddScoped<RequestContextMiddleware>();
+        services.AddScoped<RequestTenantMiddleware>();
         if (!options.OrdinaryApi) return;
 
+        services.PostConfigure<AbpLocalizationOptions>(localization =>
+        {
+            if (localization.Languages.Count != 0) return;
+            localization.Languages.Add(new LanguageInfo("en", "en", "English"));
+            localization.Languages.Add(new LanguageInfo("zh-CN", "zh-CN", "简体中文"));
+        });
         services.AddAuthentication();
         services.AddAuthorization();
         services.AddControllers();
@@ -46,12 +60,16 @@ public class NexusAspNetCoreModule : AbpModule
         app.UseRouting();
         if (options.CorsPolicy != null) app.UseCors(options.CorsPolicy);
         app.UseAuthentication();
-        options.ConfigureTenant?.Invoke(app);
+        if (options.ConfigureTenant != null)
+        {
+            options.ConfigureTenant(app);
+            app.UseMiddleware<RequestTenantMiddleware>();
+        }
         app.UseAuthorization();
         app.UseAuditing();
         app.UseUnitOfWork();
         app.MapControllers();
-        app.MapHealthChecks("/health");
+        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
         if (app.Environment.IsDevelopment()) app.MapOpenApi();
     }
 }

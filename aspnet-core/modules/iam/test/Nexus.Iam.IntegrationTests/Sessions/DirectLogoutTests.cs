@@ -13,7 +13,7 @@ public class DirectLogoutTests
     }
 
     [Fact]
-    public async Task Denial_survives_rollback_and_success_is_recorded_only_on_commit()
+    public async Task Denial_survives_rollback_and_success_is_recorded_only_on_commitAsync()
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();

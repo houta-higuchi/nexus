@@ -16,7 +16,7 @@ public class RepositoryTests
     }
 
     [Fact]
-    public async Task Only_the_declared_aggregate_can_be_saved_and_reloaded_through_a_default_repository()
+    public async Task Only_the_declared_aggregate_can_be_saved_and_reloaded_through_a_default_repositoryAsync()
     {
         await using var environment = new TestEnvironment();
         await environment.StartPostgreSqlAsync();

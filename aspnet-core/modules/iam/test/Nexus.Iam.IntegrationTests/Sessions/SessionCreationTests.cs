@@ -13,7 +13,7 @@ public class SessionCreationTests
     }
 
     [Fact]
-    public async Task Login_uses_the_replacement_UTC_clock_for_both_the_session_and_the_audit_event()
+    public async Task Login_uses_the_replacement_UTC_clock_for_both_the_session_and_the_audit_eventAsync()
     {
         var clock = new TestClock();
         await using var fixture = new AdminFixture();

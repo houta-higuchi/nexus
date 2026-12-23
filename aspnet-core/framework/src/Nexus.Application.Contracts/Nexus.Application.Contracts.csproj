@@ -1,1 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Nexus.Domain.Shared/Nexus.Domain.Shared.csproj" />
+  </ItemGroup>
+</Project>

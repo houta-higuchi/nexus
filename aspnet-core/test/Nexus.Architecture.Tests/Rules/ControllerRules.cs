@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Nexus.HttpApi.Registration;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Entities;
@@ -44,7 +45,8 @@ internal static class ControllerRules
         var publication = service.GetCustomAttribute<RemoteServiceAttribute>(inherit: false)?.IsEnabled;
         if (contract.GetCustomAttribute<RemoteServiceAttribute>()?.IsEnabled == false)
             return publication == false && explicitControllers.Length == 0;
-        if (publication.HasValue) return publication.Value && explicitControllers.Length == 0;
+        if (publication.HasValue)
+            return explicitControllers.Length == 0 && NexusControllerExtensions.CanPublish(contract, service);
         return explicitControllers is [var controller] && HasValidActions(controller) &&
             controller.GetConstructors().Single().GetParameters().Any(p => p.ParameterType == contract);
     }

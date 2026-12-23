@@ -4,16 +4,16 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Nexus.Bff.Authentication;
-using StackExchange.Redis;
+using Nexus.Redis.Connections;
 
 namespace Nexus.Bff.Endpoints;
 
 public sealed class BackchannelEndpoint
 {
     private readonly IOptionsMonitor<OpenIdConnectOptions> options;
-    private readonly IConnectionMultiplexer redis;
+    private readonly RedisConnection redis;
 
-    public BackchannelEndpoint(IOptionsMonitor<OpenIdConnectOptions> options, IConnectionMultiplexer redis)
+    public BackchannelEndpoint(IOptionsMonitor<OpenIdConnectOptions> options, RedisConnection redis)
     {
         this.options = options;
         this.redis = redis;
@@ -44,7 +44,8 @@ public sealed class BackchannelEndpoint
             events.ValueKind != JsonValueKind.Object || !events.TryGetProperty(Event, out var item) ||
             item.ValueKind != JsonValueKind.Object) return Results.BadRequest();
 
-        await TicketCache.RemoveSessionAsync(redis.GetDatabase(), oidc.ClientId!, sid);
+        var connection = await redis.GetAsync(ctx.RequestAborted);
+        await TicketCache.RemoveSessionAsync(connection.GetDatabase(), oidc.ClientId!, sid);
         return Results.Ok();
     }
 }

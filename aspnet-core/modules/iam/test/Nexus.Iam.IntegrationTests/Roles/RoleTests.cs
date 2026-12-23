@@ -237,7 +237,7 @@ public class RoleTests
     [Theory]
     [InlineData("IAM.Users", "IAM.Roles")]
     [InlineData("IAM.Roles", "IAM.Users")]
-    public async Task Assignment_requires_both_permissions_at_both_boundaries(string first, string second)
+    public async Task Assignment_requires_both_permissions_at_both_boundariesAsync(string first, string second)
     {
         await using var fixture = new AdminFixture();
         await fixture.StartAsync();

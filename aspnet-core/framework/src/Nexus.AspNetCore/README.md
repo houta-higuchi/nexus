@@ -10,11 +10,11 @@ await NexusApplication.RunAsync<ProductHttpApiHostModule>(args);
 
 [模块](NexusAspNetCoreModule.cs) 在 ABP 初始化时装配管道。测试可调用 `await NexusApplication.CreateAsync<TModule>(args, settings, web => web.UseTestServer())` 替换配置和服务器。返回已经初始化、等待启动的 WebApplication，交给 TestEnvironment 或自行启动、停止和异步释放。不要再次初始化。
 
-普通宿主默认提供 `GET /health` 存活探针，不访问数据库。只有 Development 环境映射 `/openapi/v1.json`。实际调用见[独立测试](../../test/Nexus.AspNetCore.Tests/README.md)。
+普通宿主默认提供 `GET /health` 存活探针，只验证进程是否能响应，不执行依赖检查。由宿主单独在受控入口映射带 ready 标签的检查。只有 Development 环境映射 `/openapi/v1.json`。实际调用见[独立测试](../../test/Nexus.AspNetCore.Tests/README.md)。
 
 ## 扩展与边界
 
-在根模块的 `PreConfigureServices` 调用 `PreConfigure<NexusWebOptions>`，命名空间为 `Nexus.AspNetCore.Options`。普通管道依次建立关联与结构化日志、捕获异常、请求本地化、路由、可选命名 CORS 策略、认证、可选租户解析、授权、ABP 审计、工作单元和端点。需要 CORS 时在宿主注册策略并设置 `CorsPolicy`。可通过 `ConfigureTenant` 在认证后添加租户中间件。认证方案和业务授权由消费方声明。控制器保留 ASP.NET Core 模型绑定与验证，事务由 ABP 用例工作单元决定。未处理异常返回脱敏 ABP 错误结构，已经开始输出的响应不重写。
+在根模块的 `PreConfigureServices` 调用 `PreConfigure<NexusWebOptions>`，命名空间为 `Nexus.AspNetCore.Options`。普通管道依次建立关联与结构化日志、捕获异常、请求本地化、路由、可选命名 CORS 策略、认证、可选租户解析、授权、ABP 审计、工作单元和端点。需要 CORS 时在宿主注册策略并设置 `CorsPolicy`。可通过 `ConfigureTenant` 在认证后添加租户中间件。请求日志在授权前保留解析后的租户标识，正常结束和抛出异常时均可使用。认证方案和业务授权由消费方声明。控制器保留 ASP.NET Core 模型绑定与验证，事务由 ABP 用例工作单元决定。未处理异常返回脱敏 ABP 错误结构，已经开始输出的响应不重写。默认支持英文与简体中文，错误按请求语言选择资源。依赖连接失败或出站 HTTP 超时返回 503，请求方取消时不重写响应。
 
 [认证中心](../../../services/src/Nexus.AuthServer/NexusAuthServerModule.cs)、[IAM](../../../services/src/Nexus.Iam.HttpApi.Host/NexusIamHttpApiHostModule.cs) 和[网关](../../../gateways/src/Nexus.WebGateway/NexusWebGatewayModule.cs) 自行构建宿主，设置 `options.OrdinaryApi = false`。初始化时只装配一次关联、日志和外层异常处理。原有登录事务、拒绝审计和代理错误处理仍在各自边界内。未处理异常保留空响应，不自动增加控制器、工作单元、健康或文档路由。
 
@@ -22,4 +22,4 @@ await NexusApplication.RunAsync<ProductHttpApiHostModule>(args);
 
 每次外部请求生成新的 32 位十六进制 ID，覆盖响应里的 X-Correlation-Id。ABP 的 ICorrelationIdProvider、普通审计上下文和请求日志使用同一值。请求日志只取方法、路由模板、状态、耗时、服务、关联和可用的用户、租户、Activity 跟踪标识。默认关闭包含查询串的框架请求摘要及原始审计文本日志。持久化审计仍由应用选装。
 
-只有直接的 HTTPS 客户端证书通过服务器 TLS 校验，且其 SHA-256 指纹与 `Nexus__Web__TrustedClientCertificateSha256` 配置的 64 位十六进制文本一致，才允许接收单个有效关联 ID。未配置、重复、空 GUID、格式错误或证书不匹配时重新生成。不要把客户端可写的转发头映射为可信证书。该信任只影响关联，业务身份、Session 和权限仍逐次校验。
+只有直接的 HTTPS 客户端证书通过服务器 TLS 校验，且其 SHA-256 指纹与 `Nexus__Web__TrustedClientCertificateSha256` 配置的 64 位十六进制文本一致，才允许接收单个有效关联 ID。显式配置的指纹必须是 64 位十六进制文本，否则启动失败，错误只标出配置键。未配置指纹、证书不匹配、关联头重复、值为空 GUID 或格式错误时重新生成。不要把客户端可写的转发头映射为可信证书。该信任只影响关联，业务身份、Session 和权限仍逐次校验。

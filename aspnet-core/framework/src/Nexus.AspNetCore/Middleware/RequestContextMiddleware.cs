@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Options;
+using Nexus.AspNetCore.Options;
 using Nexus.HttpClients.Correlation;
-using Volo.Abp.MultiTenancy;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Tracing;
 
@@ -12,17 +13,17 @@ internal sealed class RequestContextMiddleware : IMiddleware
     private readonly ICorrelationIdProvider correlations;
     private readonly ILogger<RequestContextMiddleware> logger;
     private readonly IHostEnvironment environment;
-    private readonly ICurrentTenant tenant;
+    private readonly RequestTenantMiddleware tenant;
     private readonly string? trustedClient;
 
     public RequestContextMiddleware(ICorrelationIdProvider correlations, ILogger<RequestContextMiddleware> logger,
-        IHostEnvironment environment, ICurrentTenant tenant, IConfiguration configuration)
+        IHostEnvironment environment, RequestTenantMiddleware tenant, IOptions<TrustedClientOptions> client)
     {
         this.correlations = correlations;
         this.logger = logger;
         this.environment = environment;
         this.tenant = tenant;
-        trustedClient = configuration["Nexus:Web:TrustedClientCertificateSha256"];
+        trustedClient = client.Value.Fingerprint;
     }
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
@@ -62,7 +63,6 @@ internal sealed class RequestContextMiddleware : IMiddleware
             return null;
 
         var values = context.Request.Headers[TrustedCorrelation.Header];
-        return values.Count == 1 && values[0] is { Length: 32 } id &&
-            Guid.TryParseExact(id, "N", out var parsed) && parsed != Guid.Empty ? id : null;
+        return values.Count == 1 && TrustedCorrelation.IsValid(values[0]) ? values[0] : null;
     }
 }

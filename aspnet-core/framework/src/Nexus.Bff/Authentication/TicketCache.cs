@@ -5,18 +5,19 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
+using Nexus.Redis.Connections;
 using StackExchange.Redis;
 
 namespace Nexus.Bff.Authentication;
 
 internal sealed class TicketCache : ITicketStore
 {
-    private readonly IConnectionMultiplexer cache;
+    private readonly RedisConnection cache;
     private readonly IOptionsMonitor<OpenIdConnectOptions> options;
     private readonly TimeProvider time;
 
     public TicketCache(
-        IConnectionMultiplexer cache,
+        RedisConnection cache,
         IDataProtectionProvider keys,
         BffClient application,
         IOptionsMonitor<OpenIdConnectOptions> options,
@@ -31,18 +32,23 @@ internal sealed class TicketCache : ITicketStore
 
     private readonly string client;
     private readonly IDataProtector protector;
-    private IDatabase Database
+
+    private async Task<IDatabase> GetDatabaseAsync(CancellationToken ct)
     {
-        get { return cache.GetDatabase(); }
+        var connection = await cache.GetAsync(ct);
+        return connection.GetDatabase();
     }
 
-    public async Task<string> StoreAsync(AuthenticationTicket ticket)
+    public Task<string> StoreAsync(AuthenticationTicket ticket) => StoreAsync(ticket, CancellationToken.None);
+
+    public async Task<string> StoreAsync(AuthenticationTicket ticket, CancellationToken ct)
     {
         var key = $"{client}:ticket:{Guid.NewGuid():N}";
         var sid = Guid.Parse(ticket.Principal.FindFirst("sid")!.Value);
         var index = $"{client}:session:{sid:N}";
+        var db = await GetDatabaseAsync(ct);
         var ttl = ticket.Properties.ExpiresUtc!.Value - time.GetUtcNow();
-        var transaction = Database.CreateTransaction();
+        var transaction = db.CreateTransaction();
         var save = transaction.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket)), ttl);
         var add = transaction.SetAddAsync(index, key);
         var expire = transaction.KeyExpireAsync(index, ttl);
@@ -61,16 +67,21 @@ internal sealed class TicketCache : ITicketStore
         await database.KeyDeleteAsync(keys);
     }
 
-    public Task RenewAsync(string key, AuthenticationTicket ticket) =>
-        Database.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket)),
+    public Task RenewAsync(string key, AuthenticationTicket ticket) => RenewAsync(key, ticket, CancellationToken.None);
+
+    public async Task RenewAsync(string key, AuthenticationTicket ticket, CancellationToken ct)
+    {
+        var db = await GetDatabaseAsync(ct);
+        await db.StringSetAsync(key, protector.Protect(TicketSerializer.Default.Serialize(ticket)),
             ticket.Properties.ExpiresUtc!.Value - time.GetUtcNow());
+    }
 
     public Task<AuthenticationTicket?> RetrieveAsync(string key) => RetrieveAsync(key, CancellationToken.None);
 
     public async Task<AuthenticationTicket?> RetrieveAsync(string key, CancellationToken ct)
     {
         if (!key.StartsWith(client + ":ticket:", StringComparison.Ordinal)) return null;
-        var db = Database;
+        var db = await GetDatabaseAsync(ct);
         var lease = key + ":refresh";
         var owner = Guid.NewGuid().ToString("N");
         for (var attempt = 0; attempt < 200; attempt++)
@@ -133,5 +144,11 @@ internal sealed class TicketCache : ITicketStore
         return true;
     }
 
-    public Task RemoveAsync(string key) => Database.KeyDeleteAsync(key);
+    public Task RemoveAsync(string key) => RemoveAsync(key, CancellationToken.None);
+
+    public async Task RemoveAsync(string key, CancellationToken ct)
+    {
+        var db = await GetDatabaseAsync(ct);
+        await db.KeyDeleteAsync(key);
+    }
 }
