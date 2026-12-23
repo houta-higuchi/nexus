@@ -22,3 +22,4 @@
 - [双站点 HTTP 测试](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/SiteSessionTests.cs) 用一次认证分别完成两个站点的回调。本站票据可用，交换票据值并改成本地 Cookie 名后均返回 401，File 不转发 IAM 路由。
 - [逐项对照结果](../../../../aspnet-core/docs/framework/baseline.md#框架接入后的差异) 表明原有 23 个管理操作的路由和输入输出保留，历史迁移与快照完全一致。无残留旧装配或失效启动脚本。本单只改测试及文档。可单独回退实施提交，保留前置各项生产接入。
 - 四宿主 Release 发布成功。架构测试 122 项、IAM 领域、应用与持久化测试合计 38 项通过。联合专项 39 通过、0 失败、1 浏览器用例按默认配置跳过。两项负对照均按预期失败。详见[工单验证记录](../../../../.scratch/dotnet-framework/issues/17-iam-integration.md#comments)。
+- 实施提交 4c2a41e，同步独立示例后为 5cfd713。合并后解决方案 44 项目构建通过，架构检查新增正反例后 127 项通过。生产装配与 IAM 验收入口未受示例影响。
