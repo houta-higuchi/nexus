@@ -27,4 +27,6 @@ DbMigrator 增加对 Nexus.EntityFrameworkCore 的直接项目引用和对应模
 
 ### 验证
 
-31 个项目构建 0 警告、0 错误，通用架构 121 项、IAM 领域 13 项、通用 EF 10 项通过。Docker API 清理超时后使用本机 PostgreSQL 16.16、Redis 7.4.7 隔离运行，临时替换测试夹具启动方式，未修改生产连接方式。默认 Docker 生命周期留待 19 复验。修复后的 IAM 宿主与数据库专项 12 项通过。两个上下文均在正常返回和抛异常后恢复过滤。管理端返回 409 和 ConcurrencyConflict，个人资料返回 412，输入校验仍返回 400。重复迁移、种子失败回滚、批量更新及唯一约束验证通过。详见[工单记录](../../../../.scratch/dotnet-framework/issues/08-ef-persistence.md)。
+31 个项目构建 0 警告、0 错误，通用架构 121 项、IAM 领域 13 项、通用 EF 10 项通过。Docker API 清理超时后使用本机 PostgreSQL 16.16、Redis 7.4.7 隔离运行，临时替换测试夹具启动方式，未修改生产连接方式。默认 Docker 全量与浏览器流程留待 19 复验。修复后的 IAM 宿主与数据库专项 12 项通过。两个上下文均在正常返回和抛异常后恢复过滤。管理端返回 409 和 ConcurrencyConflict，个人资料返回 412，输入校验仍返回 400。重复迁移、种子失败回滚、批量更新及唯一约束验证通过。详见[工单记录](../../../../.scratch/dotnet-framework/issues/08-ef-persistence.md)。
+
+同步 `ecd1e1c` 后，37 个项目构建零警告、零错误，通用架构 121 项通过。Docker 恢复后通过原版 Testcontainers 夹具和 PostgreSQL 16 Alpine 复验并发响应与过滤隔离，两项均通过。未更改历史迁移、快照或生产表结构。
