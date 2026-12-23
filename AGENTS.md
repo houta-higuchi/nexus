@@ -6,6 +6,7 @@
 
 Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组织 .NET 后端、Python AI 服务与 Vue 前端，按业务能力划分模块（IAM、File、AI Knowledge），目标是提供可复用、可扩展的企业级基础能力。
 
+- 使用 Matt Pocock Skills 时，按需查阅 [本地工单](docs/agents/issue-tracker.md)、[分类标签](docs/agents/triage-labels.md)和[领域文档](docs/agents/domain.md)规则。
 - 项目介绍与技术栈：[README.md](README.md)
 - 工作流与架构图：[Excalidraw 源文件](docs/excalidraw/)
 
@@ -15,10 +16,15 @@ Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组�
 apps/           # Vue 前端应用（iam-admin / file-admin / sso）
 aspnet-core/    # .NET (ABP) 后端：framework / gateways / modules / services
 fast-api/       # Python (FastAPI) AI 知识服务（knowledgebase）
-docs/excalidraw/ # 工作流与架构图
+docs/<module>/<feature>/ # 按业务模块和功能组织的文档
+docs/excalidraw/         # 工作流与架构图
 ```
 
 前端应用的运行方式见 [apps/README.md](apps/README.md)。新增代码时遵循 README 中约定的目录划分，不要随意新增顶层目录。
+
+### Git 工作树
+
+在主仓库同级的 `nexus-worktrees/` 下创建工作树。功能集成使用 `<feature>/`，临时工单使用 `<feature>-<NN>/`，例如 `iam-login/` 和 `iam-login-01/`。禁止将工作树放在系统临时目录。工单合入后，确认工作树干净再清理，保留功能集成工作树供验收。
 
 ## 3. 开始工作前
 
@@ -36,7 +42,7 @@ docs/excalidraw/ # 工作流与架构图
 
 ### 4.1 判断变更层级并创建记录
 
-按影响范围区分功能变更、模块设计变更和架构变更。原变更记录目录已移除，新位置待定。
+按影响范围区分功能变更、模块设计变更和架构变更。围绕单个功能的变更记录与该功能文档一起存放在 `docs/<module>/<feature>/changes/`，例如 [IAM 统一登录变更记录](docs/iam/login/changes/0001-login.md)。模块级和跨功能架构变更的独立记录位置待定。
 
 ### 4.2 记录要求
 
@@ -63,6 +69,8 @@ docs/excalidraw/ # 工作流与架构图
 
 ## 6. 文档约定
 
+- 新增功能文档时，先确定所属业务模块和功能，查找并复用 `docs/<module>/<feature>/`。功能目录不存在时先创建。模块根目录 `docs/<module>/` 仅用于模块级共享文档，禁止将单个功能的文档直接放在此处。
+- 例如 [IAM 统一登录](docs/iam/login/) 使用 `docs/iam/login/`，按需在该目录维护 `requirements.md`、`design.md`、`domain-model.md`、`GLOSSARY.md`、`tasks.md` 和 `changes/`。同一模块的其他功能使用各自的同级目录。
 - 工作流与架构图保存在 `docs/excalidraw/`。
 - 当前有效文档描述系统最新状态；历史过程保留在 `changes/` 与 ADR 中，不得因新版本发布而删除。
 - 代码变更必须同步更新受影响的当前有效文档。

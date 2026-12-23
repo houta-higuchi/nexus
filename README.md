@@ -109,9 +109,11 @@ Nexus/
 
 | 文档 | 说明 |
 | --- | --- |
+| [IAM 统一登录与应用授权](docs/iam/login/requirements.md) | 已确认的需求、设计和分阶段验收计划 |
 | [Matt Pocock Skills 使用指南](docs/mattpocock-skills.md) | Codex 提示词示例和技能速查 |
 | [工作流与架构图](docs/excalidraw/) | Excalidraw 源文件 |
 | [开发规范](AGENTS.md) | 仓库级开发与 AI 编码指令 |
+| [.NET 后端开发规范](aspnet-core/AGENTS.md) | [目录与类型速查](aspnet-core/docs/project-structure.md)、[编码约定](aspnet-core/docs/coding-conventions.md)、[测试与架构检查](aspnet-core/docs/testing.md) |
 
 ## 8. 开发原则
 
