@@ -23,3 +23,5 @@
 ABP 10.7.1 中 IdentitySecurityLogStore 自行创建独立工作单元。IAM 在应用层用 AdminSecurityLogStore 区分管理事件，并在入库前移除内部提交标志。管理成功事件改用 Identity 仓储参与业务事务，拒绝事件仍独立提交，其他事件原样委托给 IdentitySecurityLogStore。普通操作使用原生 ABP 审计，敏感字段复用 DisableAuditing。无数据库模型或服务端公开协议变动。
 
 构建成功。通用架构 121 项、契约与应用单测 40 项、无库服务装配与分页 2 项通过。Docker 已恢复，使用真实 Testcontainers 验证专项 6 项通过，涵盖两个入口缺少任一权限与完整授权、跨用户设备、直接调用拒绝后外层回滚、成功事件随事务回滚、强制下线审计次数、密码脱敏。命令、产物和后续集成复验见[工单](../../../../.scratch/dotnet-framework/issues/10-authorization.md#comments)。
+
+独立提交 `6f9273f`。同步 08、12 后在 `9ea39b3` 复跑构建、通用架构和应用单测、IAM 架构及跨宿主拒绝事件关联、并发与事务测试。同步 16 后在 `443fb2d` 复跑构建、直接强制下线及审计清理事务，均通过。各轮最终通过用例去重 178 项。未启用浏览器，未执行解决方案全量回归。

@@ -23,7 +23,7 @@ Blocked by: 09
 
 - [x] Integration Test HTTP 与直接调用分别覆盖缺权限、缺任一联合权限、完整授权和跨用户访问。
 - [x] Integration Test 强制退出成功及拒绝各自仅一条预期安全事件，失败事务无错误成功记录，敏感参数未写入。
-- [ ] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
+- [x] 按共同交付约定验证受影响项目，更新文档和变更记录，在下方记录实际命令、结果、跳过项和集成提交。
 
 ## Comments
 
@@ -35,3 +35,6 @@ Blocked by: 09
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~DirectLogoutTests` 接入前 1 失败，未找到 ForceLogoutDenied（yoLiTVRU）。
 - 对 test/Nexus.Architecture.Tests、framework/test/Nexus.Application.Contracts.Tests、modules/iam/test/Nexus.Iam.Application.Tests 依次执行 `dotnet test <项目> --no-build`，121、20、20 通过（XUQs6z0H）。`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~Direct_calls_reject_invalid_pagination|FullyQualifiedName~Remote_interfaces_resolve_from_the_container'`，2 通过（oVN69qYN）。以上通过轮次均 0 失败、0 跳过，失败轮次均 0 通过、0 跳过。
 - `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~DirectLogoutTests|FullyQualifiedName~Password_is_excluded|FullyQualifiedName~Assignment_requires_both|FullyQualifiedName~Personal_device_requests|FullyQualifiedName~AdminDevicesTests'`，6 通过、0 失败、0 跳过（Uf5GMOZS）。HTTP 与直接调用联合权限、跨用户设备、审计去重、事务回滚与真实密码输入未泄漏均通过。
+- 独立提交 `6f9273f`，在工单分支合并 `90d76d3` 得 `9ea39b3`。同步保留 08 持久化和 12 Web 管道改动，复查 AdminFixture、编码规范和集成测试说明。重复解决方案 restore 和 build，0 警告、0 错误。复跑通用架构、契约和 IAM 应用项目，121、20、20 通过，均 0 失败、0 跳过（swZY3SPX）。
+- 在 `9ea39b3` 依次执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter FullyQualifiedName~Architecture` 和 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~DirectLogoutTests|FullyQualifiedName~ConcurrencyProtocolTests|FullyQualifiedName~Gateway_replaces_external_id|FullyQualifiedName~Concurrent_membership_removals|FullyQualifiedName~Register_and_edit_business_application'`（C4o3qLUa）。两轮各 5 通过、0 失败、0 跳过。含 API 描述、网关与 IAM 拒绝事件关联、HTTP 并发冲突与个人资料协议差异、成员并发变更和业务应用注册。
+- 最后同步 16 集成 `0ad5535` 得 `443fb2d`，复核集成测试说明保留清理场景。重复解决方案 restore 和 build，0 警告、0 错误。`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build --filter 'FullyQualifiedName~DirectLogoutTests|FullyQualifiedName~AuditCleanupTests'`，2 通过、0 失败、0 跳过（HtulDMK7）。各轮最终通过用例按 TRX testName 去重 178 项。未跑全量及浏览器，留待[最终验收](19-acceptance.md)。
