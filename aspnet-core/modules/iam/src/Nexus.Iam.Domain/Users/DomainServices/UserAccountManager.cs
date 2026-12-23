@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
 using Nexus.Iam.Authentication;
 using Nexus.Iam.Sessions;
+using Volo.Abp.Data;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Guids;
 using Volo.Abp.Identity;
@@ -55,13 +56,22 @@ public class UserAccountManager : DomainService
         if (user == null || user.IsDeleted) return new UserChange(UserResult.Missing);
         user.Name = name;
         if (user.PhoneNumber != phone) user.SetPhoneNumber(phone, false);
-        if (user.UserName != login && !(await users.SetUserNameAsync(user, login)).Succeeded)
+        if (user.UserName != login && !WriteSucceeded(await users.SetUserNameAsync(user, login)))
             return new UserChange(UserResult.Invalid);
-        if (user.Email != email && !(await users.SetEmailAsync(user, email)).Succeeded)
+        if (user.Email != email && !WriteSucceeded(await users.SetEmailAsync(user, email)))
             return new UserChange(UserResult.Invalid);
         var result = id == null ? await users.CreateAsync(user, password!) : await users.UpdateAsync(user);
-        if (!result.Succeeded) return new UserChange(UserResult.Invalid);
+        if (!WriteSucceeded(result)) return new UserChange(UserResult.Invalid);
         return new UserChange(UserResult.Saved, user.UserName, id == null ? "UserCreated" : "UserUpdated");
+    }
+
+    private static bool WriteSucceeded(IdentityResult result)
+    {
+        // IdentityUserStore converts an optimistic write conflict to an IdentityResult.
+        if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+            throw new AbpDbConcurrencyException();
+
+        return result.Succeeded;
     }
 
     public async Task<bool> ChangeOwnPasswordAsync(IdentityUser user, Guid sid, string? password,

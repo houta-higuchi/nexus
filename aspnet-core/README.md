@@ -25,6 +25,8 @@
 | [Nexus.HttpClients.Tests](framework/test/Nexus.HttpClients.Tests/README.md) | 测试 | 验证出站配置、头隔离和失败处理 |
 | [Nexus.Redis](framework/src/Nexus.Redis/README.md) | 类库 | 按需加载 Redis 连接、验证配置和探测可用性 |
 | [Nexus.Redis.Tests](framework/test/Nexus.Redis.Tests/README.md) | 测试 | 验证 Redis 连接与健康检查 |
+| [Nexus.AspNetCore](framework/src/Nexus.AspNetCore/README.md) | 类库 | 普通启动器、请求日志、关联与异常边界 |
+| [Nexus.AspNetCore.Tests](framework/test/Nexus.AspNetCore.Tests/README.md) | 测试 | 验证普通管道与受信证书 |
 | [Nexus.Bff](framework/src/Nexus.Bff/README.md) | 类库 | 排查回调、票据缓存、续期与跨应用登出 |
 | [Nexus.Iam.Domain.Shared](modules/iam/src/Nexus.Iam.Domain.Shared/README.md) | 类库 | 共享定义 |
 | [Nexus.Iam.Domain](modules/iam/src/Nexus.Iam.Domain/README.md) | 类库 | 领域规则与仓储接口 |
@@ -132,6 +134,6 @@ GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 
 
 IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.Audit。请求可指定 `page`（从 1 开始，每页 20 条）与 `requestId`（精确匹配）。响应为按时间倒序的事件数组，包含 UTC 时间、操作者、对象、应用、IP、浏览器类别、事件、结果和关联请求 ID。未登录返回 401，缺少授权返回 403。撤权立即限制查询，保留已有记录。
 
-认证中心和 IAM API 宿主为各自收到的请求生成响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
+认证中心、网关和 IAM API 宿主为外部请求生成唯一响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。配置[网关和 IAM 的双向 TLS](gateways/src/Nexus.WebGateway/README.md#跨服务关联)可复用网关生成的关联值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
 
 IAM API 宿主启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。

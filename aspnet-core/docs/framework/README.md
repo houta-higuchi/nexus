@@ -14,6 +14,7 @@
 | 如何接入聚合仓储与上下文映射 | [EF Core](../../framework/src/Nexus.EntityFrameworkCore/README.md) · [PostgreSQL](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/README.md) |
 | 如何配置出站 HTTP 与受信目标 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/README.md) |
 | 如何注册 Redis 和使用可选健康检查 | [Nexus.Redis](../../framework/src/Nexus.Redis/README.md) · [BFF 票据与租约](../../framework/src/Nexus.Bff/README.md) |
+| 如何启动普通 API 和控制关联来源 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/README.md) · [宿主测试](../../framework/test/Nexus.AspNetCore.Tests/README.md) |
 | 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |
 | 项目能引用哪些层 | [依赖方向](dependency-graph.md) |

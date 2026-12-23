@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Sessions;
 using Volo.Abp.EntityFrameworkCore;
@@ -23,7 +24,9 @@ public class IamDbContext : AbpDbContext<IamDbContext>
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        // ABP installs query filters only on entities already in the model.
+        builder.ConfigureIamModules();
         base.OnModelCreating(builder);
-        builder.ConfigureIam();
+        builder.ApplyNexusConfigurations<IamDbContext>();
     }
 }

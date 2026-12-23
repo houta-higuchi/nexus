@@ -35,8 +35,9 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 | 文件、目录、模块与 HTTP 签名的正反例 | [StructureRuleTests](../../../../test/Nexus.Architecture.Tests/Rules/StructureRuleTests.cs) |
 | 分层依赖、接口解析与远程 API 描述 | [ArchitectureTests](Architecture/ArchitectureTests.cs) |
 | IAM 模块映射解析与两种应用输出 | [ApplicationMappingTests](Applications/ApplicationMappingTests.cs) |
-| 空库迁移、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
-| 用户软删除唯一索引、业务应用并发冲突 | [DatabaseConstraintTests](Bootstrap/DatabaseConstraintTests.cs) |
+| 空库迁移、种子失败回滚、重复初始化 | [BootstrapTests](Bootstrap/BootstrapTests.cs) |
+| 管理 API 409 与个人资料 412 | [ConcurrencyProtocolTests](Bootstrap/ConcurrencyProtocolTests.cs) |
+| IAM 和 Identity 约束、软删除及租户过滤、会话批量更新与回滚、业务应用并发冲突 | [DatabaseConstraintTests](Bootstrap/DatabaseConstraintTests.cs) |
 | 授权码、PKCE、回调和登录保护 | [AuthorizationTests](Authentication/AuthorizationTests.cs)、[ProtectionTests](Authentication/ProtectionTests.cs) |
 | 管理列表返回形状、分页错误与直接调用 | [PaginationTests](Pagination/PaginationTests.cs) |
 | 用户与角色管理 | [UserManagementTests](Users/UserManagementTests.cs)、[RoleTests](Roles/RoleTests.cs)、[RoleBrowserTests](Roles/RoleBrowserTests.cs) |
@@ -48,6 +49,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 | 个人设备归属、直接强制下线拒绝与事务回滚 | [DevicesTests](Sessions/DevicesTests.cs)、[DirectLogoutTests](Sessions/DirectLogoutTests.cs) |
 | Redis 故障、并发续期和站点隔离 | [GatewayTests](Gateway/GatewayTests.cs)、[TicketRenewalTests](Gateway/TicketRenewalTests.cs) |
 | 旧登录 Cookie、跨实例票据和站点密钥隔离 | [DataProtectionTests](Gateway/DataProtectionTests.cs)，无需 Docker |
+| 网关到 IAM 的双向 TLS、请求日志和拒绝审计 | [CorrelationTests](Gateway/CorrelationTests.cs) |
 | 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
 | 管理员首次改密、创建用户、分配角色与撤权 | [DeliveryTests](Administration/DeliveryTests.cs) |
 | 动态接入第三个应用 | [ThirdClientTests](Gateway/ThirdClientTests.cs) |

@@ -72,6 +72,8 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public HttpClient Api() => _api.GetTestClient();
 
+    public HttpMessageHandler IssuerHandler() => _auth.GetTestServer().CreateHandler();
+
     public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null,
         string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")
     {
