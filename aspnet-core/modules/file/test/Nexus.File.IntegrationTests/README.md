@@ -57,3 +57,23 @@ NEXUS_FILE_KK=http://127.0.0.1:8012 NEXUS_FILE_PORT=51717 \
 NEXUS_FILE_SAMPLES=/path/to/fixtures NEXUS_FILE_BROWSER="$PWD/../apps/file-admin" \
 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~PreviewTests
 ```
+
+## 传输、进程中断与真实站点
+
+[24 个场景](../../../../../docs/file/upload/changes/0017-resilience.md)复用上面的用例。默认 S3 筛选还包括指定目录修正、一级标签校验、历史归档与上传交错、排空和默认切换、[进程中断](Tasks/RecoveryTests.cs)。该用例在独立子进程运行 Worker，在写入版本时用隔离数据库触发器等待咨询锁，终止子进程，等租约被接管后从两个 API 重试。只操作该测试环境创建的主机、数据库与目录。
+
+[文件夹恢复](../../../iam/test/Nexus.Iam.IntegrationTests/Gateway/FileTransferTests.cs)复用 IAM 的登录和 WebGateway 夹具。先按[前端说明](../../../../../apps/README.md)在三个应用各自的根目录安装并构建 dist。需要 Chrome、Docker、本地 HTTPS 开发证书及前述 SeaweedFS 依赖。以下在 aspnet-core 运行。资源有限时顺序执行。
+
+```bash
+export DOTNET_PROCESSOR_COUNT=2
+unset Audit__RetentionDays NEXUS_FILE_TEST_S3
+file=modules/file/test/Nexus.File.IntegrationTests
+iam=modules/iam/test/Nexus.Iam.IntegrationTests
+dotnet build Nexus.slnx -m:1
+dotnet test "$file" --no-build -m:1 --logger trx
+"$file"/Fixtures/run-s3.sh
+NEXUS_BROWSER=1 dotnet test "$iam" --no-build -m:1 --filter FullyQualifiedName~FileTransferTests --logger trx
+"$file"/Fixtures/run-s3.sh browser
+```
+
+浏览器通过真实登录页进入 File Admin。API 测试中间件只在第一次收到第 2 片时断开连接，不伪造响应。页面刷新后重选原件，验证请求次数、文件版本、路径、标签和下载摘要。S3 站点通过存储管理接口创建实例并显式切换默认值。File 测试工程中的外部预览另需上述 kkFileView 配置。

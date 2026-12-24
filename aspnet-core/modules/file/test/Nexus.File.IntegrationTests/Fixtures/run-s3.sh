@@ -54,5 +54,10 @@ done
 unset Audit__RetentionDays
 export NEXUS_FILE_TEST_S3=1
 project=modules/file/test/Nexus.File.IntegrationTests
+if [[ "${1:-}" == browser ]]; then
+    project=modules/iam/test/Nexus.Iam.IntegrationTests
+    export NEXUS_BROWSER=1
+    set -- 'FullyQualifiedName~FileTransferTests'
+fi
 dotnet test "$project" --no-build -m:1 --results-directory "$project/obj/s3-results" \
-    --filter "${1:-FullyQualifiedName~ResumableTests|FullyQualifiedName~VersionTests|FullyQualifiedName~StorageCredentialsTests|FullyQualifiedName~RecycleTests}" --logger trx
+    --filter "${1:-FullyQualifiedName~ResumableTests|FullyQualifiedName~VersionTests|FullyQualifiedName~StorageCredentialsTests|FullyQualifiedName~RecycleTests|FullyQualifiedName~RecoveryTests|FullyQualifiedName~Drain_allows|FullyQualifiedName~Upload_target|FullyQualifiedName~Uploads_validate_root|FullyQualifiedName~History_and_upload_worker|FullyQualifiedName~Concurrent_uploads_archive}" --logger trx

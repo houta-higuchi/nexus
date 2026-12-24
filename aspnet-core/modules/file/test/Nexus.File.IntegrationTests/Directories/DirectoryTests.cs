@@ -13,6 +13,8 @@ namespace Nexus.File.IntegrationTests.Directories;
 
 public sealed class DirectoryTests : FileApiTestBase
 {
+    protected override Task ConfigureStorageAsync() => TransferStorage.ConfigureAsync(_environment.Settings);
+
     private const string Folders = "/api/file/directories";
     private const string Files = "/api/file/files";
 
