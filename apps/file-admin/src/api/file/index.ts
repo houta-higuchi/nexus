@@ -73,12 +73,14 @@ export class FileError extends Error {
   }
 }
 
-export async function fileRequest<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function fileRequest<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers = new Headers();
   if (method !== 'GET') headers.set('X-Nexus-CSRF', '1');
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  const raw = body instanceof Blob || body instanceof FormData;
+  if (body instanceof Blob) headers.set('Content-Type', 'application/octet-stream');
+  else if (!raw && body !== undefined) headers.set('Content-Type', 'application/json');
   const response = await fetch('/api/file/' + path, {
-    cache: 'no-store', method, headers, body: JSON.stringify(body),
+    cache: 'no-store', method, headers, signal, body: raw ? body : JSON.stringify(body),
   });
   if (response.status === 401) location.replace(createSsoLoginUrl());
   if (!response.ok) {

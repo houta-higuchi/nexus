@@ -20,8 +20,16 @@ File.Access 允许进入文件资源管理器、工作台和查看用户信息�
 
 在命令栏打开批量操作，核对已选文件、当前页或全部匹配范围。目录填写完整虚拟路径。后台修改依赖 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 的 BatchFiles 组。批量下载请允许浏览器连续下载多个文件，按浏览器下载记录核对结果。回收站可恢复当前页或全部已删除文件。筛选口径和任务处理范围见[页面设计](../../docs/file/explorer/design.md)。
 
+## 文件传输
+
+在资源管理器点击「上传」，可选择多个文件或整个文件夹。每行填写一个统一标签，例如 `生产文件` 或 `条码:Ab/123`。单选现有文件后点「追加版本」。分片上传支持暂停和继续。普通上传一次提交，受网关请求大小限制。大文件请使用默认分片续传。
+
+[传输列表](../../docs/file/explorer/design.md#浏览器上传与恢复)位于 `/#/transfers`。在同一浏览器登录原账号后重新打开列表，按提示重选原文件。清理浏览器站点数据会丢失本地记录。已合并的文件无需重选正文，可修正标签、目标目录或基础版本后重试。启用异步完成的站点需运行 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 的上传合并组。
+
 ## 浏览器集成测试
 
 在本应用根目录执行 `corepack pnpm test`。测试通过 Node 测试框架和 `playwright-core` 启动本机 Google Chrome，可用 `CHROME_PATH` 指定兼容的 Chrome 或 Chromium 可执行文件。
 
 测试在回环地址临时端口启动 Vite，通过本应用的 [表单和弹窗](src/hooks/index.ts) 与本地适配器验证独立表单、无表单弹窗及插槽组合。[资源管理器集成测试](tests/explorer.test.mjs) 拦截同源 BFF 和 File 请求，覆盖导航、选择、文件写入、读取重试、版本及回收站。每个用例使用独立浏览器上下文，无需启动网关或后端。设置 FILE_SCREENSHOT 为可写 PNG 绝对路径可保存目录浏览示例。
+
+[传输列表测试](tests/transfers.test.mjs)通过同源 HTTP 拦截验证上传请求和界面，使用临时目录测试文件夹选择、浏览器重启与恢复。

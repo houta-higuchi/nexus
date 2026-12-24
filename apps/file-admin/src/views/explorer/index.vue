@@ -8,7 +8,7 @@ import { Modal, Pagination, message } from 'ant-design-vue';
 import {
   ArrowUp, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Download, Folder, FolderPlus, Folders,
   Info, LayoutDashboard, LayoutGrid, Link2, List, ListTree, MapPin, Pencil, RotateCw, Scissors,
-  Table2, Trash2, Unlink, X,
+  Table2, Trash2, Unlink, Upload, X,
 } from 'lucide-vue-next';
 
 import {
@@ -449,6 +449,8 @@ onMounted(() => {
         </div>
         <div class="commands">
           <button class="primary" :disabled="loading" @click="edit()"><FolderPlus />新建文件夹</button>
+          <button :disabled="loading" @click="router.push({ path: '/transfers', query: { directoryId: parentId } })"><Upload />上传</button>
+          <button v-if="single?.file" @click="router.push({ path: '/transfers', query: { append: single.id } })">追加版本</button>
           <a v-if="single?.file" title="下载" :href="downloadUrl(single.id)" download><Download :size="17" /></a>
           <button v-else disabled title="下载"><Download /></button>
           <button title="剪切" :disabled="!single || !sourceId || single.dir?.isMaintained" @click="remember('move')"><Scissors /></button>
