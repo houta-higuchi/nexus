@@ -16,3 +16,23 @@ fast = Replica((0, 60), "s", {b: 980 if b >= .02 else 0 for b in BOUNDS}, 980, 1
 slow = Replica((0, 60), "s", {b: 20 if b >= .8 else 0 for b in BOUNDS}, 20, 16, 20)
 assert summarize([fast, slow])["p99"] == .75
 ```
+
+## 导出开销与中断恢复
+
+[ExportLoadTests](Hosting/ExportLoadTests.cs) 在普通 Kestrel 宿主上启动合成路由，使用回环 OTLP/HTTP Protobuf 接收端。该用例独占测试进程，防止同时释放的其他宿主影响全进程堆快照。日常回归每轮 100 次请求，检查响应、诊断、恢复数据及堆增长。正式验收在独立机器或空闲时段从 `aspnet-core/` 串行执行，不同时构建其他项目。
+
+```sh
+export DOTNET_PROCESSOR_COUNT=2
+dotnet build framework/test/Nexus.AspNetCore.Tests -c Release -m:1
+for seconds in 1 15; do
+  NEXUS_EXPORT_LOAD_SECONDS=$seconds dotnet test framework/test/Nexus.AspNetCore.Tests \
+    -c Release --no-build -m:1 --filter FullyQualifiedName~ExportLoadTests \
+    --logger 'console;verbosity=detailed'
+done
+```
+
+分别保留两次退出码与详细输出。1 秒用于较高频上报对照，15 秒是默认指标周期。固定四个并发请求序列，关闭与开启分别预热 200 次。每个序列连续请求 `GET /users/1`，路由真实异步等待 20 毫秒。全采样，每阶段三轮，每轮 600 次。关闭远程导出、正常导出、接收端持续返回 503、恢复依次进行。后面三个阶段共用同一宿主。故障阶段等首个指标失败后计时，恢复后按新响应 ID 回查接收端日志和追踪。正常阶段和恢复后各检查一次累计请求数，分别为 2,000 和 5,600，包含预热与中断期间的请求。
+
+每轮吞吐按总请求数除以实际秒数，P95 取本轮排序后第 570 个延迟。比较关闭与正常开启各自三轮的中位数，吞吐下降超过 5% 或 P95 增幅超过 10% 则失败。每轮计时结束后才强制 GC 并记录进程托管堆。故障期间三次堆快照极差需小于 16 MiB。接收端在同一进程保留成功批次，故障时拒收。队列饱和与超时另由[持续过载测试](../Nexus.Observability.Tests/Export/ResilienceTests.cs)覆盖。
+
+这是固定等待的普通 Web 请求，已移除本地日志输出。结果不代表真实 IAM、数据库、网络、线上并发容量或监测平台存储性能。数据库与登录验收见[完整回归](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。

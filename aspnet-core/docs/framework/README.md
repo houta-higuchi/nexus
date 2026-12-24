@@ -19,6 +19,7 @@
 | 如何发布只读与 CRUD API 并保留特殊协议 | [Nexus.HttpApi](../../framework/src/Nexus.HttpApi/README.md) · [端点与错误验证](../../framework/test/Nexus.HttpApi.Tests/README.md) |
 | 如何配置出站 HTTP 与受信目标 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/README.md) |
 | 如何注册 Redis 和使用可选健康检查 | [Nexus.Redis](../../framework/src/Nexus.Redis/README.md) · [BFF 票据与租约](../../framework/src/Nexus.Bff/README.md) |
+| 如何接入监测中心并排查导出故障 | [宿主和平台配置](../../../docs/framework/observability/deployment.md) · [原生埋点与诊断](../../framework/src/Nexus.Observability/README.md) |
 | 如何启动普通 API 和控制关联来源 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/README.md) · [宿主测试](../../framework/test/Nexus.AspNetCore.Tests/README.md) |
 | 如何复验 IAM 与现有宿主 | [兼容基线](baseline.md) |
 | 什么能力可以上移 | [架构与边界](architecture.md) |

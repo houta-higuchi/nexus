@@ -1,5 +1,7 @@
 # 独立运行 SigNoz 社区版
 
+[应用接入与排障](../../docs/framework/observability/deployment.md) · [验收与限制](../../docs/framework/observability/changes/0004-implementation.md)
+
 适用于单机开发和隔离验收。只向宿主的 `127.0.0.1` 发布 UI、OTLP gRPC 和 HTTP。**本配置的 OTLP 使用明文，未做写入身份验证。** 请在可信单用户主机运行，禁止对生产或共享网络转发端口。每套环境使用独立项目名、凭据目录和卷。平台不依赖 IAM、业务宿主、外部账号或云端服务。
 
 [原始部署定义](https://github.com/SigNoz/signoz/tree/v0.128.0/deploy/docker)对应 SigNoz v0.128.0、Collector v0.144.5 和 ClickHouse 25.5.6。该目录使用 [ClickHouse Keeper](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper) 协调单副本 ClickHouse，复用同一镜像。PostgreSQL 16 Alpine 固定到镜像摘要，仅保存工作区元数据，初始化独立数据库和非超级用户 `signoz`。

@@ -2,7 +2,7 @@
 
 [需求与边界](requirements.md) · [自动化验收](acceptance.md) · [设计变更](changes/0001-design.md)
 
-本文描述目标架构。SigNoz 社区版为首期选型，实际版本、资源开销和集群行为以实施验收记录为准。
+本文描述首期架构。SigNoz 的社区构建与 PostgreSQL 支持存在版本限制，部署前先核对[环境与授权边界](deployment.md#先选环境)。实际版本和性能见[实施记录](changes/0004-implementation.md)。
 
 ## 1. 让业务服务只认识遥测契约
 
@@ -19,7 +19,7 @@
 
 ## 2. .NET 装配与配置
 
-遵守[现有依赖方向](../../../aspnet-core/docs/framework/architecture.md)。新增 `framework/src/Nexus.Observability/` 和相应测试项目，按实际职责组织配置、扩展、资源、追踪、指标、日志、采集和脱敏代码。
+[Nexus.Observability](../../../aspnet-core/framework/src/Nexus.Observability/README.md) 遵循[现有依赖方向](../../../aspnet-core/docs/framework/architecture.md)，统一负责配置、资源、信号采集和导出前脱敏。
 
 - `Nexus.AspNetCore` 在普通与特殊管道共同的注册阶段装配一次，覆盖 `OrdinaryApi=false`。普通宿主无需逐个重新注册。独立 Worker 和控制台可直接注册。
 - 业务项目不引用 Observability 项目或 OpenTelemetry 包。框架订阅约定的 `Nexus.*` 源。各组件在现有执行边界发出诊断信号，禁止反向依赖业务模块。应用服务的 ABP 拦截覆盖直接继承 ABP 基类的实现。只为一次真实操作生成一次同类 Span。
@@ -69,12 +69,12 @@
 - 网关入口和后端接口分开，网关通配路由不冒充下游接口模板。业务 API 面板排除静态文件和探针。无匹配路由用固定类别。限制标签为服务、环境、方法、路由模板、状态类别和有限的操作、Agent、模型或工具名称等。禁止请求、追踪、用户、租户、会话和执行 ID 作为指标标签。
 - 服务端 5xx 与未处理异常按请求去重。认证拒绝、校验失败、404、限流、主动取消分别统计。出站依赖失败与入口结果分开，超时区别于调用方取消。登出通知失败可与入口 204 同时出现。
 - 初期全量追踪。流量增大时优先在 Collector 按完成结果筛选，优先保留错误、慢请求、循环超限。前端采样已丢弃的追踪无法补回。平台从样本推导的计数不作为全量统计依据。
-- 跟随 [OpenTelemetry GenAI 语义](https://github.com/open-telemetry/semantic-conventions-genai)，实施时记录语义版本。按一次 Agent Run 建父 Span，每次进入决策循环计一轮，最终回答轮计入。模型重试、并行工具执行不额外增加轮数。子 Agent 单独计数，父子通过 Span 关联。每次执行结束记录一次 `nexus.ai.agent.iterations` 直方图观测值，单位为次，失败、取消和达上限也记录已进入的轮数。
+- 跟随 [OpenTelemetry GenAI 语义](https://github.com/open-telemetry/semantic-conventions-genai)，本次[合成场景](../../../aspnet-core/framework/test/Nexus.Agent.TestBase/README.md)按 v0.1.0 验证。按一次 Agent Run 建父 Span，每次进入决策循环计一轮，最终回答轮计入。模型重试、并行工具执行不额外增加轮数。子 Agent 单独计数，父子通过 Span 关联。每次执行结束记录一次 `nexus.ai.agent.iterations` 直方图观测值，单位为次，失败、取消和达上限也记录已进入的轮数。
 - 分开记录模型实际尝试次数、重试、工具调用、输入输出及可用的缓存 Token、首 Token 耗时、模型版本、检索阶段耗时、候选数和失败类别。缺失用量标为未知。扩展指标使用 `nexus.ai.*`，演进时在采集层兼容映射。模型价格在平台维护。采样后的 AI 页面估算值与全量用量计数分开。
 
 ## 5. 运行、告警与容量
 
-首期独立 Compose，镜像在实施时固定版本。SigNoz 使用独立 PostgreSQL 元数据库和账户，可与 IAM 共用数据库服务器。ClickHouse 保存遥测，按指标 90 天、日志 14 天、追踪 7 天配置，AI 沿用对应类型。IAM 审计独立。生产入口经 TLS 与服务认证保护，管理界面只面向内部受权账号，生产数据与非生产隔离。每人使用独立管理员账号，拥有工作区全部社区版功能。
+首期用[独立 Compose](../../../aspnet-core/observability/README.md)固定版本。SigNoz 使用独立 PostgreSQL 元数据库和账户，可与 IAM 共用数据库服务器。ClickHouse 保存遥测，按指标 90 天、日志 14 天、追踪 7 天配置，AI 沿用对应类型。IAM 审计独立。生产入口经 TLS 与服务认证保护，管理界面只面向内部受权账号，生产数据与非生产隔离。每人使用独立管理员账号，拥有工作区全部社区版功能。
 
 随写入量增加先扩 Collector，再按容量增加 ClickHouse 分片和副本。共享元数据库仅是 Core 多副本的前提，实施集群前需另验会话一致性、调度与告警去重。提供单机启动及集群演进指南。
 

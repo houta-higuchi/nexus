@@ -31,6 +31,8 @@
 | [Nexus.HttpClients.Tests](framework/test/Nexus.HttpClients.Tests/README.md) | 测试 | 验证出站配置、头隔离和失败处理 |
 | [Nexus.Redis](framework/src/Nexus.Redis/README.md) | 类库 | 按需加载 Redis 连接、验证配置和探测可用性 |
 | [Nexus.Redis.Tests](framework/test/Nexus.Redis.Tests/README.md) | 测试 | 验证 Redis 连接与健康检查 |
+| [Nexus.Observability](framework/src/Nexus.Observability/README.md) | 类库 | 统一注册、原生埋点、脱敏与 OTLP 故障诊断 |
+| [Nexus.Observability.Tests](framework/test/Nexus.Observability.Tests/README.md) | 测试 | 配置、出口白名单、采集故障与恢复 |
 | [Nexus.AspNetCore](framework/src/Nexus.AspNetCore/README.md) | 类库 | 普通启动器、请求日志、关联与异常边界 |
 | [Nexus.AspNetCore.Tests](framework/test/Nexus.AspNetCore.Tests/README.md) | 测试 | 验证普通管道与受信证书 |
 | [Nexus.Configuration.Nacos](framework/src/Nexus.Configuration.Nacos/README.md) | 类库 | 从 Nacos 加载服务启动配置，排查鉴权、超时和配置覆盖 |
@@ -53,6 +55,10 @@
 | [Nexus.Iam.EntityFrameworkCore.Tests](modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests/README.md) | 测试 | 持久化测试 |
 | [Nexus.Architecture.Tests](test/Nexus.Architecture.Tests/README.md) | 测试 | 解决方案、源码、依赖、契约与发布检查 |
 | [Nexus.Iam.IntegrationTests](modules/iam/test/Nexus.Iam.IntegrationTests/README.md) | 测试 | 运行专项测试或包含浏览器的全量回归 |
+
+## 统一监测中心
+
+按[接入与运行指南](../docs/framework/observability/deployment.md)配置现有宿主、独立 Worker 及监测平台。默认关闭远程导出。生产部署前核对[版本与授权边界](observability/README.md#版本与授权边界)。
 
 ## IAM 应用服务
 
