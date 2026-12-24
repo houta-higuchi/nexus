@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
@@ -12,6 +13,8 @@ namespace Nexus.Bff.Authentication;
 
 internal sealed class TicketCache : ITicketStore
 {
+    private static readonly Meter Meter = new Meter("Nexus.Bff");
+    private static readonly Counter<long> Lookups = Meter.CreateCounter<long>("nexus.redis.cache.lookups", "{lookup}");
     private readonly RedisConnection cache;
     private readonly IOptionsMonitor<OpenIdConnectOptions> options;
     private readonly TimeProvider time;
@@ -81,6 +84,14 @@ internal sealed class TicketCache : ITicketStore
     public async Task<AuthenticationTicket?> RetrieveAsync(string key, CancellationToken ct)
     {
         if (!key.StartsWith(client + ":ticket:", StringComparison.Ordinal)) return null;
+        // 一次请求可能多次读取、竞争租约或续期。仅在最终能判断票据是否可用时计数。
+        var ticket = await ReadTicketAsync(key, ct);
+        Lookups.Add(1, new KeyValuePair<string, object?>("nexus.redis.cache.result", ticket == null ? "miss" : "hit"));
+        return ticket;
+    }
+
+    private async Task<AuthenticationTicket?> ReadTicketAsync(string key, CancellationToken ct)
+    {
         var db = await GetDatabaseAsync(ct);
         var lease = key + ":refresh";
         var owner = Guid.NewGuid().ToString("N");

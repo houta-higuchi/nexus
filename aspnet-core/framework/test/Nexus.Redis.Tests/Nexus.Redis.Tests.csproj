@@ -7,6 +7,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
     <ProjectReference Include="../../src/Nexus.Redis/Nexus.Redis.csproj" />
+    <ProjectReference Include="../../src/Nexus.Bff/Nexus.Bff.csproj" />
     <ProjectReference Include="../Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
   </ItemGroup>
 </Project>

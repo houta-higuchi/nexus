@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Nexus.Redis.Diagnostics;
 using Nexus.Redis.Options;
 using StackExchange.Redis;
 
@@ -61,6 +63,7 @@ public sealed class RedisConnection : IAsyncDisposable
     {
         var configuration = ConfigurationOptions.Parse(options.ConnectionString!);
         configuration.IncludeDetailInExceptions = false;
+        var start = Stopwatch.GetTimestamp();
         try
         {
             var connection = await ConnectionMultiplexer.ConnectAsync(configuration);
@@ -68,10 +71,13 @@ public sealed class RedisConnection : IAsyncDisposable
                 logger.LogWarning("Redis connection failed ({FailureType})", failure.FailureType);
             connection.ConnectionRestored += (_, _) =>
                 logger.LogInformation("Redis connection restored");
-            return connection;
+            RedisTelemetry.Record(null, start);
+            logger.LogInformation("Redis connection established");
+            return RedisCommandProxy.Observe(connection);
         }
         catch (Exception error) when (error is RedisException or TimeoutException)
         {
+            RedisTelemetry.Record(null, start, error);
             logger.LogWarning("Redis connection could not be established ({FailureType})", error.GetType().Name);
             throw;
         }
