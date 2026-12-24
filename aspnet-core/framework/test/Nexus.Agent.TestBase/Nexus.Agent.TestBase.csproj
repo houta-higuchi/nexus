@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <ProjectReference Include="../../src/Nexus.Observability/Nexus.Observability.csproj" />
+    <ProjectReference Include="../../src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
+  </ItemGroup>
+</Project>
