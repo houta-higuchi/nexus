@@ -1,3 +1,6 @@
+using Nexus.HttpClients.Configuration;
+using Nexus.HttpClients.Requests;
+using Volo.Abp.Tracing;
 using Nexus.Configuration.Nacos.Extensions;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
@@ -21,6 +24,15 @@ public static class FileHost
         if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("File")))
             throw new InvalidOperationException("Required setting ConnectionStrings:File");
         builder.Host.UseAutofac();
+        Uri.TryCreate(builder.Configuration["Issuer"], UriKind.Absolute, out var issuer);
+        var settings = builder.Configuration.GetSection("Nexus:HttpClients:Issuer");
+        builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10), bufferResponse: true)
+            .ConfigurePrimaryHttpMessageHandler(() => ClientCertificateTransport.Create(issuer,
+                target => target.AbsolutePath == "/auth/session", settings["ClientCertificate"],
+                settings["ClientCertificatePassword"]));
+        builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
+            .Configure<ICorrelationIdProvider>((options, correlations) =>
+                options.TrustOrigin(issuer, () => correlations.Get()));
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<NexusFileHttpApiHostModule>();
         var app = builder.Build();

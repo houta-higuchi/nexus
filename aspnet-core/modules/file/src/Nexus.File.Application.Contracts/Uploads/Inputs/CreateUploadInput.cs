@@ -8,9 +8,9 @@ public sealed class CreateUploadInput
     private readonly string _originalFileName;
     private readonly long? _fileSize;
     private readonly string? _sha256;
-    private readonly NewFileInput? _metadata;
+    private readonly UploadMetadataInput? _metadata;
 
-    public CreateUploadInput(string originalFileName, long? fileSize, string? sha256, NewFileInput? metadata)
+    public CreateUploadInput(string originalFileName, long? fileSize, string? sha256, UploadMetadataInput? metadata)
     {
         _originalFileName = originalFileName;
         _fileSize = fileSize;
@@ -33,7 +33,7 @@ public sealed class CreateUploadInput
         get { return _sha256; }
     }
 
-    public NewFileInput? Metadata
+    public UploadMetadataInput? Metadata
     {
         get { return _metadata; }
     }

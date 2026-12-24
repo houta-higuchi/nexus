@@ -74,6 +74,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
                     b.Property<string>("Extension")
                         .IsRequired()
                         .HasColumnType("text");

@@ -8,7 +8,7 @@
 
 在独立测试环境执行 [File 迁移](../Nexus.DbMigrator/README.md#file-迁移)。迁移登记一个默认磁盘实例。为所有副本配置指向同一持久目录的绝对路径 `File__DiskRoot`，授予进程读写权限。已有内容时保持该目录与实例的对应关系，切换目录不会迁移数据。ASP.NET Core 表单缓冲超出内存阈值会使用临时磁盘，需为 `ASPNETCORE_TEMP` 或系统临时目录预留空间。
 
-`File__AllowAnonymousUpload` 默认关闭，仅环境名为 `Testing` 或 `Development` 时可显式启用，重启生效。此开关只放行普通上传和分片会话操作，不创建用户身份。当前宿主未接入正式网关身份校验，未登录且未启用联调时返回 401。联调仅绑定隔离网络或本机回环地址。
+`File__AllowAnonymousUpload` 默认关闭，仅环境名为 `Testing` 或 `Development` 时可显式启用，重启生效。此开关只放行普通上传和分片会话操作，不创建用户身份。未登录且未启用联调时返回 401。携带 Authorization 的请求始终校验身份。联调仅绑定隔离网络或本机回环地址。
 
 在 aspnet-core 目录设置好测试库连接串和 `File__DiskRoot` 后启动。另开终端，用本地文件执行第二条命令。
 
@@ -21,7 +21,7 @@ curl --fail-with-body -F 'file=@./README.md' http://127.0.0.1:5086/api/file/file
 
 ## 磁盘分片续传
 
-先应用 ResumableUpload 迁移。沿用上述联调环境和开关。创建会话时提供原始名称、完整字节数及可选的 SHA-256 十六进制摘要。当前支持新文件，元数据可提供 fileName、description 和 properties。以下示例需要 curl 与 jq。
+先应用 ResumableUpload 迁移。沿用上述联调环境和开关。创建会话时提供原始名称、完整字节数及可选的 SHA-256 十六进制摘要。新文件元数据可提供 fileName、description 和 properties。以下示例需要 curl 与 jq。
 
 ```sh
 base=http://127.0.0.1:5086/api/file/uploads
@@ -38,7 +38,7 @@ curl --fail-with-body -X POST "$base/$id/complete"
 
 ## 上传请求恢复
 
-先应用 UploadRequestRecovery 迁移。两种上传都可在 metadata 中提供 requestId，建议为每次新上传生成 UUID。普通上传会在已有的表单缓冲上计算 SHA-256，再登记请求。重放时必须使用首次创建参数。相同标识和不同内容返回 409。测试联调环境内请求标识全局唯一。
+先应用 UploadRequestRecovery 迁移。两种上传都可在 metadata 中提供 requestId，建议为每次新上传生成 UUID。普通上传会在已有的表单缓冲上计算 SHA-256，再登记请求。重放时必须使用首次创建参数。相同标识和不同内容返回 409。匿名联调请求共用测试范围。已登录用户按身份隔离请求标识，只有创建者能继续会话。
 
 ```sh
 base=http://127.0.0.1:5086/api/file/uploads
@@ -49,7 +49,7 @@ id=$(curl --fail-with-body -sS "$base/by-request/$request" | jq -r .uploadId)
 curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileName":"新名称"}' "$base/$id/metadata"
 ```
 
-找回时若已完成，直接使用返回的文件和版本信息。未完成时可修正 fileName、description、properties，省略的字段保留原值。提交遇到暂时故障且完整对象已落盘时，重试 `POST /api/file/uploads/{uploadId}/complete` 即可，无须再发送文件。普通上传未传完时重发原表单。取消或过期后改用新标识。
+找回时若已完成，直接使用返回的文件和版本信息。新文件未完成时可修正 fileName、description、properties，省略的字段保留原值。提交遇到暂时故障且完整对象已落盘时，重试 `POST /api/file/uploads/{uploadId}/complete` 即可，无须再发送文件。普通上传未传完时重发原表单。取消或过期后改用新标识。
 
 各副本使用同一组正整数配置，重启生效。空闲期限在创建和有效活动时写入，完成或取消保留期限在相应事件发生时写入。过期会话按原空闲期限加终态保留天数判断。超期记录不再可查，物理回收由后续清理任务处理。
 
@@ -59,3 +59,13 @@ curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileNam
 | `File__UploadRetention__SessionDays` | 7 | 完成后按 uploadId 查询的天数 |
 | `File__UploadRetention__ResultDays` | 30 | 完成后独立保留请求映射和结果的天数 |
 | `File__UploadRetention__TerminalDays` | 30 | 取消或过期后保留终态的天数 |
+
+## 网关登录与版本操作
+
+站点按 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 配置 Site=File 和 File__Api。File API 设置同一 HTTPS 根地址 `Issuer`，并信任认证中心证书。API 以收到的 Bearer 请求 `GET /auth/session?application=File`，复核登录及应用准入。未登录返回 401，应用拒绝返回 403，认证依赖故障返回 503。联调开关不放行匿名下载和恢复。
+
+使用[跨服务追踪](../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)时，为 File API 单独配置 `Nexus__HttpClients__Issuer__ClientCertificate`、`Nexus__HttpClients__Issuer__ClientCertificatePassword`，在认证中心登记指纹。客户端证书仅用于同源 HTTPS 的 /auth/session。超时 `Nexus__HttpClients__Issuer__Timeout` 默认 10 秒。
+
+先应用 VersionDescription 迁移。普通上传和分片上传均可在 metadata 传 fileId、baseVersion、可选 versionDescription 和 requestId。以 V3 为基础并发提交时只有一个 V4。失败方按 requestId 找回已合并会话，确认后用 `PATCH /api/file/uploads/{uploadId}/metadata` 发送 `{"baseVersion":4}`，再请求完成。追加保留已有文件属性，无须重新归档。
+
+登录用户可用 `POST /api/file/files/{fileId}/versions/{versionId}/restore` 提交当前 baseVersion 恢复历史内容。下载当前版本用 `GET /api/file/files/{fileId}/download`，固定版本用 `GET /api/file/files/{fileId}/versions/{versionId}/download`。续传提供 Range 与前次 ETag 作为 If-Range。收到 200 时丢弃旧片段，只有 206 可按 Content-Range 拼接。详见[传输契约](../../../../docs/file/upload/openapi.yaml)。

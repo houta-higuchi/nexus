@@ -1,0 +1,90 @@
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Options;
+using Nexus.File.Errors;
+using Nexus.File.HttpApi.Uploads;
+using Nexus.File.Uploads;
+using Volo.Abp;
+using Volo.Abp.AspNetCore.ExceptionHandling;
+using Volo.Abp.Http;
+using Volo.Abp.Security.Claims;
+
+namespace Nexus.File.HttpApi;
+
+public sealed class FileSessionFilter : IAsyncAuthorizationFilter
+{
+    private readonly IExceptionToErrorInfoConverter _errors;
+    private readonly IHttpClientFactory _clients;
+    private readonly UploadOptions _uploads;
+    private readonly IConfiguration _configuration;
+
+    public FileSessionFilter(IHttpClientFactory clients, IOptions<UploadOptions> uploads, IConfiguration configuration,
+        IExceptionToErrorInfoConverter errors)
+    {
+        _errors = errors;
+        _clients = clients;
+        _uploads = uploads.Value;
+        _configuration = configuration;
+    }
+
+    private JsonResult Unavailable()
+    {
+        var error = _errors.Convert(new BusinessException(UploadErrorCodes.SessionUnavailable));
+        return new JsonResult(new RemoteServiceErrorResponse(error)) { StatusCode = 503 };
+    }
+
+    public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
+    {
+        var http = context.HttpContext;
+        http.Response.Headers.CacheControl = "no-store";
+        if (!http.Request.Headers.ContainsKey("Authorization") && _uploads.AllowAnonymous &&
+            context.ActionDescriptor is ControllerActionDescriptor action && action.ControllerTypeInfo.AsType() == typeof(UploadController))
+            return;
+
+        if (!AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization, out var token) ||
+            !token.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || token.Parameter == null)
+        {
+            context.Result = new UnauthorizedResult();
+            return;
+        }
+        if (!Uri.TryCreate(_configuration["Issuer"], UriKind.Absolute, out var issuer) ||
+            issuer.Scheme != "https" || issuer.UserInfo.Length > 0)
+        {
+            context.Result = Unavailable();
+            return;
+        }
+
+        var ct = http.RequestAborted;
+        try
+        {
+            using var client = _clients.CreateClient("Issuer");
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?application=File"));
+            request.Headers.Authorization = token;
+            using var response = await client.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                context.Result = (int)response.StatusCode is 401 or 403
+                    ? new StatusCodeResult((int)response.StatusCode)
+                    : Unavailable();
+                return;
+            }
+            var identity = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            if (identity.ValueKind != JsonValueKind.Object || !identity.TryGetProperty("sub", out var sub) ||
+                sub.ValueKind != JsonValueKind.String || !sub.TryGetGuid(out var id) || id == Guid.Empty)
+            {
+                context.Result = new UnauthorizedResult();
+                return;
+            }
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString())], "Bearer"));
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested &&
+            error is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            context.Result = Unavailable();
+        }
+    }
+}

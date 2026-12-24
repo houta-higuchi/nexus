@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Nexus.File.Uploads;
 
 public sealed class UploadResultDto : UploadLookupDto
@@ -7,11 +9,11 @@ public sealed class UploadResultDto : UploadLookupDto
     private readonly string _fileName;
     private readonly int _version;
     private readonly long _size;
-    private readonly string _archiveStatus;
+    private readonly string? _archiveStatus;
     private readonly DateTime _createdAt;
 
     public UploadResultDto(Guid fileId, Guid versionId, string fileName, int version, long size,
-        string archiveStatus, DateTime createdAt) : base("Completed")
+        string? archiveStatus, DateTime createdAt) : base("Completed")
     {
         _fileId = fileId;
         _versionId = versionId;
@@ -47,7 +49,8 @@ public sealed class UploadResultDto : UploadLookupDto
         get { return _size; }
     }
 
-    public string ArchiveStatus
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ArchiveStatus
     {
         get { return _archiveStatus; }
     }

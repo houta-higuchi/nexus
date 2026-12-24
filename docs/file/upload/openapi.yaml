@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Nexus File 上传与下载
-  version: 0.4.0-draft
+  version: 0.5.0
   description: |
-    传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，下载沿用现有站点登录。
+    传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，下载和恢复沿用现有站点登录。认证中心复核故障返回 503 和 Nexus.File:SessionUnavailable。
     DTO 成功时直接返回，普通错误沿用 ABP 的 error 结构。
     所有大小字段以字节计。上限 10 GiB（10737418240 字节），默认分片 8 MiB（8388608 字节），编号从 1 开始。
     范围响应、会话结果、空响应和默认存储错误约定已确认，详见 design.md。
@@ -12,7 +12,7 @@ paths:
     post:
       operationId: uploadFile
       summary: 一次上传新文件或追加版本
-      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，工单 03 统一大小上限，工单 04 支持 requestId 并按原始文件名、内容类型、长度、SHA-256 和元数据判重，后续工单接入其余字段。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
+      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，工单 03 统一大小上限，工单 04 支持 requestId 并按原始文件名、内容类型、长度、SHA-256 和元数据判重，工单 05 支持追加版本。目录、标签按后续工单接入。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -26,10 +26,12 @@ paths:
             encoding:
               metadata: { contentType: application/json }
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Completed' }
         '202': { $ref: '#/components/responses/Processing' }
         '400': { $ref: '#/components/responses/Invalid' }
-        '401': { description: 未登录且未开启测试上传联调 }
+        '404': { $ref: '#/components/responses/Missing' }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
@@ -37,7 +39,7 @@ paths:
     post:
       operationId: createUpload
       summary: 创建或找回分片会话
-      description: 工单 03 支持新文件分片会话及与普通上传相同的元数据。空文件直接进入 Uploaded。工单 04 按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
+      description: 分片会话和普通上传均支持创建新文件和指定 fileId、baseVersion 追加版本。空文件直接进入 Uploaded。工单 04 按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -52,8 +54,11 @@ paths:
                   - { name: 生产文件 }
                   - { name: 条码, value: '12345678' }
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Lookup' }
         '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
@@ -74,6 +79,8 @@ paths:
           application/octet-stream:
             schema: { type: string, format: binary }
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '204': { description: 已保存或相同分片已存在 }
         '400': { $ref: '#/components/responses/Invalid' }
         '404': { $ref: '#/components/responses/Missing' }
@@ -87,6 +94,8 @@ paths:
       summary: 查询进度或完成结果
       description: 查询不刷新空闲期限，也不触发提交。
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Lookup' }
         '404': { $ref: '#/components/responses/Missing' }
         default: { $ref: '#/components/responses/Error' }
@@ -95,6 +104,8 @@ paths:
       summary: 取消尚未提交的上传
       description: 安排清理临时数据，已提交文件不受影响。
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '204': { description: 会话已取消 }
         '404': { $ref: '#/components/responses/Missing' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -110,6 +121,8 @@ paths:
           required: true
           schema: { $ref: '#/components/schemas/RequestId' }
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Lookup' }
         '404': { $ref: '#/components/responses/Missing' }
         default: { $ref: '#/components/responses/Error' }
@@ -133,6 +146,8 @@ paths:
                   properties:
                     baseVersion: { type: integer, minimum: 1 }
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Lookup' }
         '400': { $ref: '#/components/responses/Invalid' }
         '404': { $ref: '#/components/responses/Missing' }
@@ -145,6 +160,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/UploadId'
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Completed' }
         '202': { $ref: '#/components/responses/Processing' }
         '400': { $ref: '#/components/responses/Invalid' }
@@ -161,6 +178,8 @@ paths:
         - $ref: '#/components/parameters/Range'
         - $ref: '#/components/parameters/IfRange'
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Full' }
         '206': { $ref: '#/components/responses/Partial' }
         '404': { $ref: '#/components/responses/Missing' }
@@ -179,10 +198,52 @@ paths:
         - $ref: '#/components/parameters/Range'
         - $ref: '#/components/parameters/IfRange'
       responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
         '200': { $ref: '#/components/responses/Full' }
         '206': { $ref: '#/components/responses/Partial' }
         '404': { $ref: '#/components/responses/Missing' }
         '416': { $ref: '#/components/responses/Unsatisfiable' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/files/{fileId}/versions/{versionId}/restore:
+    post:
+      operationId: restoreVersion
+      summary: 登录后将历史版本的内容追加为新版本
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+        - in: path
+          name: versionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [baseVersion]
+              properties:
+                baseVersion: { type: integer, minimum: 1 }
+      responses:
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '200':
+          description: 指向恢复内容的新版本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fileId, fileName, versionId, version, size]
+                properties:
+                  fileId: { type: string, format: uuid }
+                  fileName: { type: string }
+                  versionId: { type: string, format: uuid }
+                  version: { type: integer, minimum: 1 }
+                  size: { type: integer, format: int64, minimum: 0 }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
         default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
@@ -199,7 +260,7 @@ components:
     Range:
       name: Range
       in: header
-      description: 单个字节范围
+      description: 单个字节范围，支持后缀和开放末尾，忽略无法解析的值与多区间
       schema: { type: string, example: 'bytes=1024-2047' }
     IfRange:
       name: If-Range
@@ -208,7 +269,7 @@ components:
       schema: { type: string }
   headers:
     ETag:
-      description: 绑定所下载版本的强实体标识
+      description: 用双引号包裹版本 UUID，绑定所下载版本的强实体标识
       schema: { type: string }
     AcceptRanges:
       schema: { type: string, enum: [bytes] }
@@ -266,7 +327,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: 重复标识内容不一致、分片冲突、会话状态冲突或基础版本过期
+      description: 重复标识内容不一致、分片冲突、会话状态冲突或基础版本过期。基础版本过期时错误码为 Nexus.File:VersionConflict
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
