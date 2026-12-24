@@ -1,6 +1,6 @@
 # Nexus 文件模块
 
-**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。业务表、传输和任务处理按后续工单实施。
+**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。
 
 ## 设计入口
 

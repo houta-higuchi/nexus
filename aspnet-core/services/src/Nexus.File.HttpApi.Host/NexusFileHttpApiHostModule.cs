@@ -1,3 +1,4 @@
+using Nexus.File.Uploads;
 using Nexus.AspNetCore;
 using Nexus.Configuration.Nacos;
 using Nexus.File.EntityFrameworkCore;
@@ -18,5 +19,14 @@ public class NexusFileHttpApiHostModule : AbpModule
 {
     public NexusFileHttpApiHostModule()
     {
+    }
+
+    public override void ConfigureServices(ServiceConfigurationContext context)
+    {
+        var environment = context.Services.GetHostingEnvironment();
+        var settings = context.Services.GetConfiguration();
+        Configure<UploadOptions>(options => options.AllowAnonymous =
+            (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
+            settings.GetValue<bool>("File:AllowAnonymousUpload"));
     }
 }

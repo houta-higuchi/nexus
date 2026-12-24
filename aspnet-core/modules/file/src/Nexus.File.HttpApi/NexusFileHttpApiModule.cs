@@ -1,5 +1,8 @@
-using Nexus.HttpApi;
+using System.Net;
+using Nexus.File.Errors;
 using Nexus.HttpApi.Registration;
+using Nexus.HttpApi;
+using Volo.Abp.AspNetCore.ExceptionHandling;
 using Volo.Abp.Modularity;
 
 namespace Nexus.File.HttpApi;
@@ -14,6 +17,12 @@ public class NexusFileHttpApiModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        Configure<AbpExceptionHttpStatusCodeOptions>(options =>
+        {
+            options.Map(UploadErrorCodes.InvalidUpload, HttpStatusCode.BadRequest);
+            options.Map(UploadErrorCodes.DefaultStorageUnavailable, HttpStatusCode.ServiceUnavailable);
+            options.Map(UploadErrorCodes.UploadUnavailable, HttpStatusCode.ServiceUnavailable);
+        });
         context.Services.AddNexusControllers<NexusFileHttpApiModule>();
     }
 }
