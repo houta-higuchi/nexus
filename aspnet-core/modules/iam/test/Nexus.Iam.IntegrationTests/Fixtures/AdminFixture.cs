@@ -34,14 +34,21 @@ public sealed class AdminFixture : IAsyncDisposable
         get { return _environment.Settings; }
     }
 
-    public async Task StartAsync(TimeProvider? time = null, IConfiguration? authOverrides = null)
+    public async Task StartAsync(TimeProvider? time = null, IConfiguration? authOverrides = null,
+        HttpMessageHandler? logout = null)
     {
         await _environment.StartPostgreSqlAsync(IamDatabase.InitializeAsync);
         await LoginFixture.CreateReaderAsync(Settings, Password);
         var authSettings = authOverrides == null ? Settings :
             new ConfigurationBuilder().AddConfiguration(Settings).AddConfiguration(authOverrides).Build();
         _auth = await AuthHost.CreateAsync(["--environment=Testing"], authSettings, web => web.UseTestServer()
-            .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));
+            .ConfigureServices(s =>
+            {
+                s.AddSingleton(time ?? TimeProvider.System);
+                if (logout != null)
+                    s.PostConfigure<Microsoft.Extensions.Http.HttpClientFactoryOptions>("logout", options =>
+                        options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = logout));
+            }));
         await _environment.StartHostAsync(_auth);
         _api = await StartApiAsync();
     }

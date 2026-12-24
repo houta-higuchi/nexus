@@ -33,3 +33,7 @@ builder.Services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4));
 [HttpTraceHandler](Requests/HttpTraceHandler.cs) 为命名客户端、网关代理和 OIDC 后通道建立独立客户端操作，记录固定名称、方法和响应状态，连接异常保留失败状态。发送前清除追踪头和 Baggage，只有符合上文 HTTPS 受信源规则的请求才附带内部 `traceparent`。默认传输关闭自动追踪头注入及重定向。替换传输时也应保持这些限制。
 
 [IssuerTransport](Requests/IssuerTransport.cs) 支持为认证中心的内部会话校验单独配置 TLS 客户端证书。配置步骤见[跨服务追踪](../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
+
+## 全量 HTTP 出站指标
+
+Web 宿主启用指标后，同步与异步发送按一次调用记录一次请求和一次耗时，覆盖命名客户端、后通道及代理。出站失败独立于入口结果，登出回调失败不会重写登录服务的响应。详见 [HTTP 性能指标](../Nexus.AspNetCore/README.md#http-性能指标)。

@@ -1,5 +1,4 @@
 using Nexus.Observability.Configuration;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 using Nexus.AspNetCore.Options;
@@ -18,10 +17,11 @@ internal sealed class RequestContextMiddleware : IMiddleware
     private readonly TrustedClientOptions trustedClient;
     private readonly TelemetryHost telemetry;
     private readonly RequestLog requestLog;
+    private readonly TimeProvider clock;
 
     public RequestContextMiddleware(ICorrelationIdProvider correlations, ILogger<RequestContextMiddleware> logger,
         IHostEnvironment environment, RequestTenantMiddleware tenant, IOptions<TrustedClientOptions> client,
-        TelemetryHost telemetry, RequestLog requestLog)
+        TelemetryHost telemetry, RequestLog requestLog, TimeProvider clock)
     {
         this.correlations = correlations;
         this.logger = logger;
@@ -29,6 +29,7 @@ internal sealed class RequestContextMiddleware : IMiddleware
         this.tenant = tenant;
         this.telemetry = telemetry;
         this.requestLog = requestLog;
+        this.clock = clock;
         trustedClient = client.Value;
     }
 
@@ -50,19 +51,23 @@ internal sealed class RequestContextMiddleware : IMiddleware
 
         using var correlation = correlations.Change(id);
         using var scope = logger.BeginScope("CorrelationId: {CorrelationId}", id);
-        var start = Stopwatch.GetTimestamp();
+        var start = clock.GetTimestamp();
         var activity = trace.Activity;
+        var completed = false;
         try
         {
             await next(context);
+            completed = true;
         }
         finally
         {
+            var elapsed = clock.GetElapsedTime(start);
             var route = requestLog.Route(context);
+            HttpMetrics.Record(context, route, elapsed, completed);
             requestLog.WriteFailure(context, logger, id, activity);
             logger.LogInformation(RequestLog.Summary,
                 environment.ApplicationName, context.Request.Method, route, context.Response.StatusCode,
-                Stopwatch.GetElapsedTime(start).TotalMilliseconds, id, activity.TraceId, activity.SpanId,
+                elapsed.TotalMilliseconds, id, activity.TraceId, activity.SpanId,
                 context.User.FindFirst(AbpClaimTypes.UserId)?.Value, tenant.Id);
         }
     }

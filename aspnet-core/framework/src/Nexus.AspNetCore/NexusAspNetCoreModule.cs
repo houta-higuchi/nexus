@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nexus.AspNetCore.Tracing;
 using Nexus.Observability.Extensions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -25,6 +26,8 @@ public class NexusAspNetCoreModule : AbpModule
         services.AddSingleton(options);
         services.AddNexusObservability(services.GetConfiguration(), services.GetHostingEnvironment().EnvironmentName);
         ApplicationServiceInterceptor.Register(services);
+        services.TryAddSingleton(TimeProvider.System);
+        services.ConfigureNexusTelemetry(HttpMetrics.Configure);
         var requestLog = new RequestLog();
         services.AddSingleton(requestLog);
         services.ConfigureNexusTelemetry(requestLog.Configure);

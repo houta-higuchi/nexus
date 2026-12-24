@@ -14,7 +14,7 @@ public sealed class OtlpReceiver : IAsyncDisposable
 {
     private readonly WebApplication app;
     private readonly bool grpc;
-    private readonly ConcurrentQueue<byte[]> payloads = new ConcurrentQueue<byte[]>();
+    private readonly ConcurrentQueue<(string Path, byte[] Data)> requests = new ConcurrentQueue<(string, byte[])>();
     private readonly ConcurrentQueue<ResourceSpans> traces = new ConcurrentQueue<ResourceSpans>();
     private readonly ConcurrentQueue<ResourceMetrics> metrics = new ConcurrentQueue<ResourceMetrics>();
     private readonly ConcurrentQueue<ResourceLogs> logs = new ConcurrentQueue<ResourceLogs>();
@@ -26,7 +26,8 @@ public sealed class OtlpReceiver : IAsyncDisposable
     }
 
     public string Endpoint { get { return app.Urls.Single(); } }
-    public IEnumerable<byte[]> Payloads { get { return payloads; } }
+    public IEnumerable<(string Path, byte[] Data)> Requests { get { return requests; } }
+    public IEnumerable<byte[]> Payloads { get { return requests.Select(request => request.Data); } }
     public IEnumerable<ResourceSpans> Traces { get { return traces; } }
     public IEnumerable<ResourceMetrics> Metrics { get { return metrics; } }
     public IEnumerable<ResourceLogs> Logs { get { return logs; } }
@@ -73,7 +74,7 @@ public sealed class OtlpReceiver : IAsyncDisposable
         using var stream = new MemoryStream();
         await context.Request.Body.CopyToAsync(stream, context.RequestAborted);
         var data = stream.ToArray();
-        payloads.Enqueue(data);
+        requests.Enqueue((context.Request.Path.Value!, data));
         var payload = data.AsSpan(grpc ? 5 : 0);
         switch (context.Request.Path.Value)
         {
