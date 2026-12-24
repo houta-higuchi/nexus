@@ -28,3 +28,11 @@ class Deployment(unittest.TestCase):
         self.assertEqual(core["SIGNOZ_SQLSTORE_PROVIDER"], "postgres")
         self.assertTrue(core["SIGNOZ_SQLSTORE_POSTGRES_DSN"].startswith("postgres://signoz:"))
         self.assertTrue(core["SIGNOZ_SQLSTORE_POSTGRES_DSN"].endswith("@postgres:5432/signoz?sslmode=disable"))
+
+    def test_both_otlp_entrypoints_apply_same_allowlist_before_export(self):
+        policies = []
+        for filename in ("collector.yaml", "secure.yaml"):
+            config = Path(__file__).with_name(filename).read_text()
+            self.assertEqual(config.count("filter/templates, transform/allowlist,"), 3)
+            policies.append(config[config.index("  filter/templates:"):config.index("  batch:")])
+        self.assertEqual(*policies)

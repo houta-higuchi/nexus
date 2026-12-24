@@ -1,5 +1,9 @@
 """R09，使用相同发布物在独立测试工作区切换 OTLP 目标。"""
+from contextlib import contextmanager
+from http.client import HTTPConnection, RemoteDisconnected
 import json
+import socket
+from urllib.parse import urlsplit
 from pathlib import Path
 import secrets
 import tempfile
@@ -7,10 +11,52 @@ import unittest
 
 from grafana import isolated_grafana
 from http_metrics import BOUNDS
-from signoz import ROOT, isolated_stack
+from signoz import ROOT, isolated_stack, wait_for
 from switch import Original, publish, replay, verify
 from test_agent import available
 import test_iam
+
+
+def probe(url, path, *, grpc=False):
+    address = urlsplit(url)
+    try:
+        if grpc:
+            # Docker 端口代理可能接受 TCP 连接。等待 h2 服务端的首个帧。
+            with socket.create_connection((address.hostname, address.port), timeout=2) as channel:
+                channel.sendall(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" + bytes.fromhex("000000040000000000"))
+                return bool(channel.recv(9))
+        client = HTTPConnection(address.hostname, address.port, timeout=2)
+        try:
+            if path == "/v1/logs":
+                client.request("POST", path, b"{}", {"Content-Type": "application/json"})
+            else:
+                client.request("GET", path)
+            return bool(client.getresponse().status)
+        finally:
+            client.close()
+    except (ConnectionError, RemoteDisconnected, socket.timeout, TimeoutError):
+        return False
+
+
+@contextmanager
+def block_original(stack):
+    def reachable():
+        return [probe(stack.http, "/v1/logs"), probe(stack.grpc, "", grpc=True),
+                probe(stack.api.url, "/api/v1/health")]
+
+    wait_for("原平台入口未就绪", lambda: all(reachable()))
+    try:
+        stack.compose("pause", "collector", "signoz")
+        if any(reachable()):
+            raise AssertionError("原平台仍可响应")
+        print("原 OTLP HTTP、gRPC 与 SigNoz API 已阻断", flush=True)
+        yield
+        if any(reachable()):
+            raise AssertionError("第二轮结束前原平台已恢复")
+    finally:
+        stack.compose("unpause", "collector", "signoz")
+        wait_for("原平台入口未恢复", lambda: all(reachable()))
+        print("原平台入口已恢复", flush=True)
 
 
 def run_round(release, endpoint):
@@ -31,7 +77,7 @@ class BackendSwitch(unittest.TestCase):
             stack.api.register(*account)
             first = run_round(release, stack.http)
             self.compare(Original(stack.api.login(*account)), *first)
-            with isolated_grafana() as target:
+            with isolated_grafana() as target, block_original(stack):
                 second = run_round(release, target.endpoint)
                 self.compare(target, *second)
             last = run_round(release, stack.http)

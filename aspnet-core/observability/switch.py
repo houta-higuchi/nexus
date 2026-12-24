@@ -102,9 +102,5 @@ class Original:
             ) AS series USING fingerprint
             WHERE unix_milli >= $start_timestamp_ms AND unix_milli < $end_timestamp_ms
             GROUP BY dimensions, measure"""
-        response = self.api.request("/api/v5/query_range", {
-            "schemaVersion": "v1", "start": start, "end": end, "requestType": "scalar",
-            "compositeQuery": {"queries": [{"type": "clickhouse_sql", "spec": {"name": "A", "query": sql}}]},
-            "formatOptions": {"formatTableResultForUI": True, "fillGaps": False}, "noCache": True})
-        rows = response["data"]["results"][0]["data"] or []
+        rows = self.api.scalar(sql, start, end)
         return [(dict(json.loads(labels), unit=unit), count) for labels, unit, count in rows]

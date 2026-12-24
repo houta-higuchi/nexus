@@ -5,7 +5,7 @@ import json
 import re
 from urllib.request import Request
 
-from dashboards import install
+from dashboards import increments, install
 from signoz import Api, LOCAL
 
 
@@ -18,23 +18,8 @@ def literal(text):
 def changes(metric, scope, fields):
     dimensions = ", ".join(f"JSONExtractString(tags, '{key}') AS {name}" for name, key in fields.items())
     return f"""
-        WITH readings AS (
-            SELECT fingerprint, unix_milli, max(value) AS reading
-            FROM signoz_metrics.distributed_samples_v4
-            WHERE metric_name = '{metric}'
-              AND unix_milli >= $start_timestamp_ms - 300000 AND unix_milli < $end_timestamp_ms
-            GROUP BY fingerprint, unix_milli
-        ), differences AS (
-            SELECT *, lagInFrame(reading) OVER (PARTITION BY fingerprint ORDER BY unix_milli) AS previous
-            FROM readings
-        )
-        SELECT intDiv(unix_milli, 60000) AS minute_id, {dimensions},
-               if(reading < previous, reading, reading - previous) AS delta
-        FROM differences GLOBAL INNER JOIN (
-            SELECT fingerprint, any(labels) AS tags FROM signoz_metrics.distributed_time_series_v4
-            WHERE metric_name = '{metric}' AND {scope} GROUP BY fingerprint
-        ) AS series USING fingerprint
-        WHERE unix_milli >= $start_timestamp_ms"""
+        SELECT intDiv(unix_milli, 60000) AS minute_id, {dimensions}, delta
+        FROM ({increments([metric], scope)}) AS points"""
 
 
 def sustained(source, group, minutes):

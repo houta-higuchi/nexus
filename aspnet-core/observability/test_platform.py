@@ -1,4 +1,4 @@
-"""真实社区版端到端验收，仅创建和清理本次随机项目。"""
+"""隔离工作区端到端验收，仅创建和清理本次随机项目。"""
 import secrets
 import time
 import unittest
@@ -75,10 +75,10 @@ def send_sample(stack, service, value):
     now = time.time_ns() - 30_000_000_000
     resource = {"attributes": [{"key": "service.name", "value": {"stringValue": service}},
                                {"key": "service.namespace", "value": {"stringValue": "nexus"}}]}
-    span = {"name": service + "-span", "traceId": trace_id, "spanId": span_id, "kind": 2,
+    span = {"name": "http.server", "traceId": trace_id, "spanId": span_id, "kind": 2,
             "startTimeUnixNano": str(now - 1_000_000), "endTimeUnixNano": str(now)}
     log = {"timeUnixNano": str(now), "traceId": trace_id, "spanId": span_id, "severityNumber": 9,
-           "body": {"stringValue": service + "-log"}}
+           "body": {"stringValue": "Redis connection established"}}
     metric = {"name": "nexus.probe", "unit": "1",
               "gauge": {"dataPoints": [{"timeUnixNano": str(now), "asDouble": value}]}}
     stack.send("traces", {"resourceSpans": [{"resource": resource, "scopeSpans": [{"spans": [span]}]}]})
@@ -95,9 +95,9 @@ def received(api, start, samples):
             rows = [row["data"] for row in result.get("rows") or []]
             if signal == "logs":
                 if not any(row["resources_string"]["service.name"] == service and
-                           row["body"] == service + "-log" and row["trace_id"] == trace for row in rows):
+                           row["body"] == "Redis connection established" and row["trace_id"] == trace for row in rows):
                     return False
-            elif not any(row["service.name"] == service and row["name"] == service + "-span" and
+            elif not any(row["service.name"] == service and row["name"] == "http.server" and
                          row["trace_id"] == trace for row in rows):
                 return False
         result = api.query(start, {

@@ -149,6 +149,8 @@ class Alerts(unittest.TestCase):
 
         self.assertEqual(read("missing"), [[1]])
         metrics = [
+            counter("nexus.job.executions", [(end - 660, 1), (end - 60, 1)],
+                    {"nexus.job.name": "RecoveredJob", "nexus.job.result": "failure"}),
             counter("nexus.job.executions", counts(1), {"nexus.job.name": "cleanup", "nexus.job.result": "failure"}),
             counter("nexus.job.executions", counts(3), {"nexus.job.name": "cleanup", "nexus.job.result": "cancelled"}),
             counter("nexus.telemetry.dropped", counts(2), {"signal": "logs"}),
@@ -163,8 +165,8 @@ class Alerts(unittest.TestCase):
         # 模拟平台的延迟评估窗口，心跳始终按实际入库时间检查。
         self.assertEqual(read("missing", end - 120), [[0]])
         for key, expected in dict(p99=[["/normal", 3]], database=[[1]], redis=[[2]], cpu=[["one", 90]],
-                                  jobs=[["cleanup", 1]], drops=[["one", "logs", 2]]).items():
-            self.assertEqual(read(key), expected, key)
+                                  jobs=[["RecoveredJob", 0], ["cleanup", 1]], drops=[["one", "logs", 2]]).items():
+            self.assertCountEqual(read(key), expected, key)
         options = arguments([service + "-adjust", "test", "nexus-test-" + service, "/fast",
                              "--minimum", "10", "--error-percent", "7", "--api-seconds", "5"])
         api.request("/api/v1/channels", dict(name=options.channel, webhook_configs=[

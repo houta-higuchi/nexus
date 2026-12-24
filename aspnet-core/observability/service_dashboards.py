@@ -137,14 +137,11 @@ def workers():
         "执行次数与平均耗时（秒）": distribution("nexus.job.duration", dict(
             **RESOURCE, job="nexus.job.name", result="nexus.job.result")),
         "最近执行（Unix 秒）": gauges(["nexus.job.last_execution"], job=True),
-        "追踪样本 · 最近结果": """
-        SELECT resources_string['service.name'] AS service, resources_string['deployment.environment.name'] AS environment,
-               resources_string['service.instance.id'] AS instance, attributes_string['nexus.job.name'] AS job,
-               argMax(attributes_string['nexus.job.result'], timestamp) AS result, max(timestamp) AS started
-        FROM signoz_traces.distributed_signoz_index_v3
-        WHERE timestamp >= fromUnixTimestamp64Milli($start_timestamp_ms)
-          AND timestamp < fromUnixTimestamp64Milli($end_timestamp_ms) AND name = 'worker.run'
-        GROUP BY service, environment, instance, job"""
+        "最近结果": f"""
+        SELECT service, environment, instance, job,
+               multiIf(latest = 0, 'success', latest = 1, 'failure', latest = 2, 'cancelled', 'unknown') AS result,
+               observed_at
+        FROM ({gauges(["nexus.job.last_result"], job=True)}) AS results"""
     }
 
 

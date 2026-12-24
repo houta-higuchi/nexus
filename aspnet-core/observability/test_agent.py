@@ -107,11 +107,7 @@ def iteration_buckets(api, start, service):
         WHERE metric_name = 'nexus.ai.agent.iterations.bucket'
           AND unix_milli >= $start_timestamp_ms AND unix_milli < $end_timestamp_ms
         GROUP BY boundary"""
-    response = api.request("/api/v5/query_range", {
-        "schemaVersion": "v1", "start": start, "end": int(time.time() * 1000), "requestType": "scalar",
-        "compositeQuery": {"queries": [{"type": "clickhouse_sql", "spec": {"name": "A", "query": sql}}]},
-        "formatOptions": {"formatTableResultForUI": True, "fillGaps": False}, "noCache": True})
-    return dict(response["data"]["results"][0]["data"] or [])
+    return dict(api.scalar(sql, start))
 
 
 class AgentPlatform(unittest.TestCase):
