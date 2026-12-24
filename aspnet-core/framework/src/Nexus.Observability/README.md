@@ -32,6 +32,20 @@ await host.RunAsync();
 
 本地与远程默认关闭 `Microsoft.EntityFrameworkCore.Database.Command` 和 `Npgsql.Command`，包括失败命令，避免 SQL 原文进入日志。数据库排障使用上面的 PostgreSQL 命令监测。
 
+## 运行时和周期任务
+
+启用指标后，每个宿主按指标导出周期采样当前进程，用同步 Gauge 上报。按资源中的服务和实例分组，同进程的多个宿主共享进程资源，不应对其读数求和。CPU 需要两次读数，首个完整采样周期结束后才有值。
+
+| 指标 | 说明 |
+| --- | --- |
+| `process.cpu.utilization` | 进程消耗的 CPU 时间增量除以实际经过时间与 .NET 可用处理器数的乘积，范围 0～1 |
+| `process.memory.usage` | 进程驻留内存，字节 |
+| `nexus.runtime.gc.heap.size` | 当前托管堆估计字节数，采样不触发 GC |
+| `nexus.runtime.gc.collections` | 进程启动至今的第 0 代回收次数，含更高代回收 |
+| `dotnet.thread_pool.thread.count` | 当前线程池线程数 |
+
+周期任务注册和指标见 [Nexus.BackgroundWorkers](../Nexus.BackgroundWorkers/README.md)。
+
 ## 原生埋点
 
 业务模块只使用 ILogger、ActivitySource 和 Meter。示例中 source、meter、counter 可在类上声明为静态只读字段，整个进程复用。操作和日志正文使用固定名称或模板。

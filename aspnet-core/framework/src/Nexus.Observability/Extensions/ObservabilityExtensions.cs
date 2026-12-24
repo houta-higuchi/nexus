@@ -75,9 +75,12 @@ public static class ObservabilityExtensions
         }
         if (options.Metrics)
         {
+            RuntimeMetrics.Configure(policy);
             var meter = "nexus-host-" + instance;
             services.AddSingleton<IHostedService>(_ => new HostMetrics(host, policy, meter));
             services.AddSingleton<IHostedService>(_ => new PostgreSqlCommands(host));
+            services.AddSingleton<IHostedService>(_ =>
+                new RuntimeMetrics(host, TimeSpan.FromSeconds(options.ExportIntervalSeconds)));
             builder.WithMetrics(metrics => metrics.AddMeter(meter).AddView(policy.View)
                 .AddOtlpExporter("metrics", (exporter, reader) =>
                 {
