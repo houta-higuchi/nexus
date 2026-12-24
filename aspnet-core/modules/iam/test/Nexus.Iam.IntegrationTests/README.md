@@ -71,7 +71,7 @@ NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/tes
 | 用户与角色管理 | [UserManagementTests](Users/UserManagementTests.cs)、[RoleTests](Roles/RoleTests.cs)、[RoleBrowserTests](Roles/RoleBrowserTests.cs) |
 | 注册应用和客户端 | [RegistrationTests](Registration/RegistrationTests.cs)、[RegistrationBrowserTests](Registration/RegistrationBrowserTests.cs) |
 | 管理端授权、个人登录记录归属、审计清理提交与回滚 | [AdminFixture](Fixtures/AdminFixture.cs)、[AuditTests](Auditing/AuditTests.cs) |
-| 清理宿主在第 7 天保留截止记录、提交失败回滚及次日独立事务 | [AuditCleanupTests](Auditing/AuditCleanupTests.cs) |
+| 清理宿主在第 7 天保留截止记录、提交失败回滚及次日独立事务，核对三轮 OTLP 任务追踪 | [AuditCleanupTests](Auditing/AuditCleanupTests.cs) |
 | 登录设备和安全历史的回退文案、会话标识与替换后的 UTC 时钟 | [SessionCreationTests](Sessions/SessionCreationTests.cs) |
 | 会话查询、强制下线的授权、审计次数和响应关联 ID | [AdminDevicesTests](Sessions/AdminDevicesTests.cs) |
 | 联合权限、撤权与直接调用 | [RoleTests](Roles/RoleTests.cs) |

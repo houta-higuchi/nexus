@@ -32,6 +32,18 @@ builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
 - 失败记录任务名与异常类型，等待下一次通知，默认没有额外重试。宿主停止时向正在运行的任务传递取消令牌，正常取消不记为失败。任务应及时响应取消。
 - 各实例单独调度，多实例需要任务可重复执行。无集群排他、重启补偿或持久化队列。事务仅覆盖参与工作单元的写入。
 
+## 任务监测
+
+独立 Worker 可在注册周期任务前[启用监测](../Nexus.Observability/README.md)，未注册时调度照常运行。每轮执行创建独立的 `worker.run` 根 Span，覆盖作用域创建、事务提交和异步释放。设置 `Nexus:Observability:Tracing:BackgroundWorkers=false` 关闭任务追踪。调整追踪采样比例不影响指标。
+
+| 指标 | 说明 |
+| --- | --- |
+| `nexus.job.executions` | 按任务和结果累计的执行次数 |
+| `nexus.job.duration` | 按任务和结果分桶的整轮执行耗时，单位秒 |
+| `nexus.job.last_execution` | 每项任务最近一轮结束时间，Unix 秒 |
+
+`nexus.job.name` 取注册时的类型短名，例如 `AuditCleanupJob`。`nexus.job.result` 取 `success`、`failure` 或 `cancelled`。只有宿主正在停止时的取消异常归入 `cancelled`，不增加失败数。
+
 ## 验证
 
 在 aspnet-core 下执行 `dotnet test framework/test/Nexus.BackgroundWorkers.Tests`。另见[独立测试](../../test/Nexus.BackgroundWorkers.Tests/README.md)。

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Nexus.BackgroundWorkers.Scheduling;
 using Volo.Abp.Uow;
 
@@ -5,6 +6,7 @@ namespace Nexus.BackgroundWorkers.Tests.Scheduling;
 
 internal sealed class ProbeJob : IPeriodicJob, IAsyncDisposable
 {
+    private static readonly ActivitySource Source = new ActivitySource("Nexus.WorkerTests");
     private readonly JobRuns runs;
     private readonly IUnitOfWorkManager units;
     private IUnitOfWork? unit;
@@ -39,6 +41,7 @@ internal sealed class ProbeJob : IPeriodicJob, IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        using var activity = Source.StartActivity("test.dispose");
         Disposed.SetResult();
         return ValueTask.CompletedTask;
     }
