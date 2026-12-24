@@ -1,0 +1,386 @@
+openapi: 3.0.3
+info:
+  title: Nexus File 上传与下载
+  version: 0.2.0-draft
+  description: |
+    设计评审稿，尚未部署。仅测试环境的上传流程免鉴权，下载沿用现有站点登录。
+    DTO 成功时直接返回，普通错误沿用 ABP 的 error 结构。
+    所有大小字段以字节计。上限 10 GiB（10737418240 字节），默认分片 8 MiB（8388608 字节），编号从 1 开始。
+    进度字段、范围响应和部分状态码为建议约定，详见 design.md。
+paths:
+  /api/file/files:
+    post:
+      operationId: uploadFile
+      summary: 一次上传新文件或追加版本
+      description: 新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, x-max-bytes: 10737418240 }
+                metadata: { $ref: '#/components/schemas/Metadata' }
+            encoding:
+              metadata: { contentType: application/json }
+      responses:
+        '200': { $ref: '#/components/responses/Completed' }
+        '202': { $ref: '#/components/responses/Processing' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/uploads:
+    post:
+      operationId: createUpload
+      summary: 创建或找回分片会话
+      description: 按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUpload' }
+            example:
+              originalFileName: 检测报告.pdf
+              fileSize: 12000000
+              metadata:
+                requestId: c6d5f565-434f-48a6-9618-8eebfef2b64a
+                tags:
+                  - { name: 生产文件 }
+                  - { name: 条码, value: '12345678' }
+      responses:
+        '200': { $ref: '#/components/responses/Lookup' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/uploads/{uploadId}/parts/{partNumber}:
+    put:
+      operationId: uploadPart
+      summary: 上传单个分片
+      description: 支持并行和乱序。末片可短于约定大小。同编号相同内容重复上传不刷新空闲期限。
+      parameters:
+        - $ref: '#/components/parameters/UploadId'
+        - in: path
+          name: partNumber
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '204': { description: 已保存或相同分片已存在 }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/uploads/{uploadId}:
+    parameters:
+      - $ref: '#/components/parameters/UploadId'
+    get:
+      operationId: getUpload
+      summary: 查询进度或完成结果
+      description: 查询不刷新空闲期限，也不触发提交。
+      responses:
+        '200': { $ref: '#/components/responses/Lookup' }
+        '404': { $ref: '#/components/responses/Missing' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: cancelUpload
+      summary: 取消尚未提交的上传
+      description: 安排清理临时数据，已提交文件不受影响。
+      responses:
+        '204': { description: 会话已取消 }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/uploads/by-request/{requestId}:
+    get:
+      operationId: findUpload
+      summary: 通过业务请求标识找回会话或结果
+      description: 完成会话默认保留 7 天，完成结果映射默认保留 30 天。取消或过期后，在记录保留期内可凭原标识查询终态。
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { $ref: '#/components/schemas/RequestId' }
+      responses:
+        '200': { $ref: '#/components/responses/Lookup' }
+        '404': { $ref: '#/components/responses/Missing' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/uploads/{uploadId}/metadata:
+    patch:
+      operationId: correctUpload
+      summary: 修正未完成会话的元数据
+      description: 新文件可修正业务属性，追加版本只能确认新基础版本。目标文件和已传内容不可替换。修正当前值不改变首次请求快照。
+      parameters:
+        - $ref: '#/components/parameters/UploadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/NewFilePatch'
+                - type: object
+                  additionalProperties: false
+                  required: [baseVersion]
+                  properties:
+                    baseVersion: { type: integer, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/Lookup' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/uploads/{uploadId}/complete:
+    post:
+      operationId: completeUpload
+      summary: 合并、校验并提交，重复完成返回原结果
+      parameters:
+        - $ref: '#/components/parameters/UploadId'
+      responses:
+        '200': { $ref: '#/components/responses/Completed' }
+        '202': { $ref: '#/components/responses/Processing' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/files/{fileId}/download:
+    get:
+      operationId: downloadCurrent
+      summary: 下载请求开始时的当前版本
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+        - $ref: '#/components/parameters/Range'
+        - $ref: '#/components/parameters/IfRange'
+      responses:
+        '200': { $ref: '#/components/responses/Full' }
+        '206': { $ref: '#/components/responses/Partial' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '416': { $ref: '#/components/responses/Unsatisfiable' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/files/{fileId}/versions/{versionId}/download:
+    get:
+      operationId: downloadVersion
+      summary: 下载指定文件的固定版本
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+        - in: path
+          name: versionId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Range'
+        - $ref: '#/components/parameters/IfRange'
+      responses:
+        '200': { $ref: '#/components/responses/Full' }
+        '206': { $ref: '#/components/responses/Partial' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '416': { $ref: '#/components/responses/Unsatisfiable' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    UploadId:
+      name: uploadId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Range:
+      name: Range
+      in: header
+      description: 单个字节范围
+      schema: { type: string, example: 'bytes=1024-2047' }
+    IfRange:
+      name: If-Range
+      in: header
+      description: 续传时携带前次强 ETag。版本变化时按完整响应重新开始。
+      schema: { type: string }
+  headers:
+    ETag:
+      description: 绑定所下载版本的强实体标识
+      schema: { type: string }
+    AcceptRanges:
+      schema: { type: string, enum: [bytes] }
+    ContentRange:
+      schema: { type: string, example: 'bytes 1024-2047/12000000' }
+  responses:
+    Lookup:
+      description: 尚可查询的会话或已经提交的文件版本
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/Session'
+              - $ref: '#/components/schemas/Result'
+    Completed:
+      description: 文件版本已提交，归档可仍在排队
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Result' }
+    Processing:
+      description: 仍在合并或校验，按 uploadId 查询进度
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Processing' }
+    Full:
+      description: 完整内容，收到该响应时不得拼接此前接收的数据
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+        Accept-Ranges: { $ref: '#/components/headers/AcceptRanges' }
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+    Partial:
+      description: 请求的字节范围
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+        Accept-Ranges: { $ref: '#/components/headers/AcceptRanges' }
+        Content-Range: { $ref: '#/components/headers/ContentRange' }
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+    Unsatisfiable:
+      description: 字节范围无法满足
+      headers:
+        Content-Range:
+          schema: { type: string, example: 'bytes */12000000' }
+    Invalid:
+      description: 参数、分片边界或内容校验不通过
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Missing:
+      description: 文件、版本、会话或请求标识不存在
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: 重复标识内容不一致、分片冲突、会话状态冲突或基础版本过期
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: 默认存储缺失或不可写时拒绝新上传，建议错误码 Nexus.File:DefaultStorageUnavailable。提交阶段遇到依赖故障时，恢复后先查会话，再决定是否重试完成。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Error:
+      description: 其他错误，响应开始前使用普通 ABP 错误体
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    RequestId:
+      type: string
+      minLength: 1
+      description: 客户端生成，建议随机 UUID。取消或过期后重新上传必须换用新标识，旧请求不得复活原会话。
+    Tag:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        value: { type: string, minLength: 1, description: 仅分类标签必填，按原值区分大小写 }
+    Metadata:
+      oneOf:
+        - $ref: '#/components/schemas/NewFile'
+        - $ref: '#/components/schemas/NewVersion'
+    NewFile:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: { $ref: '#/components/schemas/RequestId' }
+        fileName: { type: string, minLength: 1 }
+        description: { type: string }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
+        directoryId: { type: string, format: uuid, nullable: true }
+        properties: { type: object, additionalProperties: true }
+    NewVersion:
+      type: object
+      additionalProperties: false
+      required: [fileId, baseVersion]
+      properties:
+        requestId: { $ref: '#/components/schemas/RequestId' }
+        fileId: { type: string, format: uuid }
+        baseVersion: { type: integer, minimum: 1 }
+        versionDescription: { type: string }
+    NewFilePatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        fileName: { type: string, minLength: 1 }
+        description: { type: string }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
+        directoryId: { type: string, format: uuid, nullable: true }
+        properties: { type: object, additionalProperties: true }
+    CreateUpload:
+      type: object
+      additionalProperties: false
+      required: [originalFileName, fileSize]
+      properties:
+        originalFileName: { type: string, minLength: 1 }
+        fileSize: { type: integer, format: int64, minimum: 0, maximum: 10737418240, description: 完整文件字节数 }
+        sha256: { type: string, pattern: '^[0-9A-Fa-f]{64}$' }
+        metadata: { $ref: '#/components/schemas/Metadata' }
+    Processing:
+      type: object
+      required: [uploadId, status]
+      properties:
+        uploadId: { type: string, format: uuid }
+        status: { type: string, enum: [Merging] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+    Session:
+      type: object
+      required: [uploadId, status, partSize, receivedParts, expiresAt]
+      properties:
+        uploadId: { type: string, format: uuid }
+        status: { type: string, enum: [Uploading, Uploaded, Merging, Merged, Cancelled, Expired] }
+        partSize: { type: integer, format: int64, minimum: 1, default: 8388608, description: 会话约定的分片字节数 }
+        receivedParts:
+          type: array
+          description: 已接收分片的闭区间，编号从 1 开始
+          items:
+            type: object
+            required: [start, end]
+            properties:
+              start: { type: integer, minimum: 1 }
+              end: { type: integer, minimum: 1 }
+        expiresAt: { type: string, format: date-time }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+    Result:
+      type: object
+      required: [status, fileId, fileName, version, size]
+      properties:
+        status: { type: string, enum: [Completed] }
+        fileId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        fileName: { type: string }
+        version: { type: integer, minimum: 1 }
+        size: { type: integer, format: int64, minimum: 0, maximum: 10737418240, description: 已保存内容的字节数 }
+        archiveStatus: { type: string, example: Pending }
+        createdAt: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message]
+          properties:
+            code: { type: string, nullable: true }
+            message: { type: string, minLength: 1 }
