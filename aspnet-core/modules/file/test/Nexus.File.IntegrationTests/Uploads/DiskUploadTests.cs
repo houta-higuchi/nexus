@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -35,6 +36,8 @@ public sealed class DiskUploadTests : IDisposable
         using var form = Upload();
         using var response = await client.PostAsync("/api/file/files", form);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var create = await client.PostAsJsonAsync("/api/file/uploads", new { originalFileName = "a", fileSize = 1 });
+        Assert.Equal(HttpStatusCode.Unauthorized, create.StatusCode);
         Assert.Equal("Healthy", await client.GetStringAsync("/health"));
         using var other = await client.GetAsync("/test/authenticated");
         Assert.Equal(HttpStatusCode.Unauthorized, other.StatusCode);
@@ -159,6 +162,11 @@ public sealed class DiskUploadTests : IDisposable
             using var form = Upload();
             using var response = await client.PostAsync("/api/file/files", form);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            using var create = await client.PostAsJsonAsync("/api/file/uploads", new { originalFileName = "a", fileSize = 1 });
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, create.StatusCode);
+            using var createError = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+            Assert.Equal("Nexus.File:DefaultStorageUnavailable",
+                createError.RootElement.GetProperty("error").GetProperty("code").GetString());
             using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.Equal("Nexus.File:DefaultStorageUnavailable",
                 error.RootElement.GetProperty("error").GetProperty("code").GetString());

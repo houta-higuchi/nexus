@@ -8,7 +8,7 @@
 
 在独立测试环境执行 [File 迁移](../Nexus.DbMigrator/README.md#file-迁移)。迁移登记一个默认磁盘实例。为所有副本配置指向同一持久目录的绝对路径 `File__DiskRoot`，授予进程读写权限。已有内容时保持该目录与实例的对应关系，切换目录不会迁移数据。ASP.NET Core 表单缓冲超出内存阈值会使用临时磁盘，需为 `ASPNETCORE_TEMP` 或系统临时目录预留空间。
 
-`File__AllowAnonymousUpload` 默认关闭，仅环境名为 `Testing` 或 `Development` 时可显式启用，重启生效。此开关只放行普通上传，不创建用户身份。当前宿主未接入正式网关身份校验，未登录且未启用联调时返回 401。联调仅绑定隔离网络或本机回环地址。
+`File__AllowAnonymousUpload` 默认关闭，仅环境名为 `Testing` 或 `Development` 时可显式启用，重启生效。此开关只放行普通上传和分片会话操作，不创建用户身份。当前宿主未接入正式网关身份校验，未登录且未启用联调时返回 401。联调仅绑定隔离网络或本机回环地址。
 
 在 aspnet-core 目录设置好测试库连接串和 `File__DiskRoot` 后启动。另开终端，用本地文件执行第二条命令。
 
@@ -18,3 +18,20 @@ curl --fail-with-body -F 'file=@./README.md' http://127.0.0.1:5086/api/file/file
 ```
 
 成功返回文件 ID、V1 和待归档状态。默认实例不可写时返回 503 和 `Nexus.File:DefaultStorageUnavailable`。已完成的归档登记由后续工单接入 Worker 执行器。详见[传输设计](../../../../docs/file/upload/design.md)。
+
+## 磁盘分片续传
+
+先应用 ResumableUpload 迁移。沿用上述联调环境和开关。创建会话时提供原始名称、完整字节数及可选的 SHA-256 十六进制摘要。当前支持新文件，元数据可提供 fileName、description 和 properties。以下示例需要 curl 与 jq。
+
+```sh
+base=http://127.0.0.1:5086/api/file/uploads
+id=$(curl --fail-with-body -sS -H 'Content-Type: application/json' \
+  -d '{"originalFileName":"example.txt","fileSize":3}' "$base" | jq -r .uploadId)
+printf abc | curl --fail-with-body -X PUT -H 'Content-Type: application/octet-stream' --data-binary @- "$base/$id/parts/1"
+curl --fail-with-body "$base/$id"
+curl --fail-with-body -X POST "$base/$id/complete"
+```
+
+客户端从 1 开始编号，按创建时返回的 partSize 切分，末片只发送剩余字节。GET 返回已接收闭区间，重启后只补缺片。完成请求同步合并，另一个请求正在合并时返回 202，已完成时返回同一结果。取消未完成的会话用 `DELETE /api/file/uploads/{uploadId}`。分片写入与取消成功均返回空的 204。
+
+两种入口均限制单文件最多 10 GiB。普通上传仅此路由放宽 Kestrel 请求限制至文件上限加 8 MiB，表单文件超过 64 KiB 缓冲阈值后写入临时磁盘。代理也需要相应的请求大小和超时配置。分片上传默认 8 MiB，临时对象位于 `parts/{会话 ID 无连字符}/`。请给分片与合并对象预留至少两份文件的空间，另计并行请求和重试开销。已完成及取消会话的临时数据由后续清理任务回收，当前不会定期清除。

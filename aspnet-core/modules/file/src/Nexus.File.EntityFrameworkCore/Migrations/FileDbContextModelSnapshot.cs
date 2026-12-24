@@ -260,6 +260,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<int>("PartNumber")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ObjectKey")
+                        .HasColumnType("text");
+
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasColumnType("text");
@@ -296,6 +299,12 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<string>("ExpectedSha256")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ExtraProperties")
                         .IsRequired()
                         .HasColumnType("text")
@@ -304,9 +313,15 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<long>("FileSize")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("MergedSha256")
+                        .HasColumnType("text");
+
                     b.Property<string>("Metadata")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<long?>("MultipartSize")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("ObjectKey")
                         .IsRequired()
@@ -314,6 +329,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.Property<string>("OriginalFileName")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Result")
                         .HasColumnType("text");
 
                     b.Property<string>("Status")
@@ -327,6 +345,8 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Status", "ExpiresAt");
 
                     b.HasIndex("StorageId", "ObjectKey")
                         .IsUnique();

@@ -20,6 +20,7 @@ internal sealed class UploadSessionConfiguration : IEntityTypeConfiguration<Uplo
         builder.ConfigureByConvention();
         builder.HasOne<StorageInstance>().WithMany().HasForeignKey(u => u.StorageId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(u => u.Metadata).HasColumnType("jsonb");
+        builder.HasIndex(u => new { u.Status, u.ExpiresAt });
         builder.HasIndex(u => new { u.StorageId, u.ObjectKey }).IsUnique();
     }
 }
