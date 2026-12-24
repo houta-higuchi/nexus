@@ -6,7 +6,16 @@ namespace Nexus.File.Uploads;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class CorrectUploadInput
 {
+    private JsonElement _directoryId;
     private int? _baseVersion;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement DirectoryId
+    {
+        get { return _directoryId; }
+        init { _directoryId = value; }
+    }
+
     private readonly JsonElement _fileName;
     private readonly JsonElement _description;
     private readonly JsonElement _properties;

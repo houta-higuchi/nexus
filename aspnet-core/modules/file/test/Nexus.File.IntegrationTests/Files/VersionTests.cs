@@ -1,3 +1,4 @@
+using Nexus.File.IntegrationTests.Fixtures;
 using Nexus.File.Tasks;
 using Nexus.File.Worker;
 using Microsoft.AspNetCore.Hosting;
@@ -12,12 +13,8 @@ using Xunit;
 
 namespace Nexus.File.IntegrationTests.Files;
 
-public sealed class VersionTests : IAsyncLifetime
+public sealed class VersionTests : FileApiTestBase
 {
-    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("nexus-versions-");
-    private readonly TestEnvironment _environment = new TestEnvironment();
-    private HttpClient _client = null!;
-
     public VersionTests()
     {
     }
@@ -145,34 +142,6 @@ public sealed class VersionTests : IAsyncLifetime
         }
     }
 
-    private void Login(string name)
-    {
-        _client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", name);
-    }
-
-    private sealed class SessionEndpoint : HttpMessageHandler
-    {
-        public SessionEndpoint()
-        {
-        }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Equal("https://auth.example.test/auth/session?application=File", request.RequestUri?.AbsoluteUri);
-            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
-            var token = request.Headers.Authorization!.Parameter;
-            if (token == "offline") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
-            if (token is not ("alice" or "bob"))
-                return Task.FromResult(new HttpResponseMessage(token == "denied" ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized));
-            var sub = token == "alice" ? "fb891192-04ca-4529-95bb-917c5ffc2094" : "684a4239-dc02-4cef-a7a2-c311932f5855";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = JsonContent.Create(new { sub, userName = token, realName = token, permissions = Array.Empty<string>() })
-            });
-        }
-    }
-
     [Fact]
     public async Task Restore_appends_a_distinct_current_version_and_preserves_pinned_downloads()
     {
@@ -264,56 +233,4 @@ public sealed class VersionTests : IAsyncLifetime
         }
     }
 
-    private async Task<JsonElement> UploadAsync(string body, object metadata, HttpStatusCode expected = HttpStatusCode.OK)
-    {
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(body), "file", "report.txt");
-        form.Add(new StringContent(JsonSerializer.Serialize(metadata)), "metadata");
-        return await ReadAsync(await _client.PostAsync("/api/file/files", form), expected);
-    }
-
-    private async Task<JsonElement> CreateAsync(object metadata, HttpStatusCode expected = HttpStatusCode.OK, long fileSize = 0)
-    {
-        return await ReadAsync(await _client.PostAsJsonAsync("/api/file/uploads",
-            new { originalFileName = "updated.bin", fileSize, metadata }), expected);
-    }
-
-    private static string PathOf(JsonElement session) => "/api/file/uploads/" + session.GetProperty("uploadId").GetGuid();
-
-    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
-    {
-        using (response)
-        {
-            var text = await response.Content.ReadAsStringAsync();
-            Assert.True(expected == response.StatusCode, $"Expected {expected}, got {response.StatusCode} {text}");
-            var result = JsonSerializer.Deserialize<JsonElement>(text);
-            if (!response.IsSuccessStatusCode)
-                Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("error").GetProperty("message").GetString()));
-            return result;
-        }
-    }
-
-    public async Task InitializeAsync()
-    {
-        await _environment.StartPostgreSqlAsync();
-        var settings = _environment.Settings;
-        settings["ConnectionStrings:File"] = settings["ConnectionStrings:Default"];
-        settings["File:DiskRoot"] = _root.FullName;
-        settings["File:AllowAnonymousUpload"] = "true";
-        settings["Nacos:Enabled"] = "false";
-        await DbMigrator.Bootstrap.RunAsync(settings, "file");
-        settings["Issuer"] = "https://auth.example.test/";
-        var api = await FileHost.CreateAsync(["--environment", "Testing"], settings, web =>
-            web.UseTestServer().ConfigureServices(services =>
-                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint())));
-        await _environment.StartHostAsync(api);
-        _client = api.GetTestClient();
-    }
-
-    public async Task DisposeAsync()
-    {
-        _client?.Dispose();
-        await _environment.DisposeAsync();
-        _root.Delete(true);
-    }
 }

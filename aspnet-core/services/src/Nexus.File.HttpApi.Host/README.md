@@ -75,3 +75,7 @@ curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileNam
 先应用 VersionDescription 迁移。普通上传和分片上传均可在 metadata 传 fileId、baseVersion、可选 versionDescription 和 requestId。以 V3 为基础并发提交时只有一个 V4。失败方按 requestId 找回已合并会话，确认后用 `PATCH /api/file/uploads/{uploadId}/metadata` 发送 `{"baseVersion":4}`，再请求完成。追加保留已有文件属性，无须重新归档。
 
 登录用户可用 `POST /api/file/files/{fileId}/versions/{versionId}/restore` 提交当前 baseVersion 恢复历史内容。下载当前版本用 `GET /api/file/files/{fileId}/download`，固定版本用 `GET /api/file/files/{fileId}/versions/{versionId}/download`。续传提供 Range 与前次 ETag 作为 If-Range。收到 200 时丢弃旧片段，只有 206 可按 Content-Range 拼接。详见[传输契约](../../../../docs/file/upload/openapi.yaml)。
+
+## 虚拟目录与文件管理
+
+[管理接口](../../../../docs/file/organization/openapi.yaml) 始终要求 File 应用登录和准入。新文件的上传元数据可指定 directoryId。分页浏览目录、文件及其来源时 page 默认 1，pageSize 默认 20、最大 100。非空目录删除需要 confirm=true，超过 500 个目录及文件关联时登记 [BatchFiles](../Nexus.File.Worker/README.md) 任务。

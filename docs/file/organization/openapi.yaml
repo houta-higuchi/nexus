@@ -1,0 +1,267 @@
+openapi: 3.0.3
+info:
+  title: Nexus File 虚拟目录与文件管理
+  version: 0.1.0
+  description: |
+    所有操作需要 File 应用准入。网关同源请求沿用现有登录，写请求携带 X-Nexus-CSRF。直连 API 使用 Bearer。
+    业务错误沿用 ABP error 对象。未登录返回 401，无应用准入返回 403，准入校验不可用返回 503。
+    分页返回 total 和 items。页码乘页大小不得超过 2147483647，排序固定，非法分页返回 400。
+security:
+  - bearer: []
+paths:
+  /api/file/directories:
+    get:
+      operationId: listDirectories
+      summary: 按名称和 ID 升序列出直接子目录，省略 parentId 时列出根级
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { in: query, name: parentId, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 子目录页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/Directory' } }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+    post:
+      operationId: createDirectory
+      summary: 创建手动目录
+      requestBody: { $ref: '#/components/requestBodies/Directory' }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/directories/{id}/path:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      operationId: getDirectoryPath
+      summary: 返回根级到当前目录的完整路径，包含自身
+      responses:
+        '200':
+          description: 按层级排序
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Directory' } }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/directories/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      operationId: updateDirectory
+      summary: 更新目录名称和父目录，省略或清空 parentId 时移至根级
+      requestBody: { $ref: '#/components/requestBodies/Directory' }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteDirectory
+      summary: 删除整个目录树及关联，保留文件和所有版本。非空时须再次确认
+      parameters:
+        - { in: query, name: confirm, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: 已完成或已登记后台任务
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [Completed, Pending] }
+                  taskId: { type: string, format: uuid, nullable: true }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/files:
+    get:
+      operationId: listFiles
+      summary: 按文件名和 ID 升序浏览，缺省为全部文件，每个文件只出现一次
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { in: query, name: directoryId, description: 限定直接关联的目录, schema: { type: string, format: uuid } }
+        - { in: query, name: unfiled, description: 限定没有任何目录关联的文件, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: 当前版本摘要页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/FileItem' } }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/files/{fileId}/sources:
+    get:
+      operationId: listFileSources
+      summary: 按目录 ID、来源 ID 升序列出手动和自动来源
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 文件关联来源页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/Source' } }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/files/{fileId}/directories/{directoryId}:
+    parameters:
+      - { $ref: '#/components/parameters/FileId' }
+      - { in: path, name: directoryId, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: addFileLocation
+      summary: 幂等添加手动来源
+      responses:
+        '409': { $ref: '#/components/responses/Conflict' }
+        '204': { description: 手动来源已存在 }
+        '404': { $ref: '#/components/responses/Missing' }
+    delete:
+      operationId: removeFileLocation
+      summary: 幂等解除手动来源，保留规则来源
+      responses:
+        '409': { $ref: '#/components/responses/Conflict' }
+        '204': { description: 不再有手动来源 }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/files/{fileId}/directories/{directoryId}/move:
+    post:
+      operationId: moveFile
+      summary: 从路径中的目录剪切手动来源至请求体中的另一目录，保留其他来源
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+        - { in: path, name: directoryId, required: true, schema: { type: string, format: uuid } }
+      requestBody: { $ref: '#/components/requestBodies/Destination' }
+      responses:
+        '204': { description: 已移动 }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/files/{fileId}/copy:
+    post:
+      operationId: copyFile
+      summary: 在目标目录创建 V1 独立副本，保留当前内容、名称、描述和扩展属性，默认无标签
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+      requestBody: { $ref: '#/components/requestBodies/Destination' }
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/files/{fileId}:
+    get:
+      operationId: getFile
+      summary: 获取文件及当前版本信息
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        '404': { $ref: '#/components/responses/Missing' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    FileId: { in: path, name: fileId, required: true, schema: { type: string, format: uuid } }
+    Page: { in: query, name: page, schema: { type: integer, default: 1, minimum: 1 } }
+    PageSize: { in: query, name: pageSize, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+  requestBodies:
+    Directory:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 512, description: 不为空白，不含斜杠或空字符，大小写敏感 }
+              parentId: { type: string, format: uuid, nullable: true }
+    Destination:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [directoryId]
+            properties:
+              directoryId: { type: string, format: uuid }
+  responses:
+    Invalid: { description: 无效输入或分页 }
+    Missing: { description: 目录或文件不存在 }
+    Conflict: { description: 同级重名、目录环、未确认非空删除、正在删除或剪切来源冲突 }
+    Directory:
+      description: 目录
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Directory' }
+    Detail:
+      description: 文件详情
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Detail' }
+  schemas:
+    Page:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, format: int64, minimum: 0 }
+    Directory:
+      type: object
+      required: [id, name, creationSource]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        creationSource: { type: string, enum: [Manual, ArchiveRule] }
+    FileItem:
+      type: object
+      required: [fileId, fileName, versionId, version, size, extension, modifiedAt]
+      properties:
+        fileId: { type: string, format: uuid }
+        fileName: { type: string }
+        versionId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        size: { type: integer, format: int64, minimum: 0 }
+        extension: { type: string }
+        modifiedAt: { type: string, format: date-time }
+    Source:
+      type: object
+      required: [directoryId, directoryName, sourceType]
+      properties:
+        directoryId: { type: string, format: uuid }
+        directoryName: { type: string }
+        sourceType: { type: string, enum: [Manual, ArchiveRule] }
+        ruleId: { type: string, format: uuid, nullable: true }
+    Detail:
+      allOf:
+        - { $ref: '#/components/schemas/FileItem' }
+        - type: object
+          required: [properties, creationTime, tagRevision]
+          properties:
+            description: { type: string, nullable: true }
+            properties: { type: object, additionalProperties: true }
+            creatorId: { type: string, format: uuid, nullable: true }
+            creationTime: { type: string, format: date-time }
+            tagRevision: { type: integer, format: int64, minimum: 0 }

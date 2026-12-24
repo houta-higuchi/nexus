@@ -1,3 +1,4 @@
+using Nexus.File.Directories;
 using Microsoft.EntityFrameworkCore;
 using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.File.Files;
@@ -14,6 +15,21 @@ public class FileDbContext : AbpDbContext<FileDbContext>
 {
     public FileDbContext(DbContextOptions<FileDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<VirtualDirectory> Directories
+    {
+        get { return Set<VirtualDirectory>(); }
+    }
+
+    public DbSet<FileDirectory> FileDirectories
+    {
+        get { return Set<FileDirectory>(); }
+    }
+
+    public DbSet<FileDirectorySource> FileDirectorySources
+    {
+        get { return Set<FileDirectorySource>(); }
     }
 
     public DbSet<StorageInstance> StorageInstances
