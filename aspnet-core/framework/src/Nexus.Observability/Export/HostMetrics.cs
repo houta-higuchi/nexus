@@ -13,11 +13,12 @@ internal sealed class HostMetrics : IHostedService, IDisposable
     private readonly Meter meter;
     private readonly MeterListener listener = new MeterListener();
 
-    public HostMetrics(TelemetryHost host, TelemetryPolicy policy, string name)
+    public HostMetrics(TelemetryHost host, TelemetryPolicy policy, string name, ExportDiagnostics diagnostics)
     {
         this.host = host;
         this.policy = policy;
         meter = new Meter(name);
+        diagnostics.Observe(meter, policy);
         listener.InstrumentPublished = Subscribe;
         listener.SetMeasurementEventCallback<byte>(Record);
         listener.SetMeasurementEventCallback<short>(Record);

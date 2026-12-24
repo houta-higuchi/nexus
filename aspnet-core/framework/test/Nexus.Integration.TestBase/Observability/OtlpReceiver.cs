@@ -35,7 +35,8 @@ public sealed class OtlpReceiver : IAsyncDisposable
     public IEnumerable<OtlpMetric> Instruments { get { return metrics.SelectMany(r => r.Scopes).SelectMany(s => s.Metrics); } }
     public IEnumerable<OtlpLog> Records { get { return logs.SelectMany(r => r.Scopes).SelectMany(s => s.Logs); } }
 
-    public static async Task<OtlpReceiver> StartAsync(bool grpc = false)
+    public static async Task<OtlpReceiver> StartAsync(bool grpc = false,
+        Func<HttpContext, Task<bool>>? accept = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -43,7 +44,10 @@ public sealed class OtlpReceiver : IAsyncDisposable
             listen.Protocols = grpc ? HttpProtocols.Http2 : HttpProtocols.Http1));
         var app = builder.Build();
         var receiver = new OtlpReceiver(app, grpc);
-        app.Run(receiver.ReceiveAsync);
+        app.Run(async context =>
+        {
+            if (accept == null || await accept(context)) await receiver.ReceiveAsync(context);
+        });
         await app.StartAsync();
         return receiver;
     }

@@ -29,6 +29,8 @@ Assert.Equal("ready", await client.GetStringAsync("/"));
 
 [OtlpReceiver](Observability/OtlpReceiver.cs) 使用回环动态端口。每个用例 `await using var receiver = await OtlpReceiver.StartAsync();`，默认接收 HTTP/Protobuf，传 `grpc: true` 测试 gRPC。启动宿主前调用 `receiver.Configure(settings, "nexus-worker")` 写入显式测试配置。使用 `await receiver.WaitAsync(() => receiver.Spans.Any());` 等待预期数据，默认限时 15 秒。Traces、Logs 和 Metrics 保留资源分组，Spans、Records 和 Instruments 展平单个信号，Payloads 保存原始报文。只使用合成数据。参考[原生信号测试](../Nexus.Observability.Tests/Export/ExportTests.cs)。
 
+用 `accept` 控制是否接收本次请求。回调返回 `true` 后才保存、解析和确认报文。模拟拒绝时自行写入响应状态并返回 `false`，模拟悬停时等待 `context.RequestAborted`，恢复后放行新请求。参考[出口故障测试](../Nexus.Observability.Tests/Export/ResilienceTests.cs)。
+
 `Requests` 同时保留每个原始报文的路径与字节。[IAM 平台测试](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md#iam-平台回查)在宿主停止后检查完整负载，按原路径将通过检查的报文交给隔离 Collector。
 
 [OtlpReplay](Observability/OtlpReplay.cs) 供[依赖面板验收](../../../observability/dependency-dashboards.md)在完成敏感载荷断言后调用。仅设置 `NEXUS_TEST_OTLP_PORT` 且 `NEXUS_TEST_OTLP_RUN` 是无连字符的 GUID 时，将副本的服务名改为 `nexus-场景-运行标识`，将追踪与指标转发到指定的本机回环端口，禁用代理和重定向。默认不转发，不改变接收端原始记录。
