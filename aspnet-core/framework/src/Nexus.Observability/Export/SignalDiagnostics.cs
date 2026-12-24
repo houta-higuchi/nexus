@@ -46,7 +46,7 @@ public sealed class SignalDiagnostics
 
     internal void Dequeue(int count) => Interlocked.Add(ref pending, -count);
 
-    internal void Complete(bool success, int count)
+    internal void Complete(bool success, long count)
     {
         var now = DateTimeOffset.UtcNow;
         if (success)

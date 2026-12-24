@@ -49,6 +49,7 @@ public sealed class WorkerTelemetryTests
         await host.StopAsync();
         Assert.DoesNotContain(receiver.Spans, s => s.Name == "worker.run");
         Assert.True(Assert.Single(receiver.Spans, s => s.Name == "test.dispose").ParentSpanId.IsEmpty);
+        Assert.Equal(0, Assert.Single(receiver.Instruments.Last(m => m.Name == "nexus.job.last_result").Gauge.Points).Integer);
         var resources = receiver.Metrics.Where(r => r.Scopes.SelectMany(s => s.Metrics)
             .Any(m => m.Name == "nexus.job.executions"));
         Assert.All(resources, r => Assert.Contains(r.Resource.Attributes, a =>
@@ -121,6 +122,12 @@ public sealed class WorkerTelemetryTests
         Assert.Equal(2, duration.Single(p => p.Attributes.Any(a => a.Value.Text == "success")).Sum);
         var lastRun = receiver.Instruments.Last(m => m.Name == "nexus.job.last_execution").Gauge.Points;
         Assert.Equal(clock.GetUtcNow().ToUnixTimeSeconds(), Assert.Single(lastRun).Integer);
+        var result = receiver.Instruments.Last(m => m.Name == "nexus.job.last_result").Gauge.Points;
+        Assert.Equal(2, Assert.Single(result).Integer);
+        Assert.Equal(3, receiver.Records.Count(r => r.Body.Text == "Periodic job {Job} completed with {Result}"));
+        var failure = Assert.Single(receiver.Records, r => r.Body.Text == "Periodic job {Job} failed with {ErrorType}");
+        Assert.Equal(roots[1].SpanId, failure.SpanId);
+        Assert.Equal("InvalidOperationException", failure.Attributes.Single(a => a.Key == "ErrorType").Value.Text);
         Assert.All(receiver.Payloads, bytes => Assert.DoesNotContain("secret-message", System.Text.Encoding.UTF8.GetString(bytes)));
         await OtlpReplay.SendAsync(receiver, "worker");
     }

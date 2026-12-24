@@ -32,16 +32,19 @@ internal sealed class OtlpHandler : DelegatingHandler
         content.CopyTo(buffer, null, token);
         var count = Replace(request, buffer.ToArray());
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown);
-        var success = false;
+        long? rejected = null;
+        HttpResponseMessage? response = null;
         try
         {
-            var response = base.Send(request, limit.Token);
-            success = response.IsSuccessStatusCode;
+            response = base.Send(request, limit.Token);
+            // SDK 的同步 HTTP 导出入口也要在同一个取消期限内读完响应。
+            rejected = ReadRejectionsAsync(response, limit.Token).GetAwaiter().GetResult();
             return response;
         }
         finally
         {
-            signal.Complete(success, count);
+            if (rejected == null) response?.Dispose();
+            signal.Complete(rejected == 0, rejected is >= 0 ? rejected.Value : count);
         }
     }
 
@@ -50,20 +53,34 @@ internal sealed class OtlpHandler : DelegatingHandler
         using var content = request.Content!;
         var count = Replace(request, await content.ReadAsByteArrayAsync(token));
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown);
-        var success = false;
+        long? rejected = null;
+        HttpResponseMessage? response = null;
         try
         {
-            var response = await base.SendAsync(request, limit.Token);
-            if (grpc) await response.Content.LoadIntoBufferAsync(65536, limit.Token);
-            success = response.IsSuccessStatusCode && (!grpc ||
-                (response.TrailingHeaders.TryGetValues("grpc-status", out var status) ||
-                 response.Headers.TryGetValues("grpc-status", out status)) && status.SequenceEqual(["0"]));
+            response = await base.SendAsync(request, limit.Token).ConfigureAwait(false);
+            rejected = await ReadRejectionsAsync(response, limit.Token).ConfigureAwait(false);
             return response;
         }
         finally
         {
-            signal.Complete(success, count);
+            if (rejected == null) response?.Dispose();
+            signal.Complete(rejected == 0, rejected is >= 0 ? rejected.Value : count);
         }
+    }
+
+    private async Task<long> ReadRejectionsAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        await response.Content.LoadIntoBufferAsync(65536, token).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode || grpc &&
+            (!(response.TrailingHeaders.TryGetValues("grpc-status", out var status) ||
+               response.Headers.TryGetValues("grpc-status", out status)) || !status.SequenceEqual(["0"])))
+            return -1;
+        var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        if (grpc && (bytes.Length < 5 || bytes[0] != 0 ||
+            BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1)) != bytes.Length - 5))
+            throw new InvalidDataException();
+        var result = ExportResponse.Parser.WithDiscardUnknownFields(true).ParseFrom(bytes.AsSpan(grpc ? 5 : 0));
+        return result.PartialSuccess?.Rejected ?? 0;
     }
 
     private int Replace(HttpRequestMessage request, byte[] bytes)

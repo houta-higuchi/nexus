@@ -35,7 +35,7 @@ public static class ObservabilityExtensions
     }
 
     public static IServiceCollection AddNexusObservability(this IServiceCollection services,
-        IConfiguration configuration, string environmentName = "Production")
+        IConfiguration configuration, string? environmentName = null)
     {
         if (services.Any(item => item.ServiceType == typeof(IOptions<ObservabilityOptions>))) return services;
         var options = new ObservabilityOptions(configuration);
@@ -59,6 +59,10 @@ public static class ObservabilityExtensions
         var policy = Policy(services);
         PostgreSqlCommands.Configure(policy);
         RedisPolicy.Configure(policy, options.Redis);
+        environmentName ??= services.LastOrDefault(s => s.ServiceType == typeof(IHostEnvironment))
+            ?.ImplementationInstance is IHostEnvironment environment
+                ? environment.EnvironmentName
+                : configuration[HostDefaults.EnvironmentKey] ?? Environments.Production;
         var instance = Guid.NewGuid().ToString("N");
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown";
         var builder = services.AddOpenTelemetry().ConfigureResource(resource => resource
