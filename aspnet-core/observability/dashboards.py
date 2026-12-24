@@ -49,3 +49,35 @@ def query(api, dashboard, panel_title, start_ms, end_ms):
 
     result = wait_for(panel_title, execute)
     return result["data"]["results"][0]["data"] or []
+
+
+def increments(metrics, scope="1"):
+    """累计量按实例序列去重。窗口前只带入每条活跃序列最后一点，兼容超过五分钟的中断。"""
+    names = ", ".join(repr(m) for m in metrics)
+    return f"""
+        WITH current_points AS (
+            SELECT fingerprint, metric_name, unix_milli, max(value) AS reading
+            FROM signoz_metrics.distributed_samples_v4
+            WHERE metric_name IN ({names})
+              AND unix_milli >= $start_timestamp_ms AND unix_milli < $end_timestamp_ms
+            GROUP BY fingerprint, metric_name, unix_milli
+        ), readings AS (
+            SELECT * FROM current_points
+            UNION ALL
+            SELECT fingerprint, metric_name, unix_milli, max(value) AS reading
+            FROM signoz_metrics.distributed_samples_v4
+            WHERE metric_name IN ({names}) AND unix_milli < $start_timestamp_ms
+              AND fingerprint GLOBAL IN (SELECT fingerprint FROM current_points)
+            GROUP BY fingerprint, metric_name, unix_milli
+            ORDER BY unix_milli DESC LIMIT 1 BY fingerprint, metric_name
+        ), differences AS (
+            SELECT *, lagInFrame(reading) OVER (PARTITION BY fingerprint, metric_name ORDER BY unix_milli) AS previous
+            FROM readings
+        )
+        SELECT metric_name, unix_milli, tags,
+               if(reading < previous, reading, reading - previous) AS delta
+        FROM differences GLOBAL INNER JOIN (
+            SELECT fingerprint, any(labels) AS tags FROM signoz_metrics.distributed_time_series_v4
+            WHERE metric_name IN ({names}) AND {scope} GROUP BY fingerprint
+        ) AS series USING fingerprint
+        WHERE unix_milli >= $start_timestamp_ms"""

@@ -53,7 +53,7 @@ internal static class LoginEndpoints
         services.AddScoped<SessionHandler>();
         services.AddScoped<AuthorizationHandler>();
         services.AddScoped<ProfileEndpoints>();
-        services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4));
+        services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4), "http.logout", bufferResponse: true);
         services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
         services.AddAuthentication().AddCookie(Cookie, o =>
         {

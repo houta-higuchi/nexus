@@ -94,6 +94,7 @@ class Ingestion(unittest.TestCase):
 
     def verify(self, stack, admin, port, tls, count, nodes):
         service = "nexus-ingress-" + secrets.token_hex(5)
+        stack_frames = "Nexus.Iam.Host.RunAsync\nSystem.Net.Http.<<SendAsync>g__Core|83_0>d.MoveNext"
         expected = [secrets.token_hex(16) for _ in range(count)]
         end = int(time.time() * 1000)
         start = end - 90000
@@ -101,6 +102,9 @@ class Ingestion(unittest.TestCase):
         for index, trace in enumerate(expected):
             stamp = (end - 30000 - index) * 1000000
             for kind, record, item in batch(trace, stamp):
+                if kind == "Logs" and index == 0:
+                    item["attributes"] = [a for a in item["attributes"] if a["key"] != "SafeStack"]
+                    item["attributes"].append(attribute("SafeStack", stack_frames))
                 resources = []
                 for env in ("Production", "Testing"):
                     resource = {"attributes": [attribute("service.name", service),
@@ -113,7 +117,12 @@ class Ingestion(unittest.TestCase):
                     records = [sample]
                     if kind == "Logs":
                         records.append(dict(sample, body={"stringValue": "sentinel-body"}))
-                    resources.append({"resource": resource, "scope" + kind: [{record: records}]})
+                    else:
+                        records.append(dict(sample, name="sentinel-name"))
+                    scope = {"name": "sentinel-scope", "version": "sentinel-version"}
+                    resources.append({"resource": resource, "schemaUrl": "https://sentinel-resource.invalid",
+                                      "scope" + kind: [{"scope": scope, "schemaUrl": "https://sentinel-scope.invalid",
+                                                       record: records}]})
                 signal = "traces" if kind == "Spans" else kind.lower()
                 payload = {"resource" + kind: resources}
                 if index == 0 and signal == "logs":
@@ -133,8 +142,19 @@ class Ingestion(unittest.TestCase):
             self.assertCountEqual([row["trace_id"] for row in rows], expected)
             self.assertNotIn("sentinel-", json.dumps(rows))
             if signal == "logs":
+                self.assertEqual([row["trace_id"] for row in rows
+                                  if (row.get("attributes_string") or {}).get("SafeStack") == stack_frames], [expected[0]])
                 self.assertEqual({row["resources_string"]["nexus.collector.id"] for row in rows}, nodes)
             print(signal, len(rows), flush=True)
+
+        raw = admin.scalar(f"""
+            SELECT trace_id, name, attributes_string, events, status_message
+            FROM signoz_traces.distributed_signoz_index_v3
+            WHERE resources_string['service.name'] = '{service}'
+              AND timestamp >= fromUnixTimestamp64Milli($start_timestamp_ms)
+              AND timestamp < fromUnixTimestamp64Milli($end_timestamp_ms)""", start, end)
+        self.assertCountEqual([row[0] for row in raw], expected)
+        self.assertNotIn("sentinel-", json.dumps(raw))
 
         def ready():
             points = counter(admin, start, end, service)
@@ -173,17 +193,13 @@ def counter(admin, start, end, service):
         GLOBAL INNER JOIN (
             SELECT fingerprint, any(labels) AS labels_raw
             FROM signoz_metrics.distributed_time_series_v4
-            WHERE metric_name = 'nexus.ingestion.probe'
+            WHERE metric_name IN ('nexus.ingestion.probe', 'sentinel-name')
               AND JSONExtractString(labels, 'service.name') = '{service}'
             GROUP BY fingerprint
         ) AS series USING fingerprint
-        WHERE metric_name = 'nexus.ingestion.probe'
+        WHERE metric_name IN ('nexus.ingestion.probe', 'sentinel-name')
           AND unix_milli >= $start_timestamp_ms AND unix_milli < $end_timestamp_ms"""
-    response = admin.request("/api/v5/query_range", {
-        "schemaVersion": "v1", "start": start, "end": end, "requestType": "scalar",
-        "compositeQuery": {"queries": [{"type": "clickhouse_sql", "spec": {"name": "A", "query": sql}}]},
-        "formatOptions": {"formatTableResultForUI": True, "fillGaps": False}, "noCache": True})
-    return response["data"]["results"][0]["data"] or []
+    return admin.scalar(sql, start, end)
 
 
 def attribute(key, value):
@@ -191,13 +207,23 @@ def attribute(key, value):
 
 
 def batch(trace, stamp):
-    item = {"traceId": trace, "spanId": secrets.token_hex(8), "attributes": [attribute("token", "sentinel-token")]}
+    item = {"traceId": trace, "spanId": secrets.token_hex(8), "attributes": [attribute("token", "sentinel-token"),
+            attribute("nexus.ai.outcome", "sentinel-outcome"),
+            attribute("db.query.text", "SELECT 'sentinel-raw-sql'"),
+            attribute("http.route", "/users/sentinel-route"),
+            attribute("SafeStack", "Exception: sentinel-message")]}
     yield "Logs", "logRecords", dict(item, timeUnixNano=str(stamp), severityNumber=9,
                                      body={"stringValue": "Redis connection established"})
     yield "Spans", "spans", dict(item, name="http.server", kind=2,
+                                 status={"code": 2, "message": "sentinel-error"},
+                                 events=[{"name": "sentinel-event", "timeUnixNano": str(stamp)}],
                                  startTimeUnixNano=str(stamp - 1000000), endTimeUnixNano=str(stamp))
     point = {"timeUnixNano": str(stamp), "startTimeUnixNano": str(stamp - 1000000), "asInt": "1",
-             "attributes": [attribute("token", "sentinel-token")]}
+             "attributes": [attribute("token", "sentinel-token"),
+            attribute("nexus.ai.outcome", "sentinel-outcome"),
+            attribute("db.query.text", "SELECT 'sentinel-raw-sql'"),
+            attribute("http.route", "/users/sentinel-route"),
+            attribute("SafeStack", "Exception: sentinel-message")]}
     yield "Metrics", "metrics", {"name": "nexus.ingestion.probe", "unit": "1",
                                   "sum": {"aggregationTemporality": 1, "isMonotonic": True, "dataPoints": [point]}}
 

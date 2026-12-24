@@ -33,6 +33,8 @@ public sealed class RuntimeTests
         Assert.Equal(2, instances.Length);
         foreach (var instance in instances)
         {
+            Assert.All(instance, group => Assert.Contains(group.Resource.Attributes,
+                a => a.Key == "deployment.environment.name" && a.Value.Text == "Staging"));
             Assert.True(Guid.TryParse(instance.Key, out _));
             var service = Assert.Single(instance.Select(group =>
                 group.Resource.Attributes.Single(a => a.Key == "service.name").Value.Text).Distinct());
@@ -51,7 +53,7 @@ public sealed class RuntimeTests
 
         IHost CreateHost(string name)
         {
-            var builder = Host.CreateApplicationBuilder();
+            var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Staging" });
             receiver.Configure(builder.Configuration, name);
             builder.Services.AddNexusObservability(builder.Configuration);
             return builder.Build();

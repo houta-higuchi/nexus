@@ -66,10 +66,11 @@ internal sealed class PeriodicWorker<TJob> : BackgroundService where TJob : clas
         catch (Exception error)
         {
             result = "failure";
-            logger.LogError("Periodic job {Job} failed with {ErrorType}", job, error.GetType().Name);
+            logger.LogError(WorkerTelemetry.Failure, job, error.GetType().Name);
         }
         finally
         {
+            logger.LogInformation(WorkerTelemetry.Summary, job, result);
             if (telemetry != null) WorkerTelemetry.Finish(activity, job, result, clock, start);
         }
     }

@@ -24,8 +24,14 @@ public static class IamHost
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         await builder.Configuration.AddNacosAsync(cancellationToken);
         builder.Host.UseAutofac();
-        builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => IssuerTransport.Create(builder.Configuration));
+        builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10), bufferResponse: true)
+            .ConfigurePrimaryHttpMessageHandler(() =>
+            {
+                var settings = builder.Configuration.GetSection("Nexus:HttpClients:Issuer");
+                Uri.TryCreate(builder.Configuration["Issuer"], UriKind.Absolute, out var issuer);
+                return ClientCertificateTransport.Create(issuer, target => target.AbsolutePath == "/auth/session",
+                    settings["ClientCertificate"], settings["ClientCertificatePassword"]);
+            });
         builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
             .Configure<ICorrelationIdProvider, IConfiguration>((options, correlations, config) =>
             {

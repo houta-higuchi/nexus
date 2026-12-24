@@ -45,7 +45,9 @@ processors:
     logs:
       log_record:
         - >-
-          body != "Redis connection established"
+          body != "Periodic job {Job} failed with {ErrorType}"
+          and body != "Periodic job {Job} completed with {Result}"
+          and body != "Redis connection established"
           and body != "Redis connection could not be established ({FailureType})"
           and body != "Redis connection failed ({FailureType})"
           and body != "Redis connection restored"
@@ -53,50 +55,129 @@ processors:
           and body != "{Service} {Method} {Route} {StatusCode} in {ElapsedMs}ms CorrelationId={CorrelationId} TraceId={TraceId} SpanId={SpanId} UserId={UserId} TenantId={TenantId}"
           and body != "HTTP {StatusCode} {ErrorCode} {ExceptionType} CorrelationId={CorrelationId} TraceId={TraceId} SpanId={SpanId} {SafeStack}"
     traces:
+      span:
+        - 'not IsMatch(name, "^(http[.](client|server|proxy|logout|oidc)|redis[.](command|connect)|worker[.]run|invoke_agent (knowledge|reviewer)|decision|retrieval knowledge|chat nexus-chat|execute_tool (lookup|verify)|[A-Z][A-Za-z0-9]{0,63}AppService[.][A-Z][A-Za-z0-9]{0,63}Async|SELECT|UPDATE|INSERT|DELETE|MERGE|CALL|OTHER)$")'
       spanevent:
         - 'true'
+    metrics:
+      metric:
+        - 'not IsMatch(name, "^(nexus[.](probe|ingestion[.]probe|job[.](executions|duration|last_execution|last_result)|http[.](server|client)[.]requests|runtime[.]gc[.](heap[.]size|collections)|postgresql[.]commands|redis[.](cache[.]lookups|(command|connection)[.]duration)|telemetry[.](queue[.]size|export[.]failures|dropped|last_success)|ai[.](agent[.]iterations|model[.](attempts|retries|first_token)|tool[.]calls|tokens|usage[.]unknown|operation[.]duration|retrieval[.]candidates))|http[.](server|client)[.]request[.]duration|db[.]client[.]operation[.]duration|dotnet[.]thread_pool[.]thread[.]count|process[.](cpu[.]utilization|memory[.]usage))$")'
   transform/allowlist:
     error_mode: propagate
     trace_statements:
       - context: resource
         statements: &resource
-          - >-
-            keep_keys(attributes, ["service.name", "service.version", "service.namespace", "service.instance.id",
-              "deployment.environment.name"])
+          - 'set(schema_url, "")'
+          - keep_keys(attributes, ["service.name", "service.version", "service.namespace", "service.instance.id", "deployment.environment.name"])
+          - 'delete_key(attributes, "service.name") where attributes["service.name"] != nil and (not IsString(attributes["service.name"]) or not IsMatch(attributes["service.name"], "^(nexus-[a-z0-9][a-z0-9-]{0,119})$"))'
+          - 'delete_key(attributes, "service.version") where attributes["service.version"] != nil and (not IsString(attributes["service.version"]) or not IsMatch(attributes["service.version"], "^(unknown|[0-9]+([.][0-9]+){1,3})$"))'
+          - 'delete_key(attributes, "service.namespace") where attributes["service.namespace"] != nil and (not IsString(attributes["service.namespace"]) or not IsMatch(attributes["service.namespace"], "^(nexus)$"))'
+          - 'delete_key(attributes, "service.instance.id") where attributes["service.instance.id"] != nil and (not IsString(attributes["service.instance.id"]) or not IsMatch(attributes["service.instance.id"], "^([a-f0-9]{32}|[0-9]{1,6}|one)$"))'
+          - 'delete_key(attributes, "deployment.environment.name") where attributes["deployment.environment.name"] != nil and (not IsString(attributes["deployment.environment.name"]) or not IsMatch(attributes["deployment.environment.name"], "^([a-zA-Z0-9_]{1,32})$"))'
+
+      - context: scope
+        statements: &scope
+          - 'set(schema_url, "")'
+          - 'set(name, "Nexus")'
+          - 'set(version, "")'
+          - 'delete_matching_keys(attributes, ".*")'
       - context: span
         statements:
-          - >-
-            keep_keys(attributes, ["http.request.method", "http.response.status_code", "http.route",
-              "nexus.application.outcome", "nexus.job.name", "nexus.job.result", "nexus.redis.cache.result",
-              "nexus.redis.command", "nexus.redis.result", "db.operation.name", "nexus.db.result", "nexus.db.error",
-              "db.system.name", "db.namespace", "db.query.text", "db.query.fingerprint", "gen_ai.agent.name",
-              "gen_ai.provider.name", "gen_ai.operation.name", "gen_ai.request.model", "gen_ai.response.model",
-              "gen_ai.tool.name", "gen_ai.data_source.id", "gen_ai.response.time_to_first_chunk",
-              "nexus.ai.outcome", "nexus.ai.retry", "nexus.ai.usage", "nexus.ai.token.type", "error.type",
-              "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "gen_ai.usage.cache_read.input_tokens",
-              "nexus.ai.iteration", "nexus.ai.iterations", "nexus.ai.candidates"])
           - 'set(status.message, "")'
+          - 'set(trace_state, "")'
+          - keep_keys(attributes, ["http.request.method", "http.route", "nexus.job.name", "nexus.job.result", "nexus.redis.cache.result", "nexus.redis.command", "nexus.redis.result", "db.operation.name", "nexus.db.result", "nexus.db.error", "gen_ai.agent.name", "gen_ai.provider.name", "gen_ai.operation.name", "gen_ai.request.model", "gen_ai.response.model", "gen_ai.tool.name", "nexus.ai.outcome", "nexus.ai.token.type", "http.response.status_code", "nexus.application.outcome", "db.system.name", "db.namespace", "db.query.text", "db.query.fingerprint", "gen_ai.data_source.id", "gen_ai.response.time_to_first_chunk", "nexus.ai.retry", "nexus.ai.usage", "error.type", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "gen_ai.usage.cache_read.input_tokens", "nexus.ai.iteration", "nexus.ai.iterations", "nexus.ai.candidates"])
+          - 'delete_key(attributes, "http.request.method") where attributes["http.request.method"] != nil and (not IsString(attributes["http.request.method"]) or not IsMatch(attributes["http.request.method"], "^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|TRACE|CONNECT)$"))'
+          - 'delete_key(attributes, "http.route") where attributes["http.route"] != nil and (not IsString(attributes["http.route"]) or not IsMatch(attributes["http.route"], "^(unmatched|static|probe|/?(api/iam/(applications(/[{]code[}])?|audit|clients(/[{]id[}](/rotate)?)?|roles(/permissions|/[{]id:guid[}])?|sessions|users(/[{]id:guid[}](/(active|force-logout|password|roles|unlock))?)?)|api/[{][*][*]path[}]|(api/)?users/[{]id[}]|auth/(apps|context|login|logout|profile|session)|bff/(portal|profile|user/workbench)|connect/(authorize|token)|devices(/[{]id:guid[}]/logout)?|logins|password|normal|fast|bad|low|edge|spike|ai|export|health|ready|live|healthz|readyz|livez))$"))'
+          - 'delete_key(attributes, "nexus.job.name") where attributes["nexus.job.name"] != nil and (not IsString(attributes["nexus.job.name"]) or not IsMatch(attributes["nexus.job.name"], "^([A-Z][A-Za-z0-9]{0,63}Job|cleanup)$"))'
+          - 'delete_key(attributes, "nexus.job.result") where attributes["nexus.job.result"] != nil and (not IsString(attributes["nexus.job.result"]) or not IsMatch(attributes["nexus.job.result"], "^(success|failure|cancelled)$"))'
+          - 'delete_key(attributes, "nexus.redis.cache.result") where attributes["nexus.redis.cache.result"] != nil and (not IsString(attributes["nexus.redis.cache.result"]) or not IsMatch(attributes["nexus.redis.cache.result"], "^(hit|miss)$"))'
+          - 'delete_key(attributes, "nexus.redis.command") where attributes["nexus.redis.command"] != nil and (not IsString(attributes["nexus.redis.command"]) or not IsMatch(attributes["nexus.redis.command"], "^(GET|SET|EXPIRE|DEL|TTL|SADD|SMEMBERS|EXISTS|PING|LOCK_RELEASE)$"))'
+          - 'delete_key(attributes, "nexus.redis.result") where attributes["nexus.redis.result"] != nil and (not IsString(attributes["nexus.redis.result"]) or not IsMatch(attributes["nexus.redis.result"], "^(success|failure|timeout|connection_error|cancelled)$"))'
+          - 'delete_key(attributes, "db.operation.name") where attributes["db.operation.name"] != nil and (not IsString(attributes["db.operation.name"]) or not IsMatch(attributes["db.operation.name"], "^(SELECT|UPDATE|INSERT|DELETE|MERGE|CALL|OTHER)$"))'
+          - 'delete_key(attributes, "nexus.db.result") where attributes["nexus.db.result"] != nil and (not IsString(attributes["nexus.db.result"]) or not IsMatch(attributes["nexus.db.result"], "^(success|failure)$"))'
+          - 'delete_key(attributes, "nexus.db.error") where attributes["nexus.db.error"] != nil and (not IsString(attributes["nexus.db.error"]) or not IsMatch(attributes["nexus.db.error"], "^(data|constraint|connection|transaction|syntax|cancelled|timeout|other)$"))'
+          - 'delete_key(attributes, "gen_ai.agent.name") where attributes["gen_ai.agent.name"] != nil and (not IsString(attributes["gen_ai.agent.name"]) or not IsMatch(attributes["gen_ai.agent.name"], "^(knowledge|reviewer)$"))'
+          - 'delete_key(attributes, "gen_ai.provider.name") where attributes["gen_ai.provider.name"] != nil and (not IsString(attributes["gen_ai.provider.name"]) or not IsMatch(attributes["gen_ai.provider.name"], "^(nexus[.]synthetic)$"))'
+          - 'delete_key(attributes, "gen_ai.operation.name") where attributes["gen_ai.operation.name"] != nil and (not IsString(attributes["gen_ai.operation.name"]) or not IsMatch(attributes["gen_ai.operation.name"], "^(invoke_agent|retrieval|chat|execute_tool)$"))'
+          - 'delete_key(attributes, "gen_ai.request.model") where attributes["gen_ai.request.model"] != nil and (not IsString(attributes["gen_ai.request.model"]) or not IsMatch(attributes["gen_ai.request.model"], "^(nexus-chat)$"))'
+          - 'delete_key(attributes, "gen_ai.response.model") where attributes["gen_ai.response.model"] != nil and (not IsString(attributes["gen_ai.response.model"]) or not IsMatch(attributes["gen_ai.response.model"], "^(nexus-chat-v1)$"))'
+          - 'delete_key(attributes, "gen_ai.tool.name") where attributes["gen_ai.tool.name"] != nil and (not IsString(attributes["gen_ai.tool.name"]) or not IsMatch(attributes["gen_ai.tool.name"], "^(lookup|verify)$"))'
+          - 'delete_key(attributes, "nexus.ai.outcome") where attributes["nexus.ai.outcome"] != nil and (not IsString(attributes["nexus.ai.outcome"]) or not IsMatch(attributes["nexus.ai.outcome"], "^(success|failure|cancelled|limit)$"))'
+          - 'delete_key(attributes, "nexus.ai.token.type") where attributes["nexus.ai.token.type"] != nil and (not IsString(attributes["nexus.ai.token.type"]) or not IsMatch(attributes["nexus.ai.token.type"], "^(input|output|cache_read)$"))'
+          - 'delete_key(attributes, "http.response.status_code") where attributes["http.response.status_code"] != nil and (not IsInt(attributes["http.response.status_code"]))'
+          - 'delete_key(attributes, "nexus.application.outcome") where attributes["nexus.application.outcome"] != nil and (not IsString(attributes["nexus.application.outcome"]) or not IsMatch(attributes["nexus.application.outcome"], "^(success|failure|denied)$"))'
+          - 'delete_key(attributes, "db.system.name") where attributes["db.system.name"] != nil and (not IsString(attributes["db.system.name"]) or not IsMatch(attributes["db.system.name"], "^(postgresql)$"))'
+          - 'delete_key(attributes, "db.namespace") where attributes["db.namespace"] != nil and (not IsString(attributes["db.namespace"]) or not IsMatch(attributes["db.namespace"], "^([A-Za-z0-9_]{1,63})$"))'
+          - 'delete_key(attributes, "db.query.text") where attributes["db.query.text"] != nil and (not IsString(attributes["db.query.text"]) or not IsMatch(attributes["db.query.text"], "^((SELECT|UPDATE|INSERT|DELETE|MERGE|CALL|OTHER)( (SELECT|UPDATE|INSERT|DELETE|MERGE|CALL|OTHER|FROM|AS|WHERE|AND|OR|NOT|IS|IN|LIKE|JOIN|INNER|LEFT|RIGHT|ON|ORDER|BY|ASC|DESC|GROUP|HAVING|LIMIT|OFFSET|DISTINCT|RETURNING|SET|INTO|VALUES|COUNT|EXISTS|PG_SLEEP|[(),.=<>*+?#-]|<=|>=|<>|::))+)$"))'
+          - 'delete_key(attributes, "db.query.fingerprint") where attributes["db.query.fingerprint"] != nil and (not IsString(attributes["db.query.fingerprint"]) or not IsMatch(attributes["db.query.fingerprint"], "^([a-f0-9]{64})$"))'
+          - 'delete_key(attributes, "gen_ai.data_source.id") where attributes["gen_ai.data_source.id"] != nil and (not IsString(attributes["gen_ai.data_source.id"]) or not IsMatch(attributes["gen_ai.data_source.id"], "^(knowledge)$"))'
+          - 'delete_key(attributes, "gen_ai.response.time_to_first_chunk") where attributes["gen_ai.response.time_to_first_chunk"] != nil and (not IsInt(attributes["gen_ai.response.time_to_first_chunk"]) and not IsDouble(attributes["gen_ai.response.time_to_first_chunk"]))'
+          - 'delete_key(attributes, "nexus.ai.retry") where attributes["nexus.ai.retry"] != nil and (not IsBool(attributes["nexus.ai.retry"]))'
+          - 'delete_key(attributes, "nexus.ai.usage") where attributes["nexus.ai.usage"] != nil and (not IsString(attributes["nexus.ai.usage"]) or not IsMatch(attributes["nexus.ai.usage"], "^(known|unknown)$"))'
+          - 'delete_key(attributes, "error.type") where attributes["error.type"] != nil and (not IsString(attributes["error.type"]) or not IsMatch(attributes["error.type"], "^(timeout)$"))'
+          - 'delete_key(attributes, "gen_ai.usage.input_tokens") where attributes["gen_ai.usage.input_tokens"] != nil and (not IsInt(attributes["gen_ai.usage.input_tokens"]))'
+          - 'delete_key(attributes, "gen_ai.usage.output_tokens") where attributes["gen_ai.usage.output_tokens"] != nil and (not IsInt(attributes["gen_ai.usage.output_tokens"]))'
+          - 'delete_key(attributes, "gen_ai.usage.cache_read.input_tokens") where attributes["gen_ai.usage.cache_read.input_tokens"] != nil and (not IsInt(attributes["gen_ai.usage.cache_read.input_tokens"]))'
+          - 'delete_key(attributes, "nexus.ai.iteration") where attributes["nexus.ai.iteration"] != nil and (not IsInt(attributes["nexus.ai.iteration"]))'
+          - 'delete_key(attributes, "nexus.ai.iterations") where attributes["nexus.ai.iterations"] != nil and (not IsInt(attributes["nexus.ai.iterations"]))'
+          - 'delete_key(attributes, "nexus.ai.candidates") where attributes["nexus.ai.candidates"] != nil and (not IsInt(attributes["nexus.ai.candidates"]))'
+
     log_statements:
       - context: resource
         statements: *resource
+      - context: scope
+        statements: *scope
       - context: log
         statements:
-          - >-
-            keep_keys(attributes, ["CorrelationId", "Method", "StatusCode", "ElapsedMs", "Route", "ErrorCode",
-              "ExceptionType", "SafeStack", "nexus.ai.outcome"])
+          - 'set(severity_text, "")'
           - 'set(resource.attributes["nexus.collector.id"], "${env:HOSTNAME}")'
+          - keep_keys(attributes, ["CorrelationId", "Method", "Route", "StatusCode", "ElapsedMs", "ErrorCode", "ExceptionType", "SafeStack", "nexus.ai.outcome", "Job", "Result", "ErrorType"])
+          - 'delete_key(attributes, "CorrelationId") where attributes["CorrelationId"] != nil and (not IsString(attributes["CorrelationId"]) or not IsMatch(attributes["CorrelationId"], "^([a-fA-F0-9]{32})$"))'
+          - 'delete_key(attributes, "Method") where attributes["Method"] != nil and (not IsString(attributes["Method"]) or not IsMatch(attributes["Method"], "^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|TRACE|CONNECT)$"))'
+          - 'delete_key(attributes, "Route") where attributes["Route"] != nil and (not IsString(attributes["Route"]) or not IsMatch(attributes["Route"], "^(unmatched|static|probe|/?(api/iam/(applications(/[{]code[}])?|audit|clients(/[{]id[}](/rotate)?)?|roles(/permissions|/[{]id:guid[}])?|sessions|users(/[{]id:guid[}](/(active|force-logout|password|roles|unlock))?)?)|api/[{][*][*]path[}]|(api/)?users/[{]id[}]|auth/(apps|context|login|logout|profile|session)|bff/(portal|profile|user/workbench)|connect/(authorize|token)|devices(/[{]id:guid[}]/logout)?|logins|password|normal|fast|bad|low|edge|spike|ai|export|health|ready|live|healthz|readyz|livez))$"))'
+          - 'delete_key(attributes, "StatusCode") where attributes["StatusCode"] != nil and (not IsInt(attributes["StatusCode"]))'
+          - 'delete_key(attributes, "ElapsedMs") where attributes["ElapsedMs"] != nil and (not IsInt(attributes["ElapsedMs"]) and not IsDouble(attributes["ElapsedMs"]))'
+          - 'delete_key(attributes, "ErrorCode") where attributes["ErrorCode"] != nil and (not IsString(attributes["ErrorCode"]) or not IsMatch(attributes["ErrorCode"], "^(InternalError|Unavailable)$"))'
+          - 'delete_key(attributes, "ExceptionType") where attributes["ExceptionType"] != nil and (not IsString(attributes["ExceptionType"]) or not IsMatch(attributes["ExceptionType"], "^([A-Z][a-zA-Z0-9]{0,90}Exception)$"))'
+          - 'delete_key(attributes, "SafeStack") where attributes["SafeStack"] != nil and (not IsString(attributes["SafeStack"]) or not IsMatch(attributes["SafeStack"], "^([A-Za-z0-9_.<>`+\\n]|[|][0-9]+_[0-9]+)+$"))'
+          - 'delete_key(attributes, "nexus.ai.outcome") where attributes["nexus.ai.outcome"] != nil and (not IsString(attributes["nexus.ai.outcome"]) or not IsMatch(attributes["nexus.ai.outcome"], "^(success|failure|cancelled|limit)$"))'
+          - 'delete_key(attributes, "Job") where attributes["Job"] != nil and (not IsString(attributes["Job"]) or not IsMatch(attributes["Job"], "^([A-Z][A-Za-z0-9]{0,63}Job|cleanup)$"))'
+          - 'delete_key(attributes, "Result") where attributes["Result"] != nil and (not IsString(attributes["Result"]) or not IsMatch(attributes["Result"], "^(success|failure|cancelled)$"))'
+          - 'delete_key(attributes, "ErrorType") where attributes["ErrorType"] != nil and (not IsString(attributes["ErrorType"]) or not IsMatch(attributes["ErrorType"], "^([A-Z][a-zA-Z0-9]{0,90}Exception)$"))'
+
     metric_statements:
       - context: resource
         statements: *resource
+      - context: scope
+        statements: *scope
+      - context: metric
+        statements:
+          - 'set(description, "")'
+          - 'set(unit, "") where not IsMatch(unit, "^(|1|By|s|[{](execution|request|command|iteration|attempt|retry|call|token|document|collection|thread|item|batch|lookup)[}])$")'
       - context: datapoint
         statements:
-          - >-
-            keep_keys(attributes, ["signal", "nexus.job.name", "nexus.job.result", "nexus.redis.cache.result",
-              "nexus.redis.command", "nexus.redis.result", "db.operation.name", "nexus.db.result", "nexus.db.error",
-              "nexus.http.result", "nexus.http.operation", "http.request.method", "http.response.status_code",
-              "http.route", "gen_ai.agent.name", "gen_ai.provider.name", "gen_ai.operation.name",
-              "gen_ai.request.model", "gen_ai.response.model", "gen_ai.tool.name", "nexus.ai.outcome",
-              "nexus.ai.retry", "nexus.ai.usage", "nexus.ai.token.type", "error.type"])
+          - keep_keys(attributes, ["http.request.method", "http.route", "nexus.job.name", "nexus.job.result", "nexus.redis.cache.result", "nexus.redis.command", "nexus.redis.result", "db.operation.name", "nexus.db.result", "nexus.db.error", "gen_ai.agent.name", "gen_ai.provider.name", "gen_ai.operation.name", "gen_ai.request.model", "gen_ai.response.model", "gen_ai.tool.name", "nexus.ai.outcome", "nexus.ai.token.type", "signal", "nexus.http.operation", "nexus.http.result"])
+          - 'delete_key(attributes, "http.request.method") where attributes["http.request.method"] != nil and (not IsString(attributes["http.request.method"]) or not IsMatch(attributes["http.request.method"], "^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|TRACE|CONNECT)$"))'
+          - 'delete_key(attributes, "http.route") where attributes["http.route"] != nil and (not IsString(attributes["http.route"]) or not IsMatch(attributes["http.route"], "^(unmatched|static|probe|/?(api/iam/(applications(/[{]code[}])?|audit|clients(/[{]id[}](/rotate)?)?|roles(/permissions|/[{]id:guid[}])?|sessions|users(/[{]id:guid[}](/(active|force-logout|password|roles|unlock))?)?)|api/[{][*][*]path[}]|(api/)?users/[{]id[}]|auth/(apps|context|login|logout|profile|session)|bff/(portal|profile|user/workbench)|connect/(authorize|token)|devices(/[{]id:guid[}]/logout)?|logins|password|normal|fast|bad|low|edge|spike|ai|export|health|ready|live|healthz|readyz|livez))$"))'
+          - 'delete_key(attributes, "nexus.job.name") where attributes["nexus.job.name"] != nil and (not IsString(attributes["nexus.job.name"]) or not IsMatch(attributes["nexus.job.name"], "^([A-Z][A-Za-z0-9]{0,63}Job|cleanup)$"))'
+          - 'delete_key(attributes, "nexus.job.result") where attributes["nexus.job.result"] != nil and (not IsString(attributes["nexus.job.result"]) or not IsMatch(attributes["nexus.job.result"], "^(success|failure|cancelled)$"))'
+          - 'delete_key(attributes, "nexus.redis.cache.result") where attributes["nexus.redis.cache.result"] != nil and (not IsString(attributes["nexus.redis.cache.result"]) or not IsMatch(attributes["nexus.redis.cache.result"], "^(hit|miss)$"))'
+          - 'delete_key(attributes, "nexus.redis.command") where attributes["nexus.redis.command"] != nil and (not IsString(attributes["nexus.redis.command"]) or not IsMatch(attributes["nexus.redis.command"], "^(GET|SET|EXPIRE|DEL|TTL|SADD|SMEMBERS|EXISTS|PING|LOCK_RELEASE)$"))'
+          - 'delete_key(attributes, "nexus.redis.result") where attributes["nexus.redis.result"] != nil and (not IsString(attributes["nexus.redis.result"]) or not IsMatch(attributes["nexus.redis.result"], "^(success|failure|timeout|connection_error|cancelled)$"))'
+          - 'delete_key(attributes, "db.operation.name") where attributes["db.operation.name"] != nil and (not IsString(attributes["db.operation.name"]) or not IsMatch(attributes["db.operation.name"], "^(SELECT|UPDATE|INSERT|DELETE|MERGE|CALL|OTHER)$"))'
+          - 'delete_key(attributes, "nexus.db.result") where attributes["nexus.db.result"] != nil and (not IsString(attributes["nexus.db.result"]) or not IsMatch(attributes["nexus.db.result"], "^(success|failure)$"))'
+          - 'delete_key(attributes, "nexus.db.error") where attributes["nexus.db.error"] != nil and (not IsString(attributes["nexus.db.error"]) or not IsMatch(attributes["nexus.db.error"], "^(data|constraint|connection|transaction|syntax|cancelled|timeout|other)$"))'
+          - 'delete_key(attributes, "gen_ai.agent.name") where attributes["gen_ai.agent.name"] != nil and (not IsString(attributes["gen_ai.agent.name"]) or not IsMatch(attributes["gen_ai.agent.name"], "^(knowledge|reviewer)$"))'
+          - 'delete_key(attributes, "gen_ai.provider.name") where attributes["gen_ai.provider.name"] != nil and (not IsString(attributes["gen_ai.provider.name"]) or not IsMatch(attributes["gen_ai.provider.name"], "^(nexus[.]synthetic)$"))'
+          - 'delete_key(attributes, "gen_ai.operation.name") where attributes["gen_ai.operation.name"] != nil and (not IsString(attributes["gen_ai.operation.name"]) or not IsMatch(attributes["gen_ai.operation.name"], "^(invoke_agent|retrieval|chat|execute_tool)$"))'
+          - 'delete_key(attributes, "gen_ai.request.model") where attributes["gen_ai.request.model"] != nil and (not IsString(attributes["gen_ai.request.model"]) or not IsMatch(attributes["gen_ai.request.model"], "^(nexus-chat)$"))'
+          - 'delete_key(attributes, "gen_ai.response.model") where attributes["gen_ai.response.model"] != nil and (not IsString(attributes["gen_ai.response.model"]) or not IsMatch(attributes["gen_ai.response.model"], "^(nexus-chat-v1)$"))'
+          - 'delete_key(attributes, "gen_ai.tool.name") where attributes["gen_ai.tool.name"] != nil and (not IsString(attributes["gen_ai.tool.name"]) or not IsMatch(attributes["gen_ai.tool.name"], "^(lookup|verify)$"))'
+          - 'delete_key(attributes, "nexus.ai.outcome") where attributes["nexus.ai.outcome"] != nil and (not IsString(attributes["nexus.ai.outcome"]) or not IsMatch(attributes["nexus.ai.outcome"], "^(success|failure|cancelled|limit)$"))'
+          - 'delete_key(attributes, "nexus.ai.token.type") where attributes["nexus.ai.token.type"] != nil and (not IsString(attributes["nexus.ai.token.type"]) or not IsMatch(attributes["nexus.ai.token.type"], "^(input|output|cache_read)$"))'
+          - 'delete_key(attributes, "signal") where attributes["signal"] != nil and (not IsString(attributes["signal"]) or not IsMatch(attributes["signal"], "^(logs|metrics|traces)$"))'
+          - 'delete_key(attributes, "nexus.http.operation") where attributes["nexus.http.operation"] != nil and (not IsString(attributes["nexus.http.operation"]) or not IsMatch(attributes["nexus.http.operation"], "^(http[.](client|logout|oidc|proxy))$"))'
+          - 'delete_key(attributes, "nexus.http.result") where attributes["nexus.http.result"] != nil and (not IsString(attributes["nexus.http.result"]) or not IsMatch(attributes["nexus.http.result"], "^(success|error|timeout|unauthorized|forbidden|validation|not_found|rate_limited|cancelled|client_error)$"))'
   batch:
     send_batch_size: 10000
     send_batch_max_size: 11000
@@ -168,7 +249,7 @@ service:
       exporters: [clickhousetraces, metadataexporter, signozmeter]
     metrics:
       receivers: [otlp]
-      processors: [filter/production, transform/allowlist, batch]
+      processors: [filter/production, filter/templates, transform/allowlist, batch]
       exporters: [signozclickhousemetrics, metadataexporter, signozmeter]
     metrics/prometheus:
       receivers: [prometheus]

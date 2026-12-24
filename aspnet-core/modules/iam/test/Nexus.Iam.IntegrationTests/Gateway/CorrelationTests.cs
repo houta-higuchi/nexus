@@ -89,15 +89,16 @@ public sealed class CorrelationTests
         if (Environment.GetEnvironmentVariable("NEXUS_IAM_RESPONSES") is not { } output) return;
         var endpoint = new Uri(Environment.GetEnvironmentVariable("NEXUS_IAM_OTLP")!);
         Assert.True(endpoint.IsLoopback);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         using var collector = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
         foreach (var (path, data) in receiver.Requests)
         {
             using var content = new ByteArrayContent(data);
             content.Headers.ContentType = new("application/x-protobuf");
-            using var result = await collector.PostAsync(new Uri(endpoint, path), content);
+            using var result = await collector.PostAsync(new Uri(endpoint, path), content, timeout.Token);
             result.EnsureSuccessStatusCode();
         }
-        await File.WriteAllTextAsync(output, System.Text.Json.JsonSerializer.Serialize(responses));
+        await File.WriteAllTextAsync(output, System.Text.Json.JsonSerializer.Serialize(responses), timeout.Token);
     }
 
     private static async Task<(Dictionary<string, string> Responses, string[] Secrets)> RunWorkloadAsync(

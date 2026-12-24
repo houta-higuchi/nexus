@@ -2,18 +2,15 @@
 from getpass import getpass
 import sys
 
-from dashboards import install
+from dashboards import increments, install
 from signoz import Api
 
 
 def cumulative(metrics, groups, *, average=False):
-    delta = "if(reading < previous, reading, reading - previous)"
-    values = f"sum({delta}) AS observations"
+    values = "sum(delta) AS observations"
     if average:
-        values = f"""sumIf({delta}, endsWith(metric_name, '.count')) AS observations,
-               sumIf({delta}, endsWith(metric_name, '.sum')) / nullIf(observations, 0) AS mean"""
-    # 每个指纹包含实例和维度。先去掉同一时刻的重发，按实例算增量，再合并。
-    names = ", ".join(repr(m) for m in metrics)
+        values = """sumIf(delta, endsWith(metric_name, '.count')) AS observations,
+               sumIf(delta, endsWith(metric_name, '.sum')) / nullIf(observations, 0) AS mean"""
     fields = []
     for alias, key in groups.items():
         expression = f"JSONExtractString(tags, '{key}')"
@@ -21,23 +18,9 @@ def cumulative(metrics, groups, *, average=False):
             expression = f"if(metric_name = 'nexus.ai.usage.unknown', 'unknown_attempts', {expression})"
         fields.append(f"{expression} AS {alias}")
     return f"""
-        WITH readings AS (
-            SELECT fingerprint, metric_name, unix_milli, max(value) AS reading
-            FROM signoz_metrics.distributed_samples_v4
-            WHERE metric_name IN ({names})
-              AND unix_milli >= $start_timestamp_ms - 300000 AND unix_milli < $end_timestamp_ms
-            GROUP BY fingerprint, metric_name, unix_milli
-        ), differences AS (
-            SELECT *, lagInFrame(reading) OVER (PARTITION BY fingerprint ORDER BY unix_milli) AS previous
-            FROM readings
-        )
         SELECT JSONExtractString(tags, 'service.name') AS service, {", ".join(fields)},
                {values}
-        FROM differences GLOBAL INNER JOIN (
-            SELECT fingerprint, any(labels) AS tags FROM signoz_metrics.distributed_time_series_v4
-            WHERE metric_name IN ({names}) GROUP BY fingerprint
-        ) AS series USING fingerprint
-        WHERE unix_milli >= $start_timestamp_ms
+        FROM ({increments(metrics)}) AS points
         GROUP BY service, {", ".join(groups)}"""
 
 

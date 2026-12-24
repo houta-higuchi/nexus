@@ -1,6 +1,8 @@
 # Nexus 统一监测中心需求
 
-首期覆盖 .NET。接入见[运行指南](deployment.md)，实际验证和限制见[实施记录](changes/0004-implementation.md)。参见[技术设计](design.md)、[验收标准](acceptance.md)和[变更记录](changes/0001-design.md)。
+**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](changes/0005-review.md)。
+
+首期覆盖 .NET。接入见[运行指南](deployment.md)，初次实施见[实施记录](changes/0004-implementation.md)，最新验证见[复核与回归](changes/0005-review.md)。参见[技术设计](design.md)、[验收标准](acceptance.md)和[变更记录](changes/0001-design.md)。
 
 ## 使用场景
 

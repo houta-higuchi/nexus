@@ -92,6 +92,13 @@ class Api:
                 self.request(f"/api/v1/settings/ttl?type={signal}&duration={24 * days}h", {})
         wait_for("保留期未生效", lambda: self.retention() == target, 240)
 
+    def scalar(self, sql, start, end=None):
+        response = self.request("/api/v5/query_range", {
+            "schemaVersion": "v1", "start": start, "end": end or int(time.time() * 1000), "requestType": "scalar",
+            "compositeQuery": {"queries": [{"type": "clickhouse_sql", "spec": {"name": "A", "query": sql}}]},
+            "formatOptions": {"formatTableResultForUI": True, "fillGaps": False}, "noCache": True})
+        return response["data"]["results"][0]["data"] or []
+
     def query(self, start, spec, end=None):
         """以 Unix 毫秒为起止时间，返回一条 builder 查询的实际结果。"""
         payload = {

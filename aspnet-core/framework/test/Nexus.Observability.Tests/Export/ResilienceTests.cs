@@ -166,6 +166,51 @@ public sealed class ResilienceTests
         Assert.Single(local, line => line.Contains("signal=metrics state=failed"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Partial_acceptance_reports_only_rejected_items_until_full_successAsync(bool grpc)
+    {
+        var healthy = false;
+        await using var receiver = await OtlpReceiver.StartAsync(grpc, async context =>
+        {
+            if (Volatile.Read(ref healthy)) return true;
+            await context.Request.Body.CopyToAsync(Stream.Null, context.RequestAborted);
+            // Export*ServiceResponse.partial_success 每种信号均用字段 1 表示拒收条数。
+            context.Response.ContentType = grpc ? "application/grpc" : "application/x-protobuf";
+            if (grpc)
+            {
+                context.Response.DeclareTrailer("grpc-status");
+                await context.Response.Body.WriteAsync(new byte[] { 0, 0, 0, 0, 4 }, context.RequestAborted);
+            }
+            await context.Response.Body.WriteAsync(new byte[] { 10, 2, 8, 1 }, context.RequestAborted);
+            if (grpc) context.Response.AppendTrailer("grpc-status", "0");
+            return false;
+        });
+        await using var app = await StartAsync(receiver.Endpoint, grpc);
+        var diagnostics = app.Services.GetRequiredService<ExportDiagnostics>();
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Nexus.Sample");
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("ok", await client.GetStringAsync("/process"));
+            logger.LogWarning("Sample");
+        }
+        var signals = new[] { diagnostics.Traces, diagnostics.Logs, diagnostics.Metrics };
+        await receiver.WaitAsync(() => signals.All(s => s.LastSuccess != null || s.LastFailure != null));
+        Assert.All(signals, signal =>
+        {
+            Assert.Null(signal.LastSuccess);
+            Assert.True(signal.Failures > 0);
+            Assert.Equal(signal.Failures, signal.Dropped);
+        });
+        Volatile.Write(ref healthy, true);
+        Assert.Equal("ok", await client.GetStringAsync("/process"));
+        logger.LogWarning("Sample");
+        await receiver.WaitAsync(() => signals.All(s => s.LastSuccess > s.LastFailure));
+        await app.StopAsync();
+    }
+
     private static async Task<WebApplication> StartAsync(string endpoint, bool grpc = false)
     {
         var builder = WebApplication.CreateBuilder();

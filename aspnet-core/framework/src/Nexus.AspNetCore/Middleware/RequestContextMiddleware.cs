@@ -53,18 +53,25 @@ internal sealed class RequestContextMiddleware : IMiddleware
         using var scope = logger.BeginScope("CorrelationId: {CorrelationId}", id);
         var start = clock.GetTimestamp();
         var activity = trace.Activity;
+        Exception? unhandled = null;
         var completed = false;
         try
         {
             await next(context);
             completed = true;
         }
+        catch (Exception error) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            unhandled = error;
+            activity.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+            throw;
+        }
         finally
         {
             var elapsed = clock.GetElapsedTime(start);
             var route = requestLog.Route(context);
             HttpMetrics.Record(context, route, elapsed, completed);
-            requestLog.WriteFailure(context, logger, id, activity);
+            requestLog.WriteFailure(context, logger, id, activity, unhandled);
             logger.LogInformation(RequestLog.Summary,
                 environment.ApplicationName, context.Request.Method, route, context.Response.StatusCode,
                 elapsed.TotalMilliseconds, id, activity.TraceId, activity.SpanId,

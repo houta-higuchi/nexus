@@ -197,8 +197,4 @@ def metric_labels(api, start, services):
         ) AS series USING fingerprint
         WHERE unix_milli >= $start_timestamp_ms AND unix_milli < $end_timestamp_ms
     """
-    response = api.request("/api/v5/query_range", {
-        "schemaVersion": "v1", "start": start, "end": time.time_ns() // 1_000_000, "requestType": "scalar",
-        "compositeQuery": {"queries": [{"type": "clickhouse_sql", "spec": {"name": "A", "query": sql}}]},
-        "formatOptions": {"formatTableResultForUI": True, "fillGaps": False}, "noCache": True})
-    return [json.loads(row[0]) for row in response["data"]["results"][0]["data"] or []]
+    return [json.loads(row[0]) for row in api.scalar(sql, start)]

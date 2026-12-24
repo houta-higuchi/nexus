@@ -7,7 +7,7 @@
 ```csharp
 using Nexus.HttpClients.Configuration;
 
-builder.Services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4));
+builder.Services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4), "http.logout", bufferResponse: true);
 ```
 
 服务构造函数注入 `IHttpClientFactory`，按需 `CreateClient("logout")` 并释放客户端。注册返回 `IHttpClientBuilder`，可接入强类型客户端或在测试中替换远端处理器。
@@ -32,8 +32,12 @@ builder.Services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(4));
 
 [HttpTraceHandler](Requests/HttpTraceHandler.cs) 为命名客户端、网关代理和 OIDC 后通道建立独立客户端操作，记录固定名称、方法和响应状态，连接异常保留失败状态。发送前清除追踪头和 Baggage，只有符合上文 HTTPS 受信源规则的请求才附带内部 `traceparent`。默认传输关闭自动追踪头注入及重定向。替换传输时也应保持这些限制。
 
-[IssuerTransport](Requests/IssuerTransport.cs) 支持为认证中心的内部会话校验单独配置 TLS 客户端证书。配置步骤见[跨服务追踪](../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
+[ClientCertificateTransport](Requests/ClientCertificateTransport.cs) 将证书连接池和普通连接池隔离。宿主传入可信源、路径判定、证书路径和密码，只有同源 HTTPS 且符合宿主条件时使用证书。网关与 IAM API 仅为内部会话端点使用证书。配置步骤见[跨服务追踪](../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
 
 ## 全量 HTTP 出站指标
 
 Web 宿主启用指标后，同步与异步发送按一次调用记录一次请求和一次耗时，覆盖命名客户端、后通道及代理。出站失败独立于入口结果，登出回调失败不会重写登录服务的响应。详见 [HTTP 性能指标](../Nexus.AspNetCore/README.md#http-性能指标)。
+
+操作名默认 `http.client`，其他操作由宿主指定。IAM 会话和登出客户端选择 `bufferResponse: true`，由追踪处理器使用原配置时长限制发送和完整响应缓冲。外层 `HttpClient.Timeout` 设为无限，避免外层先取消。到期抛出的 `TaskCanceledException` 包含 `TimeoutException`，指标记为 `timeout`。调用方取消单列为 `cancelled`。网关 OIDC 后通道同样使用独立期限，缓冲上限 10 MiB。
+
+需要流式读取时保留默认 `bufferResponse: false`。此时保留原客户端超时及按响应头返回行为。代理转发同样不提前读取响应体。若外层只传来取消信号，处理器无法区分其来源，记为 `cancelled`。

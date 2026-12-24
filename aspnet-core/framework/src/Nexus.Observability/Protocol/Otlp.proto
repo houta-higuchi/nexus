@@ -80,3 +80,7 @@ message Distribution {
   optional double min = 11;
   optional double max = 12;
 }
+
+// 三个 Export*ServiceResponse 的 partial_success 与拒收条数字段同号同类型。
+message ExportResponse { PartialSuccess partial_success = 1; }
+message PartialSuccess { int64 rejected = 1; }

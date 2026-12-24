@@ -55,13 +55,14 @@ public sealed class KnowledgeAgent
                 string result;
                 try
                 {
-                    result = await ModelAsync(prompt, tags, iteration == 2 || scenario == "failure",
-                        false, scenario != "unknown", token);
+                    result = await ModelAsync(prompt, tags, timeout: iteration == 2 || scenario == "failure",
+                        retry: false, known: scenario != "unknown", token: token);
                 }
                 catch (TimeoutException) when (scenario != "failure")
                 {
                     Retries.Add(1, tags);
-                    result = await ModelAsync(prompt, tags, false, true, scenario != "unknown", token);
+                    result = await ModelAsync(prompt, tags, timeout: false, retry: true,
+                        known: scenario != "unknown", token: token);
                 }
                 if (iteration == 3 || scenario == "review")
                 {

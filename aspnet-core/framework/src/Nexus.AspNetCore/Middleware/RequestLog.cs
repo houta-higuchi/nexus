@@ -22,14 +22,18 @@ internal sealed class RequestLog
     {
     }
 
+    internal static bool IsMethod(object value) =>
+        value is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS" or "HEAD" or "TRACE" or "CONNECT";
+
+    internal static bool IsStatus(object value) => value is long code && code is >= 100 and <= 599;
+
     public void Configure(TelemetryPolicy policy)
     {
         policy.AllowLog(Summary);
         policy.AllowLog(Failure);
         policy.AllowAttribute("CorrelationId", value => TrustedCorrelation.IsValid(value as string));
-        policy.AllowAttribute("Method", value =>
-            value is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS" or "HEAD" or "TRACE" or "CONNECT");
-        policy.AllowAttribute("StatusCode", value => value is long code && code is >= 100 and <= 599);
+        policy.AllowAttribute("Method", IsMethod);
+        policy.AllowAttribute("StatusCode", IsStatus);
         policy.AllowAttribute("ElapsedMs", value => value is double ms && double.IsFinite(ms) && ms >= 0);
         policy.AllowAttribute("http.route", value => value is "unmatched" or "static" or "probe" ||
             value is string text && routes.ContainsKey(text));
@@ -46,12 +50,11 @@ internal sealed class RequestLog
         return template;
     }
 
-    public void WriteFailure(HttpContext context, ILogger logger, string id, Activity activity)
+    public void WriteFailure(HttpContext context, ILogger logger, string id, Activity activity, Exception? unhandled)
     {
         var status = context.Response.StatusCode;
-        if (status < 500 || context.RequestAborted.IsCancellationRequested ||
-            context.Features.Get<IExceptionHandlerFeature>()?.Error is not { } error ||
-            !logger.IsEnabled(LogLevel.Error)) return;
+        var error = unhandled ?? (status >= 500 ? context.Features.Get<IExceptionHandlerFeature>()?.Error : null);
+        if (error == null || context.RequestAborted.IsCancellationRequested || !logger.IsEnabled(LogLevel.Error)) return;
 
         var type = error.GetType().Name;
         types.TryAdd(type, 0);

@@ -1,8 +1,10 @@
 # 统一监测中心验收标准
 
+**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](changes/0005-review.md)。
+
 [需求](requirements.md) · [技术设计](design.md) · [验证入口](../../../aspnet-core/docs/testing.md)
 
-以下为自动化验收口径。执行结果、版本和限制见[实施记录](changes/0004-implementation.md)和[联合验收](../../../.scratch/framework-observability/issues/18-acceptance.md)。记录 SDK、镜像、语义版本、负载、时间窗、输入、查询结果和失败原因。日常运行轻量测试，正式验收增加真实后端测试。测试资源使用隔离网络、合成数据和临时凭据。缺少必要工程或环境时记录 `BLOCKED`。
+以下为自动化验收口径。执行结果、版本和限制见[复核与回归](changes/0005-review.md)和[联合验收](../../../.scratch/framework-observability/issues/18-acceptance.md)。记录 SDK、镜像、语义版本、负载、时间窗、输入、查询结果和失败原因。日常运行轻量测试，正式验收增加真实后端测试。测试资源使用隔离网络、合成数据和临时凭据。缺少必要工程或环境时记录 `BLOCKED`。
 
 ## 更换监测后端的验收（R09）
 

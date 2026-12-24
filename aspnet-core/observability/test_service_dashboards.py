@@ -86,7 +86,7 @@ class ServiceDashboards(unittest.TestCase):
         self.assertTrue(instance)
         last, = read("后台任务", "最近执行（Unix 秒）")
         self.assertEqual(last[2:5], [instance, "ProbeJob", 946857602])
-        sample, = wait_for("任务追踪", lambda: read("后台任务", "追踪样本 · 最近结果"))
+        sample, = wait_for("任务结果", lambda: read("后台任务", "最近结果"))
         self.assertEqual(sample[2:5], [instance, "ProbeJob", "cancelled"])
         runtime = read("运行时", "实例最近采样")
         self.assertEqual({row[2] for row in runtime}, {instance})

@@ -5,7 +5,7 @@ internal sealed class TrustedClientOptions
     internal const string Key = "Nexus:Web:TrustedClientCertificateSha256";
     internal const string TraceKey = "Nexus:Web:TrustedTraceClientCertificates";
     private string? fingerprint;
-    private string[] tracePeers = [];
+    private string[] tracePeers = Array.Empty<string>();
 
     public string[] TracePeers
     {

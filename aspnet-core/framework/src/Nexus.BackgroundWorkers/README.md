@@ -41,6 +41,9 @@ builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
 | `nexus.job.executions` | 按任务和结果累计的执行次数 |
 | `nexus.job.duration` | 按任务和结果分桶的整轮执行耗时，单位秒 |
 | `nexus.job.last_execution` | 每项任务最近一轮结束时间，Unix 秒 |
+| `nexus.job.last_result` | 最近结果，成功 0、失败 1、停机取消 2，按任务覆盖写入 |
+
+每轮结束写一条 Information 摘要，异常另写一条仅含任务名和异常类型的 Error。
 
 `nexus.job.name` 取注册时的类型短名，例如 `AuditCleanupJob`。`nexus.job.result` 取 `success`、`failure` 或 `cancelled`。只有宿主正在停止时的取消异常归入 `cancelled`，不增加失败数。
 
