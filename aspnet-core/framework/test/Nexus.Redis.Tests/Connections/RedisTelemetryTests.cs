@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using Nexus.Bff;
 using Nexus.Bff.Authentication;
 using Nexus.Integration.TestBase.Fixtures;
 using Nexus.Integration.TestBase.Observability;
@@ -16,7 +15,6 @@ using Nexus.Observability.Configuration;
 using Nexus.Observability.Extensions;
 using Nexus.Redis.Connections;
 using StackExchange.Redis;
-using Volo.Abp.Modularity;
 using Xunit;
 
 namespace Nexus.Redis.Tests.Connections;
@@ -201,21 +199,11 @@ public sealed class RedisTelemetryTests
             builder.Configuration["Issuer"] = "https://issuer.example.org/";
             builder.Configuration["Test:Secret"] = "secret-marker";
             builder.AddBff("Test");
-            await builder.AddApplicationAsync<TicketModule>();
         }
-        else
-            await builder.AddApplicationAsync<NexusRedisTestsModule>();
+        await builder.AddApplicationAsync<NexusRedisTestsModule>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         await environment.StartHostAsync(app);
         return app;
-    }
-
-    [DependsOn(typeof(NexusRedisTestsModule), typeof(NexusBffModule))]
-    public sealed class TicketModule : AbpModule
-    {
-        public TicketModule()
-        {
-        }
     }
 }
