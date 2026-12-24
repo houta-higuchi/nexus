@@ -20,6 +20,11 @@ public class NexusFileHttpApiModule : AbpModule
         Configure<AbpExceptionHttpStatusCodeOptions>(options =>
         {
             options.Map(FileSearchErrorCodes.Invalid, HttpStatusCode.BadRequest);
+            options.Map(PreviewErrorCodes.Unsupported, HttpStatusCode.UnsupportedMediaType);
+            options.Map(PreviewErrorCodes.TooLarge, HttpStatusCode.RequestEntityTooLarge);
+            options.Map(PreviewErrorCodes.Timeout, HttpStatusCode.GatewayTimeout);
+            options.Map(PreviewErrorCodes.Failed, HttpStatusCode.BadGateway);
+            options.Map(PreviewErrorCodes.Disabled, HttpStatusCode.ServiceUnavailable);
             options.Map(StorageErrorCodes.Invalid, HttpStatusCode.BadRequest);
             options.Map(StorageErrorCodes.Conflict, HttpStatusCode.Conflict);
             options.Map(StorageErrorCodes.Missing, HttpStatusCode.NotFound);

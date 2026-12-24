@@ -36,4 +36,12 @@ public sealed class EfCoreBlobRepository : IBlobRepository, ITransientDependency
             UPDATE "Blobs" SET "UnreferencedAt" = NULL WHERE "Id" = {id} AND NOT "Deleting"
             """, ct) != 1) throw new BusinessException(UploadErrorCodes.UploadUnavailable);
     }
+
+    public async Task<bool> ReserveThumbnailAsync(Guid id, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        return await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "BlobThumbnails" ("Id") VALUES ({id}) ON CONFLICT DO NOTHING
+            """, ct) == 1;
+    }
 }

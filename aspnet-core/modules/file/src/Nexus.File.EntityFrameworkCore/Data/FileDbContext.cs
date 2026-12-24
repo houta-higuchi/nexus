@@ -89,6 +89,11 @@ public class FileDbContext : AbpDbContext<FileDbContext>
         get { return Set<FileVersion>(); }
     }
 
+    public DbSet<BlobThumbnail> BlobThumbnails
+    {
+        get { return Set<BlobThumbnail>(); }
+    }
+
     public DbSet<Blob> Blobs
     {
         get { return Set<Blob>(); }

@@ -33,3 +33,9 @@ File.Access 允许进入文件资源管理器、工作台和查看用户信息�
 测试在回环地址临时端口启动 Vite，通过本应用的 [表单和弹窗](src/hooks/index.ts) 与本地适配器验证独立表单、无表单弹窗及插槽组合。[资源管理器集成测试](tests/explorer.test.mjs) 拦截同源 BFF 和 File 请求，覆盖导航、选择、文件写入、读取重试、版本及回收站。每个用例使用独立浏览器上下文，无需启动网关或后端。设置 FILE_SCREENSHOT 为可写 PNG 绝对路径可保存目录浏览示例。
 
 [传输列表测试](tests/transfers.test.mjs)通过同源 HTTP 拦截验证上传请求和界面，使用临时目录测试文件夹选择、浏览器重启与恢复。
+
+## 预览与缩略图
+
+双击文件打开支持全屏的预览窗口，也可开启工具栏的「预览窗格」后单击文件。在「详细信息 → 历史版本」选择版本预览。文件列表只请求图片缩略图，未生成时保留类型图标。浏览器只访问[同源预览接口](../../docs/file/explorer/openapi.yaml)。预览依赖服务端[可选配置](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md#可选的-kkfileview-预览)，关闭时仍可下载。
+
+[浏览器测试](tests/preview.test.mjs)的真实服务场景由[后端集成测试](../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md#版本预览与图片缩略图)启动，复用本应用的 Chrome 测试环境。

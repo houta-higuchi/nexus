@@ -39,6 +39,9 @@ public class UploadPublisher : DomainService
     {
         var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, session.MergedSha256!, session.FileSize);
         var blob = await _blobs.GetOrInsertAsync(candidate, ct);
+        if (BlobThumbnail.Supports(Path.GetExtension(session.OriginalFileName)) &&
+            await _blobs.ReserveThumbnailAsync(blob.Id, ct))
+            await _tasks.InsertAsync(new FileTask(_ids.Create(), blob.Id, FileTaskGroup.Thumbnail), cancellationToken: ct);
         if (fileId.HasValue)
         {
             var target = await _manager.RequireFileAsync(fileId.Value, ct);

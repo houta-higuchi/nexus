@@ -254,6 +254,22 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.ToTable("Blobs", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.File.Files.BlobThumbnail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Medium")
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("Small")
+                        .HasColumnType("bytea");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BlobThumbnails", (string)null);
+                });
+
             modelBuilder.Entity("Nexus.File.Files.FileOperationLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -910,6 +926,15 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .WithMany()
                         .HasForeignKey("StorageId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Files.BlobThumbnail", b =>
+                {
+                    b.HasOne("Nexus.File.Files.Blob", null)
+                        .WithOne()
+                        .HasForeignKey("Nexus.File.Files.BlobThumbnail", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -45,3 +45,15 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 [回收站和清理](Files/RecycleTests.cs) 通过 HTTP 与真实 Worker 验证共享引用、回收站、批量恢复、操作历史和三种保留期。对隔离库调整时间并移除候选分片登记，测试未登记对象的清理。磁盘通过同名目录模拟删除失败。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~RecycleTests`。S3 默认脚本包含该组，专项可传 `'FullyQualifiedName~RecycleTests'`。
 
 [检索](Files/SearchTests.cs)在隔离 PostgreSQL 验证扫码排序、组合筛选、子树去重和分页。[批量任务](Tasks/MergeBatchTests.cs)验证列表与 Worker 使用相同条件，并保护回收站全选。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~SearchTests|FullyQualifiedName~MergeBatchTests'`。
+
+## 版本预览与图片缩略图
+
+[PreviewTests](Files/PreviewTests.cs) 默认验证禁用、超时撤票、格式错误、准入和真实 Worker 生成、失败重试及共享。隔离部署另测 kkFileView 5.0.3 和 LibreOffice，依据[部署说明](../../../../services/src/Nexus.File.HttpApi.Host/README.md#可选的-kkfileview-预览)限制可信来源与网络。测试 API 监听回环地址，端口必须空闲且与 kkFileView 出站限制一致。样本目录准备 sample、revised 两组同名不同内容的 PNG、PDF 和 DOCX（例如用两份文字不同的 RTF 分别通过 LibreOffice 导出）。文件名使用小写扩展名。请使用独立测试服务和无敏感信息的样本。
+
+在 aspnet-core 目录执行，先在 File Admin 安装前端依赖，使用 Node 24 和本机 Chrome。未配置 NEXUS_FILE_KK 时隔离服务测试报告跳过。配置 NEXUS_FILE_BROWSER 后，测试在 API 运行期间从指定前端目录启动浏览器用例，通过回环 API 验证真实预览。身份采用测试会话，浏览器拦截 BFF 请求，不需要外部登录。
+
+```sh
+NEXUS_FILE_KK=http://127.0.0.1:8012 NEXUS_FILE_PORT=51717 \
+NEXUS_FILE_SAMPLES=/path/to/fixtures NEXUS_FILE_BROWSER="$PWD/../apps/file-admin" \
+dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~PreviewTests
+```

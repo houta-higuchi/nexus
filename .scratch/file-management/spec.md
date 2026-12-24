@@ -18,7 +18,7 @@ Blocked by: None
 - 会话锁定存储实例。默认实例不可写时拒绝新上传，即使另一个实例可用也不自动切换。相同物理内容可共享，清理前以实际版本引用为准。
 - 目录配置含根目录与有序一级标签数组。普通标签需要匹配，分类标签仅用子标签值生成路径。批量重算用双修订号防止过期写入，按文件短事务替换来源。
 - API 和 Worker 分别装配。PostgreSQL 持久化任务，单实例分组并发。Nacos 按宿主读取启动配置。Framework 只提供调度基础能力。
-- 后台管理契约按各工单随实现补充 OpenAPI YAML。传输契约已覆盖八项上传与两项下载操作，并补充历史版本恢复操作，范围下载响应、会话结果、空响应及默认存储不可写的约定已确认，见[上传设计](../../docs/file/upload/design.md)。取消或过期记录默认保留 30 天且可配置，见[工单 04](../../docs/file/upload/changes/0012-request-recovery.md)。预览见[预览设计](../../docs/file/explorer/design.md)。不把契约示例当作新增的业务要求。
+- 后台管理契约按各工单随实现补充 OpenAPI YAML。传输契约已覆盖八项上传与两项下载操作，并补充历史版本恢复操作，范围下载响应、会话结果、空响应及默认存储不可写的约定已确认，见[上传设计](../../docs/file/upload/design.md)。取消或过期记录默认保留 30 天且可配置，见[工单 04](../../docs/file/upload/changes/0012-request-recovery.md)。预览首批验收 PDF、图片和 Office，验证同名文件和不同版本的缓存隔离，见[预览设计](../../docs/file/explorer/design.md)与[预览契约](../../docs/file/explorer/openapi.yaml)。不把契约示例当作新增的业务要求。
 
 ## 执行与验证
 

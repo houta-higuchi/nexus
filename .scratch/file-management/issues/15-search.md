@@ -11,9 +11,9 @@ Blocked by: 14
 
 ## 验收条件
 
-- [ ] Integration Test　键盘扫码并回车后，完全匹配标签值优先。验证分类精确检索、大小写、含斜杠工单及 AND 和 OR 组合。
-- [ ] Integration Test　验证文件名、时间、大小、类型、来源、目录子树及归档状态筛选。扩展属性仅展示。分页 total 与实际文件数一致。
-- [ ] Integration Test　当前页与全部匹配项的批量操作范围可区分。验证批量下载、关联、移动、标签及删除恢复。
+- [x] Integration Test　键盘扫码并回车后，完全匹配标签值优先。验证分类精确检索、大小写、含斜杠工单及 AND 和 OR 组合。
+- [x] Integration Test　验证文件名、时间、大小、类型、来源、目录子树及归档状态筛选。扩展属性仅展示。分页 total 与实际文件数一致。
+- [x] Integration Test　当前页与全部匹配项的批量操作范围可区分。验证批量下载、关联、移动、标签及删除恢复。
 
 ## Comments
 
@@ -67,3 +67,20 @@ git merge-base --is-ancestor file-management-integration HEAD
 ```
 
 工单基线下修正弹窗输入时序后，类型检查、生产构建和完整 Chrome 27 项通过。跨页下载观察到 21 个不同文件的固定版本下载事件，另验证只下载当前选中的一个版本。传输字节与断点续传由真实 File HTTP 专项验证。6 份文档、75 个相对链接检查通过。
+
+同步工单 16 的集成提交 `e05f3e9` 后，在 File Admin 运行 `node --test --test-isolation=none --test-name-pattern='扫码|批量恢复|文件夹在当前目录' "$PWD"/tests/*.test.mjs`，三项通过。随后同步工单 17 的 `3924b7b`，保留预览窗格、上传、追加和历史版本入口以及预览与过滤器的独立错误码。沿用工单 17 的本机 SkiaSharp 依赖包。合并后在 aspnet-core 运行以下命令，并重跑前述解决方案构建、架构检查与 File 单元测试。
+
+```sh
+dotnet restore Nexus.slnx -m:1 -p:RestoreAdditionalProjectSources=/private/tmp/nexus17-nupkg -v:q
+dotnet test "$I" --no-build -m:1 --filter 'FullyQualifiedName~SearchTests|FullyQualifiedName~Search_batch|FullyQualifiedName~ExplorerTests|FullyQualifiedName~Disabled_preview|FullyQualifiedName~Timeout_revokes|FullyQualifiedName~Thumbnail_retry|FullyQualifiedName~pinned_downloads|FullyQualifiedName~Batch_delete_and_restore' --logger 'console;verbosity=normal'
+```
+
+合并后在 File Admin 重跑 `corepack pnpm test`、`corepack pnpm typecheck` 和 `corepack pnpm build`。在工作树根核对合并时的工单差异。
+
+```sh
+git diff --exit-code --cached file-management-integration -- aspnet-core/modules/file/src/Nexus.File.EntityFrameworkCore/Migrations
+git diff --cached --check file-management-integration
+sed -e 's/name.endswith/name.lower().endswith/' -e "s/'HEAD'/'file-management-integration'/" /private/tmp/nexus07links.py | python3
+```
+
+合并后解决方案构建零警告零错误，架构 158 项、File 单元 16 项、跨工单集成 11 项通过。File Admin 类型检查、生产构建、Chrome 全量 36 项通过，无跳过。管理契约 28 条路径解析无错误或警告，EF 迁移及快照与集成分支一致，6 份文档和 92 个相对链接检查通过。批量下载由浏览器逐个下载，需允许站点下载多个文件。未重复部署工单 17 的 kkFileView。本单无剩余阻塞。
