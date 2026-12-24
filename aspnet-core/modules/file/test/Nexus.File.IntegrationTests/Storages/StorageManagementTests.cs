@@ -88,28 +88,38 @@ public sealed class StorageManagementTests : FileApiTestBase
     [Fact]
     public async Task Drain_allows_ninety_percent_session_and_never_falls_back()
     {
+        await TransferStorage.ConfigureAsync(_environment.Settings);
         Login("alice");
-        var disk = Assert.Single(await ListAsync()).GetProperty("id").GetGuid();
+        var storage = Assert.Single(await ListAsync());
+        Assert.Equal(TransferStorage.UsesS3 ? "S3" : "Disk", storage.GetProperty("provider").GetString());
+        var primary = storage.GetProperty("id").GetGuid();
         var spare = await SpareAsync();
         const int chunk = 8 * 1024 * 1024;
         var path = PathOf(await CreateAsync(new { }, fileSize: 10 * chunk));
         var bytes = new byte[chunk];
         for (var i = 1; i <= 9; i++) await PartAsync(path, i, bytes);
-        await StatusAsync(disk, "ReadOnly", HttpStatusCode.Conflict);
-        await StatusAsync(disk, "Draining");
-        await StatusAsync(disk, "ReadOnly", HttpStatusCode.Conflict);
+        await StatusAsync(primary, "ReadOnly", HttpStatusCode.Conflict);
+        await StatusAsync(primary, "Draining");
+        await StatusAsync(primary, "ReadOnly", HttpStatusCode.Conflict);
         await RefuseNewAsync();
         await PartAsync(path, 10, bytes);
         var first = await ReadAsync(await _client.PostAsync(path + "/complete", null));
-        await StatusAsync(disk, "ReadOnly");
+        await StatusAsync(primary, "ReadOnly");
         await RefuseNewAsync();
         using var read = await _client.GetAsync(Download(first), HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        await StatusAsync(disk, "Disabled");
+        await StatusAsync(primary, "Disabled");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(Download(first))).StatusCode);
         await RefuseNewAsync();
         Assert.False(Directory.Exists(Path.Combine(_root.FullName, "spare")));
         Assert.Equal(0, (await ListAsync()).Single(x => x.GetProperty("id").GetGuid() == spare).GetProperty("objectCount").GetInt64());
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{Root}/{spare}/default", null)).StatusCode);
+        var next = await UploadAsync("explicit", new { });
+        Assert.Equal("explicit", await _client.GetStringAsync(Download(next)));
+        var session = PathOf(await CreateAsync(new { }, fileSize: 1));
+        await PartAsync(session, 1, [1]);
+        await ReadAsync(await _client.PostAsync(session + "/complete", null));
+        Assert.Equal(2, (await ListAsync()).Single(x => x.GetProperty("id").GetGuid() == spare).GetProperty("objectCount").GetInt64());
     }
 
     private async Task RefuseNewAsync()

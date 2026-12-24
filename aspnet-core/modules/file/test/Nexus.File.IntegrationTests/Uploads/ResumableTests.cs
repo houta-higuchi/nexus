@@ -106,6 +106,48 @@ public sealed class ResumableTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Provider_exposes_only_the_requested_tail_even_if_consumer_reads_to_eof()
+    {
+        using var client = await StartAsync();
+        var path = await CreateAsync(client, 10);
+        await PutAsync(client, path, 1, "1234567890"u8.ToArray(), HttpStatusCode.NoContent);
+        using var completed = await client.PostAsync(path + "/complete", null);
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        await WithUploadAsync(async (provider, storage, session, _) =>
+        {
+            using var reads = new S3Requests();
+            await using var tail = await provider.OpenReadAsync(storage, session.ObjectKey, 7, 3, default);
+            using var result = new MemoryStream();
+            await tail.CopyToAsync(result);
+            Assert.Equal("890"u8.ToArray(), result.ToArray());
+            reads.AssertRange("bytes=7-9", 3);
+        });
+    }
+
+    [Fact]
+    public async Task Restart_after_publication_preserves_archive_but_does_not_publish_uploaded_parts()
+    {
+        using var before = await StartAsync();
+        var path = await CreateAsync(before, 3);
+        await PutAsync(before, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent([1, 2, 3]), "file", "report.bin");
+        var published = await JsonAsync(await before.PostAsync("/api/file/files", form));
+        using var after = await StartAsync();
+        Assert.Equal(1, published.GetProperty("version").GetInt32());
+        Assert.Equal("Pending", published.GetProperty("archiveStatus").GetString());
+        using var worker = await FileWorker.CreateAsync([], _environment.Settings);
+        await using var scope = worker.Services.CreateAsyncScope();
+        var queue = scope.ServiceProvider.GetRequiredService<FileTaskQueue>();
+        var task = Assert.Single(await queue.ClaimAsync(FileTaskGroup.Archive, 2, TimeSpan.FromMinutes(1), default));
+        Assert.Equal(published.GetProperty("fileId").GetGuid(), task.FileId);
+        Assert.Equal("Uploaded", (await after.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
+        var second = await JsonAsync(await after.PostAsync(path + "/complete", null));
+        Assert.Equal(1, second.GetProperty("version").GetInt32());
+        Assert.NotEqual(task.FileId, second.GetProperty("fileId").GetGuid());
+    }
+
+    [Fact]
     public async Task Request_replay_finds_the_same_session_and_its_independent_completed_result()
     {
         using var client = await StartAsync();

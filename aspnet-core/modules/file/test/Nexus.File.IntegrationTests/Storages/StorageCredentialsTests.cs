@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -68,7 +67,7 @@ public sealed class StorageCredentialsTests : FileApiTestBase
         part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(upload + "/parts/1", part)).StatusCode);
         await ReadAsync(await _client.PostAsync(upload + "/complete", null), HttpStatusCode.Accepted);
-        using var worker = StartWorker();
+        using var worker = StartMergeWorker("File:StorageKey", "File:Locations:remote:Endpoint", "File:Locations:remote:Bucket");
         var output = worker.StandardOutput.ReadToEndAsync();
         var errors = worker.StandardError.ReadToEndAsync();
         try
@@ -91,26 +90,6 @@ public sealed class StorageCredentialsTests : FileApiTestBase
         var data = await _client.GetStringAsync(Root) + await row.ExecuteScalarAsync() + _log + await output + await errors;
         Assert.DoesNotContain(accessKey, data);
         Assert.DoesNotContain(secretKey, data);
-    }
-
-    private Process StartWorker()
-    {
-        var start = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = _root.FullName,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Nexus.File.Worker.dll"));
-        // 子进程只收到宿主保护密钥和位置配置，不继承临时 S3 身份。
-        start.Environment.Clear();
-        foreach (var name in new[] { "HOME", "PATH", "DOTNET_ROOT", "DOTNET_PROCESSOR_COUNT", "SystemRoot" })
-            if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
-        foreach (var key in new[] { "ConnectionStrings:File", "Nacos:Enabled", "File:Worker:Groups:UploadMerge",
-                     "File:StorageKey", "File:Locations:remote:Endpoint", "File:Locations:remote:Bucket" })
-            start.Environment[key.Replace(":", "__")] = _environment.Settings[key];
-        return Process.Start(start)!;
     }
 
     private readonly Capture _log = new Capture();

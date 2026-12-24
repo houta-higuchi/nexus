@@ -45,6 +45,10 @@ public sealed class VersionTests : FileApiTestBase
         Assert.Equal(fileId, third.GetProperty("fileId").GetGuid());
         Assert.Equal(3, third.GetProperty("version").GetInt32());
         Assert.Equal("原报告", third.GetProperty("fileName").GetString());
+        Login("alice");
+        var detail = await ReadAsync(await _client.GetAsync($"/api/file/files/{fileId}"));
+        Assert.Equal("出厂", detail.GetProperty("description").GetString());
+        Assert.Equal("A", detail.GetProperty("properties").GetProperty("device").GetString());
     }
 
     [Fact]

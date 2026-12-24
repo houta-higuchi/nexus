@@ -238,7 +238,8 @@ public sealed class RecycleTests : FileApiTestBase
         var expired = await PartAsync("expired");
         Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(uploads + cancelled)).StatusCode);
         await SqlAsync<int>("""
-            UPDATE "UploadSessions" SET "ExpiresAt" = now() - interval '1 day' WHERE "Status" <> 'Cancelled';
+            UPDATE "UploadSessions" SET "ExpiresAt" = "ExpiresAt" - interval '8 days' WHERE "Status" <> 'Cancelled';
+            UPDATE "UploadRequests" SET "ExpiresAt" = "ExpiresAt" - interval '8 days' WHERE "Result" IS NOT NULL;
             DELETE FROM "UploadParts" WHERE "UploadId" IN (SELECT "Id" FROM "UploadSessions" WHERE "Status" = 'Cancelled');
             SELECT 1
             """);
@@ -266,8 +267,10 @@ public sealed class RecycleTests : FileApiTestBase
         }
         Assert.Equal("abc", await _client.GetStringAsync(Files + "/" + other.GetProperty("fileId").GetGuid() + "/download"));
         await ReadAsync(await _client.PostAsync(uploads + active + "/complete", null));
-        await SqlAsync<int>("""
-            UPDATE "UploadRequests" SET "ExpiresAt" = now() WHERE "Result" IS NOT NULL;
+        await SqlAsync<int>($"""
+            UPDATE "UploadRequests" SET "ExpiresAt" = "ExpiresAt" -
+                CASE WHEN "Id"='{completed}' THEN interval '23 days' ELSE interval '31 days' END
+            WHERE "Result" IS NOT NULL;
             UPDATE "UploadSessions" SET "ExpiresAt" = now();
             SELECT 1
             """);
@@ -275,6 +278,10 @@ public sealed class RecycleTests : FileApiTestBase
         await WaitAsync(async () => await SqlAsync<long>("""SELECT count(*) FROM "UploadSessions" """) == 0);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(uploads + "by-request/complete")).StatusCode);
         await worker.StopAsync(default);
+        var renewed = await PartAsync("complete");
+        Assert.NotEqual(completed, renewed);
+        var again = await ReadAsync(await _client.PostAsync(uploads + renewed + "/complete", null));
+        Assert.NotEqual(result.GetProperty("fileId").GetGuid(), again.GetProperty("fileId").GetGuid());
     }
 
     [Fact]

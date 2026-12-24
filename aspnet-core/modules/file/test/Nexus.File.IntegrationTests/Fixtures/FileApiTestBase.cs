@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.AspNetCore.Builder;
 using Nexus.File.Tasks;
 using Nexus.File.Worker;
 using Microsoft.AspNetCore.Hosting;
@@ -80,6 +82,26 @@ public abstract class FileApiTestBase : IAsyncLifetime
         }
     }
 
+    protected Process StartMergeWorker(params string[] configuration)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = _root.FullName,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Nexus.File.Worker.dll"));
+        // 仅传递显式选择的测试配置，不继承宿主环境中的云凭据。
+        start.Environment.Clear();
+        foreach (var name in new[] { "HOME", "PATH", "DOTNET_ROOT", "DOTNET_PROCESSOR_COUNT", "SystemRoot" })
+            if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
+        string[] keys = ["ConnectionStrings:File", "Nacos:Enabled", "File:Worker:Groups:UploadMerge", .. configuration];
+        foreach (var key in keys)
+            if (_environment.Settings[key] is { } value) start.Environment[key.Replace(":", "__")] = value;
+        return Process.Start(start)!;
+    }
+
     protected virtual Task ConfigureStorageAsync() => Task.CompletedTask;
 
     public async Task InitializeAsync()
@@ -93,12 +115,18 @@ public abstract class FileApiTestBase : IAsyncLifetime
         await DbMigrator.Bootstrap.RunAsync(settings, "file");
         await ConfigureStorageAsync();
         settings["Issuer"] = "https://auth.example.test/";
-        var api = await FileHost.CreateAsync(["--environment", "Testing"], settings, web =>
+        var api = await StartApiAsync();
+        _client = api.GetTestClient();
+        _services = api.Services;
+    }
+
+    protected async Task<WebApplication> StartApiAsync()
+    {
+        var api = await FileHost.CreateAsync(["--environment", "Testing"], _environment.Settings, web =>
             web.UseTestServer().ConfigureServices(services =>
                 services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint())));
         await _environment.StartHostAsync(api);
-        _client = api.GetTestClient();
-        _services = api.Services;
+        return api;
     }
 
     public async Task DisposeAsync()

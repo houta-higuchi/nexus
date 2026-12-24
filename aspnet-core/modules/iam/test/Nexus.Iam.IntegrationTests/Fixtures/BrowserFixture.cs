@@ -74,7 +74,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         await _desk.StartHostAsync(desk);
     }
 
-    private static int Port()
+    internal static int Port()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
         socket.Start();
@@ -169,7 +169,7 @@ public sealed class BrowserFixture : IAsyncDisposable
                 web.ConfigureServices(s =>
                 {
                     if (site == "IAM") s.AddSingleton(keys);
-                    if (includeApi) s.AddSingleton<Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory, LocalForwarder>();
+                    if (includeApi || config["File:Api"] != null) s.AddSingleton<Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory, LocalForwarder>();
                     if (clock != null) s.AddSingleton<TimeProvider>(clock);
                     s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new HttpClientHandler
                     {
@@ -196,7 +196,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         });
     }
 
-    private static HttpClientHandler LocalHandler() => new()
+    internal static HttpClientHandler LocalHandler() => new()
     {
         UseCookies = false, AllowAutoRedirect = false,
         ServerCertificateCustomValidationCallback = (r, cert, _, _) =>

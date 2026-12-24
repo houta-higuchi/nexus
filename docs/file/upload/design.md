@@ -288,6 +288,8 @@ File 使用 PostgreSQL 持久化任务表，由独立的 `Nexus.File.Worker` 复
 
 ## 需要用联调验证的场景
 
+[工单 19 逐项记录](changes/0017-resilience.md) · [双存储与浏览器回归命令](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md#传输进程中断与真实站点)
+
 1. 不带登录凭证上传文件，最终得到文件 ID 和版本信息。上传成功时允许归档仍在排队。
 2. 网络中断后，通过会话 ID 查询服务端已接收的分片，补传后得到与原文件一致的内容。
 3. 最后一次响应丢失时，使用原 `requestId` 重试普通上传或重复完成同一会话，只产生一个文件和一个初始版本。两次独立的同名上传仍产生两个文件。

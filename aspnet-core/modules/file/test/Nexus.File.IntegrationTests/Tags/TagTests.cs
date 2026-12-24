@@ -11,6 +11,8 @@ namespace Nexus.File.IntegrationTests.Tags;
 
 public sealed class TagTests : FileApiTestBase
 {
+    protected override Task ConfigureStorageAsync() => TransferStorage.ConfigureAsync(_environment.Settings);
+
     private const string Tags = "/api/file/tags";
     private const string Files = "/api/file/files";
 

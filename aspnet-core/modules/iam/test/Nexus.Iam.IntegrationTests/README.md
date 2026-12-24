@@ -107,3 +107,7 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 隔离运行器可调用一次 `test_iam.publish(directory)` 取得包含三宿主的测试程序集路径。每轮用 `test_iam.replay(dll, endpoint, suffix)` 在相同发布物上重放。endpoint 是本机回环 OTLP/HTTP 根地址，suffix 是连字符开头的随机小写十六进制后缀，追加到三个服务名。测试宿主关闭后检查全部原始报文，经检查的 HTTP/Protobuf 报文按原路径转发给 Collector。所有转发批次共享 60 秒取消期限。每轮返回 `allowed`、`denied`、`outage`、`logout` 四个响应 ID，不输出任何凭据。审计列表共三次成功、一次依赖失败，另有一次会话列表拒绝。登录和登出按实际路径单独统计。
 
 SigNoz 运行器在重放前记下 Unix 毫秒时间 `start`，调用 `test_iam.IamPlatform().verify_results(api, start, suffix, responses)`。从当前服务和时间窗的日志精确匹配响应 ID，再按日志 TraceId 读取瀑布图，核对各服务的实例、入口和下游日志、两次会话校验、应用服务、SQL、Redis 及异常，扫描平台指标标签。采样比例为 1。各类数据最多轮询 120 秒，缺失、重复或拓扑不符均失败。
+
+## File Admin 文件夹传输
+
+[FileTransferTests](Gateway/FileTransferTests.cs) 复用登录夹具并在测试内装配 File API、Worker 及单独迁移的 File PostgreSQL。浏览器通过 HTTPS 同源网关向 File API 传输文件。测试环境本地证书处理仅适用于回环地址。按 [File 回归说明](../../../file/test/Nexus.File.IntegrationTests/README.md#传输进程中断与真实站点)分别运行磁盘和隔离 S3。

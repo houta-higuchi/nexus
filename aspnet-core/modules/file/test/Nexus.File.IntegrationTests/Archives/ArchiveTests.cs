@@ -13,6 +13,8 @@ namespace Nexus.File.IntegrationTests.Archives;
 
 public sealed class ArchiveTests : FileApiTestBase
 {
+    protected override Task ConfigureStorageAsync() => TransferStorage.ConfigureAsync(_environment.Settings);
+
     private const string Rules = "/api/file/archive-rules";
     private const string Tags = "/api/file/tags";
     private const string Directories = "/api/file/directories";
