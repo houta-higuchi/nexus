@@ -1,0 +1,21 @@
+# 与 ingestion.yaml 组合使用。只复用开发配置的存储、迁移和查询，排除明文采集。
+services:
+  postgres:
+    extends: {file: compose.yaml, service: postgres}
+  keeper:
+    extends: {file: compose.yaml, service: keeper}
+  clickhouse:
+    extends: {file: compose.yaml, service: clickhouse}
+  migrate:
+    extends: {file: compose.yaml, service: migrate}
+  signoz:
+    extends: {file: compose.yaml, service: signoz}
+  secure-collector:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  metadata:
+  coordination:
+  telemetry:

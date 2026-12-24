@@ -1,0 +1,17 @@
+services:
+  edge:
+    image: haproxy:3.2-alpine@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62
+    restart: unless-stopped
+    volumes:
+      - ./edge.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "${INGEST_BIND:-127.0.0.1}:${GRPC_PORT:-4317}:4317"
+      - "${INGEST_BIND:-127.0.0.1}:${HTTP_PORT:-4318}:4318"
+  secure-collector:
+    image: signoz/signoz-otel-collector:v0.144.5
+    restart: unless-stopped
+    entrypoint: ["/signoz-otel-collector", "--config=/etc/secure.yaml"]
+    stop_grace_period: 2m
+    volumes:
+      - ./secure.yaml:/etc/secure.yaml:ro
+      - ${INGEST_TLS:?required}:/etc/tls:ro
