@@ -15,3 +15,5 @@
 [标签测试](Tags/TagTests.cs) 验证 PostgreSQL 关联约束、并发同值、两种上传、元数据修正、生命周期、文件标签修订、归档登记和副本。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~TagTests`。
 
 [归档测试](Archives/ArchiveTests.cs) 覆盖规则管理、双修订号、真实 Worker、异常、启停与维护关系。在隔离 PostgreSQL 以触发器记录事务并在移除来源后注入可重试错误。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveTests`。
+
+[合并与批量任务](Tasks/MergeBatchTests.cs) 使用隔离 PostgreSQL、API 和 Worker 验证冲突清单、并发修订、重算、任务过滤、暂停恢复、重试及取消。用数据库行锁控制处理位置，不依赖固定延时。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~MergeBatchTests`。

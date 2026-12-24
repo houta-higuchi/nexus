@@ -6,6 +6,41 @@ namespace Nexus.File.Tags;
 
 public class Tag : Entity<Guid>
 {
+    private Guid? _mergeTaskId;
+    private bool _mergeSource;
+
+    public Guid? MergeTaskId
+    {
+        get { return _mergeTaskId; }
+        private set { _mergeTaskId = value; }
+    }
+
+    public bool MergeSource
+    {
+        get { return _mergeSource; }
+        private set { _mergeSource = value; }
+    }
+
+    public void RequireIdle()
+    {
+        if (MergeTaskId.HasValue) throw new BusinessException(TagErrorCodes.InUse);
+    }
+
+    public void Reserve(Guid taskId, bool source)
+    {
+        RequireIdle();
+        _mergeTaskId = taskId;
+        _mergeSource = source;
+    }
+
+    public void FinishMerge(Guid taskId)
+    {
+        if (_mergeTaskId != taskId) throw new BusinessException(TagErrorCodes.InUse);
+        if (_mergeSource) _isEnabled = false;
+        _mergeSource = false;
+        _mergeTaskId = null;
+    }
+
     private bool _isEnabled = true;
 
     public bool IsEnabled
@@ -34,6 +69,7 @@ public class Tag : Entity<Guid>
 
     public void Update(string? name, bool? enabled)
     {
+        RequireIdle();
         if (name == null && !enabled.HasValue) throw new BusinessException(TagErrorCodes.Invalid);
         if (name != null)
         {
@@ -45,6 +81,7 @@ public class Tag : Entity<Guid>
 
     public void RequireEnabled(TagValue? value)
     {
+        if (MergeSource) throw new BusinessException(TagErrorCodes.InUse);
         if (!IsEnabled || value is { IsEnabled: false }) throw new BusinessException(TagErrorCodes.Disabled);
     }
 

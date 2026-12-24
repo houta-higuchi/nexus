@@ -63,11 +63,13 @@ public class DirectoryManager : DomainService
         await _tree.RequireUnmanagedAsync(id, true, ct);
         if (await _tree.LockAndCheckContentsAsync(id, ct) && !confirm)
             throw new BusinessException(DirectoryErrorCodes.NotEmpty);
+        var pending = await _tasks.FindAsync(t => t.FileId == id && t.Type == nameof(FileTaskGroup.BatchFiles)
+            && t.Progress != null && t.Progress.StartsWith("DeleteDirectory")
+            && (t.Status == "Pending" || t.Status == "Running" || t.Status == "Paused" || t.Status == "Failed"),
+            cancellationToken: ct);
+        if (pending != null) return pending.Id;
         if (confirm && await _tree.IsLargeAsync(id, ct))
         {
-            var pending = await _tasks.FindAsync(t => t.FileId == id && t.Type == nameof(FileTaskGroup.BatchFiles)
-                && t.Progress == "DeleteDirectory" && (t.Status == "Pending" || t.Status == "Running"), cancellationToken: ct);
-            if (pending != null) return pending.Id;
             var task = FileTask.DeleteDirectory(_ids.Create(), id);
             await _tasks.InsertAsync(task, cancellationToken: ct);
             return task.Id;

@@ -211,6 +211,9 @@ public sealed class DirectoryTests : FileApiTestBase
         var deletion = await ReadAsync(await _client.DeleteAsync($"{Folders}/{root}?confirm=true"));
         Assert.Equal("Pending", deletion.GetProperty("status").GetString());
         Assert.NotEqual(Guid.Empty, deletion.GetProperty("taskId").GetGuid());
+        var job = "/api/file/tasks/" + deletion.GetProperty("taskId").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync(job + "/pause", null)).StatusCode);
+        await ReadAsync(await _client.PostAsync(job + "/cancel", null), HttpStatusCode.Conflict);
         var children = await ReadAsync(await _client.GetAsync($"{Folders}?parentId={root}"));
         var child = children.GetProperty("items")[0].GetProperty("id").GetGuid();
         await ReadAsync(await _client.PostAsJsonAsync(Folders, new { name = "too late", parentId = child }),
@@ -218,6 +221,7 @@ public sealed class DirectoryTests : FileApiTestBase
         await CreateAsync(new { directoryId = child }, HttpStatusCode.Conflict);
         var file = (await UploadAsync("new", new { })).GetProperty("fileId").GetGuid();
         await ReadAsync(await _client.PutAsync($"{Files}/{file}/directories/{child}", null), HttpStatusCode.Conflict);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync(job + "/resume", null)).StatusCode);
         using var worker = await FileWorker.CreateAsync([], _environment.Settings);
         await worker.StartAsync();
         try
@@ -225,6 +229,9 @@ public sealed class DirectoryTests : FileApiTestBase
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while ((await _client.GetAsync($"{Folders}/{root}/path", timeout.Token)).StatusCode != HttpStatusCode.NotFound)
                 await Task.Delay(200, timeout.Token);
+            var progress = await ReadAsync(await _client.GetAsync(job));
+            Assert.Equal("DeleteDirectory", progress.GetProperty("operation").GetString());
+            Assert.Equal(502, progress.GetProperty("processed").GetInt64());
         }
         finally
         {

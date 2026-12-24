@@ -50,6 +50,7 @@ public class TagManager : DomainService
     public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
     {
         var tag = await _locks.LockAsync(id, ct);
+        tag.RequireIdle();
         if (await _items.AnyAsync(i => i.TagId == id, ct) ||
             await _values.AnyAsync(v => v.TagId == id, ct) || await _links.AnyAsync(f => f.TagId == id, ct))
             throw new BusinessException(TagErrorCodes.InUse);

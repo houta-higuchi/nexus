@@ -2,7 +2,7 @@ using Nexus.File.Tasks;
 
 namespace Nexus.File.Directories;
 
-public sealed class DirectoryDeletionHandler : IFileTaskHandler
+public sealed class DirectoryDeletionHandler
 {
     private readonly IDirectoryRepository _tree;
     private readonly FileTaskQueue _queue;
@@ -13,21 +13,18 @@ public sealed class DirectoryDeletionHandler : IFileTaskHandler
         _queue = queue;
     }
 
-    public FileTaskGroup GetGroup() => FileTaskGroup.BatchFiles;
-
     public async Task PrepareAsync(FileTask task, CancellationToken ct)
     {
-        if (task.Progress != "DeleteDirectory") throw new InvalidOperationException("未知的批量操作。");
-        var remaining = true;
-        while (remaining)
+        var processed = task.DeletedCount();
+        var count = 0;
+        do
         {
-            if (!await _queue.CommitAsync(task, async token =>
+            if (!await _queue.CommitBatchAsync(task, async token =>
             {
-                remaining = await _tree.DeleteBatchAsync(task.FileId, token);
-            }, ct, task.Progress))
-                throw new InvalidOperationException("目录删除任务已失去租约。");
-        }
+                count = await _tree.DeleteBatchAsync(task.FileId, token);
+                processed += count;
+                return FormattableString.Invariant($"DeleteDirectory:{processed}");
+            }, ct)) throw new InvalidOperationException("目录删除任务已失去租约。");
+        } while (count > 0);
     }
-
-    public Task CommitAsync(FileTask task, CancellationToken ct) => Task.CompletedTask;
 }

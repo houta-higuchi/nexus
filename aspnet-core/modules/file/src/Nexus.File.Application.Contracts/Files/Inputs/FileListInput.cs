@@ -2,6 +2,7 @@ using Nexus.Application.Contracts.Pagination;
 
 namespace Nexus.File.Files;
 
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed class FileListInput : PageInput
 {
     private Guid? _directoryId;

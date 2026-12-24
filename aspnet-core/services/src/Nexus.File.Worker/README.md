@@ -30,7 +30,7 @@
 | Cleanup | 存储清理 | 1 |
 | UploadMerge | 上传合并与校验 | 2 |
 
-本期已装配 UploadMerge、BatchFiles、Archive 和 Recalculate 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
+本期已装配 UploadMerge、BatchFiles、MergeTags、Archive 和 Recalculate 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
 
 ## 处理器约定
 
@@ -43,3 +43,7 @@
 [目录配置](../../../../docs/file/organization/design.md) 使用 Archive 和 Recalculate 两组。每组至少在一个实例上启用。设置 `File__Worker__Archive__BatchSize` 控制历史重算每页候选数，默认 500，范围 1～1000。部署前执行 ArchiveRules 与 ArchiveSources 迁移。两组共用 [归档处理器](../../../modules/file/src/Nexus.File.Application/Archives/ArchiveHandler.cs)。
 
 归档在非事务性工作单元中批量读取并提交计划。PostgreSQL 过程为每个文件开启独立事务并在提交前验证租约。历史重算每完成一页由队列另存进度，进度之前发生故障时会从上一次游标重复处理，来源按唯一键去重。归档异常从管理接口读取，数据库临时故障沿用任务重试策略。
+
+## 合并和批量操作
+
+[标签合并和批量文件操作](../../../../docs/file/organization/changes/0009-merge-batch.md) 需要先执行 TagMerge、TaskControl、BatchFiles 迁移，再部署新版 API 和 Worker。至少各有一个实例启用 MergeTags 和 BatchFiles。合并每批最多 500 个文件，已处理的源关联会从下一批候选消失。BatchFiles 兼容大型目录删除，新增的文件操作每页默认读取 500 个 ID，用 `File__Worker__BatchFiles__BatchSize` 配置为 1～1000。每个文件的业务变更和进度同事务提交。业务异常回滚当前文件，再保存失败明细和进度。

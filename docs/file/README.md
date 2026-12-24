@@ -1,6 +1,6 @@
 # Nexus 文件模块
 
-**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。[工单 06](upload/changes/0014-worker.md) 接入七组调度、任务租约与分片异步完成。[工单 07](organization/changes/0006-directories.md) 接入虚拟目录、上传目标、手动来源、剪切与独立副本。[工单 08](organization/changes/0007-tags.md) 接入两级标签管理、文件标签修订、上传校验及指定标签复制。[工单 09](organization/changes/0008-archive.md) 接入目录配置、单文件归档、历史回填、异常和维护关系。
+**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。[工单 06](upload/changes/0014-worker.md) 接入七组调度、任务租约与分片异步完成。[工单 07](organization/changes/0006-directories.md) 接入虚拟目录、上传目标、手动来源、剪切与独立副本。[工单 08](organization/changes/0007-tags.md) 接入两级标签管理、文件标签修订、上传校验及指定标签复制。[工单 09](organization/changes/0008-archive.md) 接入目录配置、单文件归档、历史回填、异常和维护关系。[工单 10](organization/changes/0009-merge-batch.md) 接入普通标签合并、批量文件操作和任务控制。
 
 ## 设计入口
 
@@ -37,7 +37,7 @@
 
 [文件权限](authorization/changes/0002-defer.md)不在本次讨论、实现和验收范围内。现有登录与应用准入保持不变，免鉴权只用于测试环境上传联调。通用工厂网关及应急机制另行设计。首期不包含外部分享、全文检索、秒传、对象存储直传和存储迁移管理。
 
-OpenAPI 目前覆盖文件传输、目录、标签和归档管理操作。存储配置和任务管理等后台操作已有业务设计，具体路由和 DTO 尚未定稿。数据模型描述逻辑结构和约束，物理映射及迁移仍需在实施时验证。
+OpenAPI 目前覆盖文件传输、目录、标签、归档、批量操作和任务管理。存储配置等后台操作已有业务设计，具体路由和 DTO 尚未定稿。数据模型描述逻辑结构和约束，物理映射及迁移仍需在实施时验证。
 
 ## 五阶段实施顺序
 

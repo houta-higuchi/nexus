@@ -70,4 +70,27 @@ public sealed class EfCoreTagRepository : ITagRepository, ITransientDependency
         return await db.Files.FromSqlInterpolated($"""SELECT * FROM "Files" WHERE "Id" = {fileId} FOR UPDATE""")
             .SingleOrDefaultAsync(ct) ?? throw new BusinessException(UploadErrorCodes.FileMissing);
     }
+
+    public async Task<Guid[]?> TransferAsync(Guid source, Guid target, int size, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        // 源标签禁止新增。先按 ID 锁定一页文件，再用新快照读取并发编辑后的实际关联。
+        var files = await db.Files.FromSqlInterpolated($"""
+            SELECT f.* FROM "FileTags" t JOIN "Files" f ON t."FileId" = f."Id"
+            WHERE t."TagId" = {source} ORDER BY f."Id" LIMIT {size} FOR UPDATE OF f
+            """).IgnoreQueryFilters().ToArrayAsync(ct);
+        var ids = files.Select(f => f.Id).ToArray();
+        if (ids.Length == 0) return null;
+        var changed = await db.Database.SqlQuery<Guid>($"""
+            DELETE FROM "FileTags" WHERE "FileId" = ANY({ids}) AND "TagId" = {source} RETURNING "FileId" AS "Value"
+            """).ToArrayAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "FileTags" ("Id", "FileId", "TagId", "Type")
+            SELECT gen_random_uuid(), id, {target}, 'Normal' FROM unnest({changed}) id
+            ON CONFLICT ("FileId", "TagId", "TagValueId") DO NOTHING
+            """, ct);
+        var affected = changed.ToHashSet();
+        foreach (var file in files.Where(f => affected.Contains(f.Id))) file.ChangeTags();
+        return changed;
+    }
 }

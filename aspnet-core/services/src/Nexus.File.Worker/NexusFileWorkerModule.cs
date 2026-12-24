@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using Nexus.File.Archives;
 using Nexus.File.Directories;
 using Nexus.File.Tasks;
@@ -33,7 +34,12 @@ public class NexusFileWorkerModule : AbpModule
         context.Services.AddScoped<IFileTaskHandler, ArchiveHandler>();
         context.Services.AddScoped<IFileTaskHandler, RecalculateHandler>();
         context.Services.AddScoped<IFileTaskHandler, UploadMergeHandler>();
-        context.Services.AddScoped<IFileTaskHandler, DirectoryDeletionHandler>();
+        context.Services.AddOptions<BatchFilesOptions>()
+            .Bind(context.Services.GetConfiguration().GetSection("File:Worker:BatchFiles"))
+            .Validate(o => o.BatchSize is >= 1 and <= 1000).ValidateOnStart();
+        context.Services.AddScoped<DirectoryDeletionHandler>();
+        context.Services.AddScoped<IFileTaskHandler, BatchFilesHandler>();
+        context.Services.AddScoped<IFileTaskHandler, MergeTagsHandler>();
         FileSchedule.Register(context.Services, context.Services.GetConfiguration());
     }
 }
