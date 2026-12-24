@@ -10,7 +10,7 @@
 
 ## S3 兼容存储
 
-[S3 适配器](S3/S3StorageProvider.cs)使用 AWSSDK.S3、路径式寻址和预先创建的私有桶。API 与 Worker 使用同一配置。实例的 Provider 为 `S3`，RootSetting 指向配置节，例如 `File:S3`。迁移仍创建默认磁盘实例。不要改写已有物理内容的实例。存储管理由工单 12 接入。
+[S3 适配器](S3/S3StorageProvider.cs)使用 AWSSDK.S3、路径式寻址和预先创建的私有桶。API 与 Worker 使用同一配置。实例的 Provider 为 `S3`，RootSetting 指向配置节，例如 `File:S3`。迁移仍创建默认磁盘实例。不要改写已有物理内容的实例。管理接口创建的实例另见下文。
 
 | 宿主环境变量示例 | 含义 |
 | --- | --- |
@@ -24,3 +24,14 @@
 普通上传按最多 8 MiB 分块处理，大于一块时上传到 S3 Multipart Upload。分片会话把远端上传标识保存在会话扩展属性。每次分片请求写入独立候选对象，避免同编号并发重传覆盖已确认内容。完成时按数据库登记的对象键顺序执行 UploadPartCopy 并合并，全程不把整个文件装入内存。空文件直接写入空对象。API 和 Worker 用[同一校验逻辑](Providers/StoredObjectVerifier.cs)流式核实完整对象。未提供整文件摘要时按已登记的分片逐段校验，ETag 只用于 S3 合并。
 
 为候选对象和最终对象预留至少两份空间。已登记的临时对象按会话清理，定期回收由工单 13 接入。为创建后未能完成登记的远端上传配置桶侧中止策略，期限需覆盖允许的最长会话时长。禁止对有版本引用的完整对象按对象年龄清理。测试见[集成测试说明](../../test/Nexus.File.IntegrationTests/README.md)。
+
+## 多实例管理
+
+[配置接口](../../../../../docs/file/upload/openapi.yaml) 要求 File 准入。原始默认实例仍使用 `File__DiskRoot`，旧版通过宿主配置的 S3 保持兼容。已有数据的配置键、路径和桶须与上线前一致。升级前核对并备份，旧版行的物理位置在首次写入或连接测试时绑定，之前的真实位置无法从旧表反推。
+
+1. 在 API 和所有 Worker 中以相同别名配置允许的位置，重启生效。磁盘示例为 `File__Locations__archive__DiskRoot`，值为共享绝对路径。S3 示例为 `File__Locations__cold__Endpoint`、`File__Locations__cold__Bucket` 和可选 `File__Locations__cold__Region`。只允许受信任的根地址和专用桶，禁止复用指向相同数据的符号链接或别名。
+2. 管理 S3 时，通过宿主的密钥注入机制为所有进程设置相同的 `File__StorageKey`。值是由安全随机源生成的 32 字节密钥的标准 Base64。单独备份，禁止写入仓库、日志或数据库。丢失或直接更换将使旧密文不可用。存储访问凭据可通过管理接口成对轮换，保护密钥更换需协调重新设置全部实例的访问凭据。
+3. 向 `POST /api/file/storages` 提交名称、提供程序和位置别名，例如 `{"name":"归档磁盘","provider":"Disk","location":"archive"}`。S3 还要经 HTTPS 提交 accessKey 和 secretKey。管理实例固定位置，访问前核对实际路径或端点和桶，配置不一致时拒绝操作。两项凭据以 AES-256-GCM 一起加密，关联实例 ID 与位置。查询省略凭据、密文和物理位置。
+4. 对 Enabled 实例调用 `POST /api/file/storages/{id}/test`。磁盘在对象和分片目录中创建自动删除的临时文件。S3 创建并立即中止一次空的分片上传。测试只检查相应连接和写入能力，读取历史对象还需要读权限。成功后按需调用 `POST /api/file/storages/{id}/default`。切换前后由运维确认各副本访问同一份数据。
+
+写入使用 PostgreSQL 会话锁，须使用直连或会话级连接池，按同时写入数量预留连接并保留查询及管理余量。正在写入的连接不持有长事务。切换矩阵、查询统计口径和错误见[设计](../../../../../docs/file/upload/design.md)。

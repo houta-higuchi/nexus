@@ -1,6 +1,6 @@
 # 文件上传与下载接口设计
 
-**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联，[工单 11](changes/0015-s3.md) 接入 S3 兼容存储。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
+**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联，[工单 11](changes/0015-s3.md) 接入 S3 兼容存储，[工单 12](changes/0016-storage.md) 接入多存储管理。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
 
 API 和 Worker 独立部署，项目边界、存储接口与任务分组见[模块技术架构](../architecture.md)和[第十二轮记录](changes/0005-api-worker-storage.md)。
 
@@ -241,7 +241,11 @@ ETag 使用双引号包裹版本 UUID，即便两个版本的内容相同也可�
 
 ## 存储管理与适配
 
-管理页面支持新增、修改、测试连接、设置默认实例、切换只读状态，以及查看已用容量和物理文件数量。凭证加密保管，界面不回显原始密钥。已有物理内容的实例不得直接删除或任意变更存储位置。
+[管理接口](openapi.yaml)支持新增、修改、测试连接、设置默认实例、切换只读状态，以及查看已用容量和物理文件数量。凭证加密保管，界面不回显原始密钥。已有物理内容的实例不得直接删除或任意变更存储位置。
+
+在 `/api/file/storages` 分页查看配置及统计。统计按实例汇总已登记的 Blob，多个版本共享一个 Blob 只计一份，暂存分片、未登记对象和后端副本开销不计入。连接测试不改变默认实例。配置操作始终要求登录且通过 File 应用准入。
+
+实例由名称、提供程序和宿主预先允许的位置别名创建。实例创建后只能修改名称和 S3 凭据，省略凭据表示保留。删除要求非默认且无 Blob、会话引用和正在执行的写入。删除配置不会清理存储。物理迁移另行实施。部署见[存储说明](../../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)。
 
 新建文件和追加版本都在创建会话时固定当时的默认存储实例，普通调用方不能指定实例。切换默认实例只影响新会话。同一文件的不同版本可以位于不同实例。
 
@@ -254,7 +258,7 @@ ETag 使用双引号包裹版本 UUID，即便两个版本的内容相同也可�
 | ReadOnly | 禁止 | 禁止 | 允许 |
 | Disabled | 禁止 | 禁止 | 禁止 |
 
-正常切换只读时，先从 Enabled 进入 Draining。待已有会话完成、取消或过期，且没有执行中的写入后再转为 ReadOnly。上传进度达到 90% 的会话可以在 Draining 时继续。紧急情况允许立即进入 Disabled，后续读写均停止，不把会话静默转到其他实例。
+正常切换只读时，先从 Enabled 进入 Draining。待已有会话完成、取消或过期，且没有执行中的写入后再转为 ReadOnly。上传进度达到 90% 的会话可以在 Draining 时继续。紧急情况允许立即进入 Disabled，后续读写均停止，不把会话静默转到其他实例。由管理端显式请求 ReadOnly，有未结束会话或写入时返回 409，排空后重试。允许从各状态恢复到 Enabled，重复设置相同状态成功。只允许把 Enabled 设为默认。默认进入排空、只读或停用时保留默认标记，直到显式切换。
 
 | 提供程序 | 暂存与合并 |
 | --- | --- |

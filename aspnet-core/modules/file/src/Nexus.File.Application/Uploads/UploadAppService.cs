@@ -27,6 +27,7 @@ namespace Nexus.File.Uploads;
 [DisableAuditing]
 public class UploadAppService : ApplicationService, IUploadAppService
 {
+    private readonly IStorageRepository _instances;
     private readonly FileTagManager _tags;
     private readonly IDirectoryRepository _directories;
     private readonly VersionManager _versions;
@@ -47,13 +48,14 @@ public class UploadAppService : ApplicationService, IUploadAppService
     private readonly IRepository<FileTask, Guid> _tasks;
     private readonly ILogger<UploadAppService> _log;
 
-    public UploadAppService(ILogger<UploadAppService> log, ICurrentUser user, IOptions<UploadOptions> options,
+    public UploadAppService(IStorageRepository instances, ILogger<UploadAppService> log, ICurrentUser user, IOptions<UploadOptions> options,
         IGuidGenerator ids, IUnitOfWorkManager units, IRepository<StorageInstance, Guid> storage,
         IRepository<UploadSession, Guid> sessions, IRepository<UploadPart> parts,
         IFileStorageProvider provider, UploadPublication publication, IClock clock, IRepository<FileTask, Guid> tasks,
         IUploadSessionRepository locks, IMultipartStorageProvider multipart, IOptions<UploadRetention> retention,
         IRepository<UploadRequest, Guid> requests, VersionManager versions, IDirectoryRepository directories, FileTagManager tags)
     {
+        _instances = instances;
         _tags = tags;
         _versions = versions;
         _directories = directories;
@@ -94,7 +96,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             if (key != null && await ReplayAsync(key, snapshot, false, ct) is { } found)
                 return found;
             await ValidateTargetAsync(metadata, ct);
-            storage = await DefaultStorageAsync(ct);
+            storage = await _instances.DefaultAsync(ct);
             await read.CompleteAsync(ct);
         }
         var session = UploadSession.Multipart(_ids.Create(), storage.Id, input.OriginalFileName,
@@ -110,7 +112,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
                 if (await ReplayAsync(key, snapshot, true, ct) is { } replay) return replay;
                 await _requests.InsertAsync(new UploadRequest(session.Id, key, snapshot), cancellationToken: ct);
             }
-            if ((await DefaultStorageAsync(ct)).Id != storage.Id)
+            if ((await _instances.DefaultAsync(ct)).Id != storage.Id)
                 throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable);
             session.Refresh(_clock.Now, _retention);
             await _sessions.InsertAsync(session, cancellationToken: ct);
@@ -246,7 +248,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             var size = session.RequirePart(partNumber);
             if (content.ContentLength is long length && length != size)
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
-            storage = await _storage.GetAsync(session.StorageId, cancellationToken: ct);
+            storage = await _instances.RequireWritableAsync(session.StorageId, ct);
             await unit.CompleteAsync(ct);
         }
 
@@ -256,6 +258,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
         {
             session = await LockOwnedAsync(uploadId, ct);
             RequireCurrent(session);
+            await _instances.RequireWritableAsync(session.StorageId, ct);
             session.RequirePart(partNumber);
             existing = await _parts.FindAsync(p => p.UploadId == uploadId && p.PartNumber == partNumber,
                 cancellationToken: ct);
@@ -295,6 +298,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
     {
         try
         {
+            storage.RequireWritable();
             await _multipart.AbortAsync(storage, session, CancellationToken.None);
         }
         catch (BusinessException)
@@ -328,7 +332,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             RequireCurrent(session);
             if (session.Status == "Completed") return Describe(session, []);
             recovering = session.Status is "Merging" or "Merged" || session.MultipartSize == null;
-            storage = await _storage.GetAsync(session.StorageId, cancellationToken: ct);
+            storage = await _instances.RequireWritableAsync(session.StorageId, ct);
             parts = await OrderedPartsAsync(uploadId, ct);
             if (session.MultipartSize != null && session.Status is "Merging" or "Merged" &&
                 await _tasks.AnyAsync(t => t.Type == nameof(FileTaskGroup.UploadMerge) && t.FileId == uploadId &&
@@ -393,6 +397,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             session = await LockOwnedAsync(uploadId, ct);
             RequireCurrent(session);
             if (session.Status == "Completed") return Describe(session, []);
+            await _instances.RequireWritableAsync(session.StorageId, ct);
             session.Refresh(_clock.Now, _retention);
             if (session.Status == "Uploading")
                 await _parts.InsertAsync(session.RecordContent(digest), cancellationToken: ct);
@@ -448,10 +453,6 @@ public class UploadAppService : ApplicationService, IUploadAppService
     {
         if (!_options.AllowAnonymous && !_user.IsAuthenticated) throw new AbpAuthorizationException();
     }
-
-    private async Task<StorageInstance> DefaultStorageAsync(CancellationToken ct) =>
-        await _storage.FindAsync(s => s.IsDefault && s.Status == "Enabled", cancellationToken: ct)
-            ?? throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable);
 
     private async Task ValidateTargetAsync(UploadMetadataInput input, CancellationToken ct)
     {
@@ -515,7 +516,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             else
             {
                 await ValidateTargetAsync(input, ct);
-                var storage = await DefaultStorageAsync(ct);
+                var storage = await _instances.DefaultAsync(ct);
                 var session = new UploadSession(_ids.Create(), storage.Id, file.FileName!, file.ContentType,
                     file.ContentLength!.Value, JsonSerializer.Serialize(input, JsonSerializerOptions.Web), sha256);
                 uploadId = session.Id;
@@ -535,6 +536,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
         using var unit = _units.Begin(requiresNew: true, isTransactional: true);
         var session = await LockOwnedAsync(uploadId, ct);
         RequireCurrent(session);
+        storage = await _instances.RequireWritableAsync(session.StorageId, ct);
         var result = await _publication.PublishAsync(storage, session, ct);
         await unit.CompleteAsync(ct);
         return result;

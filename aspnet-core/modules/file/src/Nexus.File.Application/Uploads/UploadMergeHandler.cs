@@ -15,7 +15,7 @@ public sealed class UploadMergeHandler : IFileTaskHandler
 {
     private readonly IUploadSessionRepository _sessions;
     private readonly IRepository<UploadPart> _parts;
-    private readonly IRepository<StorageInstance, Guid> _storage;
+    private readonly IStorageRepository _storage;
     private readonly IMultipartStorageProvider _multipart;
     private readonly IFileStorageProvider _provider;
     private readonly UploadPublication _publication;
@@ -26,7 +26,7 @@ public sealed class UploadMergeHandler : IFileTaskHandler
     private readonly ICurrentPrincipalAccessor _principals;
 
     public UploadMergeHandler(IUploadSessionRepository sessions, IRepository<UploadPart> parts,
-        IRepository<StorageInstance, Guid> storage, IMultipartStorageProvider multipart, IFileStorageProvider provider,
+        IStorageRepository storage, IMultipartStorageProvider multipart, IFileStorageProvider provider,
         UploadPublication publication, FileTaskQueue queue, IUnitOfWorkManager units,
         IOptions<UploadRetention> retention, IClock clock, ICurrentPrincipalAccessor principals)
     {
@@ -53,7 +53,7 @@ public sealed class UploadMergeHandler : IFileTaskHandler
         using (var unit = _units.Begin(requiresNew: true, isTransactional: true))
         {
             session = await RequireSessionAsync(task, "Merging", ct);
-            storage = await _storage.GetAsync(session.StorageId, cancellationToken: ct);
+            storage = await _storage.RequireWritableAsync(session.StorageId, ct);
             parts = (await _parts.GetListAsync(p => p.UploadId == session.Id, cancellationToken: ct))
                 .OrderBy(p => p.PartNumber).ToArray();
             await unit.CompleteAsync(ct);
@@ -65,6 +65,7 @@ public sealed class UploadMergeHandler : IFileTaskHandler
         if (!await _queue.CommitAsync(task, async token =>
         {
             var current = await RequireSessionAsync(task, "Merging", token);
+            await _storage.RequireWritableAsync(current.StorageId, token);
             current.FinishMerge(digest);
             current.Refresh(_clock.Now, _retention);
         }, ct, "Merged"))
@@ -74,7 +75,7 @@ public sealed class UploadMergeHandler : IFileTaskHandler
     public async Task CommitAsync(FileTask task, CancellationToken ct)
     {
         var session = await RequireSessionAsync(task, "Merged", ct);
-        var storage = await _storage.GetAsync(session.StorageId, cancellationToken: ct);
+        var storage = await _storage.RequireWritableAsync(session.StorageId, ct);
         using var origin = task.CreatorId is Guid id
             ? _principals.Change(new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(AbpClaimTypes.UserId, id.ToString())], "FileUpload")))

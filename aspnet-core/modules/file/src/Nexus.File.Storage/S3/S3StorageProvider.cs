@@ -19,27 +19,44 @@ namespace Nexus.File.Storage.S3;
 public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
 {
     private const int ChunkSize = 8 * 1024 * 1024;
+    private readonly S3Credentials _credentials;
     private readonly IConfiguration _settings;
     private readonly IGuidGenerator _ids;
 
-    public S3StorageProvider(IConfiguration settings, IGuidGenerator ids)
+    public S3StorageProvider(IConfiguration settings, IGuidGenerator ids, S3Credentials credentials)
     {
         _settings = settings;
         _ids = ids;
+        _credentials = credentials;
     }
+
+    private static Uri Endpoint(IConfigurationSection section, string code)
+    {
+        if (!Uri.TryCreate(section["Endpoint"], UriKind.Absolute, out var endpoint) ||
+            endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp) ||
+            endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
+            string.IsNullOrWhiteSpace(section["Bucket"]))
+            throw new BusinessException(code);
+        return endpoint;
+    }
+
+    internal static string Location(IConfigurationSection section, string code) =>
+        Endpoint(section, code).AbsoluteUri.TrimEnd('/') + "/" + section["Bucket"];
+
+    internal string GetLocation(StorageInstance storage) =>
+        Location(_settings.GetSection(storage.RootSetting), UploadErrorCodes.DefaultStorageUnavailable);
 
     private async Task<T> ExecuteAsync<T>(StorageInstance storage, Func<AmazonS3Client, string, Task<T>> action,
         CancellationToken ct, string code = UploadErrorCodes.DefaultStorageUnavailable)
     {
         var section = _settings.GetSection(storage.RootSetting);
-        if (!Uri.TryCreate(section["Endpoint"], UriKind.Absolute, out var endpoint) ||
-            endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp) ||
-            endpoint.UserInfo.Length != 0 || string.IsNullOrWhiteSpace(section["Bucket"]) ||
-            string.IsNullOrWhiteSpace(section["AccessKey"]) || string.IsNullOrWhiteSpace(section["SecretKey"]))
+        var endpoint = Endpoint(section, code);
+        if (storage.BoundLocation != null && storage.BoundLocation != Location(section, code))
             throw new BusinessException(code);
+        var (access, secret) = _credentials.Read(storage, section, code);
         try
         {
-            using var client = new AmazonS3Client(section["AccessKey"], section["SecretKey"], new AmazonS3Config
+            using var client = new AmazonS3Client(access, secret, new AmazonS3Config
             {
                 ServiceURL = endpoint.AbsoluteUri,
                 AuthenticationRegion = section["Region"] ?? "us-east-1",

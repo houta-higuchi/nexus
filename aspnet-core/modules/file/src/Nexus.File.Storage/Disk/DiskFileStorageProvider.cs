@@ -145,11 +145,18 @@ public sealed class DiskFileStorageProvider : IStorageBackend, ITransientDepende
         return Task.CompletedTask;
     }
 
-    private string Resolve(StorageInstance storage, string objectKey)
+    internal string GetRoot(StorageInstance storage)
     {
         var root = _configuration[storage.RootSetting];
-        if (storage.Provider != "Disk" || string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root))
+        if (storage.Provider != "Disk" || string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root) ||
+            storage.BoundLocation != null && storage.BoundLocation != Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)))
             throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    }
+
+    private string Resolve(StorageInstance storage, string objectKey)
+    {
+        var root = GetRoot(storage);
         var path = Path.GetFullPath(objectKey, root);
         var relative = Path.GetRelativePath(root, path);
         if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
