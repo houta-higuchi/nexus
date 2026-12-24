@@ -46,7 +46,7 @@ public sealed class EfCoreFileDirectoryRepository : IFileDirectoryRepository, IT
         if (present == (source != null)) return false;
         if (present)
         {
-            db.FileDirectorySources.Add(new FileDirectorySource(_ids.Create(), link.Id, ruleId));
+            db.FileDirectorySources.Add(new FileDirectorySource(_ids.Create(), link.Id, ruleId, fileId));
         }
         else
         {

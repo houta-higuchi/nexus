@@ -24,6 +24,101 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveException", b =>
+                {
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Error")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TagRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RuleId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("ArchiveExceptions", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Deleting")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RootDirectoryId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RootDirectoryId");
+
+                    b.ToTable("ArchiveRules", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveRuleDirectory", b =>
+                {
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DirectoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Uses")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RuleId", "DirectoryId");
+
+                    b.HasIndex("DirectoryId");
+
+                    b.ToTable("ArchiveRuleDirectories", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveRuleItem", b =>
+                {
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RuleId", "SortOrder");
+
+                    b.HasIndex("TagId");
+
+                    b.HasIndex("RuleId", "TagId")
+                        .IsUnique();
+
+                    b.ToTable("ArchiveRuleItems", (string)null);
+                });
+
             modelBuilder.Entity("Nexus.File.Directories.FileDirectory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -53,6 +148,12 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("FileDirectoryId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("Path")
+                        .HasColumnType("uuid[]");
+
                     b.Property<Guid?>("RuleId")
                         .HasColumnType("uuid");
 
@@ -62,13 +163,13 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RuleId")
-                        .HasFilter("\"RuleId\" IS NOT NULL");
-
                     b.HasIndex("FileDirectoryId", "RuleId")
                         .IsUnique();
 
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("FileDirectoryId", "RuleId"), false);
+
+                    b.HasIndex("RuleId", "FileId")
+                        .HasFilter("\"RuleId\" IS NOT NULL");
 
                     b.ToTable("FileDirectorySources", null, t =>
                         {
@@ -319,6 +420,8 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TagId", "FileId");
 
                     b.HasIndex("TagId", "TagValueId");
 
@@ -596,6 +699,60 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.ToTable("UploadSessions", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveException", b =>
+                {
+                    b.HasOne("Nexus.File.Files.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nexus.File.Archives.ArchiveRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveRule", b =>
+                {
+                    b.HasOne("Nexus.File.Directories.VirtualDirectory", null)
+                        .WithMany()
+                        .HasForeignKey("RootDirectoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveRuleDirectory", b =>
+                {
+                    b.HasOne("Nexus.File.Directories.VirtualDirectory", null)
+                        .WithMany()
+                        .HasForeignKey("DirectoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Nexus.File.Archives.ArchiveRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Archives.ArchiveRuleItem", b =>
+                {
+                    b.HasOne("Nexus.File.Archives.ArchiveRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nexus.File.Tags.Tag", null)
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Nexus.File.Directories.FileDirectory", b =>
                 {
                     b.HasOne("Nexus.File.Directories.VirtualDirectory", null)
@@ -618,6 +775,11 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasForeignKey("FileDirectoryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Nexus.File.Archives.ArchiveRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Nexus.File.Directories.VirtualDirectory", b =>

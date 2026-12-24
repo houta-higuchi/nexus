@@ -1,3 +1,4 @@
+using Nexus.File.Archives;
 using Nexus.File.Directories;
 using Nexus.File.Tasks;
 using Nexus.File.Uploads;
@@ -26,6 +27,11 @@ public class NexusFileWorkerModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        context.Services.AddOptions<ArchiveOptions>()
+            .Bind(context.Services.GetConfiguration().GetSection("File:Worker:Archive"))
+            .Validate(o => o.BatchSize is >= 1 and <= 1000).ValidateOnStart();
+        context.Services.AddScoped<IFileTaskHandler, ArchiveHandler>();
+        context.Services.AddScoped<IFileTaskHandler, RecalculateHandler>();
         context.Services.AddScoped<IFileTaskHandler, UploadMergeHandler>();
         context.Services.AddScoped<IFileTaskHandler, DirectoryDeletionHandler>();
         FileSchedule.Register(context.Services, context.Services.GetConfiguration());

@@ -1,3 +1,4 @@
+using Nexus.File.Archives;
 using Nexus.File.Errors;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -8,6 +9,8 @@ namespace Nexus.File.Tags;
 
 public class TagManager : DomainService
 {
+    private readonly ArchiveRuleManager _rules;
+    private readonly IRepository<ArchiveRuleItem> _items;
     private readonly IGuidGenerator _ids;
     private readonly ITagRepository _locks;
     private readonly IRepository<Tag, Guid> _tags;
@@ -15,9 +18,12 @@ public class TagManager : DomainService
     private readonly IRepository<FileTag, Guid> _links;
 
     public TagManager(IGuidGenerator ids, ITagRepository locks, IRepository<Tag, Guid> tags,
-        IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> links)
+        IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> links, ArchiveRuleManager rules,
+        IRepository<ArchiveRuleItem> items)
     {
         _ids = ids;
+        _rules = rules;
+        _items = items;
         _locks = locks;
         _tags = tags;
         _values = values;
@@ -34,15 +40,18 @@ public class TagManager : DomainService
     public virtual async Task<Tag> UpdateAsync(Guid id, string? name, bool? enabled, CancellationToken ct)
     {
         var tag = await _locks.LockAsync(id, ct);
+        var oldName = tag.Name;
         tag.Update(name, enabled);
         if (name != null) await _locks.RequireAvailableAsync(tag, ct);
+        if (tag.Type == "Normal" && oldName != tag.Name) await _rules.RenameTagAsync(id, ct);
         return tag;
     }
 
     public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
     {
         var tag = await _locks.LockAsync(id, ct);
-        if (await _values.AnyAsync(v => v.TagId == id, ct) || await _links.AnyAsync(f => f.TagId == id, ct))
+        if (await _items.AnyAsync(i => i.TagId == id, ct) ||
+            await _values.AnyAsync(v => v.TagId == id, ct) || await _links.AnyAsync(f => f.TagId == id, ct))
             throw new BusinessException(TagErrorCodes.InUse);
         await _tags.DeleteAsync(tag, cancellationToken: ct);
     }

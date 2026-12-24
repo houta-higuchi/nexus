@@ -30,10 +30,16 @@
 | Cleanup | 存储清理 | 1 |
 | UploadMerge | 上传合并与校验 | 2 |
 
-本期已装配 UploadMerge 和 BatchFiles 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
+本期已装配 UploadMerge、BatchFiles、Archive 和 Recalculate 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
 
 ## 处理器约定
 
-每个任务在独立作用域中执行。PrepareAsync 在事务外准备内容，长任务可在此阶段调用 [FileTaskQueue.CommitAsync](../../../modules/file/src/Nexus.File.Application/Tasks/FileTaskQueue.cs) 并传入非空 checkpoint，在短事务内写入本批变更和游标。返回 false 时立即停止。下次领取从 task.Progress 继续。最终 CommitAsync 回调已在受租约保护的短事务内执行，只写本地业务数据。丢失租约后本批回滚。不得自行开启独立业务写入事务或在提交回调内调用远程服务。
+每个任务在独立作用域中执行。PrepareAsync 在事务外准备内容，长任务可在此阶段调用 [FileTaskQueue.CommitAsync](../../../modules/file/src/Nexus.File.Application/Tasks/FileTaskQueue.cs) 并传入非空 checkpoint，在短事务内写入本批变更和游标。返回 false 时立即停止。下次领取从 task.Progress 继续。最终 CommitAsync 回调已在受租约保护的短事务内执行，只写本地业务数据。丢失租约后本批回滚。归档在下述逐文件事务中校验租约，其他处理器使用队列提交。提交回调内不得调用远程服务。
 
 轮询依赖 PostgreSQL 数据库时间。实例退出留下的 Running 任务到期可接管。临时故障最多重试五次，具体规则见[模块架构](../../../../docs/file/architecture.md)。校验与提交失败由上传方查询会话后重试完成。
+
+## 归档
+
+[目录配置](../../../../docs/file/organization/design.md) 使用 Archive 和 Recalculate 两组。每组至少在一个实例上启用。设置 `File__Worker__Archive__BatchSize` 控制历史重算每页候选数，默认 500，范围 1～1000。部署前执行 ArchiveRules 与 ArchiveSources 迁移。两组共用 [归档处理器](../../../modules/file/src/Nexus.File.Application/Archives/ArchiveHandler.cs)。
+
+归档在非事务性工作单元中批量读取并提交计划。PostgreSQL 过程为每个文件开启独立事务并在提交前验证租约。历史重算每完成一页由队列另存进度，进度之前发生故障时会从上一次游标重复处理，来源按唯一键去重。归档异常从管理接口读取，数据库临时故障沿用任务重试策略。

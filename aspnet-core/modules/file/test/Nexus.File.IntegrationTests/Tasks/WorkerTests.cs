@@ -165,7 +165,10 @@ public sealed class WorkerTests : IAsyncLifetime
     public async Task Transient_failure_waits_for_backoff_but_business_conflict_is_terminal()
     {
         using var host = await FileWorker.CreateAsync([], _environment.Settings, configure: services =>
-            services.AddScoped<IFileTaskHandler, FailingHandler>());
+        {
+            services.RemoveAll<IFileTaskHandler>();
+            services.AddScoped<IFileTaskHandler, FailingHandler>();
+        });
         await using var scope = host.Services.CreateAsyncScope();
         var units = scope.ServiceProvider.GetRequiredService<IUnitOfWorkManager>();
         var tasks = scope.ServiceProvider.GetRequiredService<IRepository<FileTask, Guid>>();

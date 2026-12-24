@@ -109,6 +109,7 @@ public sealed class VersionTests : FileApiTestBase
     [Fact]
     public async Task Async_publication_preserves_the_verified_creator_on_the_archive_task()
     {
+        _environment.Settings["File:Worker:Groups:UploadMerge"] = "2";
         _environment.Settings["File:AsyncUploadCompletion"] = "true";
         var api = await FileHost.CreateAsync(["--environment", "Testing"], _environment.Settings, web =>
             web.UseTestServer().ConfigureServices(services =>

@@ -48,6 +48,16 @@ public sealed class DirectoryTests : FileApiTestBase
         Assert.Equal(0, children.GetProperty("total").GetInt32());
     }
 
+    private async Task<Guid> RuleAsync(Guid rootDirectoryId)
+    {
+        var tag = await ReadAsync(await _client.PostAsJsonAsync("/api/file/tags", new { name = Guid.NewGuid().ToString(), type = "Normal" }));
+        var rule = await ReadAsync(await _client.PostAsJsonAsync("/api/file/archive-rules", new
+        {
+            name = "test", rootDirectoryId, tagIds = new[] { tag.GetProperty("id").GetGuid() }, isEnabled = true
+        }));
+        return rule.GetProperty("id").GetGuid();
+    }
+
     private async Task ChangeRuleAsync(Guid fileId, Guid folder, Guid rule, bool present)
     {
         await using var scope = _services.CreateAsyncScope();
@@ -68,8 +78,8 @@ public sealed class DirectoryTests : FileApiTestBase
         var file = (await UploadAsync("one", new { })).GetProperty("fileId").GetGuid();
         var link = $"{Files}/{file}/directories/{folder}";
         var list = $"?directoryId={folder}";
-        var first = Guid.NewGuid();
-        var second = Guid.NewGuid();
+        var first = await RuleAsync(folder);
+        var second = await RuleAsync(folder);
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(link, null)).StatusCode);
         await Task.WhenAll(ChangeRuleAsync(file, folder, first, true), ChangeRuleAsync(file, folder, second, true),
             ChangeRuleAsync(file, folder, first, true));
@@ -155,7 +165,7 @@ public sealed class DirectoryTests : FileApiTestBase
         });
         var fileId = first.GetProperty("fileId").GetGuid();
         await UploadAsync("v2", new { fileId, baseVersion = 1 });
-        await ChangeRuleAsync(fileId, from, Guid.NewGuid(), true);
+        await ChangeRuleAsync(fileId, from, await RuleAsync(from), true);
         Login("bob");
         var cut = $"{Files}/{fileId}/directories/{from}/move";
         var target = new { directoryId = to };

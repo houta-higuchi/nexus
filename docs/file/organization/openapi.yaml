@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: Nexus File 标签、虚拟目录与文件管理
-  version: 0.2.0
+  title: Nexus File 标签、归档、虚拟目录与文件管理
+  version: 0.3.0
   description: |
     所有操作需要 File 应用准入。网关同源请求沿用现有登录，写请求携带 X-Nexus-CSRF。直连 API 使用 Bearer。
     业务错误沿用 ABP error 对象。未登录返回 401，无应用准入返回 403，准入校验不可用返回 503。
@@ -9,6 +9,75 @@ info:
 security:
   - bearer: []
 paths:
+  /api/file/archive-rules:
+    get:
+      operationId: listArchiveRules
+      summary: 按名称和 ID 升序列出启用与停用规则，不含待删除规则
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 规则页
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArchiveRulePage' }
+        '400': { $ref: '#/components/responses/Invalid' }
+    post:
+      operationId: createArchiveRule
+      summary: 创建目录配置并为启用的规则登记回填，创建时不传 revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveRuleInput' }
+      responses:
+        '200': { $ref: '#/components/responses/ArchiveRule' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/archive-rules/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      operationId: updateArchiveRule
+      summary: 按当前修订号完整替换配置，停用时冻结已有关系，启用时按新配置回填
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ArchiveRuleInput' }
+                - { type: object, required: [revision] }
+      responses:
+        '200': { $ref: '#/components/responses/ArchiveRule' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteArchiveRule
+      summary: 移除规则，异步清理其来源及维护关系
+      parameters:
+        - { in: query, name: revision, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '204': { description: 已登记清理任务 }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/archive-rules/exceptions:
+    get:
+      operationId: listArchiveExceptions
+      summary: 按规则和文件 ID 升序列出当前归档异常
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 修正后重新归档会清除异常
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArchiveExceptionPage' }
+        '400': { $ref: '#/components/responses/Invalid' }
   /api/file/tags:
     get:
       operationId: listTags
@@ -351,9 +420,14 @@ components:
             properties:
               directoryId: { type: string, format: uuid }
   responses:
+    ArchiveRule:
+      description: 当前规则
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArchiveRule' }
     Invalid: { description: 无效输入或分页 }
-    Missing: { description: 目录、文件或标签不存在 }
-    Conflict: { description: 同级重名、目录环、未确认非空删除、正在删除、剪切来源冲突、标签重名、已有引用、停用或修订号过期 }
+    Missing: { description: 目录、文件、标签或规则不存在 }
+    Conflict: { description: 同级重名、目录环、未确认非空删除、正在删除、剪切来源冲突、标签重名、已有引用、受规则维护、停用或修订号过期 }
     Directory:
       description: 目录
       content:
@@ -365,6 +439,54 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Detail' }
   schemas:
+    ArchiveRuleInput:
+      type: object
+      additionalProperties: false
+      required: [name, rootDirectoryId, tagIds, isEnabled]
+      properties:
+        name: { type: string, minLength: 1 }
+        rootDirectoryId: { type: string, format: uuid }
+        tagIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: 按路径顺序选择一级标签，不含子标签 ID
+          items: { type: string, format: uuid }
+        isEnabled: { type: boolean }
+        revision: { type: integer, format: int64, minimum: 1, description: 修改时必填，创建时省略 }
+    ArchiveRule:
+      type: object
+      required: [id, name, rootDirectoryId, tagIds, isEnabled, revision]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        rootDirectoryId: { type: string, format: uuid }
+        tagIds: { type: array, items: { type: string, format: uuid } }
+        isEnabled: { type: boolean }
+        revision: { type: integer, format: int64, minimum: 1 }
+    ArchiveRulePage:
+      allOf:
+        - { $ref: '#/components/schemas/Page' }
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/ArchiveRule' } }
+    ArchiveExceptionPage:
+      allOf:
+        - { $ref: '#/components/schemas/Page' }
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [ruleId, fileId, revision, tagRevision, error, taskId]
+                properties:
+                  ruleId: { type: string, format: uuid }
+                  fileId: { type: string, format: uuid }
+                  revision: { type: integer, format: int64 }
+                  tagRevision: { type: integer, format: int64 }
+                  error: { type: string, enum: [MultipleCategories, InvalidSegment] }
+                  taskId: { type: string, format: uuid }
     TagType:
       type: string
       enum: [Normal, Category]
@@ -463,12 +585,14 @@ components:
         total: { type: integer, format: int64, minimum: 0 }
     Directory:
       type: object
-      required: [id, name, creationSource]
+      required: [id, name, creationSource, isMaintained, isRuleRoot]
       properties:
         id: { type: string, format: uuid }
         parentId: { type: string, format: uuid, nullable: true }
         name: { type: string }
         creationSource: { type: string, enum: [Manual, ArchiveRule] }
+        isMaintained: { type: boolean, description: 存在维护关系，禁止移动、改名和删除 }
+        isRuleRoot: { type: boolean, description: 规则根节点，禁止删除 }
     FileItem:
       type: object
       required: [fileId, fileName, versionId, version, size, extension, modifiedAt]
