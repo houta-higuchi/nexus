@@ -16,6 +16,18 @@
 
 探测复用业务连接执行 PING。连接异常和恢复通过结构化日志记录，不附带连接串、命令或票据内容。调用方负责业务失败响应。例如网关在 Redis 访问失败时返回 503 和 no-store，不切换为本地会话。
 
+## 命令和连接监测
+
+[统一监测](../Nexus.Observability/README.md)订阅原生 `Nexus.Redis` 诊断源。首次建连时有订阅者才通过接口代理观察应用命令，不发额外探测。关闭 `Nexus:Observability:Tracing:Redis` 时停发 Redis 追踪，指标仍由独立开关控制。
+
+| 信号 | 口径 |
+|---|---|
+| `redis.command` 和 `nexus.redis.command.duration` | 按 `nexus.redis.command`、`nexus.redis.result` 分组，从客户端调用到完成的秒数。直方图包含 0.1 秒边界，计数即调用次数 |
+| `redis.connect` 和 `nexus.redis.connection.duration` | 每次共享建连尝试的结果与秒数。复用连接和等待者不重复计数。驱动后续断开、恢复另有固定日志 |
+| `nexus.redis.cache.lookups` | [票据缓存](../Nexus.Bff/README.md)按 `nexus.redis.cache.result` 区分 `hit` 和 `miss`，普通命令不参与 |
+
+命令名按客户端操作归类，覆盖平台使用的 GET、SET、DEL、EXPIRE、TTL、EXISTS、SADD、SMEMBERS、PING 和锁操作。租约获取归 SET，释放归 LOCK_RELEASE。事务和批量队列逐条计时，包含排队等待，未单独统计提交、握手和驱动内部重试。结果为 `success`、`failure`、`connection_error`、`timeout` 或 `cancelled`。不记录键、值、命令参数、端点、凭据和异常原文。增加新的客户端操作时同步维护[命令映射](Diagnostics/RedisCommandProxy.cs)与[出口白名单](../Nexus.Observability/Configuration/RedisPolicy.cs)。
+
 ## 验证
 
 在 aspnet-core 下运行 `dotnet test framework/test/Nexus.Redis.Tests -m:1`，需要 Docker。详见[测试说明](../../test/Nexus.Redis.Tests/README.md)和[网关测试](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。

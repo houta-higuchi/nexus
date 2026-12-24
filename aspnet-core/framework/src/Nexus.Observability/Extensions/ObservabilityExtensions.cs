@@ -47,6 +47,7 @@ public static class ObservabilityExtensions
         services.AddSingleton<IHostedService>(_ => host);
         var policy = Policy(services);
         PostgreSqlCommands.Configure(policy);
+        RedisPolicy.Configure(policy, options.Redis);
         var instance = Guid.NewGuid().ToString("N");
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown";
         var builder = services.AddOpenTelemetry().ConfigureResource(resource => resource
