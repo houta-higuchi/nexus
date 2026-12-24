@@ -12,6 +12,7 @@
 | Application.Contracts | 自身 Domain.Shared、公共契约能力 | 实体、DbContext、实现项目 |
 | Application | 自身领域与契约、公共应用能力、其他模块发布的契约 | EF Core、Npgsql、其他模块的仓储 |
 | EntityFrameworkCore | 自身领域、通用 EF 与对应提供程序 | Web 宿主、应用实现 |
+| [File.Storage](../../../docs/file/architecture.md) | 仅本模块 Domain，封装存储 SDK | 其他业务模块、应用实现及 EF Core |
 | HttpApi | 应用契约与协议适配能力 | 业务实现及数据访问 |
 | 宿主 | 所需实现、模块和运行时装配 | 业务规则、测试项目 |
 | Framework 生产组件 | 职责所需的其他技术组件 | IAM 等业务项目、测试及示例 |
@@ -41,6 +42,13 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Redis](../../framework/src/Nexus.Redis/Nexus.Redis.csproj) | 无 |
 | [Nexus.Sample.IntegrationTests](../../framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.AspNetCore, Nexus.EntityFrameworkCore.PostgreSql, Nexus.HttpApi, Nexus.Integration.TestBase, Nexus.TestBase |
 | [Nexus.WebGateway](../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj) | Nexus.AspNetCore, Nexus.Bff, Nexus.DataProtection, Nexus.HttpClients |
+| [Nexus.File.Application](../../modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj) | Nexus.Application, Nexus.File.Application.Contracts, Nexus.File.Domain |
+| [Nexus.File.Application.Contracts](../../modules/file/src/Nexus.File.Application.Contracts/Nexus.File.Application.Contracts.csproj) | Nexus.File.Domain.Shared |
+| [Nexus.File.Domain](../../modules/file/src/Nexus.File.Domain/Nexus.File.Domain.csproj) | Nexus.File.Domain.Shared |
+| [Nexus.File.Domain.Shared](../../modules/file/src/Nexus.File.Domain.Shared/Nexus.File.Domain.Shared.csproj) | 无 |
+| [Nexus.File.EntityFrameworkCore](../../modules/file/src/Nexus.File.EntityFrameworkCore/Nexus.File.EntityFrameworkCore.csproj) | Nexus.EntityFrameworkCore.PostgreSql, Nexus.File.Domain |
+| [Nexus.File.HttpApi](../../modules/file/src/Nexus.File.HttpApi/Nexus.File.HttpApi.csproj) | Nexus.File.Application.Contracts, Nexus.HttpApi |
+| [Nexus.File.Storage](../../modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj) | Nexus.File.Domain |
 | [Nexus.Iam.Application](../../modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.Core, Nexus.Iam.Application.Contracts, Nexus.Iam.Domain |
 | [Nexus.Iam.Application.Contracts](../../modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj) | Nexus.Application.Contracts, Nexus.Iam.Domain.Shared |
 | [Nexus.Iam.Domain](../../modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj) | Nexus.Iam.Domain.Shared |
@@ -48,7 +56,9 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Iam.EntityFrameworkCore](../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj) | Nexus.EntityFrameworkCore.PostgreSql, Nexus.Iam.Domain |
 | [Nexus.Iam.HttpApi](../../modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj) | Nexus.HttpApi, Nexus.Iam.Application.Contracts |
 | [Nexus.AuthServer](../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj) | Nexus.AspNetCore, Nexus.Core, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore |
-| [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
+| [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.File.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
+| [Nexus.File.HttpApi.Host](../../services/src/Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.HttpApi, Nexus.File.Storage |
+| [Nexus.File.Worker](../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj) | Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.Storage |
 | [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
 
 ## 自动检查

@@ -1,6 +1,6 @@
 # File 模块技术架构
 
-本文描述目标架构，尚未创建 File 工程。见[模块设计入口](README.md)、[工程边界](upload/changes/0005-api-worker-storage.md)、[调度与契约](upload/changes/0006-contract-review.md)、[领域模型](organization/domain-model.md)、[传输设计](upload/design.md)和[目录归档](organization/design.md)。
+本文描述目标架构。模块工程、宿主装配与独立迁移见[实施记录](upload/changes/0008-foundation.md)。见[模块设计入口](README.md)、[工程边界](upload/changes/0005-api-worker-storage.md)、[调度与契约](upload/changes/0006-contract-review.md)、[领域模型](organization/domain-model.md)、[传输设计](upload/design.md)和[目录归档](organization/design.md)。
 
 ## 部署与数据流
 
@@ -37,9 +37,15 @@ flowchart LR
 | Nexus.File.HttpApi.Host | 装配 HTTP、应用服务、数据访问和存储适配器 |
 | Nexus.File.Worker | 装配调度、业务任务处理、数据访问和存储适配器，无需依赖 HttpApi |
 
-后续实现需同步扩展[工程依赖检查](../../aspnet-core/test/Nexus.Architecture.Tests/Rules/DependencyRules.cs)，只对 File 存储适配项目放开必要的依赖关系。Domain 和 Application 不直接引用 Storage、EF Core 或厂商 SDK。其他业务模块不能引用 File 存储适配器。
+[工程依赖检查](../../aspnet-core/test/Nexus.Architecture.Tests/Rules/DependencyRules.cs)，只对 File 存储适配项目放开必要的依赖关系。Domain 和 Application 不直接引用 Storage、EF Core 或厂商 SDK。其他业务模块不能引用 File 存储适配器。
 
-测试项目计划放在 `aspnet-core/modules/file/test/`，包括 `Nexus.File.Domain.Tests`、`Nexus.File.Application.Tests`、`Nexus.File.EntityFrameworkCore.Tests` 和 `Nexus.File.IntegrationTests`。集成测试应覆盖两类存储的相同行为及多实例领取任务时的并发边界。
+测试项目放在 `aspnet-core/modules/file/test/`，包括 `Nexus.File.Domain.Tests`、`Nexus.File.Application.Tests`、`Nexus.File.EntityFrameworkCore.Tests` 和 `Nexus.File.IntegrationTests`。集成测试应覆盖两类存储的相同行为及多实例领取任务时的并发边界。
+
+## 启动与迁移
+
+部署时先给[迁移宿主](../../aspnet-core/services/src/Nexus.DbMigrator/README.md)注入 `ConnectionStrings__File`，指定独立的 PostgreSQL 数据库 `nexus_file`。在 `aspnet-core/` 下执行 `dotnet run --project services/src/Nexus.DbMigrator -- file`。无参数命令保持原 IAM 行为。
+
+[API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) 与 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 分别启动，配置相同的 File 数据库。两者独立加载启动配置。初始迁移仅建立迁移历史，后续工单逐步接入存储、业务表、传输接口和任务处理器。
 
 ## 存储能力
 

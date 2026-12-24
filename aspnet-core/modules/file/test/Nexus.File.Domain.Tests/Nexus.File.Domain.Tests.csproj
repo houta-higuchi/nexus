@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../src/Nexus.File.Domain/Nexus.File.Domain.csproj" />
+    <ProjectReference Include="../../../../framework/test/Nexus.TestBase/Nexus.TestBase.csproj" />
+  </ItemGroup>
+</Project>

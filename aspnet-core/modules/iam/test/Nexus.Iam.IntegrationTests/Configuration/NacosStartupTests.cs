@@ -101,7 +101,7 @@ public class NacosStartupTests
         var original = Environment.GetEnvironmentVariable("Audit__RetentionDays");
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(root.FullName, "appsettings.json"),
+            await System.IO.File.WriteAllTextAsync(Path.Combine(root.FullName, "appsettings.json"),
                 """{"Audit":{"RetentionDays":30}}""");
             string[] args = ["--environment=Testing", "--contentRoot=" + root.FullName];
 

@@ -17,7 +17,7 @@ public sealed class ArchitectureTests
     public ArchitectureTests()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "Nexus.slnx")))
+        while (directory != null && !System.IO.File.Exists(Path.Combine(directory.FullName, "Nexus.slnx")))
             directory = directory.Parent;
         Assert.NotNull(directory);
         root = directory.FullName;
@@ -39,14 +39,14 @@ public sealed class ArchitectureTests
         {
             Assert.True(ProjectLayout.IsValid(project), project);
             var folder = Path.GetDirectoryName(Path.Combine(root, project))!;
-            Assert.True(File.Exists(Path.Combine(folder, "README.md")), project);
+            Assert.True(System.IO.File.Exists(Path.Combine(folder, "README.md")), project);
             foreach (var source in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             {
                 var path = RelativePath(folder, source);
                 if (path.Split('/')[0] is "bin" or "obj") continue;
                 var name = Path.GetFileName(folder);
                 var entry = path == "Program.cs" ? Assembly.Load(name).EntryPoint?.DeclaringType?.Name : null;
-                var error = SourceRules.Check(name, path, File.ReadAllText(source), entry, project.StartsWith("framework/"));
+                var error = SourceRules.Check(name, path, System.IO.File.ReadAllText(source), entry, project.StartsWith("framework/"));
                 if (error != null) errors.Add($"{RelativePath(root, source)} {error}");
             }
         }
@@ -62,10 +62,10 @@ public sealed class ArchitectureTests
         Assert.Contains(nacos, references[iamHost]);
         Assert.DoesNotContain(Reachable(nacos), path => path.StartsWith("modules/", StringComparison.Ordinal));
 
-        var modules = projects.Where(p => File.Exists(ModuleFile(p))).ToHashSet();
+        var modules = projects.Where(p => System.IO.File.Exists(ModuleFile(p))).ToHashSet();
         foreach (var (project, direct) in references)
         {
-            var source = modules.Contains(project) ? File.ReadAllText(ModuleFile(project)) : null;
+            var source = modules.Contains(project) ? System.IO.File.ReadAllText(ModuleFile(project)) : null;
             Assert.True(ModuleRules.IsValid(project, source, direct, Reachable(project), modules), project);
             if (project.Split('/')[^3] == "test") continue;
 

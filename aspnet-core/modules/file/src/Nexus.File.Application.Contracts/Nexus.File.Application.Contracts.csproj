@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Ddd.Application.Contracts" />
+    <ProjectReference Include="../Nexus.File.Domain.Shared/Nexus.File.Domain.Shared.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,7 +2,7 @@
 
 [共享术语](../GLOSSARY.md) · [目录与归档](design.md) · [上传与存储](../upload/design.md) · [文件管理页面](../explorer/design.md) · [变更记录](changes/0003-domain-model.md)
 
-第十轮确认了逻辑模型，第十一轮补充了[数据库边界与生命周期](changes/0004-lifecycle.md)。表名和字段名用于说明关系，尚未建表。
+第十轮确认了逻辑模型，第十一轮补充了[数据库边界与生命周期](changes/0004-lifecycle.md)。表名和字段名用于说明关系。初始迁移仅登记 EF 迁移历史，业务表随功能工单建立。
 
 ## 数据库边界和主键
 
