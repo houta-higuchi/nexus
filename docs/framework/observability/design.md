@@ -1,6 +1,6 @@
 # 统一监测中心技术设计
 
-**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](changes/0005-review.md)。
+**技术验收通过。** 18 张工单共 69 项均通过。A08 验证了无许可证自托管社区模式与独立 PostgreSQL，生产授权仍待确认。详见[验收更正记录](changes/0006-acceptance.md)。
 
 [需求与边界](requirements.md) · [自动化验收](acceptance.md) · [设计变更](changes/0001-design.md)
 

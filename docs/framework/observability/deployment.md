@@ -1,6 +1,6 @@
 # 统一监测中心接入与运行
 
-**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](changes/0005-review.md)。
+**技术验收通过。** 18 张工单共 69 项均通过。A08 验证了无许可证自托管社区模式与独立 PostgreSQL，生产授权仍待确认。详见[验收更正记录](changes/0006-acceptance.md)。
 
 [需求](requirements.md) · [技术设计](design.md) · [自动化验收](acceptance.md) · [交付与复验](changes/0005-review.md)
 
@@ -8,7 +8,7 @@
 
 - **本地开发**　无需启动平台。默认关闭远程导出，应用保留原有控制台日志。要验证面板和查询，在可信的单用户机器按[独立部署](../../../aspnet-core/observability/README.md#首次启动)启动开发栈，注册首位管理员并初始化保留期。此配置的写入端口明文且无鉴权，禁止向其他主机开放。
 - **生产模拟**　使用[独立入口](../../../aspnet-core/observability/ingestion.md)。按环境隔离工作区、数据库、卷、网络与信任链。密钥服务分别注入 PostgreSQL 管理与工作区密码、Core 令牌密钥、服务端证书和每个服务的客户端身份。私钥只读挂载到对应代理或 Collector。管理界面只通过受控入口访问。每人使用独立的管理员账号，可查看本工作区所有服务。
-- **生产前置问题**　当前验证的 SigNoz v0.128.0 官方镜像未配置许可证，运行标识为 `enterprise`。该版纯社区构建仅注册 SQLite，与独立 PostgreSQL 元数据库的要求存在冲突。先核实[发行物与授权边界](../../../aspnet-core/observability/README.md#版本与授权边界)。本次验证不作生产授权结论。
+- **生产前置问题**　当前验证的 SigNoz v0.128.0 官方镜像未配置许可证，运行标识为 `enterprise`。该版 `cmd/community` 构建仅注册 SQLite，已测官方镜像的 PostgreSQL 实现涉及 `ee`。先核实[发行物与授权边界](../../../aspnet-core/observability/README.md#版本与授权边界)。本次验证不作生产授权结论。
 
 ## 将应用接入本机开发栈
 

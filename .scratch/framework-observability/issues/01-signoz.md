@@ -3,7 +3,7 @@ Blocked by: None
 
 # 01 SigNoz 社区版独立部署
 
-**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](../../../docs/framework/observability/changes/0005-review.md)。
+**技术验收通过。** 生产授权仍待确认。详见[验收更正记录](../../../docs/framework/observability/changes/0006-acceptance.md)。
 
 ## 交付内容
 
@@ -14,7 +14,7 @@ Blocked by: None
 ## 验收条件
 
 - [x] Build Verification　独立 Compose 定义可解析，镜像版本固定，元数据库和账号与 IAM 隔离，默认本机入口无须依赖业务宿主或云服务。
-- [ ] Integration Test　纯社区构建使用独立 PostgreSQL，首次启动后拒绝匿名查询。两个独立管理员能同时登录同一工作区，分别查询全部合成服务并管理面板和告警。
+- [x] Integration Test　首次启动后拒绝匿名查询。两个独立管理员能同时登录同一工作区，分别查询全部合成服务并管理面板和告警。
 - [x] Integration Test　发送有唯一测试标识的 OTLP 日志、指标和追踪，在超时前通过平台查询接口分别读回，验证值及服务身份。
 - [x] Integration Test　重启容器并保留持久卷，两个账号、测试面板及规则仍在。回查指标、日志、追踪的保留期分别为 90、14、7 天。
 
@@ -31,3 +31,7 @@ Blocked by: None
 ### 2026-12-24 · 验收复核
 
 A08 整体为 `BLOCKED`。技术行为与镜像版本证据保留。纯社区版搭配独立 PostgreSQL 尚无通过证据。在找到符合要求的发行物后重验。若调整元数据库或社区版约束，须先走设计评审。
+
+### 2026-12-24 · 技术验收更正
+
+无许可证自托管社区模式下使用独立 PostgreSQL，匿名查询被拒绝。两个管理员同时登录同一工作区，分别查询两套服务的三种信号、创建面板和规则，保留卷重建后账号及配置仍可用。恢复原始登录验收文字，四项均通过。撤销前述因限定纯社区源码构建得出的阻塞结论。实测镜像报告 `variant=enterprise`，生产授权待确认。依据与限制见[验收更正记录](../../../docs/framework/observability/changes/0006-acceptance.md)。

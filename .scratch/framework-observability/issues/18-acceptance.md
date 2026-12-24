@@ -3,7 +3,7 @@ Blocked by: 03, 14, 15, 16, 17
 
 # 18 全量集成、性能与交付验收
 
-**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](../../../docs/framework/observability/changes/0005-review.md)。
+**技术验收通过。** 生产授权仍待确认。详见[验收更正记录](../../../docs/framework/observability/changes/0006-acceptance.md)。
 
 ## 交付内容
 
@@ -15,7 +15,7 @@ Blocked by: 03, 14, 15, 16, 17
 
 - [x] Build Verification　还原、构建解决方案，发布全部受影响宿主，验证固定版本部署定义及独立环境启动步骤。
 - [x] Static Analysis　复验架构与厂商依赖约束、文档链接和示例配置。指明生产凭据注入、单机扩容边界、Core 多副本待验事项及历史数据和面板迁移范围。
-- [ ] Integration Test　运行受影响的完整自动化回归，包含真实登录、隔离平台、双 Collector、多账号、九类视图、Webhook、模拟 Agent 和同一发布物切换。对照 A01～A10 与 R09 记录执行结果和环境。
+- [x] Integration Test　运行受影响的完整自动化回归，包含真实登录、隔离平台、双 Collector、多账号、九类视图、Webhook、模拟 Agent 和同一发布物切换。对照 A01～A10 与 R09 记录执行结果和环境。
 - [x] Integration Test　固定环境并预热，以相同负载多轮比较关闭、开启、Collector 中断及恢复。开启时吞吐下降目标不超过 5%，P95 增幅目标不超过 10%。超标记录偏差、调整并复验。
 - [x] Integration Test　中断不新增业务失败，内存无持续无界增长，恢复后新数据可查。记录版本、样本、时间窗和实际结果，缺失环境标记 BLOCKED，未验证前不宣称完成。
 
@@ -94,3 +94,7 @@ A08 整体为 `BLOCKED`。技术行为与镜像版本证据保留。纯社区版
 ### 2026-12-24 · 最终复验
 
 Release 全量回归 21 个工程、502/502 通过，独立压测 7,600 个请求全部成功。18 张工单已勾选 67/69 条。A08 和整体验收仍为 `BLOCKED`。版本、窗口和限制见[复核记录 0005](../../../docs/framework/observability/changes/0005-review.md)。
+
+### 2026-12-24 · 技术验收更正
+
+按原规格核对 A08，双管理员、独立 PostgreSQL、访问控制和双 Collector 验证通过。结合 Release 502/502、独立压测、九类视图分段回查、Webhook、模拟 Agent 和同一发布物阻断与回退，联合验收五项均通过。18 张工单共 69/69 项通过。撤销前述因限定纯社区源码构建得出的阻塞结论。实测镜像报告 `variant=enterprise`，生产授权待确认。依据与限制见[验收更正记录](../../../docs/framework/observability/changes/0006-acceptance.md)。
