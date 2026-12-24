@@ -1,6 +1,6 @@
 # Nexus 统一监测中心需求
 
-**阶段**　设计已确认，待实施。首期覆盖 .NET。参见[技术设计](design.md)、[验收标准](acceptance.md)和[变更记录](changes/0001-design.md)。
+首期覆盖 .NET。接入见[运行指南](deployment.md)，实际验证和限制见[实施记录](changes/0004-implementation.md)。参见[技术设计](design.md)、[验收标准](acceptance.md)和[变更记录](changes/0001-design.md)。
 
 ## 使用场景
 
