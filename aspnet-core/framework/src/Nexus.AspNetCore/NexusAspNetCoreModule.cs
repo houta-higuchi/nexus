@@ -1,3 +1,4 @@
+using Nexus.Observability.Extensions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Nexus.AspNetCore.Middleware;
 using Nexus.AspNetCore.Options;
@@ -21,6 +22,7 @@ public class NexusAspNetCoreModule : AbpModule
         var services = context.Services;
         var options = services.ExecutePreConfiguredActions<NexusWebOptions>();
         services.AddSingleton(options);
+        services.AddNexusObservability(services.GetConfiguration(), services.GetHostingEnvironment().EnvironmentName);
         services.AddLogging(log => log
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore.Http.Result.RedirectResult", LogLevel.Warning)

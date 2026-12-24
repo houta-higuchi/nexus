@@ -2,6 +2,11 @@ namespace Nexus.Architecture.Tests.Rules;
 
 internal static class DependencyRules
 {
+    private static readonly string[] TelemetryVendors = new string[]
+    {
+        "SigNoz", "Grafana", "Datadog", "NewRelic", "Dynatrace", "Azure.Monitor", "ApplicationInsights"
+    };
+
     public static string Layer(string path)
     {
         var name = Path.GetFileNameWithoutExtension(path);
@@ -50,7 +55,13 @@ internal static class DependencyRules
     {
         if (path.Split('/')[^3] == "test") return true;
         var layer = Layer(path);
-        if (path.StartsWith("modules/") && dependency.Contains("Nacos", StringComparison.OrdinalIgnoreCase))
+        if ((path.StartsWith("modules/") || path.StartsWith("framework/")) &&
+            TelemetryVendors.Any(token => dependency.Contains(token, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        if (path.StartsWith("modules/") &&
+            (dependency.Contains("Nacos", StringComparison.OrdinalIgnoreCase) ||
+             dependency.Contains("OpenTelemetry", StringComparison.OrdinalIgnoreCase) ||
+             dependency.StartsWith("Nexus.Observability", StringComparison.OrdinalIgnoreCase)))
             return false;
         var database = dependency.Contains("EntityFrameworkCore") || dependency.StartsWith("Npgsql");
         var web = dependency.Contains("AspNetCore");

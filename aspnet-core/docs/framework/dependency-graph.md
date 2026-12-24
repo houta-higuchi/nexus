@@ -26,7 +26,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 |---|---|
 | [Nexus.Application](../../framework/src/Nexus.Application/Nexus.Application.csproj) | Nexus.Application.Contracts |
 | [Nexus.Application.Contracts](../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj) | Nexus.Domain.Shared |
-| [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients |
+| [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients, Nexus.Observability |
 | [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj) | 无 |
 | [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.Redis |
 | [Nexus.Configuration.Nacos](../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj) | 无 |
@@ -37,6 +37,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.EntityFrameworkCore.PostgreSql](../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj) | Nexus.EntityFrameworkCore |
 | [Nexus.HttpApi](../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj) | Nexus.Application.Contracts, Nexus.HttpClients |
 | [Nexus.HttpClients](../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj) | 无 |
+| [Nexus.Observability](../../framework/src/Nexus.Observability/Nexus.Observability.csproj) | 无 |
 | [Nexus.Redis](../../framework/src/Nexus.Redis/Nexus.Redis.csproj) | 无 |
 | [Nexus.Sample.IntegrationTests](../../framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.AspNetCore, Nexus.EntityFrameworkCore.PostgreSql, Nexus.HttpApi, Nexus.Integration.TestBase, Nexus.TestBase |
 | [Nexus.WebGateway](../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj) | Nexus.AspNetCore, Nexus.Bff, Nexus.DataProtection, Nexus.HttpClients |
@@ -57,3 +58,5 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 业务层与宿主均提供模块入口。纯技术库和纯测试可以没有模块入口。装配项目逐项声明需要加载的本地模块，直接引用的纯库不进入 DependsOn。集成测试可在宿主的传递依赖范围内选择要装配的模块。
 
 现有 IAM 服务继续由手写控制器发布。检查约定发布时以服务实现上的显式 `[RemoteService(true)]` 声明为准，不允许同一契约另设手写控制器。继承的发布标记不生效。[Nexus.HttpApi](../../framework/src/Nexus.HttpApi/README.md) 按具名契约限制标准操作。[约定发布测试](../../framework/test/Nexus.HttpApi.Tests/Publication/PublicationTests.cs) 和 [IAM 宿主验收](../../modules/iam/test/Nexus.Iam.IntegrationTests/Architecture/ArchitectureTests.cs) 分别对照实际端点和 ABP API 描述。
+
+[监测组件](../../framework/src/Nexus.Observability/README.md) 是独立技术库。业务模块只使用原生诊断源，不直接依赖采集项目、OpenTelemetry 或厂商 SDK。静态检查同时拒绝直接和间接项目引用环。
