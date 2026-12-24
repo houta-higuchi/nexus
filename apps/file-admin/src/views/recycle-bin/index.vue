@@ -7,9 +7,12 @@ import { Page } from '@vben/common-ui';
 import { Button, Card, Popconfirm, message } from 'ant-design-vue';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getRecycled, purgeFile, restoreFile } from '#/api/file';
+import FileBatch from '../explorer/components/FileBatch.vue';
 import { columns } from './config/columns';
 
 const saving = ref(false);
+const pageIds = ref<string[]>([]);
+const count = ref(0);
 const error = ref('');
 let generation = 0;
 const reads = new WeakMap<object, ReturnType<typeof getRecycled>>();
@@ -30,7 +33,7 @@ const [RecycleGrid, gridApi] = useVbenVxeGrid<RecycledFile>({
             let page = params.page.currentPage;
             while (current === generation) {
               const read = getRecycled(page);
-              const { total } = await read;
+              const { total, items } = await read;
               if (current !== generation) return false;
               const last = Math.max(1, Math.ceil(total / 20));
               if (page > last) {
@@ -38,6 +41,8 @@ const [RecycleGrid, gridApi] = useVbenVxeGrid<RecycledFile>({
                 await gridApi.grid.setCurrentPage(page);
                 continue;
               }
+              pageIds.value = items.map(i => i.id);
+              count.value = total;
               reads.set(params, read);
               return true;
             }
@@ -81,6 +86,8 @@ async function change(item: RecycledFile, permanent = false) {
       <template #extra><RouterLink to="/explorer">返回文件资源管理器</RouterLink></template>
       <p class="mb-4">恢复后保留历史版本，重新关联可用的原目录并触发归档。永久删除后无法恢复。</p>
       <div v-if="error" role="alert">{{ error }}<Button type="link" @click="gridApi.query()">重试读取</Button></div>
+      <FileBatch class="mb-4 text-primary" :recycled-ids="pageIds" :total="count"
+        :disabled="!!loading || saving || !!error" @finished="gridApi.query()" />
       <RecycleGrid>
         <template #empty><span v-if="!loading && !error">回收站为空</span></template>
         <template #total="{ total }"><span v-if="!loading && !error">共 {{ total }} 项</span></template>

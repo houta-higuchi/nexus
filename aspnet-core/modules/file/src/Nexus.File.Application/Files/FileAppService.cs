@@ -86,19 +86,20 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
         var offset = input.GetOffset();
-        var files = await _selection.MatchAsync(input, ct);
+        var (files, exact) = await _selection.MatchAsync(input, ct);
         var total = await AsyncExecuter.LongCountAsync(files, ct);
         var rows = from f in files
                    join v in await _versions.GetQueryableAsync() on f.CurrentVersionId equals v.Id
                    join b in await _blobs.GetQueryableAsync() on v.BlobId equals b.Id
                    select new { f.Id, f.Name, f.CreationTime, f.CurrentVersionId, v.VersionNumber, b.FileSize,
                        v.Extension, ModifiedAt = f.LastModificationTime ?? f.CreationTime };
+        var ranked = rows.OrderByDescending(x => exact.Contains(x.Id));
         var sorted = input.Sort switch
         {
-            "modified" => rows.OrderByDescending(x => x.ModifiedAt),
-            "created" => rows.OrderByDescending(x => x.CreationTime),
-            "size" => rows.OrderByDescending(x => x.FileSize),
-            _ => rows.OrderBy(x => x.Name)
+            "modified" => ranked.ThenByDescending(x => x.ModifiedAt),
+            "created" => ranked.ThenByDescending(x => x.CreationTime),
+            "size" => ranked.ThenByDescending(x => x.FileSize),
+            _ => ranked.ThenBy(x => x.Name)
         };
         var page = await AsyncExecuter.ToListAsync(sorted.ThenBy(x => x.Id).Skip(offset).Take(input.PageSize), ct);
         var tags = await GetTagsAsync(page.Select(x => x.Id).ToArray(), ct);

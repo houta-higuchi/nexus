@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Nexus.Application.Contracts.Pagination;
 using Nexus.File.Archives;
+using Nexus.File.Files;
 using Volo.Abp.Guids;
 using Nexus.File.Errors;
 using Volo.Abp;
@@ -98,6 +99,7 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     public virtual async Task<TaskReceiptDto> BatchAsync(BatchFilesInput input, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        if (input.Matching != null) FileSelection.Validate(input.Matching);
         var valid = input.Operation switch
         {
             "AddTags" or "RemoveTags" => input.Tags is { Length: > 0 } && !input.DirectoryId.HasValue &&
@@ -105,7 +107,7 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
             "Link" or "Unlink" => input.Tags == null && input.DirectoryId.HasValue && !input.FromDirectoryId.HasValue,
             "Delete" or "Restore" => input.Tags == null && input.DirectoryId == null && input.FromDirectoryId == null &&
                 (input.Operation != "Restore" || input.Matching == null ||
-                 input.Matching.DirectoryId == null && !input.Matching.Unfiled),
+                 FileSelection.IsEmpty(input.Matching)),
             "Move" => input.Tags == null && input.DirectoryId.HasValue && input.FromDirectoryId.HasValue &&
                 input.DirectoryId != input.FromDirectoryId,
             _ => false

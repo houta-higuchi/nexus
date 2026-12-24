@@ -349,4 +349,39 @@ public sealed class MergeBatchTests : FileApiTestBase
             await worker.StopAsync();
         }
     }
+
+    [Fact]
+    public async Task Search_batch_deletes_only_matching_files_and_rejects_filters_on_restore()
+    {
+        Login("alice");
+        await TagAsync("工单", "Category");
+        var work = new { name = "工单", value = "WO/01" };
+        var first = await UploadTaggedAsync(work);
+        var second = await UploadTaggedAsync(work);
+        var other = await UploadTaggedAsync(new { name = "工单", value = "WO/02" });
+        var matching = new { q = "工单:WO/01", archive = "unfiled", extensions = new[] { "txt" } };
+        await ReadAsync(await _client.PostAsJsonAsync($"{Jobs}/batch", new { operation = "Restore", matching }),
+            HttpStatusCode.BadRequest);
+        await ReadAsync(await _client.PostAsJsonAsync($"{Jobs}/batch",
+            new { operation = "Delete", matching = new { minSize = -1 } }), HttpStatusCode.BadRequest);
+        var task = await BatchAsync(new { operation = "Delete", matching });
+        _environment.Settings["File:Worker:Groups:BatchFiles"] = "1";
+        _environment.Settings["File:Worker:BatchFiles:BatchSize"] = "1";
+        _environment.Settings["File:Worker:PollMilliseconds"] = "100";
+        using var worker = await FileWorker.CreateAsync([], _environment.Settings);
+        await worker.StartAsync();
+        try
+        {
+            await WaitStatusAsync(task, "Completed");
+            Assert.Equal(other, Assert.Single(await ListAsync(Files)).GetProperty("fileId").GetGuid());
+            var bin = await ListAsync("/api/file/recycle-bin");
+            Assert.Equal(new[] { first, second }.Order(), bin.Select(Id).Order());
+            await WaitStatusAsync(await BatchAsync(new { operation = "Restore", matching = new { } }), "Completed");
+            Assert.Equal(3, (await ListAsync(Files)).Length);
+        }
+        finally
+        {
+            await worker.StopAsync();
+        }
+    }
 }

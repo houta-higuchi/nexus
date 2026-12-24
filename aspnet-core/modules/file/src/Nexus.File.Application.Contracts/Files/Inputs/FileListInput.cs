@@ -31,4 +31,123 @@ public sealed class FileListInput : PageInput
         get { return _unfiled; }
         set { _unfiled = value; }
     }
+
+    private string? _q;
+    public string? Q
+    {
+        get { return _q; }
+        set { _q = value; }
+    }
+
+    private bool _includeDescendants;
+    public bool IncludeDescendants
+    {
+        get { return _includeDescendants; }
+        set { _includeDescendants = value; }
+    }
+
+    private string[]? _tag;
+    public string[]? Tag
+    {
+        get { return _tag; }
+        set { _tag = value; }
+    }
+
+    private string? _tagMode;
+    public string? TagMode
+    {
+        get { return _tagMode; }
+        set { _tagMode = value; }
+    }
+
+    private string? _fileName;
+    public string? FileName
+    {
+        get { return _fileName; }
+        set { _fileName = value; }
+    }
+
+    private bool _exactName;
+    public bool ExactName
+    {
+        get { return _exactName; }
+        set { _exactName = value; }
+    }
+
+    private string[]? _extensions;
+    public string[]? Extensions
+    {
+        get { return _extensions; }
+        set { _extensions = value; }
+    }
+
+    private string? _contentType;
+    public string? ContentType
+    {
+        get { return _contentType; }
+        set { _contentType = value; }
+    }
+
+    private string? _source;
+    public string? Source
+    {
+        get { return _source; }
+        set { _source = value; }
+    }
+
+    private Guid? _creatorId;
+    public Guid? CreatorId
+    {
+        get { return _creatorId; }
+        set { _creatorId = value; }
+    }
+
+    private DateTimeOffset? _createdFrom;
+    public DateTimeOffset? CreatedFrom
+    {
+        get { return _createdFrom; }
+        set { _createdFrom = value; }
+    }
+
+    private DateTimeOffset? _createdTo;
+    public DateTimeOffset? CreatedTo
+    {
+        get { return _createdTo; }
+        set { _createdTo = value; }
+    }
+
+    private DateTimeOffset? _modifiedFrom;
+    public DateTimeOffset? ModifiedFrom
+    {
+        get { return _modifiedFrom; }
+        set { _modifiedFrom = value; }
+    }
+
+    private DateTimeOffset? _modifiedTo;
+    public DateTimeOffset? ModifiedTo
+    {
+        get { return _modifiedTo; }
+        set { _modifiedTo = value; }
+    }
+
+    private long? _minSize;
+    public long? MinSize
+    {
+        get { return _minSize; }
+        set { _minSize = value; }
+    }
+
+    private long? _maxSize;
+    public long? MaxSize
+    {
+        get { return _maxSize; }
+        set { _maxSize = value; }
+    }
+
+    private string? _archive;
+    public string? Archive
+    {
+        get { return _archive; }
+        set { _archive = value; }
+    }
 }

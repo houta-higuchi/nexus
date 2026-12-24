@@ -74,6 +74,9 @@ public sealed class EfCoreDirectoryRepository : IDirectoryRepository, ITransient
 
     private const int BatchSize = 500;
 
+    public async Task<IQueryable<Guid>> SubtreeAsync(Guid id) =>
+        Subtree(await _databases.GetDbContextAsync(), id);
+
     private static IQueryable<Guid> Subtree(FileDbContext db, Guid id) =>
         db.Database.SqlQuery<Guid>($"""
             WITH RECURSIVE tree AS (

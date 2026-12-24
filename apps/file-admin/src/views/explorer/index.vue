@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import type { Directory, FileFilters, FileItem, FileSort, Page } from '#/api/file';
 import type { PreviewTarget } from '#/api/file/preview';
-import type { Directory, FileItem, FileSort, Page } from '#/api/file';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -19,6 +19,8 @@ import {
 import { useForm, useModal } from '#/hooks';
 import { copyForm, copyModal, nameForm, nameModal } from './config/editor';
 import FileDetails from './components/FileDetails.vue';
+import FileBatch from './components/FileBatch.vue';
+import FileSearch from './components/FileSearch.vue';
 import FolderTree from './components/FolderTree.vue';
 import FilePreview from './components/FilePreview.vue';
 import FileThumbnail from './components/FileThumbnail.vue';
@@ -106,6 +108,18 @@ async function readPage<T>(page: number, load: (n: number) => Promise<Page<T>>) 
   return page > last ? { page: last, data: await load(last) } : { page, data: result };
 }
 
+const search = ref<FileFilters>();
+const matching = computed<FileFilters>(() => search.value ?? {
+  directoryId: parentId.value, unfiled: place.value === 'unfiled',
+});
+// 子树和跨目录搜索不保证文件直接关联到地址栏目录。
+const sourceId = computed(() => matching.value.includeDescendants ? undefined : matching.value.directoryId);
+function applySearch(value?: FileFilters) {
+  search.value = value;
+  filePage.value = 1;
+  void refresh();
+}
+
 async function refresh() {
   const ticket = ++generation;
   menu.value = undefined;
@@ -114,11 +128,11 @@ async function refresh() {
   error.value = '';
   loading.value = true;
   const dir = parentId.value;
-  const query = { directoryId: dir, sort: sort.value, unfiled: place.value === 'unfiled' };
+  const query = { ...matching.value, sort: sort.value };
   try {
     const [children, documents] = await Promise.all([
-      place.value === 'directory' ? readPage(folderPage.value, p => getDirectories(dir, p)) : undefined,
-      place.value !== 'directory' || dir ? readPage(filePage.value, p => getFiles({ ...query, page: p })) : undefined,
+      !search.value && place.value === 'directory' ? readPage(folderPage.value, p => getDirectories(dir, p)) : undefined,
+      search.value || place.value !== 'directory' || dir ? readPage(filePage.value, p => getFiles({ ...query, page: p })) : undefined,
     ]);
     if (ticket !== generation) return;
     folders.value = children?.data ?? { items: [], total: 0 };
@@ -139,6 +153,7 @@ async function navigate(target: Location, index?: number, typed?: string, restor
     const chain = typed !== undefined ? await resolvePath(typed) : target.id ? await getPath(target.id) : [];
     if (generation !== ticket) return;
     if (!restoring) clearLink();
+    search.value = undefined;
     place.value = target.place;
     path.value = chain;
     address.value = locationName.value ?? '';
@@ -240,8 +255,8 @@ function contextMenu(item: Entry, event: MouseEvent) {
 function remember(action: Action) {
   const item = single.value;
   if (!item || busy.value || (action !== 'move' && !item.file)
-    || (action === 'move' && (item.dir?.isMaintained || (item.file && !parentId.value)))) return;
-  clipboard.value = { item, action, from: parentId.value };
+    || (action === 'move' && (item.dir?.isMaintained || (item.file && !sourceId.value)))) return;
+  clipboard.value = { item, action, from: sourceId.value };
   menu.value = undefined;
 }
 
@@ -262,7 +277,7 @@ async function write(work: () => Promise<unknown>, success: string, structure = 
 
 function unlink() {
   const file = single.value?.file;
-  const dir = parentId.value;
+  const dir = sourceId.value;
   if (file && dir) void write(() => removeSource(file.fileId, dir), '已移除手动关联');
 }
 
@@ -327,7 +342,7 @@ function startDrag(item: Entry, event: DragEvent) {
 
 function drop(target: string) {
   if (!dragged) return;
-  const from = parentId.value;
+  const from = sourceId.value;
   apply({ action: dragged.file && !from ? 'link' : 'move', item: dragged, from }, target);
   dragged = undefined;
 }
@@ -409,14 +424,14 @@ onMounted(() => {
     </CopyModal>
     <div v-if="menu && single" class="context" :style="menu">
       <button :disabled="single.dir?.isMaintained" @click="edit(single)"><Pencil />重命名</button>
-      <button :disabled="single.dir?.isMaintained || !parentId" @click="remember('move')"><Scissors />剪切</button>
+      <button :disabled="single.dir?.isMaintained || !sourceId" @click="remember('move')"><Scissors />剪切</button>
       <template v-if="single.file">
         <button @click="inspect(single)"><Info />详细信息</button>
         <button @click="inspect(single, true)"><MapPin />打开所在位置</button>
         <a :href="downloadUrl(single.id)" download><Download :size="17" />下载</a>
         <button @click="remember('copy')"><Copy />复制</button>
         <button @click="remember('link')"><Link2 />添加到其他目录</button>
-        <button v-if="parentId" @click="unlink"><Unlink />从目录移除</button>
+        <button v-if="sourceId" @click="unlink"><Unlink />从目录移除</button>
       </template>
       <button :disabled="single.dir?.isMaintained || single.dir?.isRuleRoot" @click="confirmDelete()"><Trash2 />删除</button>
     </div>
@@ -452,6 +467,7 @@ onMounted(() => {
               @focus="($event.target as HTMLInputElement).select()" @keydown.esc="address = locationName ?? ''"
               @keydown.enter="navigate({ place: 'directory' }, undefined, address)" />
           </label>
+          <FileSearch :key="position" :directory-id="parentId" :unfiled="place === 'unfiled'" @search="applySearch" />
           <button title="刷新" @click="refresh()"><RotateCw :class="{ 'animate-spin': loading }" /></button>
         </div>
         <div class="commands">
@@ -460,16 +476,18 @@ onMounted(() => {
           <button v-if="single?.file" @click="router.push({ path: '/transfers', query: { append: single.id } })">追加版本</button>
           <a v-if="single?.file" title="下载" :href="downloadUrl(single.id)" download><Download :size="17" /></a>
           <button v-else disabled title="下载"><Download /></button>
-          <button title="剪切" :disabled="!single || !parentId || single.dir?.isMaintained" @click="remember('move')"><Scissors /></button>
+          <button title="剪切" :disabled="!single || !sourceId || single.dir?.isMaintained" @click="remember('move')"><Scissors /></button>
           <button title="复制" :disabled="!single?.file" @click="remember('copy')"><Copy /></button>
           <button title="粘贴" :disabled="!clipboard || !parentId || busy" @click="paste"><ClipboardPaste /></button>
           <button title="添加关联" :disabled="!single?.file" @click="remember('link')"><Link2 /></button>
-          <button title="移除手动关联" :disabled="!single?.file || !parentId" @click="unlink"><Unlink /></button>
+          <button title="移除手动关联" :disabled="!single?.file || !sourceId" @click="unlink"><Unlink /></button>
           <button title="重命名" :disabled="!single || single.dir?.isMaintained" @click="edit(single)"><Pencil /></button>
           <button title="删除" :disabled="!single || single.dir?.isMaintained || single.dir?.isRuleRoot" @click="confirmDelete()"><Trash2 /></button>
           <button title="详细信息" :aria-pressed="details" :disabled="!single?.file"
             @click="previewPane = false; details = !details; locations = false"><Info /></button>
           <button title="预览窗格" :aria-pressed="previewPane" @click="togglePreview"><PanelRight /></button>
+          <FileBatch :selected="selected.filter(e => e.file).map(e => e.id)" :items="files.items" :sort="sort"
+            :total="files.total" :matching="matching" :disabled="loading || busy || !!error" @finished="refresh" />
           <select v-model="sort" aria-label="文件排序" class="ml-auto" @change="filePage = 1; refresh()">
             <option value="modified">最近修改</option>
             <option value="created">最近上传</option>
