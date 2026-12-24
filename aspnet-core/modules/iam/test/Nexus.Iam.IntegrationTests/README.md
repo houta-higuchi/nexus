@@ -97,3 +97,13 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 [关联测试](Gateway/CorrelationTests.cs)在网关到 IAM API 间使用 Kestrel 双向 TLS。认证中心由 TestServer 承载，在内部会话请求上通过测试连接提供已验证的客户端证书，浏览器请求没有证书。成功与 403 路径各检查网关、代理、IAM API、两次独立的会话请求及相应的认证中心操作。检查响应关联值、审计、父子标识、服务归属及 OTLP 原始字节。
 
 [双站点测试](Gateway/SiteSessionTests.cs)核对独立的网关资源名。[授权测试](Authentication/AuthorizationTests.cs)验证登出入口返回 204、通知目标返回 503、回调不传播追踪头且令牌不进入遥测。生产证书配置见[跨服务追踪](../../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
+
+## IAM 平台回查
+
+[网关关联测试](Gateway/CorrelationTests.cs)在获授审计权限的 reader 登录后请求会话列表，收到 403。用响应关联 ID 查审计，核对拒绝动作，再查最近记录并排除伪造 ID。随后让 IAM 会话客户端在发送前抛出受控异常，验证 503。使用原访问令牌直接向认证中心登出，接收端模拟通知失败 503，入口仍返回 204。测试沿用临时证书、真实 PostgreSQL 和 Redis。认证中心的 TestServer 在会话路径模拟对端证书，网关到 IAM API 使用 Kestrel 双向 TLS。
+
+在 `aspnet-core/` 下运行 `DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~Gateway_replaces_external_id`。默认只检查本地响应、审计、日志与三个信号的原始 OTLP 出口。真实环境回查见[平台集成测试](../../../../observability/test_iam.py)，在 `aspnet-core/observability/` 执行 `python3 -m unittest test_iam`。启动条件与镜像见[隔离部署](../../../../observability/README.md#自动验证与复用)。
+
+隔离运行器可调用一次 `test_iam.publish(directory)` 取得包含三宿主的测试程序集路径。每轮用 `test_iam.replay(dll, endpoint, suffix)` 在相同发布物上重放。endpoint 是本机回环 OTLP/HTTP 根地址，suffix 是连字符开头的随机小写十六进制后缀，追加到三个服务名。测试宿主关闭后检查全部原始报文，经检查的 HTTP/Protobuf 报文按原路径转发给 Collector。每轮返回 `allowed`、`denied`、`outage`、`logout` 四个响应 ID，不输出任何凭据。审计列表共三次成功、一次依赖失败，另有一次会话列表拒绝。登录和登出按实际路径单独统计。
+
+SigNoz 运行器在重放前记下 Unix 毫秒时间 `start`，调用 `test_iam.IamPlatform().verify_results(api, start, suffix, responses)`。从当前服务和时间窗的日志精确匹配响应 ID，再按日志 TraceId 读取瀑布图，核对各服务的实例、入口和下游日志、两次会话校验、应用服务、SQL、Redis 及异常，扫描平台指标标签。采样比例为 1。各类数据最多轮询 120 秒，缺失、重复或拓扑不符均失败。
