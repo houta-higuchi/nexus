@@ -28,3 +28,5 @@ Assert.Equal("ready", await client.GetStringAsync("/"));
 ## OTLP 接收端
 
 [OtlpReceiver](Observability/OtlpReceiver.cs) 使用回环动态端口。每个用例 `await using var receiver = await OtlpReceiver.StartAsync();`，默认接收 HTTP/Protobuf，传 `grpc: true` 测试 gRPC。启动宿主前调用 `receiver.Configure(settings, "nexus-worker")` 写入显式测试配置。使用 `await receiver.WaitAsync(() => receiver.Spans.Any());` 等待预期数据，默认限时 15 秒。Traces、Logs 和 Metrics 保留资源分组，Spans、Records 和 Instruments 展平单个信号，Payloads 保存原始报文。只使用合成数据。参考[原生信号测试](../Nexus.Observability.Tests/Export/ExportTests.cs)。
+
+`Requests` 同时保留每个原始报文的路径与字节。[IAM 平台测试](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md#iam-平台回查)在宿主停止后检查完整负载，按原路径将通过检查的报文交给隔离 Collector。

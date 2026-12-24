@@ -25,3 +25,12 @@ Blocked by: 02
 - Integration Test　首次没有票据读取指标。实现后，票据存入、读取、删除、再读取及普通键操作合计 9 条命令，命中和未命中各一次，5 分钟的票据剩余 TTL 在 240 至 300 秒之间。临时启用密码使首次连接失败，恢复后用 CLIENT PAUSE 触发 1 秒的命令超时。对字符串执行 SMEMBERS 触发服务端错误，后续 GET 正常。三类异常保留原有类型，结果分为 connection_error、timeout 和 failure。扫描三种 OTLP 原始报文，未发现标记键、值、票据键、令牌和凭据。
 - Build Verification　.NET SDK 10.0.107，隔离 `redis:7-alpine` 为 Redis 7.4.9，测试指标周期 1 秒。在 `aspnet-core/` 设置 `DOTNET_PROCESSOR_COUNT=1`，首次还原使用 `-p:NuGetAudit=false`，未执行外部包审计。`dotnet test framework/test/Nexus.Redis.Tests -m:1 --no-restore` 构建并通过 14/14。已核对相对链接和 `git diff --cached --check`。平台查询与真实登录链路留给后续集成工单。
 - Integration Test　合入 `bb0b580` 后保留 PostgreSQL 与 Redis 两项注册，按 `FullyQualifiedName~RedisTelemetryTests` 复测通过 4/4。详细日志提示票据测试宿主缺少 NexusBffModule 模块依赖，补充独立票据测试模块并按 `FullyQualifiedName~Only_ticket` 复测通过 1/1，装配警告消失。
+
+### 2026-12-24 集成回归修复
+
+基线 `07bba91`。按变更记录 0004 复核测试装配。测试项目直接引用 Nexus.Bff，原先仅在嵌套的 TicketModule 声明依赖，项目根模块声明与引用不一致。将 NexusBffModule 依赖移到 NexusRedisTestsModule 并删除重复的 TicketModule。仍仅在票据用例调用 AddBff 配置认证。生产代码、项目引用、架构规则与用例断言均未变动。
+
+在 `aspnet-core/` 使用 .NET SDK 10.0.107，设置 `DOTNET_PROCESSOR_COUNT=1`。两项目分别用 `dotnet restore <项目> -m:1 -p:NuGetAudit=false` 还原，未执行外部包审计。
+
+- Static Analysis　修复前执行 `dotnet test test/Nexus.Architecture.Tests -m:1 --no-restore --filter FullyQualifiedName~Layer_references_and_module_dependencies_match`，失败指向 Nexus.Redis.Tests.csproj。修复后以同一架构测试程序集重新检查源码，`dotnet test test/Nexus.Architecture.Tests -m:1 --no-build --no-restore` 通过 149/149。
+- Build Verification 与 Integration Test　`dotnet test framework/test/Nexus.Redis.Tests -m:1 --no-restore --logger "console;verbosity=detailed"` 构建并通过 14/14，包括隔离 Redis 票据命中、过期时间和敏感数据检查。详细日志未见缺少 NexusBffModule 依赖的警告。

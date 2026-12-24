@@ -77,15 +77,42 @@ public sealed class CorrelationTests
     public async Task Gateway_replaces_external_id_and_mutual_TLS_links_it_to_the_IAM_denialAsync()
     {
         await using var receiver = await OtlpReceiver.StartAsync();
+        var suffix = Environment.GetEnvironmentVariable("NEXUS_IAM_SUFFIX") ?? "";
+        var (responses, secrets) = await RunWorkloadAsync(receiver, suffix);
+        // 所有宿主已停止，包含最后一批日志、指标和追踪。先查原始出口，再原样交给隔离 Collector。
+        Assert.NotEmpty(receiver.Records);
+        Assert.NotEmpty(receiver.Instruments);
+        foreach (var payload in receiver.Payloads)
+            foreach (var value in secrets)
+                Assert.False(payload.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(value)) >= 0);
+
+        if (Environment.GetEnvironmentVariable("NEXUS_IAM_RESPONSES") is not { } output) return;
+        var endpoint = new Uri(Environment.GetEnvironmentVariable("NEXUS_IAM_OTLP")!);
+        Assert.True(endpoint.IsLoopback);
+        using var collector = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
+        foreach (var (path, data) in receiver.Requests)
+        {
+            using var content = new ByteArrayContent(data);
+            content.Headers.ContentType = new("application/x-protobuf");
+            using var result = await collector.PostAsync(new Uri(endpoint, path), content);
+            result.EnsureSuccessStatusCode();
+        }
+        await File.WriteAllTextAsync(output, System.Text.Json.JsonSerializer.Serialize(responses));
+    }
+
+    private static async Task<(Dictionary<string, string> Responses, string[] Secrets)> RunWorkloadAsync(
+        OtlpReceiver receiver, string suffix)
+    {
         using var gatewayPeer = Certificate("gateway-issuer");
         using var apiPeer = Certificate("api-issuer");
         await using var admin = new AdminFixture();
         var authSettings = new ConfigurationManager();
-        receiver.Configure(authSettings, "nexus-auth-server");
+        receiver.Configure(authSettings, "nexus-auth-server" + suffix);
         const string pins = "Nexus:Web:TrustedTraceClientCertificates:";
         authSettings[pins + "0"] = gatewayPeer.GetCertHashString(HashAlgorithmName.SHA256);
         authSettings[pins + "1"] = apiPeer.GetCertHashString(HashAlgorithmName.SHA256);
-        await admin.StartAsync(authOverrides: authSettings);
+        var callback = new BrowserFixture.DelayedLogout();
+        await admin.StartAsync(authOverrides: authSettings, logout: callback);
         await admin.GrantAsync("IAM.Audit");
         using var auth = admin.Auth();
         const string spoof = "00-11111111111111111111111111111111-2222222222222222-00";
@@ -99,7 +126,7 @@ public sealed class CorrelationTests
         await using var hosts = new TestEnvironment();
         await hosts.StartRedisAsync();
         var apiOverrides = new ConfigurationManager();
-        receiver.Configure(apiOverrides, "nexus-iam-api");
+        receiver.Configure(apiOverrides, "nexus-iam-api" + suffix);
         apiOverrides["Nexus:Web:TrustedClientCertificateSha256"] = gateway.GetCertHashString(HashAlgorithmName.SHA256);
         var apiSettings = new ConfigurationBuilder().AddConfiguration(admin.Settings).AddConfiguration(apiOverrides).Build();
         var apiLog = new CapturedLogs();
@@ -112,7 +139,7 @@ public sealed class CorrelationTests
         });
         await hosts.StartHostAsync(api);
         var settings = hosts.Settings;
-        receiver.Configure(settings, "nexus-iam-gateway");
+        receiver.Configure(settings, "nexus-iam-gateway" + suffix);
         settings["Issuer"] = admin.Settings["Issuer"];
         settings["IAM:Home"] = admin.Settings["IAM:Home"];
         settings["IAM:Secret"] = admin.Settings["IAM:Secret"];
@@ -127,7 +154,8 @@ public sealed class CorrelationTests
         var ticket = await GatewayLogin.SignInAsync(client, auth, "iam-web");
         client.DefaultRequestHeaders.Add("Cookie", ticket);
         const string header = "X-Correlation-Id";
-        var forged = Guid.NewGuid().ToString("N");
+        // 仍为有效格式。随后把它作为数据库查询参数，便于平台识别泄漏。
+        var forged = "acce55deed" + Guid.NewGuid().ToString("N")[10..];
         client.DefaultRequestHeaders.Add(header, forged);
         using var denied = await client.GetAsync("/api/iam/sessions?key=private-query");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
@@ -137,7 +165,8 @@ public sealed class CorrelationTests
         Assert.NotEmpty(accessToken);
         using var allowed = await client.GetAsync("/api/iam/audit?requestId=" + id);
         allowed.EnsureSuccessStatusCode();
-        var success = Trace(gatewayLog, Assert.Single(allowed.Headers.GetValues(header)), 200);
+        var allowedId = Assert.Single(allowed.Headers.GetValues(header));
+        var success = Trace(gatewayLog, allowedId, 200);
         var rows = await allowed.Content.ReadFromJsonAsync<AuditRowDto[]>();
         var row = Assert.Single(rows!);
         Assert.Equal("SessionQueryDenied", row.Action);
@@ -157,16 +186,37 @@ public sealed class CorrelationTests
         Assert.NotEqual(incoming.SpanId, downstream.SpanId);
         Assert.NotEqual(incoming.TraceId, success.TraceId);
 
+        issuer.Fail = true;
+        using var outage = await client.GetAsync("/api/iam/audit");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, outage.StatusCode);
+        Assert.True(outage.Headers.CacheControl?.NoStore);
+        using var logout = new HttpRequestMessage(HttpMethod.Post, "/auth/session?application=IAM")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["action"] = "logout" })
+        };
+        logout.Headers.Authorization = new("Bearer", accessToken);
+        using var ended = await auth.SendAsync(logout);
+        Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+        var notification = Assert.Single(callback.Messages);
+        Assert.False(callback.HasTraceContext);
+        var token = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(notification.Value)["logout_token"].Single()!;
+        Assert.NotEmpty(token);
+
         await VerifyAsync(incoming.TraceId, incoming.SpanId, 403);
         await VerifyAsync(success.TraceId, success.SpanId, 200);
         Assert.Contains(Spans("nexus-auth-server"), s => s.Kind == 2 && s.ParentSpanId.IsEmpty);
         Assert.DoesNotContain(receiver.Spans, s => Convert.ToHexString(s.TraceId.Span) == "11111111111111111111111111111111");
-        foreach (var payload in receiver.Payloads)
-            foreach (var value in new[] { accessToken, ticket.Split('=', 2)[1], "private-query", "private-state", "private-baggage" })
-                Assert.False(payload.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(value)) >= 0);
+        return (new Dictionary<string, string>
+        {
+            ["denied"] = id,
+            ["allowed"] = allowedId,
+            ["outage"] = Assert.Single(outage.Headers.GetValues(header)),
+            ["logout"] = Assert.Single(ended.Headers.GetValues(header))
+        }, [accessToken, token, ticket.Split('=', 2)[1], forged, admin.Password, settings["IAM:Secret"]!,
+            "private-query", "private-state", "private-baggage", "private-issuer", "iam-web:ticket:", "iam-web:session:"]);
 
         IEnumerable<OtlpSpan> Spans(string service) => receiver.Traces
-            .Where(r => r.Resource.Attributes.Any(a => a.Key == "service.name" && a.Value.Text == service))
+            .Where(r => r.Resource.Attributes.Any(a => a.Key == "service.name" && a.Value.Text == service + suffix))
             .SelectMany(r => r.Scopes).SelectMany(s => s.Spans);
 
         async Task VerifyAsync(ActivityTraceId traceId, ActivitySpanId root, int status)
@@ -235,6 +285,7 @@ public sealed class CorrelationTests
     private sealed class SessionRequests : DelegatingHandler
     {
         public string? AccessToken;
+        public bool Fail;
 
         public SessionRequests(HttpMessageHandler inner) : base(inner)
         {
@@ -242,6 +293,7 @@ public sealed class CorrelationTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (Fail) throw new HttpRequestException("private-issuer");
             AccessToken = request.Headers.Authorization?.Parameter;
             return base.SendAsync(request, ct);
         }
