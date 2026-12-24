@@ -9,3 +9,5 @@
 [自动重试](Tasks/RetryTests.cs) 覆盖五个退避间隔、重试耗尽、业务冲突以及需客户端发起的上传完成。
 
 [目录规则](Directories/DirectoryTests.cs) 验证同级及根级名称、同名文件和目录环。
+
+[标签测试](Tags/TagTests.cs) 验证一级名称规范化、值的类型要求及含分隔符的子标签原值。

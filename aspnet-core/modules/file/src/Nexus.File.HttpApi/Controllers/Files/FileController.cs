@@ -48,9 +48,13 @@ public class FileController : ControllerBase, IFileAppService
     }
 
     [HttpPost("{fileId:guid}/copy")]
-    public Task<FileDetailDto> CopyAsync(Guid fileId, [FromBody] FileDestinationInput input, CancellationToken ct) =>
+    public Task<FileDetailDto> CopyAsync(Guid fileId, [FromBody] CopyFileInput input, CancellationToken ct) =>
         _files.CopyAsync(fileId, input, ct);
 
     [HttpGet("{fileId:guid}")]
     public Task<FileDetailDto> GetAsync(Guid fileId, CancellationToken ct) => _files.GetAsync(fileId, ct);
+
+    [HttpPut("{fileId:guid}/tags")]
+    public Task<FileDetailDto> ReplaceTagsAsync(Guid fileId, [FromBody] ReplaceFileTagsInput input, CancellationToken ct) =>
+        _files.ReplaceTagsAsync(fileId, input, ct);
 }

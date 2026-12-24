@@ -1,3 +1,6 @@
+using Nexus.File.Tags;
+using Nexus.File.Errors;
+using Volo.Abp;
 using System.Text.Json;
 using Nexus.Application.Contracts.Pagination;
 using Nexus.File.Directories;
@@ -11,6 +14,11 @@ namespace Nexus.File.Files;
 
 public class FileAppService : ApplicationService, IFileAppService
 {
+    private readonly FileTagManager _tagManager;
+    private readonly IUnitOfWorkManager _units;
+    private readonly IRepository<Tag, Guid> _tags;
+    private readonly IRepository<TagValue, Guid> _values;
+    private readonly IRepository<FileTag, Guid> _fileTags;
     private readonly ICurrentUser _user;
     private readonly VersionManager _manager;
     private readonly DirectoryManager _tree;
@@ -25,8 +33,15 @@ public class FileAppService : ApplicationService, IFileAppService
     public FileAppService(ICurrentUser user, VersionManager manager, DirectoryManager tree,
         IFileDirectoryRepository locations, IRepository<StoredFile, Guid> files, IRepository<FileVersion, Guid> versions,
         IRepository<Blob, Guid> blobs, IRepository<FileDirectory, Guid> links,
-        IRepository<FileDirectorySource, Guid> sources, IRepository<VirtualDirectory, Guid> directories)
+        IRepository<FileDirectorySource, Guid> sources, IRepository<VirtualDirectory, Guid> directories,
+        IRepository<Tag, Guid> tags, IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> fileTags,
+        FileTagManager tagManager, IUnitOfWorkManager units)
     {
+        _tagManager = tagManager;
+        _units = units;
+        _tags = tags;
+        _values = values;
+        _fileTags = fileTags;
         _user = user;
         _manager = manager;
         _tree = tree;
@@ -99,10 +114,12 @@ public class FileAppService : ApplicationService, IFileAppService
     }
 
     [UnitOfWork(isTransactional: true)]
-    public virtual async Task<FileDetailDto> CopyAsync(Guid fileId, FileDestinationInput input, CancellationToken ct)
+    public virtual async Task<FileDetailDto> CopyAsync(Guid fileId, CopyFileInput input, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
         var copy = await _manager.CopyAsync(fileId, ct);
+        await _tagManager.AssignAsync(copy, TagSelection.Map(input.Tags), ct);
+        if (copy.TagRevision > 0) await _tagManager.ScheduleAsync(copy.Id, ct);
         await _locations.SetSourceAsync(copy.Id, input.DirectoryId, null, true, ct);
         return await DescribeAsync(copy, ct);
     }
@@ -117,8 +134,27 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         var version = await _manager.RequireVersionAsync(file, file.CurrentVersionId, ct);
         var blob = await _blobs.GetAsync(version.BlobId, cancellationToken: ct);
+        var query = from link in await _fileTags.GetQueryableAsync()
+                    join tag in await _tags.GetQueryableAsync() on link.TagId equals tag.Id
+                    join value in await _values.GetQueryableAsync() on link.TagValueId equals value.Id into children
+                    from child in children.DefaultIfEmpty()
+                    where link.FileId == file.Id
+                    orderby tag.NormalizedName, child.Value
+                    select new FileTagDto(tag.Id, tag.Name, tag.Type, link.TagValueId,
+                        child == null ? null : child.Value, tag.IsEnabled && (child == null || child.IsEnabled));
         return new FileDetailDto(file.Id, file.Name, version.Id, version.VersionNumber, blob.FileSize,
             version.Extension, file.LastModificationTime ?? file.CreationTime, file.Description,
-            JsonSerializer.Deserialize<JsonElement>(file.Properties), file.CreatorId, file.CreationTime, file.TagRevision);
+            JsonSerializer.Deserialize<JsonElement>(file.Properties), file.CreatorId, file.CreationTime, file.TagRevision,
+            (await AsyncExecuter.ToListAsync(query, ct)).ToArray());
+    }
+
+    [UnitOfWork(isTransactional: true)]
+    public virtual async Task<FileDetailDto> ReplaceTagsAsync(Guid fileId, ReplaceFileTagsInput input, CancellationToken ct)
+    {
+        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        if (input.Tags == null || input.TagRevision is null or < 0) throw new BusinessException(TagErrorCodes.Invalid);
+        var file = await _tagManager.ReplaceAsync(fileId, input.TagRevision.Value, TagSelection.Map(input.Tags), ct);
+        await _units.Current!.SaveChangesAsync(ct);
+        return await DescribeAsync(file, ct);
     }
 }

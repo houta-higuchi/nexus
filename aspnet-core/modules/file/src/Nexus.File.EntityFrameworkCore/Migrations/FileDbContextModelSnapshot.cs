@@ -300,6 +300,106 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Nexus.File.Tags.FileTag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TagValueId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TagId", "TagValueId");
+
+                    b.HasIndex("TagId", "Type");
+
+                    b.HasIndex("FileId", "TagId", "TagValueId")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("FileId", "TagId", "TagValueId"), false);
+
+                    b.ToTable("FileTags", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FileTags_Type", "(\"Type\" = 'Normal') = (\"TagValueId\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.File.Tags.Tag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Tags", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Tags_Type", "(\"Type\" IN ('Normal', 'Category'))");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.File.Tags.TagValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TagId", "Type");
+
+                    b.HasIndex("TagId", "Value")
+                        .IsUnique();
+
+                    b.ToTable("TagValues", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagValues_Type", "(\"Type\" = 'Category')");
+                        });
+                });
+
             modelBuilder.Entity("Nexus.File.Tasks.FileTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -548,6 +648,38 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.HasOne("Nexus.File.Files.StoredFile", null)
                         .WithMany()
                         .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Tags.FileTag", b =>
+                {
+                    b.HasOne("Nexus.File.Files.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nexus.File.Tags.TagValue", null)
+                        .WithMany()
+                        .HasForeignKey("TagId", "TagValueId")
+                        .HasPrincipalKey("TagId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Nexus.File.Tags.Tag", null)
+                        .WithMany()
+                        .HasForeignKey("TagId", "Type")
+                        .HasPrincipalKey("Id", "Type")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Tags.TagValue", b =>
+                {
+                    b.HasOne("Nexus.File.Tags.Tag", null)
+                        .WithMany()
+                        .HasForeignKey("TagId", "Type")
+                        .HasPrincipalKey("Id", "Type")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

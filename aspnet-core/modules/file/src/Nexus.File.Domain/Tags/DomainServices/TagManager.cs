@@ -1,0 +1,80 @@
+using Nexus.File.Errors;
+using Volo.Abp;
+using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Domain.Services;
+using Volo.Abp.Guids;
+
+namespace Nexus.File.Tags;
+
+public class TagManager : DomainService
+{
+    private readonly IGuidGenerator _ids;
+    private readonly ITagRepository _locks;
+    private readonly IRepository<Tag, Guid> _tags;
+    private readonly IRepository<TagValue, Guid> _values;
+    private readonly IRepository<FileTag, Guid> _links;
+
+    public TagManager(IGuidGenerator ids, ITagRepository locks, IRepository<Tag, Guid> tags,
+        IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> links)
+    {
+        _ids = ids;
+        _locks = locks;
+        _tags = tags;
+        _values = values;
+        _links = links;
+    }
+
+    public virtual async Task<Tag> CreateAsync(string name, string type, CancellationToken ct)
+    {
+        var tag = new Tag(_ids.Create(), name, type);
+        await _locks.RequireAvailableAsync(tag, ct);
+        return await _tags.InsertAsync(tag, cancellationToken: ct);
+    }
+
+    public virtual async Task<Tag> UpdateAsync(Guid id, string? name, bool? enabled, CancellationToken ct)
+    {
+        var tag = await _locks.LockAsync(id, ct);
+        tag.Update(name, enabled);
+        if (name != null) await _locks.RequireAvailableAsync(tag, ct);
+        return tag;
+    }
+
+    public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var tag = await _locks.LockAsync(id, ct);
+        if (await _values.AnyAsync(v => v.TagId == id, ct) || await _links.AnyAsync(f => f.TagId == id, ct))
+            throw new BusinessException(TagErrorCodes.InUse);
+        await _tags.DeleteAsync(tag, cancellationToken: ct);
+    }
+
+    public virtual async Task<TagValue> CreateValueAsync(Guid id, string value, CancellationToken ct)
+    {
+        var tag = await _locks.LockAsync(id, ct);
+        var candidate = new TagValue(_ids.Create(), tag, value);
+        var current = await _values.FindAsync(v => v.TagId == id && v.Value == value, cancellationToken: ct);
+        tag.RequireEnabled(current);
+        return current ?? await _values.InsertAsync(candidate, cancellationToken: ct);
+    }
+
+    private async Task<TagValue> LockValueAsync(Guid id, Guid valueId, CancellationToken ct)
+    {
+        await _locks.LockAsync(id, ct);
+        return await _values.FindAsync(v => v.TagId == id && v.Id == valueId, cancellationToken: ct)
+            ?? throw new BusinessException(TagErrorCodes.Missing);
+    }
+
+    public virtual async Task<TagValue> UpdateValueAsync(Guid id, Guid valueId, bool? enabled, CancellationToken ct)
+    {
+        var value = await LockValueAsync(id, valueId, ct);
+        value.SetEnabled(enabled ?? throw new BusinessException(TagErrorCodes.Invalid));
+        return value;
+    }
+
+    public virtual async Task DeleteValueAsync(Guid id, Guid valueId, CancellationToken ct)
+    {
+        var value = await LockValueAsync(id, valueId, ct);
+        if (await _links.AnyAsync(f => f.TagId == id && f.TagValueId == valueId, ct))
+            throw new BusinessException(TagErrorCodes.InUse);
+        await _values.DeleteAsync(value, cancellationToken: ct);
+    }
+}

@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -6,6 +7,15 @@ namespace Nexus.File.Uploads;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class UploadMetadataInput
 {
+    private TagInput[]? _tags;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TagInput[]? Tags
+    {
+        get { return _tags; }
+        init { _tags = value ?? throw new JsonException(); }
+    }
+
     private Guid? _fileId;
     private Guid? _directoryId;
     private int? _baseVersion;
@@ -78,5 +88,12 @@ public sealed class UploadMetadataInput
     public JsonElement? Properties
     {
         get { return _properties; }
+    }
+
+    public UploadMetadataInput WithTags(TagInput[]? tags)
+    {
+        var updated = (UploadMetadataInput)MemberwiseClone();
+        updated._tags = tags;
+        return updated;
     }
 }

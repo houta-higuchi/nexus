@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -6,6 +7,15 @@ namespace Nexus.File.Uploads;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class CorrectUploadInput
 {
+    private TagInput[]? _tags;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TagInput[]? Tags
+    {
+        get { return _tags; }
+        init { _tags = value ?? throw new JsonException(); }
+    }
+
     private JsonElement _directoryId;
     private int? _baseVersion;
 

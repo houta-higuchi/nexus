@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using Nexus.File.Directories;
 using Nexus.File.Files;
 using Nexus.File.Tasks;
@@ -9,6 +10,7 @@ namespace Nexus.File.Uploads;
 
 public class UploadPublisher : DomainService
 {
+    private readonly FileTagManager _tags;
     private readonly IFileDirectoryRepository _locations;
     private readonly VersionManager _manager;
     private readonly IGuidGenerator _ids;
@@ -19,8 +21,9 @@ public class UploadPublisher : DomainService
 
     public UploadPublisher(IGuidGenerator ids, IBlobRepository blobs, IRepository<StoredFile, Guid> files,
         IRepository<FileVersion, Guid> versions, IRepository<FileTask, Guid> tasks, VersionManager manager,
-        IFileDirectoryRepository locations)
+        IFileDirectoryRepository locations, FileTagManager tags)
     {
+        _tags = tags;
         _manager = manager;
         _locations = locations;
         _ids = ids;
@@ -31,7 +34,7 @@ public class UploadPublisher : DomainService
     }
 
     public virtual async Task<(StoredFile File, FileTask? Task, Blob Blob)> PublishAsync(UploadSession session,
-        Guid? directoryId, Guid? fileId, int? baseVersion, string? versionDescription,
+        (string Name, string? Value)[] tags, Guid? directoryId, Guid? fileId, int? baseVersion, string? versionDescription,
         string name, string? description, string properties, CancellationToken ct)
     {
         var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, session.MergedSha256!, session.FileSize);
@@ -47,6 +50,7 @@ public class UploadPublisher : DomainService
         var file = new StoredFile(_ids.Create(), name, description, properties, _ids.Create());
         var version = new FileVersion(file, blob.Id, session.OriginalFileName, session.ContentType);
         var task = new FileTask(_ids.Create(), file.Id);
+        await _tags.AssignAsync(file, tags, ct);
         await _files.InsertAsync(file, autoSave: directoryId.HasValue, cancellationToken: ct);
         if (directoryId.HasValue)
             await _locations.SetSourceAsync(file.Id, directoryId.Value, null, true, ct);

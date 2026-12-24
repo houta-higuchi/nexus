@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using Nexus.File.Directories;
 using Microsoft.EntityFrameworkCore;
 using Nexus.EntityFrameworkCore.Mapping;
@@ -15,6 +16,21 @@ public class FileDbContext : AbpDbContext<FileDbContext>
 {
     public FileDbContext(DbContextOptions<FileDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<Tag> Tags
+    {
+        get { return Set<Tag>(); }
+    }
+
+    public DbSet<TagValue> TagValues
+    {
+        get { return Set<TagValue>(); }
+    }
+
+    public DbSet<FileTag> FileTags
+    {
+        get { return Set<FileTag>(); }
     }
 
     public DbSet<VirtualDirectory> Directories

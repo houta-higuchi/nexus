@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -40,7 +41,7 @@ public sealed class UploadPublication : ITransientDependency
             input.Properties is { ValueKind: not JsonValueKind.Object } ||
             (input.FileId.HasValue
                 ? input.FileId == Guid.Empty || input.BaseVersion is null or < 1 ||
-                  input.DirectoryId.HasValue || input.FileName != null || input.Description != null || input.Properties != null
+                  input.Tags != null || input.DirectoryId.HasValue || input.FileName != null || input.Description != null || input.Properties != null
                 : input.BaseVersion.HasValue || input.VersionDescription != null))
             throw new BusinessException(UploadErrorCodes.InvalidUpload);
     }
@@ -52,7 +53,7 @@ public sealed class UploadPublication : ITransientDependency
             return JsonSerializer.Deserialize<UploadResultDto>(session.Result, JsonSerializerOptions.Web)!;
         var input = JsonSerializer.Deserialize<UploadMetadataInput>(session.Metadata, JsonSerializerOptions.Web)!;
         ValidateMetadata(input);
-        var (fileRecord, task, blob) = await _publisher.PublishAsync(session,
+        var (fileRecord, task, blob) = await _publisher.PublishAsync(session, TagSelection.Map(input.Tags),
             input.DirectoryId, input.FileId, input.BaseVersion, input.VersionDescription,
             input.FileName ?? session.OriginalFileName, input.Description, input.Properties?.GetRawText() ?? "{}", ct);
         var duplicate = blob.ObjectKey != session.ObjectKey;
