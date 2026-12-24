@@ -10,7 +10,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { name: 'Explorer', path: '/explorer', component: explorer,
         meta: { title: '文件资源管理器', icon: 'lucide:folders' } },
-      { name: 'Transfers', path: '/transfers', component: pending,
+      { name: 'Transfers', path: '/transfers', component: () => import('#/views/transfers/index.vue'),
         meta: { title: '传输列表', icon: 'lucide:arrow-up-down' } },
       { name: 'RecycleBin', path: '/recycle-bin', component: () => import('#/views/recycle-bin/index.vue'),
         meta: { title: '回收站', icon: 'lucide:trash-2' } },
