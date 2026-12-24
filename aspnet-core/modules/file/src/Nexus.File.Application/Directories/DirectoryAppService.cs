@@ -4,6 +4,7 @@ using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Uow;
 using Volo.Abp.Users;
+using Nexus.File.Files;
 
 namespace Nexus.File.Directories;
 
@@ -13,10 +14,12 @@ public class DirectoryAppService : ApplicationService, IDirectoryAppService
     private readonly IDirectoryRepository _tree;
     private readonly IRepository<VirtualDirectory, Guid> _directories;
     private readonly ICurrentUser _user;
+    private readonly IFileOperationContext _operations;
 
-    public DirectoryAppService(DirectoryManager manager, IDirectoryRepository tree,
+    public DirectoryAppService(IFileOperationContext operations, DirectoryManager manager, IDirectoryRepository tree,
         IRepository<VirtualDirectory, Guid> directories, ICurrentUser user)
     {
+        _operations = operations;
         _manager = manager;
         _tree = tree;
         _directories = directories;
@@ -67,6 +70,7 @@ public class DirectoryAppService : ApplicationService, IDirectoryAppService
     public virtual async Task<DirectoryDeletionDto> DeleteAsync(Guid id, bool confirm, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        await _operations.SetAsync(_user.Id, ct);
         var taskId = await _manager.DeleteAsync(id, confirm, ct);
         return new DirectoryDeletionDto(taskId.HasValue ? "Pending" : "Completed", taskId);
     }

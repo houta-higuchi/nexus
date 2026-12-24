@@ -39,3 +39,5 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 [存储管理](Storages/StorageManagementTests.cs) 覆盖登录准入、两种新上传的默认选择、旧会话和历史版本、排空、只读、紧急停用、容量、连接、删除及修改。用暂停的 HTTP 请求验证取消会话后仍在写入时不能转为只读。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~StorageManagementTests`。
 
 [凭据测试](Storages/StorageCredentialsTests.cs) 使用临时保护密钥和失效凭据，检查数据库密文及 API 错误、列表、宿主日志。普通回归使用无法连接的回环地址。隔离 S3 脚本进一步验证真实拒绝、密钥轮换、连接探测、异步完成和下载。专项执行 `Fixtures/run-s3.sh 'FullyQualifiedName~StorageCredentialsTests'`。
+
+[回收站和清理](Files/RecycleTests.cs) 通过 HTTP 与真实 Worker 验证共享引用、回收站、批量恢复、操作历史和三种保留期。对隔离库调整时间并移除候选分片登记，测试未登记对象的清理。磁盘通过同名目录模拟删除失败。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~RecycleTests`。S3 默认脚本包含该组，专项可传 `'FullyQualifiedName~RecycleTests'`。

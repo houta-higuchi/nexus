@@ -139,9 +139,40 @@ public sealed class DiskFileStorageProvider : IStorageBackend, ITransientDepende
         }
     }
 
+    public Task CleanSessionAsync(StorageInstance storage, UploadSession session, bool keepObject, CancellationToken ct)
+    {
+        var folder = Resolve(storage, $"parts/{session.Id:N}");
+        if (Directory.Exists(folder))
+        {
+            if ((System.IO.File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) throw new IOException();
+            foreach (var part in Directory.EnumerateFiles(folder))
+            {
+                ct.ThrowIfCancellationRequested();
+                System.IO.File.Delete(part);
+            }
+            Directory.Delete(folder);
+        }
+        var path = Resolve(storage, session.ObjectKey);
+        var parent = Path.GetDirectoryName(path)!;
+        if (Directory.Exists(parent))
+        {
+            foreach (var staging in Directory.EnumerateFiles(parent, $"{session.Id:N}.*.upload"))
+                System.IO.File.Delete(staging);
+            if (!keepObject) System.IO.File.Delete(path);
+        }
+        return Task.CompletedTask;
+    }
+
     public Task DeleteAsync(StorageInstance storage, string objectKey)
     {
-        System.IO.File.Delete(Resolve(storage, objectKey));
+        try
+        {
+            System.IO.File.Delete(Resolve(storage, objectKey));
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // 已经回收。
+        }
         return Task.CompletedTask;
     }
 

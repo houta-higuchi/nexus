@@ -18,6 +18,8 @@ internal sealed class UploadSessionConfiguration : IEntityTypeConfiguration<Uplo
     {
         builder.ToTable("UploadSessions");
         builder.ConfigureByConvention();
+        builder.Property<bool>("Cleaned").HasDefaultValue(false);
+        builder.HasIndex(u => new { u.ExpiresAt, u.Id }).HasFilter("NOT \"Cleaned\"");
         builder.HasOne<StorageInstance>().WithMany().HasForeignKey(u => u.StorageId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(u => u.Metadata).HasColumnType("jsonb");
         builder.HasIndex(u => new { u.Status, u.ExpiresAt });

@@ -1,3 +1,4 @@
+using Volo.Abp.Timing;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Nexus.File.Directories;
@@ -23,12 +24,16 @@ public sealed class BatchFilesHandler : IFileTaskHandler
     private readonly FileTagManager _tags;
     private readonly FileSelection _selection;
     private readonly int _size;
+    private readonly IRecycleRepository _bin;
+    private readonly IClock _clock;
 
     public BatchFilesHandler(DirectoryDeletionHandler deletion, DirectoryManager directories, FileTaskQueue queue,
         IRepository<TaskFailure> failures, IUnitOfWorkManager units, IAsyncQueryableExecuter query,
         IOptions<BatchFilesOptions> options, IFileDirectoryRepository locations, FileSelection selection,
-        FileTagManager tags)
+        FileTagManager tags, IRecycleRepository bin, IClock clock)
     {
+        _bin = bin;
+        _clock = clock;
         _tags = tags;
         _selection = selection;
         _locations = locations;
@@ -64,7 +69,7 @@ public sealed class BatchFilesHandler : IFileTaskHandler
                 {
                     if (!await _queue.CommitAsync(task, async token =>
                     {
-                        await ApplyAsync(fileId, input, token);
+                        await ApplyAsync(fileId, input, task.CreatorId, token);
                         if (progress.Retrying)
                             await _failures.DeleteAsync(f => f.TaskId == task.Id && f.FileId == fileId, cancellationToken: token);
                     }, ct, JsonSerializer.Serialize(success))) throw new InvalidOperationException("批量操作已失去租约。");
@@ -96,6 +101,8 @@ public sealed class BatchFilesHandler : IFileTaskHandler
         using var read = _units.Begin(requiresNew: true, isTransactional: false);
         var ids = progress.Retrying
             ? (await _failures.GetQueryableAsync()).Where(f => f.TaskId == task.Id).Select(f => f.FileId)
+            : input.Operation == "Restore"
+            ? (await _bin.DeletedAsync()).Where(f => f.DeletionTime <= task.CreationTime).Select(f => f.Id)
             : (await _selection.MatchAsync(input.Matching!, ct)).Where(f => f.CreationTime <= task.CreationTime)
                 .Select(f => f.Id);
         var page = await _query.ToArrayAsync(ids.Where(id => id.CompareTo(after) > 0).OrderBy(id => id).Take(_size), ct);
@@ -103,12 +110,14 @@ public sealed class BatchFilesHandler : IFileTaskHandler
         return page;
     }
 
-    private Task ApplyAsync(Guid fileId, BatchFilesInput input, CancellationToken ct) =>
+    private Task ApplyAsync(Guid fileId, BatchFilesInput input, Guid? actor, CancellationToken ct) =>
         input.Operation switch
         {
             "AddTags" or "RemoveTags" => _tags.ChangeAsync(fileId, TagSelection.Map(input.Tags),
                 input.Operation == "AddTags", ct),
             "Link" or "Unlink" => _locations.SetSourceAsync(fileId, input.DirectoryId!.Value, null, input.Operation == "Link", ct),
+            "Delete" => _bin.DeleteAsync(fileId, actor, _clock.Now, ct),
+            "Restore" => _bin.RestoreAsync(fileId, ct),
             "Move" => _directories.MoveAsync(fileId, input.FromDirectoryId!.Value, input.DirectoryId!.Value, ct),
             _ => throw new BusinessException(FileTaskErrorCodes.Invalid)
         };

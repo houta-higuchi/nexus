@@ -218,6 +218,11 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Deleting")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<long>("FileSize")
                         .HasColumnType("bigint");
 
@@ -232,7 +237,13 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("StorageId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("UnreferencedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UnreferencedAt")
+                        .HasFilter("\"UnreferencedAt\" IS NOT NULL");
 
                     b.HasIndex("StorageId", "ObjectKey")
                         .IsUnique();
@@ -241,6 +252,43 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .IsUnique();
 
                     b.ToTable("Blobs", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Files.FileOperationLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("RelatedId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAt")
+                        .HasFilter("\"Operation\" = 'Purged'");
+
+                    b.HasIndex("FileId", "OccurredAt", "Id");
+
+                    b.ToTable("FileOperationLogs", (string)null);
                 });
 
             modelBuilder.Entity("Nexus.File.Files.FileVersion", b =>
@@ -346,6 +394,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("LastModifierId");
 
+                    b.PrimitiveCollection<Guid[]>("ManualDirectories")
+                        .HasColumnType("uuid[]");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -358,6 +409,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeletionTime", "Id")
+                        .HasFilter("\"IsDeleted\"");
 
                     b.ToTable("Files", (string)null);
                 });
@@ -586,6 +640,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FinishedAt")
+                        .HasFilter("\"FinishedAt\" IS NOT NULL");
+
                     b.HasIndex("CreationTime", "Id");
 
                     b.HasIndex("Type", "FileId")
@@ -674,6 +731,11 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Cleaned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -739,6 +801,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt", "Id")
+                        .HasFilter("NOT \"Cleaned\"");
 
                     b.HasIndex("Status", "ExpiresAt");
 

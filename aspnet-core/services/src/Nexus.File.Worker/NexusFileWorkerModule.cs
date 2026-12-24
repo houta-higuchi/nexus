@@ -1,3 +1,4 @@
+using Nexus.File.Files;
 using Nexus.File.Tags;
 using Nexus.File.Archives;
 using Nexus.File.Directories;
@@ -40,6 +41,11 @@ public class NexusFileWorkerModule : AbpModule
         context.Services.AddScoped<DirectoryDeletionHandler>();
         context.Services.AddScoped<IFileTaskHandler, BatchFilesHandler>();
         context.Services.AddScoped<IFileTaskHandler, MergeTagsHandler>();
+        context.Services.AddOptions<FileRetention>()
+            .Bind(context.Services.GetConfiguration().GetSection("File:Worker:Cleanup"))
+            .Validate(o => o.IntervalSeconds > 0 && o.RecycleDays > 0 && o.HistoryDays > 0 && o.TaskDays > 0)
+            .ValidateOnStart();
+        context.Services.AddScoped<IFileTaskHandler, CleanupHandler>();
         FileSchedule.Register(context.Services, context.Services.GetConfiguration());
     }
 }

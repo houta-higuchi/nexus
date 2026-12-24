@@ -94,6 +94,12 @@
 
 重算期间允许不同文件分别展示旧结果和新结果。例如一份报告从条码目录切换到工单目录时，若原条码目录还有手动来源，报告仍在该目录显示。单个文件失败不阻断其余文件。
 
+## 操作历史与回收站
+
+[工单 13](changes/0010-retention.md) 的[管理接口](openapi.yaml)沿用 File 准入。PATCH 到 `/api/file/files/{fileId}` 提交非空白 name，保持所有版本的原始上传名称。GET `/api/file/files/{fileId}/history` 按时间和事件 ID 倒序分页。永久删除后仍可查到保留期内的业务操作。
+
+DELETE `/api/file/files/{fileId}` 将文件移入回收站。GET `/api/file/recycle-bin` 按删除时间和文件 ID 倒序分页。POST `/api/file/recycle-bin/{fileId}/restore` 还原仍可写的手动来源，登记单文件归档。DELETE `/api/file/recycle-bin/{fileId}` 永久删除。三种生命周期变更成功返回 204，文件不在对应列表返回 404。
+
 ## 删除与恢复
 
 - 删除文件会使其在所有正常目录中消失。回收站保留全部版本，默认 30 天，可配置。恢复时尽可能恢复原有手动关联并重新计算自动归档。到期或永久删除后，按引用关系异步清理物理内容。
@@ -114,6 +120,7 @@
 | --- | --- |
 | Link / Unlink | 增加或解除 directoryId 指定的手动来源，保留规则来源 |
 | Move | 在一个文件事务内解除 fromDirectoryId 的手动来源并添加到 directoryId，缺少手动来源记入失败 |
+| Delete / Restore | 删除选择正常文件。恢复选择回收站 ID，或用空 matching 选择删除时间不晚于任务创建时间的回收站文件，不传标签或源、目标目录 |
 | AddTags / RemoveTags | tags 为非空数组，使用上传的名称与子标签值格式，只增删指定项，集合真正变化才递增修订和登记单文件归档 |
 
 `GET /api/file/tasks` 按 type、status、创建时间 from（含）、to（不含）筛选，按创建时间和 ID 倒序分页。通过 `GET /api/file/tasks/{id}` 查询操作类型、已处理数、失败数、重试次数、时间和控制能力。显式 ID 任务还返回去重后的总数，目录删除按节点与关联计数。通过 `GET /api/file/tasks/{id}/failures` 分页查询未解决的文件错误或当前归档异常。批量文件错误不阻断剩余文件。处理结束后仍有错误的任务进入 Failed。

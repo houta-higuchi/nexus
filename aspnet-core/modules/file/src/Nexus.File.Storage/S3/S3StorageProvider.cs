@@ -173,6 +173,42 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
             return response.ResponseStream;
         }, ct, UploadErrorCodes.UploadUnavailable);
 
+    public async Task CleanSessionAsync(StorageInstance storage, UploadSession session, bool keepObject, CancellationToken ct)
+    {
+        if (session.Status != "Completed") await AbortAsync(storage, session, ct);
+        await ExecuteAsync(storage, async (client, bucket) =>
+        {
+            // 覆盖数据库登记前中断的候选分片和普通上传遗留的远端分片句柄。
+            var prefix = $"parts/{session.Id:N}/";
+            var list = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix };
+            do
+            {
+                var page = await client.ListObjectsV2Async(list, ct);
+                foreach (var item in page.S3Objects ?? [])
+                    if (item.Key.StartsWith(prefix, StringComparison.Ordinal))
+                        await client.DeleteObjectAsync(bucket, item.Key, ct);
+                list.ContinuationToken = page.NextContinuationToken;
+            } while (!string.IsNullOrEmpty(list.ContinuationToken));
+
+            foreach (var key in new[] { prefix, session.ObjectKey })
+            {
+                var uploads = new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key };
+                do
+                {
+                    var page = await client.ListMultipartUploadsAsync(uploads, ct);
+                    foreach (var upload in page.MultipartUploads ?? [])
+                        if (upload.Key == session.ObjectKey || upload.Key.StartsWith(prefix, StringComparison.Ordinal))
+                            await client.AbortMultipartUploadAsync(bucket, upload.Key, upload.UploadId, ct);
+                    uploads.KeyMarker = page.NextKeyMarker;
+                    uploads.UploadIdMarker = page.NextUploadIdMarker;
+                    if (page.IsTruncated != true) break;
+                } while (!string.IsNullOrEmpty(uploads.KeyMarker));
+            }
+            if (!keepObject) await client.DeleteObjectAsync(bucket, session.ObjectKey, ct);
+            return true;
+        }, ct, UploadErrorCodes.UploadUnavailable);
+    }
+
     public async Task DeleteAsync(StorageInstance storage, string objectKey)
     {
         try

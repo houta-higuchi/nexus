@@ -2,6 +2,7 @@ using System.Data.Common;
 using Volo.Abp;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Uow;
+using Nexus.File.Files;
 
 namespace Nexus.File.Tasks;
 
@@ -9,9 +10,11 @@ public sealed class FileTaskQueue : ITransientDependency
 {
     private readonly IFileTaskRepository _tasks;
     private readonly IUnitOfWorkManager _units;
+    private readonly IFileOperationContext _operations;
 
-    public FileTaskQueue(IFileTaskRepository tasks, IUnitOfWorkManager units)
+    public FileTaskQueue(IFileOperationContext operations, IFileTaskRepository tasks, IUnitOfWorkManager units)
     {
+        _operations = operations;
         _tasks = tasks;
         _units = units;
     }
@@ -46,6 +49,8 @@ public sealed class FileTaskQueue : ITransientDependency
         CancellationToken ct)
     {
         using var unit = _units.Begin(requiresNew: true, isTransactional: true);
+        if (task.Type is "BatchFiles" or "MergeTags")
+            await _operations.SetAsync(task.CreatorId, ct);
         var checkpoint = await write(ct);
         await unit.SaveChangesAsync(ct);
         // 业务写入与执行令牌检查使用同一短事务。失租时释放工作单元，撤销本批全部写入。

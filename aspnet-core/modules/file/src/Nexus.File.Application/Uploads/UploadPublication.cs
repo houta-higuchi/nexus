@@ -9,6 +9,7 @@ using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Timing;
 using Volo.Abp.Uow;
+using Nexus.File.Files;
 
 namespace Nexus.File.Uploads;
 
@@ -21,11 +22,13 @@ public sealed class UploadPublication : ITransientDependency
     private readonly IUnitOfWorkManager _units;
     private readonly IFileStorageProvider _provider;
     private readonly ILogger<UploadPublication> _log;
+    private readonly IFileOperationContext _operations;
 
-    public UploadPublication(UploadPublisher publisher, IClock clock, IOptions<UploadRetention> retention,
-        IRepository<UploadRequest, Guid> requests, IUnitOfWorkManager units, IFileStorageProvider provider,
-        ILogger<UploadPublication> log)
+    public UploadPublication(IFileOperationContext operations, UploadPublisher publisher, IClock clock,
+        IOptions<UploadRetention> retention, IRepository<UploadRequest, Guid> requests, IUnitOfWorkManager units,
+        IFileStorageProvider provider, ILogger<UploadPublication> log)
     {
+        _operations = operations;
         _publisher = publisher;
         _clock = clock;
         _retention = retention.Value;
@@ -53,6 +56,7 @@ public sealed class UploadPublication : ITransientDependency
             return JsonSerializer.Deserialize<UploadResultDto>(session.Result, JsonSerializerOptions.Web)!;
         var input = JsonSerializer.Deserialize<UploadMetadataInput>(session.Metadata, JsonSerializerOptions.Web)!;
         ValidateMetadata(input);
+        await _operations.SetAsync(session.CreatorId, ct);
         var (fileRecord, task, blob) = await _publisher.PublishAsync(session, TagSelection.Map(input.Tags),
             input.DirectoryId, input.FileId, input.BaseVersion, input.VersionDescription,
             input.FileName ?? session.OriginalFileName, input.Description, input.Properties?.GetRawText() ?? "{}", ct);

@@ -18,6 +18,9 @@ internal sealed class BlobConfiguration : IEntityTypeConfiguration<Blob>
     {
         builder.ToTable("Blobs");
         builder.ConfigureByConvention();
+        builder.Property<DateTime?>("UnreferencedAt");
+        builder.Property<bool>("Deleting").HasDefaultValue(false);
+        builder.HasIndex("UnreferencedAt").HasFilter("\"UnreferencedAt\" IS NOT NULL");
         builder.HasOne<StorageInstance>().WithMany().HasForeignKey(b => b.StorageId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(b => new { b.StorageId, b.Sha256, b.FileSize }).IsUnique();
         builder.HasIndex(b => new { b.StorageId, b.ObjectKey }).IsUnique();

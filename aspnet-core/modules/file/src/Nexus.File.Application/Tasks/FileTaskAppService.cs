@@ -103,6 +103,9 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
             "AddTags" or "RemoveTags" => input.Tags is { Length: > 0 } && !input.DirectoryId.HasValue &&
                 !input.FromDirectoryId.HasValue,
             "Link" or "Unlink" => input.Tags == null && input.DirectoryId.HasValue && !input.FromDirectoryId.HasValue,
+            "Delete" or "Restore" => input.Tags == null && input.DirectoryId == null && input.FromDirectoryId == null &&
+                (input.Operation != "Restore" || input.Matching == null ||
+                 input.Matching.DirectoryId == null && !input.Matching.Unfiled),
             "Move" => input.Tags == null && input.DirectoryId.HasValue && input.FromDirectoryId.HasValue &&
                 input.DirectoryId != input.FromDirectoryId,
             _ => false

@@ -70,7 +70,9 @@ public sealed class EfCoreArchiveRepository : IArchiveRepository, ITransientDepe
         CancellationToken ct) => db.Database.SqlQuery<Guid>($"""
             SELECT DISTINCT "FileId" AS "Value" FROM (
                 (SELECT DISTINCT "FileId" FROM "FileTags"
-                 WHERE "TagId" = {tag}::uuid AND "FileId" > {after} ORDER BY "FileId" LIMIT {size})
+                 WHERE "TagId" = {tag}::uuid AND "FileId" > {after}
+                    AND EXISTS (SELECT FROM "Files" WHERE "Id" = "FileTags"."FileId" AND NOT "IsDeleted")
+                 ORDER BY "FileId" LIMIT {size})
                 UNION ALL
                 (SELECT DISTINCT "FileId" FROM "FileDirectorySources"
                  WHERE "RuleId" = {rule} AND "FileId" > {after} ORDER BY "FileId" LIMIT {size})

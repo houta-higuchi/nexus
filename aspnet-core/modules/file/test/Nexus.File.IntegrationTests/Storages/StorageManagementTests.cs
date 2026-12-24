@@ -1,3 +1,4 @@
+using Nexus.File.Worker;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -169,6 +170,42 @@ public sealed class StorageManagementTests : FileApiTestBase
             part.Dispose();
         }
         await StatusAsync(id, "ReadOnly");
+    }
+
+    [Fact]
+    public async Task Cleanup_skips_cancelled_upload_while_a_part_is_still_being_written()
+    {
+        Login("alice");
+        var path = PathOf(await CreateAsync(new { }, fileSize: 2));
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var part = new PausedContent(release.Task);
+        part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        var settings = _environment.Settings;
+        settings["File:Worker:PollMilliseconds"] = "100";
+        settings["File:Worker:Cleanup:IntervalSeconds"] = "1";
+        settings["File:Worker:Groups:Cleanup"] = "1";
+        using var worker = await FileWorker.CreateAsync([], settings);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var upload = _client.PutAsync(path + "/parts/1", part);
+        try
+        {
+            while (!Directory.EnumerateFiles(_root.FullName, "*.upload", SearchOption.AllDirectories).Any())
+                await Task.Delay(50, timeout.Token);
+            Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(path)).StatusCode);
+            await worker.StartAsync(timeout.Token);
+            while ((await ReadAsync(await _client.GetAsync("/api/file/tasks?type=Cleanup&status=Completed")))
+                .GetProperty("items").GetArrayLength() == 0)
+                await Task.Delay(100, timeout.Token);
+            Assert.Single(_root.GetFiles("*.upload", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        using var response = await upload;
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        while (_root.GetFiles("*", SearchOption.AllDirectories).Length > 0) await Task.Delay(100, timeout.Token);
+        await worker.StopAsync(default);
     }
 
     private sealed class PausedContent : HttpContent

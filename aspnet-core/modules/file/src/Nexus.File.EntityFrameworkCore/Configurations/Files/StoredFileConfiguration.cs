@@ -17,6 +17,8 @@ internal sealed class StoredFileConfiguration : IEntityTypeConfiguration<StoredF
     {
         builder.ToTable("Files");
         builder.ConfigureByConvention();
+        builder.Property<Guid[]?>("ManualDirectories");
+        builder.HasIndex(f => new { f.DeletionTime, f.Id }).HasFilter("\"IsDeleted\"");
         builder.Property(f => f.Properties).HasColumnType("jsonb");
     }
 }
