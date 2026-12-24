@@ -14,7 +14,6 @@ using OpenIddict.Server;
 using Volo.Abp.PermissionManagement;
 using Xunit;
 using AuthHost = Nexus.AuthServer.AuthServer;
-using DbBootstrap = Nexus.DbMigrator.Bootstrap;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
 
@@ -36,14 +35,7 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public async Task StartAsync(TimeProvider? time = null)
     {
-        Settings["AdminPassword"] = "Z!" + Guid.NewGuid();
-        Settings["Issuer"] = "https://sso.example.org/";
-        foreach (var code in new[] { "IAM", "File" })
-        {
-            Settings[code + ":Home"] = $"https://{code}.example.org/";
-            Settings[code + ":Secret"] = Guid.NewGuid().ToString("N");
-        }
-        await _environment.StartPostgreSqlAsync(settings => DbBootstrap.RunAsync(settings));
+        await _environment.StartPostgreSqlAsync(IamDatabase.InitializeAsync);
         await LoginFixture.CreateReaderAsync(Settings, Password);
         _auth = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
             .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));

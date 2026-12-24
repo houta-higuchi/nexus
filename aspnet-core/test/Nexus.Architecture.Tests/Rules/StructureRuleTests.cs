@@ -13,6 +13,24 @@ public sealed class StructureRuleTests
     }
 
     [Theory]
+    [InlineData("app.MapGet(\"/api/iam/config\", ReadDisplaySettings);", true)]
+    [InlineData("app.MapGet(\"/api/settings/{key}\", (string key, IConfiguration c) => c[key]);", false)]
+    [InlineData("app.MapGet(\"/api/settings\", (string key, IConfiguration c) => c.GetValue<string>(key));", false)]
+    [InlineData("app.MapGet(\"/api/settings\", (IConfiguration c) => c.AsEnumerable());", false)]
+    [InlineData("app.MapGet(\"/api/settings/{key}\", (string key, Catalog c) => c[key]);", true)]
+    [InlineData("app.MapGet(\"/api/iam/config\", (IConfiguration c) => c[\"Public:Theme\"]);", true)]
+    [InlineData("app.MapGet(\"/api/config/{key}\", Read);", false)]
+    [InlineData("app.MapForwarder(\"/nacos/{**path}\", target);", false)]
+    [InlineData("[HttpGet(\"configuration\")] void Export() {}", false)]
+    [InlineData("app.MapGet(\"/api/iam/audit\", List);", true)]
+    [InlineData("var url = config[\"Nacos:ServerUrl\"];", true)]
+    public void Http_routes_do_not_offer_configuration_queries_or_proxies(string code, bool expected)
+    {
+        var result = SourceRules.Check("Nexus.WebGateway", "Program.cs", code);
+        Assert.Equal(expected, result == null);
+    }
+
+    [Theory]
     [InlineData("test/Nexus.Architecture.Tests/Nexus.Architecture.Tests.csproj", true)]
     [InlineData("test/Nexus.Desk/Nexus.Desk.csproj", false)]
     [InlineData("framework/test/Nexus.TestBase/Nexus.TestBase.csproj", true)]

@@ -27,7 +27,7 @@
 | EF Core、迁移 | 使用能体现目标数据库语义的集成测试验证约束、查询、并发和租户隔离 |
 | 模块依赖、宿主装配 | 构建受影响项目，验证模块加载、依赖解析和宿主启动 |
 
-在包含 `Nexus.slnx` 的工作树中从 `aspnet-core/` 执行。下列命令适用于 IAM 集成工程。先按该工程的 README 准备 .NET SDK 和 Docker，确认可运行隔离的 PostgreSQL、Redis 容器。其他工程优先使用项目已配置的验证脚本。
+在包含 `Nexus.slnx` 的工作树中从 `aspnet-core/` 执行。下列命令适用于 IAM 集成工程。先按[集成工程说明](../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)准备 .NET SDK 和本机 Docker，确认可运行隔离的 PostgreSQL、Redis 和 `nacos/nacos-server:v3.2.4` 容器。为避免覆盖测试文档，运行前清除环境变量 `Audit__RetentionDays`。其他工程优先使用项目已配置的验证脚本。
 
 ```bash
 dotnet restore Nexus.slnx
@@ -38,6 +38,10 @@ dotnet test Nexus.slnx --no-build
 ```
 
 只对已构建且配置一致的测试项目使用 `--no-build`。默认测试会跳过需要浏览器的场景。完整 IAM 回归需按集成测试项目 README 准备前端产物、Chrome 和开发证书，再执行 `NEXUS_BROWSER=1 dotnet test Nexus.slnx --no-build -m:1`。交付时列出实际验证范围、结果和未验证项。缺少工程或必要环境时标明 `BLOCKED` 及原因，不能以构建成功代替测试通过。
+
+### Nacos 启动配置
+
+在 `aspnet-core/` 下构建后执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~Nacos|FullyQualifiedName~IntegrationTests.Architecture'`。受控 HTTP 端点验证禁用、覆盖顺序、超时、取消、代理和敏感日志。真实服务测试使用临时身份与回环端口，在 IAM API 宿主内验证权限、资源定位、审计清理与重启行为。发布和浏览器产物检查见[配置中心部署说明](../../docs/framework/configuration-center/deployment.md#自动化验证)。
 
 ## 已启用的架构检查
 
@@ -51,6 +55,8 @@ dotnet test Nexus.slnx --no-build
 ### 源码和协议边界
 
 路径检查覆盖根目录、禁用目录、领域职责和技术层分组。Roslyn 按 C# 声明检查文件范围命名空间、显式构造函数和属性、服务定位、公开类型独占同名文件，以及 Input、Dto、Repository 和 Controller 的层次和目录。构建输出、生成标记或生成后缀的源码、EF 迁移及模型快照除外。嵌套类型不计入顶级声明。宿主根目录 `Program.cs` 中声明 `static Main` 的实际入口类型可以沿用宿主名称，检查时以编译后程序集的 EntryPoint 确认。其他公开类型仍须与文件同名。
+
+配置中心检查覆盖 Nacos 路径、根级和 `/api` 下的通用配置路由，以及 Minimal API 内联处理器直接通过 `IConfiguration` 参数按动态键取值或枚举配置的情况。允许 `/api/iam/config` 等业务路由。动态拼接路径、跨方法调用和固定键是否适合公开仍需评审，禁止向浏览器返回 Nacos 地址、凭据和原始文档。
 
 普通控制器须实现并注入同一远程应用服务契约。逐个检查公开操作，包括从基类继承的业务操作。标记为 `[NonAction]` 的方法、对象基础方法和释放资源的接口实现不作为操作检查。文件上传、流、文件结果和显式请求头绑定可以使用独立签名，仍须注入远程契约。同一控制器的普通方法继续对照契约。回调等其他协议差异按实际需求评审并补充正反例。
 

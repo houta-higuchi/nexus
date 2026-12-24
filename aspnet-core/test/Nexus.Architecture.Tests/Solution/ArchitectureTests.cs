@@ -57,6 +57,11 @@ public sealed class ArchitectureTests
     public void Layer_references_and_module_dependencies_match()
     {
         var references = projects.ToDictionary(project => project, DirectReferences);
+        const string nacos = "framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj";
+        const string iamHost = "services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj";
+        Assert.Contains(nacos, references[iamHost]);
+        Assert.DoesNotContain(Reachable(nacos), path => path.StartsWith("modules/", StringComparison.Ordinal));
+
         var modules = projects.Where(p => File.Exists(ModuleFile(p))).ToHashSet();
         foreach (var (project, direct) in references)
         {

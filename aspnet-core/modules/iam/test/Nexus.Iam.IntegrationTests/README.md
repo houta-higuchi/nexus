@@ -38,6 +38,24 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 
 [GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，网关转发到 IAM 的测试使用 Kestrel 和临时证书。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
 
+## Nacos 配置与审计清理
+
+[真实服务测试](Configuration/NacosIntegrationTests.cs)通过 [NacosFixture](Fixtures/NacosFixture.cs) 启动 `nacos/nacos-server:v3.2.4` 和 `postgres:16-alpine`。使用本机 Docker，Nacos 只向回环地址映射随机端口。夹具启用鉴权，用临时管理员发布配置，IAM API 只持有目标文档的只读账号。运行前清除终端中的 `Audit__RetentionDays` 覆盖。首次运行需拉取镜像。Nacos 只启用配置服务。两个测试容器各自使用临时内存盘存放 Derby 和 PostgreSQL 数据，退出时删除。
+
+在资源受限的 Docker 环境中，Nacos 首次初始化可能较慢。夹具默认等待 5 分钟就绪，测试进程可设置 `NEXUS_NACOS_WAIT_MINUTES`（正整数）。单次就绪探测最多 15 秒，容器中途退出会报告退出码。仅本组真实服务测试将 Derby 连接和夹具管理操作时限各设为 5 分钟，并通过 `Nacos:TimeoutSeconds` 为 IAM API 登录与读取配置预留总计 180 秒。宿主默认值仍为 10 秒，超时行为由 [NacosStartupTests](Configuration/NacosStartupTests.cs) 验证。
+
+在 `aspnet-core/` 下运行以下命令，可同时核对原有审计行为。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --filter 'FullyQualifiedName~NacosIntegrationTests|FullyQualifiedName~AuditTests'
+# Docker 环境启动较慢时单跑真实配置中心用例
+NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~NacosIntegrationTests'
+```
+
+[审计断言](Fixtures/AuditFixture.cs)从同一个 IAM API 宿主作用域调用安全历史服务。以未来的固定清理时点构造两条记录，避免宿主启动时的清理任务抢先删除测试记录。管理员在清理前后按请求 ID 查询，验证 7 天策略只保留 6 天前的记录。
+
+夹具通过 Nacos 客户端 API 确认发布和删除可见，随后再启动 IAM API。用例检查匿名读取与只读身份删除均被拒绝，在其他命名空间、分组和 Data ID 放入不同保留期，验证删除目标后宿主启动失败。断网用例在发布新版本后暂停容器，检查现有宿主仍读到旧值，再恢复容器并重启宿主，检查新值生效。
+
 ## 定位失败
 
 | 场景 | 建议先看 |

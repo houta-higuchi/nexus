@@ -50,6 +50,8 @@ internal static class DependencyRules
     {
         if (path.Split('/')[^3] == "test") return true;
         var layer = Layer(path);
+        if (path.StartsWith("modules/") && dependency.Contains("Nacos", StringComparison.OrdinalIgnoreCase))
+            return false;
         var database = dependency.Contains("EntityFrameworkCore") || dependency.StartsWith("Npgsql");
         var web = dependency.Contains("AspNetCore");
         if (path.StartsWith("framework/") && layer == "Core")

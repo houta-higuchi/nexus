@@ -35,6 +35,8 @@ public sealed class DependencyRuleTests
     [Theory]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Microsoft.EntityFrameworkCore", false)]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Npgsql", false)]
+    [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Nexus.Configuration.Nacos", false)]
+    [InlineData("services/src/Nexus.Desk/Nexus.Desk.csproj", "Nexus.Configuration.Nacos", true)]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Volo.Abp.Ddd.Application", true)]
     [InlineData("modules/acme/src/Nexus.Acme.EntityFrameworkCore/Nexus.Acme.EntityFrameworkCore.csproj", "Npgsql", true)]
     [InlineData("framework/src/Nexus.Core/Nexus.Core.csproj", "Volo.Abp.Core", false)]

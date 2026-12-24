@@ -10,6 +10,8 @@ IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../..
 
 [通用外层管道](../../../framework/src/Nexus.AspNetCore/README.md)保留 AdminFilter 的拒绝记录与事务，默认忽略客户端指定的关联值。配置[网关双向 TLS](../../../gateways/src/Nexus.WebGateway/README.md#跨服务关联)后允许来自指定证书的请求沿用关联值。
 
+若 `Audit:RetentionDays` 无法转换为整数，任务在调用审计服务前中止本次清理，日志只包含任务名和异常类型。
+
 ## 启动
 
 先运行 [DbMigrator](../Nexus.DbMigrator/README.md)，再启动 [AuthServer](../Nexus.AuthServer/README.md)。本宿主不在启动时执行数据库迁移。按[部署指南](../../../../docs/iam/login/deployment.md)注入以下配置，然后在 `aspnet-core/` 下执行构建与启动命令。
@@ -25,6 +27,24 @@ IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../..
 dotnet build services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj
 dotnet run --project services/src/Nexus.Iam.HttpApi.Host
 ```
+
+## 可选的 Nacos 启动配置
+
+[宿主模块](NexusIamHttpApiHostModule.cs)直接依赖 [Nexus.Configuration.Nacos](../../../framework/src/Nexus.Configuration.Nacos/README.md)。[IamHost.CreateAsync](Program.cs) 在装配 ABP 前完成加载。默认关闭，离线开发无需连接参数。
+
+按组件说明从部署环境注入只读账号、密码和以下引导参数。使用部署环境的真实 Namespace ID。
+
+```sh
+export Nacos__Enabled=true
+export Nacos__ServerUrl=https://config.example.org/nacos
+export Nacos__NamespaceId=staging
+export Nacos__Group=NEXUS
+export Nacos__DataId=iam-api.json
+```
+
+在目标文档发布 `{"Audit":{"RetentionDays":7}}`，撤去同名的命令行和 `Audit__RetentionDays` 环境覆盖后重启。按键优先级从高到低为显式测试覆盖、命令行、环境变量、Nacos、本地应用配置文件、消费者默认值。合法文档缺少该键且无其他来源时，仍保留 90 天。启用后若取不到有效文档，宿主启动失败。
+
+在隔离环境执行下方 Nacos 测试，核对宿主读到 7 且清理保留 6 天前、删除 8 天前的记录。运行中发布或断开不会改变已加载值。回退时先恢复必要的本地配置，再设置 `Nacos__Enabled=false` 并重启，核对审计保留期。缩短保留期前先确认数据保留要求，回退无法恢复已删除的记录。
 
 ## 路由与权限
 
@@ -45,5 +65,5 @@ dotnet run --project services/src/Nexus.Iam.HttpApi.Host
 在 `aspnet-core/` 下执行。测试通过 Docker 启动隔离数据库。
 
 ```sh
-dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~Auditing'
+dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~Auditing|FullyQualifiedName~Nacos'
 ```

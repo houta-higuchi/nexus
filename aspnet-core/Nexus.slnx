@@ -6,6 +6,7 @@
     <Project Path="framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
     <Project Path="framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj" />
     <Project Path="framework/src/Nexus.Bff/Nexus.Bff.csproj" />
+    <Project Path="framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj" />
     <Project Path="framework/src/Nexus.Core/Nexus.Core.csproj" />
     <Project Path="framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj" />
     <Project Path="framework/src/Nexus.Domain.Shared/Nexus.Domain.Shared.csproj" />

@@ -29,6 +29,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients |
 | [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj) | 无 |
 | [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.Redis |
+| [Nexus.Configuration.Nacos](../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj) | 无 |
 | [Nexus.Core](../../framework/src/Nexus.Core/Nexus.Core.csproj) | 无 |
 | [Nexus.DataProtection](../../framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj) | 无 |
 | [Nexus.Domain.Shared](../../framework/src/Nexus.Domain.Shared/Nexus.Domain.Shared.csproj) | 无 |
@@ -47,7 +48,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Iam.HttpApi](../../modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj) | Nexus.HttpApi, Nexus.Iam.Application.Contracts |
 | [Nexus.AuthServer](../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj) | Nexus.AspNetCore, Nexus.Core, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore |
 | [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
-| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
+| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
 
 ## 自动检查
 
