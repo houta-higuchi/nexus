@@ -47,6 +47,7 @@ public class DirectoryAppService : ApplicationService, IDirectoryAppService
         var offset = input.GetOffset();
         if (input.ParentId.HasValue) await _manager.RequireAsync(input.ParentId.Value, ct);
         var query = (await _directories.GetQueryableAsync()).Where(d => d.ParentId == input.ParentId);
+        if (input.Name != null) query = query.Where(d => d.Name == input.Name);
         var total = await AsyncExecuter.LongCountAsync(query, ct);
         var items = await AsyncExecuter.ToListAsync(query.OrderBy(d => d.Name).ThenBy(d => d.Id)
             .Skip(offset).Take(input.PageSize), ct);

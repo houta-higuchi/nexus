@@ -1,3 +1,5 @@
+using Nexus.File.Tags;
+
 namespace Nexus.File.Files;
 
 public sealed class FileItemDto
@@ -9,8 +11,9 @@ public sealed class FileItemDto
     private readonly long _size;
     private readonly string _extension;
     private readonly DateTime _modifiedAt;
+    private readonly FileTagDto[] _tags;
 
-    public FileItemDto(Guid fileId, string fileName, Guid versionId, int version, long size, string extension, DateTime modifiedAt)
+    public FileItemDto(Guid fileId, string fileName, Guid versionId, int version, long size, string extension, DateTime modifiedAt, FileTagDto[] tags)
     {
         _fileId = fileId;
         _fileName = fileName;
@@ -19,7 +22,10 @@ public sealed class FileItemDto
         _size = size;
         _extension = extension;
         _modifiedAt = modifiedAt;
+        _tags = tags;
     }
+
+    public FileTagDto[] Tags { get { return _tags; } }
 
     public Guid FileId
     {
