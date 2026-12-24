@@ -98,6 +98,12 @@ public sealed class HttpMetricsTests
         }
 
         Assert.All(receiver.Payloads, bytes => Assert.DoesNotContain("private-", Encoding.UTF8.GetString(bytes)));
+        var faults = receiver.Records.Where(r => r.SeverityNumber == 17).ToArray();
+        Assert.Equal(2, faults.Length);
+        var late = Assert.Single(faults, r => r.Attributes.Any(a => a.Key == "StatusCode" && a.Value.Integer == 200));
+        var span = Assert.Single(receiver.Spans, s => s.SpanId == late.SpanId);
+        Assert.Equal(2, span.Status.Code);
+        Assert.Contains(span.Attributes, a => a.Key == "http.response.status_code" && a.Value.Integer == 200);
         foreach (var site in new[] { "nexus-iam-gateway", "nexus-file-gateway" })
         {
             var gateway = Counts(site, "server");
@@ -162,7 +168,7 @@ public sealed class HttpMetricsTests
     private static async Task SendApiRequestsAsync(OtlpReceiver receiver, TestEnvironment fixture)
     {
         receiver.Configure(fixture.Settings, "nexus-iam-api");
-        fixture.Settings["Nexus:Observability:Tracing:SamplingRatio"] = "0";
+        fixture.Settings["Nexus:Observability:Tracing:SamplingRatio"] = "1";
         var api = await NexusApplication.CreateAsync<NexusAspNetCoreTestsModule>([], fixture.Settings,
             web => web.UseTestServer());
         using var callback = new HttpClient(new HttpTraceHandler("http.logout", () => null)

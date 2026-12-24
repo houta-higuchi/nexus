@@ -5,6 +5,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Nexus.Observability/Nexus.Observability.csproj" />
+    <ProjectReference Include="../../src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
     <ProjectReference Include="../Nexus.TestBase/Nexus.TestBase.csproj" />
   </ItemGroup>

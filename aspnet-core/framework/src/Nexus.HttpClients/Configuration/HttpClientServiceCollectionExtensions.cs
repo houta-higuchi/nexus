@@ -8,7 +8,8 @@ namespace Nexus.HttpClients.Configuration;
 
 public static class HttpClientServiceCollectionExtensions
 {
-    public static IHttpClientBuilder AddNexusHttpClient(this IServiceCollection services, string name, TimeSpan timeout)
+    public static IHttpClientBuilder AddNexusHttpClient(this IServiceCollection services, string name, TimeSpan timeout,
+        string operation = "http.client", bool bufferResponse = false)
     {
         services.AddOptions<NexusHttpClientOptions>(name)
             .Configure(options => options.Timeout = timeout)
@@ -20,10 +21,11 @@ public static class HttpClientServiceCollectionExtensions
         services.AddOptions<HttpClientFactoryOptions>(name)
             .Configure<IOptionsMonitor<NexusHttpClientOptions>, ILoggerFactory>((factory, settings, logs) =>
             {
-                factory.HttpClientActions.Add(client => client.Timeout = settings.Get(name).Timeout);
+                factory.HttpClientActions.Add(client => client.Timeout = bufferResponse
+                    ? Timeout.InfiniteTimeSpan : settings.Get(name).Timeout);
                 factory.HttpMessageHandlerBuilderActions.Add(builder =>
-                    builder.AdditionalHandlers.Add(new HttpTraceHandler(
-                        name == "logout" ? "http.logout" : "http.client", () => settings.Get(name).TrustedOrigin)));
+                    builder.AdditionalHandlers.Add(new HttpTraceHandler(operation,
+                        () => settings.Get(name).TrustedOrigin, bufferResponse ? () => settings.Get(name).Timeout : null)));
                 factory.HttpMessageHandlerBuilderActions.Add(builder =>
                     builder.AdditionalHandlers.Add(new OutboundHandler(() => settings.Get(name),
                         logs.CreateLogger($"Nexus.HttpClients.{name}"))));

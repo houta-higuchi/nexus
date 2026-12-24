@@ -38,9 +38,8 @@ public class NexusAspNetCoreModule : AbpModule
             policy.AllowOperation("http.logout");
             policy.AllowOperation("http.oidc");
             policy.AllowOperation("http.proxy");
-            policy.AllowAttribute("http.request.method", value =>
-                value is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS" or "HEAD" or "TRACE" or "CONNECT");
-            policy.AllowAttribute("http.response.status_code", value => value is long code && code is >= 100 and <= 599);
+            policy.AllowAttribute("http.request.method", RequestLog.IsMethod);
+            policy.AllowAttribute("http.response.status_code", RequestLog.IsStatus);
         });
         services.AddLogging(log => log
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning)

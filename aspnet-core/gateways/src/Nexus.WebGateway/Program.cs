@@ -41,9 +41,15 @@ public static class WebGateway
         builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
         {
             var issuer = new Uri(options.Authority!);
-            options.BackchannelHttpHandler = new HttpTraceHandler("http.oidc", () => issuer)
+            var settings = config.GetSection("Nexus:HttpClients:Issuer");
+            var timeout = options.BackchannelTimeout;
+            options.BackchannelTimeout = Timeout.InfiniteTimeSpan;
+            options.BackchannelHttpHandler = new HttpTraceHandler("http.oidc", () => issuer,
+                () => timeout, 10 * 1024 * 1024)
             {
-                InnerHandler = options.BackchannelHttpHandler ?? IssuerTransport.Create(config)
+                InnerHandler = options.BackchannelHttpHandler ?? ClientCertificateTransport.Create(
+                    issuer, target => target.AbsolutePath == "/auth/session",
+                    settings["ClientCertificate"], settings["ClientCertificatePassword"])
             };
         });
         var app = builder.Build();

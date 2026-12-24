@@ -11,44 +11,67 @@ public sealed class HttpTraceHandler : DelegatingHandler
     private static readonly Counter<long> Requests = Meter.CreateCounter<long>("nexus.http.client.requests", "{request}");
     private static readonly Histogram<double> Duration = Meter.CreateHistogram<double>("http.client.request.duration", "s");
     private static readonly string[] ContextHeaders =
-        ["traceparent", "tracestate", "baggage", "Request-Id", "Correlation-Context"];
+        new string[] { "traceparent", "tracestate", "baggage", "Request-Id", "Correlation-Context" };
     private readonly string operation;
     private readonly Func<Uri?> trustedOrigin;
+    private readonly Func<TimeSpan>? bufferedTimeout;
+    private readonly int maxBufferSize;
 
-    public HttpTraceHandler(string operation, Func<Uri?> trustedOrigin)
+    public HttpTraceHandler(string operation, Func<Uri?> trustedOrigin,
+        Func<TimeSpan>? bufferedTimeout = null, int maxBufferSize = int.MaxValue)
     {
         this.operation = operation;
         this.trustedOrigin = trustedOrigin;
+        this.bufferedTimeout = bufferedTimeout;
+        this.maxBufferSize = maxBufferSize;
     }
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        SendCoreAsync(request, cancellationToken, synchronous: false);
+
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        SendCoreAsync(request, cancellationToken, synchronous: true).GetAwaiter().GetResult();
+
+    private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken, bool synchronous)
     {
         var start = Stopwatch.GetTimestamp();
         using var activity = Start(request);
+        using var deadline = Deadline(cancellationToken);
+        var token = deadline?.Token ?? cancellationToken;
+        HttpResponseMessage? response = null;
         try
         {
-            return Complete(request, start, activity, await base.SendAsync(request, cancellationToken));
+            response = synchronous
+                ? base.Send(request, token)
+                : await base.SendAsync(request, token).ConfigureAwait(false);
+            if (deadline != null) await response.Content.LoadIntoBufferAsync(maxBufferSize, token).ConfigureAwait(false);
+            return Complete(request, start, activity, response);
+        }
+        catch (OperationCanceledException error) when (deadline?.IsCancellationRequested == true &&
+            !cancellationToken.IsCancellationRequested)
+        {
+            response?.Dispose();
+            var timeout = new TaskCanceledException("HTTP timeout", new TimeoutException("HTTP timeout", error), token);
+            Failed(request, start, activity, timeout);
+            throw timeout;
         }
         catch (Exception error)
         {
+            response?.Dispose();
             Failed(request, start, activity, error);
             throw;
         }
     }
 
-    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    // 仅用于明确要求完整响应的调用。流式客户端与代理保持按响应头返回。
+    private CancellationTokenSource? Deadline(CancellationToken caller)
     {
-        var start = Stopwatch.GetTimestamp();
-        using var activity = Start(request);
-        try
-        {
-            return Complete(request, start, activity, base.Send(request, cancellationToken));
-        }
-        catch (Exception error)
-        {
-            Failed(request, start, activity, error);
-            throw;
-        }
+        if (bufferedTimeout == null) return null;
+        var timeout = bufferedTimeout();
+        var source = CancellationTokenSource.CreateLinkedTokenSource(caller);
+        source.CancelAfter(timeout);
+        return source;
     }
 
     private Activity? Start(HttpRequestMessage request)

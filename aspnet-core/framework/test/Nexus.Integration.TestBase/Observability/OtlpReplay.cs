@@ -21,17 +21,18 @@ public static class OtlpReplay
             attribute.Text = $"{service}-{run}";
         }
 
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
         client.BaseAddress = new Uri($"http://127.0.0.1:{ushort.Parse(port)}/v1/");
-        await SendSignalAsync(client, "traces", spans);
-        await SendSignalAsync(client, "metrics", metrics);
+        await SendSignalAsync(client, "traces", spans, timeout.Token);
+        await SendSignalAsync(client, "metrics", metrics, timeout.Token);
     }
 
-    private static async Task SendSignalAsync(HttpClient client, string path, IMessage message)
+    private static async Task SendSignalAsync(HttpClient client, string path, IMessage message, CancellationToken token)
     {
         using var content = new ByteArrayContent(message.ToByteArray());
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/x-protobuf");
-        using var response = await client.PostAsync(path, content);
+        using var response = await client.PostAsync(path, content, token);
         response.EnsureSuccessStatusCode();
     }
 }

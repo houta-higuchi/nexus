@@ -8,6 +8,7 @@
     <ProjectReference Include="../../src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
     <ProjectReference Include="../../src/Nexus.Redis/Nexus.Redis.csproj" />
     <ProjectReference Include="../../src/Nexus.Bff/Nexus.Bff.csproj" />
+    <ProjectReference Include="../../src/Nexus.Observability/Nexus.Observability.csproj" />
     <ProjectReference Include="../Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
   </ItemGroup>
 </Project>

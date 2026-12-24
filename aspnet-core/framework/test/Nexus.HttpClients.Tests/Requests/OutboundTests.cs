@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -128,6 +129,41 @@ public sealed class OutboundTests
             client.PostAsync("https://client.example/private-path?q=private-query", content, cancellation.Token));
         Assert.Contains(logs.Messages, line => line.Contains("POST"));
         Assert.DoesNotContain(logs.Messages, line => line.Contains("private"));
+    }
+
+    [Fact]
+    public async Task Named_client_reports_elapsed_timeout_separately_from_caller_cancellationAsync()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationManager());
+        services.AddNexusHttpClient("probe", TimeSpan.FromMilliseconds(250), bufferResponse: true)
+            .ConfigurePrimaryHttpMessageHandler(() => new Remote(async (request, token) =>
+            {
+                if (request.RequestUri!.AbsolutePath != "/success") await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return new HttpResponseMessage();
+            }));
+        using var provider = services.BuildServiceProvider();
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("probe");
+        var outcomes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meter) =>
+        {
+            if (instrument.Name == "nexus.http.client.requests") meter.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            foreach (var tag in tags)
+                if (tag.Key == "nexus.http.result") outcomes.Enqueue((string)tag.Value!);
+        });
+        listener.Start();
+        const string endpoint = "https://service.example/";
+        using var success = await client.GetAsync(endpoint + "success");
+        Assert.True(success.IsSuccessStatusCode);
+        var timeout = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync(endpoint));
+        Assert.IsType<TimeoutException>(timeout.InnerException);
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync(endpoint, caller.Token));
+        Assert.Equal(new[] { "success", "timeout", "cancelled" }, outcomes);
     }
 
     private sealed class Remote : HttpMessageHandler
