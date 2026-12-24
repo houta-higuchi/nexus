@@ -44,6 +44,8 @@ docker compose -p nexus-monitor --env-file .local/env logs --tail 30 migrate col
 
 ## 自动验证与复用
 
+[R09 后端切换和回退](switch.md)介绍如何固定发布清单、将 OTLP 路由切到隔离的 Tempo、Loki、Prometheus 并恢复原平台。
+
 ```sh
 python3 -m unittest test_compose
 python3 -m unittest test_platform
@@ -56,6 +58,10 @@ python3 -m unittest test_platform
 本次实测使用 4 vCPU、9.7 GiB Docker Desktop 虚拟机。已有镜像和宿主挂载下，首次 ClickHouse 迁移约 6 分钟，初次 PostgreSQL 建表约 90 秒。虚拟盘总量只有约 8 GiB，已有其他服务和镜像，宿主也有明显内存压力。时间仅作本机参考。重型工单宜串行运行，每个隔离项目都要重新迁移、初始化账号和设置保留期。可在一次测试中共享同一项目并用新服务名、追踪 ID 和不重叠时间窗隔离各轮流量。准备脚本只复用归档，不共享凭据或存储。若强制中断，先按测试输出的随机项目名确认容器及卷归属，再仅清理该项目。
 
 其他平台验收可在此目录导入 [signoz.py](signoz.py)。`with isolated_stack() as stack` 启动空工作区，`stack.grpc` 和 `stack.http` 返回 OTLP 地址，`stack.send("logs", payload)` 接受 OTLP JSON。`stack.api.register(email, password)` 注册首位管理员，`stack.api.login(email, password)` 返回当前账号的查询客户端。用 `wait_for(description, check, timeout)` 限时轮询 `client.query(start_ms, spec, end_ms)`，查询参数使用 SigNoz v5 builder 语义。默认每 2 秒轮询一次，等待上限 120 秒，单次 HTTP 超时 10 秒。重建后端口可能改变，需重新取得客户端和地址。见[两类服务的可执行示例](test_platform.py)和[验收标准](../../docs/framework/observability/acceptance.md)。
+
+## 服务性能和运行时面板
+
+执行 `python3 service_dashboards.py 8080` 导入总览、服务性能、依赖拓扑、运行时和后台任务视图。详见[慢请求定位、指标口径与集成验证](service-dashboards.md)。
 
 ## 数据库、缓存与 AI 面板
 
