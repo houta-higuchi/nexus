@@ -1,0 +1,4 @@
+interface:
+  display_name: "功能收尾"
+  short_description: "补齐部署文档，合入本地 main 并清理本功能的工作树、开发分支和测试环境"
+  default_prompt: "使用 $finish-feature 完成本次功能收尾，补齐部署文档，合入本地 main，删除本功能的工作树、开发分支和本地测试环境。"
