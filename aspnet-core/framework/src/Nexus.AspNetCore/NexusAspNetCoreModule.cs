@@ -25,6 +25,9 @@ public class NexusAspNetCoreModule : AbpModule
         services.AddSingleton(options);
         services.AddNexusObservability(services.GetConfiguration(), services.GetHostingEnvironment().EnvironmentName);
         ApplicationServiceInterceptor.Register(services);
+        var requestLog = new RequestLog();
+        services.AddSingleton(requestLog);
+        services.ConfigureNexusTelemetry(requestLog.Configure);
         services.ConfigureNexusTelemetry(policy =>
         {
             policy.AllowOperation("http.server");
@@ -40,6 +43,7 @@ public class NexusAspNetCoreModule : AbpModule
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore.Http.Result.RedirectResult", LogLevel.Warning)
             .AddFilter("Yarp.ReverseProxy.Forwarder.HttpForwarder", LogLevel.Warning)
+            .AddFilter("Volo.Abp.AspNetCore.Mvc.ExceptionHandling.AbpExceptionFilter", LogLevel.None)
             .AddFilter("Volo.Abp.Auditing.SimpleLogAuditingStore", LogLevel.None));
         services.AddOptions<TrustedClientOptions>()
             .Configure<IConfiguration>((client, config) =>

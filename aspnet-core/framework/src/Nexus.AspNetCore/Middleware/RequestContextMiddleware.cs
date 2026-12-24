@@ -17,16 +17,18 @@ internal sealed class RequestContextMiddleware : IMiddleware
     private readonly RequestTenantMiddleware tenant;
     private readonly TrustedClientOptions trustedClient;
     private readonly TelemetryHost telemetry;
+    private readonly RequestLog requestLog;
 
     public RequestContextMiddleware(ICorrelationIdProvider correlations, ILogger<RequestContextMiddleware> logger,
         IHostEnvironment environment, RequestTenantMiddleware tenant, IOptions<TrustedClientOptions> client,
-        TelemetryHost telemetry)
+        TelemetryHost telemetry, RequestLog requestLog)
     {
         this.correlations = correlations;
         this.logger = logger;
         this.environment = environment;
         this.tenant = tenant;
         this.telemetry = telemetry;
+        this.requestLog = requestLog;
         trustedClient = client.Value;
     }
 
@@ -56,11 +58,11 @@ internal sealed class RequestContextMiddleware : IMiddleware
         }
         finally
         {
-            var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
-            logger.LogInformation(
-                "{Service} {Method} {Route} {StatusCode} in {ElapsedMs}ms CorrelationId={CorrelationId} TraceId={TraceId} SpanId={SpanId} UserId={UserId} TenantId={TenantId}",
+            var route = requestLog.Route(context);
+            requestLog.WriteFailure(context, logger, id, activity);
+            logger.LogInformation(RequestLog.Summary,
                 environment.ApplicationName, context.Request.Method, route, context.Response.StatusCode,
-                Stopwatch.GetElapsedTime(start).TotalMilliseconds, id, activity?.TraceId, activity?.SpanId,
+                Stopwatch.GetElapsedTime(start).TotalMilliseconds, id, activity.TraceId, activity.SpanId,
                 context.User.FindFirst(AbpClaimTypes.UserId)?.Value, tenant.Id);
         }
     }

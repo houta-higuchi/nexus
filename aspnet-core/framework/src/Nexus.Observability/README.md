@@ -26,6 +26,12 @@ await host.RunAsync();
 
 [PostgreSQL 命令监测](PostgreSql/README.md)自动订阅驱动活动。可单独关闭数据库追踪，指标仍按全量命令统计。
 
+## 日志级别
+
+默认业务日志、请求摘要和周期任务使用 Information，Microsoft 与 Volo.Abp 从 Warning 开始，故障使用 Error。本地沿用宿主的日志提供程序和标准分类设置。例如排查 IAM 时可临时设置 `Logging__LogLevel__Nexus.Iam=Debug`。远程最低级别单独设置 `Nexus__Observability__Logging__MinimumLevel`，默认 Information，Microsoft 和 Volo.Abp 的远程级别至少为 Warning。远程出口只允许已登记的模板和字段。
+
+本地与远程默认关闭 `Microsoft.EntityFrameworkCore.Database.Command` 和 `Npgsql.Command`，包括失败命令，避免 SQL 原文进入日志。数据库排障使用上面的 PostgreSQL 命令监测。
+
 ## 原生埋点
 
 业务模块只使用 ILogger、ActivitySource 和 Meter。示例中 source、meter、counter 可在类上声明为静态只读字段，整个进程复用。操作和日志正文使用固定名称或模板。

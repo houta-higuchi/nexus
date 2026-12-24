@@ -42,6 +42,14 @@ public static class ObservabilityExtensions
         services.AddSingleton(Options.Create(options));
         var host = new TelemetryHost();
         services.AddSingleton(host);
+        services.Configure<LoggerFilterOptions>(filters =>
+        {
+            // 同一类别的显式配置优先。SQL 即使在命令失败时也可能包含参数或原文。
+            filters.Rules.Insert(0, new LoggerFilterRule(null, "Microsoft", LogLevel.Warning, null));
+            filters.Rules.Insert(0, new LoggerFilterRule(null, "Volo.Abp", LogLevel.Warning, null));
+            filters.Rules.Add(new LoggerFilterRule(null, "Npgsql.Command", LogLevel.None, null));
+            filters.Rules.Add(new LoggerFilterRule(null, "Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None, null));
+        });
         if (!options.Enabled) return services;
 
         services.AddSingleton<IHostedService>(_ => host);
@@ -80,7 +88,13 @@ public static class ObservabilityExtensions
         }
         if (options.Logging)
         {
-            services.AddLogging(log => log.AddFilter<OpenTelemetryLoggerProvider>(null, options.MinimumLevel));
+            var frameworkLevel = options.MinimumLevel < LogLevel.Warning ? LogLevel.Warning : options.MinimumLevel;
+            services.AddLogging(log => log
+                .AddFilter<OpenTelemetryLoggerProvider>(null, options.MinimumLevel)
+                .AddFilter<OpenTelemetryLoggerProvider>("Microsoft", frameworkLevel)
+                .AddFilter<OpenTelemetryLoggerProvider>("Volo.Abp", frameworkLevel)
+                .AddFilter<OpenTelemetryLoggerProvider>("Npgsql.Command", LogLevel.None)
+                .AddFilter<OpenTelemetryLoggerProvider>("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None));
             builder.WithLogging(log => log.AddOtlpExporter("logs", exporter => Configure(exporter, "logs")));
         }
         return services;

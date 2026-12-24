@@ -1,3 +1,11 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Nexus.AspNetCore.Hosting;
+using Nexus.HttpClients.Configuration;
+using Nexus.Iam.HttpApi.Host;
+using Nexus.Integration.TestBase.Observability;
+using Nexus.TestBase.Logging;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
@@ -71,23 +79,63 @@ public class GatewayTests
         Assert.DoesNotContain("hidden", error.ToString());
     }
 
-    [Fact]
-    public async Task Cache_outage_is_distinct_from_a_permission_denial()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cache_or_session_outage_keeps_one_safe_local_error_when_remote_logs_are_disabledAsync(bool gateway)
     {
-        await using var environment = new TestEnvironment();
-        var settings = environment.Settings;
-        settings["ConnectionStrings:Redis"] = "127.0.0.1:1,connectRetry=0,connectTimeout=500";
-        settings["IAM:Home"] = "https://iam.example.org/";
-        settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
-        settings["Issuer"] = "https://auth.example.org/";
-        var app = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web => web.UseTestServer());
-        await environment.StartHostAsync(app);
-        using var client = app.GetTestClient();
-        client.BaseAddress = new Uri(settings["IAM:Home"]!);
-        using var response = await client.GetAsync("/bff/user");
-        Assert.Equal(503, (int)response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Single(response.Headers.GetValues("X-Correlation-Id"));
+        await using var receiver = await OtlpReceiver.StartAsync();
+        var logs = new CapturedLogs();
+        await using (var environment = new TestEnvironment())
+        {
+            var settings = environment.Settings;
+            settings["ConnectionStrings:Redis"] = "127.0.0.1:1,connectRetry=0,connectTimeout=500";
+            settings["IAM:Home"] = "https://iam.example.org/";
+            settings["IAM:Secret"] = Guid.NewGuid().ToString("N");
+            settings["Issuer"] = "https://auth.example.org/";
+            receiver.Configure(settings, gateway ? "nexus-gateway" : "nexus-api");
+            settings["Nexus:Observability:Logging:Enabled"] = "false";
+            var app = gateway
+                ? await GatewayHost.CreateAsync(["--environment=Testing"], settings, Configure)
+                : await NexusApplication.CreateAsync<NexusIamHttpApiHostModule>(["--environment=Testing"], settings, web =>
+                {
+                    Configure(web);
+                    web.ConfigureServices(s => s.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10))
+                        .ConfigurePrimaryHttpMessageHandler(() => new FailedIssuer()));
+                });
+            if (!gateway) app.MapControllers();
+            await environment.StartHostAsync(app);
+            using var client = app.GetTestClient();
+            client.BaseAddress = new Uri(settings["IAM:Home"]!);
+            if (!gateway) client.DefaultRequestHeaders.Authorization = new("Bearer", "private-bearer");
+            using var response = await client.GetAsync(gateway ? "/bff/user" : "/api/iam/users");
+            Assert.Equal(503, (int)response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+            var id = Assert.Single(response.Headers.GetValues("X-Correlation-Id"));
+            var entries = logs.Records.Where(record => record.Any(field =>
+                field.Key == "CorrelationId" && Equals(field.Value, id))).Select(record => record.ToDictionary()).ToArray();
+            var summary = Assert.Single(entries, fields => fields.ContainsKey("ElapsedMs"));
+            var failure = Assert.Single(entries, fields => fields.ContainsKey("ExceptionType"));
+            Assert.Equal("Unavailable", failure["ErrorCode"]);
+            Assert.Equal(summary["TraceId"], failure["TraceId"]);
+            Assert.Equal(summary["SpanId"], failure["SpanId"]);
+            Assert.DoesNotContain(logs.Messages, message => message.Contains("private-"));
+        }
+        Assert.Empty(receiver.Records);
+        Assert.Contains(receiver.Spans, span => span.Name == "http.server");
+
+        void Configure(IWebHostBuilder web) => web.UseTestServer().ConfigureLogging(log => log.AddProvider(logs));
+    }
+
+    private sealed class FailedIssuer : HttpMessageHandler
+    {
+        public FailedIssuer()
+        {
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new HttpRequestException("private-issuer");
     }
 
     [Fact]

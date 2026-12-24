@@ -35,6 +35,8 @@ Site=File dotnet run --project gateways/src/Nexus.WebGateway -- --webroot="$PWD/
 2. IAM 服务直接在 Kestrel 终止 TLS，配置信任客户端证书链，设置 `Kestrel__EndpointDefaults__ClientCertificateMode=AllowCertificate`。只为该服务设置 `Nexus__Web__TrustedClientCertificateSha256`，值为网关客户端叶证书的 SHA-256 指纹，不加分隔符。
 3. 保持网关未配置入站信任。未提供证书时仍生成新值，证书链不受信任时 TLS 可拒绝连接。仅凭 X-Correlation-Id 或转发头无法取得信任。详见[来源策略](../../../framework/src/Nexus.AspNetCore/README.md#关联与日志)。
 
+[入口中间件](Middleware/GatewayRequestMiddleware.cs)捕获缓存或会话依赖异常时，保留空的 503 响应和 `Cache-Control: no-store`。异常交给 [Web 宿主](../../../framework/src/Nexus.AspNetCore/README.md#关联与日志)按当前追踪记录一次。可用同一响应关联 ID 区分异常与普通 403 拒绝。
+
 ## 新站点
 
 [Desk 接入指南与自动化复现](../../../../docs/iam/login/third-client.md)
