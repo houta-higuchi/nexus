@@ -3,5 +3,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.Redis" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="Google.Protobuf" />
+    <Protobuf Include="../../src/Nexus.Observability/Protocol/Otlp.proto" Link="Observability/Otlp.proto" GrpcServices="None" />
   </ItemGroup>
 </Project>

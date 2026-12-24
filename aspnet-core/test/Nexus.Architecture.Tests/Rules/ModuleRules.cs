@@ -9,6 +9,7 @@ internal static class ModuleRules
         IReadOnlySet<string>? modules = null)
     {
         if (!references.All(r => DependencyRules.CanReference(path, r))) return false;
+        if (reachable.Contains(path, StringComparer.OrdinalIgnoreCase)) return false;
         if (source == null)
             return path.StartsWith("framework/") || ProjectLayout.IsTest(Path.GetFileNameWithoutExtension(path));
 

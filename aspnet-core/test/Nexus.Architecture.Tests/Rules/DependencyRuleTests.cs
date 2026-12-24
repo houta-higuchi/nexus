@@ -8,6 +8,16 @@ public sealed class DependencyRuleTests
     {
     }
 
+    [Fact]
+    public void A_transitive_cycle_cannot_hide_behind_a_pure_library()
+    {
+        const string source = "framework/src/Nexus.Observability/Nexus.Observability.csproj";
+        const string target = "framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj";
+        Assert.False(ModuleRules.IsValid(source, null, [target], [target, source]));
+        Assert.False(DependencyRules.CanReference(source, "modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj"));
+        Assert.False(DependencyRules.CanReference("modules/acme/src/Nexus.Acme.HttpApi/Nexus.Acme.HttpApi.csproj", source));
+    }
+
     [Theory]
     [InlineData("framework/src/Nexus.Core/Nexus.Core.csproj", true)]
     [InlineData("framework/test/Nexus.Core.Tests/Nexus.Core.Tests.csproj", true)]
@@ -35,6 +45,12 @@ public sealed class DependencyRuleTests
     [Theory]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Microsoft.EntityFrameworkCore", false)]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Npgsql", false)]
+    [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "OpenTelemetry.Api", false)]
+    [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Nexus.Observability", false)]
+    [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "SigNoz.SDK", false)]
+    [InlineData("modules/acme/src/Nexus.Acme.HttpApi/Nexus.Acme.HttpApi.csproj", "Serilog.Sinks.Grafana.Loki", false)]
+    [InlineData("framework/src/Nexus.Observability/Nexus.Observability.csproj", "Grafana.OpenTelemetry", false)]
+    [InlineData("framework/src/Nexus.Observability/Nexus.Observability.csproj", "OpenTelemetry.Api", true)]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Nexus.Configuration.Nacos", false)]
     [InlineData("services/src/Nexus.Desk/Nexus.Desk.csproj", "Nexus.Configuration.Nacos", true)]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "Volo.Abp.Ddd.Application", true)]

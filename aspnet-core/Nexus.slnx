@@ -14,6 +14,7 @@
     <Project Path="framework/src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj" />
     <Project Path="framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj" />
     <Project Path="framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
+    <Project Path="framework/src/Nexus.Observability/Nexus.Observability.csproj" />
     <Project Path="framework/src/Nexus.Redis/Nexus.Redis.csproj" />
   </Folder>
   <Folder Name="/framework/test/">
@@ -29,6 +30,7 @@
     <Project Path="framework/test/Nexus.HttpClients.Tests/Nexus.HttpClients.Tests.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
     <Project Path="framework/test/Nexus.Integration.TestBase.Tests/Nexus.Integration.TestBase.Tests.csproj" />
+    <Project Path="framework/test/Nexus.Observability.Tests/Nexus.Observability.Tests.csproj" />
     <Project Path="framework/test/Nexus.Redis.Tests/Nexus.Redis.Tests.csproj" />
     <Project Path="framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj" />
     <Project Path="framework/test/Nexus.TestBase/Nexus.TestBase.csproj" />
