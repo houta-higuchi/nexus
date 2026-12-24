@@ -39,6 +39,8 @@ public sealed class ApplicationTracingTests
         Assert.Equal(2, calls.Length);
         Assert.NotEqual(calls[0].TraceId, calls[1].TraceId);
         Assert.All(calls, span => Assert.Equal(1, span.Status.Code));
+        var request = Assert.Single(receiver.Spans, s => s.Name == "http.server");
+        Assert.Equal(request.SpanId, Assert.Single(calls, s => s.TraceId == request.TraceId).ParentSpanId);
     }
 
     [Fact]
@@ -122,14 +124,19 @@ public sealed class ApplicationTracingTests
             .SelectMany(r => r.Scopes).SelectMany(s => s.Spans).ToArray();
         var on = Calls("nexus-enabled");
         var off = Calls("nexus-disabled");
-        Assert.Single(on, s => s.Name == "catalog.read");
-        Assert.Single(off, s => s.Name == "catalog.read");
+        var manual = Assert.Single(off, s => s.Name == "catalog.read");
+        Assert.Equal(Assert.Single(off, s => s.Name == "http.server" && s.TraceId == manual.TraceId).SpanId,
+            manual.ParentSpanId);
         Assert.DoesNotContain(off, s => s.Name.Contains("AppService."));
         var refused = Assert.Single(on, s => s.Name == "NoteAppService.GetAsync");
         Assert.Equal("denied", Outcome(refused));
         Assert.NotEqual(2, refused.Status?.Code);
-        Assert.Single(on, s => s.Name == "NoteAppService.CreateAsync");
-        Assert.Single(on, s => s.Name == "TopicAppService.GetAsync");
+        var outer = Assert.Single(on, s => s.Name == "NoteAppService.CreateAsync");
+        var inner = Assert.Single(on, s => s.Name == "TopicAppService.GetAsync");
+        Assert.Equal(Assert.Single(on, s => s.Name == "http.server" && s.TraceId == outer.TraceId).SpanId,
+            outer.ParentSpanId);
+        Assert.Equal(outer.SpanId, inner.ParentSpanId);
+        Assert.Equal(inner.SpanId, Assert.Single(on, s => s.Name == "catalog.read").ParentSpanId);
     }
 
     private static string Outcome(OtlpSpan span) =>

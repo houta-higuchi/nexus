@@ -1,14 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Contracts.Pagination;
 using Nexus.Integration.TestBase.Fixtures;
+using Nexus.Integration.TestBase.Observability;
 using Nexus.Sample.IntegrationTests.Fixtures;
 using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.Data;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Security.Claims;
 using Volo.Abp.Uow;
 using Volo.Abp.Validation;
 using Xunit;
@@ -128,6 +131,43 @@ public sealed class ProductTests
         await Assert.ThrowsAsync<AbpValidationException>(() => service.CreateAsync(new CreateProductInput(" ")));
         var page = await reader.GetFromJsonAsync<PageResultDto<ProductDto>>(Products);
         Assert.Equal(1, page!.Total);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Application_tracing_preserves_rollback_after_a_flushed_writeAsync(bool enabled)
+    {
+        await using var receiver = await OtlpReceiver.StartAsync();
+        await using (var environment = new TestEnvironment())
+        {
+            receiver.Configure(environment.Settings, "nexus-catalog");
+            environment.Settings["Nexus:Observability:Tracing:ApplicationServices"] = enabled.ToString();
+            var host = await CatalogFixture.StartAsync(environment);
+            Guid id;
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var services = scope.ServiceProvider;
+                var identity = new ClaimsIdentity(
+                    [new Claim(AbpClaimTypes.UserId, CatalogAuthentication.EditorId.ToString()),
+                        new Claim(AbpClaimTypes.Role, "editor")], "Test");
+                using var actor = services.GetRequiredService<ICurrentPrincipalAccessor>()
+                    .Change(new ClaimsPrincipal(identity));
+                using var unit = services.GetRequiredService<IUnitOfWorkManager>().Begin(isTransactional: true);
+                var products = services.GetRequiredService<IProductAppService>();
+                id = (await products.CreateAsync(new CreateProductInput("Paper"))).Id;
+                await unit.SaveChangesAsync();
+                Assert.Equal("Paper", (await products.GetAsync(id)).Name);
+                await unit.RollbackAsync();
+            }
+
+            using var client = CatalogFixture.Client(host, "reader");
+            using var missing = await client.GetAsync($"{Products}/{id}");
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
+        var writes = receiver.Spans.Where(s => s.Name == "ProductAppService.CreateAsync");
+        Assert.Equal(enabled ? 1 : 0, writes.Count());
     }
 
     private static async Task<ProductDto> CreateAsync(HttpClient client, string name)
