@@ -32,6 +32,10 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 
 [脚本](Fixtures/run-s3.sh)仅监听本机回环，生成临时端口、目录、桶和测试凭据，退出时关闭服务并移除该次目录。传入一个 VSTest 筛选表达式可单独复跑，例如 `Fixtures/run-s3.sh 'FullyQualifiedName~Range_resume'`（从测试工程根目录执行）。脚本不下载或安装软件。
 
-已有独立的回环 S3 临时实例时，可以设置 `NEXUS_FILE_TEST_S3=1` 并向测试进程提供 `S3_URL`（无末尾斜杠）、`S3_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`，直接使用上面的 dotnet test 命令。该方式需自行销毁该次隔离实例。不要使用共享桶或正式密钥。[测试夹具](Fixtures/TransferStorage.cs)只更换空白测试库的默认实例，并清空磁盘配置。S3 只作用于上述两个测试类。
+已有独立的回环 S3 临时实例时，可以设置 `NEXUS_FILE_TEST_S3=1` 并向测试进程提供 `S3_URL`（无末尾斜杠）、`S3_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`，直接使用上面的 dotnet test 命令。该方式需自行销毁该次隔离实例。不要使用共享桶或正式密钥。[测试夹具](Fixtures/TransferStorage.cs)只更换空白测试库的默认实例，并清空磁盘配置。另有凭据测试使用同一隔离环境，默认脚本同时执行。
 
 用例通过 File HTTP 接口操作，客户端不签名存储请求。上传路径覆盖 129 MiB 普通上传和 1 GiB 乱序分片，API 重启后补片，Worker 异步合并和冲突重试。完成登记失败时移除分片，等长篡改完整对象应拒绝发布，恢复后直接提交。[S3 请求观察](Fixtures/S3Requests.cs)核实尾部区间实际返回 206 和 3 字节，以及取消时存储端收到中止请求。
+
+[存储管理](Storages/StorageManagementTests.cs) 覆盖登录准入、两种新上传的默认选择、旧会话和历史版本、排空、只读、紧急停用、容量、连接、删除及修改。用暂停的 HTTP 请求验证取消会话后仍在写入时不能转为只读。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~StorageManagementTests`。
+
+[凭据测试](Storages/StorageCredentialsTests.cs) 使用临时保护密钥和失效凭据，检查数据库密文及 API 错误、列表、宿主日志。普通回归使用无法连接的回环地址。隔离 S3 脚本进一步验证真实拒绝、密钥轮换、连接探测、异步完成和下载。专项执行 `Fixtures/run-s3.sh 'FullyQualifiedName~StorageCredentialsTests'`。

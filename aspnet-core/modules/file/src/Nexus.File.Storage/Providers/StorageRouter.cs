@@ -1,3 +1,4 @@
+using Volo.Abp.Uow;
 using Nexus.File.Errors;
 using Nexus.File.Storage.Disk;
 using Nexus.File.Storage.S3;
@@ -10,11 +11,16 @@ namespace Nexus.File.Storage.Providers;
 [ExposeServices(typeof(IFileStorageProvider), typeof(IMultipartStorageProvider))]
 public sealed class StorageRouter : IStorageBackend, ITransientDependency
 {
+    private readonly IUnitOfWorkManager _units;
+    private readonly IStorageRepository _instances;
     private readonly DiskFileStorageProvider _disk;
     private readonly S3StorageProvider _s3;
 
-    public StorageRouter(DiskFileStorageProvider disk, S3StorageProvider s3)
+    public StorageRouter(DiskFileStorageProvider disk, S3StorageProvider s3,
+        IStorageRepository instances, IUnitOfWorkManager units)
     {
+        _units = units;
+        _instances = instances;
         _disk = disk;
         _s3 = s3;
     }
@@ -26,30 +32,65 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
         _ => throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable)
     };
 
+    private async Task<T> GuardAsync<T>(StorageInstance storage, Func<StorageInstance, Task<T>> write,
+        CancellationToken ct, bool requireEnabled = false)
+    {
+        using var unit = _units.Begin(requiresNew: true, isTransactional: false);
+        if (storage.BoundLocation == null)
+        {
+            var location = storage.Provider == "Disk" ? _disk.GetRoot(storage) : _s3.GetLocation(storage);
+            await _instances.BindLocationAsync(storage.Id, location, ct);
+        }
+        var result = await _instances.WriteAsync(storage.Id, requireEnabled, write, ct);
+        await unit.CompleteAsync(ct);
+        return result;
+    }
+
     public Task<Stream> OpenReadAsync(StorageInstance storage, string objectKey, long offset, long count, CancellationToken ct) =>
         For(storage).OpenReadAsync(storage, objectKey, offset, count, ct);
 
     public Task<string> WriteAsync(StorageInstance storage, string objectKey, Stream input, long size, CancellationToken ct) =>
-        For(storage).WriteAsync(storage, objectKey, input, size, ct);
+        GuardAsync(storage, s => For(s).WriteAsync(s, objectKey, input, size, ct), ct);
 
     public Task<string?> GetVerifiedDigestAsync(StorageInstance storage, UploadSession session,
         IReadOnlyList<UploadPart> parts, CancellationToken ct) =>
         For(storage).GetVerifiedDigestAsync(storage, session, parts, ct);
 
-    public Task DeleteAsync(StorageInstance storage, string objectKey) =>
-        For(storage).DeleteAsync(storage, objectKey);
+    public async Task DeleteAsync(StorageInstance storage, string objectKey)
+    {
+        try
+        {
+            await GuardAsync(storage, async s =>
+            {
+                await For(s).DeleteAsync(s, objectKey);
+                return true;
+            }, CancellationToken.None);
+        }
+        catch (BusinessException)
+        {
+            throw new IOException("Storage unavailable.");
+        }
+    }
 
     public Task InitiateAsync(StorageInstance storage, UploadSession session, CancellationToken ct) =>
-        For(storage).InitiateAsync(storage, session, ct);
+        GuardAsync(storage, async s =>
+        {
+            await For(s).InitiateAsync(s, session, ct);
+            return true;
+        }, ct, requireEnabled: true);
 
     public Task AbortAsync(StorageInstance storage, UploadSession session, CancellationToken ct) =>
-        For(storage).AbortAsync(storage, session, ct);
+        GuardAsync(storage, async s =>
+        {
+            await For(s).AbortAsync(s, session, ct);
+            return true;
+        }, ct);
 
     public Task<UploadPart> UploadPartAsync(StorageInstance storage, UploadSession session, int number,
         Stream input, CancellationToken ct) =>
-        For(storage).UploadPartAsync(storage, session, number, input, ct);
+        GuardAsync(storage, s => For(s).UploadPartAsync(s, session, number, input, ct), ct);
 
     public Task<string> CompleteAsync(StorageInstance storage, UploadSession session,
         IReadOnlyList<UploadPart> parts, CancellationToken ct) =>
-        For(storage).CompleteAsync(storage, session, parts, ct);
+        GuardAsync(storage, s => For(s).CompleteAsync(s, session, parts, ct), ct);
 }

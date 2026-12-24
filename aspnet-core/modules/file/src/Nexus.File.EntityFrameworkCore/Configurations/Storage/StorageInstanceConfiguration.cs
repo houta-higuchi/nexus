@@ -17,6 +17,7 @@ internal sealed class StorageInstanceConfiguration : IEntityTypeConfiguration<St
     {
         builder.ToTable("StorageInstances");
         builder.ConfigureByConvention();
+        builder.HasIndex(s => s.BoundLocation).IsUnique();
         builder.HasIndex(s => s.IsDefault).IsUnique().HasFilter("\"IsDefault\"");
         builder.HasData(new StorageInstance(Guid.Parse("019e3b68-62a1-7890-a231-123456789abc"), "File:DiskRoot"));
     }

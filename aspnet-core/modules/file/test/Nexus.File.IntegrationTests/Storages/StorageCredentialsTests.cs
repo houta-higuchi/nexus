@@ -1,0 +1,136 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Nexus.File.IntegrationTests.Fixtures;
+using Xunit;
+
+namespace Nexus.File.IntegrationTests.Storages;
+
+public sealed class StorageCredentialsTests : FileApiTestBase
+{
+    private const string Root = "/api/file/storages";
+
+    public StorageCredentialsTests()
+    {
+    }
+
+    protected override Task ConfigureStorageAsync()
+    {
+        var settings = _environment.Settings;
+        settings["File:StorageKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        settings["File:Locations:remote:Endpoint"] = TransferStorage.UsesS3
+            ? Environment.GetEnvironmentVariable("S3_URL") : "http://127.0.0.1:1";
+        Assert.True(new Uri(settings["File:Locations:remote:Endpoint"]!).IsLoopback);
+        settings["File:Locations:remote:Bucket"] = TransferStorage.UsesS3
+            ? Environment.GetEnvironmentVariable("S3_BUCKET") : "isolated";
+        settings["File:AsyncUploadCompletion"] = "true";
+        settings["File:Worker:Groups:UploadMerge"] = "1";
+        return Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Stored_S3_credentials_are_write_only_and_worker_can_merge_with_rotated_key()
+    {
+        _services.GetRequiredService<ILoggerFactory>().AddProvider(_log);
+        Login("alice");
+        var access = Guid.NewGuid().ToString("N");
+        var secret = Guid.NewGuid().ToString("N");
+        var create = await ReadAsync(await _client.PostAsJsonAsync(Root,
+            new { provider = "S3", location = "remote", name = "归档桶", accessKey = access, secretKey = secret }));
+        var id = create.GetProperty("id").GetGuid();
+        var path = $"{Root}/{id}";
+        var error = await ReadAsync(await _client.PostAsync(path + "/test", null), HttpStatusCode.ServiceUnavailable);
+        await using var db = new Npgsql.NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
+        await db.OpenAsync();
+        await using var row = new Npgsql.NpgsqlCommand("""SELECT row_to_json(s)::text FROM "StorageInstances" s WHERE "Id"=@id""", db);
+        row.Parameters.AddWithValue("id", id);
+        var stored = (string)(await row.ExecuteScalarAsync())!;
+        var ciphertext = JsonSerializer.Deserialize<JsonElement>(stored).GetProperty("ProtectedCredentials").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(ciphertext));
+        var listing = await _client.GetStringAsync(Root);
+        var visible = create.GetRawText() + listing + error.GetRawText();
+        Assert.DoesNotContain(ciphertext!, visible);
+        foreach (var value in new[] { access, secret })
+            Assert.DoesNotContain(value, visible + stored + _log);
+
+        if (!TransferStorage.UsesS3) return;
+        var accessKey = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID")!;
+        var secretKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY")!;
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsJsonAsync(path, new { accessKey, secretKey })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsJsonAsync(path, new { name = "新名称" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync(path + "/test", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync(path + "/default", null)).StatusCode);
+        var upload = PathOf(await CreateAsync(new { }, fileSize: 3));
+        using var part = new ByteArrayContent("abc"u8.ToArray());
+        part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(upload + "/parts/1", part)).StatusCode);
+        await ReadAsync(await _client.PostAsync(upload + "/complete", null), HttpStatusCode.Accepted);
+        using var worker = StartWorker();
+        var output = worker.StandardOutput.ReadToEndAsync();
+        var errors = worker.StandardError.ReadToEndAsync();
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            JsonElement session;
+            do
+            {
+                await Task.Delay(100, limit.Token);
+                session = await _client.GetFromJsonAsync<JsonElement>(upload, limit.Token);
+                Assert.False(session.TryGetProperty("completionError", out _));
+            } while (session.GetProperty("status").GetString() != "Completed");
+            Assert.Equal("abc", await _client.GetStringAsync($"/api/file/files/{session.GetProperty("fileId")}/versions/{session.GetProperty("versionId")}/download"));
+        }
+        finally
+        {
+            if (!worker.HasExited) worker.Kill();
+            await worker.WaitForExitAsync();
+        }
+        var data = await _client.GetStringAsync(Root) + await row.ExecuteScalarAsync() + _log + await output + await errors;
+        Assert.DoesNotContain(accessKey, data);
+        Assert.DoesNotContain(secretKey, data);
+    }
+
+    private Process StartWorker()
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = _root.FullName,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Nexus.File.Worker.dll"));
+        // 子进程只收到宿主保护密钥和位置配置，不继承临时 S3 身份。
+        start.Environment.Clear();
+        foreach (var name in new[] { "HOME", "PATH", "DOTNET_ROOT", "DOTNET_PROCESSOR_COUNT", "SystemRoot" })
+            if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
+        foreach (var key in new[] { "ConnectionStrings:File", "Nacos:Enabled", "File:Worker:Groups:UploadMerge",
+                     "File:StorageKey", "File:Locations:remote:Endpoint", "File:Locations:remote:Bucket" })
+            start.Environment[key.Replace(":", "__")] = _environment.Settings[key];
+        return Process.Start(start)!;
+    }
+
+    private readonly Capture _log = new Capture();
+
+    private sealed class Capture : ILoggerProvider, ILogger
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _entries =
+            new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        public Capture()
+        {
+        }
+
+        public ILogger CreateLogger(string categoryName) => this;
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> formatter) =>
+            _entries.Enqueue(formatter(state, error) + error);
+        public override string ToString() => string.Join("\n", _entries);
+    }
+
+}

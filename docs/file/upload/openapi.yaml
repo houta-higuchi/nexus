@@ -1,14 +1,134 @@
 openapi: 3.0.3
 info:
-  title: Nexus File 上传与下载
-  version: 0.8.0
+  title: Nexus File 上传、下载与存储管理
+  version: 0.9.0
   description: |
-    传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，下载和恢复沿用现有站点登录。认证中心复核故障返回 503 和 Nexus.File:SessionUnavailable。
+    传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，存储管理、下载和恢复沿用现有站点登录。认证中心复核故障返回 503 和 Nexus.File:SessionUnavailable。
     磁盘和 S3 共用同一组接口。客户端无需存储凭据，下载范围按所选版本的字节区间读取。
     DTO 成功时直接返回，普通错误沿用 ABP 的 error 结构。
     所有大小字段以字节计。上限 10 GiB（10737418240 字节），默认分片 8 MiB（8388608 字节），编号从 1 开始。
     范围响应、会话结果、空响应和默认存储错误约定已确认，详见 design.md。
 paths:
+  /api/file/storages:
+    get:
+      operationId: getStorages
+      summary: 按 ID 分页查询实例与已登记 Blob 统计
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 存储信息，不含凭据或物理地址
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoragePage' }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createStorage
+      summary: 在宿主允许的位置创建非默认实例
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateStorage' }
+      responses:
+        '200':
+          description: 存储信息，不含凭据或物理地址
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Storage' }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '409': { description: 状态或位置冲突，或实例仍被引用 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/storages/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateStorage
+      summary: 修改名称或成对轮换凭据，位置与类型固定
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EditStorage' }
+      responses:
+        '204': { description: 操作成功，无响应体 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '404': { description: 实例不存在 }
+        '409': { description: 状态或位置冲突，或实例仍被引用 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteStorage
+      summary: 仅删除无会话和 Blob 引用的非默认实例
+      responses:
+        '204': { description: 操作成功，无响应体 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '404': { description: 实例不存在 }
+        '409': { description: 状态或位置冲突，或实例仍被引用 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/storages/{id}/default:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: selectStorage
+      summary: 将 Enabled 实例设为默认，仅影响新会话
+      responses:
+        '204': { description: 操作成功，无响应体 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '404': { description: 实例不存在 }
+        '409': { description: 状态或位置冲突，或实例仍被引用 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/storages/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: changeStorageStatus
+      summary: 切换状态，排空后再请求 ReadOnly
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorageTransition' }
+      responses:
+        '204': { description: 操作成功，无响应体 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '404': { description: 实例不存在 }
+        '409': { description: 状态或位置冲突，或实例仍被引用 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/file/storages/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: testStorage
+      summary: 对 Enabled 实例进行连接测试
+      responses:
+        '204': { description: 操作成功，无响应体 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录或令牌无效 }
+        '403': { description: 无 File 应用准入 }
+        '404': { description: 实例不存在 }
+        '409': { description: 状态或位置冲突，或实例仍被引用 }
+        '503': { description: 准入复核或存储依赖不可用 }
+        default: { $ref: '#/components/responses/Error' }
   /api/file/files:
     post:
       operationId: uploadFile
@@ -344,6 +464,50 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    StorageStatus:
+      type: string
+      enum: [Enabled, Draining, ReadOnly, Disabled]
+    StorageTransition:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/StorageStatus' }
+    Storage:
+      type: object
+      required: [id, name, location, provider, status, isDefault, usedBytes, objectCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        location: { type: string, description: 宿主位置别名 }
+        provider: { type: string, enum: [Disk, S3] }
+        status: { $ref: '#/components/schemas/StorageStatus' }
+        isDefault: { type: boolean }
+        usedBytes: { type: integer, format: int64, minimum: 0, description: 实例已登记 Blob 字节总和 }
+        objectCount: { type: integer, format: int64, minimum: 0, description: 实例已登记 Blob 数量，排除暂存和未登记内容 }
+    StoragePage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, format: int64 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Storage' }
+    EditStorage:
+      type: object
+      description: 提供名称或同时提供两项 S3 凭据。省略凭据保留原值。
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        accessKey: { type: string, writeOnly: true, minLength: 1, maxLength: 512 }
+        secretKey: { type: string, writeOnly: true, minLength: 1, maxLength: 512 }
+    CreateStorage:
+      description: Disk 不接收凭据，S3 必须提供两项凭据。别名须预先配置在 API 和 Worker。
+      allOf:
+        - $ref: '#/components/schemas/EditStorage'
+        - type: object
+          required: [name, provider, location]
+          properties:
+            provider: { type: string, enum: [Disk, S3] }
+            location: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
     RequestId:
       type: string
       minLength: 1

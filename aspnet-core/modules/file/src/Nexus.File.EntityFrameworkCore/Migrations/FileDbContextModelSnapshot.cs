@@ -367,8 +367,17 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BoundLocation")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProtectedCredentials")
+                        .HasColumnType("text");
 
                     b.Property<string>("Provider")
                         .IsRequired()
@@ -383,6 +392,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BoundLocation")
+                        .IsUnique();
 
                     b.HasIndex("IsDefault")
                         .IsUnique()

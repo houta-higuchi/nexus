@@ -47,3 +47,7 @@
 ## 合并和批量操作
 
 [标签合并和批量文件操作](../../../../docs/file/organization/changes/0009-merge-batch.md) 需要先执行 TagMerge、TaskControl、BatchFiles 迁移，再部署新版 API 和 Worker。至少各有一个实例启用 MergeTags 和 BatchFiles。合并每批最多 500 个文件，已处理的源关联会从下一批候选消失。BatchFiles 兼容大型目录删除，新增的文件操作每页默认读取 500 个 ID，用 `File__Worker__BatchFiles__BatchSize` 配置为 1～1000。每个文件的业务变更和进度同事务提交。业务异常回滚当前文件，再保存失败明细和进度。
+
+## 多存储配置
+
+API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<别名>__…` 及 S3 凭据保护密钥 `File__StorageKey`。见[部署与密钥说明](../../../modules/file/src/Nexus.File.Storage/README.md#多实例管理)。配置变动后重启，原位置不可改作其他用途。写入并发占用对应数据库会话，预留管理请求连接。

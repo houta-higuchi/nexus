@@ -47,16 +47,18 @@ flowchart LR
 
 [API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) 与 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 分别启动，配置相同的 File 数据库。两者独立加载启动配置。初始迁移仅建立迁移历史。[磁盘普通上传](upload/changes/0010-disk-upload.md) 迁移新增文件、版本、Blob、单片会话、归档任务及默认磁盘实例。[分片续传](upload/changes/0011-resumable.md) 迁移新增分片对象键和会话大小、摘要、期限与完成结果。[请求恢复](upload/changes/0012-request-recovery.md) 迁移新增独立请求映射。[版本与下载](upload/changes/0013-versions-download.md) 迁移补充版本说明，API 宿主使用 Nexus.HttpClients 向认证中心复核 File 应用准入。[FileTaskLeases](upload/changes/0014-worker.md) 扩展原归档任务表，Worker 已装配分片合并处理器。[VirtualDirectories 和 DirectorySources](organization/changes/0006-directories.md) 增加虚拟目录、文件关联和来源，Worker 的 BatchFiles 组接入大型目录删除。[FileTags](organization/changes/0007-tags.md) 增加标签和文件关联，API 及 Worker 的上传发布共用同一校验与关联事务。[ArchiveRules 与 ArchiveSources](organization/changes/0008-archive.md) 增加规则和维护关系。Worker 已装配 Archive 和 Recalculate 处理器。[TagMerge、TaskControl 与 BatchFiles](organization/changes/0009-merge-batch.md) 增加合并占用、任务时间、批量操作参数和失败明细。Worker 必须启用 MergeTags 与 BatchFiles，配置见 [Worker 说明](../../aspnet-core/services/src/Nexus.File.Worker/README.md)。其余组按业务工单接入。
 
+StorageLocations 为位置和名称增加可空列，对非空物理位置建立唯一索引。StorageCredentials 增加 S3 凭据密文列。会话创建在登记前对可写默认行取得共享锁，切换默认实例在同一事务内先释放再取得唯一默认标记。配置更新使用事务级 PostgreSQL 咨询锁串行执行。写入只在存储 I/O 期间持有实例级共享会话锁和一个连接，无长事务。排空后切换只读、删除实例需先取得事务级排他锁。紧急停用不等待正在传输的数据流，拒绝后续请求并在提交分片、合并和发布时复核可写状态。未登记对象由清理任务处理。部署时须预留足够连接，使用保持后端会话的连接方式。
+
 ## 存储能力
 
-Domain 定义两个接口。[工单 11](upload/changes/0015-s3.md) 通过[适配器](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)按实例选择磁盘或 S3，SDK 仅限 Nexus.File.Storage。下表列出当前传输接口。连接测试、实例统计与定期回收按工单 12、13 接入。
+Domain 定义两个传输接口及实例配置接口。[工单 11](upload/changes/0015-s3.md) 通过[适配器](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)按实例选择磁盘或 S3，SDK 仅限 Nexus.File.Storage。下表列出当前传输接口。[工单 12](upload/changes/0016-storage.md) 增加实例管理、连接测试与统计，定期回收由工单 13 接入。
 
 | 接口 | 操作 |
 | --- | --- |
 | `IFileStorageProvider` | OpenReadAsync（完整或指定范围）、WriteAsync、DeleteAsync、GetVerifiedDigestAsync |
 | `IMultipartStorageProvider` | InitiateAsync、UploadPartAsync、CompleteAsync、AbortAsync |
 
-会话进度按数据库中已确认的分片返回。存储端的 ExistsAsync、GetInfoAsync、TestConnectionAsync 和 ListPartsAsync 属于后续管理与清理能力。提供程序按会话锁定的存储实例写入内容，读取时按指定版本的 Blob 定位实例。版本、去重、标签、虚拟目录、请求幂等和归档均由 File 业务层负责。HTTP 文件参数、请求上下文和响应头留在 HTTP 适配层，遵循[文件流控制器约定](../../aspnet-core/docs/coding-conventions.md)。
+会话进度按数据库中已确认的分片返回。存储端的 ExistsAsync、GetInfoAsync 和 ListPartsAsync 属于后续清理能力。提供程序按会话锁定的存储实例写入内容，读取时按指定版本的 Blob 定位实例。版本、去重、标签、虚拟目录、请求幂等和归档均由 File 业务层负责。HTTP 文件参数、请求上下文和响应头留在 HTTP 适配层，遵循[文件流控制器约定](../../aspnet-core/docs/coding-conventions.md)。
 
 ## 任务领取与调度
 
