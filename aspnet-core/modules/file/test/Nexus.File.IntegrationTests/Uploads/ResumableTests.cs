@@ -1,3 +1,11 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Nexus.File.Worker;
+using Nexus.File.Storage;
+using Nexus.File.Storage.Disk;
+using Nexus.File.Uploads;
+using Nexus.File.Tasks;
 using System.Net;
 using System.Security.Cryptography;
 using System.Net.Http.Json;
@@ -478,5 +486,151 @@ public sealed class ResumableTests : IAsyncLifetime
         }
         await _environment.DisposeAsync();
         _root.Delete(true);
+    }
+    [Fact]
+    public async Task Concurrent_completion_survives_restart_and_only_one_worker_merges()
+    {
+        _environment.Settings["File:AsyncUploadCompletion"] = "true";
+        using var client = await StartAsync();
+        var path = await CreateAsync(client, 3);
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        async Task CompleteAsync()
+        {
+            using var response = await client.PostAsync(path + "/complete", null);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            Assert.Equal("Merging", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        }
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => CompleteAsync()));
+        using var restarted = await StartAsync();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        Task<IHost> WorkerAsync() => FileWorker.CreateAsync([], _environment.Settings, configure: services =>
+        {
+            services.RemoveAll<IMultipartStorageProvider>();
+            services.AddScoped<DiskFileStorageProvider>();
+            services.AddScoped<IMultipartStorageProvider>(provider =>
+                new MergeProbe(provider.GetRequiredService<DiskFileStorageProvider>(), () =>
+                {
+                    Interlocked.Increment(ref calls);
+                    return gate.Task;
+                }));
+        });
+        using var one = await WorkerAsync();
+        using var two = await WorkerAsync();
+        await Task.WhenAll(one.StartAsync(), two.StartAsync());
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            while (Volatile.Read(ref calls) == 0) await Task.Delay(50, timeout.Token);
+            using var repeat = await restarted.PostAsync(path + "/complete", null);
+            Assert.Equal(HttpStatusCode.Accepted, repeat.StatusCode);
+            gate.SetResult();
+            var result = await WaitForStatusAsync(restarted, path, "Completed");
+            using var replay = await restarted.PostAsync(path + "/complete", null);
+            Assert.True(JsonElement.DeepEquals(result, await JsonAsync(replay)));
+            Assert.Equal(1, Volatile.Read(ref calls));
+        }
+        finally
+        {
+            await Task.WhenAll(one.StopAsync(), two.StopAsync());
+        }
+        using var next = await FileWorker.CreateAsync([], _environment.Settings);
+        await using var scope = next.Services.CreateAsyncScope();
+        var queue = scope.ServiceProvider.GetRequiredService<FileTaskQueue>();
+        Assert.Single(await queue.ClaimAsync(FileTaskGroup.Archive, 2, TimeSpan.FromSeconds(5), default));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Async_failure_is_visible_and_needs_a_new_completion_request(bool corrupt)
+    {
+        _environment.Settings["File:AsyncUploadCompletion"] = "true";
+        using var client = await StartAsync();
+        var path = await CreateAsync(client, 3, corrupt ? new string('0', 64) : null);
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        if (!corrupt)
+        {
+            await ExecuteAsync("""
+                CREATE FUNCTION reject_archive() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'temporary fault' USING ERRCODE = '08006'; END $$;
+                CREATE CONSTRAINT TRIGGER archive_down AFTER INSERT ON "FileTasks"
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW."Type" = 'Archive')
+                EXECUTE FUNCTION reject_archive();
+                """);
+        }
+        using var start = await client.PostAsync(path + "/complete", null);
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        using var worker = await FileWorker.CreateAsync([], _environment.Settings);
+        await worker.StartAsync();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            JsonElement session;
+            do
+            {
+                await Task.Delay(100, timeout.Token);
+                session = await client.GetFromJsonAsync<JsonElement>(path, timeout.Token);
+            } while (!session.TryGetProperty("completionError", out _));
+            Assert.Equal(corrupt ? "Uploaded" : "Merged", session.GetProperty("status").GetString());
+            Assert.Equal(corrupt ? "Nexus.File:InvalidUpload" : "Nexus.File:UploadUnavailable",
+                session.GetProperty("completionError").GetString());
+        }
+        finally
+        {
+            await worker.StopAsync();
+        }
+        if (corrupt) return;
+        await ExecuteAsync("DROP FUNCTION reject_archive() CASCADE");
+        _root.GetDirectories("parts").Single().Delete(true);
+        using var restarted = await FileWorker.CreateAsync([], _environment.Settings);
+        await restarted.StartAsync();
+        try
+        {
+            await Task.Delay(1300);
+            Assert.Equal("Merged", (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
+            using var retry = await client.PostAsync(path + "/complete", null);
+            Assert.Equal("Completed", (await JsonAsync(retry)).GetProperty("status").GetString());
+        }
+        finally
+        {
+            await restarted.StopAsync();
+        }
+    }
+
+    private static async Task<JsonElement> WaitForStatusAsync(HttpClient client, string path, string status)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            var result = await client.GetFromJsonAsync<JsonElement>(path, timeout.Token);
+            if (result.GetProperty("status").GetString() == status) return result;
+            await Task.Delay(100, timeout.Token);
+        }
+    }
+
+    private sealed class MergeProbe : IMultipartStorageProvider
+    {
+        private readonly DiskFileStorageProvider _disk;
+        private readonly Func<Task> _started;
+
+        public MergeProbe(DiskFileStorageProvider disk, Func<Task> started)
+        {
+            _disk = disk;
+            _started = started;
+        }
+
+        public async Task<string> CompleteAsync(StorageInstance storage, UploadSession session,
+            IReadOnlyList<UploadPart> parts, CancellationToken ct)
+        {
+            await _started().WaitAsync(ct);
+            return await _disk.CompleteAsync(storage, session, parts, ct);
+        }
+
+        public Task InitiateAsync(StorageInstance storage, UploadSession session, CancellationToken ct) =>
+            _disk.InitiateAsync(storage, session, ct);
+
+        public Task<UploadPart> UploadPartAsync(StorageInstance storage, UploadSession session, int number,
+            Stream input, CancellationToken ct) => _disk.UploadPartAsync(storage, session, number, input, ct);
     }
 }

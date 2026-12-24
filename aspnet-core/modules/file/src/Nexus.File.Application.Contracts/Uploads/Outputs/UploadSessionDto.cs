@@ -2,17 +2,26 @@ namespace Nexus.File.Uploads;
 
 public sealed class UploadSessionDto : UploadLookupDto
 {
+    private readonly string? _completionError;
     private readonly Guid _uploadId;
     private readonly long _partSize;
     private readonly PartRangeDto[] _receivedParts;
     private readonly DateTime _expiresAt;
 
-    public UploadSessionDto(Guid uploadId, string status, long partSize, PartRangeDto[] receivedParts, DateTime expiresAt) : base(status)
+    public UploadSessionDto(Guid uploadId, string status, long partSize, PartRangeDto[] receivedParts, DateTime expiresAt,
+        string? completionError = null) : base(status)
     {
+        _completionError = completionError;
         _uploadId = uploadId;
         _partSize = partSize;
         _receivedParts = receivedParts;
         _expiresAt = expiresAt;
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CompletionError
+    {
+        get { return _completionError; }
     }
 
     public Guid UploadId

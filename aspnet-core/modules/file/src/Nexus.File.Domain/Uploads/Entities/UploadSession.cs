@@ -1,5 +1,6 @@
 using Nexus.File.Errors;
 using Volo.Abp;
+using Volo.Abp.Data;
 using Volo.Abp.Domain.Entities.Auditing;
 
 namespace Nexus.File.Uploads;
@@ -204,8 +205,18 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
             if (part.UploadId != Id || part.PartNumber != i + 1 || part.Size != ExpectedSize(i + 1))
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
         }
+        ExtraProperties.Remove("CompletionError");
         _status = "Merging";
         Refresh(now, policy);
+    }
+
+    public string? GetCompletionError() => this.GetProperty<string>("CompletionError");
+
+    public void FailCompletion(string code)
+    {
+        if (_status is not ("Merging" or "Merged")) return;
+        AbortMerge();
+        this.SetProperty("CompletionError", code);
     }
 
     public void AbortMerge()

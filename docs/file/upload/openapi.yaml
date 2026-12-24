@@ -157,6 +157,7 @@ paths:
     post:
       operationId: completeUpload
       summary: 合并、校验并提交，重复完成返回原结果
+      description: 启用分片异步完成时，登记任务后返回 202。按 uploadId 查询进度和 completionError。若已合并但提交失败，修正冲突或等待依赖恢复后重新请求完成。
       parameters:
         - $ref: '#/components/parameters/UploadId'
       responses:
@@ -412,6 +413,10 @@ components:
       properties:
         uploadId: { type: string, format: uuid }
         status: { type: string, enum: [Uploading, Uploaded, Merging, Merged, Cancelled, Expired] }
+        completionError:
+          type: string
+          description: 最近一次异步完成失败的业务错误码。Uploaded 表示需要重新请求合并，Merged 表示可复用已校验的完整内容。
+          example: Nexus.File:VersionConflict
         partSize: { type: integer, format: int64, minimum: 1, default: 8388608, description: 会话约定的分片字节数 }
         receivedParts:
           type: array

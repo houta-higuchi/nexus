@@ -15,7 +15,7 @@ public static class FileWorker
     }
 
     public static async Task<IHost> CreateAsync(string[] args, IConfiguration? configuration = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Action<IServiceCollection>? configure = null)
     {
         var builder = Host.CreateApplicationBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
@@ -24,6 +24,7 @@ public static class FileWorker
             throw new InvalidOperationException("Required setting ConnectionStrings:File");
         builder.ConfigureContainer(builder.Services.AddAutofacServiceProviderFactory());
         await builder.Services.AddApplicationAsync<NexusFileWorkerModule>();
+        configure?.Invoke(builder.Services);
         var host = builder.Build();
         await host.InitializeAsync();
         return host;

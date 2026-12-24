@@ -25,8 +25,12 @@ public class NexusFileHttpApiHostModule : AbpModule
     {
         var environment = context.Services.GetHostingEnvironment();
         var settings = context.Services.GetConfiguration();
-        Configure<UploadOptions>(options => options.AllowAnonymous =
-            (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
-            settings.GetValue<bool>("File:AllowAnonymousUpload"));
+        Configure<UploadOptions>(options =>
+        {
+            options.AsyncCompletion = settings.GetValue<bool>("File:AsyncUploadCompletion");
+            options.AllowAnonymous =
+                (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
+                settings.GetValue<bool>("File:AllowAnonymousUpload");
+        });
     }
 }

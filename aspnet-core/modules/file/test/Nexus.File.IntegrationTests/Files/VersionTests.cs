@@ -1,3 +1,5 @@
+using Nexus.File.Tasks;
+using Nexus.File.Worker;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -105,6 +107,42 @@ public sealed class VersionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
         Login("offline");
         await ReadAsync(await _client.GetAsync(path), HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
+    public async Task Async_publication_preserves_the_verified_creator_on_the_archive_task()
+    {
+        _environment.Settings["File:AsyncUploadCompletion"] = "true";
+        var api = await FileHost.CreateAsync(["--environment", "Testing"], _environment.Settings, web =>
+            web.UseTestServer().ConfigureServices(services =>
+                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint())));
+        await _environment.StartHostAsync(api);
+        _client.Dispose();
+        _client = api.GetTestClient();
+        Login("alice");
+        var path = PathOf(await CreateAsync(new { }));
+        await ReadAsync(await _client.PostAsync(path + "/complete", null), HttpStatusCode.Accepted);
+        using var worker = await FileWorker.CreateAsync([], _environment.Settings);
+        await worker.StartAsync();
+        try
+        {
+            await using var scope = worker.Services.CreateAsyncScope();
+            var queue = scope.ServiceProvider.GetRequiredService<FileTaskQueue>();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            FileTask[] archives;
+            do
+            {
+                await Task.Delay(100, timeout.Token);
+                archives = await queue.ClaimAsync(FileTaskGroup.Archive, 2, TimeSpan.FromMinutes(1), timeout.Token);
+            } while (archives.Length == 0);
+            Assert.Equal(Guid.Parse("fb891192-04ca-4529-95bb-917c5ffc2094"), Assert.Single(archives).CreatorId);
+            Login("bob");
+            await ReadAsync(await _client.GetAsync(path), HttpStatusCode.NotFound);
+        }
+        finally
+        {
+            await worker.StopAsync();
+        }
     }
 
     private void Login(string name)

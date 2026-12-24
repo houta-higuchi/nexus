@@ -5,3 +5,5 @@
 [上传边界](Uploads/UploadSessionTests.cs) 仅构造长度与编号，验证普通上传和分片会话的 10 GiB 上限，不生成对应载荷。
 
 [会话保留测试](Uploads/UploadSessionTests.cs) 显式传入可控 UTC 时间，覆盖空闲过期、取消终态、完成会话与独立请求结果的默认期限及配置覆盖。
+
+[自动重试](Tasks/RetryTests.cs) 覆盖五个退避间隔、重试耗尽、业务冲突以及需客户端发起的上传完成。
