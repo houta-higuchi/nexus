@@ -1,0 +1,64 @@
+# 0005 统一监测接入复核
+
+## 变更背景
+
+基线 d38d04f。对照[开发规格](../../../../.scratch/framework-observability/spec.md)与仓库规范核实两份独立报告，补齐[实施记录](0004-implementation.md)之后发现的缺口。
+
+## 变更内容与变更范围
+
+本次为功能修复，限于 .NET Framework 遥测、对应宿主装配、测试、部署侧过滤、面板和验收文档。沿用已确认的自动化入口，通过宿主与回环 OTLP 核对应用出站，通过隔离平台查询和网络探测核对最终数据和切换，构建与架构检查核对依赖。另核对独立 Worker 省略环境参数时的资源归属。
+
+## 不涉及范围
+
+不改变已批准设计、历史记录、业务契约、登录与授权、审计和事务、数据库架构与部署拓扑。不启用付费能力，不向真实对象发送通知。
+
+## 影响分析
+
+补记 0004 依赖。Nexus.AspNetCore 引用 Volo.Abp.Ddd.Application.Contracts 识别应用服务，引用 Nexus.Observability 统一装配监测，无需加载业务实现。监测库和 Nexus.Integration.TestBase 共用 OTLP 协议源，Grpc.Tools 在构建时生成协议类型，Google.Protobuf 为运行期编解码依赖。Nexus.Redis.Tests 引用 Nexus.Bff 并加载其模块以验证票据缓存，仅影响测试。此次四个测试工程显式引用监测库，ASP.NET Core 测试另直接引用 HttpClients，均为既有间接依赖的纯技术库。过滤规则调整可能丢弃未登记的自定义信号，增量查询需考虑历史序列与查询成本。切换测试仅阻断隔离栈。
+
+## Standards
+
+范围为 `983f51d` 的合并基点至 `d38d04f`，共 187 个变更文件，无未跟踪文件。以下为静态审查，未重跑构建或集成测试。除特别注明外，路径相对 `aspnet-core/`。
+
+### 明文规范
+
+1. **通用 HTTP 库决定了认证中心的协议与证书使用范围。** `framework/src/Nexus.HttpClients/Requests/IssuerTransport.cs:23–29,39–40` 读取 `configuration["Issuer"]`，按 `AbsolutePath == "/auth/session"` 选用服务证书。`Configuration/HttpClientServiceCollectionExtensions.cs:24–26` 又按 `name == "logout"` 识别业务操作。修改会话路径或客户端名时，必须同步修改通用传输库，否则可能静默失去受信追踪。`docs/framework/architecture.md:5–9` 将协议、认证方案和外部信任交给使用方。由网关、IAM API 和认证中心注册时提供目标、证书适用条件及操作名，库内保留 HTTPS 同源校验和连接池隔离。
+2. **测试工程隐式依赖生产组件。** `docs/coding-conventions.md:16` 要求直接使用的层有明确依赖。`framework/test/` 下四个项目均未直接引用 `Nexus.Observability`，却在 `Nexus.AspNetCore.Tests/Hosting/{ExportLoadTests.cs:77,ObservabilityTests.cs:49}`、`Nexus.BackgroundWorkers.Tests/{NexusBackgroundWorkersTestsModule.cs:22–23,Scheduling/WorkerTelemetryTests.cs:27}`、`Nexus.HttpApi.Tests/Tracing/{ApplicationTracingTests.cs:55,106,RequestLogTests.cs:31}`、`Nexus.Redis.Tests/Connections/RedisTelemetryTests.cs:171,198` 使用其类型或扩展方法。另有 `Nexus.AspNetCore.Tests/Hosting/HttpMetricsTests.cs:168` 直接构造 `HttpTraceHandler`，未声明 `Nexus.HttpClients`。补相应 ProjectReference 即可，这些纯库无须加入 DependsOn。
+3. **新增依赖缺少影响说明。** 仓库根 `AGENTS.md §5` 要求在变更记录的影响分析中说明新增依赖。根目录下 `docs/framework/observability/changes/0004-implementation.md:42–48` 说明了 OpenTelemetry 与 Worker 引用，遗漏 `framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj:7,9` 的 ABP 应用契约和监测库、`Nexus.Observability.csproj:5–7` 和 `Nexus.Integration.TestBase.csproj:6–8` 共用的 Grpc.Tools、Google.Protobuf 与协议源文件，以及 `Nexus.Redis.Tests.csproj:10` 新增的 BFF 依赖。补充这些依赖在编译、运行和测试装配中的影响。
+4. **OTLP 回放缺少明确的超时和取消边界。** `framework/test/Nexus.Integration.TestBase/Observability/OtlpReplay.cs:24–34` 与 `modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/CorrelationTests.cs:92–98` 均用默认 HttpClient 逐批 `PostAsync(..., content)`，接收端挂起会让等待时间随批数增长。按 `AGENTS.md §5、§7` 为整轮回放设置时限，向每次发送传递同一取消令牌。
+5. **两处数组字段省略初始化类型。** `framework/src/Nexus.AspNetCore/Options/TrustedClientOptions.cs:8` 的 `tracePeers = []` 与 `framework/src/Nexus.HttpClients/Requests/HttpTraceHandler.cs:13–14` 的 `ContextHeaders = ["traceparent", …]` 不符合 `AGENTS.md §5` 的「字段初始化写全类型」。可用 `Array.Empty<string>()` 和 `new string[] { … }`。
+
+### 可维护性建议（判断项）
+
+- **可能的 Duplicated Code**　`framework/src/Nexus.AspNetCore/NexusAspNetCoreModule.cs:41–43` 与 `Middleware/RequestLog.cs:30–32` 重复了 `value is "GET" or "POST" …` 和 `code is >= 100 and <= 599`。让摘要与追踪共用两个值域校验函数，避免同一请求出现字段差异。
+- **可能的 Duplicated Code**　`observability/alerts.py:20–37` 与 `dependency_dashboards.py:23–41` 各自实现 `lagInFrame(reading) OVER (PARTITION BY fingerprint ORDER BY unix_milli)`、回溯 300000 毫秒和计数重置。抽取共同的逐序列增量查询，保留告警与面板各自的分组，避免同一时窗的数字分歧。
+- **可能的 Duplicated Code**　`observability/test_agent.py:110–114`、`test_ingestion.py:182–186`、`test_iam.py:200–204`、`switch.py:105–109` 重复构造 `"/api/v5/query_range"` 下的 `"requestType": "scalar"` 载荷并读取 `["data"]["results"][0]["data"]`。建议在 `signoz.Api` 收拢该查询和解包逻辑。
+- **可能的 Primitive Obsession**　`framework/test/Nexus.Agent.TestBase/Execution/KnowledgeAgent.cs:58–64,128–129` 的 `ModelAsync(prompt, tags, false, true, scenario != "unknown", token)` 连续传三个布尔值，调用处不易看出是在模拟超时、重试还是用量缺失。优先用命名参数明确含义。
+
+## Spec
+
+对照 `.scratch/framework-observability/spec.md`、工单 01～18 和设计、验收文档，基线 `983f51d`，审查提交 `d38d04f`。以下源码路径相对 `aspnet-core/`。
+
+### 缺失或部分实现
+
+1. **[P1] A08 的社区版与 PostgreSQL 组合仍受阻。** 规格 L138 要求“用真实社区版、独立元数据库和两个管理员同时登录”，L152 要求“不依赖商业版功能”。`observability/compose.yaml:84,94-95` 选定 v0.128.0 和 PostgreSQL。按 `observability/README.md:15-17` 的实测记录，该镜像报告 enterprise，该版纯社区构建缺少 PostgreSQL 驱动。双账号测试只能证明所用镜像的行为。该限制已有披露，A08 仍应标为 BLOCKED，待验证符合两项要求的发行物或评审变更。
+2. **[P1] 采集端二次过滤不完整。** 规格 L105 要求“对三个信号的名称、正文、参数、事件、属性和异常在应用导出前执行白名单过滤，采集端再过滤”。默认 `observability/collector.yaml:90-105` 的三条 OTLP 管道只做派生指标或批处理。生产 `observability/secure.yaml:43-99,165-179` 限制日志模板和属性键，但放过任意 Span 名、指标名及 `db.query.text` 的原始值。获准写入的客户端误发含原文的 SQL 时仍会落库。应补齐两种部署的过滤并在 `test_ingestion.py:193-200` 增加合法键夹带敏感值及名称的回查。
+3. **[P1] R09 第二轮未实际阻断原平台。** 规格 L146 明定“第二轮阻断对原后端的访问”。`observability/test_switch.py:25-40,151-161` 保持原栈在线，更换转发地址后只查带第二轮服务后缀的落库记录。`observability/grafana.py:36-49` 只约束新转发器，无法排除宿主仍直接访问原平台。应暂停原栈对外入口或隔离重放进程，先断言不可达，再执行切换和恢复。
+4. **[P2] 任务最近结果随追踪采样丢失，任务故障日志也被过滤。** 规格 L36 要求“按任务查看执行次数、最近结果和耗时”，L104 要求“业务、任务和请求摘要默认 Information”。`framework/src/Nexus.BackgroundWorkers/Scheduling/WorkerTelemetry.cs:18-39` 仅为最近执行保存时间，分结果计数无法还原顺序。`observability/service_dashboards.py:135-147` 只从保留的 Span 取最近结果。采样为 0 时结果为空，部分采样时可能显示上轮成功。`PeriodicWorker.cs:66-73` 仅写失败日志，模板也未登记到应用与 `secure.yaml:47-54` 白名单。应提供独立于追踪的最近结果，并接通脱敏任务摘要和故障日志。
+
+### 超出范围
+
+未发现有充分依据的额外业务改造。
+
+### 实现行为有误
+
+5. **[P1] 中断恢复时历史累计值会被当成当前窗口增量，可能误报任务失败。** 规格 L101 要求“按相同单位、维度、时间窗和显式桶边界合并”，L121 包含“任务失败及持续丢弃”。`observability/dependency_dashboards.py:24-41` 与 `observability/alerts.py:21-37,134` 仅回看五分钟，找不到前值时以零作基线。例如，同一实例早先任务失败计数已为 1，断报十分钟后恢复仍为 1，首点被算作新增 1 次失败。HTTP 请求量和耗时桶也会回灌历史值。需按实例区分首次启动和观测缺口，补测同一实例长中断后计数不变的场景。
+6. **[P2] 真实 HttpClient 超时会被计作调用方取消。** 设计 L70 要求“超时区别于调用方取消”，规格 L103 要求“出站失败和超时独立于入口结果”。`framework/src/Nexus.HttpClients/Configuration/HttpClientServiceCollectionExtensions.cs:23-26` 在外层设置 HttpClient.Timeout，内层 `Requests/HttpTraceHandler.cs:79-87` 收到的取消异常尚未包装 TimeoutException。登出 `services/src/Nexus.AuthServer/Logout/BackchannelLogout.cs:92-97` 甚至未传调用方令牌，超时仍可能记 cancelled。测试 `framework/test/Nexus.AspNetCore.Tests/Hosting/HttpMetricsTests.cs:226-230` 直接抛 TimeoutException，绕开了真实计时路径。应在能区分两类取消的边界统计，并用异步延迟覆盖。
+7. **[P2] 部分拒收仍显示导出成功。** 规格 L69 要求“看到采集积压、导出失败、数据丢弃和恢复时间”。`framework/src/Nexus.Observability/Export/OtlpHandler.cs:38-44,56-65` 仅据 HTTP 状态、gRPC status 判定，忽略 OTLP 响应体中的 partial_success。即使接收端明确拒收若干条，`SignalDiagnostics.cs:49-65` 仍刷新成功时间，可能打印 recovered，丢弃数保持不变。应验证两种协议下有拒收数量的成功响应。
+8. **[P2] 响应已开始后抛错，指标报错而追踪显示正常。** 规格 L103 要求“按请求去重统计 5xx 和未处理异常”，L104 要求“异常 Error”。`framework/src/Nexus.AspNetCore/Middleware/HttpMetrics.cs:31-35` 将未完成请求计为 error，但 `HttpServerTrace.cs:49-54` 只判断状态码，`RequestExceptionMiddleware.cs:28-39` 和 `RequestLog.cs:51-54` 都跳过已发出 200 后抛出的异常。已有测试 `framework/test/Nexus.AspNetCore.Tests/Hosting/HttpMetricsTests.cs:165,182-184` 关闭采样，只验证了计数。应保留原已发送状态、标记 Span 错误并记录一次脱敏故障，排除正常取消。
+
+以上为只读审查，未重跑项目或平台。另在 PowerShell 托管的 .NET 7 内存探针中复现了第 6 项的异常包装顺序，项目目标 .NET 10 仍需对应集成测试。
+
+## 最终实施结果
+
+复核中，待回填。
