@@ -89,6 +89,253 @@ public sealed class ResumableTests : IAsyncLifetime
         Assert.True(JsonElement.DeepEquals(result, await JsonAsync(repeat)));
     }
 
+    [Fact]
+    public async Task Request_replay_finds_the_same_session_and_its_independent_completed_result()
+    {
+        using var client = await StartAsync();
+        const string byRequest = "/api/file/uploads/by-request/report-1";
+        var creation = new { originalFileName = "report", fileSize = 0, metadata = new { requestId = "report-1" } };
+        async Task<JsonElement> CreateReportAsync()
+        {
+            using var response = await client.PostAsJsonAsync("/api/file/uploads", creation);
+            return await JsonAsync(response);
+        }
+
+        var created = await Task.WhenAll(CreateReportAsync(), CreateReportAsync());
+        var session = await client.GetFromJsonAsync<JsonElement>(byRequest);
+        Assert.All(created, result => Assert.True(JsonElement.DeepEquals(session, result)));
+        var path = "/api/file/uploads/" + session.GetProperty("uploadId").GetGuid();
+        using var complete = await client.PostAsync(path + "/complete", null);
+        var result = await JsonAsync(complete);
+        Assert.Equal("Completed", result.GetProperty("status").GetString());
+        Assert.True(JsonElement.DeepEquals(result, await client.GetFromJsonAsync<JsonElement>(byRequest)));
+
+        // 模拟完成会话已由清理任务移除。
+        await ExecuteAsync("""DELETE FROM "UploadSessions" WHERE "Status"='Completed'""");
+        using var restarted = await StartAsync();
+        using var missing = await restarted.GetAsync(path);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.True(JsonElement.DeepEquals(result, await restarted.GetFromJsonAsync<JsonElement>(byRequest)));
+        using var replay = await restarted.PostAsJsonAsync("/api/file/uploads", creation);
+        Assert.True(JsonElement.DeepEquals(result, await JsonAsync(replay)));
+    }
+
+    private async Task ExecuteAsync(string sql)
+    {
+        await using var db = new NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
+        await db.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, db);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
+    public async Task Metadata_correction_survives_replay_of_the_original_creation_only()
+    {
+        using var client = await StartAsync();
+        const string uploads = "/api/file/uploads";
+        static object Body(string fileName) => new
+        {
+            originalFileName = "a.pdf", fileSize = 3,
+            metadata = new { requestId = "correct", fileName, description = "original" }
+        };
+        using var first = await client.PostAsJsonAsync(uploads, Body("old"));
+        var session = await JsonAsync(first);
+        var path = uploads + "/" + session.GetProperty("uploadId").GetGuid();
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        var patch = new { fileName = "new", properties = new { device = "CNC1" } };
+        using var corrected = await client.PatchAsJsonAsync(path + "/metadata", patch);
+        var current = await JsonAsync(corrected);
+        Assert.Equal("Uploaded", current.GetProperty("status").GetString());
+        Assert.Equal(session.GetProperty("uploadId").GetGuid(), current.GetProperty("uploadId").GetGuid());
+        using var original = await client.PostAsJsonAsync(uploads, Body("old"));
+        Assert.True(JsonElement.DeepEquals(current, await JsonAsync(original)));
+        using var changed = await client.PostAsJsonAsync(uploads, Body("new"));
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        foreach (var invalid in new object[] { new { }, new { fileName = "" }, new { requestId = "replaced" },
+                     new { fileSize = 1 }, new { fileId = Guid.NewGuid() }, new { sha256 = new string('1', 64) } })
+        {
+            using var bad = await client.PatchAsJsonAsync(path + "/metadata", invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        }
+        using var complete = await client.PostAsync(path + "/complete", null);
+        var result = await JsonAsync(complete);
+        Assert.Equal("new", result.GetProperty("fileName").GetString());
+        using var late = await client.PatchAsJsonAsync(path + "/metadata", patch);
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        using var replay = await client.PostAsJsonAsync(uploads, Body("old"));
+        Assert.True(JsonElement.DeepEquals(result, await JsonAsync(replay)));
+    }
+
+    [Fact]
+    public async Task Ordinary_replay_recovers_the_original_result_and_detects_changed_bytes()
+    {
+        using var client = await StartAsync();
+        async Task<HttpResponseMessage> SendAsync(byte last)
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent([1, 2, last]), "file", "sample.bin");
+            form.Add(new StringContent("""{"requestId":"ordinary-1"}"""), "metadata");
+            return await client.PostAsync("/api/file/files", form);
+        }
+
+        using var lost = await SendAsync(3);
+        var original = await JsonAsync(lost);
+        using var replay = await SendAsync(3);
+        Assert.True(JsonElement.DeepEquals(original, await JsonAsync(replay)));
+        var found = await client.GetFromJsonAsync<JsonElement>("/api/file/uploads/by-request/ordinary-1");
+        Assert.True(JsonElement.DeepEquals(original, found));
+        using var changed = await SendAsync(4);
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        using var other = await client.PostAsJsonAsync("/api/file/uploads",
+            new { originalFileName = "sample.bin", fileSize = 3, metadata = new { requestId = "ordinary-1" } });
+        Assert.Equal(HttpStatusCode.Conflict, other.StatusCode);
+        Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task Completion_retry_reuses_the_full_object_after_database_failure(bool ordinary, bool registering)
+    {
+        using var client = await StartAsync();
+        var hook = registering
+            ? """AFTER UPDATE ON "UploadSessions" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW."Status" = 'Merged')"""
+            : """AFTER INSERT ON "FileTasks" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW""";
+        await ExecuteAsync($"""
+            CREATE FUNCTION reject_upload() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'temporary fault' USING ERRCODE = '08006'; END $$;
+            CREATE CONSTRAINT TRIGGER upload_unavailable {hook} EXECUTE FUNCTION reject_upload();
+            """);
+        const string find = "/api/file/uploads/by-request/interrupted";
+        if (ordinary)
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent([1, 2, 3]), "file", "sample.bin");
+            form.Add(new StringContent("""{"requestId":"interrupted"}"""), "metadata");
+            using var failed = await client.PostAsync("/api/file/files", form);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+        }
+        else
+        {
+            using var created = await client.PostAsJsonAsync("/api/file/uploads",
+                new { originalFileName = "sample.bin", fileSize = 3, metadata = new { requestId = "interrupted" } });
+            var path = "/api/file/uploads/" + (await JsonAsync(created)).GetProperty("uploadId").GetGuid();
+            await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+            using var failed = await client.PostAsync(path + "/complete", null);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+            _root.GetDirectories("parts").Single().Delete(true);
+        }
+        await AssertUnpublishedAsync();
+        var blob = Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        Assert.Equal(new byte[] { 1, 2, 3 }, await System.IO.File.ReadAllBytesAsync(blob.FullName));
+        await ExecuteAsync("DROP FUNCTION reject_upload() CASCADE");
+        using var restarted = await StartAsync();
+        var interrupted = await restarted.GetFromJsonAsync<JsonElement>(find);
+        Assert.Equal(registering ? (ordinary ? "Uploading" : "Merging") : "Merged",
+            interrupted.GetProperty("status").GetString());
+        var complete = "/api/file/uploads/" + interrupted.GetProperty("uploadId").GetGuid() + "/complete";
+        using var retry = await restarted.PostAsync(complete, null);
+        var result = await JsonAsync(retry);
+        Assert.Equal("Completed", result.GetProperty("status").GetString());
+        Assert.True(JsonElement.DeepEquals(result, await restarted.GetFromJsonAsync<JsonElement>(find)));
+        using var replay = await restarted.PostAsync(complete, null);
+        Assert.True(JsonElement.DeepEquals(result, await JsonAsync(replay)));
+        Assert.Equal(blob.FullName, Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories)).FullName);
+    }
+
+    [Fact]
+    public async Task Simultaneous_ordinary_retries_converge_on_one_result()
+    {
+        using var client = await StartAsync();
+        var bytes = new byte[1_048_576];
+        async Task<JsonElement> SendAsync()
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent(bytes), "file", "sample.bin");
+            form.Add(new StringContent("""{"requestId":"ordinary-concurrent"}"""), "metadata");
+            using var response = await client.PostAsync("/api/file/files", form);
+            return await JsonAsync(response);
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SendAsync()));
+        Assert.All(results, result => Assert.True(JsonElement.DeepEquals(results[0], result)));
+        Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Ordinary_form_retry_reuses_an_object_whose_registration_failed()
+    {
+        using var client = await StartAsync();
+        await ExecuteAsync("""
+            CREATE FUNCTION reject_upload() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'temporary fault' USING ERRCODE = '08006'; END $$;
+            CREATE CONSTRAINT TRIGGER upload_unavailable AFTER UPDATE ON "UploadSessions"
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW."Status" = 'Merged')
+            EXECUTE FUNCTION reject_upload();
+            """);
+        async Task<HttpResponseMessage> SendAsync()
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent([1, 2, 3]), "file", "sample.bin");
+            form.Add(new StringContent("""{"requestId":"ordinary-form"}"""), "metadata");
+            return await client.PostAsync("/api/file/files", form);
+        }
+        using var lost = await SendAsync();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, lost.StatusCode);
+        await ExecuteAsync("DROP FUNCTION reject_upload() CASCADE");
+        using var again = await SendAsync();
+        Assert.Equal("Completed", (await JsonAsync(again)).GetProperty("status").GetString());
+        Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("Expired")]
+    [InlineData("Cancelled")]
+    public async Task Terminal_request_keeps_its_identity_after_part_cleanup(string status)
+    {
+        _environment.Settings["File:UploadRetention:TerminalDays"] = "2";
+        using var client = await StartAsync();
+        async Task<JsonElement> CreateRequestAsync(string requestId)
+        {
+            using var create = await client.PostAsJsonAsync("/api/file/uploads",
+                new { originalFileName = "sample", fileSize = 3, metadata = new { requestId } });
+            return await JsonAsync(create);
+        }
+        var initial = await CreateRequestAsync("old");
+        var id = initial.GetProperty("uploadId").GetGuid();
+        var path = "/api/file/uploads/" + id;
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        if (status == "Cancelled")
+        {
+            using var cancel = await client.DeleteAsync(path);
+            Assert.Equal(HttpStatusCode.NoContent, cancel.StatusCode);
+        }
+        else
+        {
+            await ExecuteAsync("""UPDATE "UploadSessions" SET "ExpiresAt"=now() - interval '1 day'""");
+        }
+
+        _root.GetDirectories("parts").Single().Delete(true);
+        await ExecuteAsync("""DELETE FROM "UploadParts" """);
+        const string lookup = "/api/file/uploads/by-request/old";
+        var terminal = await client.GetFromJsonAsync<JsonElement>(lookup);
+        Assert.Equal(status, terminal.GetProperty("status").GetString());
+        Assert.Equal(id, terminal.GetProperty("uploadId").GetGuid());
+        Assert.True(JsonElement.DeepEquals(terminal, await CreateRequestAsync("old")));
+        using var commit = await client.PostAsync(path + "/complete", null);
+        Assert.Equal(HttpStatusCode.Conflict, commit.StatusCode);
+        using var patch = await client.PatchAsJsonAsync(path + "/metadata", new { fileName = "late" });
+        Assert.Equal(HttpStatusCode.Conflict, patch.StatusCode);
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.Conflict);
+        Assert.NotEqual(id, (await CreateRequestAsync("new")).GetProperty("uploadId").GetGuid());
+        await ExecuteAsync("""UPDATE "UploadSessions" SET "ExpiresAt"="ExpiresAt" - interval '3 days'""");
+        using var missing = await client.GetAsync(lookup);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.NotEqual(id, (await CreateRequestAsync("old")).GetProperty("uploadId").GetGuid());
+    }
+
     private static async Task<string> CreateAsync(HttpClient client, long fileSize, string? sha256 = null)
     {
         using var response = await client.PostAsJsonAsync("/api/file/uploads",

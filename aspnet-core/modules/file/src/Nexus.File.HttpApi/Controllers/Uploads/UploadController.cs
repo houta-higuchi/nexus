@@ -29,6 +29,17 @@ public class UploadController : ControllerBase, IUploadAppService
         return _uploads.CreateAsync(input, ct);
     }
 
+    [HttpPatch("{uploadId:guid}/metadata")]
+    public Task<UploadLookupDto> CorrectAsync(Guid uploadId, [FromBody] CorrectUploadInput input, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || input == null) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+        return _uploads.CorrectAsync(uploadId, input, ct);
+    }
+
+    [HttpGet("by-request/{requestId}")]
+    public Task<UploadLookupDto> FindAsync(string requestId, CancellationToken ct) =>
+        _uploads.FindAsync(requestId, ct);
+
     [HttpGet("{uploadId:guid}")]
     public Task<UploadLookupDto> GetAsync(Guid uploadId, CancellationToken ct) =>
         _uploads.GetAsync(uploadId, ct);

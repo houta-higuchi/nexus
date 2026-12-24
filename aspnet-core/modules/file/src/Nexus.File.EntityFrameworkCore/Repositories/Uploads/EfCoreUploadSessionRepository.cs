@@ -16,6 +16,14 @@ public sealed class EfCoreUploadSessionRepository : IUploadSessionRepository, IT
         _databases = databases;
     }
 
+    public async Task LockRequestAsync(string key, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        // 首次创建时还没有映射行，按请求键串行登记，事务结束自动释放。
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+    }
+
     public async Task<UploadSession> LockAsync(Guid uploadId, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();

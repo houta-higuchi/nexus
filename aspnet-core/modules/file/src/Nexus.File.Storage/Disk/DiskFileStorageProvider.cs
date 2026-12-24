@@ -103,6 +103,52 @@ public sealed class DiskFileStorageProvider : IFileStorageProvider, IMultipartSt
         }
     }
 
+    public async Task<string?> GetVerifiedDigestAsync(StorageInstance storage, UploadSession session,
+        IReadOnlyList<UploadPart> parts, CancellationToken ct)
+    {
+        try
+        {
+            await using var input = new FileStream(Resolve(storage, session.ObjectKey), FileMode.Open,
+                FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (input.Length != session.FileSize) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+            if (session.ExpectedSha256 != null || session.MergedSha256 != null)
+            {
+                var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(input, ct));
+                session.VerifyDigest(digest);
+                return digest;
+            }
+
+            // 未提供完整摘要时，以已登记的各片长度和摘要核实完整对象，不依赖暂存文件。
+            if (parts.Count != session.PartCount) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+            using var full = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using var partHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[BufferSize];
+            foreach (var part in parts)
+            {
+                for (var remaining = part.Size; remaining > 0;)
+                {
+                    var count = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(remaining, BufferSize)), ct);
+                    if (count == 0) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+                    full.AppendData(buffer, 0, count);
+                    partHash.AppendData(buffer, 0, count);
+                    remaining -= count;
+                }
+                if (Convert.ToHexStringLower(partHash.GetHashAndReset()) != part.Sha256)
+                    throw new BusinessException(UploadErrorCodes.InvalidUpload);
+            }
+            if (input.Position != session.FileSize) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+            return Convert.ToHexStringLower(full.GetHashAndReset());
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new BusinessException(UploadErrorCodes.UploadUnavailable, innerException: error);
+        }
+    }
+
     public Task DeleteAsync(StorageInstance storage, string objectKey)
     {
         System.IO.File.Delete(Resolve(storage, objectKey));

@@ -275,6 +275,35 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.ToTable("UploadParts", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.File.Uploads.UploadRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("UploadRequests", (string)null);
+                });
+
             modelBuilder.Entity("Nexus.File.Uploads.UploadSession", b =>
                 {
                     b.Property<Guid>("Id")

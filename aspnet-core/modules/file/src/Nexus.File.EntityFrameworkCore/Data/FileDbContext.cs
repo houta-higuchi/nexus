@@ -41,6 +41,11 @@ public class FileDbContext : AbpDbContext<FileDbContext>
         get { return Set<UploadSession>(); }
     }
 
+    public DbSet<UploadRequest> UploadRequests
+    {
+        get { return Set<UploadRequest>(); }
+    }
+
     public DbSet<UploadPart> UploadParts
     {
         get { return Set<UploadPart>(); }
