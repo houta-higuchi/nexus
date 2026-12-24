@@ -1,0 +1,15 @@
+<clickhouse>
+    <zookeeper>
+        <node><host>keeper</host><port>2181</port></node>
+    </zookeeper>
+    <remote_servers>
+        <cluster>
+            <shard>
+                <replica><host>clickhouse</host><port>9000</port></replica>
+            </shard>
+        </cluster>
+    </remote_servers>
+    <macros><shard>01</shard><replica>01-01</replica></macros>
+    <user_defined_executable_functions_config>*function.xml</user_defined_executable_functions_config>
+    <user_scripts_path>/opt/signoz/</user_scripts_path>
+</clickhouse>

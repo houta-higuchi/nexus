@@ -1,0 +1,113 @@
+# 本机开发与隔离验收，禁止直接对外开放。
+x-ingest: &ingest
+  image: signoz/signoz-otel-collector:v0.144.5
+  entrypoint: ["/bin/sh", "-ec"]
+  environment:
+    SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_DSN: tcp://clickhouse:9000
+    SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_CLUSTER: cluster
+    SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_REPLICATION: "true"
+    SIGNOZ_OTEL_COLLECTOR_TIMEOUT: 10m
+
+x-collector: &collector
+  <<: *ingest
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  command:
+    - |
+      /signoz-otel-collector migrate sync check
+      exec /signoz-otel-collector --config=/etc/collector.yaml
+  volumes:
+    - ./collector.yaml:/etc/collector.yaml:ro
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${SIGNOZ_DB_ROOT_PASSWORD:?required}
+      SIGNOZ_DB_PASSWORD: ${SIGNOZ_DB_PASSWORD:?required}
+    volumes:
+      - metadata:/var/lib/postgresql/data
+      - ./bootstrap.sql:/docker-entrypoint-initdb.d/bootstrap.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "signoz", "-d", "signoz"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+
+  keeper:
+    image: clickhouse/clickhouse-server:25.5.6
+    entrypoint: ["clickhouse", "keeper", "--config-file=/etc/keeper.xml"]
+    restart: unless-stopped
+    volumes:
+      - coordination:/var/lib/clickhouse
+      - ./keeper.xml:/etc/keeper.xml:ro
+    healthcheck:
+      test: ["CMD", "clickhouse", "keeper-client", "--host", "127.0.0.1", "--port", "2181", "--query", "ls /"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.5.6
+    restart: unless-stopped
+    depends_on:
+      keeper:
+        condition: service_healthy
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    volumes:
+      - telemetry:/var/lib/clickhouse
+      - ./cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./function.xml:/etc/clickhouse-server/quantile_function.xml:ro
+      - ${SIGNOZ_FILES:?required}/histogramQuantile:/opt/signoz/histogramQuantile:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+
+  migrate:
+    <<: *ingest
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    command:
+      - |
+        /signoz-otel-collector migrate bootstrap
+        /signoz-otel-collector migrate sync up
+        /signoz-otel-collector migrate async up
+
+  signoz:
+    image: signoz/signoz:v0.128.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      SIGNOZ_ALERTMANAGER_PROVIDER: signoz
+      SIGNOZ_TELEMETRYSTORE_CLICKHOUSE_DSN: tcp://clickhouse:9000
+      SIGNOZ_SQLSTORE_PROVIDER: postgres
+      SIGNOZ_SQLSTORE_POSTGRES_DSN: postgres://signoz:${SIGNOZ_DB_PASSWORD:?required}@postgres:5432/signoz?sslmode=disable
+      SIGNOZ_TOKENIZER_JWT_SECRET: ${SIGNOZ_JWT_SECRET:?required}
+      SIGNOZ_ANALYTICS_ENABLED: "false"
+      SIGNOZ_STATSREPORTER_ENABLED: "false"
+      SIGNOZ_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH: /tmp/active-queries
+    ports:
+      - "127.0.0.1:${SIGNOZ_PORT:-8080}:8080"
+
+  collector:
+    <<: *collector
+    ports:
+      - "127.0.0.1:${GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${HTTP_PORT:-4318}:4318"
+
+
+volumes:
+  metadata:
+  coordination:
+  telemetry:

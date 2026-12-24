@@ -1,0 +1,9 @@
+# 仅供 Docker 虚拟盘空间有限的隔离测试。复用 glibc 环境，运行同版官方发行物。
+x-mounted: &mounted
+  image: clickhouse/clickhouse-server:25.5.6
+  volumes:
+    - ${SIGNOZ_FILES:?required}/signoz-otel-collector:/signoz-otel-collector:ro
+
+services:
+  migrate: *mounted
+  collector: *mounted
