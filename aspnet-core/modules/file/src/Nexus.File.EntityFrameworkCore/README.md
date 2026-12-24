@@ -17,3 +17,5 @@ VirtualDirectories 与 DirectorySources 迁移依赖 PostgreSQL 15 及以上的 
 FileTags 迁移增加 Tags、TagValues、FileTags。沿用 PostgreSQL 15 及以上版本，见[部署与回退](../../../../../docs/file/organization/changes/0007-tags.md)。[标签仓储](Repositories/Tags/EfCoreTagRepository.cs) 按一级标签保护关联写入与启停、删除，须在事务性工作单元内调用。
 
 ArchiveRules、ArchiveSources 迁移增加目录配置、异常、维护关系、来源路径、游标索引及 PostgreSQL 写入过程，详见[部署与回退](../../../../../docs/file/organization/changes/0008-archive.md)。[归档仓储](Repositories/Archives/EfCoreArchiveRepository.cs) 的 ApplyAsync 只能在非事务性工作单元中调用，传入同一任务读取的计划。过程按文件提交，不能在外层包装长事务。
+
+TagMerge、TaskControl、BatchFiles 迁移增加合并占用、任务时间、请求及失败项，并扩展归档函数中的目录删除状态保护。见[部署与回退](../../../../../docs/file/organization/changes/0009-merge-batch.md)。[合并仓储](Repositories/Tags/EfCoreTagRepository.cs) 在任务短事务内锁定候选文件，读取最新关联后去重。没有候选时返回 null，若等待锁时整页关联被移除则返回空数组，继续处理其他页。

@@ -1,3 +1,4 @@
+using Nexus.File.Tasks;
 using Nexus.Application.Contracts.Pagination;
 using Nexus.File.Errors;
 using Volo.Abp;
@@ -11,14 +12,16 @@ namespace Nexus.File.Tags;
 
 public class TagAppService : ApplicationService, ITagAppService
 {
+    private readonly TagMergeManager _merges;
     private readonly ICurrentUser _user;
     private readonly TagManager _manager;
     private readonly IRepository<Tag, Guid> _tags;
     private readonly IRepository<TagValue, Guid> _values;
 
     public TagAppService(ICurrentUser user, TagManager manager, IRepository<Tag, Guid> tags,
-        IRepository<TagValue, Guid> values)
+        IRepository<TagValue, Guid> values, TagMergeManager merges)
     {
+        _merges = merges;
         _user = user;
         _manager = manager;
         _tags = tags;
@@ -89,5 +92,12 @@ public class TagAppService : ApplicationService, ITagAppService
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
         await _manager.DeleteValueAsync(id, valueId, ct);
+    }
+
+    [UnitOfWork(isTransactional: true)]
+    public virtual async Task<TaskReceiptDto> MergeAsync(Guid id, Guid targetId, CancellationToken ct)
+    {
+        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        return new TaskReceiptDto(await _merges.StartAsync(id, targetId, ct));
     }
 }

@@ -8,4 +8,5 @@ public static class TagErrorCodes
     public const string InUse = "Nexus.File:TagInUse";
     public const string RevisionConflict = "Nexus.File:TagRevisionConflict";
     public const string Invalid = "Nexus.File:InvalidTag";
+    public const string MergeConflict = "Nexus.File:TagMergeConflict";
 }

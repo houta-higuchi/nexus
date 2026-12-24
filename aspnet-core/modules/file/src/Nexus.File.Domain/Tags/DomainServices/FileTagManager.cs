@@ -60,6 +60,28 @@ public class FileTagManager : DomainService
         return file;
     }
 
+    public virtual async Task ChangeAsync(Guid fileId, (string Name, string? Value)[] input, bool add, CancellationToken ct)
+    {
+        var file = await _tags.LockFileAsync(fileId, ct);
+        var current = (await _links.GetListAsync(l => l.FileId == fileId, cancellationToken: ct))
+            .ToDictionary(l => (l.TagId, l.TagValueId));
+        var selected = await ResolveAsync(input, add, ct, current.Keys.ToHashSet());
+        var changes = new List<FileTag>();
+        foreach (var (tag, value) in selected)
+        {
+            if (current.TryGetValue((tag.Id, value?.Id), out var link))
+            {
+                if (!add) changes.Add(link);
+            }
+            else if (add) changes.Add(new FileTag(_ids.Create(), file.Id, tag, value));
+        }
+        if (changes.Count == 0) return;
+        if (add) await _links.InsertManyAsync(changes, cancellationToken: ct);
+        else await _links.DeleteManyAsync(changes, cancellationToken: ct);
+        file.ChangeTags();
+        await ScheduleAsync(file.Id, ct);
+    }
+
     public virtual async Task ScheduleAsync(Guid fileId, CancellationToken ct)
     {
         await _tasks.InsertAsync(new FileTask(_ids.Create(), fileId), cancellationToken: ct);
@@ -89,7 +111,8 @@ public class FileTagManager : DomainService
         {
             var tag = tags[key.Name];
             var value = key.Value == null ? null : values.GetValueOrDefault((tag.Id, key.Value));
-            if (current?.Contains((tag.Id, value?.Id)) != true) tag.RequireEnabled(value);
+            if ((create || current == null) && current?.Contains((tag.Id, value?.Id)) != true)
+                tag.RequireEnabled(value);
             result.Add((tag, value));
         }
         return result;

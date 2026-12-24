@@ -14,7 +14,7 @@ public interface IDirectoryRepository
 
     Task<bool> IsLargeAsync(Guid id, CancellationToken ct);
 
-    Task<bool> DeleteBatchAsync(Guid id, CancellationToken ct);
+    Task<int> DeleteBatchAsync(Guid id, CancellationToken ct);
 
     Task RequireWritableAsync(Guid id, CancellationToken ct);
 }

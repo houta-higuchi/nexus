@@ -38,4 +38,6 @@ public class ArchiveRuleItem : Entity
     }
 
     public override object[] GetKeys() => [RuleId, SortOrder];
+
+    public void ReplaceTag(Guid targetId) => _tagId = targetId;
 }

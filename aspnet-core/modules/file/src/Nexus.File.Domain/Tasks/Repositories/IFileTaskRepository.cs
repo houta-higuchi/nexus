@@ -9,4 +9,6 @@ public interface IFileTaskRepository
     Task<bool> CommitAsync(FileTask task, string? checkpoint, CancellationToken ct);
 
     Task<bool> FailAsync(FileTask task, string reason, TimeSpan? delay, CancellationToken ct);
+
+    Task<FileTask?> LockAsync(Guid id, CancellationToken ct);
 }

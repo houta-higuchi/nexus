@@ -35,8 +35,18 @@ public sealed class FileTaskQueue : ITransientDependency
     public async Task<bool> CommitAsync(FileTask task, Func<CancellationToken, Task> write,
         CancellationToken ct, string? checkpoint = null)
     {
+        return await CommitBatchAsync(task, async token =>
+        {
+            await write(token);
+            return checkpoint;
+        }, ct);
+    }
+
+    public async Task<bool> CommitBatchAsync(FileTask task, Func<CancellationToken, Task<string?>> write,
+        CancellationToken ct)
+    {
         using var unit = _units.Begin(requiresNew: true, isTransactional: true);
-        await write(ct);
+        var checkpoint = await write(ct);
         await unit.SaveChangesAsync(ct);
         // 业务写入与执行令牌检查使用同一短事务。失租时释放工作单元，撤销本批全部写入。
         if (!await _tasks.CommitAsync(task, checkpoint, ct)) return false;

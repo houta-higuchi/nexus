@@ -22,6 +22,7 @@ public sealed class EfCoreArchiveRuleRepository : IArchiveRuleRepository, ITrans
         var tags = await db.Tags.FromSqlInterpolated($"""
             SELECT * FROM "Tags" WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR SHARE
             """).ToArrayAsync(ct);
+        if (tags.Any(t => t.MergeSource)) throw new BusinessException(TagErrorCodes.InUse);
         if (tags.Length != ids.Length) throw new BusinessException(TagErrorCodes.Missing);
     }
 

@@ -95,17 +95,18 @@ public sealed class EfCoreDirectoryRepository : IDirectoryRepository, ITransient
             .Take(remaining + 1).CountAsync(ct) > remaining;
     }
 
-    public async Task<bool> DeleteBatchAsync(Guid id, CancellationToken ct)
+    public async Task<int> DeleteBatchAsync(Guid id, CancellationToken ct)
     {
         await LockTreeAsync(ct);
         var db = await _databases.GetDbContextAsync();
         var tree = Subtree(db, id);
         // 先分批解除关联，再从叶子向根清理。已提交的删除本身就是恢复位置。
         var links = db.FileDirectories.Where(d => tree.Contains(d.DirectoryId)).Take(BatchSize);
-        if (await links.ExecuteDeleteAsync(ct) > 0) return true;
+        var removed = await links.ExecuteDeleteAsync(ct);
+        if (removed > 0) return removed;
         var leaves = db.Directories.Where(d => tree.Contains(d.Id) &&
             !db.Directories.Any(child => child.ParentId == d.Id)).Take(BatchSize);
-        return await leaves.ExecuteDeleteAsync(ct) > 0;
+        return await leaves.ExecuteDeleteAsync(ct);
     }
 
     public async Task RequireWritableAsync(Guid id, CancellationToken ct)
@@ -121,8 +122,8 @@ public sealed class EfCoreDirectoryRepository : IDirectoryRepository, ITransient
             SELECT d."Id" AS "Value" FROM "Directories" d JOIN path p ON d."Id" = p."Id" FOR SHARE OF d
             """).ToArrayAsync(ct);
         if (!path.Contains(id)) throw new BusinessException(DirectoryErrorCodes.Missing);
-        if (await db.FileTasks.AnyAsync(t => t.Type == "BatchFiles" && t.Progress == "DeleteDirectory"
-            && (t.Status == "Pending" || t.Status == "Running") && path.Contains(t.FileId), ct))
+        if (await db.FileTasks.AnyAsync(t => t.Type == "BatchFiles" && t.Progress != null && t.Progress.StartsWith("DeleteDirectory")
+            && (t.Status == "Pending" || t.Status == "Running" || t.Status == "Paused" || t.Status == "Failed") && path.Contains(t.FileId), ct))
             throw new BusinessException(DirectoryErrorCodes.Deleting);
     }
 }

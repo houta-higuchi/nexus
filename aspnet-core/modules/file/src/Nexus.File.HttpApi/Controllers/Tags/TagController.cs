@@ -1,3 +1,4 @@
+using Nexus.File.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Application.Contracts.Pagination;
 using Nexus.File.Tags;
@@ -54,5 +55,13 @@ public class TagController : ControllerBase, ITagAppService
     {
         await _tags.DeleteValueAsync(id, valueId, ct);
         Response.StatusCode = 204;
+    }
+
+    [HttpPost("{id:guid}/merge/{targetId:guid}")]
+    public async Task<TaskReceiptDto> MergeAsync(Guid id, Guid targetId, CancellationToken ct)
+    {
+        var receipt = await _tags.MergeAsync(id, targetId, ct);
+        Response.StatusCode = 202;
+        return receipt;
     }
 }

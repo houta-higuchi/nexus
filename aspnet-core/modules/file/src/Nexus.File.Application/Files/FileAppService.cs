@@ -23,7 +23,7 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly VersionManager _manager;
     private readonly DirectoryManager _tree;
     private readonly IFileDirectoryRepository _locations;
-    private readonly IRepository<StoredFile, Guid> _files;
+    private readonly FileSelection _selection;
     private readonly IRepository<FileVersion, Guid> _versions;
     private readonly IRepository<Blob, Guid> _blobs;
     private readonly IRepository<FileDirectory, Guid> _links;
@@ -31,7 +31,7 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly IRepository<VirtualDirectory, Guid> _directories;
 
     public FileAppService(ICurrentUser user, VersionManager manager, DirectoryManager tree,
-        IFileDirectoryRepository locations, IRepository<StoredFile, Guid> files, IRepository<FileVersion, Guid> versions,
+        IFileDirectoryRepository locations, FileSelection selection, IRepository<FileVersion, Guid> versions,
         IRepository<Blob, Guid> blobs, IRepository<FileDirectory, Guid> links,
         IRepository<FileDirectorySource, Guid> sources, IRepository<VirtualDirectory, Guid> directories,
         IRepository<Tag, Guid> tags, IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> fileTags,
@@ -46,7 +46,7 @@ public class FileAppService : ApplicationService, IFileAppService
         _manager = manager;
         _tree = tree;
         _locations = locations;
-        _files = files;
+        _selection = selection;
         _versions = versions;
         _blobs = blobs;
         _links = links;
@@ -58,14 +58,7 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
         var offset = input.GetOffset();
-        var files = await _files.GetQueryableAsync();
-        var links = await _links.GetQueryableAsync();
-        if (input.DirectoryId is Guid id)
-        {
-            await _tree.RequireAsync(id, ct);
-            files = files.Where(f => links.Any(d => d.FileId == f.Id && d.DirectoryId == id));
-        }
-        if (input.Unfiled) files = files.Where(f => !links.Any(d => d.FileId == f.Id));
+        var files = await _selection.MatchAsync(input, ct);
         var total = await AsyncExecuter.LongCountAsync(files, ct);
         var query = from f in files
                     join v in await _versions.GetQueryableAsync() on f.CurrentVersionId equals v.Id

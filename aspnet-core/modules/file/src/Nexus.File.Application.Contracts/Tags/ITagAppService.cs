@@ -1,3 +1,4 @@
+using Nexus.File.Tasks;
 using Nexus.Application.Contracts.Pagination;
 using Volo.Abp.Application.Services;
 
@@ -13,4 +14,5 @@ public interface ITagAppService : IApplicationService
     Task<TagValueDto> CreateValueAsync(Guid id, CreateTagValueInput input, CancellationToken ct);
     Task<TagValueDto> UpdateValueAsync(Guid id, Guid valueId, UpdateTagValueInput input, CancellationToken ct);
     Task DeleteValueAsync(Guid id, Guid valueId, CancellationToken ct);
+    Task<TaskReceiptDto> MergeAsync(Guid id, Guid targetId, CancellationToken ct);
 }

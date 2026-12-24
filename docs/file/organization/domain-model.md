@@ -135,6 +135,14 @@ Recalculate 任务的 FileId 保存规则 ID，Progress 保存 Revision、Cursor
 
 删除时先标记 Deleting 并递增修订号。Worker 从剩余来源和异常中分批处理，删除本身就是进度，直到清空。最后与任务完结一起移除规则和规则项。ArchiveExceptions 以规则 ID 和文件 ID 为键，保留当前错误、计算依据和任务 ID，重新归档后清除已解决异常。
 
+### 标签合并与批量任务的恢复位置
+
+[工单 10](changes/0009-merge-batch.md) 在 Tags 增加 MergeTaskId 和 MergeSource。受理时按 ID 锁住源和目标，按规则 ID 锁定仍引用源的配置，复核当前规则项后再修改。只替换原位置的 TagId。任务与规则变更同事务提交。MergeTags 的 FileId 是源标签，Progress 保存目标和计数。新关联受到限制，未处理的源关联就是剩余工作。每页先锁文件，再读取当前关联，只对实际删除源关联的文件补目标、修订并登记归档。工作单元以任务租约校验为提交条件。
+
+BatchFiles 的文件操作在 Payload 保存输入，FileId 复用任务 ID。Progress 记录文件 ID 游标、处理数、失败数和是否只在重试明细。文件变更与游标一起提交。业务失败先回滚该文件，再以 (TaskId, FileId) 为键记录 TaskFailures 并更新游标。重试只扫描尚未解决的明细，成功时移除对应项。大型目录删除仍用目录 ID，兼容原 DeleteDirectory 标识，提交后以 DeleteDirectory 加冒号和累计处理数量保存进度。
+
+FileTasks 增加 StartedAt、FinishedAt 和 ManualRetries。控制请求排他锁定任务行并清空旧租约。暂停、失败待重试的目录删除仍保护目标子树。管理端只返回进度摘要和单独分页的失败项，不返回租约或原始批量参数。
+
 ## 文件操作历史
 
 FileOperationLog 独立记录业务事件，供文件详情按时间追溯。记录应能说明哪个文件、何时、由谁执行了什么操作，以及相关版本、目录、规则或变更内容。保留框架原有的技术审计。

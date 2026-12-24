@@ -104,6 +104,11 @@ public class FileDbContext : AbpDbContext<FileDbContext>
         get { return Set<UploadPart>(); }
     }
 
+    public DbSet<TaskFailure> TaskFailures
+    {
+        get { return Set<TaskFailure>(); }
+    }
+
     public DbSet<FileTask> FileTasks
     {
         get { return Set<FileTask>(); }

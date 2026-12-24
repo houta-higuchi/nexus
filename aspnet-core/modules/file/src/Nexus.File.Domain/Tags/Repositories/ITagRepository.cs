@@ -9,4 +9,5 @@ public interface ITagRepository
     Task<Tag[]> LockNamesAsync(string[] names, CancellationToken ct);
     Task<TagValue[]> ResolveValuesAsync(TagValue[] candidates, bool create, CancellationToken ct);
     Task<StoredFile> LockFileAsync(Guid fileId, CancellationToken ct);
+    Task<Guid[]?> TransferAsync(Guid source, Guid target, int size, CancellationToken ct);
 }

@@ -20,6 +20,7 @@ public sealed class EfCoreFileTaskRepository : IFileTaskRepository, ITransientDe
         return await db.FileTasks.FromSqlInterpolated($"""
             UPDATE "FileTasks" t
             SET "Status" = 'Running', "LeaseId" = gen_random_uuid(),
+                "StartedAt" = COALESCE("StartedAt", clock_timestamp()),
                 "ConcurrencyStamp" = gen_random_uuid()::text, "AvailableAt" = clock_timestamp() + {duration}
             FROM (
                 SELECT "Id" FROM "FileTasks"
@@ -48,6 +49,7 @@ public sealed class EfCoreFileTaskRepository : IFileTaskRepository, ITransientDe
         var done = checkpoint == null;
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "FileTasks" SET "Progress" = COALESCE({checkpoint}, "Progress"),
+                "FinishedAt" = CASE WHEN {done} THEN clock_timestamp() END,
                 "Status" = CASE WHEN {done} THEN 'Completed' ELSE 'Running' END,
                 "LeaseId" = CASE WHEN {done} THEN NULL ELSE "LeaseId" END,
                 "AvailableAt" = CASE WHEN {done} THEN NULL ELSE "AvailableAt" END,
@@ -62,6 +64,7 @@ public sealed class EfCoreFileTaskRepository : IFileTaskRepository, ITransientDe
         var db = await _databases.GetDbContextAsync();
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "FileTasks" SET "LastError" = {reason}, "LeaseId" = NULL,
+                "FinishedAt" = CASE WHEN NOT {delay.HasValue} THEN clock_timestamp() END,
                 "Status" = {(delay.HasValue ? "Pending" : "Failed")},
                 "RetryCount" = "RetryCount" + {(delay.HasValue ? 1 : 0)},
                 "AvailableAt" = clock_timestamp() + {delay}::interval,
@@ -69,5 +72,12 @@ public sealed class EfCoreFileTaskRepository : IFileTaskRepository, ITransientDe
             WHERE "Id" = {task.Id} AND "LeaseId" = {task.LeaseId} AND "Status" = 'Running'
                 AND "AvailableAt" > clock_timestamp()
             """, ct) == 1;
+    }
+
+    public async Task<FileTask?> LockAsync(Guid id, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        return await db.FileTasks.FromSqlInterpolated($"""SELECT * FROM "FileTasks" WHERE "Id" = {id} FOR UPDATE""")
+            .SingleOrDefaultAsync(ct);
     }
 }
