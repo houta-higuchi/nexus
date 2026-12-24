@@ -67,3 +67,10 @@ footer { padding: 12px 20px; border-top: 1px solid hsl(var(--border)); font-size
   footer { flex-wrap: wrap; }
   .address label { order: -1; flex-basis: 100%; }
 }
+
+.preview-pane { flex: none; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(37%, 530px); border-left: 1px solid hsl(var(--border)); }
+.preview-pane header { padding: 12px 14px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.preview-pane p { place-self: center; color: hsl(var(--muted-foreground)); }
+@media (max-width: 900px) {
+  .preview-pane { position: absolute; inset: 0 0 0 auto; width: min(86%, 380px); background: hsl(var(--background)); z-index: 3; }
+}

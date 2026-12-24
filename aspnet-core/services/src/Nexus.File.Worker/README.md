@@ -30,7 +30,7 @@
 | Cleanup | 存储清理 | 1 |
 | UploadMerge | 上传合并与校验 | 2 |
 
-本期已装配 UploadMerge、BatchFiles、MergeTags、Archive、Cleanup 和 Recalculate 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
+本期已装配 Thumbnail、UploadMerge、BatchFiles、MergeTags、Archive、Cleanup 和 Recalculate 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
 
 ## 处理器约定
 
@@ -66,3 +66,9 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 四项均为正整数。多副本按数据库锁登记清理任务，共用租约和分类重试。每轮各取最多 500 份到期文件、Blob、会话或过期记录。按文件提交永久删除。未完成收尾的标签合并和大型目录删除失败任务保留，避免释放控制入口后仍锁定源数据。物理回收只使用 Enabled、Draining 的原实例，ReadOnly、Disabled 等恢复可写再处理。Blob 等待期固定 24 小时。
 
 上传保留参数与 [API](../Nexus.File.HttpApi.Host/README.md#上传请求恢复) 一致。清理跳过正在写入或正在合并的会话。会话完成、取消或过期后，先清理存储端临时数据并复核完整对象是否属于已登记 Blob。清理成功后删除分片记录，标记 Cleaned。到期再清理会话，成功请求映射按自身到期时间独立移除。旧版本没有到期时间的完成会话按创建时间加 SessionDays 计算。物理删除失败保留登记，重试期间拒绝引用正在删除的 Blob。S3 所需权限和桶侧策略见[存储配置](../../../modules/file/src/Nexus.File.Storage/README.md)。
+
+## 图片缩略图
+
+先执行 BlobThumbnails 迁移。新上传或追加图片版本时，同一 Blob 只登记一项 Thumbnail 任务。至少在一个 Worker 启用该组，默认并发 2。SkiaSharp 解码单帧，原件上限 32 MiB，像素上限 2400 万。按实例并发预留内存及原生库运行环境。无需安装 kkFileView。
+
+失败后原件仍然可用。修复存储或运行环境后，可在任务保留期内按[任务契约](../../../../docs/file/organization/openapi.yaml)筛选失败的 Thumbnail 任务并执行 retry。成功后刷新文件列表。两档 PNG 与任务完成在同一短事务提交，随 Blob 级联清理。该迁移不扫描或转换升级前的文件。

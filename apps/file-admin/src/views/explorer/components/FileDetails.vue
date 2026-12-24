@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PreviewTarget } from '#/api/file/preview';
 import type { FileDetail, Operation, Source, Version } from '#/api/file';
 import { ref, watch } from 'vue';
 import { Download, X } from 'lucide-vue-next';
@@ -7,7 +8,7 @@ import { downloadUrl, getFile, getHistory, getSources, getVersions, restoreVersi
 import { operations, sizeText, tabs, timeText } from '../config/display';
 
 const props = defineProps<{ fileId: string; locations: boolean }>();
-const emit = defineEmits<{ close: []; open: [id: string]; restored: [] }>();
+const emit = defineEmits<{ close: []; preview: [target: PreviewTarget]; open: [id: string]; restored: [] }>();
 const tab = ref<typeof tabs[number]>('基本信息');
 const detail = ref<FileDetail>();
 const versions = ref<Version[]>([]);
@@ -126,6 +127,7 @@ watch(() => [props.fileId, props.locations], () => {
           <p>{{ item.originalFileName }} · {{ timeText(item.creationTime) }}</p>
           <p>{{ item.description || '暂无说明' }}</p>
           <div class="actions">
+            <button @click="emit('preview', { ...item, fileId: detail.fileId, fileName: item.originalFileName })">预览 V{{ item.version }}</button>
             <a :href="downloadUrl(detail.fileId, item.versionId)" download><Download :size="14" />下载 V{{ item.version }}</a>
             <button v-if="item.version !== detail.version" @click="restore(item)">恢复 V{{ item.version }}</button>
           </div>
