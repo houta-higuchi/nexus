@@ -7,6 +7,10 @@ public interface IUploadAppService : IApplicationService
 {
     Task<UploadLookupDto> CreateAsync(CreateUploadInput input, CancellationToken ct);
 
+    Task<UploadLookupDto> CorrectAsync(Guid uploadId, CorrectUploadInput input, CancellationToken ct);
+
+    Task<UploadLookupDto> FindAsync(string requestId, CancellationToken ct);
+
     Task<UploadLookupDto> GetAsync(Guid uploadId, CancellationToken ct);
 
     Task UploadPartAsync(Guid uploadId, int partNumber, IRemoteStreamContent content, CancellationToken ct);

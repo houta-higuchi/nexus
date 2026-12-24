@@ -39,6 +39,59 @@ public sealed class UploadSessionTests
         Assert.Equal(0, Multipart(0).PartCount);
     }
 
+    [Fact]
+    public void Idle_expiry_preserves_a_terminal_status_for_thirty_days_from_the_deadline()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var policy = new UploadRetention();
+        var session = UploadSession.Multipart(Guid.NewGuid(), Guid.NewGuid(), "a", 3, "{}", null);
+        session.Refresh(start, policy);
+        Assert.Equal("Uploading", session.StatusAt(start.AddHours(23), policy));
+        Assert.Equal("Expired", session.StatusAt(start.AddDays(1), policy));
+        Assert.Equal("Expired", session.StatusAt(start.AddDays(30), policy));
+        Assert.Equal(UploadErrorCodes.UploadMissing,
+            Assert.Throws<BusinessException>(() => session.StatusAt(start.AddDays(31), policy)).Code);
+        Assert.Equal(UploadErrorCodes.UploadConflict,
+            Assert.Throws<BusinessException>(() => session.Refresh(start.AddDays(2), policy)).Code);
+    }
+
+    [Fact]
+    public void Cancelled_request_cannot_be_reactivated_or_extended_by_late_requests()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var policy = new UploadRetention { IdleHours = 4, TerminalDays = 2 };
+        var session = UploadSession.Multipart(Guid.NewGuid(), Guid.NewGuid(), "a", 3, "{}", null);
+        session.Refresh(start, policy);
+        Assert.Equal("Expired", session.StatusAt(start.AddHours(4), policy));
+        session.Cancel(start, policy);
+        session.Cancel(start.AddDays(1), policy);
+        Assert.Equal("Cancelled", session.StatusAt(start.AddDays(1), policy));
+        Assert.Equal(UploadErrorCodes.UploadConflict,
+            Assert.Throws<BusinessException>(() => session.Refresh(start.AddDays(1), policy)).Code);
+        Assert.Equal(UploadErrorCodes.UploadMissing,
+            Assert.Throws<BusinessException>(() => session.StatusAt(start.AddDays(2), policy)).Code);
+    }
+
+    [Fact]
+    public void Completed_request_outlives_the_seven_day_session_until_day_thirty()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var policy = new UploadRetention();
+        var session = UploadSession.Multipart(Guid.NewGuid(), Guid.NewGuid(), "a", 0, "{}", null);
+        var request = new UploadRequest(session.Id, "key", "{}");
+        session.BeginMerge([], start, policy);
+        session.FinishMerge("digest");
+        session.Complete(Guid.NewGuid());
+        session.SaveResult("result", start, policy);
+        request.RecordResult(session, start, policy);
+        Assert.Equal("Completed", session.StatusAt(start.AddDays(6), policy));
+        Assert.Equal(UploadErrorCodes.UploadMissing,
+            Assert.Throws<BusinessException>(() => session.StatusAt(start.AddDays(7), policy)).Code);
+        Assert.Equal("result", request.ResultAt(start.AddDays(8)));
+        Assert.Equal("result", request.ResultAt(start.AddDays(29)));
+        Assert.Null(request.ResultAt(start.AddDays(30)));
+    }
+
     private static void AssertInvalid(Action action) =>
         Assert.Equal(UploadErrorCodes.InvalidUpload, Assert.Throws<BusinessException>(action).Code);
 }

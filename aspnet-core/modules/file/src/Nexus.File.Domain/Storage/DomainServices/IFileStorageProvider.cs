@@ -1,8 +1,13 @@
+using Nexus.File.Uploads;
+
 namespace Nexus.File.Storage;
 
 public interface IFileStorageProvider
 {
     Task<string> WriteAsync(StorageInstance storage, string objectKey, Stream input, long size, CancellationToken ct);
+
+    Task<string?> GetVerifiedDigestAsync(StorageInstance storage, UploadSession session,
+        IReadOnlyList<UploadPart> parts, CancellationToken ct);
 
     Task DeleteAsync(StorageInstance storage, string objectKey);
 }

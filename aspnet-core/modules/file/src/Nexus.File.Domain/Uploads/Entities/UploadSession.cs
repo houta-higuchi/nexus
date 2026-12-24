@@ -24,11 +24,13 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
     {
     }
 
-    public UploadSession(Guid id, Guid storageId, string originalFileName, string contentType, long fileSize, string metadata)
+    public UploadSession(Guid id, Guid storageId, string originalFileName, string contentType, long fileSize, string metadata,
+        string? expectedSha256 = null)
         : base(id)
     {
         if (fileSize is < 0 or > UploadLimits.MaxFileSize)
             throw new BusinessException(UploadErrorCodes.InvalidUpload);
+        _expectedSha256 = expectedSha256;
         _storageId = storageId;
         var key = id.ToString("N");
         _objectKey = $"blobs/{key[..2]}/{key[2..4]}/{key}";
@@ -144,9 +146,19 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
         private set { _versionId = value; }
     }
 
-    public void Refresh(DateTime now)
+    public string StatusAt(DateTime now, UploadRetention policy)
     {
-        _expiresAt = now.AddHours(24);
+        var deadline = _expiresAt ?? CreationTime.AddHours(policy.IdleHours);
+        if (now < deadline) return _status;
+        if (_status is not ("Cancelled" or "Completed" or "Expired") && now < deadline.AddDays(policy.TerminalDays)) return "Expired";
+        throw new BusinessException(UploadErrorCodes.UploadMissing);
+    }
+
+    public void Refresh(DateTime now, UploadRetention policy)
+    {
+        if (_expiresAt.HasValue && StatusAt(now, policy) is "Expired" or "Cancelled" or "Completed")
+            throw new BusinessException(UploadErrorCodes.UploadConflict);
+        _expiresAt = now.AddHours(policy.IdleHours);
     }
 
     public long RequirePart(int number)
@@ -156,22 +168,31 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
         return ExpectedSize(number);
     }
 
-    public void RecordPart(UploadPart part, int receivedCount, DateTime now)
+    public void RecordPart(UploadPart part, int receivedCount, DateTime now, UploadRetention policy)
     {
         if (RequirePart(part.PartNumber) != part.Size || part.UploadId != Id)
             throw new BusinessException(UploadErrorCodes.InvalidUpload);
-        Refresh(now);
+        Refresh(now, policy);
         if (receivedCount + 1 == PartCount) _status = "Uploaded";
     }
 
-    public void Cancel()
+    public void CorrectMetadata(string metadata, DateTime now, UploadRetention policy)
     {
-        if (_status is "Completed" or "Expired")
+        if (StatusAt(now, policy) is not ("Uploading" or "Uploaded" or "Merged"))
             throw new BusinessException(UploadErrorCodes.UploadConflict);
-        _status = "Cancelled";
+        _metadata = metadata;
     }
 
-    public void BeginMerge(IReadOnlyList<UploadPart> parts, DateTime now)
+    public void Cancel(DateTime now, UploadRetention policy)
+    {
+        if (StatusAt(now, policy) is "Completed" or "Expired")
+            throw new BusinessException(UploadErrorCodes.UploadConflict);
+        if (_status == "Cancelled") return;
+        _status = "Cancelled";
+        _expiresAt = now.AddDays(policy.TerminalDays);
+    }
+
+    public void BeginMerge(IReadOnlyList<UploadPart> parts, DateTime now, UploadRetention policy)
     {
         if (_status is "Cancelled" or "Expired")
             throw new BusinessException(UploadErrorCodes.UploadConflict);
@@ -184,7 +205,7 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
         }
         _status = "Merging";
-        Refresh(now);
+        Refresh(now, policy);
     }
 
     public void AbortMerge()
@@ -194,7 +215,8 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
 
     public void VerifyDigest(string sha256)
     {
-        if (_expectedSha256 != null && _expectedSha256 != sha256)
+        if (_expectedSha256 != null && _expectedSha256 != sha256 ||
+            _mergedSha256 != null && _mergedSha256 != sha256)
             throw new BusinessException(UploadErrorCodes.InvalidUpload);
     }
 
@@ -206,15 +228,18 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
         _mergedSha256 = sha256;
     }
 
-    public void SaveResult(string result)
+    public void SaveResult(string result, DateTime now, UploadRetention policy)
     {
         if (_status != "Completed") throw new InvalidOperationException();
         _result = result;
+        _expiresAt = now.AddDays(policy.SessionDays);
     }
 
     public UploadPart RecordContent(string sha256)
     {
-        if (_status != "Uploading") throw new InvalidOperationException();
+        if (_status != "Uploading" || _multipartSize != null)
+            throw new BusinessException(UploadErrorCodes.UploadConflict);
+        VerifyDigest(sha256);
         _status = "Merged";
         _mergedSha256 = sha256;
         return new UploadPart(Id, 1, _fileSize, sha256);

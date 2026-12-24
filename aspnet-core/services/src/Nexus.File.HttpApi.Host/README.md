@@ -35,3 +35,27 @@ curl --fail-with-body -X POST "$base/$id/complete"
 客户端从 1 开始编号，按创建时返回的 partSize 切分，末片只发送剩余字节。GET 返回已接收闭区间，重启后只补缺片。完成请求同步合并，另一个请求正在合并时返回 202，已完成时返回同一结果。取消未完成的会话用 `DELETE /api/file/uploads/{uploadId}`。分片写入与取消成功均返回空的 204。
 
 两种入口均限制单文件最多 10 GiB。普通上传仅此路由放宽 Kestrel 请求限制至文件上限加 8 MiB，表单文件超过 64 KiB 缓冲阈值后写入临时磁盘。代理也需要相应的请求大小和超时配置。分片上传默认 8 MiB，临时对象位于 `parts/{会话 ID 无连字符}/`。请给分片与合并对象预留至少两份文件的空间，另计并行请求和重试开销。已完成及取消会话的临时数据由后续清理任务回收，当前不会定期清除。
+
+## 上传请求恢复
+
+先应用 UploadRequestRecovery 迁移。两种上传都可在 metadata 中提供 requestId，建议为每次新上传生成 UUID。普通上传会在已有的表单缓冲上计算 SHA-256，再登记请求。重放时必须使用首次创建参数。相同标识和不同内容返回 409。测试联调环境内请求标识全局唯一。
+
+```sh
+base=http://127.0.0.1:5086/api/file/uploads
+request=$(uuidgen)
+curl --fail-with-body -H 'Content-Type: application/json' \
+  -d "{\"originalFileName\":\"sample\",\"fileSize\":3,\"metadata\":{\"requestId\":\"$request\"}}" "$base"
+id=$(curl --fail-with-body -sS "$base/by-request/$request" | jq -r .uploadId)
+curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileName":"新名称"}' "$base/$id/metadata"
+```
+
+找回时若已完成，直接使用返回的文件和版本信息。未完成时可修正 fileName、description、properties，省略的字段保留原值。提交遇到暂时故障且完整对象已落盘时，重试 `POST /api/file/uploads/{uploadId}/complete` 即可，无须再发送文件。普通上传未传完时重发原表单。取消或过期后改用新标识。
+
+各副本使用同一组正整数配置，重启生效。空闲期限在创建和有效活动时写入，完成或取消保留期限在相应事件发生时写入。过期会话按原空闲期限加终态保留天数判断。超期记录不再可查，物理回收由后续清理任务处理。
+
+| 环境变量 | 默认值 | 作用 |
+| --- | ---: | --- |
+| `File__UploadRetention__IdleHours` | 24 | 未完成会话的空闲小时数 |
+| `File__UploadRetention__SessionDays` | 7 | 完成后按 uploadId 查询的天数 |
+| `File__UploadRetention__ResultDays` | 30 | 完成后独立保留请求映射和结果的天数 |
+| `File__UploadRetention__TerminalDays` | 30 | 取消或过期后保留终态的天数 |
