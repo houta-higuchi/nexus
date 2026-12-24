@@ -11,3 +11,5 @@
 [目录规则](Directories/DirectoryTests.cs) 验证同级及根级名称、同名文件和目录环。
 
 [标签测试](Tags/TagTests.cs) 验证一级名称规范化、值的类型要求及含分隔符的子标签原值。
+
+[归档测试](Archives/ArchiveTests.cs) 验证有序匹配、缺失、多值冲突、大小写和路径可逆转义。

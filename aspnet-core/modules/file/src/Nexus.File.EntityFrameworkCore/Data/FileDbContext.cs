@@ -1,3 +1,4 @@
+using Nexus.File.Archives;
 using Nexus.File.Tags;
 using Nexus.File.Directories;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,26 @@ public class FileDbContext : AbpDbContext<FileDbContext>
 {
     public FileDbContext(DbContextOptions<FileDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<ArchiveRule> ArchiveRules
+    {
+        get { return Set<ArchiveRule>(); }
+    }
+
+    public DbSet<ArchiveRuleItem> ArchiveRuleItems
+    {
+        get { return Set<ArchiveRuleItem>(); }
+    }
+
+    public DbSet<ArchiveException> ArchiveExceptions
+    {
+        get { return Set<ArchiveException>(); }
+    }
+
+    public DbSet<ArchiveRuleDirectory> ArchiveRuleDirectories
+    {
+        get { return Set<ArchiveRuleDirectory>(); }
     }
 
     public DbSet<Tag> Tags

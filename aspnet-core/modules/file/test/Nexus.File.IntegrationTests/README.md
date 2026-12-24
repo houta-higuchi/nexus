@@ -13,3 +13,5 @@
 [目录测试](Directories/DirectoryTests.cs) 共用[文件 API 测试宿主](Fixtures/FileApiTestBase.cs)。覆盖目录、上传目标、分页、剪切、复制、并发来源、非空删除及 Worker 分批处理。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~DirectoryTests`。
 
 [标签测试](Tags/TagTests.cs) 验证 PostgreSQL 关联约束、并发同值、两种上传、元数据修正、生命周期、文件标签修订、归档登记和副本。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~TagTests`。
+
+[归档测试](Archives/ArchiveTests.cs) 覆盖规则管理、双修订号、真实 Worker、异常、启停与维护关系。在隔离 PostgreSQL 以触发器记录事务并在移除来源后注入可重试错误。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveTests`。

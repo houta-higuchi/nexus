@@ -46,6 +46,7 @@ public class DirectoryManager : DomainService
         var directory = await _directories.FindAsync(id, cancellationToken: ct)
             ?? throw new BusinessException(DirectoryErrorCodes.Missing);
         await _tree.RequireWritableAsync(id, ct);
+        await _tree.RequireUnmanagedAsync(id, false, ct);
         if (parentId.HasValue) await _tree.RequireWritableAsync(parentId.Value, ct);
         var path = parentId.HasValue ? await _tree.GetPathAsync(parentId.Value, ct) : [];
         directory.Relocate(path.Select(d => d.Id).ToArray(), name);
@@ -59,6 +60,7 @@ public class DirectoryManager : DomainService
     public virtual async Task<Guid?> DeleteAsync(Guid id, bool confirm, CancellationToken ct)
     {
         await _tree.LockTreeAsync(ct);
+        await _tree.RequireUnmanagedAsync(id, true, ct);
         if (await _tree.LockAndCheckContentsAsync(id, ct) && !confirm)
             throw new BusinessException(DirectoryErrorCodes.NotEmpty);
         if (confirm && await _tree.IsLargeAsync(id, ct))

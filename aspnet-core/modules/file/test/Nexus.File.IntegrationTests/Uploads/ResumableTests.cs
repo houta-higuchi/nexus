@@ -502,6 +502,7 @@ public sealed class ResumableTests : IAsyncLifetime
         }
         await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => CompleteAsync()));
         using var restarted = await StartAsync();
+        _environment.Settings["File:Worker:Groups:UploadMerge"] = "2";
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
         Task<IHost> WorkerAsync() => FileWorker.CreateAsync([], _environment.Settings, configure: services =>

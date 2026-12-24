@@ -2,6 +2,10 @@ namespace Nexus.File.Directories;
 
 public interface IDirectoryRepository
 {
+    Task RequireUnmanagedAsync(Guid id, bool deleting, CancellationToken ct);
+
+    Task<(Guid[] Maintained, Guid[] Roots)> ProtectionAsync(Guid[] ids, CancellationToken ct);
+
     Task LockTreeAsync(CancellationToken ct);
 
     Task<VirtualDirectory[]> GetPathAsync(Guid id, CancellationToken ct);

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Nexus.File.Archives;
 using Volo.Abp.Domain.Entities.Auditing;
 
 namespace Nexus.File.Tasks;
@@ -24,6 +26,12 @@ public class FileTask : CreationAuditedAggregateRoot<Guid>
         _type = group.ToString();
         _status = "Pending";
     }
+
+    public static FileTask Recalculate(Guid id, Guid ruleId, long revision) =>
+        new FileTask(id, ruleId, FileTaskGroup.Recalculate)
+        {
+            Progress = JsonSerializer.Serialize(new ArchiveProgress(revision, null, 0))
+        };
 
     public static FileTask DeleteDirectory(Guid id, Guid directoryId)
     {

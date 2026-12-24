@@ -19,6 +19,7 @@ internal sealed class FileTagConfiguration : IEntityTypeConfiguration<FileTag>
         builder.ToTable("FileTags", table => table.HasCheckConstraint("CK_FileTags_Type",
             """("Type" = 'Normal') = ("TagValueId" IS NULL)"""));
         builder.ConfigureByConvention();
+        builder.HasIndex(t => new { t.TagId, t.FileId });
         builder.HasIndex(t => new { t.FileId, t.TagId, t.TagValueId }).IsUnique().AreNullsDistinct(false);
         builder.HasOne<StoredFile>().WithMany().HasForeignKey(t => t.FileId);
         builder.HasOne<Tag>().WithMany().HasForeignKey(t => new { t.TagId, t.Type })

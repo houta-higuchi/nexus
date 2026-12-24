@@ -16,6 +16,30 @@ public sealed class EfCoreDirectoryRepository : IDirectoryRepository, ITransient
         _databases = databases;
     }
 
+    public async Task RequireUnmanagedAsync(Guid id, bool deleting, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        if (deleting)
+        {
+            var tree = Subtree(db, id);
+            if (await db.ArchiveRules.AnyAsync(r => tree.Contains(r.RootDirectoryId), ct) ||
+                await db.ArchiveRuleDirectories.AnyAsync(d => tree.Contains(d.DirectoryId), ct))
+                throw new BusinessException(ArchiveErrorCodes.Maintained);
+        }
+        else if (await db.ArchiveRuleDirectories.AnyAsync(d => d.DirectoryId == id, ct))
+            throw new BusinessException(ArchiveErrorCodes.Maintained);
+    }
+
+    public async Task<(Guid[] Maintained, Guid[] Roots)> ProtectionAsync(Guid[] ids, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        var maintained = await db.ArchiveRuleDirectories.Where(d => ids.Contains(d.DirectoryId))
+            .Select(d => d.DirectoryId).Distinct().ToArrayAsync(ct);
+        var roots = await db.ArchiveRules.Where(r => ids.Contains(r.RootDirectoryId))
+            .Select(r => r.RootDirectoryId).Distinct().ToArrayAsync(ct);
+        return (maintained, roots);
+    }
+
     public async Task LockTreeAsync(CancellationToken ct)
     {
         // 移动不同节点也可能共同形成环。仅结构变更持有事务锁，不阻塞浏览或文件来源变更。
