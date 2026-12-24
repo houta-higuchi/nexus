@@ -1,0 +1,41 @@
+using Nexus.File.Files;
+using Nexus.File.Tasks;
+using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Domain.Services;
+using Volo.Abp.Guids;
+
+namespace Nexus.File.Uploads;
+
+public class UploadPublisher : DomainService
+{
+    private readonly IGuidGenerator _ids;
+    private readonly IBlobRepository _blobs;
+    private readonly IRepository<StoredFile, Guid> _files;
+    private readonly IRepository<FileVersion, Guid> _versions;
+    private readonly IRepository<FileTask, Guid> _tasks;
+
+    public UploadPublisher(IGuidGenerator ids, IBlobRepository blobs, IRepository<StoredFile, Guid> files,
+        IRepository<FileVersion, Guid> versions, IRepository<FileTask, Guid> tasks)
+    {
+        _ids = ids;
+        _blobs = blobs;
+        _files = files;
+        _versions = versions;
+        _tasks = tasks;
+    }
+
+    public virtual async Task<(StoredFile File, FileTask Task, Blob Blob)> PublishAsync(UploadSession session, string digest,
+        string name, string? description, string properties, CancellationToken ct)
+    {
+        var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, digest, session.FileSize);
+        var blob = await _blobs.GetOrInsertAsync(candidate, ct);
+        var file = new StoredFile(_ids.Create(), name, description, properties, _ids.Create());
+        var version = new FileVersion(file, blob.Id, session.OriginalFileName, session.ContentType);
+        var task = new FileTask(_ids.Create(), file.Id);
+        await _files.InsertAsync(file, cancellationToken: ct);
+        await _versions.InsertAsync(version, cancellationToken: ct);
+        await _tasks.InsertAsync(task, cancellationToken: ct);
+        session.Complete(version.Id);
+        return (file, task, blob);
+    }
+}

@@ -3,16 +3,16 @@ info:
   title: Nexus File 上传与下载
   version: 0.2.0-draft
   description: |
-    设计评审稿，尚未部署。仅测试环境的上传流程免鉴权，下载沿用现有站点登录。
+    传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，下载沿用现有站点登录。
     DTO 成功时直接返回，普通错误沿用 ABP 的 error 结构。
     所有大小字段以字节计。上限 10 GiB（10737418240 字节），默认分片 8 MiB（8388608 字节），编号从 1 开始。
-    进度字段、范围响应和部分状态码为建议约定，详见 design.md。
+    范围响应、会话结果、空响应和默认存储错误约定已确认，详见 design.md。
 paths:
   /api/file/files:
     post:
       operationId: uploadFile
       summary: 一次上传新文件或追加版本
-      description: 新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
+      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，后续工单接入其余字段与大小边界。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -29,6 +29,7 @@ paths:
         '200': { $ref: '#/components/responses/Completed' }
         '202': { $ref: '#/components/responses/Processing' }
         '400': { $ref: '#/components/responses/Invalid' }
+        '401': { description: 未登录且未开启测试上传联调 }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
@@ -102,7 +103,7 @@ paths:
     get:
       operationId: findUpload
       summary: 通过业务请求标识找回会话或结果
-      description: 完成会话默认保留 7 天，完成结果映射默认保留 30 天。取消或过期后，在记录保留期内可凭原标识查询终态。
+      description: 完成会话默认保留 7 天，完成结果映射默认保留 30 天。取消或过期的终态记录默认保留 30 天，保留期可配置。
       parameters:
         - in: path
           name: requestId
@@ -270,7 +271,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unavailable:
-      description: 默认存储缺失或不可写时拒绝新上传，建议错误码 Nexus.File:DefaultStorageUnavailable。提交阶段遇到依赖故障时，恢复后先查会话，再决定是否重试完成。
+      description: 默认存储缺失或不可写时拒绝新上传，返回 503 和错误码 Nexus.File:DefaultStorageUnavailable。提交阶段遇到依赖故障时，恢复后先查会话，再决定是否重试完成。
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

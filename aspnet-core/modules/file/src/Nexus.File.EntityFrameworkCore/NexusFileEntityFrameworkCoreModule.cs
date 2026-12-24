@@ -14,6 +14,6 @@ public class NexusFileEntityFrameworkCoreModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
-        context.Services.AddNexusDbContext<FileDbContext>();
+        context.Services.AddNexusDbContext<FileDbContext>(options => options.AddDefaultRepositories(includeAllEntities: true));
     }
 }

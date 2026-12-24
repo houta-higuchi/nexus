@@ -1,5 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.EntityFrameworkCore.Mapping;
+using Nexus.File.Files;
+using Nexus.File.Storage;
+using Nexus.File.Tasks;
+using Nexus.File.Uploads;
 using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
 
@@ -10,6 +14,41 @@ public class FileDbContext : AbpDbContext<FileDbContext>
 {
     public FileDbContext(DbContextOptions<FileDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<StorageInstance> StorageInstances
+    {
+        get { return Set<StorageInstance>(); }
+    }
+
+    public DbSet<StoredFile> Files
+    {
+        get { return Set<StoredFile>(); }
+    }
+
+    public DbSet<FileVersion> FileVersions
+    {
+        get { return Set<FileVersion>(); }
+    }
+
+    public DbSet<Blob> Blobs
+    {
+        get { return Set<Blob>(); }
+    }
+
+    public DbSet<UploadSession> UploadSessions
+    {
+        get { return Set<UploadSession>(); }
+    }
+
+    public DbSet<UploadPart> UploadParts
+    {
+        get { return Set<UploadPart>(); }
+    }
+
+    public DbSet<FileTask> FileTasks
+    {
+        get { return Set<FileTask>(); }
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
