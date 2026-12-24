@@ -10,10 +10,12 @@ corepack pnpm build
 
 按 [WebGateway 说明](../../aspnet-core/gateways/src/Nexus.WebGateway/README.md) 将 dist 部署到 File 站点。可单独执行 `corepack pnpm dev` 调试 5667 端口的资源，登录依赖同源 HTTPS 网关。Vben 副本维护见 [VENDOR.md](vendor/vben/VENDOR.md)。
 
-File.Access 允许进入工作台和查看用户信息。File.Workbench 额外开放“查看工作台详情”，服务端独立检查角色权限。顶部“切换应用”列出已授权且启用的应用，“全部应用”返回统一门户，点击头像进入统一个人中心。当前仅使用公开的同源认证接口，不依赖文件业务 API。
+File.Access 允许进入文件资源管理器、工作台和查看用户信息。File.Workbench 额外开放“查看工作台详情”，服务端独立检查角色权限。顶部“切换应用”列出已授权且启用的应用，“全部应用”返回统一门户，点击头像进入统一个人中心。资源管理器位于 `/#/explorer`，工作台继续使用 `/#/workspace`。File 网关配置 `Site=File` 和 `File__Api` 指向已迁移的 [File API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) HTTPS 源。浏览器通过同源 `/api/file/` 调用，修改请求带防伪头。未配置 API 时可从右上角进入工作台。
 
-## 表单和弹窗契约测试
+进入资源管理器先尝试按登录用户恢复上次目录。点击「文件目录」管理根级文件夹。地址栏输入绝对虚拟路径，保留目录名中的 %2F 等转义。右键选择添加到其他目录、复制或剪切后，在目标目录粘贴。拖动到文件夹时，目录内移动手动来源，扁平视图添加关联。自动归档来源由规则维护。文件回收和目录删除的语义见[管理契约](../../docs/file/organization/openapi.yaml)。
+
+## 浏览器集成测试
 
 在本应用根目录执行 `corepack pnpm test`。测试通过 Node 测试框架和 `playwright-core` 启动本机 Google Chrome，可用 `CHROME_PATH` 指定兼容的 Chrome 或 Chromium 可执行文件。
 
-测试在回环地址临时端口启动 Vite，通过本应用的 [表单和弹窗](src/hooks/index.ts) 与本地适配器验证独立表单、无表单弹窗及插槽组合。每个用例使用独立浏览器上下文，无需启动网关或后端。
+测试在回环地址临时端口启动 Vite，通过本应用的 [表单和弹窗](src/hooks/index.ts) 与本地适配器验证独立表单、无表单弹窗及插槽组合。[资源管理器集成测试](tests/explorer.test.mjs) 拦截同源 BFF 和 File 请求，覆盖导航、选择、文件写入、读取重试、版本及回收站。每个用例使用独立浏览器上下文，无需启动网关或后端。设置 FILE_SCREENSHOT 为可写 PNG 绝对路径可保存目录浏览示例。

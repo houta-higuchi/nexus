@@ -53,6 +53,12 @@ public class FileSsoTests
                 await page.GetByRole(AriaRole.Navigation, new() { Name = "应用列表" }).GetByText("File").ClickAsync();
             }
             else await page.GotoAsync(site.FileHome);
+            if (name != "reader")
+            {
+                await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "文件资源管理器" }))
+                    .ToBeVisibleAsync(new() { Timeout = 30000 });
+                await page.GetByRole(AriaRole.Link, new() { Name = "文件工作台" }).ClickAsync();
+            }
             return page;
         }
 

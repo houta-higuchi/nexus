@@ -88,13 +88,36 @@ public class FileAppService : ApplicationService, IFileAppService
         var offset = input.GetOffset();
         var files = await _selection.MatchAsync(input, ct);
         var total = await AsyncExecuter.LongCountAsync(files, ct);
-        var query = from f in files
-                    join v in await _versions.GetQueryableAsync() on f.CurrentVersionId equals v.Id
-                    join b in await _blobs.GetQueryableAsync() on v.BlobId equals b.Id
-                    orderby f.Name, f.Id
-                    select new FileItemDto(f.Id, f.Name, v.Id, v.VersionNumber, b.FileSize,
-                        v.Extension, f.LastModificationTime ?? f.CreationTime);
-        return new PageResultDto<FileItemDto>(total,
+        var rows = from f in files
+                   join v in await _versions.GetQueryableAsync() on f.CurrentVersionId equals v.Id
+                   join b in await _blobs.GetQueryableAsync() on v.BlobId equals b.Id
+                   select new { f.Id, f.Name, f.CreationTime, f.CurrentVersionId, v.VersionNumber, b.FileSize,
+                       v.Extension, ModifiedAt = f.LastModificationTime ?? f.CreationTime };
+        var sorted = input.Sort switch
+        {
+            "modified" => rows.OrderByDescending(x => x.ModifiedAt),
+            "created" => rows.OrderByDescending(x => x.CreationTime),
+            "size" => rows.OrderByDescending(x => x.FileSize),
+            _ => rows.OrderBy(x => x.Name)
+        };
+        var page = await AsyncExecuter.ToListAsync(sorted.ThenBy(x => x.Id).Skip(offset).Take(input.PageSize), ct);
+        var tags = await GetTagsAsync(page.Select(x => x.Id).ToArray(), ct);
+        return new PageResultDto<FileItemDto>(total, page.Select(x => new FileItemDto(x.Id, x.Name, x.CurrentVersionId,
+            x.VersionNumber, x.FileSize, x.Extension, x.ModifiedAt, tags[x.Id].ToArray())).ToArray());
+    }
+
+    public virtual async Task<PageResultDto<FileVersionItemDto>> GetVersionsAsync(Guid fileId, PageInput input, CancellationToken ct)
+    {
+        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        var offset = input.GetOffset();
+        var file = await _manager.RequireFileAsync(fileId, ct);
+        var query = from version in await _versions.GetQueryableAsync()
+                    join blob in await _blobs.GetQueryableAsync() on version.BlobId equals blob.Id
+                    where version.FileId == fileId && version.VersionNumber <= file.CurrentVersionNumber
+                    orderby version.VersionNumber descending
+                    select new FileVersionItemDto(version.Id, version.VersionNumber, version.OriginalFileName,
+                        version.Description, blob.FileSize, version.CreationTime, version.CreatorId);
+        return new PageResultDto<FileVersionItemDto>(file.CurrentVersionNumber,
             await AsyncExecuter.ToListAsync(query.Skip(offset).Take(input.PageSize), ct));
     }
 
@@ -159,18 +182,24 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         var version = await _manager.RequireVersionAsync(file, file.CurrentVersionId, ct);
         var blob = await _blobs.GetAsync(version.BlobId, cancellationToken: ct);
+        var tags = await GetTagsAsync([file.Id], ct);
+        return new FileDetailDto(file.Id, file.Name, version.Id, version.VersionNumber, blob.FileSize,
+            version.Extension, file.LastModificationTime ?? file.CreationTime, file.Description,
+            JsonSerializer.Deserialize<JsonElement>(file.Properties), file.CreatorId, file.CreationTime, file.TagRevision,
+            tags[file.Id].ToArray());
+    }
+
+    private async Task<ILookup<Guid, FileTagDto>> GetTagsAsync(Guid[] fileIds, CancellationToken ct)
+    {
         var query = from link in await _fileTags.GetQueryableAsync()
                     join tag in await _tags.GetQueryableAsync() on link.TagId equals tag.Id
                     join value in await _values.GetQueryableAsync() on link.TagValueId equals value.Id into children
                     from child in children.DefaultIfEmpty()
-                    where link.FileId == file.Id
+                    where fileIds.Contains(link.FileId)
                     orderby tag.NormalizedName, child.Value
-                    select new FileTagDto(tag.Id, tag.Name, tag.Type, link.TagValueId,
-                        child == null ? null : child.Value, tag.IsEnabled && (child == null || child.IsEnabled));
-        return new FileDetailDto(file.Id, file.Name, version.Id, version.VersionNumber, blob.FileSize,
-            version.Extension, file.LastModificationTime ?? file.CreationTime, file.Description,
-            JsonSerializer.Deserialize<JsonElement>(file.Properties), file.CreatorId, file.CreationTime, file.TagRevision,
-            (await AsyncExecuter.ToListAsync(query, ct)).ToArray());
+                    select new { link.FileId, Tag = new FileTagDto(tag.Id, tag.Name, tag.Type, link.TagValueId,
+                        child == null ? null : child.Value, tag.IsEnabled && (child == null || child.IsEnabled)) };
+        return (await AsyncExecuter.ToListAsync(query, ct)).ToLookup(x => x.FileId, x => x.Tag);
     }
 
     [UnitOfWork(isTransactional: true)]

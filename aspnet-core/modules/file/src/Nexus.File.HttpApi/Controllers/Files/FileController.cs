@@ -22,6 +22,10 @@ public class FileController : ControllerBase, IFileAppService
     public Task<PageResultDto<FileItemDto>> GetListAsync([FromQuery] FileListInput input, CancellationToken ct) =>
         _files.GetListAsync(input, ct);
 
+    [HttpGet("{fileId:guid}/versions")]
+    public Task<PageResultDto<FileVersionItemDto>> GetVersionsAsync(Guid fileId, [FromQuery] PageInput input, CancellationToken ct) =>
+        _files.GetVersionsAsync(fileId, input, ct);
+
     [HttpGet("{fileId:guid}/sources")]
     public Task<PageResultDto<SourceDto>> GetSourcesAsync(Guid fileId, [FromQuery] PageInput input, CancellationToken ct) =>
         _files.GetSourcesAsync(fileId, input, ct);

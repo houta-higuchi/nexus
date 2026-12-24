@@ -7,6 +7,14 @@ public sealed class FileListInput : PageInput
 {
     private Guid? _directoryId;
     private bool _unfiled;
+    private string? _sort;
+
+    [System.ComponentModel.DataAnnotations.RegularExpression("^(name|modified|created|size)$")]
+    public string? Sort
+    {
+        get { return _sort; }
+        set { _sort = value; }
+    }
 
     public FileListInput()
     {

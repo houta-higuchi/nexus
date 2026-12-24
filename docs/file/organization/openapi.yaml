@@ -371,6 +371,7 @@ paths:
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/PageSize' }
         - { in: query, name: parentId, schema: { type: string, format: uuid } }
+        - { in: query, name: name, description: 分页前精确匹配目录名（区分大小写）, schema: { type: string } }
       responses:
         '200':
           description: 子目录页
@@ -439,11 +440,12 @@ paths:
   /api/file/files:
     get:
       operationId: listFiles
-      summary: 按文件名和 ID 升序浏览，缺省为全部文件，每个文件只出现一次
+      summary: 默认按文件名和 ID 升序浏览，缺省为全部文件，每个文件只出现一次
       parameters:
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/PageSize' }
         - { in: query, name: directoryId, description: 限定直接关联的目录, schema: { type: string, format: uuid } }
+        - { in: query, name: sort, description: 名称升序或修改时间、创建时间、大小降序，同值按文件 ID 升序, schema: { type: string, enum: [name, modified, created, size], default: name } }
         - { in: query, name: unfiled, description: 限定没有任何目录关联的文件, schema: { type: boolean, default: false } }
       responses:
         '200':
@@ -598,6 +600,27 @@ paths:
                     properties:
                       items: { type: array, items: { $ref: '#/components/schemas/RecycledFile' } }
         '400': { $ref: '#/components/responses/Invalid' }
+  /api/file/files/{fileId}/versions:
+    get:
+      operationId: listFileVersions
+      summary: 当前有效文件的全部版本，按版本号降序
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 版本页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/FileVersionItem' } }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
   /api/file/files/{fileId}/history:
     get:
       operationId: listFileHistory
@@ -870,9 +893,20 @@ components:
         relatedId: { type: string, format: uuid, nullable: true, description: 新版本、标签或目录 ID }
         sourceId: { type: string, format: uuid, nullable: true, description: 复制源文件、恢复源版本、子标签值或归档规则 ID }
         name: { type: string, nullable: true, description: 改名后的名称或永久删除时的文件名 }
+    FileVersionItem:
+      type: object
+      required: [versionId, version, originalFileName, size, creationTime]
+      properties:
+        versionId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        originalFileName: { type: string }
+        description: { type: string, nullable: true }
+        size: { type: integer, format: int64, minimum: 0 }
+        creationTime: { type: string, format: date-time }
+        creatorId: { type: string, format: uuid, nullable: true }
     FileItem:
       type: object
-      required: [fileId, fileName, versionId, version, size, extension, modifiedAt]
+      required: [fileId, fileName, versionId, version, size, extension, modifiedAt, tags]
       properties:
         fileId: { type: string, format: uuid }
         fileName: { type: string }
@@ -881,6 +915,7 @@ components:
         size: { type: integer, format: int64, minimum: 0 }
         extension: { type: string }
         modifiedAt: { type: string, format: date-time }
+        tags: { type: array, items: { $ref: '#/components/schemas/FileTag' } }
     Source:
       type: object
       required: [directoryId, directoryName, sourceType]
@@ -893,11 +928,10 @@ components:
       allOf:
         - { $ref: '#/components/schemas/FileItem' }
         - type: object
-          required: [properties, creationTime, tagRevision, tags]
+          required: [properties, creationTime, tagRevision]
           properties:
             description: { type: string, nullable: true }
             properties: { type: object, additionalProperties: true }
             creatorId: { type: string, format: uuid, nullable: true }
             creationTime: { type: string, format: date-time }
             tagRevision: { type: integer, format: int64, minimum: 0 }
-            tags: { type: array, items: { $ref: '#/components/schemas/FileTag' } }

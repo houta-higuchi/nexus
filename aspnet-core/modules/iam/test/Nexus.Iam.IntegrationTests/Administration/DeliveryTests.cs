@@ -65,6 +65,7 @@ public class DeliveryTests
         await Expect(page.GetByText("角色管理")).ToHaveCountAsync(0);
         Assert.Equal(403, (await first.APIRequest.GetAsync(roles)).Status);
         await page.GotoAsync(site.FileHome);
+        await page.GetByRole(AriaRole.Link, new() { Name = "文件工作台" }).ClickAsync();
         var details = page.GetByText("查看工作台详情");
         await Expect(details).ToBeVisibleAsync(new() { Timeout = 30000 });
         Task<int> DetailsAsync() => page.EvaluateAsync<int>("async () => (await fetch('/bff/user/workbench')).status");
