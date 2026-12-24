@@ -1,6 +1,6 @@
 # 文件上传与下载接口设计
 
-**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
+**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联，[工单 11](changes/0015-s3.md) 接入 S3 兼容存储。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
 
 API 和 Worker 独立部署，项目边界、存储接口与任务分组见[模块技术架构](../architecture.md)和[第十二轮记录](changes/0005-api-worker-storage.md)。
 
@@ -259,9 +259,11 @@ ETag 使用双引号包裹版本 UUID，即便两个版本的内容相同也可�
 | 提供程序 | 暂存与合并 |
 | --- | --- |
 | 磁盘 | 在临时目录保存分片，按序合并成完整文件 |
-| S3 兼容对象存储 | 使用存储端的 Multipart Upload 保存分片并完成合并 |
+| S3 兼容对象存储 | 独立保存候选对象，在存储端通过 Multipart Upload 的 UploadPartCopy 合并已确认分片 |
 
 File 统一管理会话和进度，提供程序负责物理写入、暂存和合并。完整内容使用系统生成的唯一标识，例如 `blobs/a3/f2/a3f28c7e91b64b83a76b6d39cbd32710`。原始名称、扩展名和 MIME 类型保存在数据库中。虚拟目录调整和文件重命名不移动物理内容。
+
+S3 会话保存远端上传标识。取消时先提交终态，再中止远端上传，临时对象保留给清理任务。服务端对合并结果和重试复用的对象都执行完整校验，无完整摘要时逐片校验。范围下载直接请求指定字节区间。详见[适配器与配置](../../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)。
 
 首期预留存储迁移能力。后续按 Blob 复制并校验目标内容，切换引用后再延迟清理失去引用的源内容。迁移保持文件 ID、版本 ID、下载地址、文件名、标签和目录不变。
 

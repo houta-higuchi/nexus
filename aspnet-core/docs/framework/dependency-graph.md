@@ -12,7 +12,7 @@
 | Application.Contracts | 自身 Domain.Shared、公共契约能力 | 实体、DbContext、实现项目 |
 | Application | 自身领域与契约、公共应用能力、其他模块发布的契约 | EF Core、Npgsql、其他模块的仓储 |
 | EntityFrameworkCore | 自身领域、通用 EF 与对应提供程序 | Web 宿主、应用实现 |
-| [File.Storage](../../../docs/file/architecture.md) | 仅本模块 Domain，封装存储 SDK | 其他业务模块、应用实现及 EF Core |
+| [File.Storage](../../../docs/file/architecture.md) | 仅本模块 Domain，封装 AWSSDK.S3 | 其他业务模块、应用实现及 EF Core |
 | HttpApi | 应用契约与协议适配能力 | 业务实现及数据访问 |
 | 宿主 | 所需实现、模块和运行时装配 | 业务规则、测试项目 |
 | Framework 生产组件 | 职责所需的其他技术组件 | IAM 等业务项目、测试及示例 |

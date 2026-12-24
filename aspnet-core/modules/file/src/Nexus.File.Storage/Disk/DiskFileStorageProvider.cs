@@ -1,3 +1,4 @@
+using Nexus.File.Storage.Providers;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Nexus.File.Errors;
@@ -8,8 +9,8 @@ using Volo.Abp.DependencyInjection;
 
 namespace Nexus.File.Storage.Disk;
 
-[ExposeServices(typeof(IFileStorageProvider), typeof(IMultipartStorageProvider))]
-public sealed class DiskFileStorageProvider : IFileStorageProvider, IMultipartStorageProvider, ITransientDependency
+[ExposeServices(typeof(DiskFileStorageProvider))]
+public sealed class DiskFileStorageProvider : IStorageBackend, ITransientDependency
 {
     private const int BufferSize = 64 * 1024;
     private readonly IConfiguration _configuration;
@@ -40,6 +41,9 @@ public sealed class DiskFileStorageProvider : IFileStorageProvider, IMultipartSt
             throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable, innerException: error);
         }
     }
+
+    // 磁盘没有远端上传句柄，临时对象按会话异步清理。
+    public Task AbortAsync(StorageInstance storage, UploadSession session, CancellationToken ct) => Task.CompletedTask;
 
     public async Task<UploadPart> UploadPartAsync(StorageInstance storage, UploadSession session,
         int number, Stream input, CancellationToken ct)
@@ -123,34 +127,7 @@ public sealed class DiskFileStorageProvider : IFileStorageProvider, IMultipartSt
         {
             await using var input = new FileStream(Resolve(storage, session.ObjectKey), FileMode.Open,
                 FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            if (input.Length != session.FileSize) throw new BusinessException(UploadErrorCodes.InvalidUpload);
-            if (session.ExpectedSha256 != null || session.MergedSha256 != null)
-            {
-                var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(input, ct));
-                session.VerifyDigest(digest);
-                return digest;
-            }
-
-            // 未提供完整摘要时，以已登记的各片长度和摘要核实完整对象，不依赖暂存文件。
-            if (parts.Count != session.PartCount) throw new BusinessException(UploadErrorCodes.InvalidUpload);
-            using var full = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            using var partHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[BufferSize];
-            foreach (var part in parts)
-            {
-                for (var remaining = part.Size; remaining > 0;)
-                {
-                    var count = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(remaining, BufferSize)), ct);
-                    if (count == 0) throw new BusinessException(UploadErrorCodes.InvalidUpload);
-                    full.AppendData(buffer, 0, count);
-                    partHash.AppendData(buffer, 0, count);
-                    remaining -= count;
-                }
-                if (Convert.ToHexStringLower(partHash.GetHashAndReset()) != part.Sha256)
-                    throw new BusinessException(UploadErrorCodes.InvalidUpload);
-            }
-            if (input.Position != session.FileSize) throw new BusinessException(UploadErrorCodes.InvalidUpload);
-            return Convert.ToHexStringLower(full.GetHashAndReset());
+            return await StoredObjectVerifier.VerifyAsync(input, input.Length, session, parts, ct);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {

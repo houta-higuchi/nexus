@@ -49,14 +49,14 @@ flowchart LR
 
 ## 存储能力
 
-Domain 定义两个接口，磁盘和 S3 提供程序首期都实现两者。以下列出已确认的能力，具体参数和返回契约待细化。
+Domain 定义两个接口。[工单 11](upload/changes/0015-s3.md) 通过[适配器](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)按实例选择磁盘或 S3，SDK 仅限 Nexus.File.Storage。下表列出当前传输接口。连接测试、实例统计与定期回收按工单 12、13 接入。
 
 | 接口 | 操作 |
 | --- | --- |
-| `IFileStorageProvider` | OpenReadAsync（完整或指定范围）、WriteAsync、DeleteAsync、ExistsAsync、GetInfoAsync、TestConnectionAsync |
-| `IMultipartStorageProvider` | InitiateAsync、UploadPartAsync、ListPartsAsync、CompleteAsync、AbortAsync |
+| `IFileStorageProvider` | OpenReadAsync（完整或指定范围）、WriteAsync、DeleteAsync、GetVerifiedDigestAsync |
+| `IMultipartStorageProvider` | InitiateAsync、UploadPartAsync、CompleteAsync、AbortAsync |
 
-提供程序按会话锁定的存储实例写入内容，读取时按指定版本的 Blob 定位实例。版本、去重、标签、虚拟目录、请求幂等和归档均由 File 业务层负责。HTTP 文件参数、请求上下文和响应头留在 HTTP 适配层，遵循[文件流控制器约定](../../aspnet-core/docs/coding-conventions.md)。
+会话进度按数据库中已确认的分片返回。存储端的 ExistsAsync、GetInfoAsync、TestConnectionAsync 和 ListPartsAsync 属于后续管理与清理能力。提供程序按会话锁定的存储实例写入内容，读取时按指定版本的 Blob 定位实例。版本、去重、标签、虚拟目录、请求幂等和归档均由 File 业务层负责。HTTP 文件参数、请求上下文和响应头留在 HTTP 适配层，遵循[文件流控制器约定](../../aspnet-core/docs/coding-conventions.md)。
 
 ## 任务领取与调度
 

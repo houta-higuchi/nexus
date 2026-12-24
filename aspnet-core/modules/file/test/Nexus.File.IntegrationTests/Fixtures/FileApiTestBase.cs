@@ -80,6 +80,8 @@ public abstract class FileApiTestBase : IAsyncLifetime
         }
     }
 
+    protected virtual Task ConfigureStorageAsync() => Task.CompletedTask;
+
     public async Task InitializeAsync()
     {
         await _environment.StartPostgreSqlAsync();
@@ -89,6 +91,7 @@ public abstract class FileApiTestBase : IAsyncLifetime
         settings["File:AllowAnonymousUpload"] = "true";
         settings["Nacos:Enabled"] = "false";
         await DbMigrator.Bootstrap.RunAsync(settings, "file");
+        await ConfigureStorageAsync();
         settings["Issuer"] = "https://auth.example.test/";
         var api = await FileHost.CreateAsync(["--environment", "Testing"], settings, web =>
             web.UseTestServer().ConfigureServices(services =>

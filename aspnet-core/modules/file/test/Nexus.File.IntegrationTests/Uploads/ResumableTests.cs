@@ -1,9 +1,11 @@
+using Nexus.File.IntegrationTests.Fixtures;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Nexus.File.Worker;
 using Nexus.File.Storage;
-using Nexus.File.Storage.Disk;
+using Nexus.File.Storage.Providers;
+using Volo.Abp.Domain.Repositories;
 using Nexus.File.Uploads;
 using Nexus.File.Tasks;
 using System.Net;
@@ -87,10 +89,16 @@ public sealed class ResumableTests : IAsyncLifetime
         Assert.Equal("report", result.GetProperty("fileName").GetString());
         Assert.Equal(size, result.GetProperty("size").GetInt64());
         Assert.Equal(1, result.GetProperty("version").GetInt32());
-        var blob = Assert.Single(_root.GetDirectories("blobs").Single().GetFiles("*", SearchOption.AllDirectories));
-        Assert.Equal(size, blob.Length);
-        await using var stored = blob.OpenRead();
-        Assert.Equal(hash, Convert.ToHexString(await SHA256.HashDataAsync(stored)));
+        if (!TransferStorage.UsesS3)
+        {
+            var blob = Assert.Single(_root.GetDirectories("blobs").Single().GetFiles("*", SearchOption.AllDirectories));
+            Assert.Equal(size, blob.Length);
+        }
+        await WithUploadAsync(async (provider, storage, session, _) =>
+        {
+            await using var stored = await provider.OpenReadAsync(storage, session.ObjectKey, 0, size, default);
+            Assert.Equal(hash, Convert.ToHexString(await SHA256.HashDataAsync(stored)));
+        });
         var lookup = await after.GetFromJsonAsync<JsonElement>(path);
         Assert.True(JsonElement.DeepEquals(result, lookup));
         using var repeat = await after.PostAsync(path + "/complete", null);
@@ -127,6 +135,36 @@ public sealed class ResumableTests : IAsyncLifetime
         using var replay = await restarted.PostAsJsonAsync("/api/file/uploads", creation);
         Assert.True(JsonElement.DeepEquals(result, await JsonAsync(replay)));
     }
+
+    private async Task WithUploadAsync(Func<IFileStorageProvider, StorageInstance, UploadSession, UploadPart[], Task> action)
+    {
+        await using var scope = _api!.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var session = Assert.Single(await services.GetRequiredService<IRepository<UploadSession, Guid>>().GetListAsync());
+        var storage = await services.GetRequiredService<IRepository<StorageInstance, Guid>>().GetAsync(session.StorageId);
+        var parts = await services.GetRequiredService<IRepository<UploadPart>>().GetListAsync(p => p.UploadId == session.Id);
+        await action(services.GetRequiredService<IFileStorageProvider>(), storage, session, parts.ToArray());
+    }
+
+    private Task RemovePartsAsync() => WithUploadAsync(async (provider, storage, _, parts) =>
+    {
+        foreach (var part in parts) await provider.DeleteAsync(storage, part.ObjectKey!);
+    });
+
+    private Task ReplaceObjectAsync(byte[] bytes) => WithUploadAsync(async (provider, storage, session, _) =>
+    {
+        await provider.DeleteAsync(storage, session.ObjectKey);
+        using var stream = new MemoryStream(bytes);
+        await provider.WriteAsync(storage, session.ObjectKey, stream, bytes.Length, default);
+    });
+
+    private Task AssertObjectAsync(byte[] bytes) => WithUploadAsync(async (provider, storage, session, _) =>
+    {
+        await using var stream = await provider.OpenReadAsync(storage, session.ObjectKey, 0, session.FileSize, default);
+        using var body = new MemoryStream();
+        await stream.CopyToAsync(body);
+        Assert.Equal(bytes, body.ToArray());
+    });
 
     private async Task ExecuteAsync(string sql)
     {
@@ -197,7 +235,8 @@ public sealed class ResumableTests : IAsyncLifetime
         using var other = await client.PostAsJsonAsync("/api/file/uploads",
             new { originalFileName = "sample.bin", fileSize = 3, metadata = new { requestId = "ordinary-1" } });
         Assert.Equal(HttpStatusCode.Conflict, other.StatusCode);
-        Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        else await AssertObjectAsync([1, 2, 3]);
     }
 
     [Theory]
@@ -233,24 +272,34 @@ public sealed class ResumableTests : IAsyncLifetime
             await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
             using var failed = await client.PostAsync(path + "/complete", null);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
-            _root.GetDirectories("parts").Single().Delete(true);
+            await RemovePartsAsync();
         }
         await AssertUnpublishedAsync();
-        var blob = Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
-        Assert.Equal(new byte[] { 1, 2, 3 }, await System.IO.File.ReadAllBytesAsync(blob.FullName));
+        await AssertObjectAsync([1, 2, 3]);
+        if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
         await ExecuteAsync("DROP FUNCTION reject_upload() CASCADE");
         using var restarted = await StartAsync();
         var interrupted = await restarted.GetFromJsonAsync<JsonElement>(find);
         Assert.Equal(registering ? (ordinary ? "Uploading" : "Merging") : "Merged",
             interrupted.GetProperty("status").GetString());
         var complete = "/api/file/uploads/" + interrupted.GetProperty("uploadId").GetGuid() + "/complete";
+        if (registering)
+        {
+            // 完整对象登记前被等长内容替换。客户端未提供整文件摘要时也必须核实所有已确认分片。
+            await ReplaceObjectAsync([3, 2, 1]);
+            using var corrupt = await restarted.PostAsync(complete, null);
+            Assert.Equal(HttpStatusCode.BadRequest, corrupt.StatusCode);
+            await AssertUnpublishedAsync();
+            await ReplaceObjectAsync([1, 2, 3]);
+        }
         using var retry = await restarted.PostAsync(complete, null);
         var result = await JsonAsync(retry);
         Assert.Equal("Completed", result.GetProperty("status").GetString());
         Assert.True(JsonElement.DeepEquals(result, await restarted.GetFromJsonAsync<JsonElement>(find)));
         using var replay = await restarted.PostAsync(complete, null);
         Assert.True(JsonElement.DeepEquals(result, await JsonAsync(replay)));
-        Assert.Equal(blob.FullName, Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories)).FullName);
+        await AssertObjectAsync([1, 2, 3]);
+        if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
     }
 
     [Fact]
@@ -269,7 +318,8 @@ public sealed class ResumableTests : IAsyncLifetime
 
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SendAsync()));
         Assert.All(results, result => Assert.True(JsonElement.DeepEquals(results[0], result)));
-        Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        else await AssertObjectAsync(bytes);
     }
 
     [Fact]
@@ -295,7 +345,8 @@ public sealed class ResumableTests : IAsyncLifetime
         await ExecuteAsync("DROP FUNCTION reject_upload() CASCADE");
         using var again = await SendAsync();
         Assert.Equal("Completed", (await JsonAsync(again)).GetProperty("status").GetString());
-        Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        else await AssertObjectAsync([1, 2, 3]);
     }
 
     [Theory]
@@ -325,7 +376,7 @@ public sealed class ResumableTests : IAsyncLifetime
             await ExecuteAsync("""UPDATE "UploadSessions" SET "ExpiresAt"=now() - interval '1 day'""");
         }
 
-        _root.GetDirectories("parts").Single().Delete(true);
+        await RemovePartsAsync();
         await ExecuteAsync("""DELETE FROM "UploadParts" """);
         const string lookup = "/api/file/uploads/by-request/old";
         var terminal = await client.GetFromJsonAsync<JsonElement>(lookup);
@@ -383,8 +434,15 @@ public sealed class ResumableTests : IAsyncLifetime
         await PutAsync(client, path, 2, [1, 2, 3], HttpStatusCode.NoContent);
         await PutAsync(client, path, 2, [3, 2, 1], HttpStatusCode.Conflict);
         Assert.True(JsonElement.DeepEquals(accepted, await client.GetFromJsonAsync<JsonElement>(path)));
-        var persisted = Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
-        Assert.Equal(new byte[] { 1, 2, 3 }, await System.IO.File.ReadAllBytesAsync(persisted.FullName));
+        if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        await WithUploadAsync(async (provider, storage, _, parts) =>
+        {
+            var persisted = Assert.Single(parts);
+            await using var stored = await provider.OpenReadAsync(storage, persisted.ObjectKey!, 0, 3, default);
+            byte[] buffer = new byte[3];
+            await stored.ReadExactlyAsync(buffer);
+            Assert.Equal(new byte[] { 1, 2, 3 }, buffer);
+        });
     }
 
     [Fact]
@@ -423,6 +481,7 @@ public sealed class ResumableTests : IAsyncLifetime
         using var client = await StartAsync();
         var path = await CreateAsync(client, 3);
         await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        using var requests = new S3Requests();
         using var cancelled = await client.DeleteAsync(path);
         Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
         Assert.Empty(await cancelled.Content.ReadAsByteArrayAsync());
@@ -441,7 +500,10 @@ public sealed class ResumableTests : IAsyncLifetime
             """, db);
         query.Parameters.AddWithValue(state.GetProperty("uploadId").GetGuid());
         var key = Assert.IsType<string>(await query.ExecuteScalarAsync());
-        Assert.True(System.IO.File.Exists(Path.Combine(_root.FullName, key)));
+        if (TransferStorage.UsesS3)
+            requests.AssertAborted(state.GetProperty("uploadId").GetGuid());
+        else
+            Assert.True(System.IO.File.Exists(Path.Combine(_root.FullName, key)));
     }
 
     private async Task<HttpClient> StartAsync()
@@ -455,6 +517,7 @@ public sealed class ResumableTests : IAsyncLifetime
             settings["File:AllowAnonymousUpload"] = "true";
             settings["File:DiskRoot"] = _root.FullName;
             await DbMigrator.Bootstrap.RunAsync(settings, "file");
+            await TransferStorage.ConfigureAsync(settings);
         }
         else
         {
@@ -508,9 +571,9 @@ public sealed class ResumableTests : IAsyncLifetime
         Task<IHost> WorkerAsync() => FileWorker.CreateAsync([], _environment.Settings, configure: services =>
         {
             services.RemoveAll<IMultipartStorageProvider>();
-            services.AddScoped<DiskFileStorageProvider>();
+            services.AddScoped<StorageRouter>();
             services.AddScoped<IMultipartStorageProvider>(provider =>
-                new MergeProbe(provider.GetRequiredService<DiskFileStorageProvider>(), () =>
+                new MergeProbe(provider.GetRequiredService<StorageRouter>(), () =>
                 {
                     Interlocked.Increment(ref calls);
                     return gate.Task;
@@ -583,7 +646,7 @@ public sealed class ResumableTests : IAsyncLifetime
         }
         if (corrupt) return;
         await ExecuteAsync("DROP FUNCTION reject_archive() CASCADE");
-        _root.GetDirectories("parts").Single().Delete(true);
+        await RemovePartsAsync();
         using var restarted = await FileWorker.CreateAsync([], _environment.Settings);
         await restarted.StartAsync();
         try
@@ -612,12 +675,12 @@ public sealed class ResumableTests : IAsyncLifetime
 
     private sealed class MergeProbe : IMultipartStorageProvider
     {
-        private readonly DiskFileStorageProvider _disk;
+        private readonly StorageRouter _router;
         private readonly Func<Task> _started;
 
-        public MergeProbe(DiskFileStorageProvider disk, Func<Task> started)
+        public MergeProbe(StorageRouter router, Func<Task> started)
         {
-            _disk = disk;
+            _router = router;
             _started = started;
         }
 
@@ -625,13 +688,16 @@ public sealed class ResumableTests : IAsyncLifetime
             IReadOnlyList<UploadPart> parts, CancellationToken ct)
         {
             await _started().WaitAsync(ct);
-            return await _disk.CompleteAsync(storage, session, parts, ct);
+            return await _router.CompleteAsync(storage, session, parts, ct);
         }
 
         public Task InitiateAsync(StorageInstance storage, UploadSession session, CancellationToken ct) =>
-            _disk.InitiateAsync(storage, session, ct);
+            _router.InitiateAsync(storage, session, ct);
+
+        public Task AbortAsync(StorageInstance storage, UploadSession session, CancellationToken ct) =>
+            _router.AbortAsync(storage, session, ct);
 
         public Task<UploadPart> UploadPartAsync(StorageInstance storage, UploadSession session, int number,
-            Stream input, CancellationToken ct) => _disk.UploadPartAsync(storage, session, number, input, ct);
+            Stream input, CancellationToken ct) => _router.UploadPartAsync(storage, session, number, input, ct);
     }
 }

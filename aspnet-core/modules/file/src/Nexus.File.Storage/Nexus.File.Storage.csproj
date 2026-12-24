@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
     <ProjectReference Include="../Nexus.File.Domain/Nexus.File.Domain.csproj" />
   </ItemGroup>
 </Project>
