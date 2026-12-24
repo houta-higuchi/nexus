@@ -65,3 +65,12 @@ POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页
 401 表示缺少有效登录，403 表示无权或 CSRF 校验失败。[Redis 模块](../../../framework/src/Nexus.Redis/README.md) 在启动时校验连接串。网关无法访问 Redis 或确认认证中心的会话状态时返回 503 和 no-store，请稍后重试。
 
 顶部切换菜单每次展开时逐页请求 GET /bff/user/apps?page=1（页码从 1 开始，每页最多 50 项），返回当前可用应用数组（code、name、home、enabled、icon）。GET /bff/profile 从配置的 Issuer 转到 /profile，GET /bff/portal 返回全部应用。
+
+## 跨服务追踪
+
+各进程独立[配置 OTLP](../../../framework/src/Nexus.Observability/README.md#启动配置)。将 `Nexus__Observability__ServiceName` 按进程设置为 `nexus-iam-gateway`、`nexus-file-gateway`、`nexus-iam-api`、`nexus-auth-server`。同一站点的副本沿用相同名称。
+
+- 浏览器进入网关、认证中心时重新建链。网关到 IAM API 使用上文的[双向 TLS](#跨服务关联)，在 IAM API 校验客户端指纹之后继承网关代理 Span。
+- 网关和 IAM API 分别向认证中心验证会话。每个调用方使用独立的客户端证书，通过部署环境注入 `Nexus__HttpClients__Issuer__ClientCertificate`（PFX 文件路径）及 `Nexus__HttpClients__Issuer__ClientCertificatePassword`。客户端只向配置的 HTTPS Issuer 的 `/auth/session` 出示此证书。授权码兑换仍使用原有 OIDC 客户端凭据。
+- AuthServer 直接终止 TLS，信任客户端证书链，设置 `Kestrel__EndpointDefaults__ClientCertificateMode=AllowCertificate` 以兼容无证书的浏览器。在 AuthServer 的 `Nexus__Web__TrustedTraceClientCertificates__0`、`__1`、`__2` 分别注入各调用方的 SHA-256 叶证书指纹（64 位十六进制，无分隔符）。这组配置只允许继承追踪。轮换时先增加新指纹，完成客户端证书切换后移除旧指纹。各项修改后重启相关进程。
+- 未配置证书或指纹时，认证中心独立建链。只向配置的 HTTPS API 和 Issuer 传播 `traceparent`。服务端不根据外部自报的头或路径建立信任。不得把转发头映射为可信客户端证书。

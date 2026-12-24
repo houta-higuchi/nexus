@@ -15,7 +15,7 @@ internal sealed class RequestContextMiddleware : IMiddleware
     private readonly ILogger<RequestContextMiddleware> logger;
     private readonly IHostEnvironment environment;
     private readonly RequestTenantMiddleware tenant;
-    private readonly string? trustedClient;
+    private readonly TrustedClientOptions trustedClient;
     private readonly TelemetryHost telemetry;
 
     public RequestContextMiddleware(ICorrelationIdProvider correlations, ILogger<RequestContextMiddleware> logger,
@@ -27,13 +27,18 @@ internal sealed class RequestContextMiddleware : IMiddleware
         this.environment = environment;
         this.tenant = tenant;
         this.telemetry = telemetry;
-        trustedClient = client.Value.Fingerprint;
+        trustedClient = client.Value;
     }
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
         using var owner = telemetry.Enter();
-        var id = TrustedId(context) ?? Guid.NewGuid().ToString("N");
+        var peer = context.Request.IsHttps
+            ? context.Connection.ClientCertificate?.GetCertHashString(HashAlgorithmName.SHA256) : null;
+        var trusted = peer != null && peer.Equals(trustedClient.Fingerprint, StringComparison.OrdinalIgnoreCase);
+        using var trace = new HttpServerTrace(context, trusted ||
+            (peer != null && trustedClient.TracePeers.Contains(peer, StringComparer.OrdinalIgnoreCase)));
+        var id = (trusted ? TrustedId(context) : null) ?? Guid.NewGuid().ToString("N");
         context.Request.Headers.Remove(TrustedCorrelation.Header);
         context.Response.OnStarting(() =>
         {
@@ -44,7 +49,7 @@ internal sealed class RequestContextMiddleware : IMiddleware
         using var correlation = correlations.Change(id);
         using var scope = logger.BeginScope("CorrelationId: {CorrelationId}", id);
         var start = Stopwatch.GetTimestamp();
-        var activity = Activity.Current;
+        var activity = trace.Activity;
         try
         {
             await next(context);
@@ -60,13 +65,8 @@ internal sealed class RequestContextMiddleware : IMiddleware
         }
     }
 
-    private string? TrustedId(HttpContext context)
+    private static string? TrustedId(HttpContext context)
     {
-        if (trustedClient == null || !context.Request.IsHttps ||
-            context.Connection.ClientCertificate is not { } certificate ||
-            !trustedClient.Equals(certificate.GetCertHashString(HashAlgorithmName.SHA256), StringComparison.OrdinalIgnoreCase))
-            return null;
-
         var values = context.Request.Headers[TrustedCorrelation.Header];
         return values.Count == 1 && TrustedCorrelation.IsValid(values[0]) ? values[0] : null;
     }

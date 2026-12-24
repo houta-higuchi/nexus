@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Nexus.HttpClients.Requests;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nexus.Bff.Authentication;
@@ -36,6 +38,14 @@ public static class WebGateway
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusWebGatewayModule>();
         builder.AddBff(site);
+        builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
+        {
+            var issuer = new Uri(options.Authority!);
+            options.BackchannelHttpHandler = new HttpTraceHandler("http.oidc", () => issuer)
+            {
+                InnerHandler = options.BackchannelHttpHandler ?? IssuerTransport.Create(config)
+            };
+        });
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         app.UseMiddleware<GatewayRequestMiddleware>(home);

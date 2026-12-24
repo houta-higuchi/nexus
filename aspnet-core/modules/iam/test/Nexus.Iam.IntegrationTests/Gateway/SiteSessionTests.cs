@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Integration.TestBase.Fixtures;
+using Nexus.Integration.TestBase.Observability;
 using Xunit;
 using GatewayHost = Nexus.WebGateway.WebGateway;
 
@@ -26,11 +27,14 @@ public sealed class SiteSessionTests
         using var auth = admin.Auth();
         await admin.LoginSessionAsync(auth, "reader");
 
+        await using var receiver = await OtlpReceiver.StartAsync();
         await using var hosts = new TestEnvironment();
         await hosts.StartRedisAsync();
         async Task<HttpClient> StartSiteAsync(string site)
         {
-            var config = new ConfigurationBuilder().AddConfiguration(admin.Settings)
+            var telemetry = new ConfigurationManager();
+            receiver.Configure(telemetry, site == "IAM" ? "nexus-iam-gateway" : "nexus-file-gateway");
+            var config = new ConfigurationBuilder().AddConfiguration(telemetry).AddConfiguration(admin.Settings)
                 .AddConfiguration(hosts.Settings)
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["Site"] = site }).Build();
             var app = await GatewayHost.CreateAsync(["--environment=Testing"], config, web =>
@@ -62,5 +66,13 @@ public sealed class SiteSessionTests
             "__Host-Nexus.iam-web=" + fileCookie.Split('=', 2)[1], "/bff/user"));
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(file,
             "__Host-Nexus.file-web=" + iamCookie.Split('=', 2)[1], "/bff/user"));
+
+        foreach (var name in new[] { "nexus-iam-gateway", "nexus-file-gateway" })
+        {
+            await receiver.WaitAsync(() => receiver.Traces.Any(r =>
+                r.Resource.Attributes.Any(a => a.Key == "service.name" && a.Value.Text == name) &&
+                r.Scopes.SelectMany(s => s.Spans).Any(s => s.Kind == 2 &&
+                    s.Attributes.Any(a => a.Key == "http.response.status_code" && a.Value.Integer == 200))), 30);
+        }
     }
 }

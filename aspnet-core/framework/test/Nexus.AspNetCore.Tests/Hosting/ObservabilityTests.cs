@@ -31,9 +31,16 @@ public sealed class ObservabilityTests
         {
             using var first = await StartAsync<NexusAspNetCoreTestsModule>("nexus-first", 1);
             using var second = await StartAsync<SpecialModule>("nexus-second", 2);
+            foreach (var client in new[] { first, second })
+            {
+                client.DefaultRequestHeaders.Add("traceparent", "00-11111111111111111111111111111111-2222222222222222-00");
+                client.DefaultRequestHeaders.Add("baggage", "secret=external");
+                client.DefaultRequestHeaders.Add("tracestate", "vendor=external");
+            }
             await Task.WhenAll(first.GetStringAsync("/sample"), second.GetStringAsync("/sample"));
-            await receiver.WaitAsync(() => receiver.Spans.Count() >= 2 && receiver.Records.Count() >= 2 &&
-                receiver.Metrics.Count() >= 2);
+            await receiver.WaitAsync(() => receiver.Spans.Count() >= 4 &&
+                receiver.Records.Count(log => log.Body.Text == "Processed {amount}") >= 2 &&
+                receiver.Instruments.Count(metric => metric.Name == "nexus.sample.processed") >= 2);
 
             async Task<HttpClient> StartAsync<T>(string name, int amount) where T : AbpModule
             {
@@ -57,18 +64,24 @@ public sealed class ObservabilityTests
                 return app.GetTestClient();
             }
         }
-        Assert.Equal(2, receiver.Spans.Count());
-        Assert.Equal(2, receiver.Records.Count());
+        Assert.Equal(4, receiver.Spans.Count());
+        Assert.Equal(2, receiver.Records.Count(log => log.Body.Text == "Processed {amount}"));
         foreach (var (name, amount) in new[] { ("nexus-first", 1), ("nexus-second", 2) })
         {
-            var span = Assert.Single(receiver.Traces.Where(r => r.Resource.Attributes.Any(a => a.Value.Text == name))
-                .SelectMany(r => r.Scopes).SelectMany(s => s.Spans));
+            var spans = receiver.Traces.Where(r => r.Resource.Attributes.Any(a => a.Value.Text == name))
+                .SelectMany(r => r.Scopes).SelectMany(s => s.Spans).ToArray();
+            var server = Assert.Single(spans, item => item.Kind == 2);
+            Assert.Empty(server.ParentSpanId);
+            Assert.NotEqual("11111111111111111111111111111111", Convert.ToHexString(server.TraceId.Span));
+            var span = Assert.Single(spans, item => item.Name == "sample.process");
+            Assert.Equal(server.TraceId, span.TraceId);
+            Assert.Equal(server.SpanId, span.ParentSpanId);
             var log = Assert.Single(receiver.Logs.Where(r => r.Resource.Attributes.Any(a => a.Value.Text == name))
-                .SelectMany(r => r.Scopes).SelectMany(s => s.Logs));
+                .SelectMany(r => r.Scopes).SelectMany(s => s.Logs), item => item.Body.Text == "Processed {amount}");
             Assert.Equal(span.TraceId, log.TraceId);
             Assert.Equal(amount, Assert.Single(log.Attributes).Value.Integer);
             var metric = receiver.Metrics.Where(r => r.Resource.Attributes.Any(a => a.Value.Text == name))
-                .SelectMany(r => r.Scopes).SelectMany(s => s.Metrics).Last();
+                .SelectMany(r => r.Scopes).SelectMany(s => s.Metrics).Last(item => item.Name == "nexus.sample.processed");
             Assert.Equal(amount, Assert.Single(metric.Sum.Points).Integer);
         }
     }

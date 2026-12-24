@@ -1,3 +1,4 @@
+using Nexus.HttpClients.Requests;
 using Nexus.BackgroundWorkers.Configuration;
 using Nexus.Configuration.Nacos.Extensions;
 using Nexus.HttpClients.Configuration;
@@ -29,7 +30,8 @@ public static class IamHost
             options.Period = TimeSpan.FromDays(1);
             options.UseTransactionalUnitOfWork = true;
         });
-        builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10));
+        builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => IssuerTransport.Create(builder.Configuration));
         builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
             .Configure<ICorrelationIdProvider, IConfiguration>((options, correlations, config) =>
             {
