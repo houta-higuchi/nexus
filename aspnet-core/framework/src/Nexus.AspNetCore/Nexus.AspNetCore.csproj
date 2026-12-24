@@ -4,6 +4,7 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Volo.Abp.AspNetCore" />
     <PackageReference Include="Volo.Abp.Autofac" />
+    <PackageReference Include="Volo.Abp.Ddd.Application.Contracts" />
     <ProjectReference Include="../Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../Nexus.Observability/Nexus.Observability.csproj" />
   </ItemGroup>

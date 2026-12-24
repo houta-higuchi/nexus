@@ -1,3 +1,4 @@
+using Nexus.AspNetCore.Tracing;
 using Nexus.Observability.Extensions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Nexus.AspNetCore.Middleware;
@@ -23,6 +24,7 @@ public class NexusAspNetCoreModule : AbpModule
         var options = services.ExecutePreConfiguredActions<NexusWebOptions>();
         services.AddSingleton(options);
         services.AddNexusObservability(services.GetConfiguration(), services.GetHostingEnvironment().EnvironmentName);
+        ApplicationServiceInterceptor.Register(services);
         services.ConfigureNexusTelemetry(policy =>
         {
             policy.AllowOperation("http.server");
