@@ -31,4 +31,4 @@ Assert.Equal("ready", await client.GetStringAsync("/"));
 
 `Requests` 同时保留每个原始报文的路径与字节。[IAM 平台测试](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md#iam-平台回查)在宿主停止后检查完整负载，按原路径将通过检查的报文交给隔离 Collector。
 
-[OtlpReplay](Observability/OtlpReplay.cs) 供[依赖面板验收](../../../observability/dependency-dashboards.md)在完成敏感载荷断言后调用。仅设置 `NEXUS_TEST_OTLP_PORT` 且 `NEXUS_TEST_OTLP_RUN` 是无连字符的 GUID 时，将副本的服务名改为 `nexus-场景-运行标识`，将追踪与指标转发到指定的本机回环端口，禁用代理和重定向。默认不转发，不改变接收端原始记录。
+[OtlpReplay](Observability/OtlpReplay.cs) 供[服务面板验收](../../../observability/service-dashboards.md)和[依赖面板验收](../../../observability/dependency-dashboards.md)在完成敏感载荷断言后调用。仅设置 `NEXUS_TEST_OTLP_PORT` 且 `NEXUS_TEST_OTLP_RUN` 是无连字符的 GUID 时，将副本的服务名改为 `nexus-场景-运行标识`（省略场景时沿用原服务名并附加运行标识），将追踪与指标转发到指定的本机回环端口，禁用代理和重定向。默认不转发，不改变接收端原始记录。

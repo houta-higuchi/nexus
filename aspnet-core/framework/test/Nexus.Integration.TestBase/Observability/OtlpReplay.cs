@@ -6,7 +6,7 @@ namespace Nexus.Integration.TestBase.Observability;
 // 仅由检查过载荷的测试显式调用。复制追踪和指标，保留原始接收端证据。
 public static class OtlpReplay
 {
-    public static async Task SendAsync(OtlpReceiver receiver, string scenario)
+    public static async Task SendAsync(OtlpReceiver receiver, string? scenario = null)
     {
         var port = Environment.GetEnvironmentVariable("NEXUS_TEST_OTLP_PORT");
         if (port == null) return;
@@ -15,7 +15,11 @@ public static class OtlpReplay
         var spans = new Traces { Resources = { receiver.Traces.Select(r => r.Clone()) } };
         var metrics = new MetricsData { Resources = { receiver.Metrics.Select(r => r.Clone()) } };
         foreach (var resource in spans.Resources.Select(r => r.Resource).Concat(metrics.Resources.Select(r => r.Resource)))
-            resource.Attributes.Single(a => a.Key == "service.name").Value.Text = $"nexus-{scenario}-{run}";
+        {
+            var attribute = resource.Attributes.Single(a => a.Key == "service.name").Value;
+            var service = scenario == null ? attribute.Text : $"nexus-{scenario}";
+            attribute.Text = $"{service}-{run}";
+        }
 
         using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
         client.BaseAddress = new Uri($"http://127.0.0.1:{ushort.Parse(port)}/v1/");

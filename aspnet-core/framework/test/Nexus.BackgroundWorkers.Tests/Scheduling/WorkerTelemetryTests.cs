@@ -86,6 +86,7 @@ public sealed class WorkerTelemetryTests
                 Assert.True(failed.Disposed.Task.IsCompletedSuccessfully);
                 Assert.False(failed.Unit!.IsCompleted);
                 Assert.NotEqual(failed.Unit.Id, last.Unit!.Id);
+                await receiver.WaitAsync(() => receiver.Instruments.Any(m => m.Name == "process.cpu.utilization"));
             }
             finally
             {
@@ -120,5 +121,7 @@ public sealed class WorkerTelemetryTests
         Assert.Equal(2, duration.Single(p => p.Attributes.Any(a => a.Value.Text == "success")).Sum);
         var lastRun = receiver.Instruments.Last(m => m.Name == "nexus.job.last_execution").Gauge.Points;
         Assert.Equal(clock.GetUtcNow().ToUnixTimeSeconds(), Assert.Single(lastRun).Integer);
+        Assert.All(receiver.Payloads, bytes => Assert.DoesNotContain("secret-message", System.Text.Encoding.UTF8.GetString(bytes)));
+        await OtlpReplay.SendAsync(receiver, "worker");
     }
 }
