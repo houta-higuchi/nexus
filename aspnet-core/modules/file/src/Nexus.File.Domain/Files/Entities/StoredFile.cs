@@ -75,6 +75,12 @@ public class StoredFile : FullAuditedAggregateRoot<Guid>
         private set { _tagRevision = value; }
     }
 
+    public void Rename(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+        _name = name;
+    }
+
     public void ChangeTags()
     {
         _tagRevision = checked(_tagRevision + 1);

@@ -41,7 +41,7 @@ public sealed class EfCoreStorageRepository : IStorageRepository, ITransientDepe
     }
 
     // 每次物理写入只占用连接，不跨存储 I/O 持有事务。异常或断线时释放会话锁。
-    public async Task<T> WriteAsync<T>(Guid id, bool requireEnabled, Func<StorageInstance, Task<T>> write,
+    public async Task<T> WriteAsync<T>(Guid id, Guid? uploadId, bool requireEnabled, Func<StorageInstance, Task<T>> write,
         CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();
@@ -50,6 +50,14 @@ public sealed class EfCoreStorageRepository : IStorageRepository, ITransientDepe
         {
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT pg_advisory_lock_shared(hashtextextended({id}::text, 4812))", ct);
+            if (uploadId is Guid session)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_lock_shared(hashtextextended({session}::text, 7113))", ct);
+                if (!await db.UploadSessions.AnyAsync(u => u.Id == session && u.StorageId == id &&
+                    u.Status != "Completed" && u.Status != "Expired" && u.Status != "Cancelled", ct))
+                    throw new BusinessException(UploadErrorCodes.UploadConflict);
+            }
             var storage = await db.StorageInstances.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct);
             if (storage == null || requireEnabled && storage.Status != "Enabled")
                 throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable);
@@ -60,6 +68,9 @@ public sealed class EfCoreStorageRepository : IStorageRepository, ITransientDepe
         {
             try
             {
+                if (uploadId is Guid session)
+                    await db.Database.ExecuteSqlInterpolatedAsync(
+                        $"SELECT pg_advisory_unlock_shared(hashtextextended({session}::text, 7113))", CancellationToken.None);
                 await db.Database.ExecuteSqlInterpolatedAsync(
                     $"SELECT pg_advisory_unlock_shared(hashtextextended({id}::text, 4812))", CancellationToken.None);
             }

@@ -40,6 +40,12 @@ internal sealed class S3Requests : IObserver<DiagnosticListener>, IObserver<KeyV
                 c.Status == HttpStatusCode.PartialContent && c.Size == size);
     }
 
+    public void AssertPartDeleted(Guid id)
+    {
+        Assert.Contains(_calls, c => c.Method == "DELETE" && c.Path.Contains($"/parts/{id:N}/") &&
+            c.Status == HttpStatusCode.NoContent);
+    }
+
     public void AssertAborted(Guid id)
     {
         Assert.Contains(_calls, c => c.Method == "DELETE" && c.Path.EndsWith($"/{id:N}?uploadId") &&

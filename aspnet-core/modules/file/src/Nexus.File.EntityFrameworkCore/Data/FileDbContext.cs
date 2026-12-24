@@ -74,6 +74,11 @@ public class FileDbContext : AbpDbContext<FileDbContext>
         get { return Set<StorageInstance>(); }
     }
 
+    public DbSet<FileOperationLog> FileOperationLogs
+    {
+        get { return Set<FileOperationLog>(); }
+    }
+
     public DbSet<StoredFile> Files
     {
         get { return Set<StoredFile>(); }

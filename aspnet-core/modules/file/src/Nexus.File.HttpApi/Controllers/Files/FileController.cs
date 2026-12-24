@@ -51,6 +51,14 @@ public class FileController : ControllerBase, IFileAppService
     public Task<FileDetailDto> CopyAsync(Guid fileId, [FromBody] CopyFileInput input, CancellationToken ct) =>
         _files.CopyAsync(fileId, input, ct);
 
+    [HttpGet("{fileId:guid}/history")]
+    public Task<PageResultDto<FileOperationDto>> GetHistoryAsync(Guid fileId, [FromQuery] PageInput input, CancellationToken ct) =>
+        _files.GetHistoryAsync(fileId, input, ct);
+
+    [HttpPatch("{fileId:guid}")]
+    public Task<FileDetailDto> RenameAsync(Guid fileId, [FromBody] RenameFileInput input, CancellationToken ct) =>
+        _files.RenameAsync(fileId, input, ct);
+
     [HttpGet("{fileId:guid}")]
     public Task<FileDetailDto> GetAsync(Guid fileId, CancellationToken ct) => _files.GetAsync(fileId, ct);
 

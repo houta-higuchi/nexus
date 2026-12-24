@@ -33,7 +33,7 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
     };
 
     private async Task<T> GuardAsync<T>(StorageInstance storage, Func<StorageInstance, Task<T>> write,
-        CancellationToken ct, bool requireEnabled = false)
+        CancellationToken ct, bool requireEnabled = false, Guid? uploadId = null)
     {
         using var unit = _units.Begin(requiresNew: true, isTransactional: false);
         if (storage.BoundLocation == null)
@@ -41,7 +41,7 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
             var location = storage.Provider == "Disk" ? _disk.GetRoot(storage) : _s3.GetLocation(storage);
             await _instances.BindLocationAsync(storage.Id, location, ct);
         }
-        var result = await _instances.WriteAsync(storage.Id, requireEnabled, write, ct);
+        var result = await _instances.WriteAsync(storage.Id, uploadId, requireEnabled, write, ct);
         await unit.CompleteAsync(ct);
         return result;
     }
@@ -50,11 +50,19 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
         For(storage).OpenReadAsync(storage, objectKey, offset, count, ct);
 
     public Task<string> WriteAsync(StorageInstance storage, string objectKey, Stream input, long size, CancellationToken ct) =>
-        GuardAsync(storage, s => For(s).WriteAsync(s, objectKey, input, size, ct), ct);
+        GuardAsync(storage, s => For(s).WriteAsync(s, objectKey, input, size, ct), ct,
+            uploadId: Guid.TryParseExact(Path.GetFileName(objectKey), "N", out var id) ? id : null);
 
     public Task<string?> GetVerifiedDigestAsync(StorageInstance storage, UploadSession session,
         IReadOnlyList<UploadPart> parts, CancellationToken ct) =>
         For(storage).GetVerifiedDigestAsync(storage, session, parts, ct);
+
+    public Task CleanSessionAsync(StorageInstance storage, UploadSession session, bool keepObject, CancellationToken ct) =>
+        GuardAsync(storage, async s =>
+        {
+            await For(s).CleanSessionAsync(s, session, keepObject, ct);
+            return true;
+        }, ct);
 
     public async Task DeleteAsync(StorageInstance storage, string objectKey)
     {
@@ -88,9 +96,9 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
 
     public Task<UploadPart> UploadPartAsync(StorageInstance storage, UploadSession session, int number,
         Stream input, CancellationToken ct) =>
-        GuardAsync(storage, s => For(s).UploadPartAsync(s, session, number, input, ct), ct);
+        GuardAsync(storage, s => For(s).UploadPartAsync(s, session, number, input, ct), ct, uploadId: session.Id);
 
     public Task<string> CompleteAsync(StorageInstance storage, UploadSession session,
         IReadOnlyList<UploadPart> parts, CancellationToken ct) =>
-        GuardAsync(storage, s => For(s).CompleteAsync(s, session, parts, ct), ct);
+        GuardAsync(storage, s => For(s).CompleteAsync(s, session, parts, ct), ct, uploadId: session.Id);
 }

@@ -21,7 +21,9 @@ internal sealed class FileGroupDispatcher
 
     public async Task DispatchAsync(FileTaskGroup group, CancellationToken ct)
     {
-        if (_handlers.SingleOrDefault(handler => handler.GetGroup() == group) == null) return;
+        var handler = _handlers.SingleOrDefault(h => h.GetGroup() == group);
+        if (handler == null) return;
+        await handler.ScheduleAsync(ct);
         var batch = await _queue.ClaimAsync(group, _schedule.Limit(group), _schedule.Lease, ct);
         await Task.WhenAll(batch.Select(async task =>
         {

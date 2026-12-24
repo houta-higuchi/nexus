@@ -17,10 +17,12 @@ public class VersionAppService : ApplicationService, IVersionAppService
     private readonly IRepository<Blob, Guid> _blobs;
     private readonly IRepository<StorageInstance, Guid> _storage;
     private readonly IFileStorageProvider _provider;
+    private readonly IFileOperationContext _operations;
 
-    public VersionAppService(ICurrentUser user, VersionManager manager, IRepository<Blob, Guid> blobs,
-        IRepository<StorageInstance, Guid> storage, IFileStorageProvider provider)
+    public VersionAppService(IFileOperationContext operations, ICurrentUser user, VersionManager manager,
+        IRepository<Blob, Guid> blobs, IRepository<StorageInstance, Guid> storage, IFileStorageProvider provider)
     {
+        _operations = operations;
         _user = user;
         _manager = manager;
         _blobs = blobs;
@@ -35,6 +37,7 @@ public class VersionAppService : ApplicationService, IVersionAppService
         if (input.BaseVersion < 1) throw new BusinessException(UploadErrorCodes.InvalidUpload);
         var file = await _manager.RequireFileAsync(fileId, ct);
         var source = await _manager.RequireVersionAsync(file, versionId, ct);
+        await _operations.SetAsync(_user.Id, ct, versionId);
         var restored = await _manager.AppendAsync(file, input.BaseVersion, source.BlobId,
             source.OriginalFileName, source.ContentType, source.Description, ct);
         return await DescribeAsync(file, restored, ct);

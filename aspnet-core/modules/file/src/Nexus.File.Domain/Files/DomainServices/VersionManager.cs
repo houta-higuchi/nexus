@@ -12,9 +12,12 @@ public class VersionManager : DomainService
     private readonly IGuidGenerator _ids;
     private readonly IRepository<StoredFile, Guid> _files;
     private readonly IRepository<FileVersion, Guid> _versions;
+    private readonly IBlobRepository _blobs;
 
-    public VersionManager(IGuidGenerator ids, IRepository<StoredFile, Guid> files, IRepository<FileVersion, Guid> versions)
+    public VersionManager(IBlobRepository blobs, IGuidGenerator ids,
+        IRepository<StoredFile, Guid> files, IRepository<FileVersion, Guid> versions)
     {
+        _blobs = blobs;
         _ids = ids;
         _files = files;
         _versions = versions;
@@ -48,6 +51,7 @@ public class VersionManager : DomainService
     {
         var source = await RequireFileAsync(fileId, ct);
         var current = await RequireVersionAsync(source, source.CurrentVersionId, ct);
+        await _blobs.RequireReferenceAsync(current.BlobId, ct);
         var copy = new StoredFile(_ids.Create(), source.Name, source.Description, source.Properties, _ids.Create());
         var version = new FileVersion(copy, current.BlobId, current.OriginalFileName, current.ContentType);
         await _files.InsertAsync(copy, cancellationToken: ct);

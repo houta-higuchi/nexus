@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nexus File 标签、归档、虚拟目录、文件与任务管理
-  version: 0.4.0
+  version: 0.5.0
   description: |
     所有操作需要 File 应用准入。网关同源请求沿用现有登录，写请求携带 X-Nexus-CSRF。直连 API 使用 Bearer。
     业务错误沿用 ABP error 对象。未登录返回 401，无应用准入返回 403，准入校验不可用返回 503。
@@ -60,7 +60,7 @@ paths:
                 - required: [fileIds]
                 - required: [matching]
               properties:
-                operation: { type: string, enum: [Link, Unlink, Move, AddTags, RemoveTags] }
+                operation: { type: string, enum: [Link, Unlink, Move, AddTags, RemoveTags, Delete, Restore], description: Delete 移入回收站。Restore 只接受回收站文件 ID 或空 matching }
                 fileIds:
                   type: array
                   minItems: 1
@@ -535,6 +535,89 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Detail' }
         '404': { $ref: '#/components/responses/Missing' }
+    patch:
+      operationId: renameFile
+      summary: 重命名文件，保留原始上传文件名和所有版本
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, description: 不得为空白 }
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+    delete:
+      operationId: recycleFile
+      summary: 移入回收站并保留全部版本
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+      responses:
+        '204': { description: 已移入回收站 }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/recycle-bin/{fileId}/restore:
+    post:
+      operationId: restoreFile
+      summary: 恢复可用的原手动目录并重新登记归档
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+      responses:
+        '204': { description: 已恢复 }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/recycle-bin/{fileId}:
+    delete:
+      operationId: purgeFile
+      summary: 永久删除回收站文件及其版本。历史仍按保留期可查
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+      responses:
+        '204': { description: 已永久删除 }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/file/recycle-bin:
+    get:
+      operationId: listRecycledFiles
+      summary: 按删除时间和 ID 倒序查询回收站
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/RecycledFile' } }
+        '400': { $ref: '#/components/responses/Invalid' }
+  /api/file/files/{fileId}/history:
+    get:
+      operationId: listFileHistory
+      summary: 按时间和 ID 倒序查询操作历史，历史已清理或文件未知时为空页
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/FileOperation' } }
+        '400': { $ref: '#/components/responses/Invalid' }
 components:
   securitySchemes:
     bearer:
@@ -767,6 +850,26 @@ components:
         creationSource: { type: string, enum: [Manual, ArchiveRule] }
         isMaintained: { type: boolean, description: 存在维护关系，禁止移动、改名和删除 }
         isRuleRoot: { type: boolean, description: 规则根节点，禁止删除 }
+    RecycledFile:
+      type: object
+      required: [id, name, deletedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        deletedAt: { type: string, format: date-time }
+        deleterId: { type: string, format: uuid, nullable: true }
+        version: { type: integer }
+    FileOperation:
+      type: object
+      required: [id, occurredAt, operation]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: string, format: uuid, nullable: true, description: 自动任务或匿名上传为空 }
+        operation: { type: string, enum: [Created, Copied, Renamed, Appended, VersionRestored, TagAdded, TagRemoved, Linked, Unlinked, Archived, Unarchived, Deleted, Restored, Purged] }
+        relatedId: { type: string, format: uuid, nullable: true, description: 新版本、标签或目录 ID }
+        sourceId: { type: string, format: uuid, nullable: true, description: 复制源文件、恢复源版本、子标签值或归档规则 ID }
+        name: { type: string, nullable: true, description: 改名后的名称或永久删除时的文件名 }
     FileItem:
       type: object
       required: [fileId, fileName, versionId, version, size, extension, modifiedAt]

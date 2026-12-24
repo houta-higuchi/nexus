@@ -17,6 +17,7 @@ internal sealed class FileTaskConfiguration : IEntityTypeConfiguration<FileTask>
     {
         builder.ToTable("FileTasks");
         builder.ConfigureByConvention();
+        builder.HasIndex(t => t.FinishedAt).HasFilter("\"FinishedAt\" IS NOT NULL");
         builder.HasIndex(t => new { t.CreationTime, t.Id });
         builder.HasIndex(t => new { t.Type, t.Status });
         builder.HasIndex(t => new { t.Type, t.AvailableAt, t.CreationTime, t.Id })

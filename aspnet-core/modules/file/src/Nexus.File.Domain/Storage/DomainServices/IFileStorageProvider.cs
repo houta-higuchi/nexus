@@ -11,5 +11,7 @@ public interface IFileStorageProvider
     Task<string?> GetVerifiedDigestAsync(StorageInstance storage, UploadSession session,
         IReadOnlyList<UploadPart> parts, CancellationToken ct);
 
+    Task CleanSessionAsync(StorageInstance storage, UploadSession session, bool keepObject, CancellationToken ct);
+
     Task DeleteAsync(StorageInstance storage, string objectKey);
 }

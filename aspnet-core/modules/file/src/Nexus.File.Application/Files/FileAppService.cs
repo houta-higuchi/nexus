@@ -29,14 +29,19 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly IRepository<FileDirectory, Guid> _links;
     private readonly IRepository<FileDirectorySource, Guid> _sources;
     private readonly IRepository<VirtualDirectory, Guid> _directories;
+    private readonly IRepository<FileOperationLog, Guid> _history;
+    private readonly IFileOperationContext _operations;
 
-    public FileAppService(ICurrentUser user, VersionManager manager, DirectoryManager tree,
+    public FileAppService(IFileOperationContext operations, IRepository<FileOperationLog, Guid> history,
+        ICurrentUser user, VersionManager manager, DirectoryManager tree,
         IFileDirectoryRepository locations, FileSelection selection, IRepository<FileVersion, Guid> versions,
         IRepository<Blob, Guid> blobs, IRepository<FileDirectory, Guid> links,
         IRepository<FileDirectorySource, Guid> sources, IRepository<VirtualDirectory, Guid> directories,
         IRepository<Tag, Guid> tags, IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> fileTags,
         FileTagManager tagManager, IUnitOfWorkManager units)
     {
+        _history = history;
+        _operations = operations;
         _tagManager = tagManager;
         _units = units;
         _tags = tags;
@@ -52,6 +57,29 @@ public class FileAppService : ApplicationService, IFileAppService
         _links = links;
         _sources = sources;
         _directories = directories;
+    }
+
+    public virtual async Task<PageResultDto<FileOperationDto>> GetHistoryAsync(Guid fileId, PageInput input, CancellationToken ct)
+    {
+        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        var offset = input.GetOffset();
+        var rows = (await _history.GetQueryableAsync()).Where(x => x.FileId == fileId);
+        var total = await AsyncExecuter.LongCountAsync(rows, ct);
+        var page = rows.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id)
+            .Skip(offset).Take(input.PageSize).Select(x => new FileOperationDto(x.Id, x.OccurredAt, x.ActorId,
+                x.Operation, x.RelatedId, x.SourceId, x.Name));
+        return new PageResultDto<FileOperationDto>(total, await AsyncExecuter.ToListAsync(page, ct));
+    }
+
+    [UnitOfWork(isTransactional: true)]
+    public virtual async Task<FileDetailDto> RenameAsync(Guid fileId, RenameFileInput input, CancellationToken ct)
+    {
+        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        await _operations.SetAsync(_user.Id, ct);
+        var file = await _manager.RequireFileAsync(fileId, ct);
+        file.Rename(input.Name);
+        await _units.Current!.SaveChangesAsync(ct);
+        return await DescribeAsync(file, ct);
     }
 
     public virtual async Task<PageResultDto<FileItemDto>> GetListAsync(FileListInput input, CancellationToken ct)
@@ -89,6 +117,7 @@ public class FileAppService : ApplicationService, IFileAppService
     public virtual async Task AddAsync(Guid fileId, Guid directoryId, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        await _operations.SetAsync(_user.Id, ct);
         await _locations.SetSourceAsync(fileId, directoryId, null, true, ct);
     }
 
@@ -96,6 +125,7 @@ public class FileAppService : ApplicationService, IFileAppService
     public virtual async Task RemoveAsync(Guid fileId, Guid directoryId, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        await _operations.SetAsync(_user.Id, ct);
         await _locations.SetSourceAsync(fileId, directoryId, null, false, ct);
     }
 
@@ -103,6 +133,7 @@ public class FileAppService : ApplicationService, IFileAppService
     public virtual async Task MoveAsync(Guid fileId, Guid directoryId, FileDestinationInput input, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        await _operations.SetAsync(_user.Id, ct);
         await _tree.MoveAsync(fileId, directoryId, input.DirectoryId, ct);
     }
 
@@ -110,6 +141,7 @@ public class FileAppService : ApplicationService, IFileAppService
     public virtual async Task<FileDetailDto> CopyAsync(Guid fileId, CopyFileInput input, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        await _operations.SetAsync(_user.Id, ct, fileId);
         var copy = await _manager.CopyAsync(fileId, ct);
         await _tagManager.AssignAsync(copy, TagSelection.Map(input.Tags), ct);
         if (copy.TagRevision > 0) await _tagManager.ScheduleAsync(copy.Id, ct);
@@ -146,6 +178,7 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
         if (input.Tags == null || input.TagRevision is null or < 0) throw new BusinessException(TagErrorCodes.Invalid);
+        await _operations.SetAsync(_user.Id, ct);
         var file = await _tagManager.ReplaceAsync(fileId, input.TagRevision.Value, TagSelection.Map(input.Tags), ct);
         await _units.Current!.SaveChangesAsync(ct);
         return await DescribeAsync(file, ct);

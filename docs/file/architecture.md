@@ -51,14 +51,14 @@ StorageLocations 为位置和名称增加可空列，对非空物理位置建立
 
 ## 存储能力
 
-Domain 定义两个传输接口及实例配置接口。[工单 11](upload/changes/0015-s3.md) 通过[适配器](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)按实例选择磁盘或 S3，SDK 仅限 Nexus.File.Storage。下表列出当前传输接口。[工单 12](upload/changes/0016-storage.md) 增加实例管理、连接测试与统计，定期回收由工单 13 接入。
+Domain 定义两个传输接口及实例配置接口。[工单 11](upload/changes/0015-s3.md) 通过[适配器](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md)按实例选择磁盘或 S3，SDK 仅限 Nexus.File.Storage。下表列出当前传输接口。[工单 12](upload/changes/0016-storage.md) 增加实例管理、连接测试与统计，[工单 13](organization/changes/0010-retention.md) 接入定期回收和操作历史。新增 RecycleFiles、FileOperations 与 CleanupRetention 迁移，部署顺序见 [Worker 配置](../../aspnet-core/services/src/Nexus.File.Worker/README.md#清理和保留)。
 
 | 接口 | 操作 |
 | --- | --- |
-| `IFileStorageProvider` | OpenReadAsync（完整或指定范围）、WriteAsync、DeleteAsync、GetVerifiedDigestAsync |
+| `IFileStorageProvider` | OpenReadAsync（完整或指定范围）、WriteAsync、DeleteAsync、CleanSessionAsync、GetVerifiedDigestAsync |
 | `IMultipartStorageProvider` | InitiateAsync、UploadPartAsync、CompleteAsync、AbortAsync |
 
-会话进度按数据库中已确认的分片返回。存储端的 ExistsAsync、GetInfoAsync 和 ListPartsAsync 属于后续清理能力。提供程序按会话锁定的存储实例写入内容，读取时按指定版本的 Blob 定位实例。版本、去重、标签、虚拟目录、请求幂等和归档均由 File 业务层负责。HTTP 文件参数、请求上下文和响应头留在 HTTP 适配层，遵循[文件流控制器约定](../../aspnet-core/docs/coding-conventions.md)。
+会话进度按数据库中已确认的分片返回。清理时按会话扫描临时对象并中止残留上传。提供程序按会话锁定的存储实例写入内容，读取时按指定版本的 Blob 定位实例。版本、去重、标签、虚拟目录、请求幂等和归档均由 File 业务层负责。HTTP 文件参数、请求上下文和响应头留在 HTTP 适配层，遵循[文件流控制器约定](../../aspnet-core/docs/coding-conventions.md)。
 
 ## 任务领取与调度
 
