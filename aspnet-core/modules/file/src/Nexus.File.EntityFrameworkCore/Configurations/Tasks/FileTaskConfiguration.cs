@@ -18,5 +18,9 @@ internal sealed class FileTaskConfiguration : IEntityTypeConfiguration<FileTask>
         builder.ToTable("FileTasks");
         builder.ConfigureByConvention();
         builder.HasIndex(t => new { t.Type, t.Status });
+        builder.HasIndex(t => new { t.Type, t.AvailableAt, t.CreationTime, t.Id })
+            .HasFilter("\"Status\" IN ('Pending', 'Running')");
+        builder.HasIndex(t => new { t.Type, t.FileId }).IsUnique()
+            .HasFilter("\"Type\" = 'UploadMerge' AND \"Status\" IN ('Pending', 'Running')");
     }
 }

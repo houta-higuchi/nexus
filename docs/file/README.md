@@ -1,6 +1,6 @@
 # Nexus 文件模块
 
-**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。
+**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。[工单 06](upload/changes/0014-worker.md) 接入七组调度、任务租约与分片异步完成。
 
 ## 设计入口
 

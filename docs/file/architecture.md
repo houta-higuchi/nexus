@@ -45,7 +45,7 @@ flowchart LR
 
 部署时先给[迁移宿主](../../aspnet-core/services/src/Nexus.DbMigrator/README.md)注入 `ConnectionStrings__File`，指定独立的 PostgreSQL 数据库 `nexus_file`。在 `aspnet-core/` 下执行 `dotnet run --project services/src/Nexus.DbMigrator -- file`。无参数命令保持原 IAM 行为。
 
-[API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) 与 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 分别启动，配置相同的 File 数据库。两者独立加载启动配置。初始迁移仅建立迁移历史。[磁盘普通上传](upload/changes/0010-disk-upload.md) 迁移新增文件、版本、Blob、单片会话、归档任务及默认磁盘实例。[分片续传](upload/changes/0011-resumable.md) 迁移新增分片对象键和会话大小、摘要、期限与完成结果。[请求恢复](upload/changes/0012-request-recovery.md) 迁移新增独立请求映射。[版本与下载](upload/changes/0013-versions-download.md) 迁移补充版本说明，API 宿主使用 Nexus.HttpClients 向认证中心复核 File 应用准入。任务领取与执行由后续工单接入。
+[API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) 与 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 分别启动，配置相同的 File 数据库。两者独立加载启动配置。初始迁移仅建立迁移历史。[磁盘普通上传](upload/changes/0010-disk-upload.md) 迁移新增文件、版本、Blob、单片会话、归档任务及默认磁盘实例。[分片续传](upload/changes/0011-resumable.md) 迁移新增分片对象键和会话大小、摘要、期限与完成结果。[请求恢复](upload/changes/0012-request-recovery.md) 迁移新增独立请求映射。[版本与下载](upload/changes/0013-versions-download.md) 迁移补充版本说明，API 宿主使用 Nexus.HttpClients 向认证中心复核 File 应用准入。[FileTaskLeases](upload/changes/0014-worker.md) 扩展原归档任务表，Worker 已装配分片合并处理器，其余组按业务工单接入。
 
 ## 存储能力
 
@@ -80,7 +80,9 @@ Domain 定义两个接口，磁盘和 S3 提供程序首期都实现两者。以
 
 只维护一个 Worker 工程，通过配置指定每个部署启用的任务组及各组并发数。小规模部署可以由一个实例处理全部任务。需要隔离负载时，可以分别部署归档、上传合并、缩略图与清理等实例。每种在用的任务都应有实例负责领取。
 
-按现有 [Nacos 模块](../../aspnet-core/framework/src/Nexus.Configuration.Nacos/README.md)约定由宿主加载配置，同一部署的副本共用配置。可用不同 Data ID 区分不同任务组合。配置使用启动快照，发布或回滚后重启生效。业务模块不直接依赖 Nacos。
+按现有 [Nacos 模块](../../aspnet-core/framework/src/Nexus.Configuration.Nacos/README.md)约定由宿主加载配置，同一部署的副本共用配置。可用不同 Data ID 区分不同任务组合。配置使用启动快照，发布或回滚后重启生效。业务模块不直接依赖 Nacos。组名、轮询间隔、租期、启动配置和处理器约定见 [Worker 配置](../../aspnet-core/services/src/Nexus.File.Worker/README.md)。
+
+每组按单实例上限领取一批。PostgreSQL 按创建时间和任务 ID 锁定可执行记录，跳过其他事务锁定的行。每次领取生成新令牌，租约、续期和重试使用数据库时钟。每个批次的进度与业务变更同事务提交，在落库时校验令牌、运行状态和租期，失租后整批回滚。未注册处理器的组不会领取。
 
 ### 失败分类与人工操作
 

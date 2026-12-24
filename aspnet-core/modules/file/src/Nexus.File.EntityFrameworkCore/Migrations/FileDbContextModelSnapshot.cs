@@ -217,6 +217,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AvailableAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -240,6 +243,18 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("FileId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("LastError")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Progress")
+                        .HasColumnType("text");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -250,7 +265,14 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Type", "FileId")
+                        .IsUnique()
+                        .HasFilter("\"Type\" = 'UploadMerge' AND \"Status\" IN ('Pending', 'Running')");
+
                     b.HasIndex("Type", "Status");
+
+                    b.HasIndex("Type", "AvailableAt", "CreationTime", "Id")
+                        .HasFilter("\"Status\" IN ('Pending', 'Running')");
 
                     b.ToTable("FileTasks", (string)null);
                 });

@@ -32,9 +32,15 @@ curl --fail-with-body "$base/$id"
 curl --fail-with-body -X POST "$base/$id/complete"
 ```
 
-客户端从 1 开始编号，按创建时返回的 partSize 切分，末片只发送剩余字节。GET 返回已接收闭区间，重启后只补缺片。完成请求同步合并，另一个请求正在合并时返回 202，已完成时返回同一结果。取消未完成的会话用 `DELETE /api/file/uploads/{uploadId}`。分片写入与取消成功均返回空的 204。
+客户端从 1 开始编号，按创建时返回的 partSize 切分，末片只发送剩余字节。GET 返回已接收闭区间，重启后只补缺片。完成请求默认同步合并，另一个请求正在合并时返回 202，已完成时返回同一结果。取消未完成的会话用 `DELETE /api/file/uploads/{uploadId}`。分片写入与取消成功均返回空的 204。
 
 两种入口均限制单文件最多 10 GiB。普通上传仅此路由放宽 Kestrel 请求限制至文件上限加 8 MiB，表单文件超过 64 KiB 缓冲阈值后写入临时磁盘。代理也需要相应的请求大小和超时配置。分片上传默认 8 MiB，临时对象位于 `parts/{会话 ID 无连字符}/`。请给分片与合并对象预留至少两份文件的空间，另计并行请求和重试开销。已完成及取消会话的临时数据由后续清理任务回收，当前不会定期清除。
+
+## 分片异步完成
+
+先应用 FileTaskLeases 迁移并启用至少一个 [Worker](../Nexus.File.Worker/README.md) 的 UploadMerge 组，再在各 API 副本设置 `File__AsyncUploadCompletion=true` 并重启。普通表单上传维持同步。API 与 Worker 分别读取各自的 Nacos 启动快照，使用同一数据库、磁盘目录和保留期限。
+
+分片完成返回 202 时按 uploadId 查询。成功后返回 Completed。若出现 completionError，先处理错误，再重新调用完成。Uploaded 需要再次合并，Merged 可复用已有完整对象。关闭选项前保留 Worker 直至排空已受理任务。详情见[传输设计](../../../../docs/file/upload/design.md#并发完成与冲突修正)。
 
 ## 上传请求恢复
 

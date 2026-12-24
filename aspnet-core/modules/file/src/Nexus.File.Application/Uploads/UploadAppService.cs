@@ -1,3 +1,4 @@
+using Nexus.File.Tasks;
 using System.Data.Common;
 using System.Text.Json;
 using System.Security.Cryptography;
@@ -38,13 +39,14 @@ public class UploadAppService : ApplicationService, IUploadAppService
     private readonly IRepository<UploadSession, Guid> _sessions;
     private readonly IRepository<UploadPart> _parts;
     private readonly IFileStorageProvider _provider;
-    private readonly UploadPublisher _publisher;
+    private readonly UploadPublication _publication;
+    private readonly IRepository<FileTask, Guid> _tasks;
     private readonly ILogger<UploadAppService> _log;
 
     public UploadAppService(ILogger<UploadAppService> log, ICurrentUser user, IOptions<UploadOptions> options,
         IGuidGenerator ids, IUnitOfWorkManager units, IRepository<StorageInstance, Guid> storage,
         IRepository<UploadSession, Guid> sessions, IRepository<UploadPart> parts,
-        IFileStorageProvider provider, UploadPublisher publisher, IClock clock,
+        IFileStorageProvider provider, UploadPublication publication, IClock clock, IRepository<FileTask, Guid> tasks,
         IUploadSessionRepository locks, IMultipartStorageProvider multipart, IOptions<UploadRetention> retention,
         IRepository<UploadRequest, Guid> requests, VersionManager versions)
     {
@@ -63,7 +65,8 @@ public class UploadAppService : ApplicationService, IUploadAppService
         _sessions = sessions;
         _parts = parts;
         _provider = provider;
-        _publisher = publisher;
+        _publication = publication;
+        _tasks = tasks;
     }
 
     public virtual async Task<UploadLookupDto> CreateAsync(CreateUploadInput input, CancellationToken ct)
@@ -73,7 +76,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             input.Sha256 != null && (input.Sha256.Length != 64 || !input.Sha256.All(char.IsAsciiHexDigit)))
             throw new BusinessException(UploadErrorCodes.InvalidUpload);
         var metadata = input.Metadata ?? new UploadMetadataInput(null, null, null);
-        ValidateMetadata(metadata);
+        UploadPublication.ValidateMetadata(metadata);
         var key = RequestKey(metadata.RequestId);
         var snapshot = JsonSerializer.Serialize(new
         {
@@ -136,7 +139,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
                 input.Properties.ValueKind == JsonValueKind.Object ? input.Properties : current.Properties,
                 current.RequestId);
         }
-        ValidateMetadata(updated);
+        UploadPublication.ValidateMetadata(updated);
         session.CorrectMetadata(JsonSerializer.Serialize(updated, JsonSerializerOptions.Web), _clock.Now, _retention);
         var parts = await OrderedPartsAsync(uploadId, ct);
         await unit.CompleteAsync(ct);
@@ -282,7 +285,19 @@ public class UploadAppService : ApplicationService, IUploadAppService
             recovering = session.Status is "Merging" or "Merged" || session.MultipartSize == null;
             storage = await _storage.GetAsync(session.StorageId, cancellationToken: ct);
             parts = await OrderedPartsAsync(uploadId, ct);
+            if (session.MultipartSize != null && session.Status is "Merging" or "Merged" &&
+                await _tasks.AnyAsync(t => t.Type == nameof(FileTaskGroup.UploadMerge) && t.FileId == uploadId &&
+                    (t.Status == "Pending" || t.Status == "Running"), ct))
+                return Describe(session, parts, "Merging");
+
             if (!recovering) session.BeginMerge(parts, _clock.Now, _retention);
+            if (_options.AsyncCompletion && session.MultipartSize != null && session.Status == "Merging")
+            {
+                await _tasks.InsertAsync(new FileTask(_ids.Create(), uploadId, FileTaskGroup.UploadMerge),
+                    cancellationToken: ct);
+                await unit.CompleteAsync(ct);
+                return Describe(session, parts);
+            }
             await unit.CompleteAsync(ct);
         }
 
@@ -349,7 +364,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
         return parts.OrderBy(p => p.PartNumber).ToArray();
     }
 
-    private UploadLookupDto Describe(UploadSession session, UploadPart[] parts)
+    private UploadLookupDto Describe(UploadSession session, UploadPart[] parts, string? processing = null)
     {
         var status = session.StatusAt(_clock.Now, _retention);
         if (session.Result != null)
@@ -362,8 +377,8 @@ public class UploadAppService : ApplicationService, IUploadAppService
             while (i + 1 < parts.Length && parts[i + 1].PartNumber == parts[i].PartNumber + 1) i++;
             ranges.Add(new PartRangeDto(start, parts[i].PartNumber));
         }
-        return new UploadSessionDto(session.Id, status, session.PartSize, ranges.ToArray(),
-            session.ExpiresAt ?? session.CreationTime.AddHours(_retention.IdleHours));
+        return new UploadSessionDto(session.Id, processing ?? status, session.PartSize, ranges.ToArray(),
+            session.ExpiresAt ?? session.CreationTime.AddHours(_retention.IdleHours), session.GetCompletionError());
     }
 
     private async Task<UploadSession> LockOwnedAsync(Guid uploadId, CancellationToken ct)
@@ -399,17 +414,6 @@ public class UploadAppService : ApplicationService, IUploadAppService
             (await _versions.RequireFileAsync(fileId, ct)).RequireBaseVersion(input.BaseVersion!.Value);
     }
 
-    private static void ValidateMetadata(UploadMetadataInput? input)
-    {
-        if (input == null || input.FileName != null && string.IsNullOrWhiteSpace(input.FileName) ||
-            input.Properties is { ValueKind: not JsonValueKind.Object } ||
-            (input.FileId.HasValue
-                ? input.FileId == Guid.Empty || input.BaseVersion is null or < 1 ||
-                  input.FileName != null || input.Description != null || input.Properties != null
-                : input.BaseVersion.HasValue || input.VersionDescription != null))
-            throw new BusinessException(UploadErrorCodes.InvalidUpload);
-    }
-
     public virtual async Task<UploadResultDto> UploadAsync(IRemoteStreamContent file, string? metadata, CancellationToken ct)
     {
         AuthorizeUpload();
@@ -418,7 +422,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             if (file == null || string.IsNullOrWhiteSpace(file.FileName) || file.ContentLength is null or < 0 or > UploadLimits.MaxFileSize)
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
             var input = JsonSerializer.Deserialize<UploadMetadataInput>(metadata ?? "{}", JsonSerializerOptions.Web);
-            ValidateMetadata(input);
+            UploadPublication.ValidateMetadata(input);
             return await SaveAsync(file, input!, ct);
         }
         catch (JsonException error)
@@ -481,32 +485,11 @@ public class UploadAppService : ApplicationService, IUploadAppService
 
     private async Task<UploadResultDto> PublishAsync(StorageInstance storage, Guid uploadId, CancellationToken ct)
     {
-        UploadSession session;
-        UploadResultDto result;
-        bool duplicate;
-        using (var unit = _units.Begin(requiresNew: true, isTransactional: true))
-        {
-            session = await LockOwnedAsync(uploadId, ct);
-            RequireCurrent(session);
-            if (session.Result != null)
-                return JsonSerializer.Deserialize<UploadResultDto>(session.Result, JsonSerializerOptions.Web)!;
-            var input = JsonSerializer.Deserialize<UploadMetadataInput>(session.Metadata, JsonSerializerOptions.Web)!;
-            ValidateMetadata(input);
-            var (fileRecord, task, blob) = await _publisher.PublishAsync(session,
-                input.FileId, input.BaseVersion, input.VersionDescription,
-                input.FileName ?? session.OriginalFileName, input.Description, input.Properties?.GetRawText() ?? "{}", ct);
-            duplicate = blob.ObjectKey != session.ObjectKey;
-            result = new UploadResultDto(fileRecord.Id, fileRecord.CurrentVersionId, fileRecord.Name,
-                fileRecord.CurrentVersionNumber, session.FileSize, task?.Status, task == null ? _clock.Now : fileRecord.CreationTime);
-            var now = _clock.Now;
-            session.SaveResult(JsonSerializer.Serialize(result, JsonSerializerOptions.Web), now, _retention);
-            var request = await _requests.FindAsync(uploadId, cancellationToken: ct);
-            request?.RecordResult(session, now, _retention);
-            await unit.CompleteAsync(ct);
-        }
-
-        // 仅在发布成功后清理本次重复写入的对象，失败时仍保留可恢复的内容。
-        if (duplicate) await DeleteDuplicateAsync(storage, session.Id, session.ObjectKey);
+        using var unit = _units.Begin(requiresNew: true, isTransactional: true);
+        var session = await LockOwnedAsync(uploadId, ct);
+        RequireCurrent(session);
+        var result = await _publication.PublishAsync(storage, session, ct);
+        await unit.CompleteAsync(ct);
         return result;
     }
 

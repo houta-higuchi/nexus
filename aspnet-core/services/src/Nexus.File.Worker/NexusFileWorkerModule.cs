@@ -1,3 +1,7 @@
+using Nexus.File.Tasks;
+using Nexus.File.Uploads;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.File.Worker.BackgroundServices;
 using Nexus.BackgroundWorkers;
 using Nexus.Configuration.Nacos;
 using Nexus.File.EntityFrameworkCore;
@@ -17,5 +21,11 @@ public class NexusFileWorkerModule : AbpModule
 {
     public NexusFileWorkerModule()
     {
+    }
+
+    public override void ConfigureServices(ServiceConfigurationContext context)
+    {
+        context.Services.AddScoped<IFileTaskHandler, UploadMergeHandler>();
+        FileSchedule.Register(context.Services, context.Services.GetConfiguration());
     }
 }

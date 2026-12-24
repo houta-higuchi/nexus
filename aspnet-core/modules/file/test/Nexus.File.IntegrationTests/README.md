@@ -7,3 +7,5 @@
 [恢复测试](Uploads/ResumableTests.cs) 使用 Kestrel、隔离 PostgreSQL 和临时磁盘。四种故障组合在合并结果登记或归档事务提交时通过延迟触发器模拟临时数据库错误。重启 API 之前移除故障和分片临时文件，测试只靠完整对象重试提交。另测映射在完成会话移除后独立找回，以及取消和过期终态在分片移除后仍生效。
 
 [版本与下载](Files/VersionTests.cs) 使用隔离 PostgreSQL、临时磁盘与测试宿主。通过测试 HTTP 处理器提供认证中心公开会话响应，检查请求身份隔离和应用拒绝。覆盖两种入口追加、并发版本冲突与修正、恢复、版本归属、强 ETag 续传和范围响应。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~VersionTests`。
+
+[Worker 测试](Tasks/WorkerTests.cs) 通过隔离数据库和多宿主验证领取、续租、接管、游标恢复、失租回滚、分类重试、七组并发和实例配置隔离。使用受控处理器占满各组，覆盖续租周期和重启。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~WorkerTests`。分片异步完成见[续传测试](Uploads/ResumableTests.cs)。
