@@ -31,6 +31,8 @@ internal sealed class RequestLog
             value is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS" or "HEAD" or "TRACE" or "CONNECT");
         policy.AllowAttribute("StatusCode", value => value is long code && code is >= 100 and <= 599);
         policy.AllowAttribute("ElapsedMs", value => value is double ms && double.IsFinite(ms) && ms >= 0);
+        policy.AllowAttribute("http.route", value => value is "unmatched" or "static" or "probe" ||
+            value is string text && routes.ContainsKey(text));
         policy.AllowAttribute("Route", value => value is string text && routes.ContainsKey(text));
         policy.AllowAttribute("ErrorCode", value => value is "InternalError" or "Unavailable");
         policy.AllowAttribute("ExceptionType", value => value is string type && types.ContainsKey(type));

@@ -58,3 +58,34 @@ private async Task LoadAsync(CancellationToken cancellationToken)
 浏览器和未受信的直连请求从新追踪开始。在接收端校验直接 HTTPS 客户端证书后，只有指纹匹配的服务才能提供单个有效的 W3C `traceparent`。不沿用外部采样决策、`tracestate`、Baggage 或旧式请求追踪头，不把追踪 ID 作为授权依据，也不增加响应头。
 
 `Nexus__Web__TrustedClientCertificateSha256` 同时允许继承追踪和符合上文约束的审计关联。只需要追踪时，在接收方按 `Nexus__Web__TrustedTraceClientCertificates__0`、`__1` 等分别配置 64 位十六进制 SHA-256 叶证书指纹。后者不能指定审计关联。部署示例见[网关文档](../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
+
+### HTTP 性能指标
+
+启用指标后，每个请求结束时分别记录一次计数和一次耗时。指标不依赖追踪采样。资源按 `deployment.environment.name`、`service.name` 分组，使用 `service.instance.id` 下钻副本。IAM、File 网关分别配置 `nexus-iam-gateway`、`nexus-file-gateway`，IAM API 为 `nexus-iam-api`。
+
+| 边界 | 计数器（请求数） | 直方图（秒） | 分组 |
+| --- | --- | --- | --- |
+| 入口 | `nexus.http.server.requests` | `http.server.request.duration` | `http.route`、`http.request.method`、`nexus.http.result` |
+| 出站 | `nexus.http.client.requests` | `http.client.request.duration` | `nexus.http.operation`、`http.request.method`、`nexus.http.result` |
+
+两个直方图的显式上界均为 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2、5、10、30、60 秒，最后一个桶接收超过 60 秒的请求。
+
+在相同过滤条件和窗口内，先按副本和标签计算各累计序列的增量，遇重启重新起算。不要累加多次上报的累计值。
+
+- 请求量取计数增量之和，QPS 再除以窗口秒数。入口技术错误率为 `error` 请求增量除以入口总请求增量。无请求时不显示比率。
+- 平均耗时为耗时总和增量除以直方图样本增量。合并同一单位和相同边界的各副本桶增量，按上界累加，在线性桶内插值估算 P50、P90、P95、P99。面板同时展示样本数。
+- 以 60 秒内一个副本 980 次 20 毫秒成功、另一副本 20 次 800 毫秒失败为例，共 1000 次，约 16.67 QPS，技术错误率 2%，均值 35.6 毫秒。500 毫秒内 980 次，1 秒内 1000 次，P99 估计为 0.75 秒。
+
+入口 `http.route` 只使用已匹配的路由模板或固定分类。网关取 `/api/{**path}`，下游 API 按自己的模板分组。未匹配请求为 `unmatched`，静态文件和存活、就绪探针分别归 `static`、`probe`。业务分位数需在聚合前排除 `static`、`probe`。全站总量保留这些请求。入口结果按下表互斥计数。
+
+| 情况 | `nexus.http.result` |
+| --- | --- |
+| 调用方取消 | `cancelled` |
+| 5xx 或未处理异常 | `error` |
+| 401、403 | `unauthorized`、`forbidden` |
+| 400、422 | `validation` |
+| 404、429 | `not_found`、`rate_limited` |
+| 其他 4xx | `client_error` |
+| 其他响应 | `success` |
+
+[出站客户端](../Nexus.HttpClients/README.md#全量-http-出站指标)按固定操作名 `http.proxy`、`http.oidc`、`http.logout`、`http.client` 分类。出站结果单独计算，HTTP 4xx、5xx 或连接故障为 `error`，有明确超时异常为 `timeout`。传输层只提供取消信号时记为 `cancelled`，不推断具体超时原因。出站地址、查询串和用户标识不作为标签。
