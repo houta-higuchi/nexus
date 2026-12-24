@@ -150,3 +150,13 @@ NEXUS_BROWSER=1 NEXUS_NACOS_WAIT_MINUTES=30 DOTNET_PROCESSOR_COUNT=2 dotnet test
 21 个测试工程共 502/502 通过，0 失败、0 跳过。IAM 集成 118/118，逐名核对 15 个浏览器用例全部通过。架构检查 149/149，监测库 39/39，HTTP 客户端 14/14，ASP.NET Core 18/18，Agent 9/9，Redis 14/14。
 
 最终 Static Analysis 核对 21 份 TRX、18 张工单的勾选数、变更文档的 252 个相对链接与锚点、功能目录和 `git diff --check`。本轮补记只涉及文档。
+
+### Agent 与依赖面板补充验收
+
+2026-12-24 上海时间，在集成提交 `2d3756e` 上补跑 Integration Test，覆盖前文平台复验尚未重跑的 PostgreSQL、Redis 和 AI 三类依赖面板。
+
+- 22:38:39～22:39:02，`test_agent.AgentPlatform.verify` 通过。服务 `nexus-agent-455dad19b7`，查询窗口 1798123029594～1798123142983 毫秒。全采样回查到 16 个 Span，零采样无追踪。两组输入、输出、缓存读取分别为 360、90、60 个 Token，用量未知的尝试各 1 次。全采样中已知用量的估算成本为 0.00135 USD。
+- 22:39:02～22:40:09，`test_dependency_dashboards.DependencyDashboards.verify` 通过。运行标识 `7e9b8fd63aac49c8842083642a6bbbdc`，查询窗口 1798123113048～1798123205653 毫秒。PostgreSQL 测试 1/1，Redis 测试 2/2，三类面板共 13 张表回查通过。慢 SQL `SELECT PG_SLEEP ( ? )` 耗时 1.062 秒，失败的 `SELECT` 无模板和指纹。Redis 票据命令共 9 条，缓存命中、未命中各 1 次，故障样本分别为 `GET` 超时和 `SMEMBERS` 失败。
+- 22:40:15，额外核对父子 Agent 场景的 20 个 Span。`reviewer` 直接隶属 `knowledge`。父 Agent 执行 3 轮，尝试调用模型 4 次，其中重试 1 次，调用工具 2 次。子 Agent 执行 1 轮，尝试调用模型 1 次。请求模型为 `nexus-chat`，响应模型为 `nexus-chat-v1`。在用量全部未知的场景中，4 次尝试均未填造 Token 数，成本显示为 `unknown`。
+
+合并前述平台复验与本次补跑，修复版的九类视图已分段通过回查。A08 的纯社区构建与独立 PostgreSQL 组合仍未验证，整体验收保持 **BLOCKED**。18 张工单已勾选 67/69 项。
