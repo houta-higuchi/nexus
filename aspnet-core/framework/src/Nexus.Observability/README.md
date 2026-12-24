@@ -26,6 +26,26 @@ await host.RunAsync();
 
 [PostgreSQL 命令监测](PostgreSql/README.md)自动订阅驱动活动。可单独关闭数据库追踪，指标仍按全量命令统计。
 
+## 日志级别
+
+默认业务日志、请求摘要和周期任务使用 Information，Microsoft 与 Volo.Abp 从 Warning 开始，故障使用 Error。本地沿用宿主的日志提供程序和标准分类设置。例如排查 IAM 时可临时设置 `Logging__LogLevel__Nexus.Iam=Debug`。远程最低级别单独设置 `Nexus__Observability__Logging__MinimumLevel`，默认 Information，Microsoft 和 Volo.Abp 的远程级别至少为 Warning。远程出口只允许已登记的模板和字段。
+
+本地与远程默认关闭 `Microsoft.EntityFrameworkCore.Database.Command` 和 `Npgsql.Command`，包括失败命令，避免 SQL 原文进入日志。数据库排障使用上面的 PostgreSQL 命令监测。
+
+## 运行时和周期任务
+
+启用指标后，每个宿主按指标导出周期采样当前进程，用同步 Gauge 上报。按资源中的服务和实例分组，同进程的多个宿主共享进程资源，不应对其读数求和。CPU 需要两次读数，首个完整采样周期结束后才有值。
+
+| 指标 | 说明 |
+| --- | --- |
+| `process.cpu.utilization` | 进程消耗的 CPU 时间增量除以实际经过时间与 .NET 可用处理器数的乘积，范围 0～1 |
+| `process.memory.usage` | 进程驻留内存，字节 |
+| `nexus.runtime.gc.heap.size` | 当前托管堆估计字节数，采样不触发 GC |
+| `nexus.runtime.gc.collections` | 进程启动至今的第 0 代回收次数，含更高代回收 |
+| `dotnet.thread_pool.thread.count` | 当前线程池线程数 |
+
+周期任务注册和指标见 [Nexus.BackgroundWorkers](../Nexus.BackgroundWorkers/README.md)。
+
 ## 原生埋点
 
 业务模块只使用 ILogger、ActivitySource 和 Meter。示例中 source、meter、counter 可在类上声明为静态只读字段，整个进程复用。操作和日志正文使用固定名称或模板。

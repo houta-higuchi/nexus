@@ -23,6 +23,6 @@
 ## 验收入口
 
 - [CategoryTests](Categories/CategoryTests.cs) 从迁移后的 Office 分类读取列表和详情，检查三个写方法均不可用。
-- [ProductTests](Products/ProductTests.cs) 验证写入、查询、同名翻页、授权、无效输入、单一关联头和删除后不可见。通过独立工作单元确认创建、修改及软删除的操作者与时间。
+- [ProductTests](Products/ProductTests.cs) 验证写入、查询、同名翻页、授权、无效输入、单一关联头和删除后不可见。通过独立工作单元确认创建、修改及软删除的操作者与时间。应用服务追踪用例分别开启和关闭自动拦截，在同一事务内写入并刷新后读取，回滚后通过 HTTP 验证商品不可见，并检查 OTLP 接收端的写操作数量。
 - [ProductSearchTests](SpecialQueries/ProductSearchTests.cs) 通过 HTTP 写入，分别解析通用和专用仓储，验证 PostgreSQL 的大小写不敏感匹配及未命中结果。
 - [SampleArchitectureTests](Architecture/SampleArchitectureTests.cs) 用 Roslyn 核对标准路径的模块注册，排查手写管道、控制器、专用仓储、逐项注册及通用分页。保留七种违规反例。生成迁移的识别见 [StructureRuleTests](../../../test/Nexus.Architecture.Tests/Rules/StructureRuleTests.cs)。

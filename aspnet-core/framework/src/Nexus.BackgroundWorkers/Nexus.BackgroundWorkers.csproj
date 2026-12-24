@@ -3,5 +3,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Volo.Abp.Autofac" />
     <PackageReference Include="Volo.Abp.Uow" />
+    <ProjectReference Include="../Nexus.Observability/Nexus.Observability.csproj" />
   </ItemGroup>
 </Project>

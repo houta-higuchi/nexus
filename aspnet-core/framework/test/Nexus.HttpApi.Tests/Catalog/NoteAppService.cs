@@ -10,8 +10,11 @@ namespace Nexus.HttpApi.Tests.Catalog;
 [RemoteService(true)]
 public class NoteAppService : ApplicationService, INoteAppService
 {
-    public NoteAppService()
+    private readonly ITopicAppService topics;
+
+    public NoteAppService(ITopicAppService topics)
     {
+        this.topics = topics;
     }
 
     public virtual Task<TopicDto> GetAsync(int id, CancellationToken cancellationToken = default) =>
@@ -53,7 +56,7 @@ public class NoteAppService : ApplicationService, INoteAppService
         Task.FromResult(new PageResultDto<TopicDto>(0, []));
 
     public virtual Task<TopicDto> CreateAsync(CreateNoteInput input, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new TopicDto(input.Quantity));
+        topics.GetAsync(input.Quantity, cancellationToken);
 
     public virtual Task<TopicDto> UpdateAsync(int id, UpdateNoteInput input, CancellationToken cancellationToken = default) =>
         Task.FromResult(new TopicDto(id + input.Adjustment));

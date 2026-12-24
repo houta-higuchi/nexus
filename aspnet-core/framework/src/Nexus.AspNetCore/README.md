@@ -18,9 +18,32 @@ await NexusApplication.RunAsync<ProductHttpApiHostModule>(args);
 
 [认证中心](../../../services/src/Nexus.AuthServer/NexusAuthServerModule.cs)、[IAM](../../../services/src/Nexus.Iam.HttpApi.Host/NexusIamHttpApiHostModule.cs) 和[网关](../../../gateways/src/Nexus.WebGateway/NexusWebGatewayModule.cs) 自行构建宿主，设置 `options.OrdinaryApi = false`。初始化时只装配一次关联、日志和外层异常处理。原有登录事务、拒绝审计和代理错误处理仍在各自边界内。未处理异常保留空响应，不自动增加控制器、工作单元、健康或文档路由。
 
+## 应用服务追踪
+
+普通与特殊 Web 宿主在开启遥测和追踪后，默认通过 [ABP 拦截器](Tracing/ApplicationServiceInterceptor.cs) 追踪经 DI 代理执行的应用服务，包括直接继承 `ApplicationService` 的实现。宿主只需 ABP 应用契约包中的 `IApplicationService` 标记，业务模块不引用观测组件。显式 MVC 控制器即使实现同一契约也不会产生重复的服务 Span。类代理要求方法可重写，手动构造实例或同一对象内部直接调用不保证经过代理。
+
+服务操作以实现类和方法命名，如 `UserAppService.GetListAsync`。注册阶段按公开方法登记导出白名单。调用期间保留父上下文，等待异步方法返回并记录耗时。`nexus.application.outcome` 区分正常返回 `success`、ABP 授权拒绝 `denied` 和其他异常 `failure`。拒绝不标为技术故障。结果仅描述这次方法调用，外层工作单元仍决定最终提交或回滚。不会采集参数、返回值和异常原文。
+
+设置 `Nexus:Observability:Tracing:ApplicationServices=false` 并重启可单独关闭服务拦截。HTTP 入口和[手动步骤](../../test/Nexus.HttpApi.Tests/Catalog/TopicReader.cs)仍可独立追踪。在宿主构建前通过 `services.ConfigureNexusTelemetry(policy => policy.AllowOperation("catalog.read"))` 登记固定操作名。在业务类中仅使用 `System.Diagnostics` 的原生接口。
+
+```csharp
+private static readonly ActivitySource Source = new ActivitySource("Nexus.Catalog");
+
+private async Task LoadAsync(CancellationToken cancellationToken)
+{
+    using var step = Source.StartActivity("catalog.read");
+    await ReadCatalogAsync(cancellationToken);
+    step?.SetStatus(ActivityStatusCode.Ok);
+}
+```
+
 ## 关联与日志
 
 每次外部请求生成新的 32 位十六进制 ID，覆盖响应里的 X-Correlation-Id。ABP 的 ICorrelationIdProvider、普通审计上下文和请求日志使用同一值。请求日志只取方法、路由模板、状态、耗时、服务、关联和可用的用户、租户、Activity 跟踪标识。默认关闭包含查询串的框架请求摘要及原始审计文本日志。持久化审计仍由应用选装。
+
+远程日志开启后，使用响应的 `X-Correlation-Id` 查找属性 `CorrelationId` 相同的 Information 摘要，再按 OTLP 原生 TraceId 与 SpanId 查找本次请求的追踪和错误。摘要导出方法、可用的路由模板、状态和毫秒耗时。用户和租户标识仅留在原有本地摘要。关闭远程日志不影响本地输出。
+
+[请求日志](Middleware/RequestLog.cs)在最终状态为 5xx 且有 `IExceptionHandlerFeature` 时记录一条 Error。500 使用 `InternalError`，503 使用 `Unavailable`。异常类型和最多 16 帧的类型与方法名来自程序元数据，不记录原始异常消息、参数、源文件或行号。调用方取消、普通拒绝和没有本地异常的下游错误响应不会生成异常记录。自定义错误转换器保留原有响应，并通过 ASP.NET Core 的 `IExceptionHandlerFeature` 提供异常，无需再打印异常。
 
 只有直接的 HTTPS 客户端证书通过服务器 TLS 校验，且其 SHA-256 指纹与 `Nexus__Web__TrustedClientCertificateSha256` 配置的 64 位十六进制文本一致，才允许接收单个有效关联 ID。显式配置的指纹必须是 64 位十六进制文本，否则启动失败，错误只标出配置键。未配置指纹、证书不匹配、关联头重复、值为空 GUID 或格式错误时重新生成。不要把客户端可写的转发头映射为可信证书。该信任只影响关联，业务身份、Session 和权限仍逐次校验。
 
