@@ -179,7 +179,7 @@ class BackendSwitch(unittest.TestCase):
             self.assertEqual(get(name + "bucket", result, float("inf")), count)
             elapsed = [log["attributes_number"]["ElapsedMs"] / 1000 for log in logs
                        if log["resources_string"]["service.name"] == iam and log["severity_number"] == 9 and
-                       log["attributes_number"]["StatusCode"] == status]
+                       log["attributes_string"].get("CorrelationId") and log["attributes_number"]["StatusCode"] == status]
             self.assertEqual(len(elapsed), count)
             self.assertAlmostEqual(get(name + "sum", result), sum(elapsed), delta=sum(elapsed) * .006)
             for bound in BOUNDS:

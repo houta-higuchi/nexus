@@ -92,3 +92,14 @@
 - Integration Test　隔离 Webhook `nexus-check-8dd97dcb335a` 在上海时间 21:41:57 收到 `/bad` 的 firing，21:51:57 收到 resolved。低样本、单分钟尖峰和阈值相等的路径未触发，期间未重复通知。
 - Static Analysis、Build Verification　还原和构建 `Nexus.slnx`，最终 Debug 构建 49 个项目，零警告、零错误。运行 `dotnet test test/Nexus.Architecture.Tests --no-build -m:1` 通过 149/149。检查 19 份变更文档的 240 个相对链接（含锚点）、功能目录及差异空白。工单验收条件总数保持 69 项，01 和 18 分别保留一项受阻。
 - Unit Test、Integration Test　最终 Debug 应用构建上以 `dotnet test framework/test/Nexus.<工程>.Tests --no-build -m:1` 按测试全名筛选。HttpClients 14/14、BackgroundWorkers 8/8、AspNetCore 的 HttpMetricsTests 3/3、HttpApi 的 Tracing 4/4、Agent 9/9。任务测试包括关闭任务追踪仍收到最近成功结果、成功后失败再停机取消得到最近取消结果，以及三条摘要和一条不含消息原文的异常。
+- Build Verification　2026-12-24 上海时间 21:50:45～21:54:28，从 f3a6304 独立还原并构建 Release，49 个项目零警告零错误。分别以 `dotnet publish <项目> -c Release --no-build -m:1` 发布 Nexus.WebGateway、Nexus.AuthServer、Nexus.Iam.HttpApi.Host、Nexus.DbMigrator、Nexus.Agent.TestBase。入口 DLL 均存在，三个 Web 宿主和 Agent 的 Nexus.Observability.dll 摘要一致。
+
+### 平台复验中的回归修正
+
+R09 第一轮 `-0f039e8006` 在 IAM 503 路径缺少 SafeStack，未计为通过。同一发布物的出站数据含 System.Net.Http 的异步本地函数名。用同版 Collector 在隔离网络复现，普通帧和普通异步帧保留，含 `<<SendAsync>g__Core|83_0>d.MoveNext` 的栈被整体删除。开发与生产配置仅补充编译器生成的竖线加数字序号格式。保持 IAM 的异常堆栈断言，双 Collector 测试增加完整多行栈正例并保留消息原文负例。未改 .NET 代码和发布物。
+
+隔离 Collector 复测保留三组合法栈，带 `Exception: sentinel-message` 的非法值被剔除。Python 编译和 Compose、入口检查 4/4 通过。真实平台 21:58～21:59 复验 3/3。生产模拟入口 `nexus-ingress-92c57418e5` 和 `nexus-ingress-32c5e0682a` 各 8、2 组信号全部回查通过，多行栈完整保留且无原文标记。
+
+R09 重放 `-b837669a19` 已通过原 SafeStack 断言。随后汇总 HTTP 耗时时读到 AuditCleanupJob 的 Information 摘要，缺少 StatusCode，整轮失败。将统计范围限定为有 CorrelationId 的请求摘要，仍严格核对响应码、样本数、耗时总和和全部桶。
+
+新窗口 `-aef3e1478c` 使用原发布物回查 SigNoz，恢复通过全部异常和指标断言，三类 HTTP 结果为 3/1/1，AI 为 3/4/1/2，用量为 360/90/60。跨后端阻断与回退另记。

@@ -139,7 +139,7 @@ processors:
           - 'delete_key(attributes, "ElapsedMs") where attributes["ElapsedMs"] != nil and (not IsInt(attributes["ElapsedMs"]) and not IsDouble(attributes["ElapsedMs"]))'
           - 'delete_key(attributes, "ErrorCode") where attributes["ErrorCode"] != nil and (not IsString(attributes["ErrorCode"]) or not IsMatch(attributes["ErrorCode"], "^(InternalError|Unavailable)$"))'
           - 'delete_key(attributes, "ExceptionType") where attributes["ExceptionType"] != nil and (not IsString(attributes["ExceptionType"]) or not IsMatch(attributes["ExceptionType"], "^([A-Z][a-zA-Z0-9]{0,90}Exception)$"))'
-          - 'delete_key(attributes, "SafeStack") where attributes["SafeStack"] != nil and (not IsString(attributes["SafeStack"]) or not IsMatch(attributes["SafeStack"], "^([A-Za-z0-9_.<>`+\\n]+)$"))'
+          - 'delete_key(attributes, "SafeStack") where attributes["SafeStack"] != nil and (not IsString(attributes["SafeStack"]) or not IsMatch(attributes["SafeStack"], "^([A-Za-z0-9_.<>`+\\n]|[|][0-9]+_[0-9]+)+$"))'
           - 'delete_key(attributes, "nexus.ai.outcome") where attributes["nexus.ai.outcome"] != nil and (not IsString(attributes["nexus.ai.outcome"]) or not IsMatch(attributes["nexus.ai.outcome"], "^(success|failure|cancelled|limit)$"))'
           - 'delete_key(attributes, "Job") where attributes["Job"] != nil and (not IsString(attributes["Job"]) or not IsMatch(attributes["Job"], "^([A-Z][A-Za-z0-9]{0,63}Job|cleanup)$"))'
           - 'delete_key(attributes, "Result") where attributes["Result"] != nil and (not IsString(attributes["Result"]) or not IsMatch(attributes["Result"], "^(success|failure|cancelled)$"))'

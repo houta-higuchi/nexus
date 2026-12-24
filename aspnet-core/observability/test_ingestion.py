@@ -94,6 +94,7 @@ class Ingestion(unittest.TestCase):
 
     def verify(self, stack, admin, port, tls, count, nodes):
         service = "nexus-ingress-" + secrets.token_hex(5)
+        stack_frames = "Nexus.Iam.Host.RunAsync\nSystem.Net.Http.<<SendAsync>g__Core|83_0>d.MoveNext"
         expected = [secrets.token_hex(16) for _ in range(count)]
         end = int(time.time() * 1000)
         start = end - 90000
@@ -101,6 +102,9 @@ class Ingestion(unittest.TestCase):
         for index, trace in enumerate(expected):
             stamp = (end - 30000 - index) * 1000000
             for kind, record, item in batch(trace, stamp):
+                if kind == "Logs" and index == 0:
+                    item["attributes"] = [a for a in item["attributes"] if a["key"] != "SafeStack"]
+                    item["attributes"].append(attribute("SafeStack", stack_frames))
                 resources = []
                 for env in ("Production", "Testing"):
                     resource = {"attributes": [attribute("service.name", service),
@@ -138,6 +142,8 @@ class Ingestion(unittest.TestCase):
             self.assertCountEqual([row["trace_id"] for row in rows], expected)
             self.assertNotIn("sentinel-", json.dumps(rows))
             if signal == "logs":
+                self.assertEqual([row["trace_id"] for row in rows
+                                  if (row.get("attributes_string") or {}).get("SafeStack") == stack_frames], [expected[0]])
                 self.assertEqual({row["resources_string"]["nexus.collector.id"] for row in rows}, nodes)
             print(signal, len(rows), flush=True)
 
