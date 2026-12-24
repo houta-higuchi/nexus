@@ -30,6 +30,8 @@ Configure<AbpExceptionHttpStatusCodeOptions>(options =>
     options.Map("Nexus.Catalog:Duplicate", HttpStatusCode.Conflict));
 ```
 
+[状态码映射](Errors/NexusHttpStatusCodeFinder.cs)将转换为 5xx 的异常留给 [Web 宿主统一记录](../Nexus.AspNetCore/README.md#关联与日志)，避免重复打印 MVC 异常原文。ABP 错误结构、状态与本地化沿用原有规则。
+
 宿主须配置默认认证方案。应用服务拒绝访问时抛出 AbpAuthorizationException，沿用认证方案的 Challenge 和 Forbid。未开始输出且未指定长度的 401、403 补充 ABP 错误体。已有协议优先。IAM 的 AdminFilter 保留裸状态、业务码和管理端 409，个人资料接口保留空 412。OAuth 与下载协议不在此组件内处理。
 
 验证见[独立 HTTP 测试](../../test/Nexus.HttpApi.Tests/README.md)及[架构检查](../../../docs/testing.md)。

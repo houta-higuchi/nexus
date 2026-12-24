@@ -6,6 +6,8 @@
 
 [应用契约](../Nexus.Iam.Application.Contracts/README.md) 标明操作所需的全部权限及可选的拒绝审计动作。[AdminFilter](Filters/AdminFilter.cs) 验证 Bearer 会话，在工作单元内将实际控制器方法交给 [IAdminOperationAccess](../Nexus.Iam.Application.Contracts/Authorization/IAdminOperationAccess.cs) 校验权限，缺少声明时拒绝。过滤器继续负责 HTTP 错误映射，拒绝事件由 IAM 授权服务独立写入。路由与权限表见 [IAM API 宿主](../../../../services/src/Nexus.Iam.HttpApi.Host/README.md)。
 
+会话校验捕获 HTTP、JSON 或超时异常时，仍返回无正文的 503 并保留 `Cache-Control: no-store`。通过 ASP.NET Core 的 `IExceptionHandlerFeature` 交由 [Web 宿主](../../../../framework/src/Nexus.AspNetCore/README.md#关联与日志)记录脱敏故障。调用方取消不生成错误日志。
+
 管理端从 [Domain.Shared](../Nexus.Iam.Domain.Shared/README.md) 注入错误资源。InvalidRequest、Missing 分别保留无正文的 400、404。InvalidUser、InvalidRole、InvalidRegistration 使用 400，角色保护等冲突使用 409，返回 code 和中文 message。
 
 修改控制器后检查 ABP API 描述、原有请求路径和 HTTP 状态码。不要在本层注入应用服务实现类或数据库上下文。
