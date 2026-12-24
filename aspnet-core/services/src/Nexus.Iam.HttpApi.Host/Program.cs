@@ -24,12 +24,6 @@ public static class IamHost
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         await builder.Configuration.AddNacosAsync(cancellationToken);
         builder.Host.UseAutofac();
-        builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
-        {
-            options.RunOnStart = true;
-            options.Period = TimeSpan.FromDays(1);
-            options.UseTransactionalUnitOfWork = true;
-        });
         builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => IssuerTransport.Create(builder.Configuration));
         builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
@@ -40,6 +34,13 @@ public static class IamHost
             });
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<NexusIamHttpApiHostModule>();
+        // 监测服务先启动、后停止，覆盖清理任务的首轮执行和停机取消。
+        builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
+        {
+            options.RunOnStart = true;
+            options.Period = TimeSpan.FromDays(1);
+            options.UseTransactionalUnitOfWork = true;
+        });
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         app.MapControllers();

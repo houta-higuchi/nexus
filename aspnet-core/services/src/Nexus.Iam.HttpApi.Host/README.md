@@ -6,6 +6,8 @@ IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../..
 
 宿主通过 [Nexus.BackgroundWorkers](../../../framework/src/Nexus.BackgroundWorkers/README.md) 注册 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs)，在代码中固定启动即执行、每 24 小时执行和每轮独立事务。单个宿主串行执行，每轮创建新作用域。任务将当前 UTC 时间传给[本地安全历史服务](../../../modules/iam/src/Nexus.Iam.Application/Auditing/SecurityHistoryAppService.cs)。失败回滚并记录任务名和异常类型，下一次按原周期执行。多个实例各自调度。
 
+监测服务在清理任务之前注册，退出时等待任务结束后再停止采集。按[任务监测说明](../../../framework/src/Nexus.BackgroundWorkers/README.md#任务监测)筛选 `nexus.job.name=AuditCleanupJob`，可查询整轮事务结果和耗时。
+
 [Nexus.HttpClients](../../../framework/src/Nexus.HttpClients/README.md) 的 Issuer 客户端默认超时 10 秒，禁用重定向和 Cookie，可用 `Nexus__HttpClients__Issuer__Timeout` 覆盖。仅向配置的 HTTPS 源保留会话校验所需的 Bearer 和服务端生成的关联 ID。
 
 [通用外层管道](../../../framework/src/Nexus.AspNetCore/README.md)保留 AdminFilter 的拒绝记录与事务，默认忽略客户端指定的关联值。配置[网关双向 TLS](../../../gateways/src/Nexus.WebGateway/README.md#跨服务关联)后允许来自指定证书的请求沿用关联值。

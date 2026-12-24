@@ -7,5 +7,6 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj" />
     <ProjectReference Include="../Nexus.TestBase/Nexus.TestBase.csproj" />
+    <ProjectReference Include="../Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
   </ItemGroup>
 </Project>

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.HttpApi.Host;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Integration.TestBase.Observability;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore.DependencyInjection;
 using Xunit;
@@ -37,6 +38,8 @@ public class AuditCleanupTests
         fixture.Settings["Audit:RetentionDays"] = "7";
         var clock = new FakeTimeProvider(new DateTimeOffset(created).AddDays(7));
         var transactions = new CleanupTransactions();
+        await using var receiver = await OtlpReceiver.StartAsync();
+        receiver.Configure(fixture.Settings, "nexus-iam-api");
         await using var host = await IamHost.CreateAsync(["--environment=Testing"], fixture.Settings, web =>
             web.UseTestServer().ConfigureServices(services =>
             {
@@ -60,6 +63,18 @@ public class AuditCleanupTests
             var completed = await transactions.Completed.Task.WaitAsync(timeout);
             Assert.NotEqual(failed, completed);
             Assert.Empty((await api.GetFromJsonAsync<JsonElement[]>(path))!);
+
+            await receiver.WaitAsync(() => receiver.Spans.Count(s => s.Name == "worker.run") >= 3);
+            var runs = receiver.Spans.Where(s => s.Name == "worker.run").ToArray();
+            Assert.Equal(3, runs.Select(s => s.TraceId).Distinct().Count());
+            Assert.Equal(new[] { "success", "failure", "success" },
+                runs.Select(s => s.Attributes.Single(a => a.Key == "nexus.job.result").Value.Text));
+            Assert.All(runs, span =>
+            {
+                Assert.True(span.ParentSpanId.IsEmpty);
+                Assert.Equal("AuditCleanupJob", span.Attributes.Single(a => a.Key == "nexus.job.name").Value.Text);
+            });
+            Assert.Equal(2, runs[1].Status.Code);
         }
         finally
         {
