@@ -82,6 +82,7 @@ public sealed class HttpMetricsTests
         Assert.Equal(1000, counts.Values.Sum());
         Assert.Equal(.02, (double)counts["error"] / counts.Values.Sum());
         Assert.Equal(expectedSpans, receiver.Spans.Count(s => s.Name == "http.server"));
+        await OtlpReplay.SendAsync(receiver, $"replicas-{sampling}");
     }
 
     [Fact]
@@ -118,6 +119,7 @@ public sealed class HttpMetricsTests
         Assert.Equal(1, outbound[("http.logout", "error")]);
         Assert.Equal(1, outbound[("http.logout", "timeout")]);
         Assert.Equal(2, outbound.Count);
+        await OtlpReplay.SendAsync(receiver);
 
         Dictionary<(string, string), long> Counts(string service, string side)
         {

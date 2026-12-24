@@ -53,6 +53,10 @@ python3 -m unittest test_platform
 
 其他平台验收可在此目录导入 [signoz.py](signoz.py)。`with isolated_stack() as stack` 启动空工作区，`stack.grpc` 和 `stack.http` 返回 OTLP 地址，`stack.send("logs", payload)` 接受 OTLP JSON。`stack.api.register(email, password)` 注册首位管理员，`stack.api.login(email, password)` 返回当前账号的查询客户端。用 `wait_for(description, check, timeout)` 限时轮询 `client.query(start_ms, spec, end_ms)`，查询参数使用 SigNoz v5 builder 语义。默认每 2 秒轮询一次，等待上限 120 秒，单次 HTTP 超时 10 秒。重建后端口可能改变，需重新取得客户端和地址。见[两类服务的可执行示例](test_platform.py)和[验收标准](../../docs/framework/observability/acceptance.md)。
 
+## 服务性能和运行时面板
+
+执行 `python3 service_dashboards.py 8080` 导入总览、服务性能、依赖拓扑、运行时和后台任务视图。详见[慢请求定位、指标口径与集成验证](service-dashboards.md)。
+
 ## 数据库、缓存与 AI 面板
 
 执行 `python3 dependency_dashboards.py 8080` 导入或复用三个仪表盘。详见[指标来源、模型计价与集成验证](dependency-dashboards.md)。
