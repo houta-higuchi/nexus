@@ -36,7 +36,7 @@ public sealed class DataProtectionTests : IDisposable
         var request = new CertificateRequest("CN=test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var now = DateTimeOffset.UtcNow;
         using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
-        await File.WriteAllBytesAsync(file, certificate.Export(X509ContentType.Pfx, _password));
+        await System.IO.File.WriteAllBytesAsync(file, certificate.Export(X509ContentType.Pfx, _password));
         var directory = _root.CreateSubdirectory("ring");
         settings["KeyDirectory"] = directory.FullName;
         foreach (var key in new[] { "KeyCertificate", "EncryptionCertificate", "SigningCertificate" })

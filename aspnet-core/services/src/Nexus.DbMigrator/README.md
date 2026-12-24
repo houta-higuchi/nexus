@@ -2,9 +2,19 @@
 
 ABP 模块入口为 [NexusDbMigratorModule](NexusDbMigratorModule.cs)。
 
-这是一次性运行的控制台程序。部署时先启动 PostgreSQL，再串行执行迁移程序，成功退出后启动认证中心和 IAM API。所有命令均从 `aspnet-core/` 执行。
+这是一次性运行的控制台程序。部署时先启动 PostgreSQL，再串行执行迁移程序，成功退出后启动对应业务宿主。所有命令均从 `aspnet-core/` 执行。
 
-## 首次部署
+## File 迁移
+
+通过环境变量 `ConnectionStrings__File` 指定独立 PostgreSQL 目标库 `nexus_file`，核对主机和库名，升级前备份。仅迁移 [FileDbContext](../../../modules/file/src/Nexus.File.EntityFrameworkCore/README.md) 时执行以下命令。
+
+```sh
+dotnet run --project services/src/Nexus.DbMigrator -- file
+```
+
+此命令要求显式提供 File 连接串，无需 IAM 数据库或种子凭据。初始迁移建立 EF 迁移历史，后续重复运行只应用未登记的迁移。API 和 Worker 启动时不迁移数据库。
+
+## IAM 首次部署
 
 [Program.cs](Program.cs) 中的 `Nexus.DbMigrator.Bootstrap.Main` 读取环境变量并启动 [MigrationCommand](Commands/MigrationCommand.cs)。默认命令通过 [MigrationRunner](../../../framework/src/Nexus.EntityFrameworkCore/Migration/MigrationRunner.cs) 先运行 [IAM 模块](../../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) 的 EF Core 迁移，再在独立事务中执行 [InitialSeed](Seeding/InitialSeed.cs)。迁移和种子写入分开提交，若种子失败，应检查配置和数据库当前状态后再重试。
 
@@ -33,5 +43,6 @@ dotnet run --project services/src/Nexus.DbMigrator
 以下测试使用 Docker 隔离数据库，覆盖重复初始化、凭据保留和管理员恢复。
 
 ```sh
+dotnet test modules/file/test/Nexus.File.IntegrationTests --filter FullyQualifiedName~MigrationTests
 dotnet test Nexus.slnx --filter 'FullyQualifiedName~BootstrapTests|FullyQualifiedName~Admin_must_replace'
 ```

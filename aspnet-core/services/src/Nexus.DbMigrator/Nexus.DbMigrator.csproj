@@ -6,5 +6,6 @@
     <ProjectReference Include="../../../framework/src/Nexus.EntityFrameworkCore/Nexus.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj" />
+    <ProjectReference Include="../../../modules/file/src/Nexus.File.EntityFrameworkCore/Nexus.File.EntityFrameworkCore.csproj" />
   </ItemGroup>
 </Project>

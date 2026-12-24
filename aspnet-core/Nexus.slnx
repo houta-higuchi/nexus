@@ -43,6 +43,22 @@
     <Project Path="gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
   </Folder>
   <Folder Name="/modules/" />
+  <Folder Name="/modules/file/" />
+  <Folder Name="/modules/file/src/">
+    <Project Path="modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj" />
+    <Project Path="modules/file/src/Nexus.File.HttpApi/Nexus.File.HttpApi.csproj" />
+    <Project Path="modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj" />
+    <Project Path="modules/file/src/Nexus.File.Application.Contracts/Nexus.File.Application.Contracts.csproj" />
+    <Project Path="modules/file/src/Nexus.File.EntityFrameworkCore/Nexus.File.EntityFrameworkCore.csproj" />
+    <Project Path="modules/file/src/Nexus.File.Domain/Nexus.File.Domain.csproj" />
+    <Project Path="modules/file/src/Nexus.File.Domain.Shared/Nexus.File.Domain.Shared.csproj" />
+  </Folder>
+  <Folder Name="/modules/file/test/">
+    <Project Path="modules/file/test/Nexus.File.EntityFrameworkCore.Tests/Nexus.File.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="modules/file/test/Nexus.File.Application.Tests/Nexus.File.Application.Tests.csproj" />
+    <Project Path="modules/file/test/Nexus.File.Domain.Tests/Nexus.File.Domain.Tests.csproj" />
+    <Project Path="modules/file/test/Nexus.File.IntegrationTests/Nexus.File.IntegrationTests.csproj" />
+  </Folder>
   <Folder Name="/modules/iam/" />
   <Folder Name="/modules/iam/src/">
     <Project Path="modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj" />
@@ -60,6 +76,8 @@
   </Folder>
   <Folder Name="/services/" />
   <Folder Name="/services/src/">
+    <Project Path="services/src/Nexus.File.Worker/Nexus.File.Worker.csproj" />
+    <Project Path="services/src/Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.csproj" />
     <Project Path="services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <Project Path="services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
     <Project Path="services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj" />

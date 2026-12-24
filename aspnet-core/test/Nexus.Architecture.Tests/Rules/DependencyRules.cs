@@ -46,6 +46,7 @@ internal static class DependencyRules
             "Domain" or "Application.Contracts" => dependency == "Domain.Shared",
             "Application" => dependency is "Domain" or "Application.Contracts",
             "EntityFrameworkCore" => dependency == "Domain",
+            "Storage" when consumer[1] == "file" => dependency == "Domain",
             "HttpApi" => dependency == "Application.Contracts",
             _ => false
         };

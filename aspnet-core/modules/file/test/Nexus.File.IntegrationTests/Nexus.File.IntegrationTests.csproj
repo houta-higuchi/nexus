@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj" />
+    <ProjectReference Include="../../../../services/src/Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.csproj" />
+    <ProjectReference Include="../../../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj" />
+    <ProjectReference Include="../../../../framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />
+  </ItemGroup>
+</Project>

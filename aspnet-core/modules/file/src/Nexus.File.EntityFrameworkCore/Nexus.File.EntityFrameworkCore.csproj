@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Nexus.File.Domain/Nexus.File.Domain.csproj" />
+    <ProjectReference Include="../../../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/Nexus.EntityFrameworkCore.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

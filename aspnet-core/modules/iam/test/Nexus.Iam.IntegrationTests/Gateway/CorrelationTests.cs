@@ -98,7 +98,7 @@ public sealed class CorrelationTests
             using var result = await collector.PostAsync(new Uri(endpoint, path), content, timeout.Token);
             result.EnsureSuccessStatusCode();
         }
-        await File.WriteAllTextAsync(output, System.Text.Json.JsonSerializer.Serialize(responses), timeout.Token);
+        await System.IO.File.WriteAllTextAsync(output, System.Text.Json.JsonSerializer.Serialize(responses), timeout.Token);
     }
 
     private static async Task<(Dictionary<string, string> Responses, string[] Secrets)> RunWorkloadAsync(
@@ -263,7 +263,7 @@ public sealed class CorrelationTests
         try
         {
             var password = Guid.NewGuid().ToString("N");
-            await File.WriteAllBytesAsync(file, gateway.Export(X509ContentType.Pfx, password));
+            await System.IO.File.WriteAllBytesAsync(file, gateway.Export(X509ContentType.Pfx, password));
             settings["IAM:ApiClientCertificate"] = file;
             settings["IAM:ApiClientCertificatePassword"] = password;
             var proxy = await GatewayHost.CreateAsync(["--environment=Testing"], settings, web =>
@@ -279,7 +279,7 @@ public sealed class CorrelationTests
         }
         finally
         {
-            File.Delete(file);
+            System.IO.File.Delete(file);
         }
     }
 

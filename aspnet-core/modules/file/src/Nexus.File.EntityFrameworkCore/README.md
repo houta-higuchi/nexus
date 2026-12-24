@@ -1,0 +1,9 @@
+# Nexus.File.EntityFrameworkCore
+
+[FileDbContext](Data/FileDbContext.cs) 使用独立的 PostgreSQL 数据库和命名连接串 `ConnectionStrings__File`。初始迁移只登记迁移历史。部署入口见 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md)。
+
+在 aspnet-core 下使用与项目 EF Core 主版本一致的 dotnet-ef。以下命令通过[设计时工厂](Data/FileDbContextFactory.cs)离线列出迁移。
+
+```sh
+dotnet ef migrations list --no-connect --context FileDbContext --project modules/file/src/Nexus.File.EntityFrameworkCore --startup-project services/src/Nexus.DbMigrator
+```

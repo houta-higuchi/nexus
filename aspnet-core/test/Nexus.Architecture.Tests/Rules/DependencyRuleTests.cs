@@ -29,6 +29,11 @@ public sealed class DependencyRuleTests
     }
 
     [Theory]
+    [InlineData("modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj", "modules/file/src/Nexus.File.Domain/Nexus.File.Domain.csproj", true)]
+    [InlineData("modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj", "modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj", false)]
+    [InlineData("modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj", "modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj", false)]
+    [InlineData("modules/iam/src/Nexus.Iam.Application/Nexus.Iam.Application.csproj", "modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj", false)]
+    [InlineData("modules/iam/src/Nexus.Iam.Storage/Nexus.Iam.Storage.csproj", "modules/iam/src/Nexus.Iam.Domain/Nexus.Iam.Domain.csproj", false)]
     [InlineData("framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj", "modules/iam/src/Nexus.Iam.Application.Contracts/Nexus.Iam.Application.Contracts.csproj", false)]
     [InlineData("framework/src/Nexus.Domain/Nexus.Domain.csproj", "framework/src/Nexus.Domain.Shared/Nexus.Domain.Shared.csproj", true)]
     [InlineData("modules/acme/src/Nexus.Acme.Application/Nexus.Acme.Application.csproj", "framework/src/Nexus.Application/Nexus.Application.csproj", true)]

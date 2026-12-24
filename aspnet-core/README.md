@@ -8,6 +8,19 @@
 | --- | --- | --- |
 | [Nexus.DbMigrator](services/src/Nexus.DbMigrator/README.md) | 控制台 | 创建或升级数据库、初始化管理员、离线恢复 |
 | [Nexus.AuthServer](services/src/Nexus.AuthServer/README.md) | Web 宿主 | 统一登录、门户、个人中心、令牌和会话 |
+| [Nexus.File.Application](modules/file/src/Nexus.File.Application/README.md) | 类库 | 业务用例编排 |
+| [Nexus.File.Application.Contracts](modules/file/src/Nexus.File.Application.Contracts/README.md) | 类库 | 文件管理公开契约 |
+| [Nexus.File.Domain](modules/file/src/Nexus.File.Domain/README.md) | 类库 | 领域规则和存储接口 |
+| [Nexus.File.Domain.Shared](modules/file/src/Nexus.File.Domain.Shared/README.md) | 类库 | 共享领域定义 |
+| [Nexus.File.EntityFrameworkCore](modules/file/src/Nexus.File.EntityFrameworkCore/README.md) | 类库 | FileDbContext、独立迁移及快照 |
+| [Nexus.File.HttpApi](modules/file/src/Nexus.File.HttpApi/README.md) | 类库 | 显式控制器 |
+| [Nexus.File.Storage](modules/file/src/Nexus.File.Storage/README.md) | 类库 | 存储提供程序适配 |
+| [Nexus.File.Application.Tests](modules/file/test/Nexus.File.Application.Tests/README.md) | 测试 | 应用层装配 |
+| [Nexus.File.Domain.Tests](modules/file/test/Nexus.File.Domain.Tests/README.md) | 测试 | 领域层装配 |
+| [Nexus.File.EntityFrameworkCore.Tests](modules/file/test/Nexus.File.EntityFrameworkCore.Tests/README.md) | 测试 | 模型与快照 |
+| [Nexus.File.IntegrationTests](modules/file/test/Nexus.File.IntegrationTests/README.md) | 测试 | 宿主启动和独立迁移 |
+| [Nexus.File.HttpApi.Host](services/src/Nexus.File.HttpApi.Host/README.md) | 宿主 | File API |
+| [Nexus.File.Worker](services/src/Nexus.File.Worker/README.md) | 宿主 | 独立后台任务进程 |
 | [Nexus.Iam.HttpApi.Host](services/src/Nexus.Iam.HttpApi.Host/README.md) | Web 宿主 | 用户、角色、应用、客户端、会话和审计 API |
 | [Nexus.WebGateway](gateways/src/Nexus.WebGateway/README.md) | Web 宿主 | 启动 IAM 或 File 站点、配置 HTTPS 和代理目标 |
 | [Nexus.Application.Contracts](framework/src/Nexus.Application.Contracts/README.md) | 纯 .NET 类库 | 新列表的分页输入、排序白名单和 total/items 结果 |

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Autofac" />
+    <ProjectReference Include="../../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj" />
+    <ProjectReference Include="../../../modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj" />
+    <ProjectReference Include="../../../modules/file/src/Nexus.File.EntityFrameworkCore/Nexus.File.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj" />
+    <ProjectReference Include="../../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj" />
+  </ItemGroup>
+</Project>
