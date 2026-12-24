@@ -130,3 +130,8 @@ DELETE `/api/file/files/{fileId}` 将文件移入回收站。GET `/api/file/recy
 - pause 和 resume 适用于合并、历史重算和批量文件操作（含大型目录删除）。暂停立即使原租约失效，恢复从已提交进度继续。
 - cancel 仅适用于通过 batch 提交的文件操作。取消后状态为 Cancelled，保留已提交结果。合并和结构删除须完成收尾，禁止取消。
 - retry 适用于上传合并以外的失败任务。先修正业务错误，再重试未解决的文件。基础设施故障从原游标继续。上传完成由客户端在传输流程中发起。
+
+
+## 操作日志查询
+
+[工单 18](../explorer/changes/0008-backoffice.md) 增加 `GET /api/file/files/operations`，支持可选的 fileId 和 operation 精确筛选。列表按发生时间、事件 ID 倒序分页，单文件历史和跨文件查询均返回 fileId。两者复用同一业务历史，文件永久删除后仍能查询保留期内的记录。见[管理契约](openapi.yaml)和[页面设计](../explorer/design.md#管理操作)。

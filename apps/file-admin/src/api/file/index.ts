@@ -68,7 +68,7 @@ export interface Operation {
 }
 
 export class FileError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly data?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -86,7 +86,7 @@ export async function fileRequest<T>(path: string, method = 'GET', body?: unknow
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     const error = payload?.error ?? payload;
-    throw new FileError(error?.message || '文件服务暂不可用', response.status, error?.code);
+    throw new FileError(error?.message || '文件服务暂不可用', response.status, error?.code, error?.data);
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }

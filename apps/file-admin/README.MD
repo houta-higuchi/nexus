@@ -26,6 +26,20 @@ File.Access 允许进入文件资源管理器、工作台和查看用户信息�
 
 [传输列表](../../docs/file/explorer/design.md#浏览器上传与恢复)位于 `/#/transfers`。在同一浏览器登录原账号后重新打开列表，按提示重选原文件。清理浏览器站点数据会丢失本地记录。已合并的文件无需重选正文，可修正标签、目标目录或基础版本后重试。启用异步完成的站点需运行 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 的上传合并组。
 
+## 管理页面
+
+[管理操作说明](../../docs/file/explorer/design.md#管理操作)介绍各页面和异常处理方式。使用原有 File 应用登录，后台任务由 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 处理。
+
+| 菜单 | 页面与路径 |
+| --- | --- |
+| 归档管理 | 标签管理 `/#/tags`、目录配置 `/#/rules`、归档异常 `/#/exceptions` |
+| 存储管理 | 存储配置 `/#/storages`、存储统计 `/#/statistics` |
+| 系统管理 | 后台任务 `/#/tasks`、文件操作日志 `/#/operations` |
+
+存储实例需先在 API 和 Worker 配置相同的[位置别名和保护密钥](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md#多实例管理)。S3 编辑留空保留原凭据。默认实例排空、只读或停用时新上传将被拒绝。
+
+[管理页面测试](tests/management.test.mjs)通过同源 HTTP 拦截验证七个页面，设置 FILE_ADMIN_SCREENSHOT 为可写 PNG 绝对路径可保存后台任务示例。
+
 ## 浏览器集成测试
 
 在本应用根目录执行 `corepack pnpm test`。测试通过 Node 测试框架和 `playwright-core` 启动本机 Google Chrome，可用 `CHROME_PATH` 指定兼容的 Chrome 或 Chromium 可执行文件。

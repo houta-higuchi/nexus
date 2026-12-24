@@ -1,6 +1,5 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-const pending = () => import('#/views/_core/fallback/coming-soon.vue');
 const explorer = () => import('#/views/explorer/index.vue');
 
 const routes: RouteRecordRaw[] = [
@@ -22,25 +21,25 @@ const routes: RouteRecordRaw[] = [
     name: 'Archives', path: '/archives',
     meta: { icon: 'lucide:archive', title: '归档管理', order: 2 },
     children: [
-      { name: 'Tags', path: '/tags', component: pending, meta: { title: '标签管理' } },
-      { name: 'Rules', path: '/rules', component: pending, meta: { title: '目录配置' } },
-      { name: 'Exceptions', path: '/exceptions', component: pending, meta: { title: '归档异常' } },
+      { name: 'Tags', path: '/tags', component: () => import('#/views/tags/index.vue'), meta: { icon: 'lucide:tags', title: '标签管理' } },
+      { name: 'Rules', path: '/rules', component: () => import('#/views/rules/index.vue'), meta: { icon: 'lucide:folder-tree', title: '目录配置' } },
+      { name: 'Exceptions', path: '/exceptions', component: () => import('#/views/exceptions/index.vue'), meta: { icon: 'lucide:triangle-alert', title: '归档异常' } },
     ],
   },
   {
     name: 'Storage', path: '/storage',
     meta: { icon: 'lucide:database', title: '存储管理', order: 3 },
     children: [
-      { name: 'Storages', path: '/storages', component: pending, meta: { title: '存储配置' } },
-      { name: 'Statistics', path: '/statistics', component: pending, meta: { title: '存储统计' } },
+      { name: 'Storages', path: '/storages', component: () => import('#/views/storages/index.vue'), meta: { icon: 'lucide:server', title: '存储配置' } },
+      { name: 'Statistics', path: '/statistics', component: () => import('#/views/statistics/index.vue'), meta: { icon: 'lucide:chart-column', title: '存储统计' } },
     ],
   },
   {
     name: 'System', path: '/system',
     meta: { icon: 'lucide:settings', title: '系统管理', order: 4 },
     children: [
-      { name: 'Tasks', path: '/tasks', component: pending, meta: { title: '后台任务' } },
-      { name: 'Operations', path: '/operations', component: pending, meta: { title: '文件操作日志' } },
+      { name: 'Tasks', path: '/tasks', component: () => import('#/views/tasks/index.vue'), meta: { icon: 'lucide:list-checks', title: '后台任务' } },
+      { name: 'Operations', path: '/operations', component: () => import('#/views/operations/index.vue'), meta: { icon: 'lucide:scroll-text', title: '文件操作日志' } },
     ],
   },
 ];

@@ -297,6 +297,8 @@ test('高级筛选提交多项标签、类型、扩展名、大小、时间和�
   await row(page, '产线布局').waitFor();
   await button(page, '高级筛选').click();
   const dialog = page.getByRole('dialog');
+  // 等待打开时的重置与回填结束，避免浏览器自动填值落在禁止交互阶段。
+  await dialog.locator('button:enabled').filter({ hasText: '应用筛选' }).waitFor();
   await dialog.getByPlaceholder('每行一项，如生产文件或工单:WO/01').fill('生产文件\n工单:WO/01');
   await dialog.getByText('任一满足').click();
   await dialog.getByPlaceholder('如 pdf,txt').fill('pdf,txt');

@@ -2,6 +2,7 @@ namespace Nexus.File.Files;
 
 public sealed class FileOperationDto
 {
+    private readonly Guid _fileId;
     private readonly Guid _id;
     private readonly DateTime _occurredAt;
     private readonly Guid? _actorId;
@@ -10,15 +11,21 @@ public sealed class FileOperationDto
     private readonly Guid? _sourceId;
     private readonly string? _name;
 
-    public FileOperationDto(Guid id, DateTime occurredAt, Guid? actorId, string operation, Guid? relatedId, Guid? sourceId, string? name)
+    public FileOperationDto(Guid id, Guid fileId, DateTime occurredAt, Guid? actorId, string operation, Guid? relatedId, Guid? sourceId, string? name)
     {
         _id = id;
+        _fileId = fileId;
         _occurredAt = occurredAt;
         _actorId = actorId;
         _operation = operation;
         _relatedId = relatedId;
         _sourceId = sourceId;
         _name = name;
+    }
+
+    public Guid FileId
+    {
+        get { return _fileId; }
     }
 
     public Guid Id
