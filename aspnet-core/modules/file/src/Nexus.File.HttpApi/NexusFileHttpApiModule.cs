@@ -19,6 +19,8 @@ public class NexusFileHttpApiModule : AbpModule
     {
         Configure<AbpExceptionHttpStatusCodeOptions>(options =>
         {
+            options.Map(UploadErrorCodes.FileMissing, HttpStatusCode.NotFound);
+            options.Map(UploadErrorCodes.VersionConflict, HttpStatusCode.Conflict);
             options.Map(UploadErrorCodes.UploadMissing, HttpStatusCode.NotFound);
             options.Map(UploadErrorCodes.UploadConflict, HttpStatusCode.Conflict);
             options.Map(UploadErrorCodes.InvalidUpload, HttpStatusCode.BadRequest);

@@ -9,7 +9,7 @@ using Volo.Abp;
 namespace Nexus.File.HttpApi.Uploads;
 
 [Route("api/file/uploads")]
-[TypeFilter<UploadAuthorizationFilter>]
+[TypeFilter<FileSessionFilter>]
 [UnitOfWork(IsDisabled = true)]
 [DisableAuditing]
 [RemoteService]

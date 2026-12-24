@@ -1,3 +1,5 @@
+using Nexus.File.Errors;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 
 namespace Nexus.File.Files;
@@ -23,6 +25,18 @@ public class StoredFile : FullAuditedAggregateRoot<Guid>
         _currentVersionId = versionId;
         _currentVersionNumber = 1;
         _tagRevision = 0;
+    }
+
+    public void RequireBaseVersion(int baseVersion)
+    {
+        if (CurrentVersionNumber != baseVersion) throw new BusinessException(UploadErrorCodes.VersionConflict);
+    }
+
+    public void Append(Guid versionId, int baseVersion)
+    {
+        RequireBaseVersion(baseVersion);
+        _currentVersionNumber = checked(baseVersion + 1);
+        _currentVersionId = versionId;
     }
 
     public string Name

@@ -4,6 +4,7 @@ namespace Nexus.File.Files;
 
 public class FileVersion : CreationAuditedEntity<Guid>
 {
+    private string? _description;
     private Guid _fileId;
     private int _versionNumber;
     private Guid _blobId;
@@ -15,7 +16,7 @@ public class FileVersion : CreationAuditedEntity<Guid>
     {
     }
 
-    public FileVersion(StoredFile file, Guid blobId, string originalFileName, string contentType)
+    public FileVersion(StoredFile file, Guid blobId, string originalFileName, string contentType, string? description = null)
         : base(file.CurrentVersionId)
     {
         _fileId = file.Id;
@@ -24,6 +25,13 @@ public class FileVersion : CreationAuditedEntity<Guid>
         _originalFileName = originalFileName;
         _extension = Path.GetExtension(originalFileName);
         _contentType = contentType;
+        _description = description;
+    }
+
+    public string? Description
+    {
+        get { return _description; }
+        private set { _description = value; }
     }
 
     public Guid FileId

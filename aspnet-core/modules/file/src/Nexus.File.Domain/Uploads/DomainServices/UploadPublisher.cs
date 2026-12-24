@@ -8,6 +8,7 @@ namespace Nexus.File.Uploads;
 
 public class UploadPublisher : DomainService
 {
+    private readonly VersionManager _manager;
     private readonly IGuidGenerator _ids;
     private readonly IBlobRepository _blobs;
     private readonly IRepository<StoredFile, Guid> _files;
@@ -15,8 +16,9 @@ public class UploadPublisher : DomainService
     private readonly IRepository<FileTask, Guid> _tasks;
 
     public UploadPublisher(IGuidGenerator ids, IBlobRepository blobs, IRepository<StoredFile, Guid> files,
-        IRepository<FileVersion, Guid> versions, IRepository<FileTask, Guid> tasks)
+        IRepository<FileVersion, Guid> versions, IRepository<FileTask, Guid> tasks, VersionManager manager)
     {
+        _manager = manager;
         _ids = ids;
         _blobs = blobs;
         _files = files;
@@ -24,11 +26,20 @@ public class UploadPublisher : DomainService
         _tasks = tasks;
     }
 
-    public virtual async Task<(StoredFile File, FileTask Task, Blob Blob)> PublishAsync(UploadSession session, string digest,
+    public virtual async Task<(StoredFile File, FileTask? Task, Blob Blob)> PublishAsync(UploadSession session,
+        Guid? fileId, int? baseVersion, string? versionDescription,
         string name, string? description, string properties, CancellationToken ct)
     {
-        var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, digest, session.FileSize);
+        var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, session.MergedSha256!, session.FileSize);
         var blob = await _blobs.GetOrInsertAsync(candidate, ct);
+        if (fileId.HasValue)
+        {
+            var target = await _manager.RequireFileAsync(fileId.Value, ct);
+            var appended = await _manager.AppendAsync(target, baseVersion!.Value, blob.Id,
+                session.OriginalFileName, session.ContentType, versionDescription, ct);
+            session.Complete(appended.Id);
+            return (target, null, blob);
+        }
         var file = new StoredFile(_ids.Create(), name, description, properties, _ids.Create());
         var version = new FileVersion(file, blob.Id, session.OriginalFileName, session.ContentType);
         var task = new FileTask(_ids.Create(), file.Id);

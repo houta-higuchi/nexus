@@ -45,7 +45,7 @@ flowchart LR
 
 部署时先给[迁移宿主](../../aspnet-core/services/src/Nexus.DbMigrator/README.md)注入 `ConnectionStrings__File`，指定独立的 PostgreSQL 数据库 `nexus_file`。在 `aspnet-core/` 下执行 `dotnet run --project services/src/Nexus.DbMigrator -- file`。无参数命令保持原 IAM 行为。
 
-[API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) 与 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 分别启动，配置相同的 File 数据库。两者独立加载启动配置。初始迁移仅建立迁移历史。[磁盘普通上传](upload/changes/0010-disk-upload.md) 迁移新增文件、版本、Blob、单片会话、归档任务及默认磁盘实例。[分片续传](upload/changes/0011-resumable.md) 迁移新增分片对象键和会话大小、摘要、期限与完成结果。[请求恢复](upload/changes/0012-request-recovery.md) 迁移新增独立请求映射。任务领取与执行由后续工单接入。
+[API](../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md) 与 [Worker](../../aspnet-core/services/src/Nexus.File.Worker/README.md) 分别启动，配置相同的 File 数据库。两者独立加载启动配置。初始迁移仅建立迁移历史。[磁盘普通上传](upload/changes/0010-disk-upload.md) 迁移新增文件、版本、Blob、单片会话、归档任务及默认磁盘实例。[分片续传](upload/changes/0011-resumable.md) 迁移新增分片对象键和会话大小、摘要、期限与完成结果。[请求恢复](upload/changes/0012-request-recovery.md) 迁移新增独立请求映射。[版本与下载](upload/changes/0013-versions-download.md) 迁移补充版本说明，API 宿主使用 Nexus.HttpClients 向认证中心复核 File 应用准入。任务领取与执行由后续工单接入。
 
 ## 存储能力
 

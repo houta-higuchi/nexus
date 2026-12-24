@@ -1,10 +1,10 @@
 # 文件上传与下载接口设计
 
-**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
+**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
 
 API 和 Worker 独立部署，项目边界、存储接口与任务分组见[模块技术架构](../architecture.md)和[第十二轮记录](changes/0005-api-worker-storage.md)。
 
-[第十三轮记录](changes/0006-contract-review.md) · [传输 OpenAPI 草案](openapi.yaml) · [需求与实施计划](../README.md)
+[第十三轮记录](changes/0006-contract-review.md) · [传输 OpenAPI](openapi.yaml) · [需求与实施计划](../README.md)
 
 [第十四轮记录](changes/0007-spec.md)确认分片序号、字节单位、终态重试、首次请求快照及默认存储选择。
 
@@ -74,7 +74,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 
 ### 元数据与标签
 
-普通上传要求单个 `file` 二进制字段，可选一个 `metadata` JSON 字段，当前支持 `requestId`、`fileName`、`description` 和 `properties`。其余字段在对应工单接入前返回 400。分片会话创建支持相同元数据。修改时只提交需要修改的文件名、描述或扩展属性，标识不可修改。两种上传均限制文件正文为 10 GiB，普通上传额外预留 8 MiB 请求空间给元数据、表单头和边界。
+普通上传要求单个 `file` 二进制字段，可选一个 `metadata` JSON 字段，当前新文件支持 `requestId`、`fileName`、`description` 和 `properties`，追加版本支持 `requestId`、`fileId`、`baseVersion` 和 `versionDescription`。其余字段在对应工单接入前返回 400。分片会话创建支持相同元数据。新文件修改时只提交需要修改的文件名、描述或扩展属性，追加版本只允许修改基础版本号，标识不可修改。两种上传均限制文件正文为 10 GiB，普通上传额外预留 8 MiB 请求空间给元数据、表单头和边界。
 
 以下为本期完整传输设计。分片上传在创建会话时提交元数据和总字节数。以下是元数据示例。
 
@@ -146,7 +146,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 
 ### 标识与保留期限
 
-客户端生成可选的 `requestId` 标识一次业务请求，推荐使用随机 UUID。免鉴权联调期间在测试环境内全局唯一，正式接入后按调用方身份限定唯一范围。服务端生成 `uploadId` 标识上传会话。以相同请求标识和相同内容重复创建会话时，返回原会话或已完成的结果。
+客户端生成可选的 `requestId` 标识一次业务请求，推荐使用随机 UUID。匿名联调使用独立测试范围。登录请求按调用方身份限定唯一范围，即使已开启匿名上传也不能跨身份找回、写入或完成会话。服务端生成 `uploadId` 标识上传会话。以相同请求标识和相同内容重复创建会话时，返回原会话或已完成的结果。
 
 提供请求标识时，服务端保留首次创建参数的不可变快照，元数据修正只更新当前值。重放首次请求时按快照判重，返回原会话当前状态或已完成结果，不能撤销后续修正。例如首次提交基于 V3，用户确认冲突后改为 V4，重放最初基于 V3 的创建请求仍定位同一会话，最终按 V4 校验。
 
@@ -216,6 +216,10 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 }
 ```
 
+## 历史版本恢复
+
+登录并通过 File 应用准入后，向 `POST /api/file/files/{fileId}/versions/{versionId}/restore` 提交当前基础版本号，例如 `{"baseVersion":2}`。目标版本必须属于指定文件。恢复后返回新的版本 ID 和编号，例如 V3。V3 引用源版本的 Blob，不改变 V1 或 V2。追加和恢复均保留文件业务属性，不重新登记归档，响应省略 archiveStatus。基础版本过期时返回 409 和 `Nexus.File:VersionConflict`。
+
 ## 文件下载
 
 | 操作 | 请求 | 行为 |
@@ -226,6 +230,10 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 两个入口均支持完整下载和 HTTP Range 范围读取，用于恢复中断的下载及视频跳转。API 流式返回内容。磁盘和 S3 提供程序都应直接读取指定区间，避免为下载文件末尾一段而读取整个对象。
 
 续传时需要检测来源版本是否变化。例如客户端中断时已经取得 V3 的前半段，期间上传了 V4，客户端不能将 V4 后半段拼接到 V3。客户端可以继续请求固定的 V3，也可重新下载完整的 V4。按 [OpenAPI](openapi.yaml) 使用强 ETag 和 If-Range，版本变更时返回完整响应。
+
+ETag 使用双引号包裹版本 UUID，即便两个版本的内容相同也可区分。仅支持单个 bytes 范围，含开放末尾和后缀。有效请求返回 206，末尾超出文件时截到文件尾。无法满足的单区间返回 416 与 `Content-Range: bytes */总字节数`。未识别的范围、多区间或 If-Range 不匹配时返回 200 全文。磁盘按偏移量读取，输出量限制在选定区间。
+
+宿主通过认证中心 HTTPS 会话接口复核 File 准入。未登录返回 401，应用拒绝返回 403，复核依赖故障返回 503 与 `Nexus.File:SessionUnavailable`。环境与证书见 [API 宿主配置](../../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md#网关登录与版本操作)。
 
 ## 存储管理与适配
 

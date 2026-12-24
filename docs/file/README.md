@@ -1,6 +1,6 @@
 # Nexus 文件模块
 
-**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。
+**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。
 
 ## 设计入口
 
@@ -11,7 +11,7 @@
 | 标签、虚拟目录、增量归档、删除与恢复 | [目录与归档](organization/design.md) |
 | PostgreSQL 数据库边界、主键、唯一约束、引用与并发 | [领域模型](organization/domain-model.md) |
 | 上传协议、下载、存储状态和联调场景 | [文件传输设计](upload/design.md) |
-| 面向客户端的八项上传操作与两项下载操作 | [OpenAPI YAML 草案](upload/openapi.yaml) |
+| 八项上传操作、两项下载操作和历史恢复 | [OpenAPI YAML](upload/openapi.yaml) |
 | 文件资源管理器、传输列表、预览、搜索和任务管理 | [File Admin 设计](explorer/design.md) |
 | 近期变更 | [传输与运行机制](upload/changes/0006-contract-review.md) · [菜单和后台任务](explorer/changes/0003-tasks-menu.md) · [规格与工单](upload/changes/0007-spec.md) |
 

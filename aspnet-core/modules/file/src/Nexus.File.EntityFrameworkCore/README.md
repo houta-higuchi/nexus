@@ -7,3 +7,5 @@
 ```sh
 dotnet ef migrations list --no-connect --context FileDbContext --project modules/file/src/Nexus.File.EntityFrameworkCore --startup-project services/src/Nexus.DbMigrator
 ```
+
+VersionDescription 迁移为 FileVersions 增加可空的 Description，保存该次追加版本的说明。既有版本保留空值。追加版本时在同一事务内先检查并更新文件并发戳及当前版本，再写入新版本。

@@ -67,6 +67,19 @@ public sealed class DiskFileStorageProvider : IFileStorageProvider, IMultipartSt
         }, ct, session.VerifyDigest);
     }
 
+    public Task<Stream> OpenReadAsync(StorageInstance storage, string objectKey, long offset, long count, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            return Task.FromResult<Stream>(new DiskReadStream(Resolve(storage, objectKey), offset, count));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new BusinessException(UploadErrorCodes.UploadUnavailable, innerException: error);
+        }
+    }
+
     public Task<string> WriteAsync(StorageInstance storage, string objectKey, Stream input, long size,
         CancellationToken ct) =>
         SaveAsync(storage, objectKey, (output, hash, buffer) =>
