@@ -4,6 +4,10 @@
 
 [原始部署定义](https://github.com/SigNoz/signoz/tree/v0.128.0/deploy/docker)对应 SigNoz v0.128.0、Collector v0.144.5 和 ClickHouse 25.5.6。该目录使用 [ClickHouse Keeper](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper) 协调单副本 ClickHouse，复用同一镜像。PostgreSQL 16 Alpine 固定到镜像摘要，仅保存工作区元数据，初始化独立数据库和非超级用户 `signoz`。
 
+## 受保护的写入入口
+
+生产模拟请使用[独立部署、服务证书、双 Collector 扩缩容及回退指南](ingestion.md)。该组合不启动本页的开发用明文 Collector。
+
 ## 版本与授权边界
 
 [官方社区自托管说明](https://signoz.io/docs/install/docker/)以未配置许可证区分社区运行模式，[自托管关系数据库说明](https://signoz.io/docs/manage/administrator-guide/configuration/relational-database/)列出了 PostgreSQL 的配置方法。本次开发验证使用官方 Compose 所指的 `signoz/signoz:v0.128.0`，未配置商业许可证、试用密钥或云端账号，启动日志实际标识 `variant=enterprise`。
@@ -39,6 +43,8 @@ docker compose -p nexus-monitor --env-file .local/env logs --tail 30 migrate col
 使用相同项目名与密钥，保留 PostgreSQL、ClickHouse 和 Keeper 命名卷。不要加 `-v`。升级前连同密钥备份三组数据，回退时恢复匹配的镜像和数据快照。首次启动较慢时先查 Keeper 和 ClickHouse 健康状态，再看迁移是否成功及虚拟盘剩余空间。写入成功却查不到时核对时钟、查询窗口、服务名和 Collector 的导出错误。日志可能包含运行信息，分享前请脱敏。
 
 ## 自动验证与复用
+
+[R09 后端切换和回退](switch.md)介绍如何固定发布清单、将 OTLP 路由切到隔离的 Tempo、Loki、Prometheus 并恢复原平台。
 
 ```sh
 python3 -m unittest test_compose
