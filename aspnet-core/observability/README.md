@@ -40,6 +40,8 @@ docker compose -p nexus-monitor --env-file .local/env logs --tail 30 migrate col
 
 ## 自动验证与复用
 
+[R09 后端切换和回退](switch.md)介绍如何固定发布清单、将 OTLP 路由切到隔离的 Tempo、Loki、Prometheus 并恢复原平台。
+
 ```sh
 python3 -m unittest test_compose
 python3 -m unittest test_platform
