@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nexus File 标签、归档、虚拟目录、文件与任务管理
-  version: 0.5.0
+  version: 0.6.0
   description: |
     所有操作需要 File 应用准入。网关同源请求沿用现有登录，写请求携带 X-Nexus-CSRF。直连 API 使用 Bearer。
     业务错误沿用 ABP error 对象。未登录返回 401，无应用准入返回 403，准入校验不可用返回 503。
@@ -73,6 +73,23 @@ paths:
                   properties:
                     directoryId: { type: string, format: uuid }
                     unfiled: { type: boolean }
+                    q: { type: string, description: '文件名或标签值包含，完整标签值优先。分类名:原值精确检索' }
+                    includeDescendants: { type: boolean, default: false, description: 含指定目录的全部子目录 }
+                    tag: { type: array, items: { type: string, minLength: 1 }, description: '重复参数，每项为普通标签名或分类名:子标签值' }
+                    tagMode: { type: string, enum: [AND, OR], description: 标签组合，默认 AND }
+                    fileName: { type: string, description: 区分大小写的文件名 }
+                    exactName: { type: boolean, default: false, description: 文件名精确匹配，默认包含 }
+                    extensions: { type: array, items: { type: string, minLength: 1 }, description: 当前版本扩展名，忽略大小写和前导点，多项取并集 }
+                    contentType: { type: string, description: 当前版本 MIME 类型，不含参数 }
+                    source: { type: string, description: 来源 source 精确匹配 }
+                    creatorId: { type: string, format: uuid, description: 上传人 ID }
+                    createdFrom: { type: string, format: date-time, description: 上传时间下界，含 }
+                    createdTo: { type: string, format: date-time, description: 上传时间上界，不含 }
+                    modifiedFrom: { type: string, format: date-time, description: 更新时间下界，含 }
+                    modifiedTo: { type: string, format: date-time, description: 更新时间上界，不含 }
+                    minSize: { type: integer, format: int64, minimum: 0, description: 当前版本最小字节数，含 }
+                    maxSize: { type: integer, format: int64, minimum: 0, description: 当前版本最大字节数，含 }
+                    archive: { type: string, enum: [filed, unfiled], description: 是否有目录关联 }
                 directoryId: { type: string, format: uuid, description: Link、Unlink、Move 必填 }
                 fromDirectoryId: { type: string, format: uuid, description: Move 必填，指定原手动来源 }
                 tags: { $ref: '#/components/schemas/TagSelection' }
@@ -444,9 +461,26 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/PageSize' }
-        - { in: query, name: directoryId, description: 限定直接关联的目录, schema: { type: string, format: uuid } }
+        - { in: query, name: directoryId, description: 默认限定直接关联的目录, schema: { type: string, format: uuid } }
         - { in: query, name: sort, description: 名称升序或修改时间、创建时间、大小降序，同值按文件 ID 升序, schema: { type: string, enum: [name, modified, created, size], default: name } }
         - { in: query, name: unfiled, description: 限定没有任何目录关联的文件, schema: { type: boolean, default: false } }
+        - { in: query, name: q, description: '文件名或标签值包含，完整标签值优先。分类名:原值精确检索', schema: { type: string } }
+        - { in: query, name: includeDescendants, description: 含指定目录的全部子目录, schema: { type: boolean, default: false } }
+        - { in: query, name: tag, description: '重复参数，每项为普通标签名或分类名:子标签值', schema: { type: array, items: { type: string, minLength: 1 } } }
+        - { in: query, name: tagMode, description: 标签组合，默认 AND, schema: { type: string, enum: [AND, OR] } }
+        - { in: query, name: fileName, description: 区分大小写的文件名, schema: { type: string } }
+        - { in: query, name: exactName, description: 文件名精确匹配，默认包含, schema: { type: boolean, default: false } }
+        - { in: query, name: extensions, description: 当前版本扩展名，忽略大小写和前导点，多项取并集, schema: { type: array, items: { type: string, minLength: 1 } } }
+        - { in: query, name: contentType, description: 当前版本 MIME 类型，不含参数, schema: { type: string } }
+        - { in: query, name: source, description: 来源 source 精确匹配, schema: { type: string } }
+        - { in: query, name: creatorId, description: 上传人 ID, schema: { type: string, format: uuid } }
+        - { in: query, name: createdFrom, description: 上传时间下界，含, schema: { type: string, format: date-time } }
+        - { in: query, name: createdTo, description: 上传时间上界，不含, schema: { type: string, format: date-time } }
+        - { in: query, name: modifiedFrom, description: 更新时间下界，含, schema: { type: string, format: date-time } }
+        - { in: query, name: modifiedTo, description: 更新时间上界，不含, schema: { type: string, format: date-time } }
+        - { in: query, name: minSize, description: 当前版本最小字节数，含, schema: { type: integer, format: int64, minimum: 0 } }
+        - { in: query, name: maxSize, description: 当前版本最大字节数，含, schema: { type: integer, format: int64, minimum: 0 } }
+        - { in: query, name: archive, description: 是否有目录关联, schema: { type: string, enum: [filed, unfiled] } }
       responses:
         '200':
           description: 当前版本摘要页

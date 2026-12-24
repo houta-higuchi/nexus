@@ -170,17 +170,39 @@ export function saveDirectory(name: string, parentId?: null | string, id?: strin
 }
 
 export type FileSort = 'created' | 'modified' | 'name' | 'size';
-export interface FileQuery {
-  page: number;
+export interface FileFilters {
   directoryId?: string;
-  sort: FileSort;
+  includeDescendants?: boolean;
+  q?: string;
+  tag?: string[];
+  tagMode?: 'AND' | 'OR';
+  archive?: 'filed' | 'unfiled';
+  creatorId?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  modifiedFrom?: string;
+  modifiedTo?: string;
+  contentType?: string;
+  extensions?: string[];
+  source?: string;
+  minSize?: number;
+  maxSize?: number;
+  fileName?: string;
+  exactName?: boolean;
   unfiled?: boolean;
+}
+
+export interface FileQuery extends FileFilters {
+  page: number;
+  sort: FileSort;
 }
 
 export function queryString(params: object) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value != null) query.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const item of value) query.append(key, String(item));
+    } else if (value != null) query.set(key, String(value));
   }
   return query.toString();
 }

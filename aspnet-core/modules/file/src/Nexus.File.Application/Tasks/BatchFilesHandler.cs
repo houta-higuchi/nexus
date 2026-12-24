@@ -103,7 +103,7 @@ public sealed class BatchFilesHandler : IFileTaskHandler
             ? (await _failures.GetQueryableAsync()).Where(f => f.TaskId == task.Id).Select(f => f.FileId)
             : input.Operation == "Restore"
             ? (await _bin.DeletedAsync()).Where(f => f.DeletionTime <= task.CreationTime).Select(f => f.Id)
-            : (await _selection.MatchAsync(input.Matching!, ct)).Where(f => f.CreationTime <= task.CreationTime)
+            : (await _selection.MatchAsync(input.Matching!, ct)).Files.Where(f => f.CreationTime <= task.CreationTime)
                 .Select(f => f.Id);
         var page = await _query.ToArrayAsync(ids.Where(id => id.CompareTo(after) > 0).OrderBy(id => id).Take(_size), ct);
         await read.CompleteAsync(ct);

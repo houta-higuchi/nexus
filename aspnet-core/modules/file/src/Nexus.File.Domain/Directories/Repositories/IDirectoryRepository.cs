@@ -2,6 +2,8 @@ namespace Nexus.File.Directories;
 
 public interface IDirectoryRepository
 {
+    Task<IQueryable<Guid>> SubtreeAsync(Guid id);
+
     Task RequireUnmanagedAsync(Guid id, bool deleting, CancellationToken ct);
 
     Task<(Guid[] Maintained, Guid[] Roots)> ProtectionAsync(Guid[] ids, CancellationToken ct);

@@ -263,3 +263,185 @@ test('内部链接沿用登录后入口，可定位非当前页文件与打开�
   await row(page, '质量汇总').waitFor();
   assert.equal(queries.at(-1).directoryId, destination);
 });
+
+test('扫码回车保留原值，默认搜索目录子树并可切到全部文件', async (t) => {
+  const { page, queries } = await openExplorer(t);
+  const address = page.getByRole('textbox', { name: '虚拟路径' });
+  await address.fill('/生产文件/一号车间');
+  await address.press('Enter');
+  await page.getByRole('navigation', { name: '文件目录' }).locator('[aria-current=location]').waitFor();
+  const scan = page.getByRole('textbox', { name: '搜索文件' });
+  await scan.fill('工单:WO/2026/001');
+  const request = page.waitForResponse(r => new URL(r.url()).searchParams.has('q'));
+  await scan.press('Enter');
+  await request;
+  assert.equal(queries.at(-1).q, '工单:WO/2026/001');
+  assert.equal(queries.at(-1).directoryId, folder);
+  assert.equal(queries.at(-1).includeDescendants, 'true');
+  await row(page, '产线布局').click();
+  assert.equal(await button(page, '移除手动关联').isDisabled(), true);
+  assert.equal(await button(page, '剪切').isDisabled(), true);
+  await page.getByLabel('搜索范围').selectOption('all');
+  const all = page.waitForResponse(r => new URL(r.url()).searchParams.has('q') && !new URL(r.url()).searchParams.has('directoryId'));
+  await scan.press('Enter');
+  await all;
+  await button(page, '清除搜索').click();
+  await button(page, '清除搜索').waitFor({ state: 'hidden' });
+  await row(page, '产线布局').waitFor();
+  assert.equal(queries.at(-1).directoryId, folder);
+  assert.equal(queries.at(-1).q, undefined);
+});
+
+test('高级筛选提交多项标签、类型、扩展名、大小、时间和来源', async (t) => {
+  const { page } = await openExplorer(t);
+  await row(page, '产线布局').waitFor();
+  await button(page, '高级筛选').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('每行一项，如生产文件或工单:WO/01').fill('生产文件\n工单:WO/01');
+  await dialog.getByText('任一满足').click();
+  await dialog.getByPlaceholder('如 pdf,txt').fill('pdf,txt');
+  await dialog.getByPlaceholder('如 application/pdf').fill('application/pdf');
+  await dialog.getByPlaceholder('如检测报告').fill('报告');
+  await dialog.getByPlaceholder('如产线 A').fill('车间');
+  await dialog.getByPlaceholder('最小字节数').fill('10');
+  await dialog.locator('input[type="datetime-local"]').first().fill('2026-01-01T00:00');
+  const query = page.waitForRequest(r => new URL(r.url()).searchParams.has('tag'));
+  await dialog.getByRole('button', { name: /应用筛选/ }).click();
+  const params = new URL((await query).url()).searchParams;
+  assert.deepEqual(params.getAll('tag'), ['生产文件', '工单:WO/01']);
+  assert.deepEqual(params.getAll('extensions'), ['pdf', 'txt']);
+  assert.equal(params.get('tagMode'), 'OR');
+  assert.equal(params.get('fileName'), '报告');
+  assert.equal(params.get('source'), '车间');
+  assert.equal(params.get('minSize'), '10');
+  assert.equal(params.get('contentType'), 'application/pdf');
+  assert.match(params.get('createdFrom'), /Z$/);
+});
+
+test('批量操作区分当前页和全部匹配，关联、移动、标签及删除后查看失败明细', async (t) => {
+  const { page } = await openExplorer(t);
+  await row(page, '产线布局').waitFor();
+  const writes = [];
+  await page.route('/api/file/tasks/**', route => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      writes.push([req.postDataJSON(), req.headers()['x-nexus-csrf']]);
+      return route.fulfill({ status: 202, json: { taskId: id(99) } });
+    }
+    if (req.url().includes('/failures')) return route.fulfill({ json: {
+      items: [{ fileId: id(77), error: 'Nexus.File:FileMissing' }], total: 1,
+    } });
+    const failed = writes.at(-1)[0].operation === 'Delete';
+    return route.fulfill({ json: { id: id(99), status: failed ? 'Failed' : 'Completed',
+      processed: 2, failed: failed ? 1 : 0 } });
+  });
+  const scan = page.getByLabel('搜索文件');
+  await page.route('/api/file/files?*', r => r.fulfill({ json: { total: 21, items: files.slice(0, 2) } }));
+  await scan.fill('工单:WO/01');
+  await scan.press('Enter');
+  await page.getByText(/共 21 项/).waitFor();
+  const dialog = page.getByRole('dialog');
+  const run = async (label, scope, extra) => {
+    await button(page, '批量操作').click();
+    await dialog.getByText(new RegExp('^' + scope)).click();
+    await dialog.getByText(label, { exact: true }).click();
+    if (extra) await extra();
+    await dialog.getByRole('button', { name: '确认执行' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByText(/已处理 2/).first().waitFor();
+  };
+  const target = () => dialog.getByPlaceholder('目标目录绝对路径').fill('/检验记录');
+  await run('添加关联', '当前页', target);
+  assert.deepEqual(writes.at(-1), [{ operation: 'Link', directoryId: destination, fileIds: [id(10), id(11)] }, '1']);
+  await run('移动', '全部匹配', async () => {
+    await dialog.getByPlaceholder('原目录绝对路径').fill('/生产文件');
+    await target();
+  });
+  const matching = writes.at(-1)[0].matching;
+  assert.equal(matching.q, '工单:WO/01');
+  assert.equal(matching.page, undefined);
+  assert.deepEqual(writes.at(-1)[0], { operation: 'Move', fromDirectoryId: root, directoryId: destination, matching });
+  for (const [label, operation] of [['添加标签', 'AddTags'], ['移除标签', 'RemoveTags']]) {
+    await run(label, '全部匹配', () => dialog.getByPlaceholder('每行一个标签或分类:原值').fill('生产文件\n工单:A/B'));
+    assert.deepEqual(writes.at(-1)[0], { operation, matching, tags: [{ name: '生产文件' }, { name: '工单', value: 'A/B' }] });
+  }
+  await run('删除文件', '全部匹配');
+  assert.deepEqual(writes.at(-1)[0], { operation: 'Delete', matching });
+  await page.getByText(/Nexus.File:FileMissing/).waitFor();
+  assert.equal(writes.length, 5);
+});
+
+test('批量下载从已选文件或全部匹配分页发起同源版本下载', async (t) => {
+  const { page } = await openExplorer(t);
+  await row(page, '产线布局').waitFor();
+  const rows = Array.from({ length: 21 }, (_, i) => ({
+    ...files[0], fileId: id(100 + i), versionId: id(200 + i), fileName: '报告' + (i + 1) + '.pdf',
+  }));
+  const pages = [];
+  await page.route('/api/file/files?*', r => {
+    const query = new URL(r.request().url()).searchParams;
+    const start = (Number(query.get('page')) - 1) * 20;
+    pages.push([query.get('q'), start]);
+    return r.fulfill({ json: { total: rows.length, items: rows.slice(start, start + 20) } });
+  });
+  const downloads = [];
+  page.on('download', item => downloads.push(new URL(item.url()).pathname));
+  await page.route('/api/file/files/**/download', r => {
+    return r.fulfill({ headers: { 'Content-Disposition': 'attachment; filename="report.pdf"' }, body: 'test' });
+  });
+  const scan = page.getByLabel('搜索文件');
+  await scan.fill('报告');
+  await scan.press('Enter');
+  await row(page, '报告2.pdf').click();
+  const dialog = page.getByRole('dialog');
+  const run = async all => {
+    await button(page, '批量操作').click();
+    if (all) await dialog.getByText(/^全部匹配/).click();
+    await dialog.getByText('下载文件', { exact: true }).click();
+    await dialog.getByRole('button', { name: '确认执行' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  };
+  await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), run(false)]);
+  const path = f => '/api/file/files/' + f.fileId + '/versions/' + f.versionId + '/download';
+  assert.deepEqual(downloads, [path(rows[1])]);
+  const last = page.waitForEvent('download', { predicate: r => r.url().endsWith(path(rows[20])), timeout: 30_000 });
+  await run(true);
+  await last;
+  await page.getByText('已发起 21 个下载').waitFor({ timeout: 30_000 });
+  assert.deepEqual(downloads.slice(1), rows.map(path));
+  assert.deepEqual(pages.at(-1), ['报告', 20]);
+});
+
+test('回收站批量恢复当前页与全部匹配，查询失败只重试读取', async (t) => {
+  const { page } = await openExplorer(t);
+  const requests = [];
+  const items = files.slice(0, 2).map(f => ({ id: f.fileId, name: f.fileName, version: f.version, deletedAt: f.modifiedAt }));
+  let failed = false;
+  let total = 23;
+  await page.route('/api/file/recycle-bin**', r => r.fulfill({ json: { items, total } }));
+  await page.route('/api/file/tasks/**', r => {
+    if (r.request().method() === 'POST') {
+      requests.push(r.request().postDataJSON());
+      return r.fulfill({ status: 202, json: { taskId: id(98) } });
+    }
+    if (!failed) { failed = true; return r.fulfill({ status: 503 }); }
+    total = requests.length === 1 ? 21 : 0;
+    return r.fulfill({ json: { status: 'Completed', processed: total ? 2 : 21, failed: 0 } });
+  });
+  await page.getByRole('link', { name: '回收站', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: '质量汇总' }).waitFor({ timeout: 30_000 });
+  await button(page, '批量恢复').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText(/^当前页/).click();
+  await dialog.getByRole('button', { name: '确认执行' }).click();
+  await button(page, '重试读取进度').click();
+  await page.getByText('共 21 项').first().waitFor();
+  await button(page, '批量恢复').click();
+  await dialog.getByText(/^全部匹配/).click();
+  await dialog.getByRole('button', { name: '确认执行' }).click();
+  await page.getByText(/已处理 21/).waitFor();
+  assert.deepEqual(requests, [
+    { operation: 'Restore', fileIds: [id(10), id(11)] },
+    { operation: 'Restore', matching: {} },
+  ]);
+});
