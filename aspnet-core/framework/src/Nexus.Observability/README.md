@@ -46,6 +46,34 @@ await host.RunAsync();
 
 周期任务注册和指标见 [Nexus.BackgroundWorkers](../Nexus.BackgroundWorkers/README.md)。
 
+## 导出故障和恢复
+
+远程导出开启时，追踪和日志各有 2,048 个队列槽位，满时丢弃新数据。SDK 每批最多发送 512 条，调度间隔 1 秒。指标按配置周期读取累计数据，不另设事件队列。单次发送限时 3 秒。默认不重试失败批次，下一个批次继续尝试。不要启用 SDK 实验性重试或磁盘暂存。正常停机先调用 `StopAsync` 再释放 Host，三个出口共享 3 秒发送预算。调度、序列化和宿主本身的停机耗时另计。
+
+中心不可用时，在宿主标准错误流检索 `Nexus.Observability`。记录包含 UTC 时间、服务名、信号和本进程累计计数，不经过 `ILogger`。例如
+
+```text
+2026-12-24T10:00:00.0000000+00:00 Nexus.Observability service=nexus-iam-api signal=traces state=failed pending=512 failures=1 dropped=512
+2026-12-24T10:01:00.0000000+00:00 Nexus.Observability service=nexus-iam-api signal=traces state=recovered pending=0 failures=4 dropped=2048
+```
+
+`failed` 表示发送失败，`overloaded` 表示成功发送时发现队列丢弃，`recovered` 表示失败后再次发送成功。每个信号的告警和恢复分别限频 30 秒。宿主验收程序还可读取[进程内诊断](Export/ExportDiagnostics.cs)，例如
+
+```csharp
+var status = host.Services.GetRequiredService<Nexus.Observability.Export.ExportDiagnostics>();
+foreach (var signal in new[] { status.Traces, status.Logs, status.Metrics })
+    Console.WriteLine($"{signal.Signal} {signal.Pending} {signal.Failures} {signal.Dropped} {signal.LastFailure:O} {signal.LastSuccess:O}");
+```
+
+开启指标后按宿主和 `signal`（`traces`、`logs`、`metrics`）查看下列指标。丢弃和失败使用同一实例相邻采样的增量，重启后重新计数。平台故障时指标也可能中断，需结合本地诊断与接收端的实际入库时间判断缺口。
+
+| 名称 | 类型 | 含义 |
+| --- | --- | --- |
+| `nexus.telemetry.queue.size` | Gauge | 正在等待 SDK 序列化的条数，指标恒为 0 |
+| `nexus.telemetry.export.failures` | Counter | 失败批次数，包括超时和拒绝 |
+| `nexus.telemetry.dropped` | Counter | 队列满丢弃的条数加发送失败的白名单内记录数。指标按失败的批次计数 |
+| `nexus.telemetry.last_success` | Gauge | 最近成功发送的 Unix 秒，尚无成功时为 0。未产生数据的信号不会刷新 |
+
 ## 原生埋点
 
 业务模块只使用 ILogger、ActivitySource 和 Meter。示例中 source、meter、counter 可在类上声明为静态只读字段，整个进程复用。操作和日志正文使用固定名称或模板。

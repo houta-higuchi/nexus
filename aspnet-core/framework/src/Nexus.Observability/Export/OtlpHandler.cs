@@ -11,15 +11,17 @@ namespace Nexus.Observability.Export;
 internal sealed class OtlpHandler : DelegatingHandler
 {
     private readonly TelemetryPolicy policy;
-    private readonly string signal;
+    private readonly SignalDiagnostics signal;
     private readonly bool grpc;
+    private readonly CancellationToken shutdown;
 
-    public OtlpHandler(TelemetryPolicy policy, string signal, bool grpc)
-        : base(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+    public OtlpHandler(TelemetryPolicy policy, SignalDiagnostics signal, bool grpc, CancellationToken shutdown)
+        : base(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ActivityHeadersPropagator = null })
     {
         this.policy = policy;
         this.signal = signal;
         this.grpc = grpc;
+        this.shutdown = shutdown;
     }
 
     // OTLP/HTTP 通过 Send 导出，gRPC 通过 SendAsync 导出，两条路径共用同一过滤逻辑。
@@ -28,25 +30,50 @@ internal sealed class OtlpHandler : DelegatingHandler
         using var content = request.Content!;
         using var buffer = new MemoryStream();
         content.CopyTo(buffer, null, token);
-        Replace(request, buffer.ToArray());
-        return base.Send(request, token);
+        var count = Replace(request, buffer.ToArray());
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown);
+        var success = false;
+        try
+        {
+            var response = base.Send(request, limit.Token);
+            success = response.IsSuccessStatusCode;
+            return response;
+        }
+        finally
+        {
+            signal.Complete(success, count);
+        }
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         using var content = request.Content!;
-        Replace(request, await content.ReadAsByteArrayAsync(token));
-        return await base.SendAsync(request, token);
+        var count = Replace(request, await content.ReadAsByteArrayAsync(token));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown);
+        var success = false;
+        try
+        {
+            var response = await base.SendAsync(request, limit.Token);
+            if (grpc) await response.Content.LoadIntoBufferAsync(65536, limit.Token);
+            success = response.IsSuccessStatusCode && (!grpc ||
+                (response.TrailingHeaders.TryGetValues("grpc-status", out var status) ||
+                 response.Headers.TryGetValues("grpc-status", out status)) && status.SequenceEqual(["0"]));
+            return response;
+        }
+        finally
+        {
+            signal.Complete(success, count);
+        }
     }
 
-    private void Replace(HttpRequestMessage request, byte[] bytes)
+    private int Replace(HttpRequestMessage request, byte[] bytes)
     {
         var content = request.Content!;
         if (grpc && (bytes.Length < 5 || bytes[0] != 0 ||
             BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1)) != bytes.Length - 5))
             throw new InvalidDataException();
         var input = bytes.AsSpan(grpc ? 5 : 0);
-        IMessage filtered = signal switch
+        IMessage filtered = signal.Signal switch
         {
             "traces" => Filter(Traces.Parser.WithDiscardUnknownFields(true).ParseFrom(input)),
             "logs" => Filter(Logs.Parser.WithDiscardUnknownFields(true).ParseFrom(input)),
@@ -59,6 +86,12 @@ internal sealed class OtlpHandler : DelegatingHandler
         filtered.WriteTo(output.AsSpan(grpc ? 5 : 0));
         request.Content = new ByteArrayContent(output);
         request.Content.Headers.ContentType = content.Headers.ContentType;
+        return filtered switch
+        {
+            Traces traces => traces.Resources.Sum(r => r.Scopes.Sum(s => s.Spans.Count)),
+            Logs logs => logs.Resources.Sum(r => r.Scopes.Sum(s => s.Logs.Count)),
+            _ => 1
+        };
     }
 
     private Traces Filter(Traces data)
@@ -69,6 +102,7 @@ internal sealed class OtlpHandler : DelegatingHandler
             foreach (var scope in group.Scopes)
             {
                 scope.Scope = new Scope { Name = "Nexus" };
+                signal.Dequeue(scope.Spans.Count);
                 Retain(scope.Spans, span => policy.Operations.Contains(span.Name));
                 foreach (var span in scope.Spans) Filter(span.Attributes);
             }
@@ -84,6 +118,7 @@ internal sealed class OtlpHandler : DelegatingHandler
             foreach (var scope in group.Scopes)
             {
                 scope.Scope = new Scope { Name = "Nexus" };
+                signal.Dequeue(scope.Logs.Count);
                 Retain(scope.Logs, log => log.Body != null && policy.Templates.Contains(log.Body.Text));
                 foreach (var log in scope.Logs) Filter(log.Attributes);
             }

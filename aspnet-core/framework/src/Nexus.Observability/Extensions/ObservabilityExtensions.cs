@@ -52,6 +52,9 @@ public static class ObservabilityExtensions
         });
         if (!options.Enabled) return services;
 
+        var diagnostics = new ExportDiagnostics(options.ServiceName);
+        services.AddSingleton(diagnostics);
+        services.AddSingleton<IHostedService>(_ => diagnostics);
         services.AddSingleton<IHostedService>(_ => host);
         var policy = Policy(services);
         PostgreSqlCommands.Configure(policy);
@@ -66,25 +69,25 @@ public static class ObservabilityExtensions
             builder.WithTracing(tracing =>
             {
                 var exporter = new OtlpExporterOptions();
-                Configure(exporter, "traces");
+                Configure(exporter, diagnostics.Traces);
                 if (options.PostgreSql) tracing.AddSource("Npgsql");
                 tracing.AddSource("Nexus.*")
                     .SetSampler(new HostSampler(host, options.SamplingRatio))
-                    .AddProcessor(new HostActivityProcessor(host, new OtlpTraceExporter(exporter)));
+                    .AddProcessor(new HostActivityProcessor(host, new OtlpTraceExporter(exporter), diagnostics.Traces));
             });
         }
         if (options.Metrics)
         {
             RuntimeMetrics.Configure(policy);
             var meter = "nexus-host-" + instance;
-            services.AddSingleton<IHostedService>(_ => new HostMetrics(host, policy, meter));
+            services.AddSingleton<IHostedService>(_ => new HostMetrics(host, policy, meter, diagnostics));
             services.AddSingleton<IHostedService>(_ => new PostgreSqlCommands(host));
             services.AddSingleton<IHostedService>(_ =>
                 new RuntimeMetrics(host, TimeSpan.FromSeconds(options.ExportIntervalSeconds)));
             builder.WithMetrics(metrics => metrics.AddMeter(meter).AddView(policy.View)
                 .AddOtlpExporter("metrics", (exporter, reader) =>
                 {
-                    Configure(exporter, "metrics");
+                    Configure(exporter, diagnostics.Metrics);
                     reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds =
                         options.ExportIntervalSeconds * 1000;
                 }));
@@ -98,21 +101,26 @@ public static class ObservabilityExtensions
                 .AddFilter<OpenTelemetryLoggerProvider>("Volo.Abp", frameworkLevel)
                 .AddFilter<OpenTelemetryLoggerProvider>("Npgsql.Command", LogLevel.None)
                 .AddFilter<OpenTelemetryLoggerProvider>("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None));
-            builder.WithLogging(log => log.AddOtlpExporter("logs", exporter => Configure(exporter, "logs")));
+            builder.WithLogging(log =>
+            {
+                var exporter = new OtlpExporterOptions();
+                Configure(exporter, diagnostics.Logs);
+                log.AddProcessor(new HostLogProcessor(new OtlpLogExporter(exporter), diagnostics.Logs));
+            });
         }
         return services;
 
-        void Configure(OtlpExporterOptions exporter, string signal)
+        void Configure(OtlpExporterOptions exporter, SignalDiagnostics signal)
         {
             var grpc = options.Protocol == OtlpExportProtocol.Grpc;
             exporter.Protocol = options.Protocol;
             exporter.Endpoint = grpc ? options.Endpoint! :
-                new Uri(options.Endpoint!.AbsoluteUri.TrimEnd('/') + "/v1/" + signal);
+                new Uri(options.Endpoint!.AbsoluteUri.TrimEnd('/') + "/v1/" + signal.Signal);
             exporter.Compression = OtlpExportCompression.None;
-            exporter.TimeoutMilliseconds = 3000;
-            exporter.HttpClientFactory = () => new HttpClient(new OtlpHandler(policy, signal, grpc))
+            exporter.TimeoutMilliseconds = ExportDiagnostics.TimeoutMilliseconds;
+            exporter.HttpClientFactory = () => new HttpClient(new OtlpHandler(policy, signal, grpc, diagnostics.Shutdown))
             {
-                Timeout = TimeSpan.FromSeconds(3)
+                Timeout = TimeSpan.FromMilliseconds(ExportDiagnostics.TimeoutMilliseconds)
             };
         }
     }
