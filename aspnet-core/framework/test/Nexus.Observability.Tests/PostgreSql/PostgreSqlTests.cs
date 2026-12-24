@@ -146,6 +146,7 @@ public sealed class PostgreSqlTests
             Assert.DoesNotContain("Host=", text);
             Assert.DoesNotContain("invalid input syntax", text);
         });
+        await OtlpReplay.SendAsync(receiver, "pg");
     }
 
     private static IHost BuildHost(OtlpReceiver receiver, string ratio)

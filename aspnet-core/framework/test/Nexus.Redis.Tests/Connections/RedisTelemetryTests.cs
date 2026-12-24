@@ -114,6 +114,7 @@ public sealed class RedisTelemetryTests
             Assert.DoesNotContain("-marker", payload);
             Assert.DoesNotContain(key, payload);
         });
+        await OtlpReplay.SendAsync(receiver, "ticket");
     }
 
     [Fact]
@@ -151,6 +152,7 @@ public sealed class RedisTelemetryTests
         Assert.Single(duration.Histogram.Points, p => p.Attributes.Any(a => a.Value.Text == "timeout"));
         Assert.Contains(receiver.Records, r => r.Body.Text.Contains("could not be established"));
         Assert.All(receiver.Payloads, bytes => Assert.DoesNotContain("-marker", Encoding.UTF8.GetString(bytes)));
+        await OtlpReplay.SendAsync(receiver, "fault");
     }
 
     [Fact]
