@@ -1,3 +1,4 @@
+using Nexus.HttpClients.Requests;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Options;
@@ -28,13 +29,17 @@ internal sealed class ApiForwarderFactory : ForwarderHttpClientFactory, IDisposa
     protected override void ConfigureHandler(ForwarderHttpClientContext context, SocketsHttpHandler handler)
     {
         base.ConfigureHandler(context, handler);
+        handler.ActivityHeadersPropagator = null;
         if (certificate == null) return;
         handler.SslOptions = tls.Create("Nexus.Bff.Api");
         handler.SslOptions.ClientCertificates = [certificate];
     }
 
     protected override HttpMessageHandler WrapHandler(ForwarderHttpClientContext context, HttpMessageHandler handler) =>
-        new CorrelationHandler(base.WrapHandler(context, handler), origin, correlations);
+        new HttpTraceHandler("http.proxy", () => origin)
+        {
+            InnerHandler = new CorrelationHandler(base.WrapHandler(context, handler), origin, correlations)
+        };
 
     public void Dispose() => certificate?.Dispose();
 

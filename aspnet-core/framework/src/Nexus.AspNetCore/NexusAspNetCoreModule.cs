@@ -23,13 +23,30 @@ public class NexusAspNetCoreModule : AbpModule
         var options = services.ExecutePreConfiguredActions<NexusWebOptions>();
         services.AddSingleton(options);
         services.AddNexusObservability(services.GetConfiguration(), services.GetHostingEnvironment().EnvironmentName);
+        services.ConfigureNexusTelemetry(policy =>
+        {
+            policy.AllowOperation("http.server");
+            policy.AllowOperation("http.client");
+            policy.AllowOperation("http.logout");
+            policy.AllowOperation("http.oidc");
+            policy.AllowOperation("http.proxy");
+            policy.AllowAttribute("http.request.method", value =>
+                value is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS" or "HEAD" or "TRACE" or "CONNECT");
+            policy.AllowAttribute("http.response.status_code", value => value is long code && code is >= 100 and <= 599);
+        });
         services.AddLogging(log => log
             .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore.Http.Result.RedirectResult", LogLevel.Warning)
             .AddFilter("Yarp.ReverseProxy.Forwarder.HttpForwarder", LogLevel.Warning)
             .AddFilter("Volo.Abp.Auditing.SimpleLogAuditingStore", LogLevel.None));
         services.AddOptions<TrustedClientOptions>()
-            .Configure<IConfiguration>((client, config) => client.Fingerprint = config[TrustedClientOptions.Key])
+            .Configure<IConfiguration>((client, config) =>
+            {
+                client.Fingerprint = config[TrustedClientOptions.Key];
+                client.TracePeers = config.GetSection(TrustedClientOptions.TraceKey).Get<string[]>() ?? [];
+            })
+            .Validate(client => client.TracePeers.All(pin => pin is { Length: 64 } && pin.All(char.IsAsciiHexDigit)),
+                TrustedClientOptions.TraceKey)
             .Validate(client => client.Fingerprint is null ||
                 client.Fingerprint is { Length: 64 } value && value.All(char.IsAsciiHexDigit), TrustedClientOptions.Key)
             .ValidateOnStart();

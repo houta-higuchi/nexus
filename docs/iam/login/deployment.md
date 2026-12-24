@@ -31,6 +31,8 @@ docker compose exec redis redis-cli ping
 | IAM 网关 | Site=IAM、Issuer、ConnectionStrings__Redis、IAM__Home、IAM__Secret、IAM__Api（内部 HTTPS 根地址）。 |
 | File 网关 | Site=File、Issuer、ConnectionStrings__Redis、File__Home、File__Secret。内置工作台无需 File__Api。 |
 
+启用 [HTTP 跨服务追踪](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md#跨服务追踪)时，分别配置各站点、IAM API 和 AuthServer 的服务名。网关代理和认证中心会话校验使用各自的双向 TLS 配置。客户端证书、私钥密码和接收端指纹均由部署环境提供。未配置时，各宿主仍可独立运行并生成自己的追踪标识。
+
 AuthServer 与网关还需分别设置 KeyDirectory、KeyCertificate 和 KeyCertificatePassword。各服务副本共享本服务的受限密钥目录和加密证书，认证中心与网关的目录及证书分离。禁止使用 Testing 环境或把客户端密钥写入前端。
 
 [Data Protection](../../../aspnet-core/framework/src/Nexus.DataProtection/README.md) 在启动时检查三项配置。KeyCertificate 指向带 RSA 私钥的 PFX，密码不能为空。如同时配置了 `Nexus__DataProtection__KeyDirectory`、`Nexus__DataProtection__KeyCertificate` 或 `Nexus__DataProtection__KeyCertificatePassword`，各项优先使用带前缀的值。滚动更新时保持目录、证书及 Site 大小写一致，确保原票据仍可读取。

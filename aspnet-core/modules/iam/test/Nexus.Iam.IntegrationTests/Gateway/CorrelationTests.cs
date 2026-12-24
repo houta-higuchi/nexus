@@ -1,4 +1,6 @@
 using Nexus.TestBase.Logging;
+using Nexus.Integration.TestBase.Observability;
+using Nexus.Observability.Protocol;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
@@ -74,22 +76,32 @@ public sealed class CorrelationTests
     [Fact]
     public async Task Gateway_replaces_external_id_and_mutual_TLS_links_it_to_the_IAM_denialAsync()
     {
+        await using var receiver = await OtlpReceiver.StartAsync();
+        using var gatewayPeer = Certificate("gateway-issuer");
+        using var apiPeer = Certificate("api-issuer");
         await using var admin = new AdminFixture();
-        await admin.StartAsync();
+        var authSettings = new ConfigurationManager();
+        receiver.Configure(authSettings, "nexus-auth-server");
+        const string pins = "Nexus:Web:TrustedTraceClientCertificates:";
+        authSettings[pins + "0"] = gatewayPeer.GetCertHashString(HashAlgorithmName.SHA256);
+        authSettings[pins + "1"] = apiPeer.GetCertHashString(HashAlgorithmName.SHA256);
+        await admin.StartAsync(authOverrides: authSettings);
         await admin.GrantAsync("IAM.Audit");
         using var auth = admin.Auth();
+        const string spoof = "00-11111111111111111111111111111111-2222222222222222-00";
+        auth.DefaultRequestHeaders.Add("traceparent", spoof);
+        auth.DefaultRequestHeaders.Add("baggage", "key=private-baggage");
         await admin.LoginSessionAsync(auth, "reader");
-        var issuer = new SessionRequests(admin.IssuerHandler());
+        var issuer = new SessionRequests(admin.IssuerHandler(apiPeer));
 
         using var server = Certificate("api");
         using var gateway = Certificate("gateway");
         await using var hosts = new TestEnvironment();
         await hosts.StartRedisAsync();
-        var apiSettings = new ConfigurationBuilder().AddConfiguration(admin.Settings)
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Nexus:Web:TrustedClientCertificateSha256"] = gateway.GetCertHashString(HashAlgorithmName.SHA256)
-            }).Build();
+        var apiOverrides = new ConfigurationManager();
+        receiver.Configure(apiOverrides, "nexus-iam-api");
+        apiOverrides["Nexus:Web:TrustedClientCertificateSha256"] = gateway.GetCertHashString(HashAlgorithmName.SHA256);
+        var apiSettings = new ConfigurationBuilder().AddConfiguration(admin.Settings).AddConfiguration(apiOverrides).Build();
         var apiLog = new CapturedLogs();
         var gatewayLog = new CapturedLogs();
         var api = await IamHost.CreateAsync(["--environment=Testing"], apiSettings, web =>
@@ -100,14 +112,18 @@ public sealed class CorrelationTests
         });
         await hosts.StartHostAsync(api);
         var settings = hosts.Settings;
+        receiver.Configure(settings, "nexus-iam-gateway");
         settings["Issuer"] = admin.Settings["Issuer"];
         settings["IAM:Home"] = admin.Settings["IAM:Home"];
         settings["IAM:Secret"] = admin.Settings["IAM:Secret"];
         var proxy = await StartGatewayAsync(hosts, api, server, gateway,
             web => web.ConfigureLogging(log => Capture(log, gatewayLog)).ConfigureServices(services =>
-                services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = admin.IssuerHandler())));
+                services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = admin.IssuerHandler(gatewayPeer))));
         using var client = proxy.GetTestClient();
         client.BaseAddress = new Uri(settings["IAM:Home"]!);
+        client.DefaultRequestHeaders.Add("traceparent", spoof);
+        client.DefaultRequestHeaders.Add("tracestate", "vendor=private-state");
+        client.DefaultRequestHeaders.Add("baggage", "key=private-baggage");
         var ticket = await GatewayLogin.SignInAsync(client, auth, "iam-web");
         client.DefaultRequestHeaders.Add("Cookie", ticket);
         const string header = "X-Correlation-Id";
@@ -119,7 +135,10 @@ public sealed class CorrelationTests
         Assert.NotEqual(forged, id);
         var accessToken = Assert.IsType<string>(issuer.AccessToken);
         Assert.NotEmpty(accessToken);
-        var rows = await client.GetFromJsonAsync<AuditRowDto[]>("/api/iam/audit?requestId=" + id);
+        using var allowed = await client.GetAsync("/api/iam/audit?requestId=" + id);
+        allowed.EnsureSuccessStatusCode();
+        var success = Trace(gatewayLog, Assert.Single(allowed.Headers.GetValues(header)), 200);
+        var rows = await allowed.Content.ReadFromJsonAsync<AuditRowDto[]>();
         var row = Assert.Single(rows!);
         Assert.Equal("SessionQueryDenied", row.Action);
         Assert.Equal(id, row.RequestId);
@@ -136,6 +155,41 @@ public sealed class CorrelationTests
         var downstream = Trace(apiLog, id);
         Assert.Equal(incoming.TraceId, downstream.TraceId);
         Assert.NotEqual(incoming.SpanId, downstream.SpanId);
+        Assert.NotEqual(incoming.TraceId, success.TraceId);
+
+        await VerifyAsync(incoming.TraceId, incoming.SpanId, 403);
+        await VerifyAsync(success.TraceId, success.SpanId, 200);
+        Assert.Contains(Spans("nexus-auth-server"), s => s.Kind == 2 && s.ParentSpanId.IsEmpty);
+        Assert.DoesNotContain(receiver.Spans, s => Convert.ToHexString(s.TraceId.Span) == "11111111111111111111111111111111");
+        foreach (var payload in receiver.Payloads)
+            foreach (var value in new[] { accessToken, ticket.Split('=', 2)[1], "private-query", "private-state", "private-baggage" })
+                Assert.False(payload.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(value)) >= 0);
+
+        IEnumerable<OtlpSpan> Spans(string service) => receiver.Traces
+            .Where(r => r.Resource.Attributes.Any(a => a.Key == "service.name" && a.Value.Text == service))
+            .SelectMany(r => r.Scopes).SelectMany(s => s.Spans);
+
+        async Task VerifyAsync(ActivityTraceId traceId, ActivitySpanId root, int status)
+        {
+            bool Matches(OtlpSpan s) => Convert.ToHexStringLower(s.TraceId.Span) == traceId.ToString();
+            await receiver.WaitAsync(() => receiver.Spans.Count(s => Matches(s) && s.Kind is 2 or 3 && s.Name.StartsWith("http.")) >= 7, 45);
+            var gatewaySpans = Spans("nexus-iam-gateway").Where(Matches).ToArray();
+            var apiSpans = Spans("nexus-iam-api").Where(Matches).ToArray();
+            var sessions = Spans("nexus-auth-server").Where(s => Matches(s) && s.Kind == 2).ToArray();
+            var entry = Assert.Single(gatewaySpans, s => s.Kind == 2);
+            Assert.Empty(entry.ParentSpanId);
+            Assert.Equal(root.ToString(), Convert.ToHexStringLower(entry.SpanId.Span));
+            var proxy = Assert.Single(gatewaySpans, s => s.Name == "http.proxy" && s.ParentSpanId == entry.SpanId);
+            var apiEntry = Assert.Single(apiSpans, s => s.Kind == 2);
+            Assert.Equal(proxy.SpanId, apiEntry.ParentSpanId);
+            foreach (var serverSpan in new[] { entry, apiEntry })
+                Assert.Equal(status, Assert.Single(serverSpan.Attributes, a => a.Key == "http.response.status_code").Value.Integer);
+            var oidc = Assert.Single(gatewaySpans, s => s.Name == "http.oidc" && s.ParentSpanId == entry.SpanId);
+            var issuer = Assert.Single(apiSpans, s => s.Name == "http.client" && s.ParentSpanId == apiEntry.SpanId);
+            Assert.Equal(2, sessions.Length);
+            Assert.Single(sessions, s => s.ParentSpanId == oidc.SpanId);
+            Assert.Single(sessions, s => s.ParentSpanId == issuer.SpanId);
+        }
     }
 
     private static void ConfigureListener(IWebHostBuilder web, X509Certificate2 server, X509Certificate2 gateway)
@@ -200,12 +254,12 @@ public sealed class CorrelationTests
             .AddFilter("Yarp", LogLevel.Information);
     }
 
-    private static (ActivityTraceId TraceId, ActivitySpanId SpanId) Trace(CapturedLogs logs, string id)
+    private static (ActivityTraceId TraceId, ActivitySpanId SpanId) Trace(CapturedLogs logs, string id, int status = 403)
     {
         var request = Assert.Single(logs.Records, record => record.Any(v => v.Key == "StatusCode") &&
             record.Any(v => v.Key == "CorrelationId" && Equals(v.Value, id)));
         var fields = request.ToDictionary();
-        Assert.Equal(403, fields["StatusCode"]);
+        Assert.Equal(status, fields["StatusCode"]);
         var trace = Assert.IsType<ActivityTraceId>(fields["TraceId"]);
         var span = Assert.IsType<ActivitySpanId>(fields["SpanId"]);
         Assert.NotEqual(default, trace);

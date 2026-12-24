@@ -1,3 +1,4 @@
+using Nexus.Integration.TestBase.Observability;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -25,7 +26,9 @@ public class AuthorizationTests
     [Fact]
     public async Task Only_registered_callbacks_can_receive_a_code()
     {
+        await using var receiver = await OtlpReceiver.StartAsync();
         await using var environment = new TestEnvironment();
+        receiver.Configure(environment.Settings, "nexus-auth-server");
         var settings = environment.Settings;
         settings["AdminPassword"] = "Z!" + Guid.NewGuid();
         settings["Issuer"] = "https://sso.example.org/";
@@ -180,7 +183,23 @@ public class AuthorizationTests
             Assert.Equal(401, (int)(await client.SendAsync(probe)).StatusCode);
         };
         Assert.Equal(204, (int)(await client.SendAsync(logout)).StatusCode);
-        Assert.Equal("https://iam.example.org/bff/backchannel-logout", Assert.Single(delayed.Messages).Key);
+        var notification = Assert.Single(delayed.Messages);
+        Assert.Equal("https://iam.example.org/bff/backchannel-logout", notification.Key);
+        Assert.False(delayed.HasTraceContext);
+        await receiver.WaitAsync(() => receiver.Spans.Any(s => s.Kind == 3 && s.Attributes.Any(a => a.Key == "http.response.status_code" && a.Value.Integer == 503)) &&
+            receiver.Spans.Any(s => s.Kind == 2 && s.Attributes.Any(a => a.Key == "http.response.status_code" && a.Value.Integer == 204)), 30);
+        var outbound = Assert.Single(receiver.Spans, s => s.Name == "http.logout");
+        Assert.Equal(3, outbound.Kind);
+        Assert.Equal(2, outbound.Status.Code);
+        Assert.Equal(503, Assert.Single(outbound.Attributes, a => a.Key == "http.response.status_code").Value.Integer);
+        var inbound = Assert.Single(receiver.Spans, s => s.SpanId == outbound.ParentSpanId);
+        Assert.Equal(2, inbound.Kind);
+        Assert.Equal(outbound.TraceId, inbound.TraceId);
+        Assert.Equal(204, Assert.Single(inbound.Attributes, a => a.Key == "http.response.status_code").Value.Integer);
+        Assert.NotEqual(2, inbound.Status?.Code);
+        var token = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(notification.Value)["logout_token"].Single()!;
+        Assert.NotEmpty(token);
+        Assert.DoesNotContain(receiver.Payloads, bytes => bytes.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(token)) >= 0);
         Assert.Equal(400, (int)(await RefreshAsync(pair.GetProperty("refresh_token").GetString()!)).StatusCode);
         Assert.StartsWith("/login?", (await client.GetAsync(path)).Headers.Location!.OriginalString);
         await Inspection.RunAsync<AuditFixture>(settings, async services =>

@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +16,25 @@ public sealed class OutboundTests
 {
     public OutboundTests()
     {
+    }
+
+    [Fact]
+    public async Task Third_party_receives_no_trace_headers_even_with_an_active_requestAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddNexusHttpClient("logout", TimeSpan.FromSeconds(10));
+        await using var server = builder.Build();
+        server.MapGet("/logout", (HttpContext context) => string.Join(",", context.Request.Headers.Keys));
+        await server.StartAsync();
+        using var parent = new Activity("internal").SetIdFormat(ActivityIdFormat.W3C).Start();
+        parent.AddBaggage("key", "private");
+        using var client = server.Services.GetRequiredService<IHttpClientFactory>().CreateClient("logout");
+        var contextHeaders = new[] { "traceparent", "tracestate", "baggage", "Correlation-Context", "Request-Id" };
+        foreach (var name in contextHeaders) client.DefaultRequestHeaders.Add(name, "spoofed");
+        var received = await client.GetStringAsync(server.Urls.Single() + "/logout");
+        foreach (var name in contextHeaders)
+            Assert.DoesNotContain(name, received, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

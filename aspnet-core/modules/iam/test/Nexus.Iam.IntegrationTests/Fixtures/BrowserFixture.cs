@@ -88,6 +88,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         }
 
         private Func<Task>? _onReceive;
+        public bool HasTraceContext;
 
         public Func<Task>? OnReceive
         {
@@ -105,6 +106,8 @@ public sealed class BrowserFixture : IAsyncDisposable
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            HasTraceContext |= request.Headers.Contains("traceparent") || request.Headers.Contains("tracestate") ||
+                request.Headers.Contains("baggage") || request.Headers.Contains("Correlation-Context");
             if (OnReceive != null) await OnReceive();
             Messages[request.RequestUri!.AbsoluteUri] = await request.Content!.ReadAsStringAsync(ct);
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
