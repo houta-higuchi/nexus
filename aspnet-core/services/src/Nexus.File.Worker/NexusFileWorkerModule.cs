@@ -1,3 +1,4 @@
+using Nexus.File.Worker.Thumbnails;
 using Nexus.File.Files;
 using Nexus.File.Tags;
 using Nexus.File.Archives;
@@ -35,6 +36,8 @@ public class NexusFileWorkerModule : AbpModule
         context.Services.AddScoped<IFileTaskHandler, ArchiveHandler>();
         context.Services.AddScoped<IFileTaskHandler, RecalculateHandler>();
         context.Services.AddScoped<IFileTaskHandler, UploadMergeHandler>();
+        context.Services.AddScoped<IThumbnailEncoder, ThumbnailEncoder>();
+        context.Services.AddScoped<IFileTaskHandler, ThumbnailHandler>();
         context.Services.AddOptions<BatchFilesOptions>()
             .Bind(context.Services.GetConfiguration().GetSection("File:Worker:BatchFiles"))
             .Validate(o => o.BatchSize is >= 1 and <= 1000).ValidateOnStart();

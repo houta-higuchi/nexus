@@ -18,7 +18,7 @@ export const shortcuts = [
 export function fileIcon(extension: string) {
   const ext = extension.toLowerCase();
   if (ext === '.pdf') return { color: '#e65c50', icon: FileText };
-  if (/^\.(png|webp|gif|jpe?g)$/.test(ext)) return { color: '#916adb', icon: FileImage };
+  if (/^\.(png|webp|gif|jpe?g)$/.test(ext)) return { color: '#916adb', icon: FileImage, thumbnail: true };
   if (/^\.(xlsx?|csv)$/.test(ext)) return { color: '#1c9a6d', icon: FileSpreadsheet };
   return { color: '#3e80dd', icon: ext ? FileText : File };
 }

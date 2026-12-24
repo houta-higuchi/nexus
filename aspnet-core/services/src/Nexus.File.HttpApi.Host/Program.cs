@@ -1,3 +1,4 @@
+using Nexus.File.Files;
 using Nexus.HttpClients.Configuration;
 using Nexus.HttpClients.Requests;
 using Volo.Abp.Tracing;
@@ -33,6 +34,12 @@ public static class FileHost
         builder.Services.AddOptions<NexusHttpClientOptions>("Issuer")
             .Configure<ICorrelationIdProvider>((options, correlations) =>
                 options.TrustOrigin(issuer, () => correlations.Get()));
+        builder.Services.AddHttpClient<KkRenderer>(client =>
+        {
+            client.MaxResponseContentBufferSize = KkRenderer.MaxBytes;
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
+            new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<NexusFileHttpApiHostModule>();
         var app = builder.Build();

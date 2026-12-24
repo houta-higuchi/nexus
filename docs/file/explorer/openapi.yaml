@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info:
+  title: Nexus File 文件预览与缩略图
+  version: 1.0.0
+  description: |
+    由文件和版本 ID 定位，当前版本 ID 来自文件列表或详情。网关同源请求沿用登录，直连使用 Bearer。
+    两项读取均需 File 应用准入，未登录 401、无准入 403、认证中心不可用 503。
+    业务错误沿用 ABP error 对象，成功响应禁止缓存。内部回源入口只供隔离转换服务调用。
+security:
+  - bearer: []
+paths:
+  /api/file/files/{fileId}/versions/{versionId}/preview:
+    get:
+      operationId: previewFileVersion
+      summary: 获取指定版本的预览内容
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+        - { $ref: '#/components/parameters/VersionId' }
+      responses:
+        '200':
+          description: PNG、JPEG 和 PDF 返回对应媒体，DOCX 返回转换后的 PDF
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        '404': { description: "文件或版本不存在、已回收或归属不符" }
+        '413': { description: "原件超过 32 MiB（Nexus.File:PreviewTooLarge）" }
+        '415': { description: "不支持的扩展名（Nexus.File:PreviewUnsupported）" }
+        '502': { description: "预览服务异常、转换失败或输出超过上限（Nexus.File:PreviewFailed）" }
+        '503': { description: "未启用预览（Nexus.File:PreviewDisabled）、存储停用或认证中心不可用" }
+        '504': { description: "预览超时（Nexus.File:PreviewTimeout）" }
+  /api/file/files/{fileId}/versions/{versionId}/thumbnail:
+    get:
+      operationId: getFileThumbnail
+      summary: 读取该图片版本关联的缩略图
+      parameters:
+        - { $ref: '#/components/parameters/FileId' }
+        - { $ref: '#/components/parameters/VersionId' }
+        - { name: size, in: query, required: true, schema: { type: string, enum: [small, medium] } }
+      responses:
+        '200':
+          description: 小图最长边 48 像素，中图最长边 192 像素，等比缩小
+          content:
+            image/png: { schema: { type: string, format: binary } }
+        '404': { description: "无对应文件、版本或缩略图尚不可用" }
+        '415': { description: "不支持的图片类型或尺寸选项" }
+        '503': { description: "存储停用或认证中心不可用" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    FileId: { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+    VersionId: { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }

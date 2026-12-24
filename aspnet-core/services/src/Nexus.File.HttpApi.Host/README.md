@@ -85,3 +85,17 @@ curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileNam
 ## 多存储配置
 
 API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<别名>__…` 及 S3 凭据保护密钥 `File__StorageKey`。见[部署与密钥说明](../../../modules/file/src/Nexus.File.Storage/README.md#多实例管理)。配置变动后重启，原位置不可改作其他用途。写入并发占用对应数据库会话，预留管理请求连接。
+
+## 可选的 kkFileView 预览
+
+默认关闭。先部署[缩略图迁移与 Worker](../Nexus.File.Worker/README.md)，再按需启用文档预览。File API 的两个地址都必须是服务根地址，无用户信息、路径、查询和片段。配置通过各副本启动快照生效。
+
+| 环境变量 | 含义 |
+| --- | --- |
+| File__Preview__Renderer | 私有 kkFileView v5.0.3，例如 https://preview.internal/ |
+| File__Preview__Origin | kkFileView 回到**签发票据的 API 实例**的地址，例如 https://file-api-1.internal/ |
+| File__Preview__TimeoutSeconds | 两次 HTTP 请求合计超时，1～120 秒，缺省或越界取 30 秒 |
+
+只允许 API 访问预览服务和转换缓存。关闭演示、外部上传及非必要功能。kkFileView 使用 PDF 模式、LibreOffice、与 Renderer 一致的 base URL，将 KK_TRUST_HOST 限定到回源主机。网络出站只允许这些主机的回源端口和内部 Office，禁止任意跳转及外部取件。在私网入口仅允许 kkFileView 对 `/internal/file-preview/` 发起 GET，不将它暴露给 WebGateway 或公网。生产环境使用可信 HTTPS。多个副本分别配置直达实例的 Origin，不能随机负载均衡。仅限隔离本机联调使用回环 HTTP。
+
+回源 URL 携带临时随机票据，转换结束立即撤销。关闭或脱敏 kkFileView 和代理中的请求 URL、查询和原始异常日志。按文件保留及删除策略清理私有转换缓存，浏览器永远通过 File 重新授权。升级 kkFileView 前验证模板、回源和转换文件名，适配器不跟随重定向或模板地址。见[预览设计](../../../../docs/file/explorer/design.md#kkfileview-预览与缩略图)。

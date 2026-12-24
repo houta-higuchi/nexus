@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PreviewTarget } from '#/api/file/preview';
 import type { Directory, FileItem, FileSort, Page } from '#/api/file';
 
 import { computed, onMounted, ref, watch } from 'vue';
@@ -7,7 +8,7 @@ import { useUserStore } from '@vben/stores';
 import { Modal, Pagination, message } from 'ant-design-vue';
 import {
   ArrowUp, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Download, Folder, FolderPlus, Folders,
-  Info, LayoutDashboard, LayoutGrid, Link2, List, ListTree, MapPin, Pencil, RotateCw, Scissors,
+  PanelRight, Info, LayoutDashboard, LayoutGrid, Link2, List, ListTree, MapPin, Pencil, RotateCw, Scissors,
   Table2, Trash2, Unlink, Upload, X,
 } from 'lucide-vue-next';
 
@@ -19,7 +20,9 @@ import { useForm, useModal } from '#/hooks';
 import { copyForm, copyModal, nameForm, nameModal } from './config/editor';
 import FileDetails from './components/FileDetails.vue';
 import FolderTree from './components/FolderTree.vue';
-import { fileIcon, shortcuts, sizeText, timeText } from './config/display';
+import FilePreview from './components/FilePreview.vue';
+import FileThumbnail from './components/FileThumbnail.vue';
+import { shortcuts, sizeText, timeText } from './config/display';
 
 type Place = 'directory' | 'all' | 'unfiled' | 'recent';
 type Location = { place: Place; id?: string };
@@ -39,7 +42,25 @@ function closeDetails() {
   clearLink();
 }
 
+const previewPane = ref(false);
+const preview = ref<PreviewTarget>();
+const [PreviewModal, previewApi] = useModal({
+  class: 'w-[86vw] h-[80vh]', contentClass: 'p-0', footer: false, fullscreenButton: true,
+}, { onClosed() { preview.value = undefined; } });
+
+function openPreview(target: PreviewTarget) {
+  preview.value = target;
+  previewApi.setState({ title: target.fileName + ' · V' + target.version, fullscreen: false });
+  previewApi.open();
+}
+
+function togglePreview() {
+  closeDetails();
+  previewPane.value = !previewPane.value;
+}
+
 function inspect(item: Entry, showLocations = false) {
+  previewPane.value = false;
   if (item.dir) return openDirectory(item.id);
   selection.value = [item.id];
   details.value = true;
@@ -364,6 +385,7 @@ function keydown(event: KeyboardEvent) {
 
 watch(linkedId, (id) => {
   if (id) {
+    previewPane.value = false;
     selection.value = [];
     locations.value = false;
     details.value = false;
@@ -379,6 +401,7 @@ onMounted(() => {
 
 <template>
   <section class="explorer" @keydown="keydown" @click="menu = undefined">
+    <PreviewModal><FilePreview v-if="preview" :target="preview" /></PreviewModal>
     <CopyModal>
       <p class="mb-4">仅复制当前版本，新文件从 V1 开始，默认不复制标签。</p>
       <CopyForm v-show="copySource?.tags.length" />
@@ -445,7 +468,8 @@ onMounted(() => {
           <button title="重命名" :disabled="!single || single.dir?.isMaintained" @click="edit(single)"><Pencil /></button>
           <button title="删除" :disabled="!single || single.dir?.isMaintained || single.dir?.isRuleRoot" @click="confirmDelete()"><Trash2 /></button>
           <button title="详细信息" :aria-pressed="details" :disabled="!single?.file"
-            @click="details = !details; locations = false"><Info /></button>
+            @click="previewPane = false; details = !details; locations = false"><Info /></button>
+          <button title="预览窗格" :aria-pressed="previewPane" @click="togglePreview"><PanelRight /></button>
           <select v-model="sort" aria-label="文件排序" class="ml-auto" @change="filePage = 1; refresh()">
             <option value="modified">最近修改</option>
             <option value="created">最近上传</option>
@@ -475,10 +499,10 @@ onMounted(() => {
               :aria-selected="selection.includes(item.id)" @click="select(item, $event)"
               :draggable="!item.dir?.isMaintained" @dragstart="startDrag(item, $event)" @dragend="dragged = undefined"
               @dragover.prevent @drop.prevent="item.dir && drop(item.id)" @contextmenu.prevent="contextMenu(item, $event)"
-              @dblclick="inspect(item)">
+              @dblclick="item.file ? openPreview(item.file) : inspect(item)">
               <span class="filename">
                 <Folder v-if="item.dir" color="#e5a329" fill="#ffd576" />
-                <component v-else-if="item.file" :is="fileIcon(item.file.extension).icon" :color="fileIcon(item.file.extension).color" />
+                <FileThumbnail v-else-if="item.file" :file="item.file" :large="view === 'icons'" />
                 <span :title="item.name" class="truncate">{{ item.name }}</span>
               </span>
               <template v-if="view === 'details'">
@@ -502,8 +526,16 @@ onMounted(() => {
           <Pagination v-if="files.total > 20" v-model:current="filePage" simple :total="files.total" :page-size="20" @change="refresh()" />
         </footer>
       </main>
-      <FileDetails v-if="linkedId || (details && single?.file)" :file-id="linkedId || single!.id" :locations="locations"
-        @close="closeDetails" @open="openDirectory" @restored="closeDetails(); refresh()" />
+      <aside v-if="previewPane" class="preview-pane" aria-label="文件预览">
+        <header>
+          <strong class="truncate">{{ single?.file?.fileName ?? '文件预览' }}</strong>
+          <button title="关闭预览" @click="togglePreview"><X /></button>
+        </header>
+        <FilePreview v-if="single?.file && !preview" :target="single.file" />
+        <p v-else-if="!single?.file">选择一个文件以预览</p>
+      </aside>
+      <FileDetails v-else-if="linkedId || (details && single?.file)" :file-id="linkedId || single!.id" :locations="locations"
+        @preview="openPreview" @close="closeDetails" @open="openDirectory" @restored="closeDetails(); refresh()" />
     </div>
   </section>
 </template>
