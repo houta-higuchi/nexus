@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nexus File 上传与下载
-  version: 0.7.0
+  version: 0.8.0
   description: |
     传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，下载和恢复沿用现有站点登录。认证中心复核故障返回 503 和 Nexus.File:SessionUnavailable。
     DTO 成功时直接返回，普通错误沿用 ABP 的 error 结构。
@@ -12,7 +12,7 @@ paths:
     post:
       operationId: uploadFile
       summary: 一次上传新文件或追加版本
-      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，工单 03 统一大小上限，工单 04 支持 requestId 并按原始文件名、内容类型、长度、SHA-256 和元数据判重，工单 05 支持追加版本。工单 07 允许新文件指定 directoryId 建立手动来源。标签按后续工单接入。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
+      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，工单 03 统一大小上限，工单 04 支持 requestId 并按原始文件名、内容类型、长度、SHA-256 和元数据判重，工单 05 支持追加版本。工单 07 允许新文件指定 directoryId 建立手动来源。新文件可指定 tags，普通标签仅传名称，分类标签必须同时带原值，追加版本保留原标签。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -39,7 +39,7 @@ paths:
     post:
       operationId: createUpload
       summary: 创建或找回分片会话
-      description: 分片会话和普通上传均支持创建新文件和指定 fileId、baseVersion 追加版本。新文件的 directoryId 在会话创建和最终提交时检查，目标目录不存在返回 404，大型目录正在删除返回 409。空文件直接进入 Uploaded。工单 04 按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
+      description: 分片会话和普通上传均支持创建新文件和指定 fileId、baseVersion 追加版本。新文件的 tags 和 directoryId 在会话创建和最终提交时检查，目标目录不存在返回 404，大型目录正在删除返回 409。空文件直接进入 Uploaded。工单 04 按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -130,7 +130,7 @@ paths:
     patch:
       operationId: correctUpload
       summary: 修正未完成会话的元数据
-      description: 工单 04 支持修正新文件的 fileName、description、properties，工单 07 补充 directoryId，显式 null 清除目录，省略字段保留原值。追加版本只能确认新基础版本。目标文件和已传内容不可替换。修正当前值不改变首次请求快照。
+      description: 工单 04 支持修正新文件的 fileName、description、properties，工单 07 补充 directoryId，显式 null 清除目录，省略字段保留原值。工单 08 补充新文件 tags，按数组整体替换，空数组清空。追加版本只能确认新基础版本。目标文件和已传内容不可替换。修正当前值不改变首次请求快照。
       parameters:
         - $ref: '#/components/parameters/UploadId'
       requestBody:
@@ -318,17 +318,17 @@ components:
         Content-Range:
           schema: { type: string, example: 'bytes */12000000' }
     Invalid:
-      description: 参数、分片边界或内容校验不通过
+      description: 参数、分片边界或内容校验不通过。普通标签带值或分类标签缺值时返回 Nexus.File:InvalidTag
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Missing:
-      description: 文件、版本、会话或请求标识不存在
+      description: 文件、版本、目录、会话、请求标识或一级标签不存在。一级标签缺失返回 Nexus.File:TagMissing
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: 重复标识内容不一致、分片冲突、会话状态冲突或基础版本过期。基础版本过期时错误码为 Nexus.File:VersionConflict
+      description: 标签停用（Nexus.File:TagDisabled）、重复标识内容不一致、分片冲突、会话状态冲突或基础版本过期。基础版本过期时错误码为 Nexus.File:VersionConflict
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -348,6 +348,7 @@ components:
       minLength: 1
       description: 客户端生成，建议随机 UUID。不同入口的请求使用不同标识。相同标识配不同参数返回 409。取消或过期后重新上传必须换用新标识，旧请求不得复活原会话。
     Tag:
+      description: 一级名称不区分大小写，子标签保留大小写与分隔符。发布时自动创建缺失值，重复关联合一。
       type: object
       additionalProperties: false
       required: [name]

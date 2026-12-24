@@ -1,6 +1,6 @@
 # 文件上传与下载接口设计
 
-**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
+**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
 
 API 和 Worker 独立部署，项目边界、存储接口与任务分组见[模块技术架构](../architecture.md)和[第十二轮记录](changes/0005-api-worker-storage.md)。
 
@@ -107,7 +107,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 
 追加版本保留文件名称、描述、标签、目录关联和扩展属性。业务属性通过独立编辑接口修改。上传的原始文件名归属本次版本。分片会话创建请求中的原始文件名和总字节数用于描述待传内容。
 
-服务端按 `tags` 中的 `name` 查找已维护的一级标签，匹配时不区分大小写。子标签值区分大小写，保留原始内容。客户端直接提交 `WO/2026/001`，路径转义由归档流程处理。普通标签只传名称，分类标签必须带子标签值 `value`。一级标签不存在、普通标签携带值、分类标签缺少值时拒绝请求。停用的标签不能新增关联，也不能通过自动创建同名子标签绕过停用状态。启用的分类标签下缺失的子标签允许自动创建。分片上传在创建会话时就校验标签。
+服务端按 `tags` 中的 `name` 查找已维护的一级标签，匹配时不区分大小写。子标签值区分大小写，保留原始内容。客户端直接提交 `WO/2026/001`，路径转义由归档流程处理。普通标签只传名称，分类标签必须带子标签值 `value`。一级标签不存在、普通标签携带值、分类标签缺少值时拒绝请求。停用的标签不能新增关联，也不能通过自动创建同名子标签绕过停用状态。启用的分类标签下缺失的子标签允许自动创建。普通和分片上传在创建会话、修正元数据及发布时均校验标签，子标签仅在发布事务中自动创建。重复关联只保留一次。一级不存在返回 404（Nexus.File:TagMissing），类型与值不符返回 400（Nexus.File:InvalidTag），标签停用返回 409（Nexus.File:TagDisabled）。向修正接口提交 tags 替换整个集合，空数组清空，省略则保留原选择。修正后重试完成，不重传已保存内容。
 
 ### 断点续传
 

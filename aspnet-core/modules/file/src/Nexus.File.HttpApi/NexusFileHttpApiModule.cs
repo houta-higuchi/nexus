@@ -19,6 +19,12 @@ public class NexusFileHttpApiModule : AbpModule
     {
         Configure<AbpExceptionHttpStatusCodeOptions>(options =>
         {
+            options.Map(TagErrorCodes.RevisionConflict, HttpStatusCode.Conflict);
+            options.Map(TagErrorCodes.Invalid, HttpStatusCode.BadRequest);
+            options.Map(TagErrorCodes.Missing, HttpStatusCode.NotFound);
+            options.Map(TagErrorCodes.Disabled, HttpStatusCode.Conflict);
+            options.Map(TagErrorCodes.Duplicate, HttpStatusCode.Conflict);
+            options.Map(TagErrorCodes.InUse, HttpStatusCode.Conflict);
             options.Map(DirectoryErrorCodes.NotEmpty, HttpStatusCode.Conflict);
             options.Map(DirectoryErrorCodes.ManualSourceRequired, HttpStatusCode.Conflict);
             options.Map(DirectoryErrorCodes.Deleting, HttpStatusCode.Conflict);

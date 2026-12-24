@@ -74,4 +74,9 @@ public class StoredFile : FullAuditedAggregateRoot<Guid>
         get { return _tagRevision; }
         private set { _tagRevision = value; }
     }
+
+    public void ChangeTags()
+    {
+        _tagRevision = checked(_tagRevision + 1);
+    }
 }

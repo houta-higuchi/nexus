@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using System.Text.Json;
 
 namespace Nexus.File.Files;
@@ -15,9 +16,10 @@ public sealed class FileDetailDto
     private readonly JsonElement _properties;
     private readonly Guid? _creatorId;
     private readonly DateTime _creationTime;
+    private readonly FileTagDto[] _tags;
     private readonly long _tagRevision;
 
-    public FileDetailDto(Guid fileId, string fileName, Guid versionId, int version, long size, string extension, DateTime modifiedAt, string? description, JsonElement properties, Guid? creatorId, DateTime creationTime, long tagRevision)
+    public FileDetailDto(Guid fileId, string fileName, Guid versionId, int version, long size, string extension, DateTime modifiedAt, string? description, JsonElement properties, Guid? creatorId, DateTime creationTime, long tagRevision, FileTagDto[] tags)
     {
         _fileId = fileId;
         _fileName = fileName;
@@ -30,6 +32,7 @@ public sealed class FileDetailDto
         _properties = properties;
         _creatorId = creatorId;
         _creationTime = creationTime;
+        _tags = tags;
         _tagRevision = tagRevision;
     }
 
@@ -91,5 +94,10 @@ public sealed class FileDetailDto
     public long TagRevision
     {
         get { return _tagRevision; }
+    }
+
+    public FileTagDto[] Tags
+    {
+        get { return _tags; }
     }
 }

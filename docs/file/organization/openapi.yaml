@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: Nexus File 虚拟目录与文件管理
-  version: 0.1.0
+  title: Nexus File 标签、虚拟目录与文件管理
+  version: 0.2.0
   description: |
     所有操作需要 File 应用准入。网关同源请求沿用现有登录，写请求携带 X-Nexus-CSRF。直连 API 使用 Bearer。
     业务错误沿用 ABP error 对象。未登录返回 401，无应用准入返回 403，准入校验不可用返回 503。
@@ -9,6 +9,145 @@ info:
 security:
   - bearer: []
 paths:
+  /api/file/tags:
+    get:
+      operationId: listTags
+      summary: 按规范化名称和 ID 升序列出一级标签
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 按规范化名称和 ID 升序列出一级标签
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagPage' }
+        '400': { $ref: '#/components/responses/Invalid' }
+    post:
+      operationId: createTag
+      summary: 创建一级标签，类型固定，名称匹配忽略大小写
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTag' }
+      responses:
+        '200':
+          description: 创建一级标签，类型固定，名称匹配忽略大小写
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/tags/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    patch:
+      operationId: updateTag
+      summary: 一级标签改名或启停
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTag' }
+      responses:
+        '200':
+          description: 一级标签改名或启停
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteTag
+      summary: 删除无引用且没有子标签的一级标签
+      responses:
+        '204': { description: 已删除 }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/tags/{id}/values:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      operationId: listTagValues
+      summary: 按原值和 ID 升序列出子标签
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 按原值和 ID 升序列出子标签
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagValuePage' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+    post:
+      operationId: createTagValue
+      summary: 在启用分类下创建或复用启用的子标签
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTagValue' }
+      responses:
+        '200':
+          description: 在启用分类下创建或复用启用的子标签
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagValue' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/tags/{id}/values/{valueId}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { in: path, name: valueId, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateTagValue
+      summary: 启停子标签，不能改名
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTagValue' }
+      responses:
+        '200':
+          description: 启停子标签，不能改名
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagValue' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteTagValue
+      summary: 删除没有文件关联的子标签
+      responses:
+        '204': { description: 已删除 }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/file/files/{fileId}/tags:
+    parameters:
+      - { $ref: '#/components/parameters/FileId' }
+    put:
+      operationId: replaceFileTags
+      summary: 按最新标签修订号整体替换，空数组清空，已有停用关联可以保留，集合变化后登记归档
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceFileTags' }
+      responses:
+        '200':
+          description: 按最新标签修订号整体替换，空数组清空，已有停用关联可以保留，集合变化后登记归档
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Detail' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/file/directories:
     get:
       operationId: listDirectories
@@ -159,10 +298,14 @@ paths:
   /api/file/files/{fileId}/copy:
     post:
       operationId: copyFile
-      summary: 在目标目录创建 V1 独立副本，保留当前内容、名称、描述和扩展属性，默认无标签
+      summary: 在目标目录创建 V1 独立副本，保留当前内容、名称、描述和扩展属性，默认无标签，可用 tags 指定新集合
       parameters:
         - { $ref: '#/components/parameters/FileId' }
-      requestBody: { $ref: '#/components/requestBodies/Destination' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CopyFile' }
       responses:
         '200': { $ref: '#/components/responses/Detail' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -209,8 +352,8 @@ components:
               directoryId: { type: string, format: uuid }
   responses:
     Invalid: { description: 无效输入或分页 }
-    Missing: { description: 目录或文件不存在 }
-    Conflict: { description: 同级重名、目录环、未确认非空删除、正在删除或剪切来源冲突 }
+    Missing: { description: 目录、文件或标签不存在 }
+    Conflict: { description: 同级重名、目录环、未确认非空删除、正在删除、剪切来源冲突、标签重名、已有引用、停用或修订号过期 }
     Directory:
       description: 目录
       content:
@@ -222,6 +365,97 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Detail' }
   schemas:
+    TagType:
+      type: string
+      enum: [Normal, Category]
+    Tag:
+      type: object
+      required: [id, name, type, isEnabled]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/TagType' }
+        isEnabled: { type: boolean }
+    TagValue:
+      type: object
+      required: [id, tagId, value, isEnabled]
+      properties:
+        id: { type: string, format: uuid }
+        tagId: { type: string, format: uuid }
+        value: { type: string }
+        isEnabled: { type: boolean }
+    TagPage:
+      allOf:
+        - { $ref: '#/components/schemas/Page' }
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Tag' } }
+    TagValuePage:
+      allOf:
+        - { $ref: '#/components/schemas/Page' }
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/TagValue' } }
+    CreateTag:
+      type: object
+      additionalProperties: false
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1 }
+        type: { $ref: '#/components/schemas/TagType' }
+    UpdateTag:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1 }
+        isEnabled: { type: boolean }
+    CreateTagValue:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: { type: string, minLength: 1 }
+    UpdateTagValue:
+      type: object
+      additionalProperties: false
+      required: [isEnabled]
+      properties:
+        isEnabled: { type: boolean }
+    TagSelection:
+      type: array
+      description: 普通标签只传名称，分类标签同时传原值。重复选择按集合处理，缺失子标签自动创建。
+      items:
+        type: object
+        additionalProperties: false
+        required: [name]
+        properties:
+          name: { type: string, minLength: 1 }
+          value: { type: string, minLength: 1 }
+    FileTag:
+      type: object
+      required: [tagId, name, type, isEnabled]
+      properties:
+        tagId: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/TagType' }
+        tagValueId: { type: string, format: uuid, nullable: true }
+        value: { type: string, nullable: true }
+        isEnabled: { type: boolean, description: 一级或子标签停用时为 false }
+    ReplaceFileTags:
+      type: object
+      additionalProperties: false
+      required: [tagRevision, tags]
+      properties:
+        tagRevision: { type: integer, format: int64, minimum: 0 }
+        tags: { $ref: '#/components/schemas/TagSelection' }
+    CopyFile:
+      type: object
+      additionalProperties: false
+      required: [directoryId]
+      properties:
+        directoryId: { type: string, format: uuid }
+        tags: { $ref: '#/components/schemas/TagSelection' }
     Page:
       type: object
       required: [total, items]
@@ -258,10 +492,11 @@ components:
       allOf:
         - { $ref: '#/components/schemas/FileItem' }
         - type: object
-          required: [properties, creationTime, tagRevision]
+          required: [properties, creationTime, tagRevision, tags]
           properties:
             description: { type: string, nullable: true }
             properties: { type: object, additionalProperties: true }
             creatorId: { type: string, format: uuid, nullable: true }
             creationTime: { type: string, format: date-time }
             tagRevision: { type: integer, format: int64, minimum: 0 }
+            tags: { type: array, items: { $ref: '#/components/schemas/FileTag' } }

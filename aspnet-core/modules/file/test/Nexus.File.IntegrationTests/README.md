@@ -11,3 +11,5 @@
 [Worker 测试](Tasks/WorkerTests.cs) 通过隔离数据库和多宿主验证领取、续租、接管、游标恢复、失租回滚、分类重试、七组并发和实例配置隔离。使用受控处理器占满各组，覆盖续租周期和重启。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~WorkerTests`。分片异步完成见[续传测试](Uploads/ResumableTests.cs)。
 
 [目录测试](Directories/DirectoryTests.cs) 共用[文件 API 测试宿主](Fixtures/FileApiTestBase.cs)。覆盖目录、上传目标、分页、剪切、复制、并发来源、非空删除及 Worker 分批处理。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~DirectoryTests`。
+
+[标签测试](Tags/TagTests.cs) 验证 PostgreSQL 关联约束、并发同值、两种上传、元数据修正、生命周期、文件标签修订、归档登记和副本。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~TagTests`。

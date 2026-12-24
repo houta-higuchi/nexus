@@ -1,6 +1,6 @@
 # Nexus 文件模块
 
-**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。[工单 06](upload/changes/0014-worker.md) 接入七组调度、任务租约与分片异步完成。[工单 07](organization/changes/0006-directories.md) 接入虚拟目录、上传目标、手动来源、剪切与独立副本。
+**本期业务范围和五阶段实施计划已确认。** 从[实施规格与工单索引](../../.scratch/file-management/spec.md)查看依赖及验收条件。[工单 01](upload/changes/0008-foundation.md) 建立 File 后端工程、API 和 Worker 启动入口、独立迁移。[工单 02](upload/changes/0010-disk-upload.md) 接入磁盘普通上传、初始版本与归档登记，处理器由后续工单接入。[工单 03](upload/changes/0011-resumable.md) 接入磁盘分片续传和上传大小边界。[工单 04](upload/changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试。[工单 05](upload/changes/0013-versions-download.md) 接入追加版本、历史恢复和磁盘范围下载。[工单 06](upload/changes/0014-worker.md) 接入七组调度、任务租约与分片异步完成。[工单 07](organization/changes/0006-directories.md) 接入虚拟目录、上传目标、手动来源、剪切与独立副本。[工单 08](organization/changes/0007-tags.md) 接入两级标签管理、文件标签修订、上传校验及指定标签复制。
 
 ## 设计入口
 
@@ -11,7 +11,7 @@
 | 标签、虚拟目录、增量归档、删除与恢复 | [目录与归档](organization/design.md) |
 | PostgreSQL 数据库边界、主键、唯一约束、引用与并发 | [领域模型](organization/domain-model.md) |
 | 上传协议、下载、存储状态和联调场景 | [文件传输设计](upload/design.md) |
-| 目录和文件列表、来源、剪切与复制 | [管理 OpenAPI YAML](organization/openapi.yaml) |
+| 标签、目录和文件列表、来源、剪切与复制 | [管理 OpenAPI YAML](organization/openapi.yaml) |
 | 八项上传操作、两项下载操作和历史恢复 | [OpenAPI YAML](upload/openapi.yaml) |
 | 文件资源管理器、传输列表、预览、搜索和任务管理 | [File Admin 设计](explorer/design.md) |
 | 近期变更 | [传输与运行机制](upload/changes/0006-contract-review.md) · [菜单和后台任务](explorer/changes/0003-tasks-menu.md) · [规格与工单](upload/changes/0007-spec.md) |
@@ -37,7 +37,7 @@
 
 [文件权限](authorization/changes/0002-defer.md)不在本次讨论、实现和验收范围内。现有登录与应用准入保持不变，免鉴权只用于测试环境上传联调。通用工厂网关及应急机制另行设计。首期不包含外部分享、全文检索、秒传、对象存储直传和存储迁移管理。
 
-OpenAPI 目前覆盖文件传输和目录管理操作。标签、存储配置和任务管理等后台操作已有业务设计，具体路由和 DTO 尚未定稿。数据模型描述逻辑结构和约束，物理映射及迁移仍需在实施时验证。
+OpenAPI 目前覆盖文件传输、目录和标签管理操作。规则、存储配置和任务管理等后台操作已有业务设计，具体路由和 DTO 尚未定稿。数据模型描述逻辑结构和约束，物理映射及迁移仍需在实施时验证。
 
 ## 五阶段实施顺序
 

@@ -1,6 +1,6 @@
 # 虚拟目录、标签与自动归档
 
-[工单 07](changes/0006-directories.md) 已接入虚拟目录、按来源维护关联、手动剪切和独立副本。接口见[管理契约](openapi.yaml)。标签、规则和生命周期分别由后续工单接入。见[初始设计](changes/0001-organization.md)、[规则维护与增量重算](changes/0002-rule-maintenance.md)和[术语](../GLOSSARY.md)。目录和标签权限[不在本期范围内](../authorization/changes/0002-defer.md)。
+[工单 07](changes/0006-directories.md) 已接入虚拟目录、按来源维护关联、手动剪切和独立副本。接口见[管理契约](openapi.yaml)。[工单 08](changes/0007-tags.md) 已接入两级标签和启停、删除、文件关联及修订。归档执行和规则引用由后续工单接入。见[初始设计](changes/0001-organization.md)、[规则维护与增量重算](changes/0002-rule-maintenance.md)和[术语](../GLOSSARY.md)。目录和标签权限[不在本期范围内](../authorization/changes/0002-defer.md)。
 
 [领域模型](domain-model.md)说明文件与版本、标签、目录维护关系、关联来源以及操作历史的存储边界。见[领域模型记录](changes/0003-domain-model.md)和[生命周期记录](changes/0004-lifecycle.md)。
 
@@ -18,11 +18,13 @@
 
 `GET /api/file/directories` 省略 parentId 时读取根级，传入 parentId 时只读取直接子目录。名称按原值区分大小写，不允许空白、斜杠或空字符，最多 512 个 UTF-16 代码单元。PUT 同时提交新名称和父目录，清空父目录表示移到根级。路径接口从根级返回至当前节点。
 
-`GET /api/file/files` 缺省读取全部文件。用 directoryId 过滤直接关联，用 unfiled=true 读取未归档文件。文件和目录分别按名称、ID 稳定排序，来源单独分页。page 从 1 开始，pageSize 默认 20、上限 100。复制仅向指定目录添加一条手动来源，创建者取自当前会话。默认不复制标签，选择标签的能力随后续工单接入。剪切需要原手动来源且目标与原目录不同。
+`GET /api/file/files` 缺省读取全部文件。用 directoryId 过滤直接关联，用 unfiled=true 读取未归档文件。文件和目录分别按名称、ID 稳定排序，来源单独分页。page 从 1 开始，pageSize 默认 20、上限 100。复制仅向指定目录添加一条手动来源，创建者取自当前会话。默认不复制标签。可传 tags 指定副本的标签集合，非空时同时登记归档任务。剪切需要原手动来源且目标与原目录不同。
 
 ## 标签与规则
 
-一级标签由管理员维护，创建后不能直接切换类型。
+一级标签由管理员维护，创建后不能直接切换类型。一级标签通过 `/api/file/tags` 管理，子标签通过 `/api/file/tags/{id}/values` 管理，分页沿用目录接口。创建已有的启用子标签返回同一 ID。停用后仍可在列表中查看。一级标签改名或启停，子标签仅可启停。管理入口沿用 File 应用准入。
+
+文件详情返回 tags 和 tagRevision。无标签的新文件修订号为 0，有标签时为 1。通过 `PUT /api/file/files/{fileId}/tags` 提交详情中的修订号与完整 tags 数组，空数组解除全部标签。修订过期返回 409 和 Nexus.File:TagRevisionConflict。集合变化时只修改差异、递增一次修订并登记单文件归档任务。顺序变化与重复选择不影响集合。已经停用的关联可保留或解除，解除后不能重新添加。追加版本不修改标签。
 
 | 类型 | 关联方式 | 生成的路径段 |
 | --- | --- | --- |
