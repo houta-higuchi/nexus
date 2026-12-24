@@ -43,6 +43,10 @@ dotnet test Nexus.slnx --no-build
 
 在 `aspnet-core/` 下构建后执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~Nacos|FullyQualifiedName~IntegrationTests.Architecture'`。受控 HTTP 端点验证禁用、覆盖顺序、超时、取消、代理和敏感日志。真实服务测试使用临时身份与回环端口，在 IAM API 宿主内验证权限、资源定位、审计清理与重启行为。发布和浏览器产物检查见[配置中心部署说明](../../docs/framework/configuration-center/deployment.md#自动化验证)。
 
+### 监测出口
+
+在 `aspnet-core/` 执行 `dotnet test framework/test/Nexus.Observability.Tests` 和 `dotnet test framework/test/Nexus.AspNetCore.Tests`。验证启动快照、开关、原生诊断源、OTLP 两种协议、出口白名单与同进程多宿主。测试按用例启动[隔离接收端](../framework/test/Nexus.Integration.TestBase/README.md#otlp-接收端)，不连接外部监测服务。架构测试检查监测依赖边界及项目引用环。
+
 ## 已启用的架构检查
 
 [通用架构检查](../test/Nexus.Architecture.Tests/README.md) 从测试输出向上查找 Nexus.slnx 和源码，自动引用生产项目进行反射检查。[IAM 集成工程](../modules/iam/test/Nexus.Iam.IntegrationTests/README.md) 保留六层必需依赖、权限名称、显式控制器、容器解析与真实 API 描述验收。

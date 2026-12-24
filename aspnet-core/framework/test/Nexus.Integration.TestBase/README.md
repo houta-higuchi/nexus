@@ -24,3 +24,7 @@ Assert.Equal("ready", await client.GetStringAsync("/"));
 示例使用 Microsoft.AspNetCore.TestHost 和 xUnit。只用网关时可省略数据库，完整例子见 [GatewayTests](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/GatewayTests.cs)。[TestEnvironment](Fixtures/TestEnvironment.cs) 默认使用空内存配置，启动成功后分别写入 `ConnectionStrings:Default` 与 `ConnectionStrings:Redis`。可预先填入业务设置，将迁移回调传给 `StartPostgreSqlAsync`。需要模拟缓存中断时可停止 `StartRedisAsync` 返回的容器。
 
 单个环境按顺序装配，避免多个用例共用。交给 `StartHostAsync` 的应用和环境创建的容器都由环境负责释放。启动取消或测试抛错时，`await using` 仍按创建的逆序停止和释放资源。单个清理操作失败后继续处理其余资源，最后抛出聚合异常。
+
+## OTLP 接收端
+
+[OtlpReceiver](Observability/OtlpReceiver.cs) 使用回环动态端口。每个用例 `await using var receiver = await OtlpReceiver.StartAsync();`，默认接收 HTTP/Protobuf，传 `grpc: true` 测试 gRPC。启动宿主前调用 `receiver.Configure(settings, "nexus-worker")` 写入显式测试配置。使用 `await receiver.WaitAsync(() => receiver.Spans.Any());` 等待预期数据，默认限时 15 秒。Traces、Logs 和 Metrics 保留资源分组，Spans、Records 和 Instruments 展平单个信号，Payloads 保存原始报文。只使用合成数据。参考[原生信号测试](../Nexus.Observability.Tests/Export/ExportTests.cs)。

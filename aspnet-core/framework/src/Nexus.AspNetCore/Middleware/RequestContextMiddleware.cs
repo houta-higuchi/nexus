@@ -1,3 +1,4 @@
+using Nexus.Observability.Configuration;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
@@ -15,19 +16,23 @@ internal sealed class RequestContextMiddleware : IMiddleware
     private readonly IHostEnvironment environment;
     private readonly RequestTenantMiddleware tenant;
     private readonly string? trustedClient;
+    private readonly TelemetryHost telemetry;
 
     public RequestContextMiddleware(ICorrelationIdProvider correlations, ILogger<RequestContextMiddleware> logger,
-        IHostEnvironment environment, RequestTenantMiddleware tenant, IOptions<TrustedClientOptions> client)
+        IHostEnvironment environment, RequestTenantMiddleware tenant, IOptions<TrustedClientOptions> client,
+        TelemetryHost telemetry)
     {
         this.correlations = correlations;
         this.logger = logger;
         this.environment = environment;
         this.tenant = tenant;
+        this.telemetry = telemetry;
         trustedClient = client.Value.Fingerprint;
     }
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
+        using var owner = telemetry.Enter();
         var id = TrustedId(context) ?? Guid.NewGuid().ToString("N");
         context.Request.Headers.Remove(TrustedCorrelation.Header);
         context.Response.OnStarting(() =>

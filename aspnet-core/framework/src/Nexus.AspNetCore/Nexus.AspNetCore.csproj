@@ -5,5 +5,6 @@
     <PackageReference Include="Volo.Abp.AspNetCore" />
     <PackageReference Include="Volo.Abp.Autofac" />
     <ProjectReference Include="../Nexus.HttpClients/Nexus.HttpClients.csproj" />
+    <ProjectReference Include="../Nexus.Observability/Nexus.Observability.csproj" />
   </ItemGroup>
 </Project>

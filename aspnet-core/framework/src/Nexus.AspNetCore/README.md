@@ -23,3 +23,7 @@ await NexusApplication.RunAsync<ProductHttpApiHostModule>(args);
 每次外部请求生成新的 32 位十六进制 ID，覆盖响应里的 X-Correlation-Id。ABP 的 ICorrelationIdProvider、普通审计上下文和请求日志使用同一值。请求日志只取方法、路由模板、状态、耗时、服务、关联和可用的用户、租户、Activity 跟踪标识。默认关闭包含查询串的框架请求摘要及原始审计文本日志。持久化审计仍由应用选装。
 
 只有直接的 HTTPS 客户端证书通过服务器 TLS 校验，且其 SHA-256 指纹与 `Nexus__Web__TrustedClientCertificateSha256` 配置的 64 位十六进制文本一致，才允许接收单个有效关联 ID。显式配置的指纹必须是 64 位十六进制文本，否则启动失败，错误只标出配置键。未配置指纹、证书不匹配、关联头重复、值为空 GUID 或格式错误时重新生成。不要把客户端可写的转发头映射为可信证书。该信任只影响关联，业务身份、Session 和权限仍逐次校验。
+
+## 遥测
+
+普通与特殊宿主均通过公共注册入口接入 [Nexus.Observability](../Nexus.Observability/README.md)，默认关闭远程导出。开启后按宿主配置使用独立资源标识，RequestContextMiddleware 在关联与日志之前进入当前宿主的执行上下文。[并发宿主验收](../../test/Nexus.AspNetCore.Tests/Hosting/ObservabilityTests.cs)覆盖同进程服务隔离。
