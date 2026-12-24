@@ -63,6 +63,10 @@ public sealed class DependencyRuleTests
     [InlineData("framework/src/Nexus.Core/Nexus.Core.csproj", "Volo.Abp.Core", false)]
     [InlineData("framework/src/Nexus.Core/Nexus.Core.csproj", "Microsoft.AspNetCore.App", false)]
     [InlineData("framework/src/Nexus.Core/Nexus.Core.csproj", "System.Runtime", true)]
+    [InlineData("modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj", "AWSSDK.S3", false)]
+    [InlineData("modules/file/src/Nexus.File.Domain/Nexus.File.Domain.csproj", "AWSSDK.Core", false)]
+    [InlineData("services/src/Nexus.File.Worker/Nexus.File.Worker.csproj", "AWSSDK.S3", false)]
+    [InlineData("modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj", "AWSSDK.S3", true)]
     public void Packages_and_compiled_references_respect_the_same_boundaries(string path, string dependency, bool valid)
     {
         Assert.Equal(valid, DependencyRules.CanUse(path, dependency));

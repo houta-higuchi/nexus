@@ -100,19 +100,29 @@ public class UploadAppService : ApplicationService, IUploadAppService
         var session = UploadSession.Multipart(_ids.Create(), storage.Id, input.OriginalFileName,
             input.FileSize.Value, JsonSerializer.Serialize(metadata, JsonSerializerOptions.Web), input.Sha256);
         await _multipart.InitiateAsync(storage, session, ct);
-        using var unit = _units.Begin(requiresNew: true, isTransactional: true);
-        if (key != null)
+        var committing = false;
+        try
         {
-            await _locks.LockRequestAsync(key, ct);
-            if (await ReplayAsync(key, snapshot, true, ct) is { } replay) return replay;
-            await _requests.InsertAsync(new UploadRequest(session.Id, key, snapshot), cancellationToken: ct);
+            using var unit = _units.Begin(requiresNew: true, isTransactional: true);
+            if (key != null)
+            {
+                await _locks.LockRequestAsync(key, ct);
+                if (await ReplayAsync(key, snapshot, true, ct) is { } replay) return replay;
+                await _requests.InsertAsync(new UploadRequest(session.Id, key, snapshot), cancellationToken: ct);
+            }
+            if ((await DefaultStorageAsync(ct)).Id != storage.Id)
+                throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable);
+            session.Refresh(_clock.Now, _retention);
+            await _sessions.InsertAsync(session, cancellationToken: ct);
+            committing = true;
+            await unit.CompleteAsync(ct);
+            return Describe(session, []);
         }
-        if ((await DefaultStorageAsync(ct)).Id != storage.Id)
-            throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable);
-        session.Refresh(_clock.Now, _retention);
-        await _sessions.InsertAsync(session, cancellationToken: ct);
-        await unit.CompleteAsync(ct);
-        return Describe(session, []);
+        finally
+        {
+            // 并发找回或创建失败时放弃未登记的远端上传。提交结果不明时保留。
+            if (!committing) await AbortAsync(storage, session);
+        }
     }
 
     public virtual async Task<UploadLookupDto> CorrectAsync(Guid uploadId, CorrectUploadInput input, CancellationToken ct)
@@ -269,10 +279,28 @@ public class UploadAppService : ApplicationService, IUploadAppService
     public virtual async Task CancelAsync(Guid uploadId, CancellationToken ct)
     {
         AuthorizeUpload();
-        using var unit = _units.Begin(requiresNew: true, isTransactional: true);
-        var session = await LockOwnedAsync(uploadId, ct);
-        session.Cancel(_clock.Now, _retention);
-        await unit.CompleteAsync(ct);
+        UploadSession session;
+        StorageInstance storage;
+        using (var unit = _units.Begin(requiresNew: true, isTransactional: true))
+        {
+            session = await LockOwnedAsync(uploadId, ct);
+            session.Cancel(_clock.Now, _retention);
+            storage = await _storage.GetAsync(session.StorageId, cancellationToken: ct);
+            await unit.CompleteAsync(ct);
+        }
+        await AbortAsync(storage, session);
+    }
+
+    private async Task AbortAsync(StorageInstance storage, UploadSession session)
+    {
+        try
+        {
+            await _multipart.AbortAsync(storage, session, CancellationToken.None);
+        }
+        catch (BusinessException)
+        {
+            _log.LogWarning("未能中止存储端上传，会话 {UploadId}", session.Id);
+        }
     }
 
     public virtual async Task<UploadLookupDto> CompleteAsync(Guid uploadId, CancellationToken ct)

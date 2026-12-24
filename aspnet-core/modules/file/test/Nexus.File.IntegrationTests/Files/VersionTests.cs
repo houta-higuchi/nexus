@@ -15,6 +15,8 @@ namespace Nexus.File.IntegrationTests.Files;
 
 public sealed class VersionTests : FileApiTestBase
 {
+    protected override Task ConfigureStorageAsync() => TransferStorage.ConfigureAsync(_environment.Settings);
+
     public VersionTests()
     {
     }
@@ -220,9 +222,11 @@ public sealed class VersionTests : FileApiTestBase
         Assert.Equal(HttpStatusCode.PartialContent, resume.StatusCode);
         Assert.Equal(tag, resume.Headers.ETag);
         Assert.Equal("efghij", await resume.Content.ReadAsStringAsync());
+        using var reads = new S3Requests();
         using var tail = await RangeAsync(path, "bytes=-3");
         Assert.Equal("bytes 7-9/10", tail.Content.Headers.ContentRange?.ToString());
         Assert.Equal("890", await tail.Content.ReadAsStringAsync());
+        reads.AssertRange("bytes=7-9", 3);
         using var clipped = await RangeAsync(path, "bytes=8-99");
         Assert.Equal("90", await clipped.Content.ReadAsStringAsync());
         foreach (var invalid in new[] { "bytes=10-", "bytes=-0" })

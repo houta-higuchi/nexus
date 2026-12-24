@@ -55,6 +55,9 @@ internal static class DependencyRules
     public static bool CanUse(string path, string dependency)
     {
         if (path.Split('/')[^3] == "test") return true;
+        if ((path.StartsWith("modules/file/") || path.StartsWith("services/src/Nexus.File.")) &&
+            dependency.StartsWith("AWSSDK.", StringComparison.OrdinalIgnoreCase))
+            return path == "modules/file/src/Nexus.File.Storage/Nexus.File.Storage.csproj";
         var layer = Layer(path);
         if ((path.StartsWith("modules/") || path.StartsWith("framework/")) &&
             TelemetryVendors.Any(token => dependency.Contains(token, StringComparison.OrdinalIgnoreCase)))

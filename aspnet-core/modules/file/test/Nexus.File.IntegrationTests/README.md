@@ -17,3 +17,21 @@
 [归档测试](Archives/ArchiveTests.cs) 覆盖规则管理、双修订号、真实 Worker、异常、启停与维护关系。在隔离 PostgreSQL 以触发器记录事务并在移除来源后注入可重试错误。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveTests`。
 
 [合并与批量任务](Tasks/MergeBatchTests.cs) 使用隔离 PostgreSQL、API 和 Worker 验证冲突清单、并发修订、重算、任务过滤、暂停恢复、重试及取消。用数据库行锁控制处理位置，不依赖固定延时。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~MergeBatchTests`。
+
+## 同一组传输测试切换磁盘和隔离 S3
+
+在 `aspnet-core/` 构建解决方案后执行。以下命令使用同一组 [ResumableTests](Uploads/ResumableTests.cs) 和 [VersionTests](Files/VersionTests.cs)。需要 Docker、Bash、Python 3、OpenSSL、支持 SigV4 的 curl 以及 PATH 中的 SeaweedFS 4.59 单文件程序 weed，或用 WEED_BIN 指定其绝对路径。为每次回归预留至少 4 GiB 本地空间。
+
+```bash
+export DOTNET_PROCESSOR_COUNT=2
+unset Audit__RetentionDays NEXUS_FILE_TEST_S3
+dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 \
+  --filter 'FullyQualifiedName~ResumableTests|FullyQualifiedName~VersionTests' --logger trx
+modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
+```
+
+[脚本](Fixtures/run-s3.sh)仅监听本机回环，生成临时端口、目录、桶和测试凭据，退出时关闭服务并移除该次目录。传入一个 VSTest 筛选表达式可单独复跑，例如 `Fixtures/run-s3.sh 'FullyQualifiedName~Range_resume'`（从测试工程根目录执行）。脚本不下载或安装软件。
+
+已有独立的回环 S3 临时实例时，可以设置 `NEXUS_FILE_TEST_S3=1` 并向测试进程提供 `S3_URL`（无末尾斜杠）、`S3_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`，直接使用上面的 dotnet test 命令。该方式需自行销毁该次隔离实例。不要使用共享桶或正式密钥。[测试夹具](Fixtures/TransferStorage.cs)只更换空白测试库的默认实例，并清空磁盘配置。S3 只作用于上述两个测试类。
+
+用例通过 File HTTP 接口操作，客户端不签名存储请求。上传路径覆盖 129 MiB 普通上传和 1 GiB 乱序分片，API 重启后补片，Worker 异步合并和冲突重试。完成登记失败时移除分片，等长篡改完整对象应拒绝发布，恢复后直接提交。[S3 请求观察](Fixtures/S3Requests.cs)核实尾部区间实际返回 206 和 3 字节，以及取消时存储端收到中止请求。
