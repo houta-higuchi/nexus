@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -123,6 +124,7 @@ internal sealed class AdminFilter : IAsyncActionFilter
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
         {
+            http.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature { Error = e });
             return new StatusCodeResult(503);
         }
 

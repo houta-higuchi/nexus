@@ -18,6 +18,8 @@
     <Project Path="framework/src/Nexus.Redis/Nexus.Redis.csproj" />
   </Folder>
   <Folder Name="/framework/test/">
+    <Project Path="framework/test/Nexus.Agent.TestBase/Nexus.Agent.TestBase.csproj" />
+    <Project Path="framework/test/Nexus.Agent.Tests/Nexus.Agent.Tests.csproj" />
     <Project Path="framework/test/Nexus.Application.Contracts.Tests/Nexus.Application.Contracts.Tests.csproj" />
     <Project Path="framework/test/Nexus.Application.Tests/Nexus.Application.Tests.csproj" />
     <Project Path="framework/test/Nexus.AspNetCore.Tests/Nexus.AspNetCore.Tests.csproj" />

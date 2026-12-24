@@ -41,6 +41,8 @@
 | [Nexus.Iam.Application](modules/iam/src/Nexus.Iam.Application/README.md) | 类库 | 应用服务 |
 | [Nexus.Iam.EntityFrameworkCore](modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) | 类库 | 定位 PostgreSQL 仓储、数据库映射和迁移 |
 | [Nexus.Iam.HttpApi](modules/iam/src/Nexus.Iam.HttpApi/README.md) | 类库 | 管理 HTTP 接口 |
+| [Nexus.Agent.TestBase](framework/test/Nexus.Agent.TestBase/README.md) | 测试控制台 | 发布并回放合成知识问答，核对 Agent、工具和用量 |
+| [Nexus.Agent.Tests](framework/test/Nexus.Agent.Tests/README.md) | 测试 | 核对执行轮数、采样、敏感内容过滤与 HTTP 父子关系 |
 | [Nexus.Sample.IntegrationTests](framework/test/Nexus.Sample.IntegrationTests/README.md) | 测试 | 从空库迁移到 Product CRUD 与 Category 只读 HTTP 的隔离样例 |
 | [Nexus.TestBase](framework/test/Nexus.TestBase/README.md) | 测试类库 | ABP 模块作用域、配置与时钟替换 |
 | [Nexus.TestBase.Tests](framework/test/Nexus.TestBase.Tests/README.md) | 测试 | 验证模块关闭和配置隔离 |

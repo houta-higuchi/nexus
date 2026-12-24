@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Diagnostics;
 using System.Text.Json;
 using Nexus.Bff.Endpoints;
 
@@ -37,6 +38,7 @@ internal sealed class GatewayRequestMiddleware
             (error is StackExchange.Redis.RedisException or TimeoutException or HttpRequestException
                 or OperationCanceledException or JsonException || error.GetBaseException() is StackExchange.Redis.RedisException))
         {
+            ctx.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature { Error = error });
             ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             ctx.Response.Headers.CacheControl = "no-store";
         }

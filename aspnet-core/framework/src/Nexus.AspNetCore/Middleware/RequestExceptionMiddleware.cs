@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Diagnostics;
 using System.Resources;
 using Microsoft.AspNetCore.Localization;
 using Volo.Abp.Http;
@@ -34,6 +35,8 @@ internal sealed class RequestExceptionMiddleware
                     StatusCodes.Status503ServiceUnavailable,
                 _ => StatusCodes.Status500InternalServerError
             };
+            if (context.Response.StatusCode >= 500)
+                context.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature { Error = error });
             if (ordinaryApi)
             {
                 var key = context.Response.StatusCode switch
