@@ -2,7 +2,7 @@
 
 **整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](../../docs/framework/observability/changes/0005-review.md)。
 
-[应用接入与排障](../../docs/framework/observability/deployment.md) · [验收与限制](../../docs/framework/observability/changes/0004-implementation.md)
+[应用接入与排障](../../docs/framework/observability/deployment.md) · [验收与限制](../../docs/framework/observability/changes/0005-review.md)
 
 适用于单机开发和隔离验收。只向宿主的 `127.0.0.1` 发布 UI、OTLP gRPC 和 HTTP。**本配置的 OTLP 使用明文，未做写入身份验证。** 请在可信单用户主机运行，禁止对生产或共享网络转发端口。每套环境使用独立项目名、凭据目录和卷。平台不依赖 IAM、业务宿主、外部账号或云端服务。
 

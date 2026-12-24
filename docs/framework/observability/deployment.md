@@ -2,7 +2,7 @@
 
 **整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](changes/0005-review.md)。
 
-[需求](requirements.md) · [技术设计](design.md) · [自动化验收](acceptance.md) · [本次交付记录](changes/0004-implementation.md)
+[需求](requirements.md) · [技术设计](design.md) · [自动化验收](acceptance.md) · [交付与复验](changes/0005-review.md)
 
 ## 先选环境
 

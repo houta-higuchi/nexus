@@ -84,7 +84,7 @@
 
 ## 最终实施结果
 
-**整体验收 BLOCKED**。2026-12-24，实施基线 d38d04f，源码修复提交 3a21865、ee7657a、f3a6304。各项验证独立记录，待联合回归补充。
+**整体验收 BLOCKED**。2026-12-24，实施基线 d38d04f，源码修复提交 3a21865、ee7657a、f3a6304。平台回归修正提交 7702d2b。18 张工单共 69 条验收条件，已勾选 67 条。A08 的社区构建与 PostgreSQL 组合受阻，对应 01 和 18 各保留一条未勾选。
 
 - Unit Test、Integration Test　.NET SDK 10.0.107，在 `aspnet-core/` 使用 `DOTNET_PROCESSOR_COUNT=2` 与 `-m:1`。回环测试先复现 Staging 被写为 Production、部分拒收后仍刷新成功时间、晚异常只收到一条常规故障、真实超时与调用取消都记作 cancelled。修复后监测库 RuntimeTests、ResilienceTests 和 ExportTests 合计 15/15，含 gRPC 与 HTTP 部分拒收及恢复。晚异常专项 1/1，核对 200 状态、同一 Span 的错误标记及一次异常。
 - Static Analysis、Build Verification、Unit Test　从 `aspnet-core/observability/` 执行 `python3 -m py_compile *.py` 和 `python3 -m unittest test_http_metrics test_compose test_ingestion.Ingestion.test_exposure test_ingestion.Ingestion.test_client_loopback`，7/7。新增两套配置的一致性检查首轮发现开发入口未启用过滤。
@@ -115,3 +115,38 @@ R09 重放 `-b837669a19` 已通过原 SafeStack 断言。随后汇总 HTTP 耗�
 | 回退 SigNoz | `-c4af7e10f4` | 1798120934597 | 1798121000248 |
 
 Docker 事件显示原 Collector 与 Core 于 Unix 秒 1798120849 暂停，1798120913 恢复，覆盖整个第二轮。暂停前确认三个入口可用，暂停后在备用目标重放前后均确认 HTTP、gRPC 和查询 API 不能应答，恢复后全部可用。原平台查无第二轮目标数据。三轮成功、拒绝、依赖故障、登出和 Agent 的 Span 数依次为 55、50、26、19、16，关联日志数为 4、4、4、1、1。各轮均核对实例、父子关系、异常堆栈、脱敏、计数和直方图，HTTP 与 AI 计数同上。
+
+### 平台最终复验
+
+2026-12-24 上海时间。隔离工作区使用 SigNoz v0.128.0、独立 PostgreSQL 16 Alpine 元数据库和 ClickHouse/Keeper 25.5.6。Docker 虚拟盘初始仅余 840.8 MiB，校验归档后挂载 Collector v0.144.5 官方二进制。各项共用一次性项目和独立样本窗口，未逐项从空栈部署，未验证默认 Collector 镜像。
+
+- **A08 仍为 BLOCKED**。21:40:03～21:41:02，匿名查询受拒，两个管理员同时登录，各自创建面板与规则，回查两个合成服务的三信号。保留卷重建后，账号、工作区、面板和规则仍可用，指标、日志、追踪保留期分别为 90、14、7 天。实测镜像未配置许可证，报告 `variant=enterprise`，上述行为无法证明纯社区构建可用独立 PostgreSQL。
+- **A06 和 A08 入口过滤**。扩展探针曾发现作用域的 `schemaUrl` 落入指标标签。两套配置增加清理后，21:57:53 在默认入口回查 `nexus-ingress-535f6f4055`，三类信号各保留一个合法样本。合法属性键内的 SQL 原文、未登记路由、名称、事件、错误消息、正文、作用域和 schema URL 哨兵均未出现。最终生产模拟的 8+2 组复验见上文。平台侧三信号实际写入使用 HTTP，gRPC 验证双向 TLS、h2 协商和切换可达性。
+- **A09 告警**。21:41:07～21:43:18 实际导入并查询八条默认规则及调整后的规则，核对缺失信号窗口。SigNoz 曾在 21:41:46 记录一次通知失败，随后隔离 Webhook 实收故障与恢复各一次。22:04:53 重新查询 `nexus-alert-d0a4a94ce868`，间断 600 秒的同一实例失败累计值 1→1 得 0、1→2 得 1，新任务首点 1 得 1。22:02:31 的 HTTP 实例 `nexus-gap-a0ef223441` 在相同中断后恢复首点无新增，随后请求量与耗时桶均新增 2。
+- **A04、A05 和 A09 面板**。22:02:57，`nexus-unsampled-e5e64fb89781` 只上报日志与指标，平台无追踪。任务面板依次显示 success、failure、cancelled，三条摘要和一条 InvalidOperationException 错误均无哨兵。22:03:28～22:04:49，复用 Release IAM 集成宿主与 Debug 的任务、HTTP 测试，在 `426289e79c9b4cc19c9c739a312e8809` 窗口导入并查询总览、服务性能、依赖拓扑、运行时和任务五类视图。全采与零采各 1,000 个请求，500 ms 内均为 980 个，P99 均为 750 ms，最近任务结果为 cancelled。22:04:49～22:04:57 监测设施视图回查三信号接收时间、队列、丢弃、故障样本、Collector 自监测和磁盘通过。此轮未重跑 PostgreSQL、Redis 和 AI 三类依赖面板，原验收证据见[工单 15](../../../../.scratch/framework-observability/issues/15-dependency-dashboards.md)。
+- **R09 的验证边界**。专项发布设置 `DOTNET_PROCESSOR_COUNT=1` 和 `NuGetAudit=false`，未执行外部包审计。清单覆盖 278 个源码与配置文件、807 个 IAM 文件和 17 个 Agent 文件。备用平台为 Tempo 2.8.1、Loki 3.5.1、Prometheus 3.4.1，使用临时存储和查询 API，未部署 Grafana UI。22:05:26 已清理本次项目的容器、卷、网络和临时凭据。
+
+### A07 独立压测
+
+22:05:40～22:07:01，平台清理后、全量测试前，启动时一分钟负载 7.79。基于 f3a6304 的 Release 构建，设置 `DOTNET_PROCESSOR_COUNT=2`、`NEXUS_EXPORT_LOAD_SECONDS=15`，执行 `dotnet test framework/test/Nexus.AspNetCore.Tests -c Release --no-build -m:1 --filter FullyQualifiedName~ExportLoadTests`。采用[固定负载](../../../../aspnet-core/framework/test/Nexus.AspNetCore.Tests/README.md#导出开销与中断恢复)，含预热共 7,600 个请求全部成功。表内为每秒请求数与 P95 毫秒。
+
+| 阶段 | 第一轮 | 第二轮 | 第三轮 |
+|---|---|---|---|
+| 关闭 | 169.839 / 26.311 | 176.160 / 24.740 | 177.836 / 24.218 |
+| 开启 | 185.008 / 23.262 | 183.886 / 23.571 | 183.946 / 23.982 |
+| 持续 503 | 179.043 / 23.827 | 183.732 / 23.616 | 173.123 / 24.154 |
+| 恢复 | 184.430 / 23.477 | 185.440 / 23.378 | 184.077 / 23.581 |
+
+三轮中位吞吐从 176.160 到 183.946 请求/秒（+4.42%），P95 从 24.740 到 23.571 ms（−4.73%），均在门槛内。该组数据只描述本次合成负载。中断期托管堆快照为 37,126,744、37,096,248、36,110,816 字节，极差 1,015,928 字节。追踪、日志和指标分别丢弃 1,748 条、1,756 条和 1 批，待发量为 52、44、0。三信号恢复，正常与恢复后的累计请求数分别核对为 2,000 和 5,600。
+
+### Release 全量回归
+
+22:07:04～22:33:17，从 `aspnet-core/` 执行以下命令，单次退出码 0。采用 .NET SDK 10.0.107、运行时 10.0.7、Chrome 159.0.8154.112，复用同源码版本的 SSO、IAM Admin 和 File Admin 三份前端构建产物。f3a6304 之后仅改动采集部署、平台测试脚本和文档，未更改 .NET 或前端应用源码。
+
+```sh
+NEXUS_BROWSER=1 NEXUS_NACOS_WAIT_MINUTES=30 DOTNET_PROCESSOR_COUNT=2 dotnet test Nexus.slnx -c Release --no-build -m:1 --logger trx
+```
+
+21 个测试工程共 502/502 通过，0 失败、0 跳过。IAM 集成 118/118，逐名核对 15 个浏览器用例全部通过。架构检查 149/149，监测库 39/39，HTTP 客户端 14/14，ASP.NET Core 18/18，Agent 9/9，Redis 14/14。
+
+最终 Static Analysis 核对 21 份 TRX、18 张工单的勾选数、变更文档的 252 个相对链接与锚点、功能目录和 `git diff --check`。本轮补记只涉及文档。

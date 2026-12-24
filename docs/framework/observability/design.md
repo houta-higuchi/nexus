@@ -4,7 +4,7 @@
 
 [需求与边界](requirements.md) · [自动化验收](acceptance.md) · [设计变更](changes/0001-design.md)
 
-本文描述首期架构。SigNoz 的社区构建与 PostgreSQL 支持存在版本限制，部署前先核对[环境与授权边界](deployment.md#先选环境)。实际版本和性能见[实施记录](changes/0004-implementation.md)。
+本文描述首期架构。SigNoz 的社区构建与 PostgreSQL 支持存在版本限制，部署前先核对[环境与授权边界](deployment.md#先选环境)。实际版本和性能见[复核与回归](changes/0005-review.md)。
 
 ## 1. 让业务服务只认识遥测契约
 
