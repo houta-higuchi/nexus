@@ -24,6 +24,8 @@ await host.RunAsync();
 
 跟踪、日志、指标可分别用 `Tracing:Enabled`、`Logging:Enabled`、`Metrics:Enabled` 关闭。跟踪比例默认 1，取值 0 到 1。远程日志最低等级默认 Information，指标默认每 15 秒导出。启动时按宿主 IConfiguration 已合并的优先级创建一次 [Options](Configuration/ObservabilityOptions.cs)，修改后重启。服务版本来自入口程序集，环境来自宿主，每次注册生成唯一实例标识。
 
+[PostgreSQL 命令监测](PostgreSql/README.md)自动订阅驱动活动。可单独关闭数据库追踪，指标仍按全量命令统计。
+
 ## 原生埋点
 
 业务模块只使用 ILogger、ActivitySource 和 Meter。示例中 source、meter、counter 可在类上声明为静态只读字段，整个进程复用。操作和日志正文使用固定名称或模板。

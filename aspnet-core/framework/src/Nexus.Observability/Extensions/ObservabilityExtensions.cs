@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nexus.Observability.Configuration;
 using Nexus.Observability.Export;
+using Nexus.Observability.PostgreSql;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Logs;
@@ -45,6 +46,7 @@ public static class ObservabilityExtensions
 
         services.AddSingleton<IHostedService>(_ => host);
         var policy = Policy(services);
+        PostgreSqlCommands.Configure(policy);
         RedisPolicy.Configure(policy, options.Redis);
         var instance = Guid.NewGuid().ToString("N");
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown";
@@ -57,6 +59,7 @@ public static class ObservabilityExtensions
             {
                 var exporter = new OtlpExporterOptions();
                 Configure(exporter, "traces");
+                if (options.PostgreSql) tracing.AddSource("Npgsql");
                 tracing.AddSource("Nexus.*")
                     .SetSampler(new HostSampler(host, options.SamplingRatio))
                     .AddProcessor(new HostActivityProcessor(host, new OtlpTraceExporter(exporter)));
@@ -66,6 +69,7 @@ public static class ObservabilityExtensions
         {
             var meter = "nexus-host-" + instance;
             services.AddSingleton<IHostedService>(_ => new HostMetrics(host, policy, meter));
+            services.AddSingleton<IHostedService>(_ => new PostgreSqlCommands(host));
             builder.WithMetrics(metrics => metrics.AddMeter(meter).AddView(policy.View)
                 .AddOtlpExporter("metrics", (exporter, reader) =>
                 {
