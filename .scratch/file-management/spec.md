@@ -26,6 +26,8 @@ Blocked by: None
 
 每项验收使用 Unit Test、Integration Test、Static Analysis 或 Build Verification。验收条件未满足时保留未勾选状态。缺少工程记为 BLOCKED。工单完成后在 Comments 追加实际验证命令、结果和差异，并回填对应实施记录。所有容量数字均为设计基准，不代表已有实测结果。
 
+大文件实传验收使用 1 GiB（1,073,741,824 字节），默认 8 MiB 分为 128 片。产品上限仍为 10 GiB。用长度和分片计算的 Unit Test 验证 1,280 片及超限一字节的边界，不生成或传输 10 GiB 文件。其他容量指标保持不变。见[验收范围变更](../../docs/file/upload/changes/0009-large-file-acceptance.md)。
+
 ## 工单与覆盖范围
 
 下表中的“场景”对应[传输设计末尾的联调清单](../../docs/file/upload/design.md)。其余任务按 F 编号和工单中的验收条件检查。
