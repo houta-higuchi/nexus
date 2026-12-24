@@ -74,7 +74,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 
 ### 元数据与标签
 
-普通上传要求单个 `file` 二进制字段，可选一个 `metadata` JSON 字段，当前新文件支持 `requestId`、`directoryId`、`fileName`、`description` 和 `properties`，追加版本支持 `requestId`、`fileId`、`baseVersion` 和 `versionDescription`。其余字段在对应工单接入前返回 400。分片会话创建支持相同元数据。新文件修改时只提交需要修改的文件名、描述、目录或扩展属性，追加版本只允许修改基础版本号，标识不可修改。两种上传均限制文件正文为 10 GiB，普通上传额外预留 8 MiB 请求空间给元数据、表单头和边界。
+普通上传要求单个 `file` 二进制字段，可选一个 `metadata` JSON 字段，当前新文件支持 `requestId`、`directoryId`、`tags`、`fileName`、`description` 和 `properties`，追加版本支持 `requestId`、`fileId`、`baseVersion` 和 `versionDescription`。其余字段在对应工单接入前返回 400。分片会话创建支持相同元数据。新文件修改时只提交需要修改的文件名、描述、目录、标签或扩展属性，追加版本只允许修改基础版本号，标识不可修改。两种上传均限制文件正文为 10 GiB，普通上传额外预留 8 MiB 请求空间给元数据、表单头和边界。
 
 以下为本期完整传输设计。分片上传在创建会话时提交元数据和总字节数。以下是元数据示例。
 

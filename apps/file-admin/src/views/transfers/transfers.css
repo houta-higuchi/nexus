@@ -1,0 +1,44 @@
+.transfers { padding: 18px 22px; font-size: 13px; }
+header, h1, a, nav, .actions, .controls, .phase, .identity, .amount > div,
+.transfers :deep(button) { display: flex; align-items: center; gap: 8px; }
+header { margin-bottom: 16px; justify-content: space-between; }
+h1 { font-weight: 600; font-size: 19px; }
+h1 svg, a, .controls, .symbol { color: hsl(var(--primary)); }
+main { border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--background)); }
+.actions, .controls { flex-wrap: wrap; }
+.actions { padding: 20px 22px 8px; }
+.transfers :deep(button) { cursor: pointer; padding: 6px 10px; border-radius: 6px; }
+.transfers :deep(button:enabled:hover) { background: hsl(var(--accent)); }
+.actions :deep(button) { border: 1px solid hsl(var(--border)); }
+.actions :deep(button:first-of-type) { color: white; background: hsl(var(--primary)); border-color: transparent; }
+.actions .retry { margin-left: auto; }
+button:disabled { opacity: .42; cursor: default; }
+nav { overflow-x: auto; padding: 0 20px; border-bottom: 1px solid hsl(var(--border)); }
+nav button { flex: none; padding-block: 14px; border-radius: 0; border-bottom: 2px solid transparent; }
+nav small { padding: 1px 6px; background: hsl(var(--muted)); border-radius: 5px; }
+nav [aria-pressed=true] { color: hsl(var(--primary)); border-color: currentColor; }
+li { display: grid; align-items: center; gap: 22px; padding: 19px 22px; grid-template-columns: 1.5fr 1fr 112px 1.2fr; }
+li + li, footer { border-top: 1px solid hsl(var(--border)); }
+.identity { overflow-wrap: anywhere; }
+.symbol { flex: none; }
+strong { font-size: 14px; font-weight: 500; }
+.identity small { display: block; margin-top: 3px; }
+.identity small, .amount, .empty, footer { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.amount > div { justify-content: space-between; font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 6px; border-radius: 8px; overflow: hidden; accent-color: hsl(var(--primary)); }
+[data-status=上传完成] .phase { color: #12966f; }
+[data-status=上传完成] progress { accent-color: #12966f; }
+[data-status=上传失败] .phase, [role=alert] { color: hsl(var(--destructive)); }
+.controls { gap: 0; justify-content: flex-end; }
+.empty { display: grid; gap: 10px; justify-items: center; padding: 90px 16px; }
+.empty svg { color: hsl(var(--primary)); }
+.empty strong { color: hsl(var(--foreground)); }
+footer { padding: 14px 22px; }
+@media (max-width: 1050px) {
+  li { grid-template-columns: 1fr 1fr; gap: 12px; }
+}
+@media (max-width: 620px) {
+  .transfers { padding: 12px; }
+  li { grid-template-columns: 1fr; }
+  .controls { justify-content: flex-start; }
+}
