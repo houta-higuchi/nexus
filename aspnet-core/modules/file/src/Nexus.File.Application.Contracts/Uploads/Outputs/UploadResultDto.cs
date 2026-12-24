@@ -1,6 +1,6 @@
 namespace Nexus.File.Uploads;
 
-public sealed class UploadResultDto
+public sealed class UploadResultDto : UploadLookupDto
 {
     private readonly Guid _fileId;
     private readonly Guid _versionId;
@@ -11,7 +11,7 @@ public sealed class UploadResultDto
     private readonly DateTime _createdAt;
 
     public UploadResultDto(Guid fileId, Guid versionId, string fileName, int version, long size,
-        string archiveStatus, DateTime createdAt)
+        string archiveStatus, DateTime createdAt) : base("Completed")
     {
         _fileId = fileId;
         _versionId = versionId;
@@ -20,11 +20,6 @@ public sealed class UploadResultDto
         _size = size;
         _archiveStatus = archiveStatus;
         _createdAt = createdAt;
-    }
-
-    public string Status
-    {
-        get { return "Completed"; }
     }
 
     public Guid FileId

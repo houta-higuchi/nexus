@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nexus File 上传与下载
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   description: |
     传输设计契约，按工单逐步实施。仅显式开启联调的测试环境允许匿名上传，下载沿用现有站点登录。
     DTO 成功时直接返回，普通错误沿用 ABP 的 error 结构。
@@ -12,7 +12,7 @@ paths:
     post:
       operationId: uploadFile
       summary: 一次上传新文件或追加版本
-      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，后续工单接入其余字段与大小边界。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
+      description: 工单 02 支持磁盘普通上传新文件及 fileName、description、properties，工单 03 统一大小上限，后续工单接入其余字段。新文件可省略 metadata。追加版本必须同时提供 fileId 和 baseVersion。文件内容不得超过 10737418240 字节。默认存储不可写时拒绝新上传，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -37,7 +37,7 @@ paths:
     post:
       operationId: createUpload
       summary: 创建或找回分片会话
-      description: 按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
+      description: 工单 03 支持新文件分片会话及与普通上传相同的元数据。空文件直接进入 Uploaded。后续工单按首次创建快照判重，重放原请求不会覆盖已修正的元数据。保留期内原标识可找回会话或结果。默认存储不可写时拒绝新建，不自动切换实例。
       requestBody:
         required: true
         content:
@@ -61,7 +61,7 @@ paths:
     put:
       operationId: uploadPart
       summary: 上传单个分片
-      description: 支持并行和乱序。末片可短于约定大小。同编号相同内容重复上传不刷新空闲期限。
+      description: 支持并行和乱序。末片可短于约定大小。同编号相同内容重复上传不刷新空闲期限，不同内容返回 409。
       parameters:
         - $ref: '#/components/parameters/UploadId'
         - in: path

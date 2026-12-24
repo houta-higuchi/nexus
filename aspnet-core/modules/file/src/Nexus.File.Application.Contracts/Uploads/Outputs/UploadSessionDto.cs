@@ -1,0 +1,37 @@
+namespace Nexus.File.Uploads;
+
+public sealed class UploadSessionDto : UploadLookupDto
+{
+    private readonly Guid _uploadId;
+    private readonly long _partSize;
+    private readonly PartRangeDto[] _receivedParts;
+    private readonly DateTime _expiresAt;
+
+    public UploadSessionDto(Guid uploadId, string status, long partSize, PartRangeDto[] receivedParts, DateTime expiresAt) : base(status)
+    {
+        _uploadId = uploadId;
+        _partSize = partSize;
+        _receivedParts = receivedParts;
+        _expiresAt = expiresAt;
+    }
+
+    public Guid UploadId
+    {
+        get { return _uploadId; }
+    }
+
+    public long PartSize
+    {
+        get { return _partSize; }
+    }
+
+    public PartRangeDto[] ReceivedParts
+    {
+        get { return _receivedParts; }
+    }
+
+    public DateTime ExpiresAt
+    {
+        get { return _expiresAt; }
+    }
+}

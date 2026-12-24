@@ -1,6 +1,6 @@
 # Nexus.File.EntityFrameworkCore
 
-[FileDbContext](Data/FileDbContext.cs) 使用独立的 PostgreSQL 数据库和命名连接串 `ConnectionStrings__File`。初始迁移只登记迁移历史。DiskUpload 迁移建立普通上传业务表、归档登记与默认磁盘实例。部署入口见 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md)。
+[FileDbContext](Data/FileDbContext.cs) 使用独立的 PostgreSQL 数据库和命名连接串 `ConnectionStrings__File`。初始迁移只登记迁移历史。DiskUpload 迁移建立普通上传业务表、归档登记与默认磁盘实例。ResumableUpload 迁移为会话增加分片大小、预期和合并摘要、到期时间、完成结果及清理索引，为分片增加暂存对象键。部署入口见 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md)。
 
 在 aspnet-core 下使用与项目 EF Core 主版本一致的 dotnet-ef。以下命令通过[设计时工厂](Data/FileDbContextFactory.cs)离线列出迁移。
 
