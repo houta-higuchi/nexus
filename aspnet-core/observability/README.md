@@ -60,3 +60,7 @@ python3 -m unittest test_platform
 ## 数据库、缓存与 AI 面板
 
 执行 `python3 dependency_dashboards.py 8080` 导入或复用三个仪表盘。详见[指标来源、模型计价与集成验证](dependency-dashboards.md)。
+
+## 告警与监测基础设施
+
+在隔离测试渠道导入八条告警和基础设施面板，详见[阈值调整、启用、排障与自动验证](alerts.md)。
