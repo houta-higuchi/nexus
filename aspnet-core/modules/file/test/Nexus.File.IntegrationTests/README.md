@@ -42,7 +42,7 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 
 [凭据测试](Storages/StorageCredentialsTests.cs) 使用临时保护密钥和失效凭据，检查数据库密文及 API 错误、列表、宿主日志。普通回归使用无法连接的回环地址。隔离 S3 脚本进一步验证真实拒绝、密钥轮换、连接探测、异步完成和下载。专项执行 `Fixtures/run-s3.sh 'FullyQualifiedName~StorageCredentialsTests'`。
 
-[回收站和清理](Files/RecycleTests.cs) 通过 HTTP 与真实 Worker 验证共享引用、回收站、批量恢复、操作历史和三种保留期。对隔离库调整时间并移除候选分片登记，测试未登记对象的清理。磁盘通过同名目录模拟删除失败。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~RecycleTests`。S3 默认脚本包含该组，专项可传 `'FullyQualifiedName~RecycleTests'`。
+[回收站和清理](Files/RecycleTests.cs) 通过 HTTP 与真实 Worker 验证共享引用、回收站、批量恢复、操作历史和三种保留期。操作日志覆盖未登录拒绝、跨文件分页和按文件及操作筛选。对隔离库调整时间并移除候选分片登记，测试未登记对象的清理。磁盘通过同名目录模拟删除失败。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~RecycleTests`。S3 默认脚本包含该组，专项可传 `'FullyQualifiedName~RecycleTests'`。
 
 [检索](Files/SearchTests.cs)在隔离 PostgreSQL 验证扫码排序、组合筛选、子树去重和分页。[批量任务](Tasks/MergeBatchTests.cs)验证列表与 Worker 使用相同条件，并保护回收站全选。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~SearchTests|FullyQualifiedName~MergeBatchTests'`。
 

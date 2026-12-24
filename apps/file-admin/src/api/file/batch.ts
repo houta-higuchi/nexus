@@ -17,6 +17,7 @@ export interface Progress {
   lastError?: string;
 }
 export interface Failure {
+  ruleId?: string;
   fileId: string;
   error: string;
 }

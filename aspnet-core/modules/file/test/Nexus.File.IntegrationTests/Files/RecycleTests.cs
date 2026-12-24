@@ -73,6 +73,24 @@ public sealed class RecycleTests : FileApiTestBase
     }
 
     [Fact]
+    public async Task Operation_list_pages_across_files_and_limits_by_file_and_action()
+    {
+        const string path = Files + "/operations";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(path)).StatusCode);
+        Login("alice");
+        var first = (await UploadAsync("old", new { })).GetProperty("fileId").GetGuid();
+        var second = (await UploadAsync("new", new { })).GetProperty("fileId").GetGuid();
+        var page = await ReadAsync(await _client.GetAsync(path + "?pageSize=1"));
+        Assert.Equal(2, page.GetProperty("total").GetInt64());
+        Assert.Equal(second, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("fileId").GetGuid());
+        Assert.Equal(first, Assert.Single(await ItemsAsync(path + "?pageSize=1&page=2")).GetProperty("fileId").GetGuid());
+        await ReadAsync(await _client.PatchAsJsonAsync($"{Files}/{first}", new { name = "renamed.txt" }));
+        var entry = Assert.Single(await ItemsAsync($"{path}?fileId={first}&operation=Renamed"));
+        Assert.Equal("renamed.txt", entry.GetProperty("name").GetString());
+        Assert.Empty(await ItemsAsync($"{path}?fileId={second}&operation=Renamed"));
+    }
+
+    [Fact]
     public async Task History_covers_real_changes_and_survives_permanent_deletion()
     {
         Login("alice");

@@ -59,14 +59,23 @@ public class FileAppService : ApplicationService, IFileAppService
         _directories = directories;
     }
 
-    public virtual async Task<PageResultDto<FileOperationDto>> GetHistoryAsync(Guid fileId, PageInput input, CancellationToken ct)
+    public virtual Task<PageResultDto<FileOperationDto>> GetHistoryAsync(Guid fileId, PageInput input, CancellationToken ct) =>
+        QueryOperationsAsync(input, fileId, null, ct);
+
+    public virtual Task<PageResultDto<FileOperationDto>> GetOperationsAsync(OperationListInput input, CancellationToken ct) =>
+        QueryOperationsAsync(input, input.FileId, input.Operation, ct);
+
+    private async Task<PageResultDto<FileOperationDto>> QueryOperationsAsync(
+        PageInput input, Guid? fileId, string? operation, CancellationToken ct)
     {
         if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
         var offset = input.GetOffset();
-        var rows = (await _history.GetQueryableAsync()).Where(x => x.FileId == fileId);
+        var rows = await _history.GetQueryableAsync();
+        if (fileId.HasValue) rows = rows.Where(x => x.FileId == fileId);
+        if (operation != null) rows = rows.Where(x => x.Operation == operation);
         var total = await AsyncExecuter.LongCountAsync(rows, ct);
         var page = rows.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id)
-            .Skip(offset).Take(input.PageSize).Select(x => new FileOperationDto(x.Id, x.OccurredAt, x.ActorId,
+            .Skip(offset).Take(input.PageSize).Select(x => new FileOperationDto(x.Id, x.FileId, x.OccurredAt, x.ActorId,
                 x.Operation, x.RelatedId, x.SourceId, x.Name));
         return new PageResultDto<FileOperationDto>(total, await AsyncExecuter.ToListAsync(page, ct));
     }

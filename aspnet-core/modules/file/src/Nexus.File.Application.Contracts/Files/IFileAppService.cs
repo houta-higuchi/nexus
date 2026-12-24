@@ -12,6 +12,7 @@ public interface IFileAppService : IApplicationService
     Task RemoveAsync(Guid fileId, Guid directoryId, CancellationToken ct);
     Task MoveAsync(Guid fileId, Guid directoryId, FileDestinationInput input, CancellationToken ct);
     Task<FileDetailDto> CopyAsync(Guid fileId, CopyFileInput input, CancellationToken ct);
+    Task<PageResultDto<FileOperationDto>> GetOperationsAsync(OperationListInput input, CancellationToken ct);
     Task<PageResultDto<FileOperationDto>> GetHistoryAsync(Guid fileId, PageInput input, CancellationToken ct);
     Task<FileDetailDto> RenameAsync(Guid fileId, RenameFileInput input, CancellationToken ct);
     Task<FileDetailDto> GetAsync(Guid fileId, CancellationToken ct);

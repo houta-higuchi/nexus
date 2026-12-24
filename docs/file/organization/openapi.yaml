@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nexus File 标签、归档、虚拟目录、文件与任务管理
-  version: 0.6.0
+  version: 0.7.0
   description: |
     所有操作需要 File 应用准入。网关同源请求沿用现有登录，写请求携带 X-Nexus-CSRF。直连 API 使用 Bearer。
     业务错误沿用 ABP error 对象。未登录返回 401，无应用准入返回 403，准入校验不可用返回 503。
@@ -655,6 +655,27 @@ paths:
                       items: { type: array, items: { $ref: '#/components/schemas/FileVersionItem' } }
         '400': { $ref: '#/components/responses/Invalid' }
         '404': { $ref: '#/components/responses/Missing' }
+  /api/file/files/operations:
+    get:
+      operationId: listFileOperations
+      summary: 跨文件查询操作日志，按发生时间和 ID 倒序分页
+      parameters:
+        - { name: fileId, in: query, schema: { type: string, format: uuid } }
+        - { name: operation, in: query, description: 精确匹配操作代码, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Page' }
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/FileOperation' } }
+        '400': { $ref: '#/components/responses/Invalid' }
   /api/file/files/{fileId}/history:
     get:
       operationId: listFileHistory
@@ -918,8 +939,9 @@ components:
         version: { type: integer }
     FileOperation:
       type: object
-      required: [id, occurredAt, operation]
+      required: [id, fileId, occurredAt, operation]
       properties:
+        fileId: { type: string, format: uuid }
         id: { type: string, format: uuid }
         occurredAt: { type: string, format: date-time }
         actorId: { type: string, format: uuid, nullable: true, description: 自动任务或匿名上传为空 }
