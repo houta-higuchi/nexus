@@ -22,14 +22,18 @@ public static class HttpClientServiceCollectionExtensions
             {
                 factory.HttpClientActions.Add(client => client.Timeout = settings.Get(name).Timeout);
                 factory.HttpMessageHandlerBuilderActions.Add(builder =>
+                    builder.AdditionalHandlers.Add(new HttpTraceHandler(
+                        name == "logout" ? "http.logout" : "http.client", () => settings.Get(name).TrustedOrigin)));
+                factory.HttpMessageHandlerBuilderActions.Add(builder =>
                     builder.AdditionalHandlers.Add(new OutboundHandler(() => settings.Get(name),
                         logs.CreateLogger($"Nexus.HttpClients.{name}"))));
             });
 
         return services.AddHttpClient(name)
             .RemoveAllLoggers()
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
+                ActivityHeadersPropagator = null,
                 AllowAutoRedirect = false,
                 UseCookies = false
             });

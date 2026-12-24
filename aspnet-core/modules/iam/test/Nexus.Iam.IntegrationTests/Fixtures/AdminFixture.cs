@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -33,11 +34,13 @@ public sealed class AdminFixture : IAsyncDisposable
         get { return _environment.Settings; }
     }
 
-    public async Task StartAsync(TimeProvider? time = null)
+    public async Task StartAsync(TimeProvider? time = null, IConfiguration? authOverrides = null)
     {
         await _environment.StartPostgreSqlAsync(IamDatabase.InitializeAsync);
         await LoginFixture.CreateReaderAsync(Settings, Password);
-        _auth = await AuthHost.CreateAsync(["--environment=Testing"], Settings, web => web.UseTestServer()
+        var authSettings = authOverrides == null ? Settings :
+            new ConfigurationBuilder().AddConfiguration(Settings).AddConfiguration(authOverrides).Build();
+        _auth = await AuthHost.CreateAsync(["--environment=Testing"], authSettings, web => web.UseTestServer()
             .ConfigureServices(s => s.AddSingleton(time ?? TimeProvider.System)));
         await _environment.StartHostAsync(_auth);
         _api = await StartApiAsync();
@@ -68,7 +71,11 @@ public sealed class AdminFixture : IAsyncDisposable
 
     public HttpClient Api() => _api.GetTestClient();
 
-    public HttpMessageHandler IssuerHandler() => _auth.GetTestServer().CreateHandler();
+    public HttpMessageHandler IssuerHandler(X509Certificate2? peer = null) =>
+        _auth.GetTestServer().CreateHandler(context =>
+        {
+            if (context.Request.Path == "/auth/session") context.Connection.ClientCertificate = peer;
+        });
 
     public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null,
         string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")

@@ -4,16 +4,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Hosting;
+using Nexus.AspNetCore;
 using Nexus.AspNetCore.Hosting;
 using Nexus.Integration.TestBase.Fixtures;
+using Nexus.Integration.TestBase.Observability;
 using Nexus.Redis.Connections;
 using Nexus.Redis.Options;
 using StackExchange.Redis;
-using Volo.Abp.AspNetCore;
 using Xunit;
 
 namespace Nexus.Redis.Tests.Connections;
 
+[Collection("Redis")]
 public class RedisTests
 {
     public RedisTests()
@@ -41,8 +43,10 @@ public class RedisTests
     public async Task Host_without_redis_starts_and_serves_requests_without_configurationAsync()
     {
         await using var environment = new TestEnvironment();
+        await using var receiver = await OtlpReceiver.StartAsync();
         var builder = CreateBuilder(null);
-        await builder.AddApplicationAsync<AbpAspNetCoreModule>();
+        receiver.Configure(builder.Configuration, "nexus-without-cache");
+        await builder.AddApplicationAsync<NexusAspNetCoreModule>();
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         app.MapGet("/", () => "ready");

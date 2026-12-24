@@ -46,3 +46,11 @@ private async Task LoadAsync(CancellationToken cancellationToken)
 ## 遥测
 
 普通与特殊宿主均通过公共注册入口接入 [Nexus.Observability](../Nexus.Observability/README.md)，默认关闭远程导出。开启后按宿主配置使用独立资源标识，RequestContextMiddleware 在关联与日志之前进入当前宿主的执行上下文。[并发宿主验收](../../test/Nexus.AspNetCore.Tests/Hosting/ObservabilityTests.cs)覆盖同进程服务隔离。
+
+### HTTP 追踪
+
+请求进入所属宿主后，[HttpServerTrace](Middleware/HttpServerTrace.cs) 创建一次 `http.server`，在请求摘要之后结束。新建的 Activity 也供同一请求的业务操作、日志和出站客户端使用。未启用导出时仍生成本地追踪标识。
+
+浏览器和未受信的直连请求从新追踪开始。在接收端校验直接 HTTPS 客户端证书后，只有指纹匹配的服务才能提供单个有效的 W3C `traceparent`。不沿用外部采样决策、`tracestate`、Baggage 或旧式请求追踪头，不把追踪 ID 作为授权依据，也不增加响应头。
+
+`Nexus__Web__TrustedClientCertificateSha256` 同时允许继承追踪和符合上文约束的审计关联。只需要追踪时，在接收方按 `Nexus__Web__TrustedTraceClientCertificates__0`、`__1` 等分别配置 64 位十六进制 SHA-256 叶证书指纹。后者不能指定审计关联。部署示例见[网关文档](../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。

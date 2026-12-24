@@ -85,3 +85,15 @@ NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/tes
 | 动态接入第三个应用 | [ThirdClientTests](Gateway/ThirdClientTests.cs) |
 
 若只运行了常规测试，先检查 `NEXUS_BROWSER`。若浏览器页面缺失或仍展示旧内容，检查三个前端的构建产物。排查容器启动问题时先用 `docker info` 确认当前用户可以连接 Docker 引擎。
+
+## HTTP 追踪
+
+在 `aspnet-core/` 中运行以下测试。使用真实 PostgreSQL、Redis、隔离 OTLP 接收端和临时证书，不连接外部监测平台。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~CorrelationTests|FullyQualifiedName~SiteSessionTests|FullyQualifiedName~Only_registered_callbacks'
+```
+
+[关联测试](Gateway/CorrelationTests.cs)在网关到 IAM API 间使用 Kestrel 双向 TLS。认证中心由 TestServer 承载，在内部会话请求上通过测试连接提供已验证的客户端证书，浏览器请求没有证书。成功与 403 路径各检查网关、代理、IAM API、两次独立的会话请求及相应的认证中心操作。检查响应关联值、审计、父子标识、服务归属及 OTLP 原始字节。
+
+[双站点测试](Gateway/SiteSessionTests.cs)核对独立的网关资源名。[授权测试](Authentication/AuthorizationTests.cs)验证登出入口返回 204、通知目标返回 503、回调不传播追踪头且令牌不进入遥测。生产证书配置见[跨服务追踪](../../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
