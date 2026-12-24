@@ -98,6 +98,10 @@ erDiagram
 
 同一 `(FileId, DirectoryId)` 只有一条 FileDirectory。每条关联最多有一个 Manual 来源，此时 RuleId 为空。ArchiveRule 来源必须标明规则，同一规则对同一关联只能贡献一次。目录浏览直接查询 FileDirectory，查看来源时再取明细。
 
+### 持久化实现
+
+[目录变更](changes/0006-directories.md) 在 PostgreSQL 16 上用 C 排序规则及 NULLS NOT DISTINCT 唯一索引覆盖根级同名和手动来源。结构变更使用独立事务级咨询锁，移动前递归读取目标父链。关联增删按文件行加锁，在同一事务内维护来源及唯一关联行。规则 ID 暂无规则表外键，规则维护关系在工单 09 接入。业务 API 只能操作手动来源。
+
 ### 示例：三种来源如何解除
 
 | 依次发生的操作 | 剩余来源 | 目录中的文件行数 |

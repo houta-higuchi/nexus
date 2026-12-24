@@ -25,6 +25,11 @@ public class FileTask : CreationAuditedAggregateRoot<Guid>
         _status = "Pending";
     }
 
+    public static FileTask DeleteDirectory(Guid id, Guid directoryId)
+    {
+        return new FileTask(id, directoryId, FileTaskGroup.BatchFiles) { Progress = "DeleteDirectory" };
+    }
+
     public TimeSpan? RetryDelay(int retryCount, bool transient)
     {
         if (!transient || Type == nameof(FileTaskGroup.UploadMerge)) return null;

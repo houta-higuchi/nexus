@@ -24,6 +24,94 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Nexus.File.Directories.FileDirectory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DirectoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("DirectoryId", "FileId")
+                        .IsUnique();
+
+                    b.ToTable("FileDirectories", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Directories.FileDirectorySource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileDirectoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleId")
+                        .HasFilter("\"RuleId\" IS NOT NULL");
+
+                    b.HasIndex("FileDirectoryId", "RuleId")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("FileDirectoryId", "RuleId"), false);
+
+                    b.ToTable("FileDirectorySources", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FileDirectorySources_Source", "(\"RuleId\" IS NULL AND \"SourceType\" = 'Manual') OR (\"RuleId\" IS NOT NULL AND \"SourceType\" = 'ArchiveRule')");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.File.Directories.VirtualDirectory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CreationSource")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreationTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CreationTime");
+
+                    b.Property<Guid?>("CreatorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("CreatorId");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .UseCollation("C");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId", "Name")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ParentId", "Name"), false);
+
+                    b.ToTable("Directories", (string)null);
+                });
+
             modelBuilder.Entity("Nexus.File.Files.Blob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -406,6 +494,38 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .IsUnique();
 
                     b.ToTable("UploadSessions", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Directories.FileDirectory", b =>
+                {
+                    b.HasOne("Nexus.File.Directories.VirtualDirectory", null)
+                        .WithMany()
+                        .HasForeignKey("DirectoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nexus.File.Files.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Directories.FileDirectorySource", b =>
+                {
+                    b.HasOne("Nexus.File.Directories.FileDirectory", null)
+                        .WithMany()
+                        .HasForeignKey("FileDirectoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Directories.VirtualDirectory", b =>
+                {
+                    b.HasOne("Nexus.File.Directories.VirtualDirectory", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Nexus.File.Files.Blob", b =>

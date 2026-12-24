@@ -7,7 +7,16 @@ namespace Nexus.File.Uploads;
 public sealed class UploadMetadataInput
 {
     private Guid? _fileId;
+    private Guid? _directoryId;
     private int? _baseVersion;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? DirectoryId
+    {
+        get { return _directoryId; }
+        init { _directoryId = value; }
+    }
+
     private string? _versionDescription;
     private readonly string? _requestId;
     private readonly string? _fileName;

@@ -11,3 +11,5 @@ dotnet ef migrations list --no-connect --context FileDbContext --project modules
 VersionDescription 迁移为 FileVersions 增加可空的 Description，保存该次追加版本的说明。既有版本保留空值。追加版本时在同一事务内先检查并更新文件并发戳及当前版本，再写入新版本。
 
 FileTaskLeases 迁移保留既有 FileTasks。Type 记任务组，原 FileId 列在 Archive 组指向文件，在 UploadMerge 组指向会话。该列无文件外键。新增 LeaseId、AvailableAt、Progress、RetryCount 和 LastError。AvailableAt 为空时 Pending 可立即领取，其他 Pending 到达该时间才重试，Running 到达该时间即失租。领取使用 PostgreSQL 的 FOR UPDATE SKIP LOCKED，部分唯一索引限制同一会话只有一个待领取或运行中的合并任务。部署与回滚见[实施记录](../../../../../docs/file/upload/changes/0014-worker.md)。
+
+VirtualDirectories 与 DirectorySources 迁移依赖 PostgreSQL 15 及以上的 NULLS NOT DISTINCT。见[部署与回退](../../../../../docs/file/organization/changes/0006-directories.md)。[目录仓储](Repositories/Directories/EfCoreDirectoryRepository.cs) 在事务内保护结构变更。[来源仓储](Repositories/Directories/EfCoreFileDirectoryRepository.cs) 按文件串行增删，一次变更实际改变时返回 true，须在事务性工作单元内调用。

@@ -7,3 +7,5 @@
 [会话保留测试](Uploads/UploadSessionTests.cs) 显式传入可控 UTC 时间，覆盖空闲过期、取消终态、完成会话与独立请求结果的默认期限及配置覆盖。
 
 [自动重试](Tasks/RetryTests.cs) 覆盖五个退避间隔、重试耗尽、业务冲突以及需客户端发起的上传完成。
+
+[目录规则](Directories/DirectoryTests.cs) 验证同级及根级名称、同名文件和目录环。

@@ -1,3 +1,4 @@
+using Nexus.File.Directories;
 using Nexus.File.Tasks;
 using System.Data.Common;
 using System.Text.Json;
@@ -25,6 +26,7 @@ namespace Nexus.File.Uploads;
 [DisableAuditing]
 public class UploadAppService : ApplicationService, IUploadAppService
 {
+    private readonly IDirectoryRepository _directories;
     private readonly VersionManager _versions;
     private readonly IRepository<UploadRequest, Guid> _requests;
     private readonly UploadRetention _retention;
@@ -48,9 +50,10 @@ public class UploadAppService : ApplicationService, IUploadAppService
         IRepository<UploadSession, Guid> sessions, IRepository<UploadPart> parts,
         IFileStorageProvider provider, UploadPublication publication, IClock clock, IRepository<FileTask, Guid> tasks,
         IUploadSessionRepository locks, IMultipartStorageProvider multipart, IOptions<UploadRetention> retention,
-        IRepository<UploadRequest, Guid> requests, VersionManager versions)
+        IRepository<UploadRequest, Guid> requests, VersionManager versions, IDirectoryRepository directories)
     {
         _versions = versions;
+        _directories = directories;
         _requests = requests;
         _retention = retention.Value;
         _clock = clock;
@@ -118,28 +121,39 @@ public class UploadAppService : ApplicationService, IUploadAppService
         UploadMetadataInput updated;
         if (current.FileId.HasValue)
         {
-            if (input.BaseVersion is null or < 1 || input.FileName.ValueKind != JsonValueKind.Undefined ||
+            if (input.DirectoryId.ValueKind != JsonValueKind.Undefined ||
+                input.BaseVersion is null or < 1 || input.FileName.ValueKind != JsonValueKind.Undefined ||
                 input.Description.ValueKind != JsonValueKind.Undefined || input.Properties.ValueKind != JsonValueKind.Undefined)
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
             updated = current.WithBaseVersion(input.BaseVersion.Value);
-            await ValidateTargetAsync(updated, ct);
         }
         else
         {
             if (input.BaseVersion.HasValue ||
+                input.DirectoryId.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String) ||
+                input.DirectoryId.ValueKind == JsonValueKind.String && !input.DirectoryId.TryGetGuid(out _) ||
                 input.FileName.ValueKind is not (JsonValueKind.String or JsonValueKind.Undefined) ||
                 input.Description.ValueKind is not (JsonValueKind.String or JsonValueKind.Undefined) ||
                 input.Properties.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined) ||
-                input.FileName.ValueKind == JsonValueKind.Undefined &&
+                input.DirectoryId.ValueKind == JsonValueKind.Undefined && input.FileName.ValueKind == JsonValueKind.Undefined &&
                 input.Description.ValueKind == JsonValueKind.Undefined && input.Properties.ValueKind == JsonValueKind.Undefined)
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
             updated = new UploadMetadataInput(
                 input.FileName.ValueKind == JsonValueKind.String ? input.FileName.GetString() : current.FileName,
                 input.Description.ValueKind == JsonValueKind.String ? input.Description.GetString() : current.Description,
                 input.Properties.ValueKind == JsonValueKind.Object ? input.Properties : current.Properties,
-                current.RequestId);
+                current.RequestId)
+            {
+                DirectoryId = input.DirectoryId.ValueKind switch
+                {
+                    JsonValueKind.Undefined => current.DirectoryId,
+                    JsonValueKind.Null => null,
+                    _ => input.DirectoryId.GetGuid()
+                }
+            };
         }
         UploadPublication.ValidateMetadata(updated);
+        await ValidateTargetAsync(updated, ct);
         session.CorrectMetadata(JsonSerializer.Serialize(updated, JsonSerializerOptions.Web), _clock.Now, _retention);
         var parts = await OrderedPartsAsync(uploadId, ct);
         await unit.CompleteAsync(ct);
@@ -410,6 +424,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
 
     private async Task ValidateTargetAsync(UploadMetadataInput input, CancellationToken ct)
     {
+        if (input.DirectoryId is Guid directoryId) await _directories.RequireWritableAsync(directoryId, ct);
         if (input.FileId is Guid fileId)
             (await _versions.RequireFileAsync(fileId, ct)).RequireBaseVersion(input.BaseVersion!.Value);
     }

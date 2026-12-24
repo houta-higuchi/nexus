@@ -30,7 +30,7 @@
 | Cleanup | 存储清理 | 1 |
 | UploadMerge | 上传合并与校验 | 2 |
 
-本期已装配 UploadMerge 处理器。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
+本期已装配 UploadMerge 和 BatchFiles 处理器。BatchFiles 负责[大型目录删除](../../../../docs/file/organization/changes/0006-directories.md)，需要至少一个启用该组的实例。未装配处理器的组保留待处理记录。其他组由相应业务工单在[宿主模块](NexusFileWorkerModule.cs)中各注册一个作用域内的 [IFileTaskHandler](../../../modules/file/src/Nexus.File.Application/Tasks/IFileTaskHandler.cs)。
 
 ## 处理器约定
 

@@ -1,6 +1,6 @@
 # 文件上传与下载接口设计
 
-**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
+**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
 
 API 和 Worker 独立部署，项目边界、存储接口与任务分组见[模块技术架构](../architecture.md)和[第十二轮记录](changes/0005-api-worker-storage.md)。
 
@@ -74,7 +74,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 
 ### 元数据与标签
 
-普通上传要求单个 `file` 二进制字段，可选一个 `metadata` JSON 字段，当前新文件支持 `requestId`、`fileName`、`description` 和 `properties`，追加版本支持 `requestId`、`fileId`、`baseVersion` 和 `versionDescription`。其余字段在对应工单接入前返回 400。分片会话创建支持相同元数据。新文件修改时只提交需要修改的文件名、描述或扩展属性，追加版本只允许修改基础版本号，标识不可修改。两种上传均限制文件正文为 10 GiB，普通上传额外预留 8 MiB 请求空间给元数据、表单头和边界。
+普通上传要求单个 `file` 二进制字段，可选一个 `metadata` JSON 字段，当前新文件支持 `requestId`、`directoryId`、`fileName`、`description` 和 `properties`，追加版本支持 `requestId`、`fileId`、`baseVersion` 和 `versionDescription`。其余字段在对应工单接入前返回 400。分片会话创建支持相同元数据。新文件修改时只提交需要修改的文件名、描述、目录或扩展属性，追加版本只允许修改基础版本号，标识不可修改。两种上传均限制文件正文为 10 GiB，普通上传额外预留 8 MiB 请求空间给元数据、表单头和边界。
 
 以下为本期完整传输设计。分片上传在创建会话时提交元数据和总字节数。以下是元数据示例。
 
@@ -93,7 +93,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 }
 ```
 
-以上元数据字段均可选。`fileName` 默认取原始文件名，`description` 保存描述。`directoryId` 指定手动关联的目录，省略时仍可按标签归档。`properties` 保存业务扩展属性，默认不参与归档。
+以上元数据字段均可选。`fileName` 默认取原始文件名，`description` 保存描述。`directoryId` 指定手动关联的目录，省略时仍可按标签归档。创建与发布时都要检查目标目录，失效返回 404 和 `Nexus.File:DirectoryMissing`。向元数据修正接口提交新的 `directoryId`，或提交 null 清空目标后，再次请求完成，无需重传已合并内容。`properties` 保存业务扩展属性，默认不参与归档。
 
 未提供 `fileId` 时创建新文件。追加版本复用同一上传入口，在元数据中同时提供 `fileId` 和 `baseVersion`，可填写 `versionDescription`。例如给当前 V3 的文件追加 V4 时使用以下元数据。
 

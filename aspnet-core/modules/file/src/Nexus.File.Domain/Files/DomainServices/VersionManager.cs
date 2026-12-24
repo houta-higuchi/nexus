@@ -43,4 +43,15 @@ public class VersionManager : DomainService
         var version = new FileVersion(file, blobId, originalName, contentType, description);
         return await _versions.InsertAsync(version, cancellationToken: ct);
     }
+
+    public virtual async Task<StoredFile> CopyAsync(Guid fileId, CancellationToken ct)
+    {
+        var source = await RequireFileAsync(fileId, ct);
+        var current = await RequireVersionAsync(source, source.CurrentVersionId, ct);
+        var copy = new StoredFile(_ids.Create(), source.Name, source.Description, source.Properties, _ids.Create());
+        var version = new FileVersion(copy, current.BlobId, current.OriginalFileName, current.ContentType);
+        await _files.InsertAsync(copy, cancellationToken: ct);
+        await _versions.InsertAsync(version, autoSave: true, cancellationToken: ct);
+        return copy;
+    }
 }

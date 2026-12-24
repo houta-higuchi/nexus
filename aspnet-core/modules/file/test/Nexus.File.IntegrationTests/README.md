@@ -9,3 +9,5 @@
 [版本与下载](Files/VersionTests.cs) 使用隔离 PostgreSQL、临时磁盘与测试宿主。通过测试 HTTP 处理器提供认证中心公开会话响应，检查请求身份隔离和应用拒绝。覆盖两种入口追加、并发版本冲突与修正、恢复、版本归属、强 ETag 续传和范围响应。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~VersionTests`。
 
 [Worker 测试](Tasks/WorkerTests.cs) 通过隔离数据库和多宿主验证领取、续租、接管、游标恢复、失租回滚、分类重试、七组并发和实例配置隔离。使用受控处理器占满各组，覆盖续租周期和重启。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~WorkerTests`。分片异步完成见[续传测试](Uploads/ResumableTests.cs)。
+
+[目录测试](Directories/DirectoryTests.cs) 共用[文件 API 测试宿主](Fixtures/FileApiTestBase.cs)。覆盖目录、上传目标、分页、剪切、复制、并发来源、非空删除及 Worker 分批处理。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~DirectoryTests`。

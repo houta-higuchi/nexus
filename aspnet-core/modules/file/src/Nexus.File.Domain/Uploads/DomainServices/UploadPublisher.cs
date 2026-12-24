@@ -1,3 +1,4 @@
+using Nexus.File.Directories;
 using Nexus.File.Files;
 using Nexus.File.Tasks;
 using Volo.Abp.Domain.Repositories;
@@ -8,6 +9,7 @@ namespace Nexus.File.Uploads;
 
 public class UploadPublisher : DomainService
 {
+    private readonly IFileDirectoryRepository _locations;
     private readonly VersionManager _manager;
     private readonly IGuidGenerator _ids;
     private readonly IBlobRepository _blobs;
@@ -16,9 +18,11 @@ public class UploadPublisher : DomainService
     private readonly IRepository<FileTask, Guid> _tasks;
 
     public UploadPublisher(IGuidGenerator ids, IBlobRepository blobs, IRepository<StoredFile, Guid> files,
-        IRepository<FileVersion, Guid> versions, IRepository<FileTask, Guid> tasks, VersionManager manager)
+        IRepository<FileVersion, Guid> versions, IRepository<FileTask, Guid> tasks, VersionManager manager,
+        IFileDirectoryRepository locations)
     {
         _manager = manager;
+        _locations = locations;
         _ids = ids;
         _blobs = blobs;
         _files = files;
@@ -27,7 +31,7 @@ public class UploadPublisher : DomainService
     }
 
     public virtual async Task<(StoredFile File, FileTask? Task, Blob Blob)> PublishAsync(UploadSession session,
-        Guid? fileId, int? baseVersion, string? versionDescription,
+        Guid? directoryId, Guid? fileId, int? baseVersion, string? versionDescription,
         string name, string? description, string properties, CancellationToken ct)
     {
         var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, session.MergedSha256!, session.FileSize);
@@ -43,7 +47,9 @@ public class UploadPublisher : DomainService
         var file = new StoredFile(_ids.Create(), name, description, properties, _ids.Create());
         var version = new FileVersion(file, blob.Id, session.OriginalFileName, session.ContentType);
         var task = new FileTask(_ids.Create(), file.Id);
-        await _files.InsertAsync(file, cancellationToken: ct);
+        await _files.InsertAsync(file, autoSave: directoryId.HasValue, cancellationToken: ct);
+        if (directoryId.HasValue)
+            await _locations.SetSourceAsync(file.Id, directoryId.Value, null, true, ct);
         await _versions.InsertAsync(version, cancellationToken: ct);
         await _tasks.InsertAsync(task, cancellationToken: ct);
         session.Complete(version.Id);

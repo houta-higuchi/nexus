@@ -1,3 +1,4 @@
+using Nexus.File.Directories;
 using Nexus.File.Tasks;
 using Nexus.File.Uploads;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,7 @@ public class NexusFileWorkerModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.AddScoped<IFileTaskHandler, UploadMergeHandler>();
+        context.Services.AddScoped<IFileTaskHandler, DirectoryDeletionHandler>();
         FileSchedule.Register(context.Services, context.Services.GetConfiguration());
     }
 }
