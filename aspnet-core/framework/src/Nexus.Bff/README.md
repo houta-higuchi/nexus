@@ -23,6 +23,8 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 访问令牌剩余时间不超过 30 秒时，用 `{ticketKey}:refresh` 取得 20 秒租约。仅持有者交换令牌，其他请求等待读取更新后的票据。写回前按原截止时间重算 TTL，在 Redis 事务中同时核对旧值和租约持有者。撤销、票据替换、过期或失去租约都不能被迟到的交换结果覆盖。Redis 访问失败时网关返回 503 和 no-store。
 
+[Redis 监测](../Nexus.Redis/README.md#命令和连接监测)在本站票据读取正常结束后计数。最终返回可用票据为命中，未找到或已过期等返回空值的情况为未命中。其他站点的键、异常和取消不计入。竞争租约时多次 GET 只计一次票据读取。
+
 ## 验证
 
 在 `aspnet-core/` 下执行。测试依赖和跨站浏览器回归见[集成测试说明](../../../modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
