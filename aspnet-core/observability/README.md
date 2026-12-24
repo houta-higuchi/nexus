@@ -1,4 +1,6 @@
-# 独立运行 SigNoz 社区版
+# 独立运行 SigNoz 开发测试栈
+
+**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](../../docs/framework/observability/changes/0005-review.md)。
 
 [应用接入与排障](../../docs/framework/observability/deployment.md) · [验收与限制](../../docs/framework/observability/changes/0004-implementation.md)
 

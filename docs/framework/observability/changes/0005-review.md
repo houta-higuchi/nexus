@@ -35,6 +35,16 @@
 - **可能的 Duplicated Code**　`observability/test_agent.py:110–114`、`test_ingestion.py:182–186`、`test_iam.py:200–204`、`switch.py:105–109` 重复构造 `"/api/v5/query_range"` 下的 `"requestType": "scalar"` 载荷并读取 `["data"]["results"][0]["data"]`。建议在 `signoz.Api` 收拢该查询和解包逻辑。
 - **可能的 Primitive Obsession**　`framework/test/Nexus.Agent.TestBase/Execution/KnowledgeAgent.cs:58–64,128–129` 的 `ModelAsync(prompt, tags, false, true, scenario != "unknown", token)` 连续传三个布尔值，调用处不易看出是在模拟超时、重试还是用量缺失。优先用命名参数明确含义。
 
+### 规范处置
+
+1. 采纳。由网关和 IAM API 传入可信源、会话路径条件及证书配置。通用 [ClientCertificateTransport](../../../../aspnet-core/framework/src/Nexus.HttpClients/Requests/ClientCertificateTransport.cs) 负责同源 HTTPS 校验和隔离连接池。认证中心显式指定登出操作名。
+2. 采纳。四个测试项目直接引用监测库，ASP.NET Core 测试直接引用 HTTP 客户端库。技术库不新增 ABP 模块入口。
+3. 采纳。依赖及装配影响已在上文补记，历史记录保持原样。
+4. 采纳。通用测试转发和 IAM 回放均为整轮设置 60 秒取消期限，所有批次共用一个令牌。
+5. 采纳。可信指纹和追踪头字段分别用 `Array.Empty<string>()` 和显式数组类型初始化。
+
+四项建议均采纳。摘要与追踪复用方法和状态码校验，面板与告警复用 [increments](../../../../aspnet-core/observability/dashboards.py)，四处 SQL 查询共用 [Api.scalar](../../../../aspnet-core/observability/signoz.py)，模拟模型调用显式标注超时、重试和用量已知参数。
+
 ## Spec
 
 对照 `.scratch/framework-observability/spec.md`、工单 01～18 和设计、验收文档，基线 `983f51d`，审查提交 `d38d04f`。以下源码路径相对 `aspnet-core/`。
@@ -59,6 +69,26 @@
 
 以上为只读审查，未重跑项目或平台。另在 PowerShell 托管的 .NET 7 内存探针中复现了第 6 项的异常包装顺序，项目目标 .NET 10 仍需对应集成测试。
 
+### 规格处置
+
+1. **A08 和整体验收 BLOCKED**。保留[工单 01](../../../../.scratch/framework-observability/issues/01-signoz.md)与[工单 18](../../../../.scratch/framework-observability/issues/18-acceptance.md)的真实镜像测试结果，撤销涉及整体通过的勾选。当前 [v0.128.0 社区构建](https://github.com/SigNoz/signoz/blob/v0.128.0/cmd/community/metastore.go)缺少独立 PostgreSQL 实现。保持原设计，待验证符合两项要求的发行物。
+2. 采纳。两条部署路径在派生指标与批处理前执行相同的 [OTLP 白名单](../../../../aspnet-core/observability/ingestion.md#两种入口的二次过滤)，生产另验环境与身份。加入未登记名称、合法属性键夹带原文、作用域及 SQL 哨兵。已登记格式的值仍需写入方遵守约定。
+3. 采纳。[三轮回放](../../../../aspnet-core/observability/test_switch.py)暂停一次性项目的 Collector 和 Core，重放前后探测 HTTP、gRPC 和查询 API，退出时恢复并等待就绪。保留发布摘要和第二轮未落入原平台的核对。
+4. 采纳。新增按任务覆盖的结果指标，面板读取最近观测。登记 Information 摘要和 Error 模板，保留异常类型，停机取消单独统计。
+5. 采纳。仅对窗口内有样本的序列寻找保留期内最后一条历史基线，无历史按新序列处理，读数下降按重置处理。跨中断新增量归恢复时刻。历史已过期时无法区分旧序列与首次上报。
+6. 采纳。IAM 会话、登出与 OIDC 后通道均为完整响应，使用原超时配置和独立取消令牌，区分调用方取消。普通流式客户端与代理保留原先按响应头返回的行为，只有外层取消信号时不能推断超时。
+7. 采纳。两种协议均在原发送期限内解析至多 64 KiB 的响应。正数拒收量增加失败和相应丢弃数，直至完整成功才记录恢复。未新增重试。
+8. 采纳。未处理异常在请求上下文退出前标记当前 Span 并在摘要旁写一次脱敏 Error。已发送的状态和抛错行为保持原样，调用方取消排除。
+
+另修复独立 Worker 省略环境时错误标成 Production 的问题。优先使用显式参数，再取宿主环境实例、配置环境和默认环境。
+
 ## 最终实施结果
 
-复核中，待回填。
+**整体验收 BLOCKED**。2026-12-24，实施基线 d38d04f，源码修复提交 3a21865、ee7657a、f3a6304。各项验证独立记录，待联合回归补充。
+
+- Unit Test、Integration Test　.NET SDK 10.0.107，在 `aspnet-core/` 使用 `DOTNET_PROCESSOR_COUNT=2` 与 `-m:1`。回环测试先复现 Staging 被写为 Production、部分拒收后仍刷新成功时间、晚异常只收到一条常规故障、真实超时与调用取消都记作 cancelled。修复后监测库 RuntimeTests、ResilienceTests 和 ExportTests 合计 15/15，含 gRPC 与 HTTP 部分拒收及恢复。晚异常专项 1/1，核对 200 状态、同一 Span 的错误标记及一次异常。
+- Static Analysis、Build Verification、Unit Test　从 `aspnet-core/observability/` 执行 `python3 -m py_compile *.py` 和 `python3 -m unittest test_http_metrics test_compose test_ingestion.Ingestion.test_exposure test_ingestion.Ingestion.test_client_loopback`，7/7。新增两套配置的一致性检查首轮发现开发入口未启用过滤。
+- Integration Test　独立平台复验使用 SigNoz v0.128.0 与 Collector v0.144.5。生产模拟入口 `nexus-ingress-0a9e401c9b` 和 `nexus-ingress-eb60922c8a` 经双向 TLS 验证，两实例合计 8 组、缩容后 2 组，三信号无缺失或重复，核对追踪原始属性与指标标签。测试实例 `nexus-gap-1682580e22` 中断十分钟，计数恢复时从 10 到 10 无新增，随后从 10 到 12 计 2 次，直方图一致。任务规则 RecoveredJob 为 0，cleanup 为 1。
+- Integration Test　隔离 Webhook `nexus-check-8dd97dcb335a` 在上海时间 21:41:57 收到 `/bad` 的 firing，21:51:57 收到 resolved。低样本、单分钟尖峰和阈值相等的路径未触发，期间未重复通知。
+- Static Analysis、Build Verification　还原和构建 `Nexus.slnx`，最终 Debug 构建 49 个项目，零警告、零错误。运行 `dotnet test test/Nexus.Architecture.Tests --no-build -m:1` 通过 149/149。检查 19 份变更文档的 240 个相对链接（含锚点）、功能目录及差异空白。工单验收条件总数保持 69 项，01 和 18 分别保留一项受阻。
+- Unit Test、Integration Test　最终 Debug 应用构建上以 `dotnet test framework/test/Nexus.<工程>.Tests --no-build -m:1` 按测试全名筛选。HttpClients 14/14、BackgroundWorkers 8/8、AspNetCore 的 HttpMetricsTests 3/3、HttpApi 的 Tracing 4/4、Agent 9/9。任务测试包括关闭任务追踪仍收到最近成功结果、成功后失败再停机取消得到最近取消结果，以及三条摘要和一条不含消息原文的异常。

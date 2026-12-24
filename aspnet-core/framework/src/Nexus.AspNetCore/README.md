@@ -43,7 +43,7 @@ private async Task LoadAsync(CancellationToken cancellationToken)
 
 远程日志开启后，使用响应的 `X-Correlation-Id` 查找属性 `CorrelationId` 相同的 Information 摘要，再按 OTLP 原生 TraceId 与 SpanId 查找本次请求的追踪和错误。摘要导出方法、可用的路由模板、状态和毫秒耗时。用户和租户标识仅留在原有本地摘要。关闭远程日志不影响本地输出。
 
-[请求日志](Middleware/RequestLog.cs)在最终状态为 5xx 且有 `IExceptionHandlerFeature` 时记录一条 Error。500 使用 `InternalError`，503 使用 `Unavailable`。异常类型和最多 16 帧的类型与方法名来自程序元数据，不记录原始异常消息、参数、源文件或行号。调用方取消、普通拒绝和没有本地异常的下游错误响应不会生成异常记录。自定义错误转换器保留原有响应，并通过 ASP.NET Core 的 `IExceptionHandlerFeature` 提供异常，无需再打印异常。
+[请求日志](Middleware/RequestLog.cs)在最终状态为 5xx 且有 `IExceptionHandlerFeature` 时记录一条 Error。响应已开始后抛出的未处理异常保留实际状态码，标记 Span 错误并记录一次脱敏 Error。500 使用 `InternalError`，503 使用 `Unavailable`。异常类型和最多 16 帧的类型与方法名来自程序元数据，不记录原始异常消息、参数、源文件或行号。调用方取消、普通拒绝和没有本地异常的下游错误响应不会生成异常记录。自定义错误转换器保留原有响应，并通过 ASP.NET Core 的 `IExceptionHandlerFeature` 提供异常，无需再打印异常。
 
 只有直接的 HTTPS 客户端证书通过服务器 TLS 校验，且其 SHA-256 指纹与 `Nexus__Web__TrustedClientCertificateSha256` 配置的 64 位十六进制文本一致，才允许接收单个有效关联 ID。显式配置的指纹必须是 64 位十六进制文本，否则启动失败，错误只标出配置键。未配置指纹、证书不匹配、关联头重复、值为空 GUID 或格式错误时重新生成。不要把客户端可写的转发头映射为可信证书。该信任只影响关联，业务身份、Session 和权限仍逐次校验。
 

@@ -3,6 +3,8 @@ Blocked by: 03, 14, 15, 16, 17
 
 # 18 全量集成、性能与交付验收
 
+**整体验收 BLOCKED。** A08 要求纯社区版与独立 PostgreSQL 同时运行。已测镜像报告 `enterprise`，现有证据只覆盖开发测试行为。详见[复核记录](../../../docs/framework/observability/changes/0005-review.md)。
+
 ## 交付内容
 
 在集成分支统一验证完整发布物，汇总 48 条故事的交付证据、性能开销和剩余限制。交付接入示例、部署、容量扩展、告警、故障排查和回退指南。
@@ -13,7 +15,7 @@ Blocked by: 03, 14, 15, 16, 17
 
 - [x] Build Verification　还原、构建解决方案，发布全部受影响宿主，验证固定版本部署定义及独立环境启动步骤。
 - [x] Static Analysis　复验架构与厂商依赖约束、文档链接和示例配置。指明生产凭据注入、单机扩容边界、Core 多副本待验事项及历史数据和面板迁移范围。
-- [x] Integration Test　运行受影响的完整自动化回归，包含真实登录、隔离平台、双 Collector、多账号、九类视图、Webhook、模拟 Agent 和同一发布物切换。对照 A01～A10 与 R09 记录执行结果和环境。
+- [ ] Integration Test　运行受影响的完整自动化回归，包含真实登录、隔离平台、双 Collector、多账号、九类视图、Webhook、模拟 Agent 和同一发布物切换。对照 A01～A10 与 R09 记录执行结果和环境。
 - [x] Integration Test　固定环境并预热，以相同负载多轮比较关闭、开启、Collector 中断及恢复。开启时吞吐下降目标不超过 5%，P95 增幅目标不超过 10%。超标记录偏差、调整并复验。
 - [x] Integration Test　中断不新增业务失败，内存无持续无界增长，恢复后新数据可查。记录版本、样本、时间窗和实际结果，缺失环境标记 BLOCKED，未验证前不宣称完成。
 
@@ -83,3 +85,8 @@ Blocked by: 03, 14, 15, 16, 17
 - Static Analysis、Build Verification　补齐压测入口后再执行 Release 解决方案构建，49 项目、0 警告、0 错误。架构测试通过 149/149。核对 Framework 与业务项目和模块依赖、无环、业务与采集边界、厂商标记、Markdown 相对链接和锚点，检查差异空白。
 - Unit Test、Integration Test　20:31:42～21:26:43，在 `aspnet-core/` 运行 `NEXUS_NACOS_WAIT_MINUTES=30 NEXUS_BROWSER=1 DOTNET_PROCESSOR_COUNT=2 dotnet test Nexus.slnx -c Release --no-build -m:1 --logger trx`。复用与本树应用源码一致的主仓 SSO、IAM Admin、File Admin 三份 dist，本次未重建前端。使用 Chrome、开发 HTTPS 证书、隔离的 PostgreSQL 16 Alpine、Redis 7 Alpine 和 Nacos v3.2.4。IAM 集成 118/118，逐名核对 15 条浏览器测试全部执行。监测 37/37，Redis 14/14，合成 Agent 9/9。完整范围与故事对应关系见[实施记录](../../../docs/framework/observability/changes/0004-implementation.md)。
 - 差异与复验　全量命令退出 1。21 个测试工程 499 项，498 通过、1 失败、0 跳过。失败的是新增的 A07 日常用例，与其他宿主测试同时运行。TRX 显示测量期间另一用例结束，进程堆从 44,039,560 降至 26,151,280 字节，触发 16 MiB 极差断言。修正测试隔离，按已有 Runtime 测试模式禁用该集合与其他集合并行，保留全部阈值。21:17:04～21:18:00 执行 `dotnet test framework/test/Nexus.AspNetCore.Tests -c Release --no-restore -p:BuildProjectReferences=false -m:1 --logger trx`，重建该测试工程并通过 18/18。此时其他 17 个测试均先结束，A07 中断阶段堆极差 1,620,096 字节。按每个工程最后一次完整执行合计 499/499，未在修正后重复整个解决方案命令。
+
+
+### 2026-12-24 · 验收复核
+
+A08 整体为 `BLOCKED`。技术行为与镜像版本证据保留。纯社区版搭配独立 PostgreSQL 尚无通过证据。在找到符合要求的发行物后重验。若调整元数据库或社区版约束，须先走设计评审。
