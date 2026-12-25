@@ -1,8 +1,8 @@
 # Nexus 企业 AI 助手 · NestJS 后端
 
-这里是 Nexus 的 Node.js 工作区。计划用 TypeScript、NestJS 和 Fastify 承载 AI 服务，以 Pi Agent Core 驱动主 Agent。首个正式里程碑是从 File Admin 选择文件提问，并通过回答中的引用打开对应版本的原文。
+这里是 Nexus 的 Node.js 工作区。使用 TypeScript、NestJS 和 Fastify 承载 AI 服务，计划以 Pi Agent Core 驱动主 Agent。首个正式里程碑是从 File Admin 选择文件提问，并通过回答中的引用打开对应版本的原文。
 
-**当前状态**　目录中只有开发文档。尚未创建 pnpm 工作区、应用入口、依赖清单或测试工程，暂时没有可运行的服务。
+**当前状态**　Phase 0 的合成查询由 `services/ai-api` 装配 `modules/probe`。仅监听本地回环地址，未接入真实 IAM、File、模型或数据库。
 
 ## 从哪里开始
 
@@ -15,7 +15,7 @@
 
 ## 代码放在哪里
 
-以下是工程初始化后的目录约定，随实际功能逐步创建。
+以下是工作区目录约定，随实际功能逐步创建。
 
 | 目录 | 职责 |
 | --- | --- |
@@ -28,6 +28,28 @@
 
 ## 本地开发与验证
 
-Phase 0 的首项工作是让一个合成请求穿过最小 NestJS 宿主、公开契约和业务实现，并验证非法跨包引用会被拦截。真实 IAM 与 File 授权尚未接通时使用隔离合成数据。
+在本目录使用 Node.js 24.19.0 和 pnpm 10.33.4。使用 nvm 时运行 `nvm use`，使用 Corepack 时运行 `corepack enable`。工作区锁定 TypeScript 5.9.3、NestJS 12.7.6、Fastify 5.12.10。Pi Agent Core 和 Pi AI 使用 `@earendil-works` 下的 1.11.0，当前仅作为根开发依赖锁定，使用时由适配包直接声明。
 
-初始化工程时在此登记锁定的 Node.js 与 pnpm 版本、运行前提，以及从本目录实际验证过的安装、启动、构建、类型检查、依赖检查、单元测试和集成测试命令。当前缺少工程，相关验证为 **BLOCKED**。
+干净检出后执行以下命令。类型检查和测试依赖构建生成的声明及 JS 文件。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @nexus/probe-contracts build
+pnpm --filter @nexus/probe-core build
+pnpm --filter @nexus/ai-api build
+pnpm build
+pnpm typecheck
+pnpm check:deps
+pnpm test
+pnpm start
+```
+
+在另一个终端发起查询。应返回 `{"code":"E001","limitCelsius":75}`。编号为 E 加三位数字，样本外的编号返回空上限。仅用于本地装配验证。
+
+```sh
+curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.0.1:3000/probe
+```
+
+- `pnpm build` 先执行依赖检查，再按包关系构建。单包 `build` 使用 `tsc -b`，会按工程引用补建依赖。
+- `pnpm test` 运行所有包和依赖规则样例。单独运行契约或实现的单元测试可使用 `pnpm --filter @nexus/probe-core test` 等命令。宿主 HTTP 装配测试用 `pnpm --filter @nexus/ai-api test`，需要能绑定本地随机端口。
+- 新包使用独立 `package.json`、`tsconfig.json` 和 `src/`，通过 `exports` 的根入口公开编译产物。沿用示例包的 `build`、`typecheck`、`test` 脚本，内部依赖同时登记 `workspace:*` 与 `references`。静态检查按上表目录发现包，结合 dependency-cruiser 的编译前依赖图检查源码与清单。

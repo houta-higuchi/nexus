@@ -1,6 +1,6 @@
 # Nexus 企业 AI 助手架构
 
-**目标架构已确认，工程待建。** 第一里程碑是带文件版本引用的问答。用户在 File Admin 选择设备手册，询问报警含义。助手等待文件处理，按权限检索，返回能跳转到原始版本的答案。若证据不足，用户能看到缺少什么。**报告文件生成已暂缓。**
+**目标架构已确认，[最小宿主](../../nodejs/README.md)处于原型阶段。** 第一里程碑是带文件版本引用的问答。用户在 File Admin 选择设备手册，询问报警含义。助手等待文件处理，按权限检索，返回能跳转到原始版本的答案。若证据不足，用户能看到缺少什么。**报告文件生成已暂缓。**
 
 [需求与决策索引](assistant/requirements.md) · [阶段与自动化验收](assistant/tasks.md) · [术语](GLOSSARY.md) · [跨模块变更记录](assistant/changes/0001-architecture.md) · [可编辑架构图](../excalidraw/ai-platform.excalidraw)
 

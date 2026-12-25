@@ -2,7 +2,7 @@
 
 [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
-**状态**　本文是计划。Node.js 工作区、两个 AI 前端和测试工程尚未建立，T01～T25 工程验证均为 **BLOCKED**。文档静态检查单独记入[变更记录](changes/0001-architecture.md)。各阶段开始时再创建相应实施记录，按真实工程补命令、结果和版本。
+**状态**　本文是分阶段验收计划。T01 已通过[最小宿主验证](changes/0005-01-host.md)。其他验收按各自实施记录核对，缺少必要工程或服务时记为 **BLOCKED**。原型不替代生产验收。
 
 ## 路径与并行依赖
 
