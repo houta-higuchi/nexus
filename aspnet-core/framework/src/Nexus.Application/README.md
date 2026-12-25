@@ -41,3 +41,5 @@ return await query.ToPageAsync(input,
 写入也使用本次行授权快照。默认组织和有效组织集合由决策端提供，仓储将实际提交字段交给 `RowAuthorization.Create`。框架校验调用身份、用途、写入字段上限与目标行范围，再返回可信组织和所有者。缺少默认组织时禁止新增。参见[隔离商品写入](../../../../docs/iam/authorization/data-permission.md#隔离商品服务的写入执行)。
 
 对已有记录，`Original` 将具体动作的原行范围追加到查询。仓储在跟踪的实体上修改，用 `RequireChange` 传入可信旧归属、拟写归属与实际字段。普通编辑禁止变更归属。转移必须分别获得来源和目的地许可。删除只按原记录检查。持久化适配器须保留数据库并发条件，避免保存过期记录。
+
+[TaskAuthorization](Authorization/TaskAuthorization.cs) 通过受限发起关系或独立机器凭据启动任务，回调中通过 Current 读取本次快照。每次执行独立授权，退出后立即释放。业务执行器仍需取得具体操作用途的资源计划。参见[任务接入](../../../../docs/iam/authorization/task-identity.md)。

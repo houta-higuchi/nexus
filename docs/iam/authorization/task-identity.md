@@ -1,0 +1,59 @@
+# 后台任务身份与重试
+
+[调用身份](integration.md) · [机器身份](machine-identities.md) · [生效时点](policy-engine.md) · [工单 34](changes/0134-task-identity.md)
+
+## 任务边界
+
+用清单发布 `entryKind=task`，路由为空。每个任务操作使用独立的 API 编码与操作编码，功能要求由 `linkedFeatures` 和 `requiredFeatures` 指定。用户入口指定 `mode=feature` 和 `subjects=["user"]`。系统清理指定 `mode=service` 和 `subjects=["service"]`。不要把任务入口登记成 HTTP 路由。
+
+任务准入入口只接受空的 `uses`。它确认任务的发起人和执行资格，不授予任何数据访问权。需要数据的任务另行声明受控资源用途，由业务执行器在回调开始时核验，再用同一份行和字段快照执行各批。缺少相应用途的适配器时停止。
+
+提交服务使用来自当前请求的真实用户访问令牌。IAM 复核会话、应用受众和资格后签发受保护的发起关系。服务端在同一持久任务记录中保存任务 ID、来源、操作、不可被外部改写的参数和发起关系。队列消息只带任务 ID，执行器从受限存储读取记录。访问令牌、执行器凭据、发起证明和快照均禁止进入普通日志、消息正文、URL 或前端。禁止持久化可重放的放行结果。
+
+开始执行时重新检查发起关系、用户和最新授权。只有同次执行可以沿用快照。中途撤权无需打断之前已获准的各批次。进程重启、失败重试、重新执行、跨服务调用和结果下载均需独立鉴权。不得自动重放写入，业务任务自行维护幂等键、并发校验和已提交进度。
+
+## 任务执行器
+
+使用 HTTPS 专用 HttpClient，基地址为 IAM API 的受信任地址。按 [Nexus.HttpClients](../../../aspnet-core/framework/src/Nexus.HttpClients/README.md) 配置受信源、超时、禁用重定向、日志和 Cookie 隔离。用例从宿主注入各自的执行器，禁止从入站请求或队列参数读取凭据、目标地址、操作或版本。
+
+在 IAM API 的 `Authorization__MachineExecutors__<标识>__` 下设置以下键。沿用[机器凭据约定](machine-identities.md)，每个执行器用独立高熵凭据，`Sha256` 保存该凭据的摘要。各端应用、任务 API 必须与本地部署和清单相符。
+
+| 执行器标识示例 | Stage | Application | TaskApi | 绑定 |
+| --- | --- | --- | --- | --- |
+| submit | service | IAM | Jobs.Run | Worker 为 worker |
+| worker | task | IAM | Jobs.Run | Source 为 submit |
+
+调用 `POST /authorization/v1/decisions`，Bearer 传执行器凭据，`X-Nexus-Task-Id` 传任务标识。提交选择 `stage=service, mode=user`，`X-Nexus-Subject-Proof` 传用户令牌。执行选择 `stage=task, mode=onBehalfTask`，该头传提交成功时返回的 `X-Nexus-Task-Proof`。IAM 使用不同的保护用途隔离来源、执行器、目标应用、任务 ID、API 与操作。每次启动重新读取当前生效的任务清单及角色。响应中的 `X-Nexus-Task-Actor` 仅限受信任调用方在任务上下文使用。
+
+对应 [TaskAuthorization](../../../aspnet-core/framework/src/Nexus.Application/Authorization/TaskAuthorization.cs) 调用示意如下。提交与执行通常在不同进程。宿主应为每次执行创建独立依赖作用域。
+
+```csharp
+var submit = new TaskAuthorization(iam, submitCredential, "IAM", "Jobs.Run", "Jobs.Generate", "r1");
+var proof = await submit.SubmitAsync(taskId, userToken, ct);
+// 保存受保护的发起关系。出队时用任务 ID 重新读取。
+var worker = new TaskAuthorization(iam, workerCredential, "IAM", "Jobs.Run", "Jobs.Generate", "r1");
+await worker.RunUserAsync(taskId, proof, async () =>
+{
+    var actor = worker.Current!.Actor;
+    await generateAsync(actor, ct);
+}, ct);
+```
+
+## 取得业务用途范围
+
+后台任务回调中只有已核验的 `Current.Actor`、任务、操作、决策和版本信息。不得接收任务参数里的任意用户 ID，不自动恢复浏览器会话，也不能将快照作为另一次服务请求的证明。
+
+- 异步导出与 IAM 商品隔离示例同宿主时，受信任任务适配器先比对本地任务类型、清单操作和固定导出契约。仅在当前依赖作用域内，将已验证的用户主体通过 `ICurrentPrincipalAccessor.Change` 绑定至执行。依照 [AdminFilter](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 使用 `IAdminOperationAccess.ExecuteEndpointAsync` 包住本次所有批次，传入固定的导出入口和任务创建时已绑定的组织选择。实际用途许可由服务按当前授权产生，仓储从 `AuthorizationExecution<RowAuthorization>` 读取快照，通过 `Filter` 和 `Project` 限定结果。必须在退出时恢复主体。不得根据外部方法名选择入口。
+- File 批量任务只能使用对外协议或本地已接入的适配器，在首批之前按具体动作取得受限范围，并把所有批次放在该范围内。通过 `RowAuthorization.Filter` 指定真实资源、动作及用途，写入时检查并发与原行，重试重新进入任务边界。不得从 File 直接访问 IAM 内部实现、表或 IAM 的管理端身份。工单 34 没有提供 File 的业务策略或生产适配器。
+
+版本冲突停止本次执行，先确认最新目录与部署实现相容。任何身份、用途或范围校验失败均不得开始业务写入。
+
+## 密钥与实例
+
+在 IAM API 宿主启用用户任务执行器时，宿主启动会加载 [Nexus.DataProtection](../../../aspnet-core/framework/src/Nexus.DataProtection/README.md)，应用名固定为 `Nexus.Iam.UserTasks`。同一部署各实例和重启后需保留相同密钥环及解密证书，独立于 AuthServer、网关和其他环境。将 `Nexus__DataProtection__KeyDirectory` 指向受限的持久共享读写目录，配置带 RSA 私钥的 `Nexus__DataProtection__KeyCertificate` 和受保护的 `Nexus__DataProtection__KeyCertificatePassword`。非 Testing 环境缺项时启动失败。轮换须保留尚有在途任务的旧密钥与解密能力。配置调整须重启实例。密钥丢失时旧任务不能以用户 ID 重建发起关系，需重新提交。
+
+Testing 环境使用内存密钥。各 IAM 宿主仅在测试显式注入相同 `EphemeralDataProtectionProvider` 时互认。
+
+## 自动清理
+
+另配 `Stage=task`、`TaskApi=Jobs.Cleanup`、`Application=IAM` 和 `ClientId=maintenance`。执行器不得有 `Source` 或 `Worker`。登记同名 OAuth 客户端对应的内部服务，显式授予目标应用准入与该任务功能。客户端凭据授权取得目标机器令牌后调用 `RunSystemAsync(taskId, machineToken, cleanupAsync, ct)`。决策请求的 `stage=task, mode=machine`，证明头传真实机器令牌。IAM 同时核验绑定客户端、身份种类、任务 API 与功能。只有通过后才执行回调，`Current.IsSystem` 为真，`Actor` 为机器 ID。用户任务失败直接结束，不能尝试系统入口。独立调度器从可信任务表选择处理器，禁止接受客户端指定的系统身份或清理回调。

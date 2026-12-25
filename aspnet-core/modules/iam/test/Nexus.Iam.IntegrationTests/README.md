@@ -139,3 +139,5 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 在 aspnet-core 下执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~IntegrationTests.Products`。测试先通过 IAM 管理接口设置任职和范围，再从真实 WebGateway 发起用户请求。[ProductFixture](Fixtures/ProductFixture.cs) 只在测试中装配商品控制器、应用服务和仓储。商品记录与 IAM 数据位于独立的 PostgreSQL 容器，使用同一站点的 IAM 认证和授权。清单从实际路由和商品数据库映射发现。原 Framework 示例无需启动 IAM。
 
 [商品写入测试](Products/ProductWriteTests.cs) 通过同一网关和隔离数据库验证默认归属、实际提交字段、原记录与转移目的地。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProductWriteTests`。并发用例在保存前通过独立 HTTP 请求转移商品，随后从目标组织的列表读取结果。
+
+[任务身份测试](Tasks/TaskIdentityTests.cs) 在隔离 PostgreSQL、AuthServer 与 IAM API 实例上验证排队撤权、执行中撤权、发起关系、系统任务和退出清理。执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TaskIdentityTests`。

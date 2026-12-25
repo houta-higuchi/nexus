@@ -60,8 +60,13 @@ paths:
         - name: X-Nexus-Subject-Proof
           in: header
           required: false
-          description: 用户或受委派主体的可验证凭据。机器请求由网关和服务以独立执行器身份提交，此头传递目标受众的机器访问令牌。任务使用受限执行凭据。禁止记录此头。
+          description: 用户或受委派主体的可验证凭据。机器请求由网关和服务以独立执行器身份提交，此头传递目标受众的机器访问令牌。用户任务提交时传目标用户访问令牌，执行时传受保护的发起关系。系统任务只传独立机器访问令牌。禁止记录此头。
           schema: { type: string, minLength: 1 }
+        - name: X-Nexus-Task-Id
+          in: header
+          required: false
+          description: 提交和启动任务时必填。服务端生成，来自受信任任务记录。
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -70,6 +75,16 @@ paths:
       responses:
         '200':
           description: 仅在明确允许时返回。网关只取得准入，服务端必须验证用途完整性。
+          headers:
+            X-Nexus-Task-Id:
+              description: 任务提交和启动的受信任任务标识
+              schema: { type: string, format: uuid }
+            X-Nexus-Task-Actor:
+              description: 任务提交和启动时验证的用户或机器标识
+              schema: { type: string, format: uuid }
+            X-Nexus-Task-Proof:
+              description: 仅在用户任务提交成功时返回，保存到受限任务记录。禁止记录或转发给外部调用方。
+              schema: { type: string, minLength: 1 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Decision' }
