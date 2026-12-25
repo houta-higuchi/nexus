@@ -40,3 +40,5 @@ node --test --test-isolation=none modules/knowledge/core/test/*.test.mjs modules
 ```
 
 在 apps/ai-assistant 执行 `pnpm typecheck`、`pnpm build` 和 `node --test --test-concurrency=1 test/tasks.test.mjs`。三个后端包及前端的构建、类型与依赖检查通过。93 个后端测试和 3 个 Chrome 测试通过，无跳过。检查 84 条 Markdown 本地链接、77 个 OpenAPI 引用、变更目录和空白。
+
+合入 `b6c78c1` 时保留 Knowledge 的来源同步和表格导出。重跑依赖检查、三个包的 `tsc -b`，通过 `node --test --test-isolation=none modules/knowledge/core/test/*.test.mjs modules/assistant/core/test/*.test.mjs services/ai-api/test/{latest,file-reads}.test.mjs` 复验 32 项。助手应用执行 `node --test --test-name-pattern=Excel test/tasks.test.mjs`，表格引用复验通过。再次检查 86 条 Markdown 本地链接和 78 个 OpenAPI 引用。

@@ -17,6 +17,7 @@ export interface KnowledgeBase {
 
 export interface KnowledgeFile {
   fileId: string;
+  name?: string;
   type: string;
   origin: 'file' | 'temporary' | 'generated';
   /** 每条关联从根到直接父目录的 ID 序列。 */
@@ -40,6 +41,7 @@ function matches(rule: SourceRule, file: KnowledgeFile) {
 
 export interface Membership {
   fileId: string;
+  name?: string;
   versionId: string;
   sources: ({ ruleId: string; revision: number } | { explicit: true })[];
 }
@@ -56,13 +58,13 @@ export function computeMembership(base: KnowledgeBase, files: KnowledgeFile[]): 
     const sources: Membership['sources'] = base.rules.filter(rule => matches(rule, file))
       .map(rule => ({ ruleId: rule.id, revision: rule.revision }));
     if (base.include.includes(fileId)) sources.push({ explicit: true });
-    if (sources.length) members.set(fileId, { fileId, versionId, sources });
+    if (sources.length) members.set(fileId, { fileId, versionId, sources, ...(file.name && { name: file.name }) });
   }
   return [...members.values()];
 }
 
 export function createKnowledgeDirectory(
-  snapshot: () => { files: KnowledgeFile[]; bases: KnowledgeBase[] },
+  snapshot: () => { files: KnowledgeFile[] | undefined; bases: KnowledgeBase[] },
   access: {
     allowsBase(sub: string, assistantId: string, id: string): boolean;
     allowsVersion(sub: string, assistantId: string, fileId: string, versionId: string): boolean;
@@ -76,6 +78,7 @@ export function createKnowledgeDirectory(
     resolve(sub: string, assistantId: string, ids: string[]) {
       if (!ids.length || new Set(ids).size !== ids.length) return;
       const { files, bases } = snapshot();
+      if (!files) return;
       const versions = new Map<string, { fileId: string; versionId: string }>();
       for (const id of ids) {
         const base = bases.find(item => item.id === id);
@@ -92,6 +95,7 @@ export function createKnowledgeDirectory(
       if (!user.sub || !user.permissions.includes('AiAdmin.Access') ||
           !user.permissions.includes('AiAdmin.Knowledge.Manage')) return;
       const { files, bases } = snapshot();
+      if (!files) return;
       const base = bases.find(item => item.id === id);
       if (base) return computeMembership(base, files);
     },

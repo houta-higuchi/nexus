@@ -3,7 +3,7 @@ import { continueRead } from '@nexus/agent-runtime';
 import type {
   ReadTask, ReadTasks, ReadWorker, TextSource, syntheticLaunches,
 } from '@nexus/assistant-core';
-import type { FileInput, openFileProcessing, ParsedFile } from '@nexus/knowledge-core';
+import type { createSourceSync, FileInput, openFileProcessing, ParsedFile } from '@nexus/knowledge-core';
 import { createModelLedger } from '@nexus/model-core';
 import type { ChatSend } from './chat-model.js';
 import { createAgentModel } from './model.js';
@@ -12,6 +12,7 @@ interface FileReads<T extends ParsedFile> {
   store: ReadTasks['store'];
   processing: ReturnType<typeof openFileProcessing<T>>;
   launches: ReturnType<typeof syntheticLaunches>;
+  source?: ReturnType<typeof createSourceSync>;
   share: string;
   check: ReadWorker['check'];
   read(task: ReadTask, file: { fileId: string; versionId: string }, signal: AbortSignal): Promise<FileInput | undefined>;
@@ -25,8 +26,16 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
   const ledger = createModelLedger({ perRun: { requestsPerMinute: 2 } });
 
   const plan: ReadTasks['plan'] = task => {
-    if (!task.launched || task.scope.mode !== 'selectedOnly') return;
-    return task.scope.files.map(({ fileId, versionId }, i) => ({
+    const { scope } = task;
+    let files;
+    if (task.launched && scope.mode === 'selectedOnly') {
+      files = scope.files;
+    } else if (!task.launched && scope.mode === 'knowledgeBases' && scope.latestFileId) {
+      const file = options.source?.directory.latest(task.userId, task.assistantId, scope.knowledgeBaseIds, scope.latestFileId);
+      if (!file) return;
+      files = [file];
+    } else return;
+    return files.map(({ fileId, versionId }, i) => ({
       id: 'read-' + i, fileId, versionId, share, toolVersion: processing.revision, stage: 'parse',
     }));
   };
@@ -34,12 +43,15 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
   const check: ReadWorker['check'] = async (task, signal) => {
     const expected = plan(task);
     const denied = { allowed: false, subject: '', remaining: 0 };
-    if (!expected || task.scope.mode !== 'selectedOnly' || !isDeepStrictEqual(expected, task.calls)) {
-      return denied;
+    if (!expected || !isDeepStrictEqual(expected, task.calls)) return denied;
+    if (task.scope.mode === 'selectedOnly') {
+      try { launches.resolve(task.userId, task.scope.files); }
+      catch { return denied; }
     }
-    try { launches.resolve(task.userId, task.scope.files); }
-    catch { return denied; }
-    return options.check(task, signal);
+    const result = await options.check(task, signal);
+    // 授权等待期间也可能出现新版。重新读取水位和成员再允许出站或交付。
+    if (task.scope.mode === 'knowledgeBases' && !isDeepStrictEqual(plan(task), expected)) return denied;
+    return result;
   };
 
   const readTasks: ReadTasks = {
@@ -101,6 +113,9 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
       return { draft };
     },
   };
-  const reconcile = () => store.notify(worker, { share, stage: 'parse', toolVersion: processing.revision });
+  async function reconcile() {
+    await options.source?.reconcile();
+    await store.notify(worker, { share, stage: 'parse', toolVersion: processing.revision });
+  }
   return { readTasks, worker, reconcile };
 }
