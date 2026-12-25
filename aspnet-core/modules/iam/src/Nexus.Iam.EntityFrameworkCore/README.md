@@ -49,6 +49,8 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 
 [ManifestOverrides](Migrations/20261225063002_ManifestOverrides.cs) 为原有发布记录设置 Administrative=false，增加可空的覆盖和停用编码。唯一索引只约束发布版本。管理员变更使用相同发布版本并追加新的应用目录快照，沿用目录表的版本变更触发器。升级前停止写入并备份。已有覆盖快照时，旧唯一索引无法容纳重复的发布版本，禁止直接降级或删除管理记录。故障时保持相关入口关闭并优先向前修复，恢复备份前须复核期间的撤权并保留历史。
 
+[FeatureGrants](Migrations/20261225065054_FeatureGrants.cs) 新增按角色和应用隔离的 RoleFeatures 表，单独保存清单功能数组和授权版本。变更在同一事务内更新角色版本及待发布事件。升级不会给既有角色增加权限。回退前备份，降级会删除该表；回退时须继续关闭此前受清单门槛保护的入口。
+
 检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 
 ## 构建与验证

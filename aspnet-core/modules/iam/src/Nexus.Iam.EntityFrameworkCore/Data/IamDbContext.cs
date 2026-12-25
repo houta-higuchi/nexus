@@ -15,6 +15,11 @@ public class IamDbContext : AbpDbContext<IamDbContext>
     {
     }
 
+    public DbSet<RoleFeatures> RoleFeatures
+    {
+        get { return Set<RoleFeatures>(); }
+    }
+
     public DbSet<ScopedRoleAssignment> ScopedRoleAssignments
     {
         get { return Set<ScopedRoleAssignment>(); }
@@ -23,6 +28,11 @@ public class IamDbContext : AbpDbContext<IamDbContext>
     public DbSet<UserMembership> UserMemberships
     {
         get { return Set<UserMembership>(); }
+    }
+
+    public DbSet<Position> Positions
+    {
+        get { return Set<Position>(); }
     }
 
     public DbSet<Organization> Organizations

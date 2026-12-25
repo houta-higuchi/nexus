@@ -19,6 +19,8 @@ internal sealed class UserMembershipConfiguration : IEntityTypeConfiguration<Use
         builder.Property(member => member.Version).IsConcurrencyToken();
         builder.Property(member => member.PrimaryId);
         builder.PrimitiveCollection(member => member.OrganizationIds);
+        builder.PrimitiveCollection(member => member.PositionIds);
+        builder.HasIndex(member => member.PositionIds).HasMethod("gin");
         builder.HasIndex(member => member.OrganizationIds).HasMethod("gin");
         builder.HasOne<IdentityUser>().WithMany().HasForeignKey(member => member.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Organization>().WithMany().HasForeignKey(member => member.PrimaryId).OnDelete(DeleteBehavior.Restrict);
