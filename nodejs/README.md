@@ -34,6 +34,8 @@
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm --filter @nexus/model-contracts build
+pnpm --filter @nexus/model-core build
 pnpm --filter @nexus/probe-contracts build
 pnpm --filter @nexus/probe-core build
 pnpm --filter @nexus/agent-runtime build
@@ -54,6 +56,12 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 - `pnpm build` 先执行依赖检查，再按包关系构建。单包 `build` 使用 `tsc -b`，会按工程引用补建依赖。
 - `pnpm test` 运行所有包和依赖规则样例。单独运行契约或实现的单元测试可使用 `pnpm --filter @nexus/probe-core test` 等命令。宿主 HTTP 装配测试用 `pnpm --filter @nexus/ai-api test`，需要能绑定本地随机端口。
 - 新包使用独立 `package.json`、`tsconfig.json` 和 `src/`，通过 `exports` 的根入口公开编译产物。沿用示例包的 `build`、`typecheck`、`test` 脚本，内部依赖同时登记 `workspace:*` 与 `references`。静态检查按上表目录发现包，结合 dependency-cruiser 的编译前依赖图检查源码与清单。
+
+## 模型选择与出站控制
+
+在宿主的每次 Run 中使用 `createAgentModel(options)` 创建 `AgentPorts.model`。合成样例见[设备工具集成测试](services/ai-api/test/model.test.mjs)。其他用途由宿主使用 `@nexus/model-core` 的 `createModelSession(options)` 装配，业务模块只消费 `@nexus/model-contracts` 的 `ModelSession<T>.invoke(input, signal)`。各执行、用途的会话独立。
+
+受信配置提供选择、路由、部署与修订。宿主逐次提供授权判断、资料等级、通知接收器和受控发送端。详见[模型边界](../docs/ai/model/design.md)。执行 `pnpm --filter @nexus/model-core test` 验证选择、出站捕获及索引空间，执行 `pnpm --filter @nexus/ai-api test` 验证工具返回后切换与停止。默认启动未启用模型。
 
 ## Pi 动态工具原型
 
