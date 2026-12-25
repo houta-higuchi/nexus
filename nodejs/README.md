@@ -235,3 +235,19 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 构建 Model Core、Assistant Core 和 AI API 后运行 `node --test services/ai-api/test/model-admin.test.mjs`。使用 `node services/ai-api/test/demo.mjs 3001 managed 3002` 同时启动两套合成 BFF，见[管理端步骤](../apps/ai-admin/README.md)和[治理规则](../docs/ai/model/design.md)。
 
 在同一进程以 `createManagedModels()` 创建合成目录，作为 `models` 同时传入 `createAdminApp` 和 `createAssistantApp`，使用目录自带的共享账本。受信宿主可通过 `@nexus/model-core` 的 `createModelReleases(catalog, seed, probe)` 提供部署描述、初始配置和可取消的受控探测端。业务发送端须按目标标识绑定可信客户端。默认宿主不启用模型管理。
+
+## 对照合成版本与独立替换模型
+
+按[样本复跑步骤](#从合成反馈复跑发布检查)建样本。使用同一管理权限向 `POST /api/ai-admin/feedback/comparisons` 提交 `{ samples: [{ feedbackId, revision }], repetitions: 2 }` 的 JSON 编码。保存报告及实际修订，按[对照口径](../docs/ai/evaluation/design.md)查看各轮基线、候选、差值与缺失项。合成价格与用量只用于检查计量。
+
+在本目录安装依赖后运行以下命令。最后一条会在独立输出目录中各编译一个适配器，执行同一组授权、撤权、取消、故障和返回用例。
+
+```sh
+pnpm --filter @nexus/evaluation-core build
+pnpm --filter @nexus/ai-api build
+node --test --test-isolation=none modules/evaluation/core/test/*.test.mjs services/ai-api/test/feedback.test.mjs
+pnpm --filter @nexus/model-probe build
+pnpm --filter @nexus/model-probe test
+```
+
+[最小宿主](services/model-probe/src/index.ts)仅装配 Model。用 `createLocalHost(authorized, send)` 直调本地函数，或以 `createLoopbackHost(authorized, port)` 连接受信的本机合成服务。两者均返回 `ModelSession<{ text: string }>`。回环适配器固定 127.0.0.1，禁止重定向，只接受小型定长响应。服务端和端口由[集成测试](services/model-probe/test/host.test.mjs)提供。仅验证合成场景的适配器替换。

@@ -44,6 +44,7 @@ export interface RegressionObservation {
   modelScore?: number;
   attempts: {
     deployment: string; revision: string; outcome: string;
+    priceRevision?: string; costSource?: 'actual' | 'estimated' | 'unknown';
     usage?: { inputTokens: number; outputTokens: number }; costMicros?: number;
   }[];
   firstSegmentMs?: number;

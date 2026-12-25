@@ -7,7 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ChatError, createAssistantReleases, type AssistantReleases } from '@nexus/assistant-core';
 import { createModelLedger, ModelConfigError, type ModelReleases } from '@nexus/model-core';
-import { replayManual } from './regression.js';
+import { experiment, replayManual, replayComparison } from './regression.js';
 import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand, createHttpTools, HttpToolError, type TrustedHttpService } from '@nexus/tool-core';
@@ -137,6 +137,16 @@ class AdminController {
     if (result === 'full') throw new ServiceUnavailableException();
     if (!result) throw new NotFoundException();
     return result;
+  }
+
+  @Post('feedback/comparisons')
+  @HttpCode(200)
+  async compare(@Req() request: Request, @Body() body: unknown) {
+    const result = await this.feedback.compare(request.principal, body, replayComparison);
+    if (result === 'forbidden') throw new ForbiddenException();
+    if (result === 'invalid') throw new BadRequestException();
+    if (!result) throw new NotFoundException();
+    return { ...result, experiment };
   }
 
   @Post('feedback/:id/checks')

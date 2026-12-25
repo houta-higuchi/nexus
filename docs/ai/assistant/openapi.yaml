@@ -471,6 +471,66 @@ paths:
         '403': { description: 无核验权限 }
         '404': { description: 找不到反馈 }
         '503': { description: 授权不可用或同条反馈的有效样本已满 }
+  /api/ai-admin/feedback/comparisons:
+    post:
+      operationId: compareManualVersions
+      summary: 交替复跑 fast 基线与 deep 候选，按相同样本修订对照
+      description: 权限同样本核验。仅限本地合成手册，试验单价按合成 Token 计。返回报告由调用方保留。无质量达标判定。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [samples, repetitions]
+              properties:
+                repetitions: { type: integer, minimum: 1, maximum: 5 }
+                samples:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  uniqueItems: true
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [feedbackId, revision]
+                    properties:
+                      feedbackId: { type: string, minLength: 1, maxLength: 128 }
+                      revision: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 差值为候选减基线，缺测或分母为零时对应指标和差值为空
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [experiment, baseline, candidate, delta, thresholdSource]
+                properties:
+                  experiment:
+                    type: object
+                    required: [revision, maxInputBytes, deadlineMs, prices]
+                    properties:
+                      revision: { type: string }
+                      maxInputBytes: { type: integer }
+                      deadlineMs: { type: integer }
+                      prices:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          required: [inputMicros, outputMicros]
+                          properties:
+                            inputMicros: { type: integer }
+                            outputMicros: { type: integer }
+                  baseline: { $ref: '#/components/schemas/ComparisonResult' }
+                  candidate: { $ref: '#/components/schemas/ComparisonResult' }
+                  delta: { $ref: '#/components/schemas/ComparisonMetrics' }
+                  thresholdSource: { type: string, enum: [pending-baseline-review] }
+        '400': { description: 修订、轮数或样本集合无效 }
+        '401': { description: 管理身份无效 }
+        '403': { description: 无核验权限 }
+        '404': { description: 任一样本不存在或已到期 }
+        '503': { description: 授权不可用 }
   /api/ai-admin/feedback/{feedbackId}/checks:
     post:
       operationId: checkManualRegression
@@ -495,15 +555,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [sample, actual, passed, differences]
-                properties:
-                  sample: { $ref: '#/components/schemas/RegressionSample' }
-                  actual: { $ref: '#/components/schemas/RegressionObservation' }
-                  passed: { type: boolean }
-                  differences:
-                    type: array
-                    items: { type: string, enum: [budget, execution, tool, scope, fact, citation, latest] }
+                $ref: '#/components/schemas/RegressionCheck'
         '400': { description: 修订或模型无效 }
         '401': { description: 管理身份无效 }
         '403': { description: 无核验权限 }
@@ -865,6 +917,41 @@ components:
         title: 合成设备手册
         locator: { kind: lines, label: 第 3 行, line: 3 }
         excerpt: E001 上限为 75℃。
+    ComparisonResult:
+      type: object
+      required: [metrics, checks, missingFirstSegments, missingUsage, unknownCosts]
+      properties:
+        metrics: { $ref: '#/components/schemas/ComparisonMetrics' }
+        checks: { type: array, items: { $ref: '#/components/schemas/RegressionCheck' } }
+        missingFirstSegments: { type: integer }
+        missingUsage: { type: integer }
+        unknownCosts: { type: integer }
+    ComparisonMetrics:
+      type: object
+      required: [completionRate, recall, precision, citationAccuracy, coverage, firstSegmentP50Ms, firstSegmentP95Ms, totalP50Ms, totalP95Ms, inputTokens, outputTokens, costPerSuccessMicros]
+      properties:
+        completionRate: { type: number }
+        recall: { type: number }
+        precision: { type: number, nullable: true }
+        citationAccuracy: { type: number, nullable: true }
+        coverage: { type: number }
+        firstSegmentP50Ms: { type: number, nullable: true }
+        firstSegmentP95Ms: { type: number, nullable: true }
+        totalP50Ms: { type: number }
+        totalP95Ms: { type: number }
+        inputTokens: { type: integer, nullable: true }
+        outputTokens: { type: integer, nullable: true }
+        costPerSuccessMicros: { type: number, nullable: true }
+    RegressionCheck:
+      type: object
+      required: [sample, actual, passed, differences]
+      properties:
+        sample: { $ref: '#/components/schemas/RegressionSample' }
+        actual: { $ref: '#/components/schemas/RegressionObservation' }
+        passed: { type: boolean }
+        differences:
+          type: array
+          items: { type: string, enum: [budget, execution, tool, scope, fact, citation, latest] }
     RegressionSample:
       type: object
       required: [feedbackId, revision, origin, expiresAt, maxAttempts, question, allowed, expected]
@@ -904,6 +991,8 @@ components:
               outcome: { type: string }
               usage: { type: object, additionalProperties: { type: integer } }
               costMicros: { type: integer }
+              costSource: { type: string, enum: [actual, estimated, unknown] }
+              priceRevision: { type: string }
         tools:
           type: array
           items:

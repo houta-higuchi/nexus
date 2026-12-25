@@ -177,7 +177,7 @@ async function caseFixture(t, options) {
     expiresAt: Date.now() + 60_000, maxAttempts: 2,
   };
   const post = (data, operation = 'samples') => manage(feedbackId + '/' + operation, data);
-  return { feedbackId, permissions, post, review, ledger, file };
+  return { feedbackId, permissions, post, review, ledger, file, manage };
 }
 
 test('审核原执行的真实引用才能形成脱敏样本，不采纳用户修正，不能留存时另标合成来源', async t => {
@@ -282,4 +282,64 @@ test('审核重试复用同一修订，合成模板不保留原问题，到期�
   assert.equal((await (await check()).json()).passed, true);
   now = body.expiresAt;
   assert.equal((await check()).status, 404);
+});
+
+test('版本对照按相同审核修订、范围与预算成对重复，保留基线、失败及合成计价', async t => {
+  const { feedbackId, permissions, post, review, manage, ledger } = await caseFixture(t);
+  const samples = [1, 2].map(revision => ({ feedbackId, revision }));
+  const compare = (changes = {}) => manage('comparisons', { samples, repetitions: 2, ...changes });
+  assert.equal((await compare()).status, 403);
+  permissions.push('AiAdmin.Feedback.Review');
+  const expected = [await (await post(review)).json(), await (await post({ ...review, maxAttempts: 1 })).json()];
+  const response = await compare();
+  assert.equal(response.status, 200);
+  const { baseline, candidate, delta, thresholdSource, experiment } = await response.json();
+  assert.deepEqual(experiment, {
+    revision: 'manual-v3-utf8-v1', deadlineMs: 10000, maxInputBytes: 16000,
+    prices: { 'sample-fast': { inputMicros: 1, outputMicros: 2 }, 'sample-pro': { inputMicros: 2, outputMicros: 4 } },
+  });
+  assert.equal(thresholdSource, 'pending-baseline-review');
+  const runs = new Set();
+  for (const [result, deployment, rate] of [[baseline, 'sample-fast', 1], [candidate, 'sample-pro', 2]]) {
+    const { metrics, checks } = result;
+    assert.deepEqual(checks.map(check => check.sample), [...expected, ...expected]);
+    assert.equal(metrics.completionRate, 0.5);
+    assert.equal(metrics.recall, 1); // 首轮找到正确条款，预算不足时仍未生成引用
+    assert.equal(metrics.citationAccuracy, 1);
+    assert.equal(metrics.coverage, 0.5);
+    assert.ok(metrics.firstSegmentP50Ms > 0 && metrics.firstSegmentP95Ms >= metrics.firstSegmentP50Ms);
+    assert.ok(metrics.totalP50Ms >= metrics.firstSegmentP50Ms && metrics.totalP95Ms >= metrics.totalP50Ms);
+    for (const { sample, actual, passed, differences } of checks) {
+      assert.equal(passed, sample.maxAttempts === 2);
+      assert.equal(differences.includes('budget'), !passed);
+      assert.equal(actual.attempts.length, sample.maxAttempts);
+      assert.equal(actual.sources[0].line, 3);
+      runs.add(actual.runId);
+    }
+    const attempts = checks.flatMap(check => check.actual.attempts);
+    assert.ok(attempts.every(a => a.deployment === deployment && a.revision === 'models-1' &&
+      a.priceRevision === 'price-1' && a.costSource === 'estimated'));
+    assert.equal(metrics.inputTokens, attempts.reduce((sum, a) => sum + a.usage.inputTokens, 0));
+    assert.equal(metrics.outputTokens, attempts.reduce((sum, a) => sum + a.usage.outputTokens, 0));
+    assert.equal(metrics.costPerSuccessMicros, rate * (metrics.inputTokens + 2 * metrics.outputTokens) / 2);
+    assert.equal(result.unknownCosts, 0);
+  }
+  assert.equal(runs.size, 8);
+  assert.equal(ledger.records().length, 2);
+  assert.equal(delta.coverage, 0);
+  assert.equal(delta.costPerSuccessMicros, candidate.metrics.costPerSuccessMicros - baseline.metrics.costPerSuccessMicros);
+  t.diagnostic(JSON.stringify({ baseline: baseline.metrics, candidate: candidate.metrics, delta }));
+});
+
+test('版本对照拒绝未核验修订、重复样本、越界轮数和客户端更改权限预算', async t => {
+  const { feedbackId, permissions, post, review, manage } = await caseFixture(t);
+  permissions.push('AiAdmin.Feedback.Review');
+  const { revision } = await (await post(review)).json();
+  const ref = { feedbackId, revision };
+  const compare = changes => manage('comparisons', { samples: [ref], repetitions: 1, ...changes });
+  for (const changes of [{ repetitions: 0 }, { repetitions: 6 }, { samples: [ref, ref] }, { samples: [] },
+    { samples: [{ ...ref, allowed: [] }] }, { maxAttempts: 10 }, { threshold: 1 }]) {
+    assert.equal((await compare(changes)).status, 400);
+  }
+  assert.equal((await compare({ samples: [ref, { feedbackId, revision: 2 }] })).status, 404);
 });
