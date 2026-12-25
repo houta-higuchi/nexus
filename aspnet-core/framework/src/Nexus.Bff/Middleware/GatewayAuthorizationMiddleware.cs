@@ -11,6 +11,19 @@ internal sealed class GatewayAuthorizationMiddleware
     private readonly Uri origin;
     private readonly IConfiguration configuration;
     private readonly HttpMessageInvoker client;
+    private volatile DirectorySnapshot? directory;
+
+    private sealed class DirectorySnapshot
+    {
+        public readonly string Revision;
+        public readonly JsonElement Apis;
+
+        public DirectorySnapshot(string revision, JsonElement apis)
+        {
+            Revision = revision;
+            Apis = apis;
+        }
+    }
 
     public GatewayAuthorizationMiddleware(RequestDelegate next, Uri origin, IConfiguration configuration,
         IForwarderHttpClientFactory factory, IHostApplicationLifetime lifetime)
@@ -55,22 +68,44 @@ internal sealed class GatewayAuthorizationMiddleware
     private async Task<int> CheckAsync(HttpRequest request, CancellationToken ct)
     {
         if (configuration["IAM:GatewayCredential"] is not { Length: >= 32 } credential) return 503;
-        using var directory = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "authorization/v1/applications/IAM/routes"));
-        directory.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
-        using var catalog = await client.SendAsync(directory, ct);
+        var caller = new AuthenticationHeaderValue("Bearer", credential);
+        var cached = directory;
+        if (cached != null)
+        {
+            var status = await DecideAsync(request, caller, cached, ct);
+            if (status is not (404 or 409)) return status;
+        }
+
+        // A miss or revision conflict must be matched again against a fresh directory.
+        using var lookup = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "authorization/v1/applications/IAM/routes"));
+        lookup.Headers.Authorization = caller;
+        using var catalog = await client.SendAsync(lookup, ct);
         if (catalog.StatusCode != HttpStatusCode.OK) return 503;
         var body = await catalog.Content.ReadFromJsonAsync<JsonElement>(ct);
         var revision = body.GetProperty("revision").GetString();
-        var matches = body.GetProperty("apis").EnumerateArray().Where(api =>
+        var apis = body.GetProperty("apis");
+        if (string.IsNullOrWhiteSpace(revision) || apis.ValueKind != JsonValueKind.Array) return 503;
+        var fresh = new DirectorySnapshot(revision, apis);
+        var result = await DecideAsync(request, caller, fresh, ct);
+        if (result == 409) return 503;
+        if (result != 503) directory = fresh;
+        return result;
+    }
+
+    private async Task<int> DecideAsync(HttpRequest request, AuthenticationHeaderValue caller,
+        DirectorySnapshot snapshot, CancellationToken ct)
+    {
+        var revision = snapshot.Revision;
+        var matches = snapshot.Apis.EnumerateArray().Where(api =>
             api.GetProperty("routes").EnumerateArray().Any(route => Matches(route, request))).Take(2).ToArray();
         if (matches.Length == 0) return 404;
-        if (matches.Length > 1 || string.IsNullOrWhiteSpace(revision)) return 503;
+        if (matches.Length > 1) return 503;
         var entry = matches[0];
         if (!entry.GetProperty("enabled").GetBoolean()) return 403;
         var api = entry.GetProperty("code").GetString();
         var operation = entry.GetProperty("operation").GetString();
         using var decision = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "authorization/v1/decisions"));
-        decision.Headers.Authorization = directory.Headers.Authorization;
+        decision.Headers.Authorization = caller;
         decision.Headers.Add("X-Nexus-Subject-Proof", AuthenticationHeaderValue.Parse(request.Headers.Authorization!).Parameter);
         decision.Content = JsonContent.Create(new
         {
@@ -78,6 +113,7 @@ internal sealed class GatewayAuthorizationMiddleware
             revision, mode = "user", capabilities = Array.Empty<string>()
         });
         using var response = await client.SendAsync(decision, ct);
+        if (response.StatusCode == HttpStatusCode.Conflict) return 409;
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
         {
             // A service credential failure must not invalidate the user's site ticket.

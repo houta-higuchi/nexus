@@ -88,7 +88,13 @@ internal sealed class AdminFilter : IAsyncActionFilter
             && (operation.Count != 1 || operation[0] != AdminRoutes.Code(action)))
             return new StatusCodeResult(403);
         Guid? target = Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id) ? id : null;
-        await access.RequireEndpointAsync(action.MethodInfo, target, ct);
+        return await access.ExecuteEndpointAsync(action.MethodInfo, target, ct,
+            () => InvokeAsync(context, next, unit, ct));
+    }
+
+    private static async Task<IActionResult> InvokeAsync(ActionExecutingContext context, ActionExecutionDelegate next,
+        IUnitOfWork unit, CancellationToken ct)
+    {
         if (!context.ModelState.IsValid) return new BadRequestResult();
         var executed = await next();
         if (executed.Exception != null && !executed.ExceptionHandled)

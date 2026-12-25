@@ -61,14 +61,25 @@ public sealed class GatewayAuthorizationTests
         gateway.DefaultRequestHeaders.Add("X-Nexus-Permissions", "IAM.Users");
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(Users)).StatusCode);
         Assert.Equal(0, target.BusinessRequests);
+        var beforeConflict = target.Directories;
+        target.Conflicts = 1;
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(Users)).StatusCode);
+        Assert.Equal(beforeConflict + 1, target.Directories);
+        target.Conflicts = 2;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await gateway.GetAsync(Users)).StatusCode);
+        Assert.Equal(beforeConflict + 2, target.Directories);
         Assert.Equal(HttpStatusCode.NotFound, (await gateway.GetAsync(Users + "/unknown")).StatusCode);
         Assert.Equal(0, target.BusinessRequests);
 
         await admin.GrantAsync("IAM.Users");
+        var decisions = target.Decisions;
+        var directories = target.Directories;
         var page = await gateway.GetFromJsonAsync<JsonElement>(Users + "?userName=reader");
         Assert.Equal("reader", Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("userName").GetString());
         Assert.Equal(1, target.BusinessRequests);
 
+        Assert.Equal(directories, target.Directories);
+        Assert.Equal(decisions + 1, target.Decisions);
         target.FailDecision = true;
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await gateway.GetAsync(Users)).StatusCode);
         target.FailDecision = false;
@@ -175,6 +186,9 @@ public sealed class GatewayAuthorizationTests
     {
         private readonly AdminFixture admin;
         public int BusinessRequests;
+        public int Decisions;
+        public int Conflicts;
+        public int Directories;
         public bool FailDecision;
 
         public Target(AdminFixture admin)
@@ -196,6 +210,20 @@ public sealed class GatewayAuthorizationTests
 
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
+                if (request.RequestUri!.AbsolutePath == "/authorization/v1/applications/IAM/routes")
+                    Interlocked.Increment(ref target.Directories);
+                if (request.RequestUri.AbsolutePath == "/authorization/v1/decisions")
+                {
+                    Interlocked.Increment(ref target.Decisions);
+                    if (target.Conflicts > 0)
+                    {
+                        target.Conflicts--;
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+                        {
+                            Content = JsonContent.Create(new { code = "Revision", correlationId = "probe" })
+                        });
+                    }
+                }
                 if (target.FailDecision && request.RequestUri!.AbsolutePath == "/authorization/v1/decisions")
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
                     {

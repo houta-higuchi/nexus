@@ -10,6 +10,8 @@
 
 [AdminAccess](Authorization/AdminAccess.cs) 使用契约方法上的权限声明。HTTP 通过控制器接口映射定位声明，应用服务通过 RequireOperationAsync 和 CallerMemberName 定位。委托给本地服务的查询显式传入原契约的方法名。新操作须在契约声明权限，在应用层执行检查，缺失声明一律拒绝。
 
+HTTP 入口独立复核后，通过 [AuthorizationExecution](../../../../framework/src/Nexus.Application/Authorization/AuthorizationExecution.cs) 传递当前用户、租户、操作声明、目标及只读权限集。应用层验证快照绑定的实际声明，即使权限名称相同也不能跨方法使用。没有本次快照的应用服务直调会重新鉴权。当前执行通过后发生撤权，仍允许按本次权限完成，领域校验与并发控制照常执行。
+
 授权服务从当前身份取得用户标识。管理操作复核账号和 IAM 的启用状态及全部所需权限，个人操作校验数据归属。认证中心完成会话校验后，使用已验证的用户标识查询应用列表及有效权限。应用访问权和功能权限的过滤由领域层 ApplicationAccess 负责。
 
 | 操作 | 入口与职责 |
