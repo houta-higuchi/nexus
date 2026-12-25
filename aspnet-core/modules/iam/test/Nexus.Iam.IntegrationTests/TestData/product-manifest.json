@@ -1,0 +1,11 @@
+{
+  "schemaVersion":"1.0","moduleVersion":"1.0.0","baseRevision":"0",
+  "features":[{"code":"Product.View","name":"查看商品"}],
+  "resources":[{"code":"Product","name":"商品","classification":"controlled",
+    "fields":[{"code":"name","type":"string","classification":"ordinary"}]}],
+  "apis":[{"code":"Product.GetList","name":"商品列表","operation":"Product.List",
+    "mode":"feature","subjects":["user"],"enabled":true,
+    "routes":[{"method":"GET","path":"/api/app/product"}],"linkedFeatures":"Product.View",
+    "uses":[{"resource":"Product","action":"Read","purpose":"List","contributingFeatures":["Product.View"],
+      "fieldCeiling":{"name":{"read":"plain","permissions":[]}}}]}]
+}

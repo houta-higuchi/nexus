@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
+using Nexus.Iam.Manifests;
 using Nexus.Iam.Sessions;
 using Volo.Abp.EntityFrameworkCore;
 
@@ -20,6 +21,11 @@ public class IamDbContext : AbpDbContext<IamDbContext>
     public DbSet<BusinessApplication> Applications
     {
         get { return Set<BusinessApplication>(); }
+    }
+
+    public DbSet<PermissionManifest> PermissionManifests
+    {
+        get { return Set<PermissionManifest>(); }
     }
 
     protected override void OnModelCreating(ModelBuilder builder)

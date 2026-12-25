@@ -73,3 +73,23 @@
 ```
 
 消息只用于刷新，不能作为请求授权。对象的单调版本与应用目录的不透明 revision 分别使用。
+
+## 首发部署与目录查询
+
+P1 工单 01 的发布端由 IAM API 宿主承载，部署前通过 DbMigrator 应用 PermissionManifests 迁移。运维人员先在 IAM 注册并启用业务应用，再通过 HTTPS 直连 IAM 协议端点。此阶段仅支持首发及相同内容的重放。
+
+发布身份使用独立的随机 Bearer 凭据。每个发布者使用至少 32 个随机字节的十六进制字符串，原值仅交给获准的发布程序。IAM 配置下列项，`release` 是审计可见的身份名。
+
+| 配置项 | 示例或含义 |
+| --- | --- |
+| `Authorization__Publishers__release__Application` | Sales |
+| `Authorization__Publishers__release__Module` | Order |
+| `Authorization__Publishers__release__TokenHash` | Bearer 原值的 UTF-8 字节计算 SHA-256 后的十六进制摘要 |
+
+每个凭据仅用于单一应用及模块。未配置、身份不唯一或使用普通用户令牌时拒绝发布。撤销时移除对应配置并确保所有副本加载新配置。此用途不签发业务令牌。
+
+具有 `IAM.Applications` 的 IAM 管理员可访问 `GET /api/iam/applications/Sales/modules/Order/manifest?code=Order.GetList`。可选的 code 精确匹配功能、资源或 API 编码，未指定 code 或命中时返回 application、module、revision 和完整 manifest。模块或指定编码不存在时返回 404。
+
+审计中的 actor 为配置中的身份名，application 和 target 分别标识目标应用与模块。ManifestPublished 表示激活，ManifestReplayed 表示幂等重放，ManifestDenied 表示发布凭据或归属不符，ManifestInvalid 和 ManifestConflict 分别记录声明校验失败与版本冲突。管理员按响应中的关联标识查询安全历史。不要将凭据写入清单或审计字段。
+
+首发请求上限为 1 MiB。当前按对象属性无序、数组有序的 JSON 值比较重放内容，租户沿用单租户宿主。首次创建应用目录时使用基线 `0`，已有目录中添加新模块时使用当前应用 revision。当前登记支持 Phone 掩码，强制条件与绑定待执行能力接入后开放，提交未支持的属性会拒绝整份清单。

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestData/product-manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestData/Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

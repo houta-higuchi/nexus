@@ -14,6 +14,8 @@
 
 角色可授予[已知功能](../Nexus.Iam.Domain.Shared/Authorization/Constants/ApplicationGrants.cs)和已登记应用的访问权。ApplicationAccess 仅返回当前应用的授权，缺少对应的 `<应用代码>.Access` 时功能权限全部无效。新应用可以单独授予访问权，例如 `Desk.Access`。
 
+[PermissionManifest](Manifests/Entities/PermissionManifest.cs) 表达应用下一个模块版本的完整声明。创建时由 [ManifestPolicy](Manifests/Policies/ManifestPolicy.cs) 校验结构及资源、用途、字段和功能引用。
+
 ## 查询和执行结果
 
 [会话仓储](Sessions/Repositories/ISessionRepository.cs) 返回 [在线会话投影](Sessions/ReadModels/OnlineSession.cs)。[会话状态](Sessions/Enums/SessionState.cs) 由会话服务判定。用户和角色的 [查询投影](Users/ReadModels/UserDirectoryEntry.cs) 与 [角色授权](Roles/ReadModels/RoleGrants.cs) 分别放在各自的 ReadModels 目录。执行结果见 [UserChange](Users/Results/UserChange.cs)、[RoleChange](Roles/Results/RoleChange.cs) 和 [SecretRotation](Registration/Results/SecretRotation.cs)。
