@@ -104,7 +104,7 @@ public abstract class FileApiTestBase : IAsyncLifetime
 
     protected virtual Task ConfigureStorageAsync() => Task.CompletedTask;
 
-    public async Task InitializeAsync()
+    public virtual async Task InitializeAsync()
     {
         await _environment.StartPostgreSqlAsync();
         var settings = _environment.Settings;

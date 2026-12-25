@@ -1,0 +1,184 @@
+2026-12-24T23:21:42.0198280Z start count=10000000 free=67175354368 {"db" : 8887319, "wal" : 9744627, "temp" : 0, "relations" : null}
+2026-12-24T23:22:18.4205640Z seed end=100000 seconds=36.397
+2026-12-24T23:22:54.7042380Z seed end=200000 seconds=36.290
+2026-12-24T23:23:28.2342090Z seed end=300000 seconds=33.530
+2026-12-24T23:24:03.1745260Z seed end=400000 seconds=34.940
+2026-12-24T23:24:38.5367200Z seed end=500000 seconds=35.361
+2026-12-24T23:25:13.9929300Z seed end=600000 seconds=35.455
+2026-12-24T23:25:48.8372670Z seed end=700000 seconds=34.843
+2026-12-24T23:26:23.0540720Z seed end=800000 seconds=34.216
+2026-12-24T23:27:05.0808090Z seed end=900000 seconds=42.026
+2026-12-24T23:27:45.6981470Z seed end=1000000 seconds=40.616
+2026-12-24T23:27:45.7210130Z after 1000000 free=63594414080 {"db" : 1635007511, "wal" : 3215014781, "temp" : 14000000, "relations" : { "FileVersions" : 204734464, "FileTags" : 237731840, "FileDirectorySources" : 156655616, "FileOperationLogs" : 648388608, "FileDirectories" : 189480960, "Files" : 189186048 }}
+2026-12-24T23:28:11.5569330Z seed end=1100000 seconds=25.834
+2026-12-24T23:28:45.5567800Z seed end=1200000 seconds=33.999
+2026-12-24T23:29:14.0566480Z seed end=1300000 seconds=28.498
+2026-12-24T23:29:38.4076460Z seed end=1400000 seconds=24.349
+2026-12-24T23:30:04.4218260Z seed end=1500000 seconds=26.007
+2026-12-24T23:30:35.5606100Z seed end=1600000 seconds=31.138
+2026-12-24T23:31:10.7205460Z seed end=1700000 seconds=35.159
+2026-12-24T23:31:48.2762920Z seed end=1800000 seconds=37.554
+2026-12-24T23:32:25.4938600Z seed end=1900000 seconds=37.216
+2026-12-24T23:33:08.0688780Z seed end=2000000 seconds=42.551
+2026-12-24T23:33:08.0979070Z after 2000000 free=63528185856 {"db" : 2714819607, "wal" : 5740960602, "temp" : 28000000, "relations" : { "FileVersions" : 409387008, "FileTags" : 475348992, "FileDirectorySources" : 156655616, "FileOperationLogs" : 1096753152, "FileDirectories" : 189480960, "Files" : 378314752 }}
+2026-12-24T23:33:36.6133430Z seed end=2100000 seconds=28.511
+2026-12-24T23:34:06.1773950Z seed end=2200000 seconds=29.561
+2026-12-24T23:34:30.0090190Z seed end=2300000 seconds=23.829
+2026-12-24T23:34:56.8334570Z seed end=2400000 seconds=26.821
+2026-12-24T23:35:20.2144250Z seed end=2500000 seconds=23.380
+2026-12-24T23:35:46.2385460Z seed end=2600000 seconds=26.023
+2026-12-24T23:36:10.6498280Z seed end=2700000 seconds=24.410
+2026-12-24T23:36:36.8181880Z seed end=2800000 seconds=26.165
+2026-12-24T23:37:00.7338350Z seed end=2900000 seconds=23.915
+2026-12-24T23:37:26.8531320Z seed end=3000000 seconds=26.117
+2026-12-24T23:37:26.8660800Z after 3000000 free=63533604864 {"db" : 3803552791, "wal" : 8543839756, "temp" : 42000000, "relations" : { "FileVersions" : 614039552, "FileTags" : 712925184, "FileDirectorySources" : 156655616, "FileOperationLogs" : 1554112512, "FileDirectories" : 189480960, "Files" : 567435264 }}
+2026-12-24T23:37:51.6319650Z seed end=3100000 seconds=24.764
+2026-12-24T23:38:24.4109740Z seed end=3200000 seconds=32.776
+2026-12-24T23:38:58.7181970Z seed end=3300000 seconds=34.304
+2026-12-24T23:39:40.9969300Z seed end=3400000 seconds=42.277
+2026-12-24T23:40:15.7306450Z seed end=3500000 seconds=34.731
+2026-12-24T23:40:42.7296340Z seed end=3600000 seconds=26.998
+2026-12-24T23:41:09.8399530Z seed end=3700000 seconds=27.109
+2026-12-24T23:41:33.8914440Z seed end=3800000 seconds=24.051
+2026-12-24T23:42:01.3281670Z seed end=3900000 seconds=27.436
+2026-12-24T23:42:28.6426830Z seed end=4000000 seconds=27.314
+2026-12-24T23:42:28.6601930Z after 4000000 free=61387550720 {"db" : 4876745751, "wal" : 11862539753, "temp" : 56000000, "relations" : { "FileVersions" : 818683904, "FileTags" : 950542336, "FileDirectorySources" : 156655616, "FileOperationLogs" : 1995915264, "FileDirectories" : 189480960, "Files" : 756555776 }}
+2026-12-24T23:42:53.0977020Z seed end=4100000 seconds=24.437
+2026-12-24T23:43:21.4345830Z seed end=4200000 seconds=28.336
+2026-12-24T23:43:50.4728060Z seed end=4300000 seconds=29.037
+2026-12-24T23:44:15.5019680Z seed end=4400000 seconds=25.027
+2026-12-24T23:44:44.6883280Z seed end=4500000 seconds=29.185
+2026-12-24T23:45:12.5484850Z seed end=4600000 seconds=27.859
+2026-12-24T23:45:41.3061270Z seed end=4700000 seconds=28.757
+2026-12-24T23:46:05.7272500Z seed end=4800000 seconds=24.420
+2026-12-24T23:46:35.5729600Z seed end=4900000 seconds=29.845
+2026-12-24T23:47:03.8167050Z seed end=5000000 seconds=28.243
+2026-12-24T23:47:03.8322750Z after 5000000 free=60272463872 {"db" : 5972417559, "wal" : 15845074299, "temp" : 70000000, "relations" : { "FileVersions" : 1023311872, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 2460254208, "FileDirectories" : 189480960, "Files" : 945668096 }}
+2026-12-24T23:47:15.8076960Z seed end=5100000 seconds=11.973
+2026-12-24T23:47:32.2520770Z seed end=5200000 seconds=16.444
+2026-12-24T23:47:43.9490580Z seed end=5300000 seconds=11.696
+2026-12-24T23:47:59.1953780Z seed end=5400000 seconds=15.264
+2026-12-24T23:48:10.1569520Z seed end=5500000 seconds=10.966
+2026-12-24T23:48:26.3244270Z seed end=5600000 seconds=16.169
+2026-12-24T23:48:38.0038720Z seed end=5700000 seconds=11.680
+2026-12-24T23:48:52.4602320Z seed end=5800000 seconds=14.456
+2026-12-24T23:49:05.0066190Z seed end=5900000 seconds=12.545
+2026-12-24T23:49:17.9053510Z seed end=6000000 seconds=12.898
+2026-12-24T23:49:17.9194490Z after 6000000 free=59691028480 {"db" : 6563855383, "wal" : 18237438930, "temp" : 84000000, "relations" : { "FileVersions" : 1227964416, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 2657869824, "FileDirectories" : 189480960, "Files" : 1134804992 }}
+2026-12-24T23:49:33.3180970Z seed end=6100000 seconds=15.398
+2026-12-24T23:49:46.0013150Z seed end=6200000 seconds=12.684
+2026-12-24T23:50:02.8136660Z seed end=6300000 seconds=16.813
+2026-12-24T23:50:15.0835910Z seed end=6400000 seconds=12.270
+2026-12-24T23:50:32.3082250Z seed end=6500000 seconds=17.224
+2026-12-24T23:50:44.5405320Z seed end=6600000 seconds=12.232
+2026-12-24T23:51:01.2708800Z seed end=6700000 seconds=16.729
+2026-12-24T23:51:14.4829900Z seed end=6800000 seconds=13.212
+2026-12-24T23:51:31.3252990Z seed end=6900000 seconds=16.842
+2026-12-24T23:51:44.9056940Z seed end=7000000 seconds=13.579
+2026-12-24T23:51:44.9204400Z after 7000000 free=60172050432 {"db" : 7150869527, "wal" : 20912683731, "temp" : 98000000, "relations" : { "FileVersions" : 1432608768, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 2851102720, "FileDirectories" : 189480960, "Files" : 1323925504 }}
+2026-12-24T23:52:01.7030790Z seed end=7100000 seconds=16.782
+2026-12-24T23:52:15.4053020Z seed end=7200000 seconds=13.702
+2026-12-24T23:52:32.4042050Z seed end=7300000 seconds=16.998
+2026-12-24T23:52:46.5901350Z seed end=7400000 seconds=14.185
+2026-12-24T23:53:03.9914610Z seed end=7500000 seconds=17.400
+2026-12-24T23:53:20.1497670Z seed end=7600000 seconds=16.158
+2026-12-24T23:53:35.5169300Z seed end=7700000 seconds=15.367
+2026-12-24T23:53:53.0240020Z seed end=7800000 seconds=17.506
+2026-12-24T23:54:06.2477330Z seed end=7900000 seconds=13.223
+2026-12-24T23:54:24.4797980Z seed end=8000000 seconds=18.231
+2026-12-24T23:54:24.5002540Z after 8000000 free=60631879680 {"db" : 7733789199, "wal" : 23994799198, "temp" : 112000000, "relations" : { "FileVersions" : 1637253120, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 3040403456, "FileDirectories" : 189480960, "Files" : 1513046016 }}
+2026-12-24T23:54:39.3336510Z seed end=8100000 seconds=14.833
+2026-12-24T23:54:57.0858590Z seed end=8200000 seconds=17.751
+2026-12-24T23:55:09.7615030Z seed end=8300000 seconds=12.675
+2026-12-24T23:55:26.8958920Z seed end=8400000 seconds=17.134
+2026-12-24T23:55:43.1453440Z seed end=8500000 seconds=16.249
+2026-12-24T23:55:55.9579320Z seed end=8600000 seconds=12.812
+2026-12-24T23:56:13.1159470Z seed end=8700000 seconds=17.157
+2026-12-24T23:56:25.7822170Z seed end=8800000 seconds=12.666
+2026-12-24T23:56:43.1888220Z seed end=8900000 seconds=17.406
+2026-12-24T23:56:58.9812610Z seed end=9000000 seconds=15.792
+2026-12-24T23:56:58.9895570Z after 9000000 free=58048065536 {"db" : 8313070095, "wal" : 27177753498, "temp" : 126000000, "relations" : { "FileVersions" : 1841905664, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 3225911296, "FileDirectories" : 189480960, "Files" : 1702158336 }}
+2026-12-24T23:57:12.7336990Z seed end=9100000 seconds=13.743
+2026-12-24T23:57:30.0506330Z seed end=9200000 seconds=17.316
+2026-12-24T23:57:42.6346220Z seed end=9300000 seconds=12.583
+2026-12-24T23:57:58.7878080Z seed end=9400000 seconds=16.153
+2026-12-24T23:58:16.1476090Z seed end=9500000 seconds=17.359
+2026-12-24T23:58:29.9557680Z seed end=9600000 seconds=13.808
+2026-12-24T23:58:47.7165470Z seed end=9700000 seconds=17.760
+2026-12-24T23:59:03.8892290Z seed end=9800000 seconds=16.172
+2026-12-24T23:59:17.8550350Z seed end=9900000 seconds=13.965
+2026-12-24T23:59:35.9856890Z seed end=10000000 seconds=18.130
+2026-12-24T23:59:36.0040580Z after 10000000 free=57446121472 {"db" : 8893815831, "wal" : 30675580260, "temp" : 140000000, "relations" : { "FileVersions" : 2046550016, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 3412713472, "FileDirectories" : 189480960, "Files" : 1891295232 }}
+2026-12-24T23:59:36.0102530Z history seconds=2273.95 free=57446121472 {"db" : 8893815831, "wal" : 30675580260, "temp" : 140000000, "relations" : { "FileVersions" : 2046550016, "FileTags" : 1188143104, "FileDirectorySources" : 156655616, "FileOperationLogs" : 3412713472, "FileDirectories" : 189480960, "Files" : 1891295232 }}
+2026-12-24T23:59:50.1490630Z seed end=10100000 seconds=14.138
+2026-12-25T00:00:11.2254470Z seed seconds=2309.17 free=57432854528 {"db" : 8951718415, "wal" : 30990585219, "temp" : 141400000, "relations" : { "FileVersions" : 2067013632, "FileTags" : 1188175872, "FileDirectorySources" : 156655616, "FileOperationLogs" : 3431276544, "FileDirectories" : 189480960, "Files" : 1910202368 }}
+2026-12-25T00:00:38.2495550Z page=1 ms=3220.4
+2026-12-25T00:00:39.5328540Z page=2 ms=1282.7
+2026-12-25T00:00:42.1277820Z page=10000 ms=2594.8
+2026-12-25T00:01:42.1882820Z ordinary n=100 p50=8765.377 p95=8792.731 max=8797.943
+2026-12-25T00:01:42.1947170Z publication_ms {"n" : 100, "p50" : 1173.021, "p95" : 1221.851, "max" : 1309.639}
+2026-12-25T00:01:42.1955650Z ordinary seconds=8.824 failures=0
+2026-12-25T00:01:42.2023620Z ordinary rssMaxBytes=333090816
+2026-12-25T00:02:15.8102100Z large seconds=27.974 completeMs=10682.56 failures=0 n=128 p50=99.875 p95=122.608 max=246.075
+2026-12-25T00:02:15.8224740Z publication_ms {"n" : 1, "p50" : 15.699, "p95" : 15.699, "max" : 15.699}
+2026-12-25T00:02:15.8242460Z large rssMaxBytes=352251904
+2026-12-25T00:02:16.3465320Z after transfers free=54135922688 {"db" : 8980159511, "wal" : 30992152970, "temp" : 1515919296, "relations" : { "UploadSessions" : 27697152, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 156655616, "FileOperationLogs" : 3431317504, "FileDirectories" : 189480960, "Files" : 1910235136 }}
+2026-12-25T00:02:35.8495290Z checkpoint=500 committed=750
+2026-12-25T00:02:39.6891640Z independent=completed ms=3838.7
+2026-12-25T00:02:39.6929360Z worker rssMaxBytes=165920768
+2026-12-25T00:02:46.3745360Z expired, restarting
+2026-12-25T00:04:50.0044240Z processed=101500 seconds=141.36 free=54069727232 {"db" : 9052757015, "wal" : 31491741858, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 186949632, "FileOperationLogs" : 3453059072, "FileDirectories" : 209616896, "Files" : 1910235136 }}
+2026-12-25T00:06:59.2789410Z processed=201500 seconds=270.65 free=55075373056 {"db" : 9123888151, "wal" : 32039399597, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 217145344, "FileOperationLogs" : 3474120704, "FileDirectories" : 229474304, "Files" : 1910235136 }}
+2026-12-25T00:09:05.7159340Z processed=300500 seconds=397.06 free=56081866752 {"db" : 9197911063, "wal" : 32608372167, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 249831424, "FileOperationLogs" : 3495280640, "FileDirectories" : 249610240, "Files" : 1910235136 }}
+2026-12-25T00:11:14.9855980Z processed=400000 seconds=526.36 free=55992004608 {"db" : 9264962583, "wal" : 33188537760, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 276922368, "FileOperationLogs" : 3515916288, "FileDirectories" : 268918784, "Files" : 1910235136 }}
+2026-12-25T00:13:27.2864850Z processed=501500 seconds=658.61 free=55921262592 {"db" : 9338485783, "wal" : 33808073557, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 308740096, "FileOperationLogs" : 3537264640, "FileDirectories" : 289234944, "Files" : 1910235136 }}
+2026-12-25T00:15:36.5612550Z processed=600000 seconds=787.92 free=55827533824 {"db" : 9412516887, "wal" : 34419311304, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 341762048, "FileOperationLogs" : 3558326272, "FileDirectories" : 309182464, "Files" : 1910235136 }}
+2026-12-25T00:17:51.8389000Z processed=700500 seconds=923.20 free=55749775360 {"db" : 9482222615, "wal" : 35054031432, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 370302976, "FileOperationLogs" : 3579740160, "FileDirectories" : 328949760, "Files" : 1910235136 }}
+2026-12-25T00:20:07.0374460Z processed=801500 seconds=1058.42 free=56759971840 {"db" : 9550887959, "wal" : 35690993522, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 398016512, "FileOperationLogs" : 3601047552, "FileDirectories" : 348545024, "Files" : 1910235136 }}
+2026-12-25T00:22:22.4091150Z processed=901000 seconds=1193.77 free=56677912576 {"db" : 9621888023, "wal" : 36322331260, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 427933696, "FileOperationLogs" : 3622461440, "FileDirectories" : 368214016, "Files" : 1910235136 }}
+2026-12-25T00:24:34.6363060Z processed=1000000 seconds=1326.01 free=56615108608 {"db" : 9695280151, "wal" : 37117360504, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 460300288, "FileOperationLogs" : 3643432960, "FileDirectories" : 388227072, "Files" : 1910235136 }}
+2026-12-25T00:26:52.9743160Z processed=1100500 seconds=1464.35 free=56535719936 {"db" : 9770794007, "wal" : 37816638778, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 494010368, "FileOperationLogs" : 3664928768, "FileDirectories" : 408567808, "Files" : 1910235136 }}
+2026-12-25T00:28:41.2009080Z processed=1201000 seconds=1572.56 free=54282035200 {"db" : 9845472279, "wal" : 38495222323, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 526245888, "FileOperationLogs" : 3686916096, "FileDirectories" : 429023232, "Files" : 1910235136 }}
+2026-12-25T00:30:17.3647150Z processed=1300500 seconds=1668.74 free=55298736128 {"db" : 9916005399, "wal" : 39335969874, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 555417600, "FileOperationLogs" : 3708542976, "FileDirectories" : 448610304, "Files" : 1910235136 }}
+2026-12-25T00:31:56.5355980Z processed=1402500 seconds=1767.91 free=55227641856 {"db" : 9986456599, "wal" : 40090911758, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 584040448, "FileOperationLogs" : 3730464768, "FileDirectories" : 468525056, "Files" : 1910235136 }}
+2026-12-25T00:33:32.7237120Z processed=1500000 seconds=1864.09 free=55129948160 {"db" : 10053909527, "wal" : 40928433397, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 611082240, "FileOperationLogs" : 3751886848, "FileDirectories" : 487505920, "Files" : 1910235136 }}
+2026-12-25T00:35:17.8908340Z processed=1602000 seconds=1969.28 free=55045115904 {"db" : 10124532759, "wal" : 41747458015, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 639811584, "FileOperationLogs" : 3773931520, "FileDirectories" : 507486208, "Files" : 1910235136 }}
+2026-12-25T00:37:24.2046080Z processed=1700000 seconds=2095.56 free=55027806208 {"db" : 10194320407, "wal" : 42663410854, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 668377088, "FileOperationLogs" : 3795304448, "FileDirectories" : 526753792, "Files" : 1910235136 }}
+2026-12-25T00:39:21.4303010Z processed=1802500 seconds=2212.82 free=54937845760 {"db" : 10268572695, "wal" : 43478235390, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 700178432, "FileOperationLogs" : 3817619456, "FileDirectories" : 547151872, "Files" : 1910235136 }}
+2026-12-25T00:41:09.7008530Z processed=1900000 seconds=2321.10 free=54919958528 {"db" : 10340473879, "wal" : 44472476888, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 731627520, "FileOperationLogs" : 3838795776, "FileDirectories" : 566714368, "Files" : 1910235136 }}
+2026-12-25T00:43:13.0080280Z processed=2000500 seconds=2444.38 free=54879674368 {"db" : 10415143959, "wal" : 45481406065, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 764256256, "FileOperationLogs" : 3860586496, "FileDirectories" : 586964992, "Files" : 1910235136 }}
+2026-12-25T00:45:13.2350510Z processed=2102500 seconds=2564.62 free=52579319808 {"db" : 10491388431, "wal" : 46506020973, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 797810688, "FileOperationLogs" : 3882868736, "FileDirectories" : 607404032, "Files" : 1910235136 }}
+2026-12-25T00:46:58.4322130Z processed=2201000 seconds=2669.82 free=52484173824 {"db" : 10566073367, "wal" : 47516187993, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 830676992, "FileOperationLogs" : 3904462848, "FileDirectories" : 627630080, "Files" : 1910235136 }}
+2026-12-25T00:48:40.6277890Z processed=2301000 seconds=2772.03 free=53477605376 {"db" : 10639924247, "wal" : 48560489849, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 862740480, "FileOperationLogs" : 3926106112, "FileDirectories" : 647766016, "Files" : 1910235136 }}
+2026-12-25T00:50:22.9226980Z processed=2400500 seconds=2874.35 free=53396721664 {"db" : 10712701975, "wal" : 49667646391, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 893698048, "FileOperationLogs" : 3947839488, "FileDirectories" : 667860992, "Files" : 1910235136 }}
+2026-12-25T00:52:17.1452380Z processed=2500500 seconds=2988.58 free=54364598272 {"db" : 10785283095, "wal" : 50814411423, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 923992064, "FileOperationLogs" : 3970064384, "FileDirectories" : 687710208, "Files" : 1910235136 }}
+2026-12-25T00:54:32.4992920Z processed=2601500 seconds=3123.90 free=54249529344 {"db" : 10857520151, "wal" : 52024799142, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 953917440, "FileOperationLogs" : 3992469504, "FileDirectories" : 707674112, "Files" : 1910235136 }}
+2026-12-25T00:56:44.8115000Z processed=2700000 seconds=3256.24 free=54216196096 {"db" : 10926562327, "wal" : 53206314282, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 981925888, "FileOperationLogs" : 4013973504, "FileDirectories" : 727195648, "Files" : 1910235136 }}
+2026-12-25T00:59:00.1175830Z processed=2801000 seconds=3391.52 free=54223372288 {"db" : 10996341783, "wal" : 54419431748, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1010294784, "FileOperationLogs" : 4035985408, "FileDirectories" : 746602496, "Files" : 1910235136 }}
+2026-12-25T01:01:06.4164070Z processed=2902000 seconds=3517.84 free=52038037504 {"db" : 11066489879, "wal" : 55711825015, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1038221312, "FileOperationLogs" : 4058316800, "FileDirectories" : 766353408, "Files" : 1910235136 }}
+2026-12-25T01:02:48.7048780Z processed=3002500 seconds=3620.12 free=51938729984 {"db" : 11137113111, "wal" : 57059430303, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1066549248, "FileOperationLogs" : 4080746496, "FileDirectories" : 786341888, "Files" : 1910235136 }}
+2026-12-25T01:04:30.8919370Z processed=3101500 seconds=3722.36 free=52926681088 {"db" : 11205729303, "wal" : 58313388061, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1094557696, "FileOperationLogs" : 4102193152, "FileDirectories" : 805494784, "Files" : 1910235136 }}
+2026-12-25T01:06:13.0698560Z processed=3200000 seconds=3824.54 free=52861689856 {"db" : 11274771479, "wal" : 59736693020, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1122697216, "FileOperationLogs" : 4123811840, "FileDirectories" : 824754176, "Files" : 1910235136 }}
+2026-12-25T01:08:01.3254980Z processed=3300500 seconds=3932.76 free=52823732224 {"db" : 11346869271, "wal" : 61070135703, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1152393216, "FileOperationLogs" : 4146249728, "FileDirectories" : 844562432, "Files" : 1910235136 }}
+2026-12-25T01:09:49.5080400Z processed=3402500 seconds=4040.97 free=53840277504 {"db" : 11419786263, "wal" : 62590979218, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1182695424, "FileOperationLogs" : 4168941568, "FileDirectories" : 864624640, "Files" : 1910235136 }}
+2026-12-25T01:11:37.6725960Z processed=3501000 seconds=4149.14 free=53771087872 {"db" : 11491236887, "wal" : 64022696322, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1212612608, "FileOperationLogs" : 4191051776, "FileDirectories" : 884031488, "Files" : 1910235136 }}
+2026-12-25T01:13:32.0442650Z processed=3601500 seconds=4263.48 free=53735010304 {"db" : 11564956695, "wal" : 65468546037, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1243594752, "FileOperationLogs" : 4213538816, "FileDirectories" : 904101888, "Files" : 1910235136 }}
+2026-12-25T01:15:26.2397570Z processed=3700500 seconds=4377.70 free=53701357568 {"db" : 11638152215, "wal" : 67016168797, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1274806272, "FileOperationLogs" : 4235853824, "FileDirectories" : 923762688, "Files" : 1910235136 }}
+2026-12-25T01:17:23.4506540Z processed=3802000 seconds=4494.91 free=52492795904 {"db" : 11713141783, "wal" : 68580740540, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1307533312, "FileOperationLogs" : 4257996800, "FileDirectories" : 943980544, "Files" : 1910235136 }}
+2026-12-25T01:19:11.7030160Z processed=3902500 seconds=4603.15 free=51349258240 {"db" : 11787852823, "wal" : 70138540596, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1339670528, "FileOperationLogs" : 4280246272, "FileDirectories" : 964419584, "Files" : 1910235136 }}
+2026-12-25T01:20:53.8974090Z processed=4001500 seconds=4705.34 free=51313958912 {"db" : 11862014999, "wal" : 71666129574, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1372446720, "FileOperationLogs" : 4302061568, "FileDirectories" : 983965696, "Files" : 1910235136 }}
+2026-12-25T01:22:39.1401620Z processed=4102000 seconds=4810.56 free=52257759232 {"db" : 11937815575, "wal" : 73260529979, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1405247488, "FileOperationLogs" : 4324540416, "FileDirectories" : 1004511232, "Files" : 1910235136 }}
+2026-12-25T01:24:24.3334800Z processed=4202000 seconds=4915.77 free=52189650944 {"db" : 12012723223, "wal" : 74859553755, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1437966336, "FileOperationLogs" : 4346658816, "FileDirectories" : 1024573440, "Files" : 1910235136 }}
+2026-12-25T01:26:12.5301750Z processed=4303000 seconds=5023.97 free=52118478848 {"db" : 12088179735, "wal" : 76509469620, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1470668800, "FileOperationLogs" : 4369137664, "FileDirectories" : 1044668416, "Files" : 1910235136 }}
+2026-12-25T01:28:00.7691590Z processed=4400000 seconds=5132.18 free=52034260992 {"db" : 12160556055, "wal" : 78124847205, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1501708288, "FileOperationLogs" : 4390600704, "FileDirectories" : 1064656896, "Files" : 1910235136 }}
+2026-12-25T01:30:00.9708950Z processed=4501000 seconds=5252.40 free=51976683520 {"db" : 12235963415, "wal" : 79796197296, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1533796352, "FileOperationLogs" : 4413399040, "FileDirectories" : 1085177856, "Files" : 1910235136 }}
+2026-12-25T01:32:04.1578890Z processed=4600500 seconds=5375.61 free=52979159040 {"db" : 12310502423, "wal" : 81463883910, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1565605888, "FileOperationLogs" : 4435722240, "FileDirectories" : 1105567744, "Files" : 1910235136 }}
+2026-12-25T01:34:13.4156390Z processed=4700500 seconds=5504.85 free=52925956096 {"db" : 12384631831, "wal" : 83168082380, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1597038592, "FileOperationLogs" : 4457971712, "FileDirectories" : 1126006784, "Files" : 1910235136 }}
+2026-12-25T01:36:25.8114780Z processed=4802000 seconds=5637.10 free=52806144000 {"db" : 12458843159, "wal" : 84927913377, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1628749824, "FileOperationLogs" : 4480262144, "FileDirectories" : 1146224640, "Files" : 1910235136 }}
+2026-12-25T01:38:32.0708700Z processed=4900000 seconds=5763.50 free=52732366848 {"db" : 12529966103, "wal" : 86617710433, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1658347520, "FileOperationLogs" : 4501897216, "FileDirectories" : 1166024704, "Files" : 1910235136 }}
+2026-12-25T01:41:02.5137690Z processed=5000000 seconds=5913.96 free=52615393280 {"db" : 12601515031, "wal" : 88362238940, "temp" : 1515919296, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1688010752, "FileOperationLogs" : 4523950080, "FileDirectories" : 1185947648, "Files" : 1910235136 }}
+2026-12-25T01:41:02.5179480Z completed=5000000 seconds=5913.97
+2026-12-25T01:41:02.5400720Z worker rssMaxBytes=179793920
+2026-12-25T01:41:02.5935050Z archive_ms {"n" : 5000, "p50" : 0.793, "p95" : 1.705, "max" : 248.166}
+2026-12-25T01:42:00.1124760Z tasks {"count" : 105, "retries" : 0, "failed" : 0}
+2026-12-25T01:42:00.1309390Z verified free=49394802688 {"db" : 12601515031, "wal" : 88362262194, "temp" : 2187270080, "relations" : { "UploadSessions" : 27721728, "FileVersions" : 2067054592, "FileTags" : 1188175872, "FileDirectorySources" : 1688010752, "FileOperationLogs" : 4523950080, "FileDirectories" : 1185947648, "Files" : 1910235136 }}

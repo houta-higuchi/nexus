@@ -77,3 +77,28 @@ NEXUS_BROWSER=1 dotnet test "$iam" --no-build -m:1 --filter FullyQualifiedName~F
 ```
 
 浏览器通过真实登录页进入 File Admin。API 测试中间件只在第一次收到第 2 片时断开连接，不伪造响应。页面刷新后重选原件，验证请求次数、文件版本、路径、标签和下载摘要。S3 站点通过存储管理接口创建实例并显式切换默认值。File 测试工程中的外部预览另需上述 kkFileView 配置。
+
+## 隔离容量验证
+
+[工单 20](../../../../../docs/file/organization/changes/0011-capacity.md) 的[用例](Capacity/CapacityTests.cs)默认跳过。每次通过[脚本](Capacity/run.py)启动临时的 PostgreSQL 16 集群、回环 Kestrel、独立 Worker 子进程和本机磁盘目录。按顺序完成历史与日增造数、实传、进程中断及重算接管。三项共享本次数据库和存储，均通过才算通过。脚本需要非 root 用户、Python 3.9+、.NET 10 及本机 PostgreSQL 16 的 initdb、pg_ctl 和 psql。先验证 PGBIN 指向同一套程序。不要向常规测试进程导出脚本内部的 NEXUS_FILE_CAPACITY、连接和目录参数。
+
+从 aspnet-core 目录执行，PGBIN 使用本机安装目录。全量需要长时间独占临时空间，至少留 40 GiB，测试期间保留 10 GiB 余量。先运行校准以检查环境和预估资源。
+
+```sh
+export DOTNET_PROCESSOR_COUNT=4
+unset Audit__RetentionDays NEXUS_FILE_TEST_S3
+export PGBIN="$(pg_config --bindir)"
+file=modules/file/test/Nexus.File.IntegrationTests
+dotnet build "$file" -m:1
+python3 "$file/Capacity/run.py" pilot
+python3 "$file/Capacity/run.py" full
+```
+
+脚本在测试工程的 obj/capacity-run-随机标识/ 保存 metrics.log 和 TRX。临时数据库使用 UTF8、C 排序和 SCRAM 随机凭据，保留同步提交和 fsync。临时数据随脚本退出删除。强制中断时，按启动输出的精确 data 路径用 pg_ctl status 检查，只停止本次实例再清理该次目录。
+
+| 参数 | 历史文件 | 日增 | 手动目录 | 规则匹配 |
+| --- | ---: | ---: | ---: | ---: |
+| pilot | 100,000 | 1,000 | 10,000 | 50,000 |
+| full | 10,000,000 | 100,000 | 1,000,000 | 5,000,000 |
+
+两组均实际发起 100 个并发客户端请求、128 片共 1 GiB 的上传和完整回读。每份历史文件有一个版本，使用相同的真实 Blob。第一份有 50 个普通标签，其他匹配文件各有一个，其余文件无标签。造数保留约束、索引及操作历史触发器。每日增量是同一批次新增的文件元数据及版本，传输速度单独测量。压测与受控故障使用测试身份。归档进度、启动和最终检查以 UTC 记录。内存为每 100 毫秒采样 RSS 的最大值，传输包括同进程 Kestrel 和测试客户端。事务时间为 PostgreSQL 事务开始至延迟触发器运行，以毫秒计，不含最终 WAL 刷盘。发布逐条计时，重算每 1,000 份取一份。
