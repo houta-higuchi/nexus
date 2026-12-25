@@ -64,6 +64,10 @@ export Nacos__DataId=iam-api.json
 
 接口字段和操作示例见[后端说明](../../../README.md)。缺少有效凭据返回 401，权限不足返回 403，认证中心不可用时返回 503。若通过网关写入时收到 403，还应检查本站 Origin 和 `X-Nexus-CSRF` 请求头。
 
+## 授权缓存和变更通知
+
+部署前应用 AuthorizationFreshness 迁移。可单独启用授权缓存和 RabbitMQ 通知。连接、开关、角色版本和回退步骤见[授权与角色查询](../../../../docs/iam/authorization/policy-engine.md#p1-应用与角色授权)。[发送作业](BackgroundServices/PermissionChangeJob.cs)只在启用通知时启动，授权查询不等待消息。
+
 ## 验证
 
 在 `aspnet-core/` 下执行。测试通过 Docker 启动隔离数据库。

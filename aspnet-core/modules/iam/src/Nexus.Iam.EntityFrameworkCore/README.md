@@ -26,6 +26,10 @@
 - [SecurityLogInterceptor](Interceptors/SecurityLogInterceptor.cs) 为新建的 Nexus 和 Nexus.DbMigrator 安全日志补齐缺失的时间和关联标识，时间来自注入的 `TimeProvider`，按 UTC 写入，按允许列表过滤额外字段。
 - [UniqueConstraintInterceptor](Interceptors/UniqueConstraintInterceptor.cs) 使用 [PostgreSQL 分类](../../../../framework/src/Nexus.EntityFrameworkCore.PostgreSql/Diagnostics/PostgreSqlErrors.cs)，只将异步保存时的唯一约束冲突转换成 `Nexus.Iam:DuplicateRecord`，保留原始更新异常及驱动异常。其余异常交给 EF 和 ABP 处理。乐观并发异常在管理 API 返回 409 及 `Nexus.Iam:ConcurrencyConflict`，在个人资料返回 412。
 
+## 授权缓存
+
+[角色仓储](Repositories/Roles/EfCoreRoleRepository.cs)通过[授权缓存](Repositories/Roles/AuthorizationCache.cs)校验当前主体、应用和全部直接角色的授权版本。配置与故障行为见[版本与缓存](../../../../../docs/iam/authorization/policy-engine.md#p1-应用与角色授权)。未配置独立授权 Redis 时沿用数据库查询。未启用应用和非活跃用户没有有效许可。
+
 ## 数据变更
 
 `IamDbContext` 位于 `Nexus.Iam.EntityFrameworkCore`，迁移与快照位于其子命名空间 `Migrations`。历史快照中的 `Nexus.Iam.BusinessApplication`、`Nexus.Iam.UnifiedSession` 对应当前的 `Nexus.Iam.Applications.BusinessApplication`、`Nexus.Iam.Sessions.UnifiedSession`。保持既有表映射，使用 `PersistenceTests` 验证没有待迁移的模型差异。

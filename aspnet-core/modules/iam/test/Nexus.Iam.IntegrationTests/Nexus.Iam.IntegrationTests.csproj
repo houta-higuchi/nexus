@@ -6,6 +6,7 @@
     <ProjectReference Include="../../../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="../../../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <ProjectReference Include="../../../../framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />

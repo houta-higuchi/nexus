@@ -11,13 +11,16 @@ namespace Nexus.Iam.EntityFrameworkCore.Roles;
 
 public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
 {
+    private readonly AuthorizationCache cache;
     private readonly IDbContextProvider<IamDbContext> databases;
     private readonly Volo.Abp.Guids.IGuidGenerator ids;
 
-    public EfCoreRoleRepository(IDbContextProvider<IamDbContext> databases, Volo.Abp.Guids.IGuidGenerator ids)
+    public EfCoreRoleRepository(IDbContextProvider<IamDbContext> databases, Volo.Abp.Guids.IGuidGenerator ids,
+        AuthorizationCache cache)
     {
         this.databases = databases;
         this.ids = ids;
+        this.cache = cache;
     }
 
     private static IQueryable<string> Grants(IamDbContext db, Guid userId) =>
@@ -71,7 +74,10 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
     public async Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        return await Grants(db, userId).Where(n => n.StartsWith(code + ".")).Distinct().ToListAsync(ct);
+        return await cache.GetAsync(db, userId, code, () => Grants(db, userId).Where(n => n.StartsWith(code + ".")
+            && db.Applications.Any(app => app.Code == code && app.Enabled)
+            && db.Set<IdentityUser>().Any(user => user.Id == userId && user.IsActive && !user.IsDeleted))
+            .Distinct().ToListAsync(ct), ct);
     }
 
     public async Task<List<BusinessApplication>> AccessibleAsync(Guid userId, int page, CancellationToken ct)
