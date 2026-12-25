@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 
 interface FileRef { fileId: string; versionId: string }
@@ -22,6 +23,16 @@ export interface TextSource extends FileRef {
   excerpt: string;
 }
 
+export interface Measurements {
+  deviceId: string;
+  from: string;
+  to: string;
+  records: { at: string; celsius: number }[];
+  excerpt: string;
+}
+
+type Source = TextSource | Measurements;
+
 export interface VerifiedClaim {
   kind: 'fact' | 'inference' | 'gap';
   text: string;
@@ -33,8 +44,35 @@ export const alarmInference = '超过上限可能触发报警，实际原因仍�
 
 const review = 'OCR 识别结果需复核，请对照原图检查报警编号、小数点和单位，暂不能确定上限。';
 
-function needsReview(source: TextSource) {
-  return source.locator && 'method' in source.locator && source.locator.method === 'ocr';
+function needsReview(source: Source) {
+  return 'fileId' in source && source.locator && 'method' in source.locator && source.locator.method === 'ocr';
+}
+
+export const versionConflict = '两版手册的适用范围和温度上限不同，无法确认哪一版更权威。请先核对机组。';
+
+export const measurementInference = '有实测值高于该版上限，可能与报警有关。手册是否适用以及故障原因仍需现场核实。';
+
+function clause(source: TextSource) {
+  const match = /^(E\d{3}) 适用于([\p{Script=Han}]{1,32})，上限为 (\d{1,4}(?:\.\d{1,3})?)℃。$/u.exec(source.excerpt);
+  if (match) return { code: match[1], scope: match[2], limit: Number(match[3]) };
+}
+
+function supportsInference(text: string, sources: Source[]) {
+  const [first, second] = sources;
+  if (!first || !('fileId' in first)) return false;
+  if (text === measurementInference) {
+    const limit = clause(first);
+    return limit && sources.length === 2 && second && 'deviceId' in second &&
+      limit.code === second.deviceId && second.records.some(r => r.celsius > limit.limit);
+  }
+  if (text === alarmInference) {
+    return !second && /^E\d{3} 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.test(first.excerpt);
+  }
+  if (text !== versionConflict || !second || !('fileId' in second) || sources.length !== 2 ||
+      first.fileId !== second.fileId || first.versionId === second.versionId) return false;
+  const left = clause(first);
+  const right = clause(second);
+  return left && right && left.code === right.code && left.scope !== right.scope && left.limit !== right.limit;
 }
 
 function gap(hasSource: boolean): VerifiedClaim {
@@ -47,7 +85,7 @@ function gap(hasSource: boolean): VerifiedClaim {
 
 export class EvidenceBook {
   private readonly entries = new Map<string, {
-    runId: string; toolCallId: string; source: TextSource; fingerprint: string;
+    runId: string; toolCallId: string; source: Source; fingerprint: string;
   }>();
 
   constructor(private readonly runId: string, private readonly files: FileRef[]) {}
@@ -69,6 +107,32 @@ export class EvidenceBook {
         (!['ocr', 'text'].includes(locator.method) || locator.parseId !== source.parseId ||
          (locator.kind === 'image' && locator.method !== 'ocr') ||
          !Number.isSafeInteger(locator.page) || locator.page < 1)) throw new Error('页面来源无效');
+    return this.add(toolCallId, source);
+  }
+
+  registerMeasurements(toolCallId: string, source: Measurements) {
+    if (!toolCallId || toolCallId.length > 128 || !/^E\d{3}$/.test(source.deviceId) ||
+        !source.excerpt || source.excerpt.length > 1024 || !source.records.length ||
+        source.records.length > 5 || source.records.some(r => !Number.isFinite(r.celsius) ||
+          !(source.from <= r.at && r.at < source.to) || !source.excerpt.includes(r.at + ' ' + r.celsius + '℃'))) {
+      throw new Error('无效测量记录');
+    }
+    return this.add(toolCallId, source);
+  }
+
+  devices() {
+    return [...this.entries.values()].flatMap(({ source }) => 'deviceId' in source ? [source.deviceId] : []);
+  }
+
+  private add(toolCallId: string, source: Source) {
+    for (const [evidenceId, { source: prior }] of this.entries) {
+      if (isDeepStrictEqual(prior, source)) {
+        return { evidenceId, excerpt: needsReview(prior) ? review : prior.excerpt };
+      }
+      if ('fileId' in source && 'fileId' in prior &&
+          prior.fileId === source.fileId && prior.versionId === source.versionId &&
+          prior.parseId === source.parseId && prior.blockId === source.blockId) throw new Error('来源内容不一致');
+    }
     const evidenceId = 'ev_' + randomUUID();
     this.entries.set(evidenceId, {
       runId: this.runId, toolCallId, source: structuredClone(source),
@@ -87,8 +151,9 @@ export class EvidenceBook {
   restore(sources: ReturnType<EvidenceBook['verifyForStorage']>['sources']) {
     this.entries.clear();
     for (const [id, entry] of sources) {
-      if (entry.runId === this.runId && this.files.some(f =>
-        f.fileId === entry.source.fileId && f.versionId === entry.source.versionId)) {
+      const { source } = entry;
+      if (entry.runId === this.runId && ('deviceId' in source || this.files.some(f =>
+        f.fileId === source.fileId && f.versionId === source.versionId))) {
         this.entries.set(id, entry);
       }
     }
@@ -97,6 +162,13 @@ export class EvidenceBook {
   locate(evidenceId: string) {
     const entry = this.entries.get(evidenceId);
     if (!entry || entry.runId !== this.runId) return;
+    if ('deviceId' in entry.source) {
+      const { deviceId, from, to, excerpt } = entry.source;
+      return {
+        evidenceId, source: { deviceId }, title: '合成设备上报', excerpt,
+        locator: { kind: 'measurements' as const, from, to, label: from + ' 至 ' + to + '（不含终点）' },
+      };
+    }
     const { fileId, versionId, title, line, excerpt } = entry.source;
     return {
       evidenceId, source: { fileId, versionId }, title, excerpt,
@@ -112,25 +184,29 @@ export class EvidenceBook {
     if (!Array.isArray(claims) || !claims.length || claims.length > 16) return [rejected()];
     const numbers = new Map<string, number>();
     return claims.map(claim => {
-      if (!claim || !Array.isArray(claim.evidenceIds) || claim.evidenceIds.length !== 1 ||
+      if (!claim || !Array.isArray(claim.evidenceIds) || !claim.evidenceIds.length || claim.evidenceIds.length > 16 ||
           Object.keys(claim).some(k => !['kind', 'text', 'evidenceIds'].includes(k))) return rejected();
-      const [evidenceId] = claim.evidenceIds;
-      const entry = this.entries.get(evidenceId);
-      if (!entry || entry.runId !== this.runId) return rejected();
-      if (needsReview(entry.source)) {
+      const evidenceIds = [...new Set<string>(claim.evidenceIds)];
+      const sources: Source[] = [];
+      for (const id of evidenceIds) {
+        const entry = this.entries.get(id);
+        if (!entry || entry.runId !== this.runId) return rejected();
+        sources.push(entry.source);
+      }
+      const { kind, text } = claim;
+      const requiresReview = sources.some(needsReview);
+      if (!requiresReview && !(kind === 'fact' && sources.every(source => source.excerpt === text) ||
+            kind === 'inference' && supportsInference(text, sources))) return rejected();
+      const citations = evidenceIds.map(evidenceId => {
         const number = numbers.get(evidenceId) ?? numbers.size + 1;
         numbers.set(evidenceId, number);
-        return { kind: 'gap', text: review, evidenceIds: [evidenceId], citations: [{ evidenceId, number }] };
-      }
-      // 文本首版只接受整行原文和一条带限制的受控推断，不做自由释义匹配。
-      const { excerpt } = entry.source;
-      const { kind, text } = claim;
-      const supported = kind === 'fact' && text === excerpt ||
-        kind === 'inference' && /^E\d{3} 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.test(excerpt) && text === alarmInference;
-      if (!supported) return rejected();
-      const number = numbers.get(evidenceId) ?? numbers.size + 1;
-      numbers.set(evidenceId, number);
-      return { kind, text, evidenceIds: [evidenceId], citations: [{ evidenceId, number }] };
+        return { evidenceId, number };
+      });
+      if (requiresReview) return { kind: 'gap', text: review, evidenceIds, citations };
+      const file = sources[0]!;
+      const showVersion = kind === 'fact' && sources.length === 1 || text === measurementInference;
+      const label = showVersion && 'fileId' in file && clause(file) ? file.versionId + ' · ' : '';
+      return { kind, text: label + text, evidenceIds, citations };
     });
   }
 }

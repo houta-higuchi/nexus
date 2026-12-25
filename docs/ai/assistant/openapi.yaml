@@ -402,16 +402,19 @@ paths:
         schema: { $ref: '#/components/schemas/Id' }
     get:
       operationId: getFileEvidence
-      summary: 核验当前 Run 中的文件引用
+      summary: 核验当前 Run 中的文件或设备上报引用
       description: |
         先核实证据归属及原版本权限。只返回允许展示的定位，预览及下载由 File 独立授权。
-        当前仅支持所选合成文本的已发布引用。未被采纳、未知、跨 Run 或跨用户的证据均返回 404。
+        合成设备上报另行复核设备权限。未被采纳、未知、跨 Run 或跨用户的证据均返回 404。
       responses:
         '200':
-          description: 仅文件来源。其他来源类型随相应功能评审
+          description: 原始文件版本或合成设备查询的受控摘要
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/FileEvidence' }
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/FileEvidence' }
+                  - { $ref: '#/components/schemas/MeasurementEvidence' }
         '401': { description: 身份无效 }
         '403': { description: 无应用或操作权限 }
         '404': { description: 资源不存在或不可见 }
@@ -614,6 +617,26 @@ components:
       required: [commandId]
       properties:
         commandId: { $ref: '#/components/schemas/Id' }
+    MeasurementEvidence:
+      type: object
+      required: [evidenceId, source, title, locator, excerpt]
+      properties:
+        evidenceId: { $ref: '#/components/schemas/Id' }
+        source:
+          type: object
+          required: [deviceId]
+          properties:
+            deviceId: { type: string, pattern: '^E[0-9]{3}$' }
+        title: { type: string }
+        excerpt: { type: string, description: 含时间戳、读数、固定规则和缺失时间的合成摘要 }
+        locator:
+          type: object
+          required: [kind, label, from, to]
+          properties:
+            kind: { type: string, enum: [measurements] }
+            label: { type: string }
+            from: { type: string, format: date-time, description: 含起点 }
+            to: { type: string, format: date-time, description: 不含终点 }
     FileEvidence:
       type: object
       required: [evidenceId, source, locator]
@@ -709,5 +732,6 @@ components:
             type: object
             properties:
               evidenceId: { type: string }
+              kind: { type: string, enum: [measurements], description: 设备查询只保留证据编号和类型 }
               fileId: { type: string }
               versionId: { type: string }

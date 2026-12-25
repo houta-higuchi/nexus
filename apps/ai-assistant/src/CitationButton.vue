@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { request, type Citation, type FileEvidence } from './api';
+import { request, type Citation, type Evidence } from './api';
 
 const props = defineProps<{ runId: string; citation: Citation }>();
 const reader = ref<HTMLDialogElement>();
-const evidence = ref<FileEvidence>();
+const evidence = ref<Evidence>();
 const failed = ref(false);
 let revision = 0;
 
@@ -15,7 +15,7 @@ async function open() {
   failed.value = false;
   reader.value?.showModal();
   try {
-    const source = await request<FileEvidence>(
+    const source = await request<Evidence>(
       '/api/ai/runs/' + encodeURIComponent(props.runId) + '/evidence/' + encodeURIComponent(id),
     );
     if (source.evidenceId !== id) throw new Error();
@@ -43,8 +43,8 @@ function clear() {
   <dialog ref="reader" aria-label="核验原文" @close="clear">
     <div><strong>核验原文</strong><button autofocus @click="reader?.close()">关闭</button></div>
     <template v-if="evidence">
-      <small>{{ evidence.title }} · {{ evidence.source.versionId }} · {{ evidence.locator.label }}</small>
-      <figure v-if="evidence.preview && 'precision' in evidence.locator">
+      <small>{{ evidence.title }} · {{ 'deviceId' in evidence.source ? evidence.source.deviceId : evidence.source.versionId }} · {{ evidence.locator.label }}</small>
+      <figure v-if="'preview' in evidence && evidence.preview && 'precision' in evidence.locator">
         <img :src="'data:image/png;base64,' + evidence.preview" :alt="evidence.locator.label">
         <span v-if="evidence.locator.precision === 'region' && evidence.locator.rect"
           aria-label="引用区域" role="region" :style="region(evidence.locator.rect)" />

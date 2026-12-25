@@ -1,5 +1,5 @@
 export * from './catalog.js';
-export { deviceQuery, syntheticDevices } from './device.js';
+export { deviceQuery, syntheticDevices, syntheticTemperature } from './device.js';
 export { isReleaseCommand, type ReleaseCommand, type Binding } from './release.js';
 export { openLocalToolRegistry } from './local-registry.js';
 export type { ToolRegistry } from './release.js';

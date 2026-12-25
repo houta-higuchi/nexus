@@ -1,8 +1,9 @@
 import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
 import { sampleManual, findAlarmLimit } from '@nexus/knowledge-core';
-import { alarmInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
+import { alarmInference, versionConflict, measurementInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
 import { ModelLimit } from '@nexus/model-contracts';
 import type { ModelAttempt, Deployment, ModelCall, Metering } from '@nexus/model-core';
+import { measurementTool } from './measurement.js';
 import { retrievalTool, type ChatRetrieval } from './retrieval.js';
 import { observeAttempt } from './telemetry.js';
 import { createAgentModel, modelParts } from './model.js';
@@ -59,8 +60,26 @@ function sampleResponse({ parts }: ModelAttempt): string | Call[] {
     if (!results.length) return [{ id: 'lookup', name: 'searchKnowledge', args: {} }];
     const result = JSON.parse(results[0]!.content);
     if (result.failed) return '[]';
-    const source = JSON.parse(result.text).sources[0];
-    return JSON.stringify(source ? [{ kind: 'fact', text: source.excerpt, evidenceIds: [source.evidenceId] }] : []);
+    const { sources }: { sources: { evidenceId: string; excerpt: string }[] } = JSON.parse(result.text);
+    const manuals = sources.filter(source => /^E\d{3} 适用于/.test(source.excerpt));
+    const compare = manuals.length > 1 || /两版|版本差异/.test(text);
+    const claims = (compare ? manuals : sources.slice(0, 1)).map(({ evidenceId, excerpt }) => ({
+      kind: 'fact', text: excerpt, evidenceIds: [evidenceId],
+    }));
+    if (compare) claims.push({
+      kind: 'inference', text: versionConflict, evidenceIds: manuals.map(source => source.evidenceId),
+    });
+    if (available.includes('device_query')) {
+      if (results.length === 1) return [{ id: 'measure', name: 'device_query', args: {} }];
+      const measurement = JSON.parse(results[1]!.content);
+      if (measurement.failed) return JSON.stringify([...claims, { kind: 'gap', evidenceIds: [] }]);
+      const { evidenceId, excerpt } = JSON.parse(measurement.text);
+      claims.push({ kind: 'fact', text: excerpt, evidenceIds: [evidenceId] });
+      for (const manual of manuals) {
+        claims.push({ kind: 'inference', text: measurementInference, evidenceIds: [manual.evidenceId, evidenceId] });
+      }
+    }
+    return JSON.stringify(claims);
   }
   if (available.includes('readAlarmLimit')) {
     if (!results.length) return [{ id: 'limit', name: 'readAlarmLimit', args: {} }];
@@ -182,6 +201,8 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     }
     if (search) {
       tools.push({ ...search, version: '1' });
+      const device = measurementTool(question);
+      if (device) tools.push(device);
     } else if (manual) {
       tools.push({
         name: 'readAlarmLimit', version: '1', description: '在合成设备手册 V3 中按用户提问的报警编号查找温度上限',

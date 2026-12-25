@@ -53,3 +53,52 @@ test('视觉解释不能登记成原文，未经校准的 OCR 只允许附带可
     assert.deepEqual(claim.evidenceIds, evidenceIds);
   }
 });
+
+test('两版上限冲突需要同一故障的两条依据，重复来源只编号一次，任一标识无效或缺失均降级', () => {
+  const older = { ...source, versionId: 'v2', excerpt: 'E001 适用于旧机组，上限为 70℃。' };
+  const newer = { ...source, excerpt: 'E001 适用于新机组，上限为 75℃。' };
+  const book = new EvidenceBook('compare', [file, older]);
+  const first = book.register('lookup', older).evidenceId;
+  const second = book.register('lookup', newer).evidenceId;
+  const repeat = book.register('retry', older).evidenceId;
+  const foreign = new EvidenceBook('other', [file]).register('lookup', newer).evidenceId;
+  const wrong = book.register('lookup', { ...newer, line: 4, blockId: 'line-4',
+    excerpt: 'E002 适用于新机组，上限为 75℃。' }).evidenceId;
+  const text = '两版手册的适用范围和温度上限不同，无法确认哪一版更权威。请先核对机组。';
+  const compare = evidenceIds => ({ kind: 'inference', text, evidenceIds });
+  const [claim, ...invalid] = book.verify(JSON.stringify([
+    compare([first, first, second, repeat]), compare([first]), compare([second]), compare([first, repeat]),
+    compare([first, second, foreign]), compare([first, 'unknown']), compare([first, wrong]),
+  ]));
+  assert.equal(claim.text, text);
+  assert.deepEqual(claim.evidenceIds, [first, second]);
+  assert.deepEqual(claim.citations, [{ evidenceId: first, number: 1 }, { evidenceId: second, number: 2 }]);
+  for (const rejected of invalid) {
+    assert.equal(rejected.kind, 'gap');
+    assert.deepEqual(rejected.citations, []);
+    assert.doesNotMatch(rejected.text, /上限不同/);
+  }
+});
+
+test('同一设备同一测量复用编号，错配、缺失或未超出手册上限均不推断', () => {
+  const book = new EvidenceBook('fault', [file]);
+  const manual = book.register('lookup', { ...source, excerpt: 'E001 适用于新机组，上限为 75℃。' }).evidenceId;
+  const read = (deviceId, celsius, at) => book.registerMeasurements('read', {
+    deviceId, records: [{ at, celsius }], from: '2026-01-01T00:00:00Z', to: '2026-01-06T00:00:00Z',
+    excerpt: deviceId + ' ' + at + ' ' + celsius + '℃',
+  }).evidenceId;
+  const at = '2026-01-02T00:00:00Z';
+  const reading = read('E001', 76, at);
+  const repeated = read('E001', 76, at);
+  const mismatch = read('E002', 76, at);
+  const equal = read('E001', 75, '2026-01-01T00:00:00Z');
+  const draft = ids => ({
+    kind: 'inference', evidenceIds: ids,
+    text: '有实测值高于该版上限，可能与报警有关。手册是否适用以及故障原因仍需现场核实。',
+  });
+  const [valid, ...invalid] = book.verify(JSON.stringify([
+    draft([manual, reading, repeated]), draft([reading]), draft([manual]), draft([manual, mismatch]), draft([manual, equal]),
+  ]));
+  assert.deepEqual(valid.evidenceIds, [manual, reading]);
+  for (const rejected of invalid) assert.equal(rejected.kind, 'gap');
+});

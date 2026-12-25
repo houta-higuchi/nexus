@@ -6,7 +6,7 @@ import { createAssistantReleases, type AssistantReleases } from './releases.js';
 export { createAssistantReleases, type AssistantReleases } from './releases.js';
 
 import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
-export { EvidenceBook, alarmInference, type VerifiedClaim, type PageLocator, type TextSource } from './evidence.js';
+export { EvidenceBook, alarmInference, versionConflict, measurementInference, type VerifiedClaim, type PageLocator, type TextSource, type Measurements } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
@@ -112,6 +112,7 @@ export function memoryChatStore() {
 export function personalChat(
   execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>,
   knowledge?: KnowledgeDirectory, tasks?: ReadTasks, managed?: AssistantReleases,
+  allowsDevice?: (userId: string, assistantId: string, deviceId: string) => boolean,
 ) {
   const { runs, conversations, created } = store;
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
@@ -130,6 +131,9 @@ export function personalChat(
   }
 
   function verifyKnowledge(row: Conversation, run: Run) {
+    for (const id of run.evidence.devices()) {
+      if (allowsDevice?.(row.owner, row.assistantId, id) !== true) throw new ChatError(403);
+    }
     if (!run.knowledgeMembers) return;
     const current = resolveKnowledge(row, run.scope);
     if (!current || !run.knowledgeMembers.every(old => current.some(file =>
@@ -324,6 +328,7 @@ export function personalChat(
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
       temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant,
       knowledgeMembers: structuredClone(knowledgeMembers),
+      allowsDevice: device => allowsDevice?.(row.owner, row.assistantId, device) === true,
       verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
       evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
@@ -496,7 +501,7 @@ export function personalChat(
       const result = authorizedRun(user, id).locate(evidenceId);
       if (!result) throw new ChatError(404);
       const { locator } = result;
-      if (locator.kind === 'page' || locator.kind === 'image') {
+      if (result.source.fileId !== undefined && (locator.kind === 'page' || locator.kind === 'image')) {
         const preview = await tasks?.preview?.(result.source, locator.parseId, locator.page);
         if (!preview) throw new ChatError(404);
         return { ...result, preview };
