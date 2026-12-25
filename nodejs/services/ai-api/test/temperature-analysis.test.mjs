@@ -1,53 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAssistantApp } from '@nexus/ai-api';
-import { tableParser } from '@nexus/knowledge-core';
-
-const image = 'sha256:' + 'a'.repeat(64);
-const question = { question: 'E001 的平均温度？', start: '2026-01-01', endExclusive: '2026-01-04' };
-const output = { metrics: { total: 4301, mean: 2151 }, rows: [1, 3] };
-
-async function fixture(t, runner) {
-  const state = {
-    permissions: ['Assistant.Access', 'analysis.execute', 'analysis.read', 'analysis.code', 'analysis.inputs', 'analysis.chart'],
-    allowed: true, now: 1000, calls: [], output,
-    csv: ['E001,2026-01-01,20.01', 'E001,2026-01-03,23'],
-  };
-  const source = {
-    now: () => state.now,
-    allows: async (id, files) => !files.some(file => file.fileId === 'a' && file.versionId === 'v2') ||
-      (id === 'frozen' && state.allowed),
-    open: async () => ({ id: 'frozen', cutoff: 1000, expiresAt: 5000, total: 2 }),
-    page: async (id, offset) => ({
-      id, offset, end: offset === 1 && !state.truncated,
-      items: [{ fileId: offset ? 'b' : 'a', versionId: 'v2', matches: offset ? 1 : 2 }],
-    }),
-    read: async (file, signal) => tableParser.parse({
-      ...file, type: 'text/csv', title: '日温',
-      bytes: Buffer.from('设备,日期,温度(℃)\n' + state.csv[file.fileId === 'a' ? 0 : 1]),
-    }, signal),
-  };
-  const app = await createAssistantApp({
-    session: async sub => ({ sub, permissions: state.permissions }),
-    statistics: (_sub, id) => id === 'line' ? source : undefined,
-    analysisRunner: runner ?? {
-      healthy: () => true,
-      analyze: async job => {
-        state.calls.push(job);
-        state.afterRun?.();
-        return { reason: 'success', image, data: state.output };
-      },
-    },
-  });
-  await app.listen(0, '127.0.0.1');
-  t.after(() => app.close());
-  const url = await app.getUrl() + '/api/ai/knowledge-bases/line/temperature-analyses';
-  state.post = (body = question) => fetch(url, {
-    method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer lin', 'content-type': 'application/json' },
-  });
-  state.read = (path, sub = 'lin') => fetch(url + '/' + path, { headers: { authorization: 'Bearer ' + sub } });
-  return state;
-}
+import { fixture, image, output, question, firstDay, single } from './temperature-fixture.mjs';
 
 test('缺测一天只发布已观察均值，附上冻结版本、代码、来源映射和独立覆盖口径', async t => {
   const f = await fixture(t);
@@ -140,6 +93,7 @@ test('结果、方法、输入、代码与图表按当前授权交付，撤销�
     assert.doesNotMatch(await response.text(), /image|method|observed|series|2001/);
   }
   f.allowed = true;
+  f.csv[0] += "\nE002,2026-01-01,7";
   f.afterRun = () => { f.allowed = false; };
   assert.equal((await f.post()).status, 403);
   f.allowed = true;
@@ -169,12 +123,24 @@ test('HTTP 经独立 Runner 复算完整及缺行数据，结果关联核准镜�
     await exited;
     await rm(home, { recursive: true });
   });
-  const f = await fixture(t, await connectAnalysisRunner(child.stdout, child.stdin, image));
+  const runner = await connectAnalysisRunner(child.stdout, child.stdin, image);
+  const failures = ['if', "'bad' + 1"];
+  const attempts = [];
+  const f = await fixture(t, {
+    ...runner,
+    async analyze(job, signal) {
+      // 仅在隔离管道的前两次提交中注入故障。成功的最终版本原样送入镜像。
+      attempts.push(job.code);
+      return runner.analyze({ ...job, code: failures.shift() ?? job.code }, signal);
+    },
+  });
   const first = await f.post();
   assert.equal(first.status, 201);
   const partial = await (await f.read((await first.json()).id)).json();
   assert.equal(partial.observedMean, 21.51);
   assert.equal(partial.image, image);
+  assert.equal(partial.code, attempts[2]);
+  assert.equal(new Set(attempts).size, 3);
   assert.equal(partial.status, 'partial');
   f.csv[0] += '\nE001,2026-01-02,-13.00';
   const { id } = await (await f.post()).json();
@@ -184,4 +150,100 @@ test('HTTP 经独立 Runner 复算完整及缺行数据，结果关联核准镜�
   assert.notEqual(full.resultDigest, partial.resultDigest);
   const chart = await (await f.read(id + '/chart')).json();
   assert.deepEqual(chart.option.series[0].data, [20.01, -13, 23]);
+});
+
+test('工具返回语法和类型错误时换用受控修订，超限返回进度，隔离异常无重试', async t => {
+  const f = await fixture(t, undefined, { maxRepairs: 1 });
+  f.failures = ['syntax_error', 'type_error'];
+  const failed = await f.post();
+  assert.equal(failed.status, 409);
+  assert.deepEqual((await failed.json()).progress, { reason: 'repair_limit', calls: 2, repairs: 1, completed: [] });
+  assert.equal(f.calls.length, 2);
+  assert.notEqual(f.calls[0].code, f.calls[1].code);
+  f.failures = ['unavailable', 'type_error'];
+  assert.equal((await f.post()).status, 503);
+  assert.equal(f.calls.length, 3);
+  const { id } = await (await f.post()).json();
+  assert.equal(f.calls.length, 5);
+  assert.equal((await (await f.read(id)).json()).code, f.calls[4].code);
+});
+
+test('两个日期范围只改变第二个的结束日，复用首份登记和图表', async t => {
+  const f = await fixture(t);
+  f.results = [output, single, single];
+  const original = await f.post({ ...question, comparison: firstDay });
+  assert.equal(original.status, 201);
+  const a = await original.json();
+  assert.equal(f.calls.length, 2);
+  const chart = async id => (await f.read(id + '/chart')).json();
+  const primary = await chart(a.id);
+  const comparison = await chart(a.comparisonId);
+  assert.deepEqual(comparison.option.series[0].data, [20.01]);
+  const revised = { ...question, comparison: { ...firstDay, endExclusive: '2026-01-03' } };
+  const b = await (await f.post(revised)).json();
+  assert.equal(f.calls.length, 3);
+  assert.equal(b.id, a.id);
+  assert.notEqual(b.comparisonId, a.comparisonId);
+  assert.deepEqual(await chart(b.id), primary);
+  const changed = await chart(b.comparisonId);
+  assert.deepEqual(changed.option.series[0].data, [20.01, null]);
+  assert.notEqual(changed.resultDigest, comparison.resultDigest);
+  assert.deepEqual(await (await f.post(revised)).json(), b);
+  assert.equal(f.calls.length, 3);
+});
+
+test('进程退出后只恢复已复核登记，失败部分重新执行，撤权后不复用也不交付', async t => {
+  const { fork } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const home = await mkdtemp(join(tmpdir(), 'analysis-registry-'));
+  const registryPath = join(home, 'results.sqlite');
+  const child = fork(new URL('./temperature-restart.mjs', import.meta.url), [registryPath], { execArgv: [] });
+  const response = once(child, 'message');
+  const [status] = await once(child, 'exit');
+  assert.equal(status, 0);
+  const [failed] = await response;
+  assert.equal(failed.status, 409);
+  assert.equal(failed.calls, 3);
+  const [id] = failed.progress.completed;
+  assert.ok(id);
+  assert.deepEqual(failed.progress, { reason: 'repair_limit', calls: 3, repairs: 1, completed: [id] });
+  const f = await fixture(null, undefined, { registryPath, maxCalls: 1 });
+  t.after(async () => {
+    await f.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  assert.equal((await f.read(id)).status, 200);
+  assert.equal((await f.read(id + '/chart')).status, 200);
+  f.results = [single];
+  const restored = await (await f.post({ ...question, comparison: firstDay })).json();
+  assert.equal(restored.id, id);
+  assert.ok(restored.comparisonId);
+  assert.equal(f.calls.length, 1);
+  f.allowed = false;
+  assert.equal((await f.read(id + '/chart')).status, 403);
+  assert.equal((await f.post()).status, 403);
+  assert.equal(f.calls.length, 1);
+});
+
+test('版本、解析指纹、权限集合或主体不同均重新计算，过期清单禁止复用', async t => {
+  const f = await fixture(t);
+  f.output = single;
+  const submit = async sub => (await (await f.post(firstDay, sub)).json()).id;
+  const ids = [await submit()];
+  f.version = 'v3';
+  ids.push(await submit());
+  f.csv[1] += '\nE002,2026-01-03,1';
+  ids.push(await submit());
+  f.permissions = f.permissions.filter(p => p !== 'analysis.code');
+  ids.push(await submit());
+  ids.push(await submit('other'));
+  assert.equal(f.calls.length, 5);
+  assert.equal(new Set(ids).size, 5);
+  assert.equal((await f.read(ids[4])).status, 404);
+  f.now = 5000;
+  assert.equal((await f.post(firstDay)).status, 409);
+  assert.equal(f.calls.length, 5);
 });

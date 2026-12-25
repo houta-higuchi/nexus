@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: 合成助手隔离分析
-  version: 0.1.0
-  description: 隔离开发入口。每次提交创建新计算，禁止自动重试。所有操作要求 Assistant.Access 和原资料范围的当前授权。
+  version: 0.2.0
+  description: 隔离开发入口。同一有效输入允许复用，只有语法与类型错误可在预算内修复。所有操作要求 Assistant.Access 和原资料范围的当前授权。
 security:
   - accessToken: []
 paths:
@@ -24,9 +24,18 @@ paths:
                 question: { type: string, pattern: '^E\d{3}\s*的平均温度[？?]?$', example: E001 的平均温度？ }
                 start: { type: string, format: date, description: 'UTC+08:00 起始自然日' }
                 endExclusive: { type: string, format: date, description: 'UTC+08:00 结束日，不含，区间限 1 至 366 天' }
+                comparison:
+                  type: object
+                  description: 可选的第二个区间，独立复核清单及覆盖，共享调用和修复预算
+                  additionalProperties: false
+                  required: [question, start, endExclusive]
+                  properties:
+                    question: { type: string, pattern: '^E\d{3}\s*的平均温度[？?]?$' }
+                    start: { type: string, format: date }
+                    endExclusive: { type: string, format: date }
       responses:
         '201':
-          description: 已核验并登记，仅在本进程可用
+          description: 已核验并登记，复用时返回既有 ID
           content:
             application/json:
               schema:
@@ -34,10 +43,28 @@ paths:
                 required: [id]
                 properties:
                   id: { type: string, format: uuid }
+                  comparisonId: { type: string, format: uuid, description: 第二个区间的登记 ID }
         '400': { description: 问题或区间无效 }
         '401': { description: 无效会话 }
         '403': { description: 未启用或无权执行 }
-        '409': { description: 无有效样本、输入不可靠或复算失败 }
+        '409':
+          description: 无有效样本、输入不可靠、复算失败或额度耗尽。仅额度耗尽时提供进度
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statusCode: { type: integer, enum: [409] }
+                  progress:
+                    type: object
+                    required: [reason, calls, repairs, completed]
+                    properties:
+                      reason: { type: string, enum: [repair_limit, budget_exceeded] }
+                      calls: { type: integer, minimum: 0 }
+                      repairs: { type: integer, minimum: 0, maximum: 3 }
+                      completed:
+                        type: array
+                        items: { type: string, format: uuid }
         '410': { description: 登记前已过期 }
         '503': { description: 授权或计算不可用 }
   /api/ai/knowledge-bases/{base}/temperature-analyses/{id}:

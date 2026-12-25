@@ -211,9 +211,9 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 ## 复核隔离计算结果与图表
 
-构建 Knowledge、Assistant 和 AI API 后，执行 `node --test --test-isolation=none modules/knowledge/core/test/daily.test.mjs services/ai-api/test/temperature-analysis.test.mjs`。按[独立开发 Runner](../fast-api/runner-probe/README.md)预构建专用镜像后，可在同一命令前设置 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)` 验证实际隔离计算。未设置时跳过 Docker 用例。
+构建 Tool、Knowledge、Assistant 和 AI API 后，执行 `node --test --test-isolation=none modules/assistant/core/test/analysis.test.mjs modules/knowledge/core/test/daily.test.mjs services/ai-api/test/temperature-analysis.test.mjs`。按[独立开发 Runner](../fast-api/runner-probe/README.md)预构建专用镜像后，可在同一命令前设置 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)` 验证实际隔离计算。未设置时跳过 Docker 用例。
 
-[集成测试](services/ai-api/test/temperature-analysis.test.mjs)给 `createAssistantApp` 同时注入 `statistics` 和 `analysisRunner`。仅用于合成数据，默认关闭。见[日均值复核口径](../docs/ai/sandbox/design.md)和[接口](../docs/ai/sandbox/openapi.yaml)。
+[集成测试](services/ai-api/test/temperature-analysis.test.mjs)给 `createAssistantApp` 同时注入 `statistics` 和 `analysisRunner`。可选的 `analysisOptions` 接受 `maxRepairs`（0～3，默认 3）、`maxCalls`（含首次和修复，默认 4）和 `registryPath`（隔离的本机 SQLite 文件，省略时仅在内存登记）。仅用于合成数据，默认关闭。见[日均值复核口径](../docs/ai/sandbox/design.md)和[接口](../docs/ai/sandbox/openapi.yaml)。
 
 ## 个人记忆
 
