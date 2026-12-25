@@ -157,15 +157,16 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 ## 按组织分配角色
 
-备份后通过 DbMigrator 应用 `ScopedRoles` 迁移。回退会删除组织分配与撤销历史，需先导出。保留原有全局角色。管理接口要求 `IAM.Access`、`IAM.Users`、`IAM.Roles` 和 `IAM.Organizations`，沿用用户管理的会话与 CSRF 约定。
+先停用旧版读写入口，备份后通过 DbMigrator 应用 `ScopedRoles` 和 [TemporaryGrants](modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) 迁移，避免旧版本忽略有效期。回退会删除组织分配与撤销历史，需先导出。保留原有全局角色。管理接口要求 `IAM.Access`、`IAM.Users`、`IAM.Roles` 和 `IAM.Organizations`，沿用用户管理的会话与 CSRF 约定。
 
 | 方法与路径（相对 `/api/iam/organizations/members/{userId}/roles`） | 请求与结果 |
 | --- | --- |
-| GET | 返回当前组织分配的 id、organizationId、roleId、reason。page 从 1 开始，每页 50 项。 |
-| POST | 提交任职 version、organizationId、roleId 和 reason（1 至 200 字符）。禁止向本人授予。系统管理员、重复分配、过期版本或无效任职返回 409。 |
+| GET | 返回当前有效组织分配的 id、organizationId、roleId、reason、source、startsAt、endsAt、grantedBy、grantedAt、revokedBy、revokedAt。source 区分直接永久（Direct）和临时代理（Temporary）。page 从 1 开始，每页 50 项。 |
+| GET /history | 按授予时间倒序查询全部组织分配，含未生效、已到期和已撤销记录。结果含 total 和 items，字段同当前分配，操作者为用户 ID。page 从 1 开始，pageSize 默认 20，最大 100。 |
+| POST | 提交任职 version、organizationId、roleId 和 reason（1 至 200 字符）。临时代理还须同时提供 startsAt 和 endsAt，均为带时区的 ISO 8601 时间，最细精度为微秒。开始须早于结束，否则返回 400。二者均省略时永久有效。禁止向本人授予。系统管理员、重复永久分配、过期版本或无效任职返回 409。 |
 | DELETE /{id} | 使用分配 id 撤销该来源，保留其他组织及全局分配。 |
 
-任职结束同步撤销相关分配，再次任职须重新授权。分配与撤销记录可在审计中查询 `ScopedRoleGranted` 和 `ScopedRoleRevoked`。变更主组织不会迁移授权。
+任一临时分配从 startsAt 开始生效，到 endsAt 时立即失效。每次查询从数据库按服务端时间判断，无需清理任务或版本通知。同一组织和角色可以有多份独立临时分配，到期或提前撤销一份不影响其他来源。任职结束同步撤销相关分配，再次任职须重新授权。分配与撤销记录可在审计中查询 `ScopedRoleGranted` 和 `ScopedRoleRevoked`。变更主组织不会迁移授权。
 
 具有 `IAM.Access` 的登录用户通过 `GET /api/iam/role-scopes` 查看自己的组织与权限。organizations 将有效任职的组织 ID 映射到组织名称，permissions 将权限码映射到组织 ID 数组，`[null]` 表示全局。查询参数 organizationId 只能选择本人有效任职，越界返回 409。选择只影响本次查看。结果描述组织边界，未接入行权限的旧管理入口仍仅认全局许可。
 

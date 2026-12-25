@@ -1,8 +1,9 @@
+using Nexus.Application.Contracts.Pagination;
+using PageLimits = Nexus.Iam.Pagination.PageLimits;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Organizations;
-using Nexus.Iam.Pagination;
 using Nexus.Iam.Users;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
@@ -49,6 +50,16 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
         return assignments.Select(mapper.Map<ScopedRoleAssignment, ScopedRoleDto>).ToList();
     }
 
+    public virtual async Task<PageResultDto<ScopedRoleDto>> GetHistoryAsync(
+        Guid userId, PageInput input, CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
+        await organizations.GetMembershipAsync(userId, ct);
+        var history = await roles.HistoryAsync(userId, input.GetOffset(), input.PageSize, ct);
+        return new PageResultDto<ScopedRoleDto>(
+            history.Total, history.Items.Select(mapper.Map<ScopedRoleAssignment, ScopedRoleDto>).ToList());
+    }
+
     public virtual async Task GrantAsync(Guid userId, GrantScopedRoleInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
@@ -58,7 +69,7 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
         var member = await organizations.GetMembershipAsync(userId, ct);
         var roleName = await roles.RoleNameAsync(input.RoleId, ct);
         var assignment = ScopedRoleAssignment.Grant(ids.Create(), member, input.Version, input.OrganizationId,
-            input.RoleId, roleName, actor.GetId(), input.Reason, time.GetUtcNow());
+            input.RoleId, roleName, actor.GetId(), input.Reason, time.GetUtcNow(), input.StartsAt, input.EndsAt);
         tree.Require(input.OrganizationId);
         await roles.AddAsync(assignment, ct);
         await RecordAsync(assignment);

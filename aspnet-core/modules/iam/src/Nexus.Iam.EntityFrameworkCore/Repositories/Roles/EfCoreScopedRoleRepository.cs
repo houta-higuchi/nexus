@@ -13,10 +13,12 @@ namespace Nexus.Iam.EntityFrameworkCore.Roles;
 public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransientDependency
 {
     private readonly IDbContextProvider<IamDbContext> databases;
+    private readonly TimeProvider time;
 
-    public EfCoreScopedRoleRepository(IDbContextProvider<IamDbContext> databases)
+    public EfCoreScopedRoleRepository(IDbContextProvider<IamDbContext> databases, TimeProvider time)
     {
         this.databases = databases;
+        this.time = time;
     }
 
     public async Task<string> RoleNameAsync(Guid roleId, CancellationToken ct)
@@ -29,18 +31,19 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
     public async Task AddAsync(ScopedRoleAssignment assignment, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        if (await db.ScopedRoleAssignments.AnyAsync(a => a.UserId == assignment.UserId &&
+        if (assignment.EndsAt == null && await db.ScopedRoleAssignments.AnyAsync(a =>
+            a.UserId == assignment.UserId && a.EndsAt == null &&
             a.RoleId == assignment.RoleId && a.OrganizationId == assignment.OrganizationId && a.RevokedAt == null, ct))
             throw new BusinessException(IamErrorCodes.DuplicateRecord);
         db.ScopedRoleAssignments.Add(assignment);
     }
 
-    private static IQueryable<ScopedRoleAssignment> Active(IamDbContext db, Guid userId) =>
-        from a in db.ScopedRoleAssignments
+    private IQueryable<ScopedRoleAssignment> Active(IamDbContext db, Guid userId) =>
+        from a in db.ScopedRoleAssignments.Where(ScopedRoleAssignment.EffectiveAt(time.GetUtcNow()))
         join m in db.UserMemberships on a.UserId equals m.UserId
         join o in db.Organizations on a.OrganizationId equals o.Id
         join r in db.Set<IdentityRole>() on a.RoleId equals r.Id
-        where a.UserId == userId && a.RevokedAt == null && o.Enabled && m.OrganizationIds.Contains(o.Id)
+        where a.UserId == userId && o.Enabled && m.OrganizationIds.Contains(o.Id)
         select a;
 
     public async Task<List<ScopedRoleAssignment>> ListAsync(Guid userId, int page, int size, CancellationToken ct)
@@ -48,6 +51,15 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
         var db = await databases.GetDbContextAsync();
         return await Active(db, userId).AsNoTracking().OrderBy(a => a.OrganizationId).ThenBy(a => a.Id)
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+    }
+
+    public async Task<(long Total, List<ScopedRoleAssignment> Items)> HistoryAsync(
+        Guid userId, int offset, int size, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var history = db.ScopedRoleAssignments.AsNoTracking().Where(a => a.UserId == userId);
+        return (await history.LongCountAsync(ct), await history.OrderByDescending(a => a.GrantedAt)
+            .ThenByDescending(a => a.Id).Skip(offset).Take(size).ToListAsync(ct));
     }
 
     public async Task<ScopedRoleAssignment> GetAsync(Guid userId, Guid id, CancellationToken ct)

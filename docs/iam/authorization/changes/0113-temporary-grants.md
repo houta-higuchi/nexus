@@ -32,3 +32,6 @@ IAM 数据表新增可空起止时间列，旧记录继续永久有效。调整�
 ### 验证记录
 
 - T07 在 `aspnet-core/` 以 `DOTNET_PROCESSOR_COUNT=2` 还原解决方案，执行 `dotnet test modules/iam/test/Nexus.Iam.Domain.Tests --no-restore -m:1 --filter FullyQualifiedName~TemporaryRole`。首次缺带期限的 Grant 与 EffectiveAt，补齐后 1/1 通过。新增非法区间时等起止未抛异常，修正后移除过滤器，领域测试 19/19 通过。起止同时提供，精度以 PostgreSQL 支持的微秒为限，避免存储截断提前放行。
+- T03 先以 HTTP 输入契约发放带时区的临时分配，缺少带起止时间的 GrantScopedRoleInput 构造函数。补齐输入、映射、数据库条件和迁移后，执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-restore -m:1 --filter FullyQualifiedName~TemporaryRoleApiTests`，通过 1/1。两台 IAM API 均热身并观测到隔离 Redis 命中，未在边界发送变更消息，开始点首次读取出现指定组织，结束点首次读取消失。缓存只承载既有全局入口许可，组织授权每次从 PostgreSQL 按当前时间读取。
+- 在工单 12 的 `912760b` 之后生成[增量迁移](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/20261225071211_TemporaryGrants.cs)，DbMigrator 构建通过。EF CLI 10.0.10 提示运行时为 10.0.11，未改变版本。回退保护拒绝在仍有临时分配时删列。升级、回退与历史保护见[迁移说明](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md)。
+- T08 按同一用例继续发放永久和临时来源。历史接口首次返回 405。加入分配历史和统一管理权限检查后，复跑同一测试 1/1 通过。个人读取他人管理历史返回 403，管理员可查来源、操作者、原因、期限和撤销人。提前撤销和按时到期均保留同组织同角色的永久来源。
