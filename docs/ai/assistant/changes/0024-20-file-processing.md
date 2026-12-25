@@ -43,3 +43,4 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/{assist
 依赖检查与三个受影响包的构建、类型检查均通过。上述 78 项后端测试与遥测检查全部通过，无跳过。文件处理使用临时 PostgreSQL，混合检索回归使用工单 26 的 PGlite 配置。检查本次变更的 Markdown 本地链接 79 条，均可解析。
 
 在 apps/ai-assistant 执行 `pnpm typecheck`、`pnpm build`，均通过。浏览器执行 `node --test --test-concurrency=1 test/*.test.mjs`。
+六项 Chrome 回归通过，无跳过。覆盖双用户会话、补充和停止、断线重连、来源校验、离线任务与指定版本原文。
