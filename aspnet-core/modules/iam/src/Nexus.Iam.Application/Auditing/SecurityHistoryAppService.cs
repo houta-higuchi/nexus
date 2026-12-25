@@ -64,7 +64,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
             {
                 // Only expose the allow-listed organizational snapshots. Other events may contain sensitive metadata.
                 var organization = x.Action is "OrganizationCreated" or "OrganizationMoved" or
-                    "OrganizationDisabled" or "UserMembershipChanged";
+                    "OrganizationDisabled" or "UserMembershipChanged" or "ScopedRoleGranted" or "ScopedRoleRevoked";
                 string? Detail(string key) => organization ? x.ExtraProperties.GetValueOrDefault(key)?.ToString() : null;
                 var target = organization || x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
                     ? x.ExtraProperties.GetValueOrDefault("TargetId")?.ToString() : x.UserName;

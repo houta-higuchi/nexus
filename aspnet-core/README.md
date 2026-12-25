@@ -155,6 +155,20 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 成功写入返回 204。目标不存在返回 404。版本过期、成环、停用组织或任职约束冲突返回 409。通过 `/api/iam/audit` 查询组织变更，target 为组织或人员标识，before、after 为变更前后的版本与归属。
 
+## 按组织分配角色
+
+备份后通过 DbMigrator 应用 `ScopedRoles` 迁移。回退会删除组织分配与撤销历史，需先导出。保留原有全局角色。管理接口要求 `IAM.Access`、`IAM.Users`、`IAM.Roles` 和 `IAM.Organizations`，沿用用户管理的会话与 CSRF 约定。
+
+| 方法与路径（相对 `/api/iam/organizations/members/{userId}/roles`） | 请求与结果 |
+| --- | --- |
+| GET | 返回当前组织分配的 id、organizationId、roleId、reason。page 从 1 开始，每页 50 项。 |
+| POST | 提交任职 version、organizationId、roleId 和 reason（1 至 200 字符）。禁止向本人授予。系统管理员、重复分配、过期版本或无效任职返回 409。 |
+| DELETE /{id} | 使用分配 id 撤销该来源，保留其他组织及全局分配。 |
+
+任职结束同步撤销相关分配，再次任职须重新授权。分配与撤销记录可在审计中查询 `ScopedRoleGranted` 和 `ScopedRoleRevoked`。变更主组织不会迁移授权。
+
+具有 `IAM.Access` 的登录用户通过 `GET /api/iam/role-scopes` 查看自己的组织与权限。organizations 将有效任职的组织 ID 映射到组织名称，permissions 将权限码映射到组织 ID 数组，`[null]` 表示全局。查询参数 organizationId 只能选择本人有效任职，越界返回 409。选择只影响本次查看。结果描述组织边界，未接入行权限的旧管理入口仍仅认全局许可。
+
 ## 业务应用与 Web BFF 客户端
 
 升级前备份数据库，排查 OpenIddictApplications 中的重复 ClientId 并处理冲突，再执行 DbMigrator。迁移增加唯一索引和可空的应用图标列。回退前导出新增图标数据，回退会删除该列。

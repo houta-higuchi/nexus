@@ -15,5 +15,5 @@ export const columns = [
   { field: 'creationTime', title: '创建时间', width: 170, formatter: localTime },
   { field: 'lastModificationTime', title: '修改时间', width: 170, formatter: localTime },
   { field: 'lastLoginTime', title: '最后登录时间', width: 170, formatter: localTime },
-  { title: '操作', width: 560, slots: { default: 'actions' } },
+  { title: '操作', width: 655, slots: { default: 'actions' } },
 ] satisfies UserColumn[];

@@ -2,6 +2,8 @@ using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
+using Nexus.Iam.Roles;
+using Volo.Abp.Users;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Guids;
 using Volo.Abp.Identity;
@@ -14,6 +16,9 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
 {
     private readonly IAdminOperationAccess authorization;
     private readonly IOrganizationRepository repository;
+    private readonly IScopedRoleRepository roles;
+    private readonly ICurrentUser actor;
+    private readonly TimeProvider time;
     private readonly IGuidGenerator ids;
     private readonly IdentitySecurityLogManager audit;
     private readonly IObjectMapper<NexusIamApplicationModule> mapper;
@@ -21,12 +26,18 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public OrganizationAppService(
         IAdminOperationAccess authorization,
         IOrganizationRepository repository,
+        IScopedRoleRepository roles,
+        ICurrentUser actor,
+        TimeProvider time,
         IGuidGenerator ids,
         IdentitySecurityLogManager audit,
         IObjectMapper<NexusIamApplicationModule> mapper)
     {
         this.authorization = authorization;
         this.repository = repository;
+        this.roles = roles;
+        this.actor = actor;
+        this.time = time;
         this.ids = ids;
         this.audit = audit;
         this.mapper = mapper;
@@ -86,6 +97,16 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         var before = Describe(member);
         member.Assign(tree, input.OrganizationIds, input.PrimaryId);
         if (input.Version == 0) await repository.AddMembershipAsync(member);
+        else
+        {
+            var departing = await roles.DepartingAsync(userId, member.OrganizationIds, ct);
+            foreach (var assignment in departing)
+            {
+                assignment.Revoke(actor.GetId(), time.GetUtcNow());
+                await RecordAsync("ScopedRoleRevoked", userId,
+                    $"分配 {assignment.Id} · 组织 {assignment.OrganizationId} · 角色 {assignment.RoleId} · 离任", "");
+            }
+        }
         await RecordAsync("UserMembershipChanged", userId, before, Describe(member));
     }
 

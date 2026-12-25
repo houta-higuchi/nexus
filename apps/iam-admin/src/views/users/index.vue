@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Organization } from '#/api/organization';
+import type { RoleChoice, RoleGrant, ScopedRole } from '#/api/scoped-role';
 import type { UpdateUserInput, User } from '#/api/user';
 import type { ModalScope } from '#/hooks';
 
@@ -13,6 +14,7 @@ import {
 } from 'ant-design-vue';
 
 import { getMembership, getOrganizations, setMembership } from '#/api/organization';
+import { getAssignments, getRoleChoices, grantRole, revokeRole } from '#/api/scoped-role';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   createUser, deleteUser, forceLogoutUser, getRoleNames, getUserList, resetUserPassword,
@@ -25,6 +27,7 @@ import { columns } from './config/columns';
 import { editUserTitle, passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
 import { passwordFormConfig } from './config/password-form';
 import { getRoleFormConfig } from './config/role-form';
+import { scopedRoleForm, scopedRoleModal } from './config/scoped-role';
 import { searchFormConfig } from './config/search';
 import { getUserFormConfig } from './config/user-form';
 
@@ -271,6 +274,73 @@ function openMembership(user: User) {
   assignments.open(user);
 }
 
+// 组织角色
+const scopedNodes = ref<Organization[]>([]);
+const scopedOptions = ref<RoleChoice[]>([]);
+const grants = ref<ScopedRole[]>([]);
+const pendingRevocation = ref<ScopedRole>();
+const scopedReady = ref(false);
+const scopedError = ref('');
+let grantVersion = 0;
+const [ScopedRoleForm, scopedFormApi] = useForm<RoleGrant>(
+  computed(() => scopedRoleForm(scopedNodes.value, scopedOptions.value)),
+);
+const [ScopedRoleModal, scopedModalApi] = useModal<User>(scopedRoleModal, {
+  async onOpened(scope) {
+    try {
+      await scopedFormApi.resetForm();
+      const user = scope.getData();
+      if (!user || !scope.isCurrent()) return;
+      const [nodes, membership, options, current] = await Promise.all([
+        getOrganizations(), getMembership(user.id), getRoleChoices(), getAssignments(user.id),
+      ]);
+      if (!scope.isCurrent()) return;
+      scopedNodes.value = nodes.filter(node => node.enabled && membership.organizationIds.includes(node.id));
+      scopedOptions.value = options;
+      grants.value = current;
+      grantVersion = membership.version;
+      scope.setState({ confirmDisabled: scopedNodes.value.length === 0 });
+      scopedReady.value = true;
+    } catch (error) {
+      if (scope.isCurrent()) scopedError.value = (error as Error).message;
+      throw error;
+    }
+  },
+  async onConfirm(scope) {
+    const user = scope.getData();
+    if (!user) return;
+    scopedError.value = '';
+    try {
+      const target = pendingRevocation.value;
+      if (target) {
+        await revokeRole(user.id, target.id);
+      } else {
+        const values = await scopedFormApi.validateAndGetValues();
+        if (!values || !scope.isCurrent()) return;
+        await grantRole(user.id, grantVersion, values);
+      }
+    } catch (error) {
+      if (scope.isCurrent()) scopedError.value = (error as Error).message;
+      return;
+    }
+    if (scope.isCurrent()) await scope.close();
+  },
+});
+
+function openScopedRoles(user: User) {
+  scopedReady.value = false;
+  scopedError.value = '';
+  pendingRevocation.value = undefined;
+  scopedModalApi.setState({ title: `${scopedRoleModal.title} · ${user.userName}` });
+  scopedModalApi.open(user);
+}
+
+function describeGrant(grant: ScopedRole) {
+  const role = scopedOptions.value.find(item => item.id === grant.roleId);
+  const node = scopedNodes.value.find(item => item.id === grant.organizationId);
+  return `${node?.name ?? grant.organizationId} · ${role?.name ?? grant.roleId}`;
+}
+
 // 分配角色
 const roleOptions = ref<string[]>([]);
 const roleReady = ref(false);
@@ -361,6 +431,8 @@ async function handleRoleSave(scope: ModalScope<User>) {
             <Button type="link" size="small" :disabled="rowDisabled" @click="handleEditUser(row)">编辑</Button>
             <Button v-if="access.accessCodes.includes('IAM.Organizations')" type="link" size="small"
               :disabled="rowDisabled" @click="openMembership(row)">组织任职</Button>
+            <Button v-if="access.accessCodes.includes('IAM.Roles') && access.accessCodes.includes('IAM.Organizations')"
+              type="link" size="small" :disabled="rowDisabled" @click="openScopedRoles(row)">组织角色</Button>
             <Button v-if="access.accessCodes.includes('IAM.Roles')" type="link" size="small"
               :disabled="rowDisabled" @click="handleAssignRoles(row)">分配角色</Button>
             <Popconfirm :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
@@ -384,7 +456,28 @@ async function handleRoleSave(scope: ModalScope<User>) {
         </template>
       </UserGrid>
     </Card>
+    <ScopedRoleModal>
+      <Alert v-if="scopedError" type="error" :message="scopedError" />
+      <p v-if="!scopedReady && !scopedError">正在读取组织角色…</p>
+      <div v-show="scopedReady">
+        <Alert v-if="pendingRevocation" type="warning"
+          :message="`确认撤销「${describeGrant(pendingRevocation)}」？其他分配将保留。`" />
+        <div v-show="!pendingRevocation">
+          <p v-if="!scopedNodes.length">请先设置组织任职。</p>
+          <div v-show="scopedNodes.length">
+            <p v-if="!grants.length">尚未分配组织角色。</p>
+            <div v-for="grant in grants" :key="grant.id" class="mb-2 flex items-center justify-between">
+              <span>{{ describeGrant(grant) }}（{{ grant.reason }}）</span>
+              <Button danger type="link" @click="pendingRevocation = grant">撤销分配</Button>
+            </div>
+            <h3 class="my-3 font-medium">新增分配</h3>
+            <ScopedRoleForm />
+          </div>
+        </div>
+      </div>
+    </ScopedRoleModal>
     <MembershipModal>
+      <p>移除任职会同时撤销该组织的角色分配。重新加入时需要重新授权。</p>
       <Alert v-if="membershipError" type="error" :message="membershipError" />
       <p v-if="!membershipReady && !membershipError">正在读取任职…</p>
       <div v-show="membershipReady"><MembershipForm /></div>
@@ -395,6 +488,7 @@ async function handleRoleSave(scope: ModalScope<User>) {
       <div v-show="passwordReady"><PasswordForm /></div>
     </PasswordModal>
     <RoleModal>
+      <p>这里分配的角色在全局生效。如需限定任职范围，请使用「组织角色」。</p>
       <Alert v-if="roleError" type="error" class="mb-4" :message="roleError" />
       <Button v-if="!roleReady && roleError" @click="handleRetryRoles">重新加载角色</Button>
       <p v-else-if="!roleReady">正在加载角色…</p>
