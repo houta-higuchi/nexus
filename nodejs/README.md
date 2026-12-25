@@ -218,3 +218,12 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 在本目录执行 `pnpm --filter @nexus/memory-core build` 和 `pnpm --filter @nexus/ai-api build`。回环演示默认注入 `createPersonalMemory()`，仅限单进程。配置独立合成 PostgreSQL 16 的 `ASSISTANT_TEST_DB` 后，执行 `node services/ai-api/test/demo.mjs 3001 memory` 可跨重启保存偏好，重启后会话本身仍为临时存储。仅在专用测试数据库中运行，初始化会创建 `memory` Schema。
 
 宿主可显式装配 `@nexus/memory-core` 导出的 `openPersonalMemory(url)`，先调用 `migrate()` 后作为 `memory` 传入 `createAssistantApp`，结束时调用 `close()`。真实站点默认不启用。执行 `node --test --test-isolation=none modules/memory/core/test/*.test.mjs services/ai-api/test/memory.test.mjs` 核验[个人偏好](../docs/ai/memory/design.md)与模型出站，缺数据库时跳过 PostgreSQL 重启与并发用例。
+
+## 从合成反馈复跑发布检查
+
+沿用上面的共享反馈装配。在本目录构建后执行 `node --test services/ai-api/test/feedback.test.mjs`。见[样本与放行规则](../docs/ai/evaluation/design.md)、[管理接口](../docs/ai/assistant/openapi.yaml)和[集成示例](services/ai-api/test/feedback.test.mjs)。
+
+在仅选合成手册 v3 的会话查询 E001 上限并提交反馈。具有诊断和核验权限的管理会话从反馈中取出 Run 与证据标识，独立核对第 3 行后，按以下步骤在管理入口复验。
+
+1. 向 `POST /api/ai-admin/feedback/{feedbackId}/samples` 提交 `{ runId, evidenceId, verified: true, expectedCelsius: 75, origin: 'synthetic-equivalent', expiresAt: Date.now() + 60000, maxAttempts: 2 }` 的 JSON 编码。
+2. 向同一反馈下的 `POST /checks` 提交返回的 `revision` 和 `model`，分别选 `fast` 和 `deep`，保存每次的预期、实际与差异。核验权限为 `AiAdmin.Feedback.Review`，还需 `AiAdmin.Access` 与 `AiAdmin.Feedback.Read`。只使用本地隔离合成资料。

@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ChatError, createAssistantReleases, type AssistantReleases } from '@nexus/assistant-core';
 import { createModelLedger } from '@nexus/model-core';
+import { replayManual } from './regression.js';
 import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
@@ -101,6 +102,26 @@ class AdminController {
       if (error.status === 403) throw new ForbiddenException();
       throw new ConflictException();
     }
+  }
+
+  @Post('feedback/:id/samples')
+  review(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    const result = this.feedback.review(request.principal, id, body);
+    if (result === 'forbidden') throw new ForbiddenException();
+    if (result === 'invalid') throw new BadRequestException();
+    if (result === 'full') throw new ServiceUnavailableException();
+    if (!result) throw new NotFoundException();
+    return result;
+  }
+
+  @Post('feedback/:id/checks')
+  @HttpCode(200)
+  async check(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    const result = await this.feedback.check(request.principal, id, body, replayManual);
+    if (result === 'forbidden') throw new ForbiddenException();
+    if (result === 'invalid') throw new BadRequestException();
+    if (!result) throw new NotFoundException();
+    return result;
   }
 
   @Get('feedback/:id')
