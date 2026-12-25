@@ -69,6 +69,12 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 
 `createApp(probe, setup)` 在每个请求中向 `setup` 提供设备工具。测试注入本地模型、逐轮上下文和事件接收器后，`POST /probe/agent` 接受与 `/probe` 相同的编号，返回完整合成答案。默认启动不提供受控模型，该路径返回 404。此处只观察进程内事件，未对外推送模型文本。见[原型记录](../docs/ai/assistant/changes/0006-02-pi.md)。
 
+## Pi 断点恢复原型
+
+构建后执行 `node --test packages/agent-runtime/test/resume.test.mjs`。测试通过 [openReadProbe](packages/agent-runtime/src/resume.ts) 装配 Pi 和受控模型。仅在临时目录使用 Node.js 内置 SQLite，进程退出后新实例可以重新打开同一检查点。测试结束删除临时样本。默认 HTTP 宿主不启用该原型。
+
+`start(run, prompt)` 发起合成读取。工具返回字符串表示已完成，返回 `undefined` 表示任务尚未就绪。完成通知调用 `notify(run, callId)`，重启或漏信时调用 `reconcile(run)`。两个入口都通过 `lookup(run, call)` 查询真实的合成任务结果，等待期间不调用模型。见[复现记录](../docs/ai/assistant/changes/0007-03-pi-resume.md)。
+
 ## Pi 流式控制原型
 
 在本目录构建后运行 `node --test services/ai-api/test/stream.test.mjs`。测试通过 `createApp(probe, setup)` 注入受控模型，只在回环地址验证以下原型。默认启动不注册这些入口。
