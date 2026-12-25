@@ -18,6 +18,12 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  modules/assistant/core:
+    dependencies:
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../../model/contracts
+
   modules/model/contracts: {}
 
   modules/model/core:
@@ -59,6 +65,9 @@ importers:
       '@nexus/agent-runtime':
         specifier: workspace:*
         version: link:../../packages/agent-runtime
+      '@nexus/assistant-core':
+        specifier: workspace:*
+        version: link:../../modules/assistant/core
       '@nexus/model-contracts':
         specifier: workspace:*
         version: link:../../modules/model/contracts

@@ -4,6 +4,10 @@
 
 **当前状态**　Phase 0 的合成查询由 `services/ai-api` 装配 `modules/probe`。仅监听本地回环地址，未接入真实 IAM、File、模型或数据库。
 
+## 个人会话
+
+安装依赖后执行 `pnpm --filter @nexus/assistant-core build`、`pnpm --filter @nexus/ai-api build` 和 `node --test services/ai-api/test/assistant.test.mjs`。通过 `node services/ai-api/test/demo.mjs` 启动单进程合成 BFF 与个人会话 API。该入口与默认的 `pnpm start` 相互独立。浏览器和 HTTPS 站点配置见[助手运行说明](../apps/ai-assistant/README.md)，约束见[会话设计](../docs/ai/assistant/design.md)。
+
 ## 从哪里开始
 
 | 要做的事 | 入口 |
