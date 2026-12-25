@@ -284,6 +284,46 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.ToTable("AdminDelegations");
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Roles.MandatoryPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Executor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("MaximumLevel")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Resource")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Application", "Module", "Resource")
+                        .IsUnique();
+
+                    b.ToTable("MandatoryPolicies");
+                });
+
             modelBuilder.Entity("Nexus.Iam.Roles.RoleFeatures", b =>
                 {
                     b.Property<Guid>("RoleId")
@@ -2084,6 +2124,15 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.HasOne("Volo.Abp.Identity.IdentityUser", null)
                         .WithMany()
                         .HasForeignKey("ManagerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Roles.MandatoryPolicy", b =>
+                {
+                    b.HasOne("Nexus.Iam.Applications.BusinessApplication", null)
+                        .WithMany()
+                        .HasForeignKey("Application")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
