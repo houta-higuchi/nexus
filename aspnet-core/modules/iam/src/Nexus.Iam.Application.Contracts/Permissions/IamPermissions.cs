@@ -16,7 +16,7 @@ public static class IamPermissions
     public const string FileWorkbench = ApplicationGrants.FileWorkbench;
 
     private static readonly IReadOnlyList<string> _names = Array.AsReadOnly<string>(
-        [IamAccess, FileAccess, Users, Roles, Applications, Clients, Sessions, Audit, FileWorkbench]);
+        [IamAccess, FileAccess, .. ApplicationGrants.Features]);
 
     public static IReadOnlyList<string> Names
     {
