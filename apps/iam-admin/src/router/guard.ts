@@ -5,6 +5,7 @@ import { useAccessStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
+import { menuPermissions } from '#/utils/iam-operations';
 import { useAuthStore } from '#/store';
 import { generateAccess } from './access';
 
@@ -56,7 +57,7 @@ function setupAccessGuard(router: Router) {
 
     // 生成菜单和路由
     const { accessibleMenus, accessibleRoutes } = await generateAccess({
-      roles: permissions,
+      roles: menuPermissions(permissions),
       router,
       // 则会在菜单中显示，但是访问会被重定向到403
       routes: accessRoutes,

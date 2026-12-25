@@ -3,6 +3,7 @@ using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Roles;
+using Nexus.Iam.Manifests;
 using System.Collections.Frozen;
 using System.Reflection;
 using Volo.Abp.Application.Services;
@@ -24,6 +25,8 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
     private readonly ICurrentTenant tenant;
     private readonly ApplicationAccess access;
     private readonly IRoleRepository roles;
+    private readonly IManifestRepository manifests;
+    private readonly IScopedRoleRepository scoped;
     private readonly ICurrentUser actor;
     private readonly IdentitySecurityLogManager audit;
     private readonly IObjectMapper<NexusIamApplicationModule> mapper;
@@ -34,6 +37,8 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
         ICurrentTenant tenant,
         ApplicationAccess access,
         IRoleRepository roles,
+        IManifestRepository manifests,
+        IScopedRoleRepository scoped,
         ICurrentUser actor,
         IdentitySecurityLogManager audit,
         IObjectMapper<NexusIamApplicationModule> mapper)
@@ -43,6 +48,8 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
         this.tenant = tenant;
         this.access = access;
         this.roles = roles;
+        this.manifests = manifests;
+        this.scoped = scoped;
         this.actor = actor;
         this.audit = audit;
         this.mapper = mapper;
@@ -156,8 +163,24 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
             .Select(mapper.Map<BusinessApplication, ApplicationSummaryDto>).ToList();
     }
 
-    public Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)
+    public async Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)
     {
-        return access.PermissionsAsync(userId, code, ct);
+        var grants = await access.PermissionsAsync(userId, code, ct);
+        if (code != "IAM" || !grants.Contains("IAM.Access")) return grants;
+        foreach (var manifest in (await manifests.CurrentAsync(code, ct)).Where(IamMigration.IsActive))
+        {
+            var profiles = manifest.Module == IamMigration.Profiles;
+            grants.Add(profiles ? "IAM.Profiles.Active" : "IAM.Management.Active");
+            var features = profiles ? IamMigration.ProfileFeatures(await scoped.SourcesAsync(userId, ct))
+                : await roles.DirectFeaturesAsync(userId, code, ct);
+            foreach (var api in manifest.Effective().GetProperty("apis").EnumerateArray())
+            {
+                var operation = api.GetProperty("operation").GetString()!;
+                var required = profiles ? new[] { ApplicationGrants.Users } : IamMigration.Required(operation);
+                if (required.Length > 0 && required.All(grants.Contains) && FeatureRule.Allows(api, operation, features))
+                    grants.Add(operation);
+            }
+        }
+        return grants;
     }
 }

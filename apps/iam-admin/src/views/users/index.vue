@@ -9,6 +9,7 @@ import type { ModalScope } from '#/hooks';
 
 import { computed, nextTick, ref } from 'vue';
 
+import { canOperate } from '#/utils/iam-operations';
 import { useAccessStore } from '@vben/stores';
 import { Page } from '@vben/common-ui';
 import {
@@ -37,6 +38,7 @@ import { searchFormConfig } from './config/search';
 import { getUserFormConfig } from './config/user-form';
 
 const access = useAccessStore();
+const can = (operation: string) => canOperate(access.accessCodes, operation);
 
 // 查询与分页
 const delegated = ref(false);
@@ -552,7 +554,7 @@ async function handleRoleSave(scope: ModalScope<User>) {
   <Page>
     <Card title="用户管理">
       <template #extra>
-        <Button v-if="!delegated" type="primary" :disabled="savingRow" @click="handleEditUser()">新增用户</Button>
+        <Button v-if="!delegated && can('User.Create')" type="primary" :disabled="savingRow" @click="handleEditUser()">新增用户</Button>
       </template>
       <Alert v-if="loadError" type="error" class="mb-4" :message="loadError">
         <template #action>
@@ -586,23 +588,24 @@ async function handleRoleSave(scope: ModalScope<User>) {
               type="link" size="small" :disabled="rowDisabled" @click="openScopedRoles(row)">组织角色</Button>
             <Button v-if="row.canDelegate && access.accessCodes.includes('IAM.Roles') && access.accessCodes.includes('IAM.Organizations')"
               type="link" size="small" :disabled="rowDisabled" @click="openDelegation(row)">管理委派</Button>
-            <Button v-if="!row.delegated && access.accessCodes.includes('IAM.Roles')" type="link" size="small"
+            <Button v-if="!row.delegated && access.accessCodes.includes('IAM.Roles') &&
+              can('User.AssignRoles') && can('Role.List')" type="link" size="small"
               :disabled="rowDisabled" @click="handleAssignRoles(row)">分配角色</Button>
-            <Popconfirm :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
+            <Popconfirm v-if="can('User.SetActive')" :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
               @confirm="handleRowAction(() => setUserActive(row.id, { isActive: !row.isActive }))">
               <Button type="link" size="small" :disabled="rowDisabled">{{ row.isActive ? '停用' : '启用' }}</Button>
             </Popconfirm>
-            <Popconfirm v-if="row.isLocked" title="解除登录锁定？"
+            <Popconfirm v-if="row.isLocked && can('User.Unlock')" title="解除登录锁定？"
               @confirm="handleRowAction(() => unlockUser(row.id))">
               <Button type="link" size="small" :disabled="rowDisabled">解锁</Button>
             </Popconfirm>
-            <Button type="link" size="small" :disabled="rowDisabled"
+            <Button v-if="can('User.ResetPassword')" type="link" size="small" :disabled="rowDisabled"
               @click="handleResetPassword(row)">重置密码</Button>
-            <Popconfirm :title="`强制 ${row.userName} 的所有设备下线？`"
+            <Popconfirm v-if="can('User.ForceLogout')" :title="`强制 ${row.userName} 的所有设备下线？`"
               @confirm="handleRowAction(() => forceLogoutUser(row.id))">
               <Button type="link" size="small" danger :disabled="rowDisabled">强制下线</Button>
             </Popconfirm>
-            <Popconfirm title="删除此用户并退出所有设备？" @confirm="handleRowAction(() => deleteUser(row.id), 'delete')">
+            <Popconfirm v-if="can('User.Delete')" title="删除此用户并退出所有设备？" @confirm="handleRowAction(() => deleteUser(row.id), 'delete')">
               <Button type="link" size="small" danger :disabled="rowDisabled">删除</Button>
             </Popconfirm>
           </Space>

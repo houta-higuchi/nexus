@@ -59,10 +59,14 @@ public class ManifestAppService : ApplicationService, IManifestAppService
 
         try
         {
-            if (input == null || !await _repository.LockApplicationAsync(application, ct))
+            if (input == null || application == "IAM" && IamMigration.Owns(module) ||
+                !await _repository.LockApplicationAsync(application, ct))
                 throw new BusinessException(IamErrorCodes.InvalidRequest);
             var active = await _repository.CurrentAsync(application, ct);
             var manifest = await PermissionManifest.PublishAsync(application, module, input.Manifest, active, _repository, ct);
+            if (application == "IAM" && manifest.Read().GetProperty("apis").EnumerateArray()
+                .Any(api => IamMigration.Reserved(api.GetProperty("code").GetString()!)))
+                throw new BusinessException(IamErrorCodes.InvalidRequest);
             var replay = active.Any(x => x.Revision >= manifest.Revision);
             if (!replay) await _repository.AddAsync(manifest);
             await RecordAsync(replay ? "ManifestReplayed" : "ManifestPublished");

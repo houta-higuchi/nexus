@@ -49,10 +49,14 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             contract?.GetCustomAttribute<PermissionApiAttribute>() == null)) return null;
         if (contract?.GetCustomAttribute<PermissionApiAttribute>() is not { } declaration) return grants;
 
-        var active = await manifests.CurrentAsync("IAM", ct);
+        var active = (await manifests.CurrentAsync("IAM", ct)).Where(m => !IamMigration.IsCandidate(m)).ToList();
         var (moduleName, module, api) = active.Select(x => (x.Module, Content: x.Effective()))
             .SelectMany(m => m.Content.GetProperty("apis").EnumerateArray().Select(entry => (m.Module, m.Content, entry)))
             .SingleOrDefault(x => x.entry.GetProperty("code").GetString() == declaration.Code);
+        var batch = profile ? IamMigration.Profiles : IamMigration.Management;
+        if ((profile || IamMigration.Required(declaration.Code).Length != 0) &&
+            active.Any(m => m.Module == batch) && moduleName != batch)
+            return null;
         // Once any profile action is published, missing actions cannot fall back to full contacts or full writes.
         if (profile && api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&
             declaration.Code is "IAM.User.List" or "IAM.User.Update" &&
@@ -79,11 +83,11 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
                 return null;
             var limits = mandatory.Bind("IAM", moduleName, module, await roles.MandatoryAsync("IAM", moduleName, ct));
             return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
-                sources, context, policies, limits);
+                sources, context, policies, limits, moduleName == IamMigration.Profiles);
         }
-        // Only the pre-existing assignment contract works before first publication.
+        // Only original contracts remain available before the first cutover.
         if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&
-            declaration.Code == "IAM.User.AssignRoles" &&
+            IamMigration.Required(declaration.Code).Length > 0 &&
             !active.Any(x => x.Retired?.Contains("apis:" + declaration.Code) == true))
             return grants;
         var features = await roles.DirectFeaturesAsync(userId, "IAM", ct);

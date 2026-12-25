@@ -20,7 +20,7 @@ internal sealed class RowGrants : HashSet<string>
     public static RowGrants? Create(Guid actor, Guid? tenant, Guid? selected, HashSet<string> grants,
         JsonElement module, JsonElement api, string operation, ResourceUseAttribute[] uses, List<RoleScope> sources,
         RowContext context, Dictionary<string, RowCondition> policies,
-        Dictionary<string, Expression<Func<Guid, int, bool>>> mandatory)
+        Dictionary<string, Expression<Func<Guid, int, bool>>> mandatory, bool requireOwnership)
     {
         var features = RoleScope.Features(sources, selected).Keys
             .Where(key => key.StartsWith("IAM:", StringComparison.Ordinal))
@@ -129,11 +129,19 @@ internal sealed class RowGrants : HashSet<string>
             var member = Expression.Parameter(typeof(bool), "member");
             var result = Evaluate(target.GetProperty("linkedFeatures"), features, ranges, reads, organization, owner,
                 needsProject ? project : Expression.Constant(Guid.Empty), needsProject ? member : Expression.Constant(false));
+            var rows = result.Rows;
+            if (requireOwnership)
+            {
+                var valid = context.Organizations.ToArray();
+                // Keep the expression interpretable for row previews as well as translatable by EF.
+                Expression<Func<Guid, bool>> assigned = id => Enumerable.Contains(valid, id);
+                rows = Expression.AndAlso(Expression.Invoke(assigned, organization), rows);
+            }
             if (!needsProject)
-                return (Expression.Lambda<Func<Guid, Guid, bool>>(result.Rows, organization, owner), result.Fields, null);
+                return (Expression.Lambda<Func<Guid, Guid, bool>>(rows, organization, owner), result.Fields, null);
 
             // Paths without a project adapter (legacy predicates, writes and previews) cannot inherit this grant.
-            var related = Expression.Lambda<Func<Guid, Guid, Guid, bool, bool>>(result.Rows, organization, owner, project, member);
+            var related = Expression.Lambda<Func<Guid, Guid, Guid, bool, bool>>(rows, organization, owner, project, member);
             return ((_, _) => false, result.Fields, related);
         }
     }

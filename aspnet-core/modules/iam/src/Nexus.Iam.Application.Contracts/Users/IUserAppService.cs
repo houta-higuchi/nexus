@@ -20,6 +20,7 @@ public interface IUserAppService : IApplicationService
     Task<UserSummaryDto> GetAsync(Guid id, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.Create", "新增用户", "IAM.User.Create")]
     Task CreateAsync(CreateUserInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
@@ -30,18 +31,23 @@ public interface IUserAppService : IApplicationService
     Task UpdateAsync(Guid id, UpdateUserInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.SetActive", "启停用户", "IAM.User.SetActive")]
     Task SetActiveAsync(Guid id, SetUserActiveInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.Unlock", "解锁用户", "IAM.User.Unlock")]
     Task UnlockAsync(Guid id, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.ResetPassword", "用户重置密码", "IAM.User.ResetPassword")]
     Task ResetPasswordAsync(Guid id, ResetUserPasswordInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.Delete", "删除用户", "IAM.User.Delete")]
     Task DeleteAsync(Guid id, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users, DeniedAction = "ForceLogoutDenied")]
+    [PermissionApi("IAM.User.ForceLogout", "用户强制登出", "IAM.User.ForceLogout")]
     Task ForceLogoutAsync(Guid id, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users, IamPermissions.Roles)]

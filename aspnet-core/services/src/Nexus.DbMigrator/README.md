@@ -38,6 +38,8 @@ dotnet run --project services/src/Nexus.DbMigrator
 
 迁移负责人在隔离 IAM 副本运行 [compare-grants](../../../../docs/iam/authorization/grant-comparison.md#生成隔离报告)。此命令需要 `DOTNET_ENVIRONMENT=Testing` 和 `ConnectionStrings__Default`。它按用户、应用、模块和快照修订号输出新建 JSON 报告，不启动迁移、种子或恢复流程。
 
+[IAM 管理操作迁移演练](../../../../docs/iam/authorization/iam-migration.md)复用同一隔离环境。使用 `migrate-iam stage|switch|rollback` 分批处理 IamManagement 和 IamProfiles。该命令会写入清单修订与审计，禁止连接真实业务库。请先备份隔离基线、核对当前目录版本和离线评审记录。
+
 ## 离线恢复
 
 [OfflineRecovery](Commands/OfflineRecovery.cs) 仅用于恢复唯一启用的系统管理员。授权运维人员关闭业务入口后，按[离线恢复步骤](../../../README.md)注入 `RecoveryPassword` 并执行 `recover-admin`。此模式独立于正常迁移，重置后撤销旧会话，要求下次登录改密，并记录 `OfflineAdminRecovery`。

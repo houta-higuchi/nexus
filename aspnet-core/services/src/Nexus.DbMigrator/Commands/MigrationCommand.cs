@@ -15,6 +15,7 @@ namespace Nexus.DbMigrator.Commands;
 internal sealed class MigrationCommand
 {
     private readonly IUnitOfWorkManager units;
+    private readonly IamMigration migration;
     private readonly GrantComparison comparison;
     private readonly OfflineRecovery recoveryCommand;
     private readonly MigrationRunner<IamDbContext, InitialSeed> runner;
@@ -23,6 +24,7 @@ internal sealed class MigrationCommand
 
     public MigrationCommand(
         IUnitOfWorkManager units,
+        IamMigration migration,
         GrantComparison comparison,
         OfflineRecovery recoveryCommand,
         MigrationRunner<IamDbContext, InitialSeed> runner,
@@ -30,6 +32,7 @@ internal sealed class MigrationCommand
         IConfiguration configuration)
     {
         this.units = units;
+        this.migration = migration;
         this.comparison = comparison;
         this.recoveryCommand = recoveryCommand;
         this.runner = runner;
@@ -39,6 +42,25 @@ internal sealed class MigrationCommand
 
     public async Task RunAsync(string[] args)
     {
+        if (args is ["migrate-iam", ..])
+        {
+            if (configuration["DOTNET_ENVIRONMENT"] != "Testing" ||
+                string.IsNullOrWhiteSpace(configuration.GetConnectionString("Default")))
+                throw new InvalidOperationException("IAM migration requires Testing and an isolated IAM database.");
+            if (args.Length is not (4 or 5) || args is not [_, var step, var batch, var baseline, ..])
+                throw new ArgumentException("Expected migrate-iam <stage|switch|rollback> <module> <catalog-revision> [reviews.json].");
+            GrantReview[] reviews = [];
+            if (args.Length == 5)
+            {
+                await using var file = System.IO.File.OpenRead(args[4]);
+                reviews = await JsonSerializer.DeserializeAsync<GrantReview[]>(file, JsonSerializerOptions.Web)
+                    ?? throw new ArgumentException("Expected an IAM review array.");
+            }
+            using var transaction = units.Begin(isTransactional: true);
+            await migration.RunAsync(step, batch, baseline, reviews, CancellationToken.None);
+            await transaction.CompleteAsync();
+            return;
+        }
         if (args is ["compare-grants", ..])
         {
             if (configuration["DOTNET_ENVIRONMENT"] != "Testing" ||

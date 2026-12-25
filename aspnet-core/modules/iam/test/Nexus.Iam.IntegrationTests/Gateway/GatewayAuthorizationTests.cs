@@ -151,6 +151,9 @@ public sealed class GatewayAuthorizationTests
             entry.GetProperty("routes").EnumerateArray().Any(route =>
                 route.GetProperty("method").GetString() == "GET" && route.GetProperty("path").GetString() == Users));
         var code = api.GetProperty("code").GetString()!;
+        Assert.Equal("IAM.User.List", code);
+        Assert.Contains(catalog.GetProperty("apis").EnumerateArray(),
+            item => item.GetProperty("operation").GetString() == "IAM.Client.Rotate");
         var current = catalog.GetProperty("revision").GetString()!;
         const string path = "/authorization/v1/decisions";
         Task<HttpResponseMessage> Decide(string revision, string operation) => caller.PostAsJsonAsync(path, new
