@@ -22,7 +22,7 @@
 
 ## 最终实施结果
 
-进行中。
+已完成本工单的开发与专项验收。角色范围引用同应用策略，支持树形编辑、当前用户和组织变量、业务日判断、按分配约束和跨实例即时收窄。取 Asia/Shanghai 作为本阶段业务时区，授权组织本身为「工厂」时作为最近工厂。编辑输入限制为六层、共 64 个节点，以限制表达式规模。多次分配在同一快照内复用模板并独立绑定。未接入项目关系或通用脚本。仅在隔离库验证，未修改共享环境。
 
 ### T14 领域测试
 
@@ -50,5 +50,8 @@
 ### T21 构建与专项回归
 
 - 基线 66ceca1 下，iam-admin 的 `corepack pnpm typecheck` 通过。在 aspnet-core 设置 `DOTNET_PROCESSOR_COUNT=2` 并清除 `Audit__RetentionDays`。以 `dotnet test <工程> -m:1 --no-restore` 串行运行 Nexus.Iam.Domain.Tests 23/23、Nexus.Iam.Application.Tests 20/20、Nexus.Iam.EntityFrameworkCore.Tests 5/5 和 Nexus.Architecture.Tests 159/159。已有集成工程 PositionApiTests.cs:67 的 CS8604 警告仍存在。
-- 补测与工单 20 的联用。角色页提交同一个策略，主管角色同时拥有商品卡片成本的明文读取权，员工角色没有。合并前 Role_editor_can_share 专项在字段授权 PUT 返回 400，先前的网关列表通过。
+- 补测与工单 20 的联用。通过角色管理 HTTP 引用同一个策略，主管角色同时拥有商品卡片成本的明文读取权，员工角色没有。合并前 Role_editor_can_share 专项在字段授权 PUT 返回 400，先前的网关列表通过。
 - 同步集成基线 `963fbc2`，沿用字段、机器及共享策略配置和商品夹具。按每次分配绑定条件后用于行权限和字段匹配，保留对清单、授权组织与选中组织的限制。用 `dotnet build modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore` 构建，0 错误、1 条上述既有警告。随后对集成 DLL 使用 `dotnet vstest` 筛选 ProductPolicyTests、ProductFieldTests、ProductScopeTests、Machine_roles_require、IntegrationTests.Architecture 及 One_list_limits，11/11 通过。两角色复用组合，商品卡片 A、C、D 可见。主管来源的 A 返回成本 3000，员工来源的 C 不含成本字段。
+- 合并工单 20 后，在 apps/iam-admin 执行 `corepack pnpm typecheck`、`corepack pnpm test`、`corepack pnpm build`。类型检查、生产构建成功，44/44 通过、无跳过，含原角色与共享策略用例。
+- 同步工单 08 至 `23a8e5f`，重新 `dotnet restore Nexus.slnx -m:1 --disable-parallel`，架构工程重建并复测 159/159。对集成工程执行 `dotnet build --no-restore --no-dependencies -m:1`，核对测试目录的 Nexus.Bff 和 Nexus.HttpClients 程序集与当前构建一致，`dotnet vstest` 再次筛选 ProductPolicyTests，2/2 通过。未重复解决方案全量回归。
+- 核对新增记录的功能目录、变更涉及 Markdown 的相对路径和 `git diff --check`。
