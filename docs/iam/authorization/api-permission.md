@@ -17,6 +17,16 @@
 
 新接口优先独立路由。兼容旧接口时只读取登记的路径参数、单值查询参数或有字节上限的 JSON 枚举。不接受缺失、重复、未知或无法唯一解析的判别值。大小写、解码和路径约束按同一版本规则执行，拒绝歧义路径和不可验证的重写。大型上传及流式内容不在网关扫描，按路由确定权限，操作无法独立识别时先改造契约。后端按真实路由和绑定值再次验证，不能将请求体里的操作名直接当作授权。
 
+### 兼容入口的选择器
+
+[工单 08](changes/0108-operation-selector.md) 的[隔离示例](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/OperationSelectorTests.cs)使用机器站点、独立执行器凭据和角色功能。示例把 Move 与 Delete 登记为两个 API，各自关联独立的功能。Reader 在两项批量操作中仅获 Move。另有 Transfer 功能用于测试 UUID 详情、重试和上传。生产 File 站点及业务路由保持原配置。
+
+[OperationRoutes.MatchAsync](../../../aspnet-core/framework/src/Nexus.HttpClients/Authorization/OperationRoutes.cs) 接受实际 HTTP 请求、可信目录的 apis 数组及取消信号。网关移除外部操作头并用匹配结果请求预判。服务端使用与本地部署相容的目录重新匹配。若存在 X-Nexus-Operation，须唯一且与本地 operation 完全一致。匹配返回 200 仅确定操作，服务仍须用实际凭据、API、操作和相容版本[独立鉴权](machine-identities.md#配置网关和目标)。业务分派使用已复核的操作。自行绑定的操作也须与之相同。
+
+- HTTP 方法与枚举值精确匹配，固定路径段忽略大小写。路径参数支持 segment、uuid 和 integer。路径枚举使用框架解码后的单个段，拒绝残余百分号及反斜杠。
+- query 仅接受同名的单值参数。json 只支持未压缩 UTF-8 JSON 对象，判别字段必须是顶层字符串。查询键和 JSON 字段忽略大小写检查重复。
+- JSON 路由必须声明正整数 maxBytes。候选入口上限不同时，先以其中最大值限制正文读取，再按实际枚举核对该操作的上限。超限、重复、未知、缺失或解析失败返回 400。无对应路由返回 404。未声明 JSON 判别的路由不读取正文。
+
 ## 访问类型
 
 | 类型 | 必要条件 |

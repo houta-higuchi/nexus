@@ -1,3 +1,4 @@
+using Nexus.HttpClients.Authorization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -88,7 +89,7 @@ internal sealed class GatewayAuthorizationMiddleware
         if (cached != null)
         {
             var status = await DecideAsync(request, caller, cached, ct);
-            if (status is not (404 or 409)) return status;
+            if (status is not (400 or 404 or 409)) return status;
         }
 
         // A miss or revision conflict must be matched again against a fresh directory.
@@ -111,12 +112,8 @@ internal sealed class GatewayAuthorizationMiddleware
         DirectorySnapshot snapshot, CancellationToken ct)
     {
         var revision = snapshot.Revision;
-        var matches = snapshot.Apis.EnumerateArray().Where(api =>
-            api.GetProperty("routes").EnumerateArray().Any(route => Matches(route, request))).Take(2).ToArray();
-        if (matches.Length == 0) return 404;
-        if (matches.Length > 1) return 503;
-        var entry = matches[0];
-        if (!entry.GetProperty("enabled").GetBoolean()) return 403;
+        var (status, entry) = await OperationRoutes.MatchAsync(request, snapshot.Apis, ct);
+        if (status != 200) return status;
         var api = entry.GetProperty("code").GetString();
         var operation = entry.GetProperty("operation").GetString();
         using var decision = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "authorization/v1/decisions"));
@@ -150,32 +147,5 @@ internal sealed class GatewayAuthorizationMiddleware
             || result.GetProperty("plans").GetArrayLength() != 0) return 503;
         request.Headers["X-Nexus-Operation"] = operation;
         return 200;
-    }
-
-    private static bool Matches(JsonElement route, HttpRequest request)
-    {
-        if (route.GetProperty("method").GetString() != request.Method || route.TryGetProperty("selector", out _))
-            return false;
-        if (route.GetProperty("path").GetString() is not { Length: > 0 } path) throw new JsonException();
-        var template = path.Split('/');
-        var segments = request.Path.Value!.Split('/');
-        if (template.Length != segments.Length) return false;
-        for (var i = 0; i < template.Length; i++)
-        {
-            var part = template[i];
-            if (!part.StartsWith('{'))
-            {
-                if (!string.Equals(part, segments[i], StringComparison.OrdinalIgnoreCase)) return false;
-                continue;
-            }
-            var type = route.GetProperty("parameterTypes").GetProperty(part[1..^1]).GetString();
-            if (type switch
-            {
-                "uuid" => !Guid.TryParseExact(segments[i], "D", out _),
-                "segment" => segments[i].Length == 0 || segments[i].Contains('%'),
-                _ => true
-            }) return false;
-        }
-        return true;
     }
 }
