@@ -53,9 +53,9 @@ public sealed class AdminFixture : IAsyncDisposable
         _api = await StartApiAsync(configureApi);
     }
 
-    public async Task<HttpClient> ReplicaAsync(HttpClient original)
+    public async Task<HttpClient> ReplicaAsync(HttpClient original, Action<IServiceCollection>? configureApi = null)
     {
-        var replica = await StartApiAsync();
+        var replica = await StartApiAsync(configureApi);
         var client = replica.GetTestClient();
         client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
         return client;

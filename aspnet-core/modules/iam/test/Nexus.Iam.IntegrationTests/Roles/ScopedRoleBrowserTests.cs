@@ -96,6 +96,28 @@ public sealed class ScopedRoleBrowserTests
         await employee.ReloadAsync();
         await Expect(employee.GetByText("IAM.Access")).ToBeVisibleAsync(new() { Timeout = 30000 });
         await Expect(scope).ToHaveCountAsync(0);
+        await open.ClickAsync();
+        await Expect(dialog.GetByText("永久分配 · 已撤销")).ToBeVisibleAsync();
+        await ChooseAsync(0, "南方工厂");
+        await ChooseAsync(1, "工厂主管");
+        await dialog.GetByRole(AriaRole.Switch).ClickAsync();
+        var dates = dialog.Locator("input[type=datetime-local]");
+        var today = await page.EvaluateAsync<string>("new Date().toLocaleDateString('sv-SE')");
+        await dates.First.FillAsync(today + "T00:00");
+        var tomorrow = await page.EvaluateAsync<string>("new Date(Date.now()+86400000).toLocaleDateString('sv-SE')");
+        await dates.Last.FillAsync(tomorrow + "T23:59");
+        await dialog.GetByPlaceholder("分配原因").FillAsync("临时代理");
+        await ConfirmAsync("POST");
+        await employee.ReloadAsync();
+        await Expect(scope).ToContainTextAsync("南方工厂", new() { Timeout = 30000 });
+        await open.ClickAsync();
+        await Expect(dialog.GetByText("临时代理 · 生效中")).ToBeVisibleAsync();
+        await dialog.GetByText("撤销分配").ClickAsync();
+        await ConfirmAsync("DELETE");
+        await employee.ReloadAsync();
+        await Expect(employee.GetByText("IAM.Access")).ToBeVisibleAsync(new() { Timeout = 30000 });
+        await Expect(scope).ToHaveCountAsync(0);
+
         var audit = (await (await api.GetAsync(site.Home + "api/iam/audit")).JsonAsync())!.Value;
         var events = audit.EnumerateArray().Where(e => e.GetProperty("target").GetString() == userId.ToString())
             .Select(e => e.GetProperty("action").GetString()).ToArray();

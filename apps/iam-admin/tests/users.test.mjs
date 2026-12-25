@@ -661,3 +661,64 @@ for (const { change, start, updated, total, target } of deleteScenarios) {
     assert.deepEqual(writes, [['DELETE', path, null]]);
   });
 }
+
+test('临时代理校验起止时间并提交带时区的期限，历史中可以提前撤销指定来源', async (t) => {
+  const { page, row } = await openUsers(t, {
+    permissions: ['IAM.Access', 'IAM.Users', 'IAM.Roles', 'IAM.Organizations'],
+  });
+  const member = `**/api/iam/organizations/members/${user.id}`;
+  const recorded = [];
+  const grants = [];
+  await page.route('**/api/iam/organizations?*', route => route.fulfill({
+    json: [{ id: 'org', enabled: true, name: '一厂' }],
+  }));
+  await page.route(member, route => route.fulfill({ json: { version: 3, organizationIds: ['org'] } }));
+  await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [{ id: 'role', name: '主管' }] }));
+  await page.route(`${member}/roles**`, route => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      const json = request.url().includes('/history') ? { total: grants.length, items: grants } : grants;
+      return route.fulfill({ json });
+    }
+    recorded.push([request.method(), new URL(request.url()).pathname, request.postDataJSON()]);
+    if (request.method() === 'POST') grants.push({
+      ...request.postDataJSON(), id: 'grant', source: 'Temporary', grantedBy: 'admin',
+      grantedAt: '2026-01-01T00:00:00Z',
+    });
+    return route.fulfill({ status: 204 });
+  });
+
+  await row.getByText('组织角色').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('分配原因').fill('代理班长');
+  await dialog.getByRole('switch').click({ timeout: 5000 });
+  for (const [i, value] of ['一厂', '主管'].entries()) {
+    const field = dialog.getByRole('combobox').nth(i);
+    await field.click();
+    await field.fill(value);
+    await field.press('Enter');
+  }
+  const confirm = dialog.getByRole('button', { name: /确\s*认/ });
+  const dates = dialog.locator('input[type="datetime-local"]');
+  await dates.first().fill('2099-01-03T10:00');
+  await dates.last().fill('2099-01-03T09:00');
+  await confirm.click();
+  await dialog.getByText('结束时间必须晚于开始时间').waitFor();
+  assert.equal(recorded.length, 0);
+  await dates.last().fill('2099-01-03T11:00');
+  await confirm.click();
+  await dialog.waitFor({ state: 'hidden' });
+  const path = `/api/iam/organizations/members/${user.id}/roles`;
+  assert.deepEqual(recorded[0], ['POST', path, {
+    organizationId: 'org', roleId: 'role', reason: '代理班长', version: 3,
+    startsAt: new Date(2099, 0, 3, 10).toISOString(), endsAt: new Date(2099, 0, 3, 11).toISOString(),
+  }]);
+
+  await row.getByText('组织角色').click();
+  await dialog.getByText(/待生效/).waitFor();
+  await dialog.getByText(/admin/).waitFor();
+  await dialog.getByText('撤销分配').click();
+  await confirm.click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(recorded[1].slice(0, 2), ['DELETE', `${path}/grant`]);
+});

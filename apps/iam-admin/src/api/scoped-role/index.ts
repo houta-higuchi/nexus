@@ -1,10 +1,20 @@
 import { adminApi, listAll } from '#/api/admin';
 
-export interface ScopedRole {
-  id: string;
+interface GrantDetails {
   organizationId: string;
   reason: string;
   roleId: string;
+}
+
+export interface ScopedRole extends GrantDetails {
+  id: string;
+  startsAt: null | string;
+  endsAt: null | string;
+  source: 'Direct' | 'Temporary';
+  grantedAt: string;
+  grantedBy: string;
+  revokedAt: null | string;
+  revokedBy: null | string;
 }
 
 export interface RoleChoice {
@@ -17,17 +27,34 @@ export interface MyScopes {
   permissions: Record<string, (null | string)[]>;
 }
 
-export type RoleGrant = Omit<ScopedRole, 'id'>;
+export interface RoleGrant extends GrantDetails {
+  temporary: boolean;
+  startsAt?: string;
+  endsAt?: string;
+}
 
 function path(userId: string) {
   return `organizations/members/${userId}/roles`;
 }
 
 export const getRoleChoices = () => listAll<RoleChoice>('roles');
-export const getAssignments = (userId: string) => listAll<ScopedRole>(path(userId));
 
-export function grantRole(userId: string, version: number, { organizationId, roleId, reason }: RoleGrant) {
-  return adminApi(path(userId), 'POST', { organizationId, roleId, reason, version });
+export function getAssignmentHistory(userId: string, page = 1) {
+  return adminApi<{ items: ScopedRole[]; total: number }>(
+    `${path(userId)}/history?page=${page}&pageSize=5`,
+  );
+}
+
+export function grantRole(userId: string, version: number, input: RoleGrant) {
+  const { organizationId, roleId, reason } = input;
+  const data = { organizationId, roleId, reason, version };
+  if (!input.temporary) return adminApi(path(userId), 'POST', data);
+  const start = Date.parse(input.startsAt ?? '');
+  const end = Date.parse(input.endsAt ?? '');
+  if (!(start < end)) throw new Error('结束时间必须晚于开始时间');
+  return adminApi(path(userId), 'POST', {
+    ...data, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(),
+  });
 }
 
 export function revokeRole(userId: string, assignmentId: string) {

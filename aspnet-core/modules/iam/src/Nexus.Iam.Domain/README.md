@@ -10,7 +10,7 @@
 
 [组织树](Organizations/Entities/OrganizationTree.cs) 先沿候选上级逐层检查，成功后再改变父节点。组织类型由管理端指定。任职由 [UserMembership](Organizations/Entities/UserMembership.cs) 按用户整体校验，兼职和主组织一起更新。
 
-[ScopedRoleAssignment](Roles/Entities/ScopedRoleAssignment.cs) 记录每项直接任职授权并保留撤销历史。[RoleScope](Roles/ValueObjects/RoleScope.cs) 对同一功能、资源、操作、用途的各份分配分别计算组织上限与角色范围的交集，再取并集。选择组织只缩小范围。组织授权不加入旧管理入口的全局授权集合。
+[ScopedRoleAssignment](Roles/Entities/ScopedRoleAssignment.cs) 记录每项直接任职授权并保留撤销历史。`EffectiveAt` 以本次判定时间选出未撤销且已生效的分配。临时分配在开始点生效，结束点立即失效。永久分配没有起止时间限制。[RoleScope](Roles/ValueObjects/RoleScope.cs) 对同一功能、资源、操作、用途的各份分配分别计算组织上限与角色范围的交集，再取并集。选择组织只缩小范围。组织授权不加入旧管理入口的全局授权集合。
 
 [LoginManager](Authentication/DomainServices/LoginManager.cs) 使用 LoginAttempts 和 [ApplicationAccess](Authorization/DomainServices/ApplicationAccess.cs) 判定登录资格，执行强制改密和失败锁定。[SessionManager](Sessions/DomainServices/SessionManager.cs) 维护会话创建、过期、活动及撤销规则。[ClientAccessManager](Applications/DomainServices/ClientAccessManager.cs) 校验已登记客户端与应用的关系。
 

@@ -227,6 +227,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("GrantedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -251,6 +254,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.Property<Guid>("RoleId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -262,9 +268,12 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
 
                     b.HasIndex("UserId", "OrganizationId", "RoleId")
                         .IsUnique()
-                        .HasFilter("\"RevokedAt\" IS NULL");
+                        .HasFilter("\"RevokedAt\" IS NULL AND \"EndsAt\" IS NULL");
 
-                    b.ToTable("ScopedRoleAssignments");
+                    b.ToTable("ScopedRoleAssignments", t =>
+                        {
+                            t.HasCheckConstraint("CK_ScopedRole_Window", "(\"StartsAt\" IS NULL AND \"EndsAt\" IS NULL)\nOR (\"StartsAt\" IS NOT NULL AND \"EndsAt\" IS NOT NULL AND \"StartsAt\" < \"EndsAt\")");
+                        });
                 });
 
             modelBuilder.Entity("Nexus.Iam.Sessions.UnifiedSession", b =>

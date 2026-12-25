@@ -10,7 +10,7 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 [IManifestAppService](Manifests/IManifestAppService.cs) 提供清单发布、目录与历史查询、候选预检和单项覆盖。发布请求按 [OpenAPI](../../../../../docs/iam/authorization/openapi.yaml) 绑定完整 JSON。`IAM.Manifest.Publish` 仅标识发布协议的能力，不在角色权限中注册。
 
-[IScopedRoleAppService](Roles/IScopedRoleAppService.cs) 提供按成员关系授予和撤销角色、查看本人组织范围。参见[组织角色接口](../../../../README.md#按组织分配角色)。
+[IScopedRoleAppService](Roles/IScopedRoleAppService.cs) 提供按成员关系授予和撤销永久或临时角色、分页查询分配历史和查看本人组织范围。参见[组织角色接口](../../../../README.md#按组织分配角色)。
 
 [IRoleAppService](Roles/IRoleAppService.cs) 的 GetFeaturesAsync 和 UpdateFeaturesAsync 按目标应用读取、替换角色的清单功能。GetAsync 是受清单控制的共享详情，只返回标识和名称。参见[角色功能与共享详情](../../../../../docs/iam/authorization/api-permission.md#角色功能与共享详情)。
 
