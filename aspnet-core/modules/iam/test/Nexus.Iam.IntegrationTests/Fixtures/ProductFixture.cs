@@ -77,6 +77,7 @@ internal sealed class ProductFixture : IAsyncDisposable
         });
         services.AddSingleton(options);
         services.AddSingleton<Nexus.Application.Contracts.Authorization.IPermissionOptionProvider>(options);
+        services.AddSingleton<ProductExports>();
         services.AddScoped<ProductRepository>();
         services.AddScoped<Nexus.Application.Contracts.Authorization.IExplanationResource, ProductExplanationResource>();
         services.AddScoped<ProductService>();

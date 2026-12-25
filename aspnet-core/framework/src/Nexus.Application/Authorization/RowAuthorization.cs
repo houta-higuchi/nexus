@@ -65,11 +65,11 @@ public sealed class RowAuthorization
         (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
         Dictionary<string, object?> values, (Guid Company, int Level)? security = null,
         (Guid Id, bool Member)? project = null, IReadOnlyDictionary<string, string[]>? derived = null,
-        IReadOnlyDictionary<string, string>? aliases = null)
+        IReadOnlyDictionary<string, string>? aliases = null, IDictionary<string, string?>? exportMasks = null)
     {
         var plan = Fields(actor, tenant, use, organization, owner, security, project);
         var visible = use.Action == "Export"
-            ? plan.Export(organization, owner, values, project.GetValueOrDefault(), derived)
+            ? plan.Export(organization, owner, values, project.GetValueOrDefault(), derived, exportMasks)
             : plan.Project(organization, owner, values, project.GetValueOrDefault(), derived);
         if (aliases != null) visible = Reshape(values, visible, aliases);
         var actions = _previews.TryGetValue(use, out var previews)

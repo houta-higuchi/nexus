@@ -41,8 +41,8 @@ public class ProductService : ApplicationService, IProductAppService
 
     public virtual Task<string?> EditAsync(string name, CancellationToken ct) => products.FindNameAsync(name, ct);
 
-    public virtual Task<ProductExport> ExportAsync(string[]? field, bool options, CancellationToken ct) =>
-        products.ExportAsync(field, options, ct);
+    public virtual async Task<ProductExport> ExportAsync(string[]? field, bool options, Guid? result, CancellationToken ct) =>
+        result is Guid id ? await products.DownloadAsync(id, ct) : (await products.ExportAsync(field, options, ct)).File;
 
     public virtual Task CreateAsync(ProductInput input, CancellationToken ct) => products.CreateAsync(input, ct);
 

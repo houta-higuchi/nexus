@@ -158,3 +158,7 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 [商品写入测试](Products/ProductWriteTests.cs) 通过同一网关和隔离数据库验证默认归属、实际提交字段、原记录与转移目的地。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProductWriteTests`。并发用例在保存前通过独立 HTTP 请求转移商品，随后从目标组织的列表读取结果。
 
 [任务身份测试](Tasks/TaskIdentityTests.cs) 在隔离 PostgreSQL、AuthServer 与 IAM API 实例上验证排队撤权、执行中撤权、发起关系、系统任务和退出清理。执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TaskIdentityTests`。
+
+## 异步导出结果
+
+在 `aspnet-core/` 执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ExportDownloadTests|FullyQualifiedName~ProductExportTests|FullyQualifiedName~TaskIdentityTests'`。使用 [ProductExportQueue](Fixtures/ProductExportQueue.cs) 的提交和执行入口、[真实网关下载测试](Tasks/ExportDownloadTests.cs)与隔离数据库。工单场景和交付约束见[任务身份](../../../../../docs/iam/authorization/task-identity.md#异步导出)。

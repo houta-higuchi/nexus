@@ -44,7 +44,7 @@ public interface IProductAppService : IApplicationService
     [PermissionApi("IAM.Product.Export", "导出商品", "IAM.Product.Export")]
     [ResourceUse("Product", "Export", "Download", new[] { "name", "costAmount", "customerPhone" }, "Export",
         ExportFields = new[] { "name", "costAmount", "customerPhone" })]
-    Task<ProductExport> ExportAsync(string[]? field, bool options, CancellationToken ct);
+    Task<ProductExport> ExportAsync(string[]? field, bool options, Guid? result, CancellationToken ct);
 
     [OperationPermission("Browse", "Inspect", "Gate")]
     [PermissionApi("IAM.Product.Combined", "组合查询", "IAM.Product.Combined")]
