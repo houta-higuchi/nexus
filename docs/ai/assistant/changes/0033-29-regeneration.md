@@ -52,3 +52,11 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/assista
 ### 验证边界
 
 真实 IAM、File 版本授权与企业资料验证为 **BLOCKED**，未接入外部委派与资源级授权服务。合成演示未改变历史权限规则，原版本退出获准范围会阻止读取整份会话，失权的 File 或持久任务须重新选择来源。
+
+### 合并复验
+
+合入 `f03c7f1`，处理工单 38 与派生操作在会话提交、模型装配、界面说明的冲突。新增[技能派生回归](../../../../nodejs/services/ai-api/test/skills.test.mjs)，初次读取重生成的事件流返回 403。技能依据现在沿用原授权复核，客户端不能夹带技能。重新分析按原技能名重新加载有权方法，仅向模型提供明确只读的合成设备查询，撤权后所有分支均拒绝交付。
+
+在 nodejs 执行 `pnpm install --frozen-lockfile --offline`、依赖检查、AI API 构建、两个受影响包类型检查，并运行 `node --test --test-isolation=none modules/assistant/core/test/*.test.mjs services/ai-api/test/{skills,branches,evidence,multi-turn,knowledge-scope,comparison,file-reads}.test.mjs`，46 项通过。OpenAPI 与本地文档链接检查通过。
+
+在 apps/ai-assistant 重跑 `pnpm typecheck`、`pnpm build` 和 `node --test --test-concurrency=1 test/{chat,skills}.test.mjs`，两个 Chrome 场景通过。

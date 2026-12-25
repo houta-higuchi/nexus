@@ -10,10 +10,15 @@ export { EvidenceBook, alarmInference, versionConflict, measurementInference, ty
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
-import { Run, type Execute, type Scope } from './run.js';
+import { Run, type Execute, type LoadedSkill, type Scope } from './run.js';
 export { fitHistory, type HistoryItem } from './context.js';
 export type { Execute, Question, Frame, Scope } from './run.js';
 import { isModelSelection, type ModelSelection } from '@nexus/model-contracts';
+
+export interface SkillDirectory {
+  list(sub: string, assistantId: string): { name: string; description: string; version: number }[];
+  load(sub: string, assistantId: string, name: string): LoadedSkill;
+}
 
 export interface KnowledgeDirectory {
   latest?(sub: string, assistantId: string, ids: string[], fileId: string): Version | undefined;
@@ -113,6 +118,7 @@ export function personalChat(
   execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>,
   knowledge?: KnowledgeDirectory, tasks?: ReadTasks, managed?: AssistantReleases,
   allowsDevice?: (userId: string, assistantId: string, deviceId: string) => boolean,
+  skills?: SkillDirectory,
 ) {
   const { runs, conversations, created } = store;
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
@@ -131,7 +137,8 @@ export function personalChat(
   }
 
   function verifyKnowledge(row: Conversation, run: Run, reanalyze = false) {
-    for (const id of run.evidence.devices()) {
+    if (run.verifyTools) run.verifyTools();
+    else for (const id of run.evidence.devices()) {
       if (allowsDevice?.(row.owner, row.assistantId, id) !== true) throw new ChatError(403);
     }
     if (!run.knowledgeMembers) return;
@@ -253,7 +260,7 @@ export function personalChat(
   }
 
   function submission(row: Conversation, body: unknown) {
-    if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent']) ||
+    if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent', 'skill']) ||
         !identifier(body.requestId)) throw new ChatError(400);
     const { requestId, intent, parentMessageId, editMessageId, text } = body;
     if (intent === 'regenerate' || intent === 'reanalyze') {
@@ -266,6 +273,7 @@ export function personalChat(
       const { model = original.model } = body;
       if (!isModelSelection(model)) throw new ChatError(400);
       return {
+        skill: intent === 'reanalyze' ? original.skills[0]?.name : undefined,
         requestId, intent, model, original, text: original.effectiveText, scope: structuredClone(original.scope),
         parentMessageId: original.parentMessageId, fingerprint: JSON.stringify([intent, parentMessageId, model]),
       };
@@ -273,16 +281,17 @@ export function personalChat(
     if (intent !== 'ask' || typeof text !== 'string' || !text.trim() || text.length > 8000 ||
         (editMessageId !== undefined && !identifier(editMessageId)) ||
         (parentMessageId !== undefined && !identifier(parentMessageId))) throw new ChatError(400);
-    const { model = 'auto' } = body;
+    const { model = 'auto', skill } = body;
+    if (skill !== undefined && !identifier(skill)) throw new ChatError(400);
     if (!isModelSelection(model)) throw new ChatError(400);
     const scope = parseScope(body.scope, row.launchFiles);
-    return { requestId, intent, text, model, scope, parentMessageId, editMessageId,
-      fingerprint: JSON.stringify([text, parentMessageId, editMessageId, model, scope]) };
+    return { requestId, intent, text, model, scope, parentMessageId, editMessageId, skill,
+      fingerprint: JSON.stringify([text, parentMessageId, editMessageId, model, scope, ...skill ? [skill] : []]) };
   }
 
   function submit(user: Principal, id: string, body: unknown, queued?: Queued) {
     const row = owned(user, id);
-    const { requestId, intent, original, text, model, scope, parentMessageId, editMessageId, fingerprint } = submission(row, body);
+    const { requestId, intent, original, text, model, scope, parentMessageId, editMessageId, fingerprint, skill: requestedSkill } = submission(row, body);
     const knowledgeMembers = resolveKnowledge(row, scope);
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
@@ -293,6 +302,8 @@ export function personalChat(
       verifyKnowledge(row, existing);
       return existing.accepted ?? existing.ref;
     }
+    if (requestedSkill && (!skills || scope.mode !== 'auto' || tasks)) throw new ChatError(403);
+    const skill = requestedSkill ? skills!.load(user.sub, row.assistantId, requestedSkill) : undefined;
     const previous = [...row.runs.values()];
     if (previous.at(-1)?.active || row.queue[0] !== queued) throw new ChatError(409);
     if (original) verifyKnowledge(row, original, intent === 'reanalyze');
@@ -328,8 +339,14 @@ export function personalChat(
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
     const ref = original ? { runId: randomUUID(), inputMessageId: original.ref.inputMessageId } : undefined;
     const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers, ref);
+    if (skill) {
+      run.skills.push({ name: skill.name, version: skill.version });
+      run.verifyTools = () => skill.verify(run.evidence.devices());
+    }
     let reused;
     if (reuse) {
+      // 技能证据沿用原资源授权检查，不再次加载方法或调用工具。
+      run.verifyTools = reuse.verifyTools;
       try {
         reused = run.evidence.rebind(reuse.evidence, reuse.snapshot().segments.flatMap(s => s.evidenceIds));
       } catch { throw new ChatError(409, 'reanalyze'); }
@@ -355,15 +372,15 @@ export function personalChat(
     }));
     void run.start({
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
-      temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant,
+      temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant, skill,
       knowledgeMembers: structuredClone(knowledgeMembers),
       allowsDevice: device => allowsDevice?.(row.owner, row.assistantId, device) === true,
-      verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
+      verifyKnowledge: knowledgeMembers || reuse?.verifyTools ? () => verifyKnowledge(row, run) : undefined,
       reanalyze: intent === 'reanalyze', reused, evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordStop: code => { run.stopReason = code; },
       recordTool: attempt => run.tools.push(attempt),
-      recordContext: snapshot => run.contexts.push(snapshot),
+      recordContext: snapshot => run.contexts.push(skill ? { ...snapshot, skills: run.skills } : snapshot),
     }, execute, tasks ? () => tasks.store.history.complete(requestId, run) : undefined).then(() => advance(row, run));
     return run.ref;
   }
@@ -448,8 +465,11 @@ export function personalChat(
       if (!tasks) throw new ChatError(404);
       return tasks.store.ack(user.sub, id);
     },
-    assistants: (user: Principal) => available(user).map(item => knowledge
-      ? { ...item, knowledgeBases: knowledge.list(user.sub, item.assistantId) } : item),
+    assistants: (user: Principal) => available(user).map(item => ({
+      ...item,
+      ...knowledge && { knowledgeBases: knowledge.list(user.sub, item.assistantId) },
+      ...skills && !tasks && { skills: skills.list(user.sub, item.assistantId) },
+    })),
     create(user: Principal, body: unknown) {
       if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||
         !identifier(body.requestId) || !identifier(body.assistantId) ||

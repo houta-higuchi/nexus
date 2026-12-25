@@ -200,3 +200,7 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 ## 合成手册与设备上报比较
 
 构建后运行 `node --test services/ai-api/test/comparison.test.mjs`。[回环装配](services/ai-api/test/comparison-demo.mjs)使用来源对账和内存 PGlite 索引。向 `createAssistantApp` 传入 `knowledge`、`retrieval` 和 `allowsSyntheticDevice(userId, assistantId, deviceId)`。最后一项仅为演示设备 E001 明确授权。默认禁用，文件选择和自动范围逻辑不变。浏览器复现见[助手说明](../apps/ai-assistant/README.md)。
+
+## 技能发布与会话调用
+
+冻结安装后单独执行 `pnpm --filter @nexus/skill-core build` 与 `pnpm --filter @nexus/ai-api build`。部署需保留技能模块的 builtins 目录。运行 `node services/ai-api/test/demo.mjs 3001 managed 3002` 启动两个回环应用，共享进程中的技能、助手与工具发布目录。见[技能包限制](../docs/ai/skill/design.md)与[后台操作](../apps/ai-admin/README.md)。运行 `pnpm --filter @nexus/skill-core test` 和 `node --test services/ai-api/test/skills.test.mjs` 覆盖导入、发布、会话调用与撤权。

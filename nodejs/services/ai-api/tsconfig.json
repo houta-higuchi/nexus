@@ -35,6 +35,9 @@
     },
     {
       "path": "../../modules/evaluation/core"
+    },
+    {
+      "path": "../../modules/skill/core"
     }
   ]
 }

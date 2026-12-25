@@ -1,3 +1,4 @@
+import { catalogSkills, type SkillCatalog } from './skills.js';
 import {
   Body, Catch, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Module, Param, Post, Query, Req,
   Res, Scope,
@@ -195,11 +196,13 @@ export function createAssistantApp(options: {
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
+  skillCatalog?: SkillCatalog;
   readTasks?: ReadTasks;
   ledger?: Metering['ledger'];
   https?: { key: Buffer; cert: Buffer };
 }) {
   const store = memoryChatStore();
+  const skills = options.skillCatalog && catalogSkills(options.skillCatalog, options.tools);
   const ledger = options.ledger ?? createModelLedger({ perRun: { requestsPerMinute: 32 } });
   const adapter = new FastifyAdapter({ bodyLimit: 65_536, ...options.https && { https: options.https } });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
@@ -216,8 +219,8 @@ export function createAssistantApp(options: {
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
         useFactory: () => personalChat(
-          chatExecutor(ledger, options.send, options.tools, options.retrieval),
-          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice,
+          chatExecutor(ledger, options.send, skills?.tools ?? options.tools, options.retrieval),
+          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice, skills?.directory,
         ),
       },
     ],

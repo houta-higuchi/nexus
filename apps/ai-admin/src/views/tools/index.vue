@@ -75,6 +75,7 @@ onMounted(load);
 <template>
   <header>
     <strong>Nexus · AI Admin</strong>
+    <a href="/?view=skills">技能管理</a>
     <a href="/?view=assistants">助手管理</a>
     <Button :disabled="loading || saving" @click="logout">退出登录</Button>
   </header>

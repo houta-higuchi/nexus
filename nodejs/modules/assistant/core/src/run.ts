@@ -4,7 +4,15 @@ import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
 import type { ModelSelection } from '@nexus/model-contracts';
 
+export interface SkillRef { name: string; version: number }
+export interface LoadedSkill extends SkillRef {
+  instructions: string;
+  required: { name: string; version: string }[];
+  verify(devices: string[]): void;
+}
+
 export interface ContextSnapshot {
+  skills?: SkillRef[];
   inputBytes: number;
   retained: string[];
   excerpted: string[];
@@ -34,6 +42,7 @@ export type Question = {
   runId: string;
   assistantId: string;
   prompt: string;
+  skill?: LoadedSkill;
   verifyAssistant?(): void;
   model: ModelSelection;
   text: string;
@@ -72,6 +81,8 @@ export interface Frame {
 
 export class Run {
   readonly evidence: EvidenceBook;
+  readonly skills: SkillRef[] = [];
+  verifyTools?: () => void;
   stopReason?: StopReason;
   readonly tools: ToolAttempt[] = [];
   readonly contexts: ContextSnapshot[] = [];
@@ -187,6 +198,7 @@ export class Run {
   snapshot() {
     return structuredClone({
       ...this.durable && { stage: this.stage, reason: this.reason, retryable: this.reason === 'unavailable' },
+      ...this.skills.length && { skills: this.skills },
       ...this.ref, state: this.state, sequence: String(this.sequence),
       segments: this.segments, additions: this.additions, outputMessageId: this.outputMessageId,
     });
@@ -218,6 +230,7 @@ export class Run {
       const executing = execute(question, approved => {
         signal.throwIfAborted();
         question.verifyAssistant?.();
+        this.verifyTools?.();
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
         if (this.pending.length) return;
