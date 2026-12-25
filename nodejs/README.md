@@ -160,6 +160,12 @@ const assistant = await createAssistantApp({ session, send, tools });
 
 在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/ai-api build`，再运行 `node --test modules/knowledge/core/test/membership.test.mjs services/ai-api/test/knowledge-scope.test.mjs`。受信宿主将 `createKnowledgeDirectory(snapshot, access)` 作为 knowledge 传入管理或助手宿主，见[合成配置](services/ai-api/test/knowledge-demo.mjs)与[访问限制](../docs/ai/knowledge/design.md)。默认宿主无知识库。
 
+## 知识来源对账与最新版本
+
+构建 Knowledge、Assistant、AI API 并设置上文的临时 PostgreSQL 16 变量 `ASSISTANT_TEST_DB`。执行 `node --test --test-concurrency=1 modules/knowledge/core/test/source-sync.test.mjs services/ai-api/test/latest.test.mjs`。见[来源规则](../docs/ai/knowledge/design.md)和[合成装配](services/ai-api/test/latest.test.mjs)。
+
+受信宿主用 `createSourceSync({ tenant, revision, read, bases, access })` 创建单租户来源。提供当前修订、带修订的完整隔离状态、知识库规则及访问检查。启动执行 `await source.reconcile()`，通知调用 `source.notify(event)`，按需用 `const stop = source.schedule(intervalMs, onFailure)` 启动定期对账，退出时调用 `stop()`。给 `createFileReads` 传入同一 source，给助手宿主传入返回的 readTasks 和 `knowledge: source.directory`。Worker 的 reconcile 先更新来源，再扫描持久任务。默认不启用。
+
 ## 混合检索与合成问答
 
 在本目录构建 Knowledge 与 AI API 后，运行 `node --test services/ai-api/test/retrieval.test.mjs`。默认通过 PGlite 在内存中运行 PostgreSQL 与 pgvector。复验独立数据库时，将 `NEXUS_R2_TEST_URL` 设为隔离的临时 PostgreSQL 连接串，使用已提供 vector 扩展的实例。测试会启用扩展、创建 knowledge 表和合成数据，使用新租户隔离每次运行。仅使用可在测试后整体回收的数据库。

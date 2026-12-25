@@ -13,7 +13,7 @@ export interface ContextSnapshot {
 }
 
 export type Scope = { mode: 'auto' } | {
-  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[]; latestFileId?: string;
 } | {
   mode: 'selectedOnly';
   files: Version[];
