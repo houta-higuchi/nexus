@@ -121,7 +121,7 @@ const reasons = {
   unavailable: '服务暂不可用，请稍后重试',
   unsupported: '暂不支持此文件格式，请选择其他资料',
   processing: '资料处理失败，请检查资料后重新提问',
-  noMatch: '没有匹配的资料，请调整条件',
+  noMatch: '证据不足。所选资料中没有匹配的依据，请调整条件或补充相关条款、现场记录。',
   revoked: '无权继续读取',
   version: '资料版本已变化，请重新选择',
   budget: '额度不足，任务已停止',

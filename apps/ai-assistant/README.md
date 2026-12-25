@@ -116,3 +116,13 @@ pnpm test
 按“核验合成文本”取得 E001 的 75℃ 回答。点击“重新生成”，新分支只列出原依据中的事实，点击引用仍可核对 v3 第 3 行。“会话分支”可切回包含推断的原回答。若上一轮没有可用引用，例如“事故原因是什么？”，重新生成会提示重新分析。
 
 “重新分析”先显示原问题的资料范围。确认后重新核对版本并按需执行只读查询。侧栏当前选择不会覆盖原范围，要改范围请使用“编辑提问”。退出授权范围的旧版本会阻止整个会话重新载入，此时请从当前获准资料新建会话。运行 `node --test test/chat.test.mjs` 验证操作。
+
+## 首个里程碑隔离回归
+
+按[后端说明](../../nodejs/README.md)构建 AI API，配置专用临时 PostgreSQL 16 的 `ASSISTANT_TEST_DB` 和[页区进程](../../fast-api/page-reader/README.md)的 `NEXUS_PAGE_READER`、`TESSDATA_PREFIX`。在本应用执行以下命令。
+
+```sh
+node --test --test-concurrency=1 --test-name-pattern 'T16|从同版引用' test/tasks.test.mjs
+```
+
+Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker，发布 v4，重复唤醒处理，再从同一会话核验第 32 页。追问事故原因时显示缺证提示。显式查最新版使用独立会话的 `latestFileId` 消息契约。测试通过父进程控制版本、通知和撤权，未提供 HTTP 控制入口。缺少数据库或解析器时测试会跳过。真实 File Admin、IAM 和下载依赖仍见[验收记录](../../docs/ai/assistant/changes/0036-32-file-qa-milestone.md)。
