@@ -28,6 +28,7 @@ function traceTool(tool: ChatTool, question: Question, turn: number): RuntimeToo
       const start = performance.now();
       let outcome = 'unknown';
       try {
+        question.verifyAssistant?.();
         const text = await tool.execute(input, id, signal);
         outcome = 'success';
         if (tool.version) {
@@ -123,7 +124,7 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
 
 export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools, retrieval?: ChatRetrieval): Execute {
   return async (question, emit, signal, drainSteering) => {
-    const { model: selection, assistantId, text } = question;
+    const { model: selection, text } = question;
     const progress = queryProgress(question.recordStop);
     const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
     const manual = !question.launchFiles && files?.some(file =>
@@ -148,6 +149,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
       authorized: id => deployments.some(item => item.id === id),
       notify() {},
       async send(request, abort, call) {
+        question.verifyAssistant?.();
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
         const start = performance.now();
@@ -209,9 +211,10 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     }
     const draft = await runAgent(text, {
       context() {
+        question.verifyAssistant?.();
         if (typeof provider === 'function') tools = provider();
         return {
-          instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。',
+          instructions: question.prompt,
           tools: tools.map(tool => traceTool(tool, question, rounds + 1)),
         };
       },

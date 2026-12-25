@@ -31,6 +31,8 @@ export type Question = {
   userId: string;
   runId: string;
   assistantId: string;
+  prompt: string;
+  verifyAssistant?(): void;
   model: ModelSelection;
   text: string;
   scope: Scope;
@@ -185,6 +187,7 @@ export class Run {
     try {
       const executing = execute(question, approved => {
         signal.throwIfAborted();
+        question.verifyAssistant?.();
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
         if (this.pending.length) return;

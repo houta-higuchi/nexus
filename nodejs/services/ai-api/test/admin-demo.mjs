@@ -1,11 +1,12 @@
 // 仅显式启动的本机回环测试 BFF，使用独立 Cookie 与合成身份。
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
+import { createAssistantReleases } from '@nexus/assistant-core';
 import { createAdminApp } from '@nexus/ai-api';
 import { createToolCatalog, deviceQuery, openLocalToolRegistry } from '@nexus/tool-core';
 
 const accounts = new Map([
-  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage']],
+  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage', 'AiAdmin.Assistants.Manage']],
   ['user', ['Assistant.Access']],
 ]);
 const sessions = new Map();
@@ -33,7 +34,9 @@ backup.definition.displayName = '备用设备温度查询';
 catalog.deploy(backup, () => false);
 catalog.configure(backup.definition, [grant]);
 
+export const assistants = createAssistantReleases();
 const app = await createAdminApp({
+  assistants,
   knowledge,
   catalog,
   async session(token) {
@@ -85,5 +88,6 @@ server.post('/bff/logout', async (req, res) => {
   res.header('Set-Cookie', 'aiAdminDemo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return res.code(204).send();
 });
-await app.listen(Number(process.argv[2] ?? 3002), '127.0.0.1');
+const port = process.argv[3] === 'managed' ? process.argv[4] : process.argv[2];
+await app.listen(Number(port ?? 3002), '127.0.0.1');
 console.log(await app.getUrl());

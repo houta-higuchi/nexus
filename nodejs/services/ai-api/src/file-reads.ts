@@ -87,6 +87,7 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
           if (auth.subject !== task.userId || auth.allowed !== true || !Number.isFinite(auth.remaining) || auth.remaining <= 0 || auth.needsInput) {
             throw new Error('无法继续读取');
           }
+          task.verifyAssistant?.(auth.permissions);
           const response = await options.send(request, abort, call);
           call.firstToken();
           if (typeof response !== 'string') throw new Error('续答只接受陈述');
@@ -96,7 +97,7 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
       const draft = await continueRead({
         prompt: task.text, additions: task.additions, results,
         calls: task.calls.map(({ id, fileId, versionId }) => ({ id, name: 'read', args: { fileId, versionId } })),
-      }, '仅根据版本读取结果返回带证据的陈述。', model, signal);
+      }, [task.prompt, '仅根据版本读取结果返回带证据的陈述。'].filter(Boolean).join('\n'), model, signal);
       return { draft };
     },
   };

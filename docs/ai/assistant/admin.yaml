@@ -1,0 +1,126 @@
+openapi: 3.0.3
+info:
+  title: Nexus AI Admin 助手发布
+  version: 0.1.0
+  description: 合成管理会话需要 AiAdmin.Access 和 AiAdmin.Assistants.Manage。浏览器经同源 BFF 写入时携带 X-Nexus-CSRF 值 1。
+security:
+  - accessToken: []
+paths:
+  /api/ai-admin/assistants:
+    get:
+      operationId: listAssistantReleases
+      summary: 助手、草稿、已发布版本与操作审计的完整快照
+      responses:
+        '200':
+          description: 含尚未发布的助手
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Release' }
+        '401': { description: 无有效身份 }
+        '403': { description: 无管理权限 }
+        '503': { description: 身份服务不可用 }
+    post:
+      operationId: changeAssistantRelease
+      summary: 保存草稿、隔离测试、发布、回滚或紧急停用
+      description: 新建从修订 0 保存。save 仅附带 draft，rollback 仅附带已发布的 version，其余操作均只传标识、修订、动作。请求体最多 1024 字节。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [assistantId, revision, action]
+              properties:
+                assistantId: { $ref: '#/components/schemas/Id' }
+                revision: { type: integer, minimum: 0 }
+                action: { $ref: '#/components/schemas/Action' }
+                draft: { $ref: '#/components/schemas/Draft' }
+                version: { type: integer, minimum: 1 }
+              oneOf:
+                - required: [draft]
+                  properties: { action: { enum: [save] } }
+                  not: { required: [version] }
+                - required: [version]
+                  properties: { action: { enum: [rollback] } }
+                  not: { required: [draft] }
+                - properties: { action: { enum: [test, publish, disable] } }
+                  not: { anyOf: [{ required: [draft] }, { required: [version] }] }
+      responses:
+        '200':
+          description: 已提交的新修订，测试过的草稿附带合成样本回答
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 1 }
+                  preview: { type: string }
+        '400': { description: 无效输入或范围 }
+        '401': { description: 无有效身份 }
+        '403': { description: 无管理权限 }
+        '409': { description: 修订过期、测试未通过或无此目标版本 }
+        '413': { description: 请求过大 }
+        '503': { description: 身份服务不可用 }
+components:
+  securitySchemes:
+    accessToken: { type: http, scheme: bearer }
+  schemas:
+    Id: { type: string, pattern: '^[a-z][a-z0-9-]{0,31}$' }
+    Action: { type: string, enum: [save, test, publish, rollback, disable] }
+    Active: { type: integer, minimum: 1, nullable: true, description: 空表示没有生效版本 }
+    Draft:
+      type: object
+      additionalProperties: false
+      required: [name, prompt, audience, models]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 32 }
+        prompt: { type: string, minLength: 1, maxLength: 200 }
+        audience: { type: string, enum: [all, repair], description: 维修助手只允许 repair }
+        models:
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          description: 必须包含 auto
+          items:
+            oneOf:
+              - { type: string, enum: [auto, fast, deep] }
+              - type: object
+                required: [model]
+                additionalProperties: false
+                properties: { model: { type: string, enum: [sample-pro] } }
+    Release:
+      type: object
+      required: [assistantId, revision, active, versions, history]
+      properties:
+        assistantId: { $ref: '#/components/schemas/Id' }
+        revision: { type: integer, minimum: 0 }
+        active: { $ref: '#/components/schemas/Active' }
+        draft: { $ref: '#/components/schemas/Draft' }
+        preview: { type: string }
+        versions:
+          type: array
+          items:
+            type: object
+            required: [name, prompt, audience, models, version]
+            properties:
+              version: { type: integer, minimum: 1 }
+              name: { type: string }
+              prompt: { type: string }
+              audience: { type: string, enum: [all, repair] }
+              models: { type: array, items: { $ref: 'openapi.yaml#/components/schemas/ModelSelection' } }
+        history:
+          type: array
+          items:
+            type: object
+            required: [revision, action, actor, at, active]
+            properties:
+              revision: { type: integer, minimum: 1 }
+              action: { $ref: '#/components/schemas/Action' }
+              actor: { type: string }
+              at: { type: string, format: date-time }
+              active: { $ref: '#/components/schemas/Active' }

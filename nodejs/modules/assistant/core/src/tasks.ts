@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EvidenceBook } from './evidence.js';
 import { ChatError } from './error.js';
+import type { AssistantBinding, AssistantReleases } from './releases.js';
 import postgres from 'postgres';
 import type { Question, TaskProgress } from './run.js';
 
@@ -20,6 +21,7 @@ export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'tem
   requestId: string;
   fingerprint?: string;
   launched?: boolean;
+  assistantBinding?: AssistantBinding;
   calls: ReadCall[];
 }
 
@@ -28,11 +30,16 @@ type Reason = NonNullable<TaskProgress['reason']>;
 type Status = { status: 'processing' | 'noMatch' | 'unavailable' | 'version' } | { status: 'pending' } | { status: 'ready'; versionId: string; text: string };
 export interface ReadWorker {
   check(task: ReadTask & { additions: string[] }, signal: AbortSignal): Promise<{
-    subject: string; allowed: boolean; remaining: number; needsInput?: boolean;
+    subject: string; allowed: boolean; remaining: number; needsInput?: boolean; permissions?: readonly string[];
   }>;
   lookup(call: ReadCall, task: ReadTask, signal: AbortSignal): Promise<Status>;
-  resume(task: ReadTask & { results: Result[]; additions: string[] }, signal: AbortSignal,
-    evidence: EvidenceBook): Promise<string | { draft: string } | { reason: 'noMatch' | 'version' | 'revoked' }>;
+  resume(task: ReadTask & {
+    results: Result[];
+    additions: string[];
+    assistantVersion?: number;
+    prompt?: string;
+    verifyAssistant?(permissions?: readonly string[]): void;
+  }, signal: AbortSignal, evidence: EvidenceBook): Promise<string | { draft: string } | { reason: 'noMatch' | 'version' | 'revoked' }>;
 }
 
 export interface ReadTasks {
@@ -47,7 +54,7 @@ interface Checkpoint extends ReadTask, TaskProgress {
 }
 interface Row { data: Checkpoint; revision: number }
 
-export function openReadTasks(url: string) {
+export function openReadTasks(url: string, assistants?: AssistantReleases) {
   const sql = postgres(url, { max: 4, onnotice() {}, connect_timeout: 5 });
   const json = (value: unknown) => sql.json(JSON.parse(JSON.stringify(value)));
 
@@ -170,11 +177,18 @@ export function openReadTasks(url: string) {
       data.state = 'Failed';
       await save(true);
     }
+    let actor: { sub: string; permissions: readonly string[] } | undefined;
+    function boundVersion() {
+      if (!actor || !data.assistantBinding || !actor.permissions.includes('Assistant.Access')) return;
+      return assistants?.resolve(actor, data.assistantId, data.assistantBinding);
+    }
     async function check() {
       signal.throwIfAborted();
       const permission = await worker.check(data, signal);
       signal.throwIfAborted();
       if (permission.subject !== data.userId || permission.allowed !== true) return fail('revoked');
+      actor = { sub: permission.subject, permissions: permission.permissions ?? [] };
+      if ((assistants || data.assistantBinding) && !boundVersion()) return fail('revoked');
       if (!Number.isFinite(permission.remaining) || permission.remaining <= 0) return fail('budget');
       if (permission.needsInput) {
         data.state = 'WaitingForUser';
@@ -201,7 +215,14 @@ export function openReadTasks(url: string) {
         if (!await check() || !await save(false)) return;
         data.results = data.calls.map(call => data.results.find(r => r.id === call.id)!);
         const book = new EvidenceBook(id, data.scope.mode === 'selectedOnly' ? data.scope.files : []);
-        const answer = await worker.resume(data, signal, book);
+        const version = boundVersion();
+        if ((assistants || data.assistantBinding) && !version) return fail('revoked');
+        const verifyAssistant = version ? (permissions: readonly string[] = []) => {
+          if (!data.assistantBinding || !assistants?.resolve({ sub: data.userId, permissions }, data.assistantId, data.assistantBinding)) {
+            throw new ChatError(403);
+          }
+        } : undefined;
+        const answer = await worker.resume({ ...data, ...version, verifyAssistant }, signal, book);
         if (!await check()) return;
         let result: string;
         let publication: TaskProgress['publication'];
@@ -240,7 +261,7 @@ export function openReadTasks(url: string) {
     for (const { id } of rows) await reconcile(worker, id);
   }
 
-  return { restore, command, jobs, ack, notify, submit, list, migrate, reconcile, close: () => sql.end() };
+  return { uses: (directory?: AssistantReleases) => directory === assistants, restore, command, jobs, ack, notify, submit, list, migrate, reconcile, close: () => sql.end() };
 }
 
 function pending(data: Checkpoint) {

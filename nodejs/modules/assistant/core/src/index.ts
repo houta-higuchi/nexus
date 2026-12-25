@@ -1,6 +1,8 @@
 import { ChatError } from './error.js';
 import type { ReadTasks } from './tasks.js';
 export { ChatError };
+import { createAssistantReleases, type AssistantReleases } from './releases.js';
+export { createAssistantReleases, type AssistantReleases } from './releases.js';
 
 import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
 export { EvidenceBook, alarmInference, type VerifiedClaim, type TextSource } from './evidence.js';
@@ -20,23 +22,6 @@ export interface KnowledgeDirectory {
 export interface Principal {
   sub: string;
   permissions: string[];
-}
-
-const assistants: { assistantId: string; name: string; models: ModelSelection[] }[] = [
-  { assistantId: 'general', name: '通用助手', models: ['auto', 'fast'] },
-  { assistantId: 'repair', name: '维修助手', models: ['auto', 'fast'] },
-  { assistantId: 'writer', name: '写作助手', models: ['auto', 'fast', 'deep', { model: 'sample-pro' }] },
-];
-
-function available(user: Principal) {
-  if (!user.sub || !user.permissions.includes('Assistant.Access')) throw new ChatError(403);
-  return assistants.filter(item => item.assistantId !== 'repair' || user.permissions.includes('Assistant.Repair'));
-}
-
-function granted(user: Principal, id: string) {
-  const assistant = available(user).find(item => item.assistantId === id);
-  if (!assistant) throw new ChatError(403);
-  return assistant;
 }
 
 function fields(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -120,9 +105,11 @@ export function memoryChatStore() {
 
 export function personalChat(
   execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>,
-  knowledge?: KnowledgeDirectory, tasks?: ReadTasks,
+  knowledge?: KnowledgeDirectory, tasks?: ReadTasks, managed?: AssistantReleases,
 ) {
   const { runs, conversations, created } = store;
+  if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
+  const { available, bind: granted } = managed ?? createAssistantReleases();
 
   function resolveKnowledge(row: Conversation, scope: Scope) {
     if (scope.mode !== 'knowledgeBases') return;
@@ -222,7 +209,7 @@ export function personalChat(
     const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope]);
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
-    const options = granted(user, row.assistantId).models;
+    const { models: options, prompt, verifyAssistant, binding } = granted(user, row.assistantId);
     if (!options.some(item => typeof model === 'string' ? model === item :
       typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
     if (existing) {
@@ -262,6 +249,7 @@ export function personalChat(
     if (calls && tasks) {
       run.accepted = tasks.store.submit({
         ...question, ...run.ref, launched: !!row.launchFiles, requestId, conversationId: id, parentMessageId, calls, fingerprint,
+        assistantBinding: managed ? binding : undefined,
       }).then(() => run.ref).catch(error => {
         row.runs.delete(requestId);
         runs.delete(run.ref.runId);
@@ -274,7 +262,7 @@ export function personalChat(
     }));
     void run.start({
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
-      temporary: row.temporary, text, model, scope, history, filtered,
+      temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant,
       knowledgeMembers: structuredClone(knowledgeMembers),
       verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
       evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
@@ -299,7 +287,7 @@ export function personalChat(
       if (!tasks) throw new ChatError(404);
       return tasks.store.ack(user.sub, id);
     },
-    assistants: (user: Principal) => structuredClone(available(user)).map(item => knowledge
+    assistants: (user: Principal) => available(user).map(item => knowledge
       ? { ...item, knowledgeBases: knowledge.list(user.sub, item.assistantId) } : item),
     create(user: Principal, body: unknown) {
       if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||

@@ -144,6 +144,8 @@ const tools = catalogToolChat(catalog, question => ({
 const assistant = await createAssistantApp({ session, send, tools });
 ```
 
+[助手发布](../docs/ai/assistant/admin.yaml) 由 `@nexus/assistant-core` 的 `createAssistantReleases()` 提供。将同一实例作为 `assistants` 传入 `createAdminApp` 与 `createAssistantApp`。两端独立验证身份。管理操作需要 `AiAdmin.Access` 与 `AiAdmin.Assistants.Manage`。构建后执行 `node --test services/ai-api/test/assistant-releases.test.mjs` 验证测试、发布、回滚、审计及停用。
+
 维修助手 `repair` 要求 `Assistant.Access` 和 `Assistant.Repair`。宿主从当前会话取助手与用户，从工具策略取版本与授权，不从请求体接收范围凭据。限定文件模式不附加 Local 工具。
 
 ## 受控多轮查询
