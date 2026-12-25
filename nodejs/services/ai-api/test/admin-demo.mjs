@@ -1,4 +1,5 @@
 // 仅显式启动的本机回环测试 BFF，使用独立 Cookie 与合成身份。
+import { httpDevice } from './http-device.mjs';
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
 import { createSkillReleases } from '@nexus/skill-core';
@@ -43,7 +44,9 @@ export const skillCatalog = {
     scope: () => ({ permissions: ['device.read'], resources: ['E001'] }),
   }),
 };
+const upstream = await httpDevice();
 const app = await createAdminApp({
+  httpServices: [upstream.service],
   skills: skillCatalog.skills,
   assistants,
   knowledge,
@@ -56,6 +59,7 @@ const app = await createAdminApp({
   },
 });
 const server = app.getHttpAdapter().getInstance();
+server.addHook('onClose', async () => upstream.close());
 if (registry) {
   const heartbeat = setInterval(() => catalog.heartbeat(), 10_000);
   server.addHook('onClose', async () => {
