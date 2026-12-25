@@ -6,12 +6,23 @@ interface Request {
   args: object;
 }
 
+const reasons = {
+  '工具不可用或调用参数超过限制': 'invalid_call',
+  '重复请求无进展，已停止调用': 'duplicate_call',
+  '已达到模型轮次上限': 'turn_limit',
+  '已达到模型输入上限': 'input_limit',
+  '已达到模型调用限额': 'model_limit',
+} as const;
+
+export type StopReason = typeof reasons[keyof typeof reasons];
+
 // 单次执行只接受新的查询，忽略参数键顺序。批量请求也在交给 Pi 调度前检查。
-export function queryProgress() {
+export function queryProgress(recordStop?: (code: StopReason) => void) {
   const calls: Request[] = [];
   const summaries: string[] = [];
   let reason: string | undefined;
-  function stop(message: string) {
+  function stop(message: keyof typeof reasons) {
+    if (!reason) recordStop?.(reasons[message]);
     reason ??= message;
     return '查询已停止。';
   }

@@ -274,6 +274,8 @@ export function personalChat(
       verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
       evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
+      recordStop: code => { run.stopReason = code; },
+      recordTool: attempt => run.tools.push(attempt),
       recordContext: snapshot => run.contexts.push(snapshot),
     }, execute).then(() => advance(row, run));
     return run.ref;
@@ -351,6 +353,15 @@ export function personalChat(
       if (action === 'cancel') run.cancel();
       run.commands.set(requestId, { fingerprint, commandId });
       return { commandId };
+    },
+    feedbackTarget(user: Principal, id: string) {
+      const run = authorizedRun(user, id);
+      if (run.state !== 'Completed' || !run.outputMessageId) throw new ChatError(409);
+      return structuredClone({
+        ...run.ref, conversationId: run.conversationId, assistantId: conversations.get(run.conversationId)!.assistantId,
+        outputMessageId: run.outputMessageId, contexts: run.contexts, evidence: run.citedSources(),
+        tools: run.tools, stopReason: run.stopReason,
+      });
     },
     evidence(user: Principal, id: string, evidenceId: string) {
       const result = authorizedRun(user, id).locate(evidenceId);
