@@ -119,6 +119,16 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
   await page.getByRole('button', { name: '发送' }).click();
   await page.locator('.reply:not(.running)').nth(1).waitFor();
   assert.deepEqual(await page.locator('.question').allTextContents(), ['准备会议', '继续会议']);
+  await page.getByRole('button', { name: '编辑提问' }).first().click();
+  await page.getByLabel('输入问题').fill('新分支计划');
+  await page.getByRole('button', { name: '发送' }).click();
+  await page.locator('.reply:not(.running)').filter({ hasText: '可验证' }).waitFor();
+  const original = new URL(page.url());
+  original.searchParams.set('branch', ref.runId);
+  await page.goto(original.href);
+  await page.locator('.question').first().waitFor();
+  assert.deepEqual(await page.locator('.question').allTextContents(), ['准备会议', '继续会议']);
+  assert.equal(await page.evaluate(() => document.activeElement?.querySelector('.question')?.textContent), '准备会议');
   await second.getByLabel('临时会话').check();
   await second.getByLabel('输入问题').fill('制定计划');
   await second.getByRole('button', { name: '发送' }).click();

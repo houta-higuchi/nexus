@@ -20,7 +20,10 @@ const scope = ref<Scope>({ mode: 'auto' });
 const bases = computed(() => assistant.value?.knowledgeBases ?? []);
 const selectedBases = computed({
   get: () => scope.value.mode === 'knowledgeBases' ? scope.value.knowledgeBaseIds : [],
-  set: (ids: string[]) => { scope.value = { mode: 'knowledgeBases', knowledgeBaseIds: ids }; },
+  set: (ids: string[]) => {
+    const latestFileId = scope.value.mode === 'knowledgeBases' ? scope.value.latestFileId : undefined;
+    scope.value = { mode: 'knowledgeBases', knowledgeBaseIds: ids, latestFileId };
+  },
 });
 const emptyScope = computed(() => scope.value.mode === 'knowledgeBases' && !selectedBases.value.length);
 const scopeChoice = computed<Scope | 'all' | 'custom'>({
@@ -55,7 +58,7 @@ const turns = ref<Turn[]>([]);
 const current = computed(() => turns.value.at(-1));
 const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
 const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
-const { selected, editing, leaves, visible, select } = useBranches(turns);
+const { selected, editing, leaves, visible, branchFor, select } = useBranches(turns);
 const question = ref('');
 const connection = ref('');
 const busy = ref(true);
@@ -196,6 +199,14 @@ function newChat() {
   input.value?.focus();
 }
 
+function askLatest(file: LaunchFile) {
+  if (busy.value || blocked.value || !bases.value.length) return;
+  newChat();
+  scope.value = {
+    mode: 'knowledgeBases', knowledgeBaseIds: bases.value.map(base => base.id), latestFileId: file.fileId,
+  };
+}
+
 async function load() {
   const params = new URLSearchParams(location.search);
   const launchId = params.get('launch');
@@ -233,10 +244,16 @@ async function load() {
       temporary.value = view.temporary;
       turns.value = view.turns;
       const branch = new URLSearchParams(location.search).get('branch');
-      selectBranch(activeId.value ? current.value :
-        leaves.value.find(turn => turn.runId === branch) ?? leaves.value.at(-1));
+      const target = branchFor(branch);
+      selectBranch(target ?? (activeId.value ? current.value : leaves.value.at(-1)));
       if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
+      if (branch && target) {
+        await nextTick();
+        const message = document.getElementById('message-' + branch);
+        message?.focus({ preventScroll: true });
+        message?.scrollIntoView({ block: 'center' });
+      }
     } else busy.value = false;
   } catch (reason) {
     if (!username.value && reason instanceof HttpError && reason.status === 401) {
@@ -413,7 +430,7 @@ onUnmounted(() => closeStream?.());
       </header>
       <div ref="feed" class="feed">
         <article v-if="turns.length">
-          <div v-for="turn in visible" :key="turn.runId">
+          <div v-for="turn in visible" :key="turn.runId" :id="'message-' + turn.runId" tabindex="-1">
             <div class="question">{{ turn.text }}</div>
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
             <div class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
@@ -455,7 +472,15 @@ onUnmounted(() => closeStream?.());
         <small v-if="connection">{{ connection }}</small>
         <div v-if="launchFiles" class="selection" role="region" aria-label="仅选中资料">
           <strong>仅选中资料</strong>
-          <span v-for="file in launchFiles" :key="file.fileId">{{ file.title }} · {{ file.versionId }}</span>
+          <template v-for="file in launchFiles" :key="file.fileId">
+            <span>{{ file.title }} · {{ file.versionId }}</span>
+            <button v-if="bases.length && !blocked" type="button" :disabled="busy"
+              :aria-label="'另询' + file.title + '最新版'" @click="askLatest(file)">新会话询问最新版</button>
+          </template>
+        </div>
+        <div v-if="scope.mode === 'knowledgeBases' && scope.latestFileId" class="selection">
+          <strong>仅查询 {{ scope.latestFileId }} 最新版</strong>
+          <button type="button" :disabled="busy" @click="scope = { mode: 'auto' }">取消最新版选择</button>
         </div>
         <RunControls v-if="!blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
