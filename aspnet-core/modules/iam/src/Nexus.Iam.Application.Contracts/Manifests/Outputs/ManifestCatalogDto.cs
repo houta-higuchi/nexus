@@ -8,13 +8,18 @@ public sealed class ManifestCatalogDto
     private readonly string _module;
     private readonly string _revision;
     private readonly JsonElement _manifest;
+    private readonly JsonElement _overrides;
+    private readonly string? _conflict;
 
-    public ManifestCatalogDto(string application, string module, string revision, JsonElement manifest)
+    public ManifestCatalogDto(string application, string module, string revision, JsonElement manifest,
+        JsonElement overrides, string? conflict = null)
     {
         _application = application;
         _module = module;
         _revision = revision;
         _manifest = manifest;
+        _overrides = overrides;
+        _conflict = conflict;
     }
 
     public string Application
@@ -35,5 +40,15 @@ public sealed class ManifestCatalogDto
     public JsonElement Manifest
     {
         get { return _manifest; }
+    }
+
+    public JsonElement Overrides
+    {
+        get { return _overrides; }
+    }
+
+    public string? Conflict
+    {
+        get { return _conflict; }
     }
 }

@@ -29,4 +29,22 @@ public class ManifestController : AbpControllerBase, IManifestAppService
     [ServiceFilter(typeof(AdminFilter), Order = int.MinValue)]
     public Task<ManifestCatalogDto> GetAsync(string application, string module, string? code, CancellationToken ct) =>
         _service.GetAsync(application, module, code, ct);
+
+    [HttpGet("api/iam/applications/{application}/modules/{module}/manifest/history/{revision}")]
+    [ServiceFilter(typeof(AdminFilter), Order = int.MinValue)]
+    public Task<ManifestCatalogDto> GetHistoryAsync(string application, string module, string revision, CancellationToken ct) =>
+        _service.GetHistoryAsync(application, module, revision, ct);
+
+    [HttpPost("api/iam/applications/{application}/modules/{module}/manifest/preview")]
+    [ServiceFilter(typeof(AdminFilter), Order = int.MinValue)]
+    [DisableAuditing]
+    [RequestSizeLimit(1024 * 1024)]
+    public Task<ManifestCatalogDto> PreviewAsync(string application, string module, [FromBody] PublishManifestInput input,
+        CancellationToken ct) => _service.PreviewAsync(application, module, input, ct);
+
+    [HttpPut("api/iam/applications/{application}/modules/{module}/manifest/overrides/{code}")]
+    [ServiceFilter(typeof(AdminFilter), Order = int.MinValue)]
+    public Task<RevisionDto> OverrideAsync(string application, string module, string code,
+        [FromBody] OverrideManifestInput input, CancellationToken ct) =>
+        _service.OverrideAsync(application, module, code, input, ct);
 }

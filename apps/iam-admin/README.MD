@@ -54,6 +54,10 @@ corepack pnpm dev  # http://localhost:5666
 
 具备 IAM.Sessions 权限时可在「在线会话」查看各用户当前登录的设备。具备 IAM.Users 权限时可在「用户管理」选择「强制下线」，确认后该用户所有浏览器会话失效，账号仍可重新登录。
 
+## 权限清单
+
+具备 IAM.Applications 的管理员可在 [权限清单](src/views/manifests/index.vue)（`#/manifests`）输入应用与模块编码。填写历史版本比较改动，或粘贴候选清单预检路由、覆盖及授权冲突。页面只读取和预检，激活仍由限定发布身份完成。接口、版本与限制见[清单升级说明](../../docs/iam/authorization/registration.md#升级预检与覆盖)。
+
 ## 安全审计
 
 具备 IAM.Audit 权限后，在 `#/audit` 查看按时间倒序排列的登录和操作记录。输入响应头 X-Correlation-Id 的值查询同一请求产生的记录，清空并查询可恢复全部记录。

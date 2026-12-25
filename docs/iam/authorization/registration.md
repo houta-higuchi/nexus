@@ -76,7 +76,7 @@
 
 ## 首发部署与目录查询
 
-P1 工单 01 的发布端由 IAM API 宿主承载，部署前通过 DbMigrator 应用 PermissionManifests 迁移。运维人员先在 IAM 注册并启用业务应用，再通过 HTTPS 直连 IAM 协议端点。此阶段仅支持首发及相同内容的重放。
+P1 工单 01 的发布端由 IAM API 宿主承载，部署前通过 DbMigrator 应用 PermissionManifests 迁移。运维人员先在 IAM 注册并启用业务应用，再通过 HTTPS 直连 IAM 协议端点。后续版本仍由限定发布身份通过同一协议提交。
 
 发布身份使用独立的随机 Bearer 凭据。每个发布者使用至少 32 个随机字节的十六进制字符串，原值仅交给获准的发布程序。IAM 配置下列项，`release` 是审计可见的身份名。
 
@@ -90,9 +90,25 @@ P1 工单 01 的发布端由 IAM API 宿主承载，部署前通过 DbMigrator �
 
 具有 `IAM.Applications` 的 IAM 管理员可访问 `GET /api/iam/applications/Sales/modules/Order/manifest?code=Order.GetList`。可选的 code 精确匹配功能、资源或 API 编码，未指定 code 或命中时返回 application、module、revision 和完整 manifest。模块或指定编码不存在时返回 404。
 
+同一权限也可访问 `GET /api/iam/applications/Shop/modules/Goods/manifest/history/r2`，读取该模块在指定版本写入的历史快照。历史接口使用该模块的确切写入版本，未写入该版本时返回 404。当前查询始终返回应用最新目录版本，供下一次发布填写 baseRevision。旧清单完整重发时，响应中的 revision 仍为当前应用版本，moduleVersion 为重放的模块版本，当前清单保持不变。
+
 审计中的 actor 为配置中的身份名，application 和 target 分别标识目标应用与模块。ManifestPublished 表示激活，ManifestReplayed 表示幂等重放，ManifestDenied 表示发布凭据或归属不符，ManifestInvalid 和 ManifestConflict 分别记录声明校验失败与版本冲突。管理员按响应中的关联标识查询安全历史。不要将凭据写入清单或审计字段。
 
-首发请求上限为 1 MiB。当前按对象属性无序、数组有序的 JSON 值比较重放内容，租户沿用单租户宿主。首次创建应用目录时使用基线 `0`，已有目录中添加新模块时使用当前应用 revision。当前登记支持 Phone 掩码，强制条件与绑定待执行能力接入后开放，提交未支持的属性会拒绝整份清单。
+发布请求上限为 1 MiB。当前按对象属性无序、数组有序的 JSON 值比较重放内容，租户沿用单租户宿主。首次创建应用目录时使用基线 `0`，已有目录中添加新模块时使用当前应用 revision。当前登记支持 Phone 掩码，强制条件与绑定待执行能力接入后开放，提交未支持的属性会拒绝整份清单。
+
+## 升级、预检与覆盖
+
+部署前执行 [ManifestOverrides 迁移](../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md)。同一应用内沿用目录版本并追加历史。发布与覆盖按应用串行处理，管理员变更也会推进 revision。GET 返回模块发布的 manifest 和按 API 编码分组的 overrides。采用覆盖后的入口定义执行，省略的属性继承模块声明。
+
+以 `/api/iam/applications/Shop/modules/Goods/manifest` 为例，以下操作均需 IAM.Applications。
+
+- 向 `/preview` 子路径 POST 完整候选清单。响应与当前目录相同，附带 conflict。空值表示本次检查通过，replay 表示重复提交，其他值是冲突或无效声明的错误码。预检不占用基线，发布程序提交时会重新检查。
+- 向 `/overrides/Product.GetList` 子路径 PUT `{"revision":"r1","disabled":true,"subjects":["user"]}`，还须具备 IAM.Roles。整项替换该入口的管理员限制。subjects 必须是声明主体的非空子集，省略时恢复模块声明。disabled 必填，设为 false 时取消管理员停用，不改变模块停用状态。过期 revision 返回 409，需要先重读目录再决定是否提交。安全历史中的 ManifestOverrideChanged 记录目标和版本。
+- 通过同一应用的当前目录和历史快照核对发布声明与覆盖。已移除的功能、API 和资源只在历史中保留，旧编码禁止复用。撤销升级需从当前基线提交兼容的新版本。
+
+本阶段采用保守的升级检查。允许同编码改名、替换路由、收紧主体或停用。已有操作、模式、关联表达式、强制条件和用途须保持一致，不能扩大主体、重启模块已停用的 API 或改变已登记字段的约束。新 API 如关联既有功能须先声明停用。只有完全依赖新功能的功能入口可在升级时直接登记为启用。管理员覆盖与新默认不兼容时，须先审查并处理冲突。清单发布不会授予角色任何新权限。
+
+同一应用内按方法及逐段约束比对路由。参数名不区分入口，固定段与不相交的 UUID 可以并存。路径参数用 parameterTypes 标记 uuid、integer 或 segment。query 和 json 判别要求相同来源、同名且枚举值互斥，json 必须声明正数 maxBytes。路径判别值须能匹配对应参数。未登记执行能力的入口继续关闭。
 
 ## .NET 模块发现与发布
 

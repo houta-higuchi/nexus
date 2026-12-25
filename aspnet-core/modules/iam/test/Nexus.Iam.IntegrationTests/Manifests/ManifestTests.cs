@@ -203,4 +203,109 @@ public sealed class ManifestTests
         Assert.Equal("Shop", denial.GetProperty("application").GetString());
         Assert.Equal("Goods", denial.GetProperty("target").GetString());
     }
+
+    private static JsonNode Upgrade(string version = "2.0", string revision = "r1")
+    {
+        var next = JsonNode.Parse(Product)!;
+        next["moduleVersion"] = version;
+        next["baseRevision"] = revision;
+        return next;
+    }
+
+    [Fact]
+    public async Task Concurrent_upgrades_preserve_historical_manifests_without_reactivating_them()
+    {
+        await using var fixture = new AdminFixture();
+        using var admin = await RegisterAsync(fixture);
+        using var publisher = Publisher(fixture, "release", "Goods");
+        using var replica = await fixture.ReplicaAsync(publisher);
+        (await publisher.PutAsJsonAsync(Publish, JsonNode.Parse(Product))).EnsureSuccessStatusCode();
+        var first = Upgrade();
+        first["apis"]![0]!["name"] = "新列表";
+        first["apis"]![0]!["routes"]![0]!["path"] = "/products";
+        var second = first.DeepClone();
+        second["moduleVersion"] = "2.1";
+        var results = await Task.WhenAll(publisher.PutAsJsonAsync(Publish, first), replica.PutAsJsonAsync(Publish, second));
+        Assert.Single(results, result => result.StatusCode == HttpStatusCode.OK);
+        Assert.Single(results, result => result.StatusCode == HttpStatusCode.Conflict);
+        var receipt = await publisher.PutAsJsonAsync(Publish, JsonNode.Parse(Product));
+        Assert.Equal(HttpStatusCode.OK, receipt.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await publisher.PutAsJsonAsync(Publish, Upgrade("1.0.0", "r2"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await publisher.PutAsJsonAsync(Publish, Upgrade("3.0"))).StatusCode);
+
+        var retired = Upgrade("3.0", "r2");
+        retired["apis"] = new JsonArray();
+        (await publisher.PutAsJsonAsync(Publish, retired)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(Catalog + "?code=Product.GetList")).StatusCode);
+        var previous = await admin.GetFromJsonAsync<JsonNode>(Catalog + "/history/r2");
+        Assert.Equal("新列表", previous!["manifest"]!["apis"]![0]!["name"]!.GetValue<string>());
+        Assert.Equal("/products", previous["manifest"]!["apis"]![0]!["routes"]![0]!["path"]!.GetValue<string>());
+        var current = await admin.GetFromJsonAsync<JsonNode>(Catalog);
+        Assert.Equal("r3", current!["revision"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Upgrade_reviews_preserve_overrides_and_reject_conflicts_before_activation()
+    {
+        await using var fixture = new AdminFixture();
+        using var admin = await RegisterAsync(fixture);
+        using var publisher = Publisher(fixture, "release", "Goods");
+        var roles = await admin.GetStringAsync("/api/iam/roles");
+        var first = JsonNode.Parse(Product)!;
+        first["apis"]![0]!["subjects"] = new JsonArray("user", "service");
+        (await publisher.PutAsJsonAsync(Publish, first)).EnsureSuccessStatusCode();
+        var url = Catalog + "/overrides/Product.GetList";
+        var change = new { revision = "r1", subjects = new[] { "user" }, disabled = true };
+        (await admin.PutAsJsonAsync(url, change)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(url, change)).StatusCode);
+        var widen = new { revision = "r2", subjects = new[] { "device" }, disabled = false };
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(url, widen)).StatusCode);
+
+        var upgrade = Upgrade("2", "r2");
+        var api = upgrade["apis"]![0]!;
+        api["name"] = "商品检索";
+        api["routes"] = JsonNode.Parse("""
+            [{"method":"GET","path":"/items/operations"},
+             {"method":"GET","path":"/items/{id}","parameterTypes":{"id":"uuid"}},
+             {"method":"POST","path":"/items/{id}","parameterTypes":{"id":"uuid"}},
+             {"method":"POST","path":"/items","selector":{"source":"query","name":"op","value":"move"}},
+             {"method":"POST","path":"/items","selector":{"source":"query","name":"op","value":"delete"}}]
+            """);
+        var extra = api.DeepClone();
+        extra["code"] = "Product.Detail";
+        extra["operation"] = "Product.Get";
+        extra["routes"] = JsonNode.Parse("""[{"method":"GET","path":"/detail"}]""");
+        extra["enabled"] = false;
+        upgrade["apis"]!.AsArray().Add(extra);
+        var saved = await admin.GetStringAsync(Catalog);
+
+        async Task Conflict(Action<JsonNode> alter, string code)
+        {
+            var candidate = upgrade.DeepClone();
+            alter(candidate);
+            using var rejected = await publisher.PutAsJsonAsync(Publish, candidate);
+            Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+            var preview = await admin.PostAsJsonAsync(Catalog + "/preview", candidate);
+            preview.EnsureSuccessStatusCode();
+            var result = await preview.Content.ReadFromJsonAsync<JsonNode>();
+            Assert.Equal(code, result!["conflict"]!.GetValue<string>());
+            Assert.Equal(saved, await admin.GetStringAsync(Catalog));
+        }
+
+        await Conflict(m => m["apis"]![0]!["subjects"] = new JsonArray("service"), "Nexus.Iam:ManifestOverride");
+        await Conflict(m => m["apis"]![1]!["enabled"] = true, "Nexus.Iam:ManifestExpansion");
+        await Conflict(m => m["apis"]![0]!["mode"] = "authenticated", "Nexus.Iam:ManifestExpansion");
+        await Conflict(m => m["resources"]![0]!["fields"] = new JsonArray(), "Nexus.Iam:ManifestReference");
+        await Conflict(m => m["apis"]![1]!["routes"] = JsonNode.Parse(
+            """[{"method":"GET","path":"/items/{other}","parameterTypes":{"other":"uuid"}}]"""),
+            "Nexus.Iam:ManifestRoute");
+        await Conflict(m => m["apis"]![0]!["routes"]![4]!["selector"]!["value"] = "move", "Nexus.Iam:ManifestRoute");
+        (await publisher.PutAsJsonAsync(Publish, upgrade)).EnsureSuccessStatusCode();
+        var current = await admin.GetFromJsonAsync<JsonNode>(Catalog);
+        Assert.Equal("r3", current!["revision"]!.GetValue<string>());
+        Assert.Equal("商品检索", current["manifest"]!["apis"]![0]!["name"]!.GetValue<string>());
+        Assert.False(current["overrides"]!["Product.GetList"]!["enabled"]!.GetValue<bool>());
+        Assert.Equal("user", current["overrides"]!["Product.GetList"]!["subjects"]![0]!.GetValue<string>());
+        Assert.Equal(roles, await admin.GetStringAsync("/api/iam/roles"));
+    }
 }
