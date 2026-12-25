@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { Alert, Button, Empty, Result, Spin, Tag } from 'ant-design-vue';
+import HttpImport from './HttpImport.vue';
 import { Page } from '../../../vendor/vben/page';
 import { actions, status, filters } from './config/status';
 import { changeToolRelease, getToolDirectory, signOut, type Release, type ReleaseAction, type ToolEntry } from '../../api';
 
+const manage = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 const notice = ref('');
@@ -30,7 +32,8 @@ async function load() {
       error.value = '无权访问 AI Admin';
       return;
     }
-    tools.value = response;
+    tools.value = response.tools;
+    manage.value = response.manage;
   } catch {
     error.value = '暂时无法读取目录';
   } finally {
@@ -88,6 +91,7 @@ onMounted(load);
       <template #title><h1>能力目录</h1></template>
       <template #description>按版本测试和授权。实际调用还需核对用户与设备权限。</template>
       <template #extra><Button :disabled="saving" @click="load">刷新目录</Button></template>
+      <HttpImport v-if="manage" :disabled="saving" @registered="selected = '已登记'; load()" />
       <nav aria-label="按状态筛选">
         <Button v-for="filter in filters" :key="filter"
           :type="selected === filter ? 'primary' : 'default'"

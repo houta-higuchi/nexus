@@ -7,3 +7,4 @@ export type { Grant, ToolRef, ToolDefinition, LocalTool, RunContext, ToolResult,
 export { manualQuery, syntheticManual } from './manual.js';
 export { executePython, type AnalysisRunner } from './analysis.js';
 export { connectAnalysisRunner } from './analysis-channel.js';
+export { createHttpTools, HttpToolError, type TrustedHttpService } from './http.js';
