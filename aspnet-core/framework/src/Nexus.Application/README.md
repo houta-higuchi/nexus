@@ -30,4 +30,6 @@ return await query.ToPageAsync(input,
 
 显式接口可以在契约方法上使用 [OperationPermission](../Nexus.Application.Contracts/README.md#操作权限)。入口和应用实现各自执行校验，应用层继续负责数据范围。标准 CRUD 的 AuthorizeAsync 仍由业务实现，不会自动从方法名推断权限。
 
+[AuthorizationExecution&lt;TSnapshot&gt;](Authorization/AuthorizationExecution.cs) 供受信服务入口在一次执行内传递已验证的只读授权快照。由作用域内的授权服务持有，授权成功后通过 RunAsync 包住用例及工作单元提交。普通异步调用可以读取 Current，嵌套执行返回后恢复外层状态。退出时清除本次引用，包括已继承执行上下文的异步分支。调用方负责核对主体、租户和操作。独立请求不得接收上次快照作为凭据。
+
 普通操作复用 ABP 的 Audited、DisableAuditing 和 IAuditingManager。按用例启用审计范围，含凭据的操作或字段应禁用自动审计。安全事件的内容和事务归业务模块，例如 [IAM 管理操作](../../../modules/iam/src/Nexus.Iam.Application/README.md#操作审计与安全事件)。请求日志不作为安全记录的来源。

@@ -1,20 +1,26 @@
-using System.Reflection;
+using Nexus.Application.Authorization;
 using Nexus.Application.Contracts.Authorization;
-using Volo.Abp.Application.Services;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Roles;
+using System.Collections.Frozen;
+using System.Reflection;
+using Volo.Abp.Application.Services;
 using Volo.Abp.Authorization;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
+using Volo.Abp.MultiTenancy;
 using Volo.Abp.ObjectMapping;
 using Volo.Abp.Users;
 
 namespace Nexus.Iam.Authorization;
 
 [ExposeServices(typeof(IAdminAccess), typeof(IAdminOperationAccess))]
-public sealed class AdminAccess : IAdminOperationAccess, ITransientDependency
+public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
 {
+    private readonly AuthorizationExecution<Snapshot> execution = new AuthorizationExecution<Snapshot>();
+    private readonly IAdminDecision decisions;
+    private readonly ICurrentTenant tenant;
     private readonly ApplicationAccess access;
     private readonly IRoleRepository roles;
     private readonly ICurrentUser actor;
@@ -22,12 +28,16 @@ public sealed class AdminAccess : IAdminOperationAccess, ITransientDependency
     private readonly IObjectMapper<NexusIamApplicationModule> mapper;
 
     public AdminAccess(
+        IAdminDecision decisions,
+        ICurrentTenant tenant,
         ApplicationAccess access,
         IRoleRepository roles,
         ICurrentUser actor,
         IdentitySecurityLogManager audit,
         IObjectMapper<NexusIamApplicationModule> mapper)
     {
+        this.decisions = decisions;
+        this.tenant = tenant;
         this.access = access;
         this.roles = roles;
         this.actor = actor;
@@ -39,22 +49,60 @@ public sealed class AdminAccess : IAdminOperationAccess, ITransientDependency
         CheckAsync(new OperationPermissionAttribute(operations), null, ct);
 
     public Task<IReadOnlySet<string>> RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct) =>
-        CheckAsync(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action), target, ct);
+        CheckAsync(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action), target, ct,
+            OperationPermissionAttribute.FindContract<IApplicationService>(action));
+
+    public async Task<TResult> ExecuteEndpointAsync<TResult>(MethodInfo action, Guid? target, CancellationToken ct,
+        Func<Task<TResult>> execute)
+    {
+        var contract = OperationPermissionAttribute.FindContract<IApplicationService>(action)
+            ?? throw new AbpAuthorizationException();
+        var grants = await RequireEndpointAsync(action, target, ct);
+        var snapshot = new Snapshot(RequireActor(), tenant.Id, contract, target, grants);
+        return await execution.RunAsync(snapshot, execute);
+    }
 
     public Task RequireOperationAsync<TContract>(CancellationToken ct, Guid? target, string operation)
-        where TContract : IApplicationService =>
-        CheckAsync(OperationPermissionAttribute.Find<TContract>(operation), target, ct);
+        where TContract : IApplicationService
+    {
+        ct.ThrowIfCancellationRequested();
+        var requirement = OperationPermissionAttribute.Find<TContract>(operation);
+        if (execution.Current is not { } snapshot)
+            return CheckAsync(requirement, target, ct, requirement == null ? null : typeof(TContract).GetMethod(operation));
 
-    private async Task<IReadOnlySet<string>> CheckAsync(OperationPermissionAttribute? requirement, Guid? target, CancellationToken ct)
+        if (snapshot.Actor != RequireActor() || snapshot.Tenant != tenant.Id ||
+            snapshot.Contract.DeclaringType != typeof(TContract) || snapshot.Contract.Name != operation ||
+            target != null && target != snapshot.Target || requirement?.IsGranted(snapshot.Grants) != true)
+            throw new AbpAuthorizationException();
+        return Task.CompletedTask;
+    }
+
+    private sealed class Snapshot
+    {
+        public readonly Guid Actor;
+        public readonly Guid? Tenant;
+        public readonly MethodInfo Contract;
+        public readonly Guid? Target;
+        public readonly FrozenSet<string> Grants;
+
+        public Snapshot(Guid actor, Guid? tenant, MethodInfo contract, Guid? target, IReadOnlySet<string> grants)
+        {
+            Actor = actor;
+            Tenant = tenant;
+            Contract = contract;
+            Target = target;
+            Grants = grants.ToFrozenSet(StringComparer.Ordinal);
+        }
+    }
+
+    private async Task<IReadOnlySet<string>> CheckAsync(OperationPermissionAttribute? requirement, Guid? target,
+        CancellationToken ct, MethodInfo? contract = null)
     {
         var id = RequireActor();
         if (requirement == null) throw new AbpAuthorizationException();
 
-        if (await roles.IsActiveAsync(id, ct))
-        {
-            var grants = await PermissionsAsync(id, "IAM", ct);
-            if (requirement.IsGranted(grants)) return grants;
-        }
+        var grants = await decisions.DecideAsync(id, requirement, contract, ct);
+        if (grants != null) return grants;
 
         if (requirement.DeniedAction is { } action)
             await RecordDenialAsync(action, target?.ToString() ?? actor.UserName);

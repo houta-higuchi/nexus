@@ -17,6 +17,8 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
 
+[网关授权中间件](Middleware/GatewayAuthorizationMiddleware.cs) 在当前站点的受信 IAM 目标下保留路由目录。已匹配的请求每次携带目录版本发起预判，不缓存准入结果。已缓存目录未命中或决策返回版本冲突时，重新读取一次目录并重新匹配。更新后仍冲突返回 503，未登记路径返回 404。
+
 ## 续期和隔离
 
 各站点按客户端 ID 隔离键。登录上下文 `{client}:state:{id}` 保留 10 分钟。票据 `{client}:ticket:{id}` 用原有 Data Protection 用途和客户端 ID 保护，`{client}:session:{sid}` 保存会话的票据索引。票据和索引按票据剩余寿命设置 TTL。密钥环、客户端 ID 和 Redis 逻辑库保持一致时，同一站点的其他实例可读取既有票据。

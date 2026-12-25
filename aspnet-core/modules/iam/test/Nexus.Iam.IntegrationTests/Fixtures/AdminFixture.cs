@@ -35,7 +35,7 @@ public sealed class AdminFixture : IAsyncDisposable
     }
 
     public async Task StartAsync(TimeProvider? time = null, IConfiguration? authOverrides = null,
-        HttpMessageHandler? logout = null)
+        HttpMessageHandler? logout = null, Action<IServiceCollection>? configureApi = null)
     {
         await _environment.StartPostgreSqlAsync(IamDatabase.InitializeAsync);
         await LoginFixture.CreateReaderAsync(Settings, Password);
@@ -50,7 +50,7 @@ public sealed class AdminFixture : IAsyncDisposable
                         options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = logout));
             }));
         await _environment.StartHostAsync(_auth);
-        _api = await StartApiAsync();
+        _api = await StartApiAsync(configureApi);
     }
 
     public async Task<HttpClient> ReplicaAsync(HttpClient original)
@@ -61,11 +61,14 @@ public sealed class AdminFixture : IAsyncDisposable
         return client;
     }
 
-    private async Task<WebApplication> StartApiAsync()
+    private async Task<WebApplication> StartApiAsync(Action<IServiceCollection>? configure = null)
     {
         var api = await IamHost.CreateAsync(["--environment=Testing"], Settings, web =>
-            web.UseTestServer().ConfigureServices(s => s.AddHttpClient("Issuer")
-                .ConfigurePrimaryHttpMessageHandler(() => _auth.GetTestServer().CreateHandler())));
+            web.UseTestServer().ConfigureServices(s =>
+            {
+                s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => _auth.GetTestServer().CreateHandler());
+                configure?.Invoke(s);
+            }));
         await _environment.StartHostAsync(api);
         return api;
     }

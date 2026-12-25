@@ -4,7 +4,7 @@
 
 [控制器](Controllers/) 按 Users、[Organizations](Controllers/Organizations/OrganizationController.cs)、Roles、Registration、Sessions、Manifests 和 Auditing 分组，分别实现并注入对应的[应用服务契约](../Nexus.Iam.Application.Contracts/README.md)。例如 [UserController](Controllers/Users/UserController.cs) 将 `/api/iam/users` 下的请求转交 `IUserAppService`。当前操作直接绑定契约参数与 DTO。
 
-[应用契约](../Nexus.Iam.Application.Contracts/README.md) 标明操作所需的全部权限及可选的拒绝审计动作。[AdminFilter](Filters/AdminFilter.cs) 验证 Bearer 会话，在工作单元内将实际控制器方法交给 [IAdminOperationAccess](../Nexus.Iam.Application.Contracts/Authorization/IAdminOperationAccess.cs) 校验权限，缺少声明时拒绝。过滤器继续负责 HTTP 错误映射，拒绝事件由 IAM 授权服务独立写入。路由与权限表见 [IAM API 宿主](../../../../services/src/Nexus.Iam.HttpApi.Host/README.md)。
+[应用契约](../Nexus.Iam.Application.Contracts/README.md) 标明操作所需的全部权限及可选的拒绝审计动作。[AdminFilter](Filters/AdminFilter.cs) 验证 Bearer 会话，在工作单元内将实际控制器方法交给 [IAdminOperationAccess](../Nexus.Iam.Application.Contracts/Authorization/IAdminOperationAccess.cs) 校验权限，缺少声明时拒绝。ExecuteEndpointAsync 为本次控制器调用和工作单元提交绑定服务快照。网关预判不会建立或传递这份快照。过滤器继续负责 HTTP 错误映射，拒绝事件由 IAM 授权服务独立写入。路由与权限表见 [IAM API 宿主](../../../../services/src/Nexus.Iam.HttpApi.Host/README.md)。
 
 会话校验捕获 HTTP、JSON 或超时异常时，仍返回无正文的 503 并保留 `Cache-Control: no-store`。通过 ASP.NET Core 的 `IExceptionHandlerFeature` 交由 [Web 宿主](../../../../framework/src/Nexus.AspNetCore/README.md#关联与日志)记录脱敏故障。调用方取消不生成错误日志。
 

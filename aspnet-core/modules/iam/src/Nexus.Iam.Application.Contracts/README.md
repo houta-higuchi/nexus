@@ -14,7 +14,9 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 ## 内置权限
 
-[IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和八个功能权限。[组织管理](Organizations/IOrganizationAppService.cs) 等接口在方法上用 [OperationPermission](../../../../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明全部必需权限。分配角色同时要求 IAM.Users 与 IAM.Roles。强制下线和会话查询声明各自的拒绝事件名。[IAdminOperationAccess](Authorization/IAdminOperationAccess.cs) 为本地授权接口，入口和服务分别复核同一声明。RequireEndpointAsync 通过时返回本次校验使用的有效权限集，供预判端生成授权快照指纹，不对外序列化该集合。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 `IamPermissions.Names` 中的全部权限（含 `IAM.Organizations`）注册到 ABP 的 Nexus 组。新增权限由角色管理员显式分配，初始化不自动授予。动态注册的应用访问权由角色管理按应用代码生成。
+[IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和八个功能权限。[组织管理](Organizations/IOrganizationAppService.cs) 等接口在方法上用 [OperationPermission](../../../../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明全部必需权限。分配角色同时要求 IAM.Users 与 IAM.Roles。强制下线和会话查询声明各自的拒绝事件名。[IAdminOperationAccess](Authorization/IAdminOperationAccess.cs) 为本地授权接口，ExecuteEndpointAsync 复核实际端点并为当前执行绑定快照。RequireOperationAsync 只复用相同主体、租户及契约方法的快照，独立调用自行鉴权。RequireEndpointAsync 通过时返回本次校验使用的有效权限集，供预判端生成授权快照指纹，不对外序列化该集合。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 `IamPermissions.Names` 中的全部权限（含 `IAM.Organizations`）注册到 ABP 的 Nexus 组。新增权限由角色管理员显式分配，初始化不自动授予。动态注册的应用访问权由角色管理按应用代码生成。
+
+[IAdminDecision](Authorization/IAdminDecision.cs) 是网关预判和服务复核在 IAM 内使用的本地决策接口。授权组件从可信上下文和实际声明取得参数，许可时返回本次有效权限集，缺少资格时返回空引用。它不发布为 HTTP 服务，也不接收前端提供的授权结果。
 
 使用旧版 PermissionNames 或 InitialPermissions 的 .NET 调用方需引用本项目，改用 `Nexus.Iam.Permissions` 下的对应类型并重新编译。已有权限字符串保持不变。
 
