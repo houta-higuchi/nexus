@@ -46,6 +46,80 @@ public sealed class ArchiveTests : FileApiTestBase
     }
 
     [Fact]
+    public async Task Blocked_recalculation_defers_one_file_and_continues_the_page()
+    {
+        Login("alice");
+        var root = await FolderAsync("文件");
+        var tag = await TagAsync("条码", "Category");
+        var first = await UploadTaggedAsync(new { name = "条码", value = "A" });
+        var second = await UploadTaggedAsync(new { name = "条码", value = "B" });
+        await RunWorkerAsync();
+        var deleting = await FolderAsync("A", root);
+        await using var db = new Npgsql.NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
+        await db.OpenAsync();
+        await using var seed = new Npgsql.NpgsqlCommand($"""
+            INSERT INTO "Directories" ("Id","ParentId","Name","CreationSource","CreationTime")
+            SELECT gen_random_uuid(), '{deleting}', n::text, 'Manual', now() FROM generate_series(1,501) n
+            """, db);
+        await seed.ExecuteNonQueryAsync();
+        await ReadAsync(await _client.DeleteAsync($"{Directories}/{deleting}?confirm=true"));
+        var deletion = (await TasksAsync()).Single(t => t.TargetId == deleting);
+        const string jobs = "/api/file/tasks";
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{jobs}/{deletion.Id}/pause", null)).StatusCode);
+        var rule = await RuleAsync(root, [tag]);
+        _environment.Settings["File:Worker:Groups:Recalculate"] = "1";
+        _environment.Settings["File:Worker:Groups:Archive"] = "0";
+        using var worker = await FileWorker.CreateAsync([], _environment.Settings);
+        await worker.StartAsync();
+        try
+        {
+            await WaitAsync(ts => ts.Any(t => t.TargetId == rule && (t.RetryCount > 0 || t.Status == "Completed")));
+            Assert.Single(await SourcesAsync(second));
+            Assert.Empty(await SourcesAsync(first));
+            var recalc = (await TasksAsync()).Single(t => t.TargetId == rule);
+            var failure = Assert.Single(await ListAsync($"{jobs}/{recalc.Id}/failures"));
+            Assert.Equal(first, failure.GetProperty("fileId").GetGuid());
+            Assert.Single(await TasksAsync(), t => t.TargetId == first && t.Status == "Pending");
+        }
+        finally
+        {
+            await worker.StopAsync();
+        }
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{jobs}/{deletion.Id}/resume", null)).StatusCode);
+        _environment.Settings["File:Worker:Groups:BatchFiles"] = "1";
+        _environment.Settings["File:Worker:Groups:Archive"] = "1";
+        await RunWorkerAsync();
+        Assert.Single(await SourcesAsync(first));
+        Assert.Single(await SourcesAsync(second));
+    }
+
+    [Fact]
+    public async Task Empty_candidate_page_does_not_finish_recalculation()
+    {
+        Login("alice");
+        var root = await FolderAsync("报告");
+        var tag = await TagAsync("已确认");
+        var ids = new List<Guid>();
+        for (var i = 0; i < 2; i++) ids.Add(await UploadTaggedAsync(new { name = "已确认" }));
+        ids.Sort();
+        await RunWorkerAsync();
+        var rule = await RuleAsync(root, [tag]);
+        // 固定首个候选已进回收站、但候选快照仍含其 ID 的场景。
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{Files}/{ids[0]}")).StatusCode);
+        await using var db = new Npgsql.NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
+        await db.OpenAsync();
+        await using var seed = new Npgsql.NpgsqlCommand($"""
+            INSERT INTO "ArchiveExceptions" ("RuleId","FileId","Revision","TagRevision","Error","TaskId")
+            VALUES ('{rule}','{ids[0]}',1,1,'stale',gen_random_uuid())
+            """, db);
+        await seed.ExecuteNonQueryAsync();
+        _environment.Settings["File:Worker:Archive:BatchSize"] = "1";
+        _environment.Settings["File:Worker:Groups:Recalculate"] = "1";
+        await RunWorkerAsync();
+        Assert.Single(await SourcesAsync(ids[1]));
+    }
+
+    [Fact]
     public async Task Rename_revises_all_references_and_schedules_only_enabled_rules()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(Rules)).StatusCode);
@@ -67,7 +141,7 @@ public sealed class ArchiveTests : FileApiTestBase
             { name = "旧", rootDirectoryId = root, tagIds = new[] { tag }, isEnabled = true, revision = 1 }), HttpStatusCode.Conflict);
         var tasks = await TasksAsync();
         Assert.Equal(2, tasks.Count);
-        Assert.All(tasks, t => Assert.Equal(enabled, t.FileId));
+        Assert.All(tasks, t => Assert.Equal(enabled, t.TargetId));
         Assert.Equal([1, 2], tasks.Select(t => JsonDocument.Parse(t.Progress!).RootElement.GetProperty("Revision").GetInt32()).Order());
     }
 
@@ -371,13 +445,13 @@ public sealed class ArchiveTests : FileApiTestBase
             while (await SqlAsync("SELECT EXISTS (SELECT FROM pg_locks WHERE classid = 7109 AND NOT granted)") is not true)
                 await Task.Delay(50, timeout.Token);
             var late = await UploadTaggedAsync(new { name = "条码", value = "B" });
-            await WaitAsync(ts => ts.Any(t => t.FileId == late && t.Status == "Completed"));
+            await WaitAsync(ts => ts.Any(t => t.TargetId == late && t.Status == "Completed"));
             Assert.Single(await SourcesAsync(late));
             Assert.Empty(await SourcesAsync(old));
             var blocked = await UploadTaggedAsync(new { name = "条码", value = "C" });
-            await WaitAsync(ts => ts.Any(t => t.FileId == blocked && (t.Status == "Completed" || t.RetryCount > 0)));
+            await WaitAsync(ts => ts.Any(t => t.TargetId == blocked && (t.Status == "Completed" || t.RetryCount > 0)));
             Assert.Empty(await SourcesAsync(blocked));
-            Assert.Equal(1, (await TasksAsync()).Single(t => t.FileId == blocked).RetryCount);
+            Assert.Equal(1, (await TasksAsync()).Single(t => t.TargetId == blocked).RetryCount);
         }
         finally
         {

@@ -86,14 +86,14 @@ public sealed class UploadMergeHandler : IFileTaskHandler
     public async Task FailedAsync(FileTask task, Exception error, CancellationToken ct)
     {
         if (error is BusinessException { Code: UploadErrorCodes.UploadMissing }) return;
-        var session = await _sessions.LockAsync(task.FileId, ct);
+        var session = await _sessions.LockAsync(task.TargetId, ct);
         if (session.CreatorId == task.CreatorId)
             session.FailCompletion((error as BusinessException)?.Code ?? UploadErrorCodes.UploadUnavailable);
     }
 
     private async Task<UploadSession> RequireSessionAsync(FileTask task, string status, CancellationToken ct)
     {
-        var session = await _sessions.LockAsync(task.FileId, ct);
+        var session = await _sessions.LockAsync(task.TargetId, ct);
         if (session.CreatorId != task.CreatorId || session.StatusAt(_clock.Now, _retention) != status)
             throw new BusinessException(UploadErrorCodes.UploadConflict);
         return session;

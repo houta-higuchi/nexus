@@ -193,7 +193,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArchiveRuleInput' }
+            schema: { $ref: '#/components/schemas/CreateArchiveRuleInput' }
       responses:
         '200': { $ref: '#/components/responses/ArchiveRule' }
         '400': { $ref: '#/components/responses/Invalid' }
@@ -209,10 +209,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              allOf:
-                - { $ref: '#/components/schemas/ArchiveRuleInput' }
-                - { type: object, required: [revision] }
+            schema: { $ref: '#/components/schemas/UpdateArchiveRuleInput' }
       responses:
         '200': { $ref: '#/components/responses/ArchiveRule' }
         '400': { $ref: '#/components/responses/Invalid' }
@@ -774,7 +771,7 @@ components:
         canPause: { type: boolean }
         canRetry: { type: boolean }
         canCancel: { type: boolean }
-    ArchiveRuleInput:
+    CreateArchiveRuleInput:
       type: object
       additionalProperties: false
       required: [name, rootDirectoryId, tagIds, isEnabled]
@@ -788,7 +785,21 @@ components:
           description: 按路径顺序选择一级标签，不含子标签 ID
           items: { type: string, format: uuid }
         isEnabled: { type: boolean }
-        revision: { type: integer, format: int64, minimum: 1, description: 修改时必填，创建时省略 }
+    UpdateArchiveRuleInput:
+      type: object
+      additionalProperties: false
+      required: [name, rootDirectoryId, tagIds, isEnabled, revision]
+      properties:
+        name: { type: string, minLength: 1 }
+        rootDirectoryId: { type: string, format: uuid }
+        tagIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: 按路径顺序选择一级标签，不含子标签 ID
+          items: { type: string, format: uuid }
+        isEnabled: { type: boolean }
+        revision: { type: integer, format: int64, minimum: 1 }
     ArchiveRule:
       type: object
       required: [id, name, rootDirectoryId, tagIds, isEnabled, revision]

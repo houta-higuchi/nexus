@@ -33,23 +33,32 @@ public class UploadPublisher : DomainService
         _tasks = tasks;
     }
 
-    public virtual async Task<(StoredFile File, FileTask? Task, Blob Blob)> PublishAsync(UploadSession session,
-        (string Name, string? Value)[] tags, Guid? directoryId, Guid? fileId, int? baseVersion, string? versionDescription,
-        string name, string? description, string properties, CancellationToken ct)
+    private async Task<Blob> RegisterBlobAsync(UploadSession session, CancellationToken ct)
     {
         var candidate = new Blob(_ids.Create(), session.StorageId, session.ObjectKey, session.MergedSha256!, session.FileSize);
         var blob = await _blobs.GetOrInsertAsync(candidate, ct);
         if (BlobThumbnail.Supports(Path.GetExtension(session.OriginalFileName)) &&
             await _blobs.ReserveThumbnailAsync(blob.Id, ct))
             await _tasks.InsertAsync(new FileTask(_ids.Create(), blob.Id, FileTaskGroup.Thumbnail), cancellationToken: ct);
-        if (fileId.HasValue)
-        {
-            var target = await _manager.RequireFileAsync(fileId.Value, ct);
-            var appended = await _manager.AppendAsync(target, baseVersion!.Value, blob.Id,
-                session.OriginalFileName, session.ContentType, versionDescription, ct);
-            session.Complete(appended.Id);
-            return (target, null, blob);
-        }
+        return blob;
+    }
+
+    public virtual async Task<(StoredFile File, FileTask? Task, Blob Blob)> AppendVersionAsync(UploadSession session,
+        Guid fileId, int baseVersion, string? description, CancellationToken ct)
+    {
+        var blob = await RegisterBlobAsync(session, ct);
+        var target = await _manager.RequireFileAsync(fileId, ct);
+        var appended = await _manager.AppendAsync(target, baseVersion, blob.Id,
+            session.OriginalFileName, session.ContentType, description, ct);
+        session.Complete(appended.Id);
+        return (target, null, blob);
+    }
+
+    public virtual async Task<(StoredFile File, FileTask? Task, Blob Blob)> CreateFileAsync(UploadSession session,
+        (string Name, string? Value)[] tags, Guid? directoryId, string name, string? description, string properties,
+        CancellationToken ct)
+    {
+        var blob = await RegisterBlobAsync(session, ct);
         var file = new StoredFile(_ids.Create(), name, description, properties, _ids.Create());
         var version = new FileVersion(file, blob.Id, session.OriginalFileName, session.ContentType);
         var task = new FileTask(_ids.Create(), file.Id);

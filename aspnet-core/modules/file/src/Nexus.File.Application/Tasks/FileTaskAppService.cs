@@ -1,3 +1,4 @@
+using Nexus.File.Permissions;
 using System.Text.Json;
 using Nexus.Application.Contracts.Pagination;
 using Nexus.File.Archives;
@@ -6,7 +7,6 @@ using Volo.Abp.Guids;
 using Nexus.File.Errors;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
-using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Timing;
 using Volo.Abp.Uow;
@@ -67,7 +67,7 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
 
     public virtual async Task<PageResultDto<FileTaskDto>> GetListAsync(TaskListInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var offset = input.GetOffset();
         var query = await _tasks.GetQueryableAsync();
         if (input.Type != null) query = query.Where(t => t.Type == input.Type);
@@ -82,7 +82,7 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
 
     public virtual async Task<FileTaskDto> GetAsync(Guid id, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         return Describe(await _tasks.FindAsync(id, cancellationToken: ct)
             ?? throw new BusinessException(FileTaskErrorCodes.Missing));
     }
@@ -90,7 +90,7 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task ControlAsync(Guid id, string operation, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var task = await _locks.LockAsync(id, ct) ?? throw new BusinessException(FileTaskErrorCodes.Missing);
         task.Control(operation, _clock.Now);
     }
@@ -98,24 +98,8 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task<TaskReceiptDto> BatchAsync(BatchFilesInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
-        if (input.Matching != null) FileSelection.Validate(input.Matching);
-        var valid = input.Operation switch
-        {
-            "AddTags" or "RemoveTags" => input.Tags is { Length: > 0 } && !input.DirectoryId.HasValue &&
-                !input.FromDirectoryId.HasValue,
-            "Link" or "Unlink" => input.Tags == null && input.DirectoryId.HasValue && !input.FromDirectoryId.HasValue,
-            "Delete" or "Restore" => input.Tags == null && input.DirectoryId == null && input.FromDirectoryId == null &&
-                (input.Operation != "Restore" || input.Matching == null ||
-                 FileSelection.IsEmpty(input.Matching)),
-            "Move" => input.Tags == null && input.DirectoryId.HasValue && input.FromDirectoryId.HasValue &&
-                input.DirectoryId != input.FromDirectoryId,
-            _ => false
-        };
-        if (!valid || input.DirectoryId == Guid.Empty || input.FromDirectoryId == Guid.Empty ||
-            (input.FileIds == null) == (input.Matching == null) ||
-            input.FileIds is { Length: 0 or > 1000 } || input.FileIds?.Contains(Guid.Empty) == true)
-            throw new BusinessException(FileTaskErrorCodes.Invalid);
+        _user.RequireFileAccess();
+        input.ValidateRequest();
         input.FileIds = input.FileIds?.Distinct().Order().ToArray();
         var task = FileTask.Batch(_ids.Create(), JsonSerializer.Serialize(input));
         await _tasks.InsertAsync(task, cancellationToken: ct);
@@ -124,7 +108,7 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
 
     public virtual async Task<PageResultDto<TaskFailureDto>> GetFailuresAsync(Guid id, PageInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var offset = input.GetOffset();
         var task = await _tasks.FindAsync(id, cancellationToken: ct)
             ?? throw new BusinessException(FileTaskErrorCodes.Missing);

@@ -278,7 +278,7 @@ paths:
     post:
       operationId: completeUpload
       summary: 合并、校验并提交，重复完成返回原结果
-      description: 启用分片异步完成时，登记任务后返回 202。按 uploadId 查询进度和 completionError。若已合并但提交失败，修正冲突或等待依赖恢复后重新请求完成。
+      description: 同步合并正在执行或异步任务已登记时返回 202。按 uploadId 查询进度和 completionError。若已合并但提交失败，修正冲突或等待依赖恢复后重新请求完成。
       parameters:
         - $ref: '#/components/parameters/UploadId'
       responses:
@@ -492,17 +492,25 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/Storage' }
-    EditStorage:
+    StorageFields:
       type: object
       description: 提供名称或同时提供两项 S3 凭据。省略凭据保留原值。
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         accessKey: { type: string, writeOnly: true, minLength: 1, maxLength: 512 }
         secretKey: { type: string, writeOnly: true, minLength: 1, maxLength: 512 }
+    EditStorage:
+      description: 更新名称或 S3 凭据。兼容回传原 provider 和 location，两项只能核对，不能修改。
+      allOf:
+        - $ref: '#/components/schemas/StorageFields'
+        - type: object
+          properties:
+            provider: { type: string, enum: [Disk, S3] }
+            location: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
     CreateStorage:
       description: Disk 不接收凭据，S3 必须提供两项凭据。别名须预先配置在 API 和 Worker。
       allOf:
-        - $ref: '#/components/schemas/EditStorage'
+        - $ref: '#/components/schemas/StorageFields'
         - type: object
           required: [name, provider, location]
           properties:
@@ -563,6 +571,7 @@ components:
       required: [originalFileName, fileSize]
       properties:
         originalFileName: { type: string, minLength: 1 }
+        contentType: { type: string, maxLength: 255, description: 无参数的 MIME 类型，省略时使用 application/octet-stream }
         fileSize: { type: integer, format: int64, minimum: 0, maximum: 10737418240, description: 完整文件字节数 }
         sha256: { type: string, pattern: '^[0-9A-Fa-f]{64}$' }
         metadata: { $ref: '#/components/schemas/Metadata' }
@@ -581,7 +590,7 @@ components:
         status: { type: string, enum: [Uploading, Uploaded, Merging, Merged, Cancelled, Expired] }
         completionError:
           type: string
-          description: 最近一次异步完成失败的业务错误码。Uploaded 表示需要重新请求合并，Merged 表示可复用已校验的完整内容。
+          description: 完成失败的业务错误码。Uploaded 或同步租约已失效的 Merging 需要重新请求完成，Merged 可复用已校验的完整内容。
           example: Nexus.File:VersionConflict
         partSize: { type: integer, format: int64, minimum: 1, default: 8388608, description: 会话约定的分片字节数 }
         receivedParts:

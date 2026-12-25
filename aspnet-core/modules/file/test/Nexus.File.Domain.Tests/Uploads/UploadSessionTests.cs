@@ -12,6 +12,23 @@ public sealed class UploadSessionTests
     }
 
     [Fact]
+    public void Merge_lease_rejects_a_live_competitor_and_fences_the_old_owner()
+    {
+        var session = UploadSession.Multipart(Guid.NewGuid(), Guid.NewGuid(), "test", 0, "{}", null);
+        var now = DateTime.UtcNow;
+        session.BeginMerge([], now, new UploadRetention());
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        session.ClaimMerge(first, now);
+        Assert.Throws<BusinessException>(() => session.ClaimMerge(second, now.AddSeconds(1)));
+        now = now.AddMinutes(15);
+        Assert.False(session.ReleaseMerge(first, now));
+        session.ClaimMerge(second, now);
+        Assert.False(session.ReleaseMerge(first, now));
+        Assert.True(session.ReleaseMerge(second, now));
+    }
+
+    [Fact]
     public void Ordinary_upload_accepts_ten_GiB_and_rejects_one_extra_byte()
     {
         static UploadSession Ordinary(long bytes) =>

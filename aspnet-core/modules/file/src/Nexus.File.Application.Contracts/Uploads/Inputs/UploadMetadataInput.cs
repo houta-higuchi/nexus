@@ -1,3 +1,5 @@
+using Nexus.File.Errors;
+using Volo.Abp;
 using Nexus.File.Tags;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,6 +9,18 @@ namespace Nexus.File.Uploads;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class UploadMetadataInput
 {
+    public static void ValidateMetadata(UploadMetadataInput? input)
+    {
+        if (input == null || input.FileName != null && string.IsNullOrWhiteSpace(input.FileName) ||
+            input.Properties is { ValueKind: not JsonValueKind.Object } ||
+            (input.FileId.HasValue
+                ? input.FileId == Guid.Empty || input.BaseVersion is null or < 1 ||
+                  input.Tags != null || input.DirectoryId.HasValue || input.FileName != null || input.Description != null || input.Properties != null
+                : input.BaseVersion.HasValue || input.VersionDescription != null))
+            throw new BusinessException(UploadErrorCodes.InvalidUpload);
+        TagInput.ValidateItems(input.Tags);
+    }
+
     private TagInput[]? _tags;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

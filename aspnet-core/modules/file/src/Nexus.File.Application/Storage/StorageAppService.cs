@@ -1,3 +1,4 @@
+using Nexus.File.Permissions;
 using Microsoft.Extensions.Options;
 using Nexus.File.Uploads;
 using Volo.Abp.Timing;
@@ -9,7 +10,6 @@ using Nexus.Application.Contracts.Pagination;
 using Nexus.File.Files;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
-using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Users;
 
@@ -45,7 +45,7 @@ public class StorageAppService : ApplicationService, IStorageAppService
 
     public virtual async Task<PageResultDto<StorageDto>> GetListAsync(PageInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var query = await _storage.GetQueryableAsync();
         var blobs = await _blobs.GetQueryableAsync();
         var total = await AsyncExecuter.LongCountAsync(query, ct);
@@ -59,9 +59,9 @@ public class StorageAppService : ApplicationService, IStorageAppService
     private static string Alias(string setting) => setting.Split(':').ElementAtOrDefault(2) ?? setting.Split(':').Last();
 
     [UnitOfWork(isTransactional: true)]
-    public virtual async Task<StorageDto> CreateAsync(StorageInput input, CancellationToken ct)
+    public virtual async Task<StorageDto> CreateAsync(CreateStorageInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var storage = _configuration.Create(_ids.Create(), input.Name, input.Provider, input.Location);
         if (storage.Provider == "S3" || input.AccessKey != null || input.SecretKey != null)
             _configuration.SetCredentials(storage, input.AccessKey, input.SecretKey);
@@ -74,7 +74,7 @@ public class StorageAppService : ApplicationService, IStorageAppService
 
     private async Task<StorageInstance> RequireAsync(Guid id, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         await _instances.LockConfigurationAsync(ct);
         return await _storage.FindAsync(id, cancellationToken: ct) ?? throw new BusinessException(StorageErrorCodes.Missing);
     }
@@ -106,7 +106,7 @@ public class StorageAppService : ApplicationService, IStorageAppService
     }
 
     [UnitOfWork(isTransactional: true)]
-    public virtual async Task UpdateAsync(Guid id, StorageInput input, CancellationToken ct)
+    public virtual async Task UpdateAsync(Guid id, UpdateStorageInput input, CancellationToken ct)
     {
         var storage = await RequireAsync(id, ct);
         if (input.Location != null && input.Location != Alias(storage.RootSetting) ||
@@ -132,7 +132,7 @@ public class StorageAppService : ApplicationService, IStorageAppService
     [UnitOfWork(isTransactional: false)]
     public virtual async Task TestConnectionAsync(Guid id, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var storage = await _storage.FindAsync(id, cancellationToken: ct)
             ?? throw new BusinessException(StorageErrorCodes.Missing);
         if (storage.Status != "Enabled") throw new BusinessException(StorageErrorCodes.Conflict);

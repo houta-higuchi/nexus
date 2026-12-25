@@ -59,6 +59,6 @@ public class ArchiveHandler : IFileTaskHandler
     {
         if (GetGroup() != FileTaskGroup.Recalculate) return Task.CompletedTask;
         var progress = JsonSerializer.Deserialize<ArchiveProgress>(task.Progress!)!;
-        return _archive.FinishDeletionAsync(task.FileId, progress.Revision, ct);
+        return _archive.FinishDeletionAsync(task.TargetId, progress.Revision, ct);
     }
 }

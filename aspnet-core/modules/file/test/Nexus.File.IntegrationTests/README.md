@@ -102,3 +102,13 @@ python3 "$file/Capacity/run.py" full
 | full | 10,000,000 | 100,000 | 1,000,000 | 5,000,000 |
 
 两组均实际发起 100 个并发客户端请求、128 片共 1 GiB 的上传和完整回读。每份历史文件有一个版本，使用相同的真实 Blob。第一份有 50 个普通标签，其他匹配文件各有一个，其余文件无标签。造数保留约束、索引及操作历史触发器。每日增量是同一批次新增的文件元数据及版本，传输速度单独测量。压测与受控故障使用测试身份。归档进度、启动和最终检查以 UTC 记录。内存为每 100 毫秒采样 RSS 的最大值，传输包括同进程 Kestrel 和测试客户端。事务时间为 PostgreSQL 事务开始至延迟触发器运行，以毫秒计，不含最终 WAL 刷盘。发布逐条计时，重算每 1,000 份取一份。
+
+## 集成评审回归
+
+[上传](Uploads/ResumableTests.cs)模拟在写入 Merging 后中断的旧实例，与数据库故障、取消和双副本恢复一同回归。[归档](Archives/ArchiveTests.cs)覆盖失效候选页和被暂停删除的子树。[回收和清理](Files/RecycleTests.cs)检查跨实例限额、无登记对象报告、人工目录保护、恢复查询次数及进程内准入。无登记对象测试会主动移除本次测试库的登记行，只使用夹具分配的隔离数据库、测试目录或私有桶。
+
+常规测试按上文运行。默认 S3 脚本已包含上传与回收测试。单独复验归档和清理可在 aspnet-core 下执行以下命令。
+
+```sh
+dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~Direct_access|FullyQualifiedName~Cleanup_prunes|FullyQualifiedName~Inventory_reports|FullyQualifiedName~Blocked_recalculation|FullyQualifiedName~Empty_candidate_page'
+```

@@ -1,11 +1,11 @@
 namespace Nexus.File.Directories;
 
-public sealed class DirectoryInput
+public sealed class UpdateDirectoryInput
 {
     private readonly string _name;
     private readonly Guid? _parentId;
 
-    public DirectoryInput(string name, Guid? parentId)
+    public UpdateDirectoryInput(string name, Guid? parentId)
     {
         _name = name;
         _parentId = parentId;

@@ -21,7 +21,7 @@ public sealed class DirectoryDeletionHandler
         {
             if (!await _queue.CommitBatchAsync(task, async token =>
             {
-                count = await _tree.DeleteBatchAsync(task.FileId, token);
+                count = await _tree.DeleteBatchAsync(task.TargetId, token);
                 processed += count;
                 return FormattableString.Invariant($"DeleteDirectory:{processed}");
             }, ct)) throw new InvalidOperationException("目录删除任务已失去租约。");

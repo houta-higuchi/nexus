@@ -54,7 +54,7 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 
 ## 清理和保留
 
-上线前备份 File 库和存储，停止旧写入者，执行 RecycleFiles、FileOperations 与 CleanupRetention 迁移，再部署新 API 和 Worker。至少一个实例启用 Cleanup。回滚先停写并恢复配套备份，迁移回退会丢失回收站快照和操作历史，无法恢复已清理对象。
+上线前备份 File 库和存储，停止旧写入者，执行包含 RecycleFiles、FileOperations、CleanupRetention、DeferBlockedArchive、CleanupInventory 的最新迁移，再部署新 API 和 Worker。至少一个实例启用 Cleanup。回滚先停写并恢复配套备份，迁移回退会丢失回收站快照和操作历史，无法恢复已清理对象。
 
 | 配置 | 默认值 | 含义 |
 | --- | ---: | --- |
@@ -63,7 +63,7 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 | File__Worker__Cleanup__TaskDays | 90 | 从任务结束起算 |
 | File__Worker__Cleanup__HistoryDays | 180 | 从永久删除文件起算 |
 
-四项均为正整数。多副本按数据库锁登记清理任务，共用租约和分类重试。每轮各取最多 500 份到期文件、Blob、会话或过期记录。按文件提交永久删除。未完成收尾的标签合并和大型目录删除失败任务保留，避免释放控制入口后仍锁定源数据。物理回收只使用 Enabled、Draining 的原实例，ReadOnly、Disabled 等恢复可写再处理。Blob 等待期固定 24 小时。
+四项均为正整数。多副本按数据库锁登记清理任务，共用租约和分类重试。每轮各取最多 500 份到期文件、可清理的空目录或过期记录。Blob、会话与完整对象检查按可清理实例分别限 500 条。每个无登记对象记录警告并保留，任务表 Progress 保存总数和前 100 条明细。见[一致性检查](../../../../docs/file/upload/design.md#存储清理和一致性检查)和[目录维护与恢复](../../../../docs/file/organization/design.md#目录维护与恢复)。按文件提交永久删除。未完成收尾的标签合并和大型目录删除失败任务保留，避免释放控制入口后仍锁定源数据。物理回收只使用 Enabled、Draining 的原实例，ReadOnly、Disabled 等恢复可写再处理。Blob 等待期固定 24 小时。
 
 上传保留参数与 [API](../Nexus.File.HttpApi.Host/README.md#上传请求恢复) 一致。清理跳过正在写入或正在合并的会话。会话完成、取消或过期后，先清理存储端临时数据并复核完整对象是否属于已登记 Blob。清理成功后删除分片记录，标记 Cleaned。到期再清理会话，成功请求映射按自身到期时间独立移除。旧版本没有到期时间的完成会话按创建时间加 SessionDays 计算。物理删除失败保留登记，重试期间拒绝引用正在删除的 Blob。S3 所需权限和桶侧策略见[存储配置](../../../modules/file/src/Nexus.File.Storage/README.md)。
 

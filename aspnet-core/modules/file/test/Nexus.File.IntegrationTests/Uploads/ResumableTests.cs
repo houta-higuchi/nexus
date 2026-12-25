@@ -31,6 +31,41 @@ public sealed class ResumableTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Cancelled_delete_preserves_the_object_for_a_later_idempotent_retry()
+    {
+        using var client = await StartAsync();
+        var path = await CreateAsync(client, 3);
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        await WithUploadAsync(async (provider, storage, _, parts) =>
+        {
+            var key = Assert.Single(parts).ObjectKey!;
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.DeleteAsync(storage, key, stop.Token));
+            await using (var stream = await provider.OpenReadAsync(storage, key, 0, 3, default))
+                Assert.Equal(1, stream.ReadByte());
+            await provider.DeleteAsync(storage, key, default);
+            await provider.DeleteAsync(storage, key, default);
+        });
+    }
+
+    [Fact]
+    public async Task Synchronous_takeover_verifies_then_rebuilds_an_interrupted_merge()
+    {
+        using var client = await StartAsync();
+        var path = await CreateAsync(client, 3);
+        await PutAsync(client, path, 1, [1, 2, 3], HttpStatusCode.NoContent);
+        // 模拟旧 API 在提交合并状态后、写入对象前退出。
+        await ExecuteAsync("""UPDATE "UploadSessions" SET "Status" = 'Merging' """);
+        using var restarted = await StartAsync();
+        var interrupted = await restarted.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal("Nexus.File:UploadUnavailable", interrupted.GetProperty("completionError").GetString());
+        var completed = await JsonAsync(await restarted.PostAsync(path + "/complete", null));
+        Assert.Equal("Completed", completed.GetProperty("status").GetString());
+        await AssertObjectAsync([1, 2, 3]);
+    }
+
+    [Fact]
     public async Task Ordinary_file_above_default_server_and_form_limits_reaches_storage()
     {
         using var client = await StartAsync();
@@ -140,11 +175,11 @@ public sealed class ResumableTests : IAsyncLifetime
         await using var scope = worker.Services.CreateAsyncScope();
         var queue = scope.ServiceProvider.GetRequiredService<FileTaskQueue>();
         var task = Assert.Single(await queue.ClaimAsync(FileTaskGroup.Archive, 2, TimeSpan.FromMinutes(1), default));
-        Assert.Equal(published.GetProperty("fileId").GetGuid(), task.FileId);
+        Assert.Equal(published.GetProperty("fileId").GetGuid(), task.TargetId);
         Assert.Equal("Uploaded", (await after.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
         var second = await JsonAsync(await after.PostAsync(path + "/complete", null));
         Assert.Equal(1, second.GetProperty("version").GetInt32());
-        Assert.NotEqual(task.FileId, second.GetProperty("fileId").GetGuid());
+        Assert.NotEqual(task.TargetId, second.GetProperty("fileId").GetGuid());
     }
 
     [Fact]
@@ -190,12 +225,12 @@ public sealed class ResumableTests : IAsyncLifetime
 
     private Task RemovePartsAsync() => WithUploadAsync(async (provider, storage, _, parts) =>
     {
-        foreach (var part in parts) await provider.DeleteAsync(storage, part.ObjectKey!);
+        foreach (var part in parts) await provider.DeleteAsync(storage, part.ObjectKey!, default);
     });
 
     private Task ReplaceObjectAsync(byte[] bytes) => WithUploadAsync(async (provider, storage, session, _) =>
     {
-        await provider.DeleteAsync(storage, session.ObjectKey);
+        await provider.DeleteAsync(storage, session.ObjectKey, default);
         using var stream = new MemoryStream(bytes);
         await provider.WriteAsync(storage, session.ObjectKey, stream, bytes.Length, default);
     });
@@ -319,6 +354,16 @@ public sealed class ResumableTests : IAsyncLifetime
         await AssertUnpublishedAsync();
         await AssertObjectAsync([1, 2, 3]);
         if (!TransferStorage.UsesS3) Assert.Single(_root.GetFiles("*", SearchOption.AllDirectories));
+        if (!registering)
+        {
+            await ExecuteAsync("""UPDATE "UploadSessions" SET "ExpiresAt" = "ExpiresAt" - interval '2 hours' """);
+            var before = await client.GetFromJsonAsync<JsonElement>(find);
+            var url = "/api/file/uploads/" + before.GetProperty("uploadId").GetGuid() + "/complete";
+            using var unavailable = await client.PostAsync(url, null);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+            var after = await client.GetFromJsonAsync<JsonElement>(find);
+            Assert.True(after.GetProperty("expiresAt").GetDateTime() > before.GetProperty("expiresAt").GetDateTime());
+        }
         await ExecuteAsync("DROP FUNCTION reject_upload() CASCADE");
         using var restarted = await StartAsync();
         var interrupted = await restarted.GetFromJsonAsync<JsonElement>(find);

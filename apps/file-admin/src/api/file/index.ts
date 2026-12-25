@@ -73,16 +73,21 @@ export class FileError extends Error {
   }
 }
 
+export async function fileResponse(url: string, init: RequestInit) {
+  const response = await fetch(url, { ...init, cache: 'no-store' });
+  if (response.status === 401) location.replace(createSsoLoginUrl());
+  return response;
+}
+
 export async function fileRequest<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers = new Headers();
   if (method !== 'GET') headers.set('X-Nexus-CSRF', '1');
   const raw = body instanceof Blob || body instanceof FormData;
   if (body instanceof Blob) headers.set('Content-Type', 'application/octet-stream');
   else if (!raw && body !== undefined) headers.set('Content-Type', 'application/json');
-  const response = await fetch('/api/file/' + path, {
-    cache: 'no-store', method, headers, signal, body: raw ? body : JSON.stringify(body),
+  const response = await fileResponse('/api/file/' + path, {
+    method, headers, signal, body: raw ? body : JSON.stringify(body),
   });
-  if (response.status === 401) location.replace(createSsoLoginUrl());
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     const error = payload?.error ?? payload;
@@ -143,8 +148,8 @@ export interface RecycledFile {
   version: number;
 }
 
-export function getRecycled(page: number) {
-  return fileRequest<Page<RecycledFile>>('recycle-bin?page=' + page);
+export function getRecycled(page: number, pageSize: number) {
+  return fileRequest<Page<RecycledFile>>('recycle-bin?page=' + page + '&pageSize=' + pageSize);
 }
 
 export function deleteFile(id: string) {

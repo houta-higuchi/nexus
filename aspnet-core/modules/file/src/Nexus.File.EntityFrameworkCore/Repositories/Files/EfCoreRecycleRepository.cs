@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Nexus.File.Directories;
 using Nexus.File.Errors;
 using Nexus.File.Files;
 using Nexus.File.Tasks;
@@ -13,13 +12,11 @@ namespace Nexus.File.EntityFrameworkCore.Files;
 public sealed class EfCoreRecycleRepository : IRecycleRepository, ITransientDependency
 {
     private readonly IDbContextProvider<FileDbContext> _databases;
-    private readonly IFileDirectoryRepository _links;
     private readonly IGuidGenerator _ids;
 
-    public EfCoreRecycleRepository(IDbContextProvider<FileDbContext> databases, IFileDirectoryRepository links, IGuidGenerator ids)
+    public EfCoreRecycleRepository(IDbContextProvider<FileDbContext> databases, IGuidGenerator ids)
     {
         _databases = databases;
-        _links = links;
         _ids = ids;
     }
 
@@ -47,26 +44,35 @@ public sealed class EfCoreRecycleRepository : IRecycleRepository, ITransientDepe
     public async Task RestoreAsync(Guid id, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();
-        var manual = await db.Database.SqlQuery<Guid>($"""
-            WITH restored AS (
-                UPDATE "Files" SET "IsDeleted" = false, "DeletionTime" = NULL, "DeleterId" = NULL,
-                    "ConcurrencyStamp" = gen_random_uuid()::text
-                WHERE "Id" = {id} AND "IsDeleted" RETURNING "ManualDirectories"
-            ) SELECT unnest(array_prepend({id}, "ManualDirectories")) AS "Value" FROM restored
-            """).ToArrayAsync(ct);
-        if (manual.Length == 0) throw new BusinessException(UploadErrorCodes.FileMissing);
-        foreach (var directoryId in manual.Skip(1))
-        {
-            try
-            {
-                await _links.SetSourceAsync(id, directoryId, null, true, ct);
-            }
-            catch (BusinessException error) when (error.Code is DirectoryErrorCodes.Missing or DirectoryErrorCodes.Deleting)
-            {
-                // 已删除或正在删除的目录不可恢复。
-            }
-        }
-        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Files" SET "ManualDirectories" = NULL WHERE "Id" = {id}""", ct);
+        // 共享树锁与删除、移动互斥。快照及祖先检查全部留在数据库中。
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(7107, 1)", ct);
+        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "Files" SET "IsDeleted" = false, "DeletionTime" = NULL, "DeleterId" = NULL,
+                "ConcurrencyStamp" = gen_random_uuid()::text
+            WHERE "Id" = {id} AND "IsDeleted"
+            """, ct) == 0) throw new BusinessException(UploadErrorCodes.FileMissing);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH RECURSIVE paths(target, node, parent) AS (
+                SELECT d."Id", d."Id", d."ParentId" FROM "Files" f
+                JOIN "Directories" d ON d."Id" = ANY(f."ManualDirectories")
+                WHERE f."Id" = {id}
+                UNION ALL
+                SELECT p.target, d."Id", d."ParentId" FROM paths p JOIN "Directories" d ON d."Id" = p.parent
+            ), links AS (
+                INSERT INTO "FileDirectories" ("Id", "FileId", "DirectoryId")
+                SELECT gen_random_uuid(), {id}, target FROM paths WHERE target = node
+                AND target NOT IN (
+                    SELECT p.target FROM paths p JOIN "FileTasks" t ON t."FileId" = p.node
+                    WHERE t."Type" = 'BatchFiles' AND t."Progress" LIKE 'DeleteDirectory%'
+                    AND t."Status" IN ('Pending','Running','Paused','Failed')
+                )
+                RETURNING "Id"
+            )
+            INSERT INTO "FileDirectorySources" ("Id", "FileDirectoryId", "SourceType", "FileId")
+            SELECT gen_random_uuid(), "Id", 'Manual', {id} FROM links;
+            UPDATE "Files" SET "ManualDirectories" = NULL WHERE "Id" = {id};
+            """, ct);
         db.FileTasks.Add(new FileTask(_ids.Create(), id));
     }
 

@@ -15,16 +15,16 @@ const active = ref(false);
 const filters = ref<Criteria>({});
 const error = ref('');
 const ready = ref(false);
-const [Form, formApi] = useForm<Criteria>(filterForm);
-const [Modal, modalApi] = useModal(filterModal, {
+const [FileSearchForm, fileSearchFormApi] = useForm<Criteria>(filterForm);
+const [FileSearchModal, fileSearchModalApi] = useModal(filterModal, {
   async onOpened(scope) {
     error.value = '';
-    await formApi.resetForm();
-    if (scope.isCurrent()) await formApi.setValues(filters.value);
+    await fileSearchFormApi.resetForm();
+    if (scope.isCurrent()) await fileSearchFormApi.setValues(filters.value);
     if (scope.isCurrent()) ready.value = true;
   },
   async onConfirm(scope) {
-    const criteria = await formApi.validateAndGetValues();
+    const criteria = await fileSearchFormApi.validateAndGetValues();
     if (!criteria || !scope.isCurrent()) return;
     const { minSize, maxSize, createdFrom, createdTo, modifiedFrom, modifiedTo } = criteria;
     if ((minSize != null && maxSize != null && minSize > maxSize)
@@ -76,8 +76,8 @@ function clear() {
     </select>
     <input v-model="q" aria-label="搜索文件" placeholder="扫码、文件名或分类:原值" @keydown.enter="search" @keydown.esc="clear" />
     <button title="搜索" @click="search"><Search :size="16" /></button>
-    <button title="高级筛选" :class="{ 'text-primary': active }" @click="ready = false; modalApi.open()"><ListFilter :size="16" /></button>
-    <Modal><div :inert="!ready"><Form /></div><p v-if="error" role="alert">{{ error }}</p></Modal>
+    <button title="高级筛选" :class="{ 'text-primary': active }" @click="ready = false; fileSearchModalApi.open()"><ListFilter :size="16" /></button>
+    <FileSearchModal><div :inert="!ready"><FileSearchForm /></div><p v-if="error" role="alert">{{ error }}</p></FileSearchModal>
     <button v-if="active" title="清除搜索" @click="clear"><X :size="16" /></button>
   </div>
 </template>

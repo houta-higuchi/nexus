@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Storage, StorageForm } from '#/api/file/storage';
+import type { Storage, StorageForm as StorageValues } from '#/api/file/storage';
 import { computed, ref } from 'vue';
 import { Alert, Button, message, Popconfirm, Tag } from 'ant-design-vue';
 import { changeStatus, deleteStorage, listStorages, saveStorage, setDefault, testStorage } from '#/api/file/storage';
@@ -12,20 +12,20 @@ const { Grid, read, error, busy, act, refresh } = useFileGrid(columns, listStora
 const editing = ref(false);
 const ready = ref(false);
 const problem = ref('');
-const [StorageEditor, form] = useForm<StorageForm>(computed(() => storageForm(editing.value)));
-const [StorageModal, modal] = useModal<Storage>(storageModal, {
+const [StorageForm, storageFormApi] = useForm<StorageValues>(computed(() => storageForm(editing.value)));
+const [StorageModal, storageModalApi] = useModal<Storage>(storageModal, {
   async onOpened(scope) {
-    await form.resetForm();
+    await storageFormApi.resetForm();
     const row = scope.getData();
     if (scope.isCurrent() && row) {
-      await form.setValues({ name: row.name, provider: row.provider, location: row.location });
+      await storageFormApi.setValues({ name: row.name, provider: row.provider, location: row.location });
     }
     if (scope.isCurrent()) ready.value = true;
   },
-  onBeforeClose: () => form.resetForm(),
+  onBeforeClose: () => storageFormApi.resetForm(),
   async onConfirm(scope) {
     problem.value = '';
-    const values = await form.validateAndGetValues();
+    const values = await storageFormApi.validateAndGetValues();
     if (!scope.isCurrent() || !values) return;
     const existing = scope.getData();
     if (values.provider === 'S3' && (!existing || values.accessKey || values.secretKey)
@@ -49,8 +49,8 @@ function edit(row?: Storage) {
   problem.value = '';
   ready.value = false;
   editing.value = !!row;
-  modal.setState({ title: row ? '编辑存储' : storageModal.title });
-  modal.open(row);
+  storageModalApi.setState({ title: row ? '编辑存储' : storageModal.title });
+  storageModalApi.open(row);
 }
 
 async function check(row: Storage) {
@@ -89,7 +89,7 @@ async function check(row: Storage) {
       </template>
     </Grid>
     <StorageModal>
-      <StorageEditor v-show="ready" />
+      <StorageForm v-show="ready" />
       <Alert v-if="problem" type="error" :message="problem" />
     </StorageModal>
   </ManagementPage>

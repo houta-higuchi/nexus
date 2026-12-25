@@ -1,4 +1,4 @@
-import type { FileItem } from './index';
+import { fileResponse, type FileItem } from './index';
 
 export type PreviewTarget = Pick<FileItem, 'fileId' | 'fileName' | 'version' | 'versionId'>;
 
@@ -20,7 +20,7 @@ export function thumbnailUrl(target: PreviewTarget, large: boolean) {
 }
 
 export async function getPreview(target: PreviewTarget, signal: AbortSignal) {
-  const response = await fetch(versionUrl(target) + '/preview', { signal, cache: 'no-store' });
+  const response = await fileResponse(versionUrl(target) + '/preview', { signal });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
     const reason = response.status === 504 ? reasons['Nexus.File:PreviewTimeout'] : reasons[data?.error?.code];

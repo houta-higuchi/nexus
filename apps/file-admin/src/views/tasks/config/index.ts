@@ -1,3 +1,4 @@
+import { fileFailure } from '#/api/file/errors';
 import type { FileTask } from '#/api/file/tasks';
 import type { Failure } from '#/api/file/batch';
 import type { Column } from '#/hooks/file-grid';
@@ -44,7 +45,7 @@ export const columns: Column<FileTask>[] = [
 ];
 export const failures: Column<Failure>[] = [
   { field: 'fileId', title: '文件 ID', minWidth: 290 },
-  { field: 'error', title: '错误', minWidth: 180 },
+  { field: 'error', title: '错误', minWidth: 180, formatter: ({ cellValue }) => fileFailure(cellValue) },
   { field: 'ruleId', title: '规则 ID', minWidth: 110 },
 ];
 export const detailModal = {

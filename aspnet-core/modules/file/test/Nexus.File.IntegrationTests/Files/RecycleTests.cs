@@ -1,3 +1,11 @@
+using Nexus.File.Storage;
+using Volo.Abp.Domain.Repositories;
+using System.Security.Claims;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.Application.Contracts.Pagination;
+using Nexus.File.Files;
+using Volo.Abp.Authorization;
+using Volo.Abp.Security.Claims;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -36,6 +44,134 @@ public sealed class RecycleTests : FileApiTestBase
         var worker = await FileWorker.CreateAsync([], settings);
         await worker.StartAsync();
         return worker;
+    }
+
+    [Fact]
+    public async Task Restore_writes_many_manual_sources_in_a_bounded_number_of_commands()
+    {
+        Login("alice");
+        var id = (await UploadAsync("restore", new { })).GetProperty("fileId").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{Files}/{id}")).StatusCode);
+        await SqlAsync<int>($"""
+            WITH folders AS (
+                INSERT INTO "Directories" ("Id","Name","CreationSource","CreationTime")
+                SELECT gen_random_uuid(), n::text, 'Manual', now() FROM generate_series(1,16) n RETURNING "Id"
+            ) UPDATE "Files" SET "ManualDirectories" = array_append(ARRAY(SELECT "Id" FROM folders), gen_random_uuid())
+            WHERE "Id" = '{id}';
+            SELECT 1
+            """);
+        using (var commands = new SqlCommandCount(_environment.Settings["ConnectionStrings:File"]!))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{Bin}/{id}/restore", null)).StatusCode);
+            Assert.InRange(commands.Count, 1, 10);
+        }
+        Assert.Equal(16, (await ItemsAsync($"{Files}/{id}/sources")).Length);
+    }
+
+    [Fact]
+    public async Task Cleanup_prunes_only_empty_unconfigured_rule_directories()
+    {
+        Login("alice");
+        const string path = "/api/file/directories";
+        var root = (await ReadAsync(await _client.PostAsJsonAsync(path, new { name = "keep" }))).GetProperty("id").GetGuid();
+        await SqlAsync<int>($"""
+            INSERT INTO "Directories" ("Id","ParentId","Name","CreationSource","CreationTime")
+            SELECT gen_random_uuid(), '{root}', n, 'ArchiveRule', now()
+            FROM unnest(ARRAY['unused','parent','renamed','linked','rule']) n;
+            SELECT 1
+            """);
+        var items = (await ItemsAsync($"{path}?parentId={root}")).ToDictionary(
+            i => i.GetProperty("name").GetString()!, i => i.GetProperty("id").GetGuid());
+        await ReadAsync(await _client.PutAsJsonAsync($"{path}/{items["renamed"]}", new { parentId = root, name = "manual" }));
+        await ReadAsync(await _client.PostAsJsonAsync(path, new { name = "child", parentId = items["parent"] }));
+        await UploadAsync("live", new { directoryId = items["linked"] });
+        var tag = (await ReadAsync(await _client.PostAsJsonAsync("/api/file/tags", new { name = "report", type = "Normal" })))
+            .GetProperty("id").GetGuid();
+        await ReadAsync(await _client.PostAsJsonAsync("/api/file/archive-rules",
+            new { rootDirectoryId = items["rule"], tagIds = new[] { tag }, isEnabled = false, name = "rule" }));
+        using var worker = await StartAsync("Cleanup");
+        await WaitAsync(async () => (await ItemsAsync("/api/file/tasks?type=Cleanup&status=Completed")).Length > 0);
+        Assert.Equal(["linked","manual","parent","rule"], (await ItemsAsync($"{path}?parentId={root}"))
+            .Select(i => i.GetProperty("name").GetString()).Order());
+        await worker.StopAsync(default);
+    }
+
+    [Fact]
+    public async Task Inventory_reports_only_unowned_objects_and_never_deletes_them()
+    {
+        Login("alice");
+        var orphan = await UploadAsync("lost", new { });
+        await PurgeAsync(orphan.GetProperty("fileId").GetGuid());
+        var key = await SqlAsync<string>("""SELECT "ObjectKey" FROM "Blobs" """);
+        await SqlAsync<int>("""DELETE FROM "UploadSessions"; DELETE FROM "Blobs"; SELECT 1""");
+        var live = (await UploadAsync("live", new { })).GetProperty("fileId").GetGuid();
+        using var worker = await StartAsync("Cleanup");
+        await WaitAsync(async () => (await ItemsAsync("/api/file/tasks?type=Cleanup&status=Completed")).Length > 0);
+        var report = await SqlAsync<string>("""
+            SELECT "Progress" FROM "FileTasks" WHERE "Type" = 'Cleanup' AND "Status" = 'Completed'
+            ORDER BY "CreationTime" LIMIT 1
+            """);
+        // S3 的整组测试共用隔离桶，不同用例使用独立的空库。
+        var keys = JsonDocument.Parse(report).RootElement.GetProperty("Orphans").EnumerateArray()
+            .Select(o => o.GetProperty("ObjectKey").GetString()).ToArray();
+        Assert.Contains(key, keys);
+        Assert.DoesNotContain(await SqlAsync<string>("""SELECT "ObjectKey" FROM "Blobs" """), keys);
+        if (!TransferStorage.UsesS3) Assert.Single(keys);
+        Assert.Equal("live", await _client.GetStringAsync($"{Files}/{live}/download"));
+        using var scope = _services.CreateScope();
+        var services = scope.ServiceProvider;
+        var instance = Assert.Single(await services.GetRequiredService<IRepository<StorageInstance, Guid>>().GetListAsync());
+        await using var content = await services.GetRequiredService<IFileStorageProvider>()
+            .OpenReadAsync(instance, key, 0, 4, default);
+        using var reader = new StreamReader(content);
+        Assert.Equal("lost", await reader.ReadToEndAsync());
+        await worker.StopAsync(default);
+    }
+
+    [Fact]
+    public async Task Cleanup_isolates_five_hundred_failing_blobs_and_sessions_on_another_instance()
+    {
+        Login("alice");
+        var uploaded = await UploadAsync("healthy", new { });
+        await PurgeAsync(uploaded.GetProperty("fileId").GetGuid());
+        var failed = Guid.NewGuid();
+        await SqlAsync<int>($"""
+            UPDATE "Blobs" SET "UnreferencedAt" = now() - interval '2 days';
+            INSERT INTO "StorageInstances" ("Id","IsDefault","Provider","RootSetting","Status")
+            VALUES ('{failed}', false, 'Disk', 'File:MissingTestRoot', 'Enabled');
+            INSERT INTO "Blobs" ("Id","FileSize","ObjectKey","Sha256","StorageId","UnreferencedAt")
+            SELECT gen_random_uuid(), 0, 'blobs/' || n, n::text, '{failed}', now() - interval '3 days'
+            FROM generate_series(1,500) n;
+            INSERT INTO "UploadSessions" ("Id","ConcurrencyStamp","ContentType","CreationTime","ExpiresAt","ExtraProperties",
+                "FileSize","Metadata","ObjectKey","OriginalFileName","Status","StorageId")
+            SELECT gen_random_uuid(), gen_random_uuid()::text, 'text/plain', now(), now(), jsonb_build_object()::text, 0, jsonb_build_object(),
+                'blobs/' || n, 'test', 'Cancelled', '{failed}' FROM generate_series(1,500) n;
+            SELECT 1
+            """);
+        using var worker = await StartAsync("Cleanup");
+        await WaitAsync(async () => (await ItemsAsync("/api/file/tasks?type=Cleanup"))
+            .Any(t => t.GetProperty("retryCount").GetInt32() > 0));
+        Assert.Equal(500L, await SqlAsync<long>("""SELECT count(*) FROM "Blobs" """));
+        Assert.Equal(500L, await SqlAsync<long>("""SELECT count(*) FROM "UploadSessions" WHERE NOT "Cleaned" """));
+        await worker.StopAsync(default);
+    }
+
+    [Fact]
+    public async Task Direct_access_requires_the_verified_file_grant_for_the_same_subject()
+    {
+        using var scope = _services.CreateScope();
+        var principal = scope.ServiceProvider.GetRequiredService<ICurrentPrincipalAccessor>();
+        var recycle = scope.ServiceProvider.GetRequiredService<IRecycleAppService>();
+        var id = Guid.NewGuid().ToString();
+        var identity = new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id)], "InProcess");
+        using var current = principal.Change(new ClaimsPrincipal(identity));
+        Task Read() => recycle.GetListAsync(new PageInput(), default);
+        await Assert.ThrowsAsync<AbpAuthorizationException>(Read);
+        identity.AddClaim(new Claim("File.Access", id));
+        identity.AddClaim(new Claim("File.Access", Guid.NewGuid().ToString(), ClaimValueTypes.String, "Nexus.File.Session"));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(Read);
+        identity.AddClaim(new Claim("File.Access", id, ClaimValueTypes.String, "Nexus.File.Session"));
+        await Read();
     }
 
     [Fact]

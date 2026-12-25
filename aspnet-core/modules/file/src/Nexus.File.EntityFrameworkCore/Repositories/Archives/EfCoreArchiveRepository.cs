@@ -28,7 +28,7 @@ public sealed class EfCoreArchiveRepository : IArchiveRepository, ITransientDepe
         var db = await _databases.GetDbContextAsync();
         var query = db.ArchiveRules.Where(r => r.IsEnabled || r.Deleting);
         query = progress == null ? query.Where(r => !r.Deleting)
-            : query.Where(r => r.Id == task.FileId && r.Revision == progress.Revision);
+            : query.Where(r => r.Id == task.TargetId && r.Revision == progress.Revision);
         var rules = await query.AsSingleQuery().OrderBy(r => r.Id).Select(r => new
         {
             r.Id, r.Revision, r.Deleting,
@@ -37,32 +37,38 @@ public sealed class EfCoreArchiveRepository : IArchiveRepository, ITransientDepe
         }).ToArrayAsync(ct);
         if (rules.Length == 0) return [];
         var rule = rules[0];
-        var ids = progress == null ? [task.FileId] : await CandidatesAsync(db, task.FileId,
-            rule.Deleting ? null : rule.Items[0], rule.Deleting ? Guid.Empty : progress.Cursor ?? Guid.Empty, size, ct);
-        if (ids.Length == 0) return [];
+        var after = rule.Deleting ? Guid.Empty : progress?.Cursor ?? Guid.Empty;
+        while (true)
+        {
+            var ids = progress == null ? [task.TargetId] : await CandidatesAsync(db, task.TargetId,
+                rule.Deleting ? null : rule.Items[0], after, size, ct);
+            if (ids.Length == 0) return [];
 
-        // 一次投影同一快照下的修订号和标签。普通名称改变时由规则修订号保护。
-        var filter = rules.SelectMany(r => r.Items).Distinct().ToArray();
-        var files = await db.Files.AsSingleQuery().Where(f => ids.Contains(f.Id)).OrderBy(f => f.Id).Select(f => new
-        {
-            f.Id, f.TagRevision,
-            Tags = (from t in db.FileTags
-                    join tag in db.Tags on t.TagId equals tag.Id
-                    join v in db.TagValues on t.TagValueId equals v.Id into children
-                    from value in children.DefaultIfEmpty()
-                    where t.FileId == f.Id && ids.Contains(t.FileId) && filter.Contains(t.TagId)
-                    orderby t.TagId, t.TagValueId
-                    select new { t.TagId, Segment = t.TagValueId == null ? tag.Name : value.Value }).ToArray()
-        }).ToArrayAsync(ct);
-        var plans = new List<ArchivePlan>();
-        foreach (var file in files)
-        {
-            var tags = file.Tags.GroupBy(t => t.TagId).ToDictionary(g => g.Key, g => g.Select(t => t.Segment).ToArray());
-            foreach (var active in rules)
-                plans.Add(new ArchivePlan(file.Id, file.TagRevision, active.Id, active.Revision,
-                    ArchiveMatch.Compute(active.Deleting ? [] : active.Items, tags)));
+            // 一次投影同一快照下的修订号和标签。普通名称改变时由规则修订号保护。
+            var filter = rules.SelectMany(r => r.Items).Distinct().ToArray();
+            var files = await db.Files.AsSingleQuery().Where(f => ids.Contains(f.Id)).OrderBy(f => f.Id).Select(f => new
+            {
+                f.Id, f.TagRevision,
+                Tags = (from t in db.FileTags
+                        join tag in db.Tags on t.TagId equals tag.Id
+                        join v in db.TagValues on t.TagValueId equals v.Id into children
+                        from value in children.DefaultIfEmpty()
+                        where t.FileId == f.Id && ids.Contains(t.FileId) && filter.Contains(t.TagId)
+                        orderby t.TagId, t.TagValueId
+                        select new { t.TagId, Segment = t.TagValueId == null ? tag.Name : value.Value }).ToArray()
+            }).ToArrayAsync(ct);
+            var plans = new List<ArchivePlan>();
+            foreach (var file in files)
+            {
+                var tags = file.Tags.GroupBy(t => t.TagId).ToDictionary(g => g.Key, g => g.Select(t => t.Segment).ToArray());
+                foreach (var active in rules)
+                    plans.Add(new ArchivePlan(file.Id, file.TagRevision, active.Id, active.Revision,
+                        ArchiveMatch.Compute(active.Deleting ? [] : active.Items, tags)));
+            }
+            if (plans.Count > 0 || progress == null) return plans.ToArray();
+            // 候选取出后整页进入回收站时，继续从最后一个候选向后读。
+            after = ids[^1];
         }
-        return plans.ToArray();
     }
 
     // 各分支分别限制数量，再合并去重。旧来源、已报异常即使不再满足首标签也能被处理。

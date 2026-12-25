@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fileFailure } from '#/api/file/errors';
 import type { FileTask } from '#/api/file/tasks';
 import { ref } from 'vue';
 import { Alert, Button, Popconfirm, Progress, Tag } from 'ant-design-vue';
@@ -13,7 +14,7 @@ import { actions, colors, columns, detailModal, failures, search, statuses, type
 const { Grid, read, error, busy, act } = useFileGrid(columns, listTasks, search);
 
 const selected = ref<FileTask>();
-const [DetailModal, detail] = useModal<FileTask>(detailModal, {
+const [DetailModal, detailModalApi] = useModal<FileTask>(detailModal, {
   onOpened(scope) { selected.value = scope.getData(); },
   onClosed() { selected.value = undefined; },
 });
@@ -42,7 +43,7 @@ const { Grid: Failures, read: readFailures, error: failureError } = useFileGrid(
         <span v-else>{{ row.processed.toLocaleString() }}</span>
       </template>
       <template #actions="{ row }">
-        <Button type="link" :disabled="busy" @click="detail.open(row)">详情</Button>
+        <Button type="link" :disabled="busy" @click="detailModalApi.open(row)">详情</Button>
         <Button v-if="row.canRetry" type="link" :disabled="busy" @click="act(() => controlTask(row.id, 'retry'))">重试</Button>
         <Button v-if="row.canPause" type="link" :disabled="busy" @click="act(() => controlTask(row.id, 'pause'))">暂停</Button>
         <Button v-if="row.status === 'Paused'" type="link" :disabled="busy" @click="act(() => controlTask(row.id, 'resume'))">恢复</Button>
@@ -56,7 +57,7 @@ const { Grid: Failures, read: readFailures, error: failureError } = useFileGrid(
       <div v-if="selected" class="space-y-3">
         <div>{{ types[selected.type] }} · {{ selected.id }}</div>
         <div>创建于 {{ timeText(selected.creationTime) }}　{{ selected.finishedAt ? '结束于 ' + timeText(selected.finishedAt) : statuses[selected.status] }}</div>
-        <Alert v-if="selected.lastError" type="warning" :message="selected.lastError" />
+        <Alert v-if="selected.lastError" type="warning" :message="fileFailure(selected.lastError)" />
         <p v-if="selected.type === 'UploadMerge'">提交失败请到传输列表处理。</p>
         <p v-else-if="selected.status === 'Pending' && selected.retryCount">任务已重新排队，临时故障将自动重试。</p>
         <h3>异常明细 · 请先修正业务冲突再重试</h3>

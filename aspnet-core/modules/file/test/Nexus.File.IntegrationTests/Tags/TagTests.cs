@@ -65,7 +65,9 @@ public sealed class TagTests : FileApiTestBase
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(Tags)).StatusCode);
         Login("alice");
         var normal = await TagAsync("Reports");
-        await ReadAsync(await _client.PostAsJsonAsync(Tags, new { name = "reports", type = "Category" }), HttpStatusCode.Conflict);
+        var duplicate = await ReadAsync(await _client.PostAsJsonAsync(Tags, new { name = "reports", type = "Category" }), HttpStatusCode.Conflict);
+        Assert.Equal("Nexus.File:DuplicateTag", duplicate.GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal("标签名称已存在。", duplicate.GetProperty("error").GetProperty("message").GetString());
         var category = await TagAsync("Work", "Category");
         var page = await ReadAsync(await _client.GetAsync(Tags + "?pageSize=1"));
         Assert.Equal(2, page.GetProperty("total").GetInt32());
@@ -83,7 +85,8 @@ public sealed class TagTests : FileApiTestBase
         await ReadAsync(await _client.DeleteAsync($"{Tags}/{category}"), HttpStatusCode.Conflict);
         var disabled = await ReadAsync(await _client.PatchAsJsonAsync($"{path}/{value}", new { isEnabled = false }));
         Assert.False(disabled.GetProperty("isEnabled").GetBoolean());
-        await ReadAsync(await _client.PostAsJsonAsync(path, input), HttpStatusCode.Conflict);
+        var rejected = await ReadAsync(await _client.PostAsJsonAsync(path, input), HttpStatusCode.Conflict);
+        Assert.Equal("标签或子标签已停用。", rejected.GetProperty("error").GetProperty("message").GetString());
         Assert.Equal(1, (await ReadAsync(await _client.GetAsync(path))).GetProperty("total").GetInt32());
         Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{path}/{value}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{Tags}/{category}")).StatusCode);
@@ -186,7 +189,7 @@ public sealed class TagTests : FileApiTestBase
         await using var scope = _services.CreateAsyncScope();
         var queue = scope.ServiceProvider.GetRequiredService<FileTaskQueue>();
         var tasks = await queue.ClaimAsync(FileTaskGroup.Archive, 10, TimeSpan.FromMinutes(1), CancellationToken.None);
-        Assert.Equal(3, tasks.Count(t => t.FileId == fileId));
-        Assert.Single(tasks, t => t.FileId == copy.GetProperty("fileId").GetGuid());
+        Assert.Equal(3, tasks.Count(t => t.TargetId == fileId));
+        Assert.Single(tasks, t => t.TargetId == copy.GetProperty("fileId").GetGuid());
     }
 }

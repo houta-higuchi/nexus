@@ -37,12 +37,12 @@ public sealed class ThumbnailHandler : IFileTaskHandler
         Blob? blob;
         using (var unit = _units.Begin(requiresNew: true, isTransactional: false))
         {
-            blob = await _blobs.FindAsync(task.FileId, cancellationToken: ct);
+            blob = await _blobs.FindAsync(task.TargetId, cancellationToken: ct);
             if (blob == null) return;
             storage = await _storage.GetAsync(blob.StorageId, cancellationToken: ct);
             await unit.CompleteAsync(ct);
         }
-        if (storage.Status == "Disabled") throw new BusinessException(UploadErrorCodes.UploadUnavailable);
+        storage.RequireReadable();
         if (blob.FileSize > 32 * 1024 * 1024) throw new BusinessException(PreviewErrorCodes.TooLarge);
         await using var stream = await _provider.OpenReadAsync(storage, blob.ObjectKey, 0, blob.FileSize, ct);
         var image = new byte[blob.FileSize];
@@ -53,7 +53,7 @@ public sealed class ThumbnailHandler : IFileTaskHandler
     public async Task CommitAsync(FileTask task, CancellationToken ct)
     {
         if (_result is not { } result) return;
-        var thumbnail = await _thumbnails.FindAsync(task.FileId, cancellationToken: ct);
+        var thumbnail = await _thumbnails.FindAsync(task.TargetId, cancellationToken: ct);
         thumbnail?.Complete(result.Small, result.Medium);
     }
 }

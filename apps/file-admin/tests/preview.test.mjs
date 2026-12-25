@@ -95,3 +95,24 @@ test('关闭、超时和不支持显示不同原因，保留选中、浏览和�
   await button(page, '上传').click();
   await page.getByRole('heading', { name: '传输列表' }).waitFor();
 });
+
+test('预览返回 401 时携带原页面地址重新登录', async t => {
+  const page = await openExplorer(t);
+  await page.route('/bff/login?*', route => route.fulfill({ body: '登录' }));
+  await page.route('/api/file/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/preview')) return route.fulfill({ status: 401 });
+    const items = path.endsWith('/files') ? [{
+      fileName: 'login.pdf', fileId: 'f1', versionId: 'v1', version: 1, size: 100,
+      modifiedAt: '2026-12-24T01:00:00Z', extension: '.pdf', tags: [],
+    }] : [];
+    return route.fulfill({ json: { items, total: items.length } });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const file = row(page, 'login.pdf');
+  await file.waitFor({ timeout: 120_000 });
+  const { pathname, search, hash } = new URL(page.url());
+  await file.dblclick();
+  await page.waitForURL(url => url.pathname === '/bff/login', { timeout: 9000 });
+  assert.equal(new URL(page.url()).searchParams.get('returnUrl'), pathname + search + hash);
+});

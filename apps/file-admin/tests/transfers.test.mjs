@@ -264,6 +264,7 @@ test('追加版本等异步合并结果，冲突须确认最新基础版本后�
   await item.getByText('正在处理').waitFor();
   assert.equal(await item.getByText('定位文件').count(), 0);
   assert.equal(creation.originalFileName, 'v4.pdf');
+  assert.equal(creation.contentType, 'application/pdf');
   assert.deepEqual(creation.metadata, { fileId, baseVersion: 3, versionDescription: '复核', requestId: creation.metadata.requestId });
   conflict = true;
   await button(item, '确认基础版本').click();
@@ -420,4 +421,28 @@ test('服务端异步合并时取消，停止查询且不再提交', async t => 
   await button(item, '取消').click();
   await item.getByText('已取消').waitFor();
   assert.deepEqual(writes, ['complete', 'delete']);
+});
+
+test('同步执行者失租显示中文错误，手动重试后提交且不再发片', async t => {
+  const page = await openPage(t);
+  const id = randomUUID();
+  let submits = 0;
+  await connect(page, (route, path) => {
+    if (path === 'uploads') return json(route, session('Uploaded', id));
+    if (path.endsWith('/complete')) {
+      submits++;
+      return submits === 1 ? json(route, session('Merging', id), 202) : json(route, result);
+    }
+    if (path === 'uploads/' + id)
+      return json(route, { ...session('Merging', id), completionError: 'Nexus.File:UploadUnavailable' });
+  });
+  await visit(page);
+  await start(page, [local('empty.pdf', '')]);
+  const item = row(page, 'empty.pdf');
+  await button(item, '重试').waitFor();
+  assert.match(await item.innerText(), /存储或上传服务暂时不可用/);
+  assert.equal(submits, 1);
+  await button(item, '重试').click();
+  await page.getByText('定位文件').waitFor();
+  assert.equal(submits, 2);
 });

@@ -75,6 +75,16 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         }
     }
 
+    public Task<(string[] Keys, string? Next)> InventoryAsync(StorageInstance storage, CancellationToken ct) =>
+        ExecuteAsync(storage, async (client, bucket) =>
+        {
+            var page = await client.ListObjectsV2Async(new ListObjectsV2Request
+            {
+                BucketName = bucket, Prefix = "blobs/", MaxKeys = 500, ContinuationToken = storage.InventoryCursor
+            }, ct);
+            return ((page.S3Objects ?? []).Select(o => o.Key).ToArray(), (string?)page.NextContinuationToken);
+        }, ct, UploadErrorCodes.UploadUnavailable);
+
     public Task<string> WriteAsync(StorageInstance storage, string objectKey, Stream input, long size, CancellationToken ct) =>
         ExecuteAsync(storage, async (client, bucket) =>
         {
@@ -209,12 +219,12 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         }, ct, UploadErrorCodes.UploadUnavailable);
     }
 
-    public async Task DeleteAsync(StorageInstance storage, string objectKey)
+    public async Task DeleteAsync(StorageInstance storage, string objectKey, CancellationToken ct)
     {
         try
         {
             await ExecuteAsync(storage, (client, bucket) =>
-                client.DeleteObjectAsync(bucket, objectKey, CancellationToken.None), CancellationToken.None);
+                client.DeleteObjectAsync(bucket, objectKey, ct), ct);
         }
         catch (BusinessException)
         {

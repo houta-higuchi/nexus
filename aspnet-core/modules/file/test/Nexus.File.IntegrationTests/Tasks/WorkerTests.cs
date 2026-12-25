@@ -189,11 +189,11 @@ public sealed class WorkerTests : IAsyncLifetime
                 using var read = units.Begin(true, false);
                 results = await tasks.GetListAsync();
             } while (results.Any(task => task.LastError == null));
-            var conflict = results.Single(t => t.FileId == Guid.Empty);
+            var conflict = results.Single(t => t.TargetId == Guid.Empty);
             Assert.Equal("Failed", conflict.Status);
             Assert.Equal(0, conflict.RetryCount);
             Assert.Equal("Test:Conflict", conflict.LastError);
-            var transient = results.Single(t => t.FileId != Guid.Empty);
+            var transient = results.Single(t => t.TargetId != Guid.Empty);
             Assert.Equal("Pending", transient.Status);
             Assert.Equal(1, transient.RetryCount);
             Assert.True(transient.AvailableAt > DateTime.UtcNow);
@@ -217,7 +217,7 @@ public sealed class WorkerTests : IAsyncLifetime
 
         public Task CommitAsync(FileTask task, CancellationToken ct)
         {
-            if (task.FileId == Guid.Empty) throw new Volo.Abp.BusinessException("Test:Conflict");
+            if (task.TargetId == Guid.Empty) throw new Volo.Abp.BusinessException("Test:Conflict");
             throw new HttpRequestException("network outage", new System.Net.Sockets.SocketException());
         }
     }

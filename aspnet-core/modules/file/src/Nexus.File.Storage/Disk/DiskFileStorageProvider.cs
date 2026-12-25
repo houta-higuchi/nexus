@@ -23,6 +23,40 @@ public sealed class DiskFileStorageProvider : IStorageBackend, ITransientDepende
         _ids = ids;
     }
 
+    public Task<(string[] Keys, string? Next)> InventoryAsync(StorageInstance storage, CancellationToken ct)
+    {
+        const int size = 500;
+        var root = Resolve(storage, "blobs");
+        var keys = new SortedSet<string>(StringComparer.Ordinal);
+        var cursor = storage.InventoryCursor;
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        IEnumerable<string> Segments(string path) => Directory.EnumerateDirectories(path, "??", options)
+            .Where(d => Path.GetFileName(d).Length == 2 && Path.GetFileName(d).All(char.IsAsciiHexDigit))
+            .Order(StringComparer.Ordinal);
+
+        // 物理对象按两层十六进制前缀存放。同一叶子内只保留游标后最小的 500 个键。
+        if (Directory.Exists(root) && (System.IO.File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0)
+        {
+            foreach (var folder in Segments(root).SelectMany(Segments))
+            {
+                ct.ThrowIfCancellationRequested();
+                var prefix = $"blobs/{Path.GetFileName(Path.GetDirectoryName(folder))}/{Path.GetFileName(folder)}/";
+                if (cursor != null && string.CompareOrdinal(prefix + "~", cursor) < 0) continue;
+                foreach (var path in Directory.EnumerateFiles(folder, "*", options))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var name = Path.GetFileName(path);
+                    if (!Guid.TryParseExact(name, "N", out _) || string.CompareOrdinal(prefix + name, cursor) <= 0)
+                        continue;
+                    keys.Add(prefix + name);
+                    if (keys.Count > size) keys.Remove(keys.Max!);
+                }
+                if (keys.Count == size) break;
+            }
+        }
+        return Task.FromResult((keys.ToArray(), keys.Count == size ? keys.Max : null));
+    }
+
     public async Task InitiateAsync(StorageInstance storage, UploadSession session, CancellationToken ct)
     {
         try
@@ -163,10 +197,11 @@ public sealed class DiskFileStorageProvider : IStorageBackend, ITransientDepende
         return Task.CompletedTask;
     }
 
-    public Task DeleteAsync(StorageInstance storage, string objectKey)
+    public Task DeleteAsync(StorageInstance storage, string objectKey, CancellationToken ct)
     {
         try
         {
+            ct.ThrowIfCancellationRequested();
             System.IO.File.Delete(Resolve(storage, objectKey));
         }
         catch (DirectoryNotFoundException)

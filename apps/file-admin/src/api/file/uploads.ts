@@ -22,7 +22,7 @@ export type Lookup = Result | Session;
 
 export function createUpload(file: File, requestId: string, metadata: Metadata) {
   return fileRequest<Lookup>('uploads', 'POST', {
-    originalFileName: file.name, fileSize: file.size, metadata: { requestId, ...metadata },
+    originalFileName: file.name, fileSize: file.size, contentType: file.type || undefined, metadata: { requestId, ...metadata },
   });
 }
 

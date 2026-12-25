@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fileFailure } from '#/api/file/errors';
 import type { FileFilters, FileItem, FileSort, Page } from '#/api/file';
 import type { BatchInput, Failure, Progress } from '#/api/file/batch';
 import { computed, onScopeDispose, ref } from 'vue';
@@ -6,6 +7,7 @@ import { Pagination } from 'ant-design-vue';
 import { ListChecks } from 'lucide-vue-next';
 import { downloadUrl, getFiles, resolvePath } from '#/api/file';
 import { getBatch, getFailures, submitBatch } from '#/api/file/batch';
+import { readTags } from '#/utils/file-tags';
 import { useForm, useModal } from '#/hooks';
 import { batchForm, batchModal, type BatchForm } from '../config/batch';
 
@@ -18,16 +20,16 @@ const pageIds = computed(() => props.recycledIds ?? props.items.map(f => f.fileI
 const emit = defineEmits<{ finished: [] }>();
 const error = ref('');
 const ready = ref(false);
-const [Form, formApi] = useForm<BatchForm>(computed(() =>
+const [FileBatchForm, fileBatchFormApi] = useForm<BatchForm>(computed(() =>
   batchForm(props.selected.length, pageIds.value.length, props.total, recycle.value)));
-const [Modal, modalApi] = useModal(batchModal, {
+const [FileBatchModal, fileBatchModalApi] = useModal(batchModal, {
   async onOpened(scope) {
     error.value = '';
-    await formApi.resetForm();
+    await fileBatchFormApi.resetForm();
     if (scope.isCurrent()) ready.value = true;
   },
   async onConfirm(scope) {
-    const values = await formApi.validateAndGetValues();
+    const values = await fileBatchFormApi.validateAndGetValues();
     if (!values || !scope.isCurrent()) return;
     try {
       if (values.operation === 'Download') {
@@ -50,8 +52,8 @@ const [Modal, modalApi] = useModal(batchModal, {
 
 function open() {
   ready.value = false;
-  modalApi.setState({ title: recycle.value ? '批量恢复' : '批量操作' });
-  modalApi.open();
+  fileBatchModalApi.setState({ title: recycle.value ? '批量恢复' : '批量操作' });
+  fileBatchModalApi.open();
 }
 
 async function folder(path?: string) {
@@ -69,10 +71,7 @@ async function makeRequest(values: BatchForm, operation: BatchInput['operation']
   if (operation === 'Link' || operation === 'Move') input.directoryId = await folder(values.target);
   if (operation === 'Unlink') input.directoryId = await folder(values.from);
   if (operation === 'AddTags' || operation === 'RemoveTags') {
-    input.tags = values.tags?.split(/\r?\n/).filter(Boolean).map(line => {
-      const i = line.indexOf(':');
-      return i < 0 ? { name: line } : { name: line.slice(0, i), value: line.slice(i + 1) };
-    });
+    input.tags = readTags(values.tags);
     if (!input.tags?.length || input.tags.some(t => !t.name.trim() || t.value === '')) throw new Error('请检查标签内容');
   }
   return input;
@@ -160,24 +159,24 @@ onScopeDispose(() => { downloading.value = false; generation++; clearTimeout(tim
 <template>
   <div class="batch" @keydown.stop>
     <button type="button" :disabled="disabled || !pageIds.length || pending || downloading" @click="open"><ListChecks :size="16" />{{ recycle ? '批量恢复' : '批量操作' }}</button>
-    <Modal>
+    <FileBatchModal>
       <p v-if="recycle" class="mb-4">将恢复所选范围内的文件及历史版本。全部匹配将恢复整个回收站。</p>
       <p v-else class="mb-4">只处理文件。全部匹配按任务运行时的查询分批读取，排除任务提交后新建的文件。删除将所有版本移入回收站。下载请允许浏览器下载多个文件，并在浏览器中查看结果。</p>
-      <div :inert="!ready"><Form /></div>
+      <div :inert="!ready"><FileBatchForm /></div>
       <p v-if="error" role="alert">{{ error }}</p>
-    </Modal>
+    </FileBatchModal>
     <span v-if="downloadState" aria-live="polite">{{ downloadState }}</span>
     <button v-if="downloading" @click="downloading = false">停止后续下载</button>
     <section v-if="task" aria-live="polite">
       <span v-if="progress">
         {{ pending ? '处理中' : progress.status === 'Cancelled' ? '已取消' : progress.status === 'Failed' ? '执行失败' : '已完成' }}
-        · 已处理 {{ progress.processed }} · 失败 {{ progress.failed }} {{ progress.lastError }}
+        · 已处理 {{ progress.processed }} · 失败 {{ progress.failed }} {{ fileFailure(progress.lastError) }}
       </span>
       <span v-else>已提交任务</span>
       <button v-if="readError" @click="read(page)">重试读取进度</button>
       <details v-if="failures?.items.length" open>
         <summary>失败明细</summary>
-        <p v-for="item in failures.items" :key="item.fileId">{{ item.fileId }} · {{ item.error }}</p>
+        <p v-for="item in failures.items" :key="item.fileId">{{ item.fileId }} · {{ fileFailure(item.error) }}</p>
         <Pagination v-if="failures.total > 20" :current="page" :total="failures.total" simple :page-size="20" @change="read" />
       </details>
     </section>

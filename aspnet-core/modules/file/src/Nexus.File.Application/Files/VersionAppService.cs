@@ -1,8 +1,8 @@
+using Nexus.File.Permissions;
 using Nexus.File.Errors;
 using Nexus.File.Storage;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
-using Volo.Abp.Authorization;
 using Volo.Abp.Content;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Uow;
@@ -33,8 +33,8 @@ public class VersionAppService : ApplicationService, IVersionAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task<VersionDto> RestoreAsync(Guid fileId, Guid versionId, RestoreVersionInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
-        if (input.BaseVersion < 1) throw new BusinessException(UploadErrorCodes.InvalidUpload);
+        _user.RequireFileAccess();
+        input.ValidateVersion();
         var file = await _manager.RequireFileAsync(fileId, ct);
         var source = await _manager.RequireVersionAsync(file, versionId, ct);
         await _operations.SetAsync(_user.Id, ct, versionId);
@@ -45,7 +45,7 @@ public class VersionAppService : ApplicationService, IVersionAppService
 
     public virtual async Task<VersionDto> GetAsync(Guid fileId, Guid? versionId, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var file = await _manager.RequireFileAsync(fileId, ct);
         var version = await _manager.RequireVersionAsync(file, versionId ?? file.CurrentVersionId, ct);
         return await DescribeAsync(file, version, ct);
@@ -60,12 +60,12 @@ public class VersionAppService : ApplicationService, IVersionAppService
     [UnitOfWork(isTransactional: false)]
     public virtual async Task<IRemoteStreamContent> OpenReadAsync(Guid fileId, Guid versionId, long offset, long count, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var file = await _manager.RequireFileAsync(fileId, ct);
         var version = await _manager.RequireVersionAsync(file, versionId, ct);
         var blob = await _blobs.GetAsync(version.BlobId, cancellationToken: ct);
         var storage = await _storage.GetAsync(blob.StorageId, cancellationToken: ct);
-        if (storage.Status == "Disabled") throw new BusinessException(UploadErrorCodes.UploadUnavailable);
+        storage.RequireReadable();
         if (offset < 0 || count < 0 || offset > blob.FileSize - count)
             throw new BusinessException(UploadErrorCodes.InvalidUpload);
         var stream = await _provider.OpenReadAsync(storage, blob.ObjectKey, offset, count, ct);

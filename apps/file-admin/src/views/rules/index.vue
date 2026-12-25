@@ -16,17 +16,17 @@ const options = ref<TagItem[]>([]);
 const problem = ref('');
 const ready = ref(false);
 type Values = Pick<RuleRow, 'name' | 'tagIds' | 'rootPath' | 'isEnabled'>;
-const [RuleForm, form] = useForm<Values>(computed(() => ruleForm(options.value)));
-const [RuleModal, modal] = useModal<RuleRow>(ruleModal, {
+const [RuleForm, ruleFormApi] = useForm<Values>(computed(() => ruleForm(options.value)));
+const [RuleModal, ruleModalApi] = useModal<RuleRow>(ruleModal, {
   async onOpened(scope) {
     try {
-      await form.resetForm();
+      await ruleFormApi.resetForm();
       if (!scope.isCurrent()) return;
       const tags = await tagOptions();
       if (!scope.isCurrent()) return;
       options.value = tags;
       const row = scope.getData();
-      if (row) await form.setValues({ name: row.name, rootPath: row.rootPath, tagIds: [...row.tagIds], isEnabled: row.isEnabled });
+      if (row) await ruleFormApi.setValues({ name: row.name, rootPath: row.rootPath, tagIds: [...row.tagIds], isEnabled: row.isEnabled });
       if (scope.isCurrent()) ready.value = true;
     } catch (e) {
       if (scope.isCurrent()) problem.value = (e as Error).message;
@@ -34,7 +34,7 @@ const [RuleModal, modal] = useModal<RuleRow>(ruleModal, {
     }
   },
   async onConfirm(scope) {
-    const values = await form.validateAndGetValues();
+    const values = await ruleFormApi.validateAndGetValues();
     if (!scope.isCurrent() || !values) return;
     const row = scope.getData();
     try {
@@ -56,8 +56,8 @@ const [RuleModal, modal] = useModal<RuleRow>(ruleModal, {
 function edit(row?: RuleRow) {
   ready.value = false;
   problem.value = '';
-  modal.setState({ title: row ? '编辑规则' : ruleModal.title });
-  modal.open(row);
+  ruleModalApi.setState({ title: row ? '编辑规则' : ruleModal.title });
+  ruleModalApi.open(row);
 }
 </script>
 
@@ -80,7 +80,7 @@ function edit(row?: RuleRow) {
     <RuleModal>
       <RuleForm v-show="ready" />
       <Alert v-if="problem" type="error" :message="problem" />
-      <Button v-if="problem && !ready" @click="edit(modal.getData())">重试读取</Button>
+      <Button v-if="problem && !ready" @click="edit(ruleModalApi.getData())">重试读取</Button>
     </RuleModal>
   </ManagementPage>
 </template>

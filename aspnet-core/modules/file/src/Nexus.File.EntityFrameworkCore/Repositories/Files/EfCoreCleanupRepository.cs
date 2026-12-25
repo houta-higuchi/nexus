@@ -34,14 +34,14 @@ public sealed class EfCoreCleanupRepository : ICleanupRepository, ITransientDepe
         }
     }
 
-    public async Task<Blob[]> ClaimBlobsAsync(DateTime cutoff, CancellationToken ct)
+    public async Task<Blob[]> ClaimBlobsAsync(Guid storageId, DateTime cutoff, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();
         return await db.Blobs.FromSqlInterpolated($"""
             UPDATE "Blobs" b SET "Deleting" = true
             FROM (
                 SELECT "Id" FROM "Blobs" b
-                WHERE "UnreferencedAt" <= {cutoff}
+                WHERE b."StorageId" = {storageId} AND "UnreferencedAt" <= {cutoff}
                     AND EXISTS (SELECT FROM "StorageInstances" WHERE "Id" = b."StorageId" AND "Status" IN ('Enabled', 'Draining'))
                     AND NOT EXISTS (SELECT FROM "FileVersions" WHERE "BlobId" = b."Id")
                 ORDER BY "UnreferencedAt", "Id" LIMIT 500 FOR UPDATE SKIP LOCKED
@@ -55,7 +55,7 @@ public sealed class EfCoreCleanupRepository : ICleanupRepository, ITransientDepe
         await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "Blobs" WHERE "Id" = {id} AND "Deleting" """, ct);
     }
 
-    public async Task<UploadSession[]> ClaimSessionsAsync(DateTime now, UploadRetention retention, CancellationToken ct)
+    public async Task<UploadSession[]> ClaimSessionsAsync(Guid storageId, DateTime now, UploadRetention retention, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();
         // 跳过传输、请求事务、已登记的合并。锁内固定终态，后续写入须在共享锁内复核。
@@ -63,7 +63,7 @@ public sealed class EfCoreCleanupRepository : ICleanupRepository, ITransientDepe
         var terminal = TimeSpan.FromDays(retention.TerminalDays);
         var completed = TimeSpan.FromDays(retention.SessionDays);
         var ids = await db.Database.SqlQuery<Guid>($"""
-            SELECT s."Id" AS "Value" FROM "UploadSessions" s WHERE NOT "Cleaned"
+            SELECT s."Id" AS "Value" FROM "UploadSessions" s WHERE s."StorageId" = {storageId} AND NOT "Cleaned"
                 AND ("Status" IN ('Completed', 'Cancelled', 'Expired') OR COALESCE("ExpiresAt", "CreationTime" + {idle}) <= {now})
                 AND EXISTS (SELECT FROM "StorageInstances" WHERE "Id" = s."StorageId" AND "Status" IN ('Enabled', 'Draining'))
                 AND NOT EXISTS (SELECT FROM "FileTasks" WHERE "Type" = 'UploadMerge' AND "FileId" = s."Id"
@@ -103,6 +103,20 @@ public sealed class EfCoreCleanupRepository : ICleanupRepository, ITransientDepe
             """, ct);
     }
 
+    public async Task<string[]> CheckInventoryAsync(Guid storageId, string[] keys, string? next, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        var orphans = await db.Database.SqlQuery<string>($"""
+            SELECT k AS "Value" FROM unnest({keys}) k
+            WHERE NOT EXISTS (SELECT FROM "Blobs" WHERE "StorageId" = {storageId} AND "ObjectKey" = k)
+              AND NOT EXISTS (SELECT FROM "UploadSessions" WHERE "StorageId" = {storageId} AND "ObjectKey" = k)
+            """).ToArrayAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "StorageInstances" SET "InventoryCursor" = {next} WHERE "Id" = {storageId}
+            """, ct);
+        return orphans;
+    }
+
     public async Task PruneAsync(DateTime now, FileRetention policy, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();
@@ -127,5 +141,29 @@ public sealed class EfCoreCleanupRepository : ICleanupRepository, ITransientDepe
                         "Type" <> 'MergeTags' AND COALESCE("Progress", '') NOT LIKE 'DeleteDirectory%'))
                  ORDER BY "FinishedAt" LIMIT 500 FOR UPDATE SKIP LOCKED);
             """, ct);
+        await PruneDirectoriesAsync(db, ct);
+    }
+
+    private static async Task PruneDirectoriesAsync(FileDbContext db, CancellationToken ct)
+    {
+        // 与归档、目录结构变更互斥。获取叶子行锁后再用新快照复核来源与配置。
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(7107, 1)", ct);
+        var candidates = await db.Database.SqlQueryRaw<Guid>("""
+            SELECT d."Id" AS "Value" FROM "Directories" d
+            WHERE d."CreationSource" = 'ArchiveRule' AND NOT d."ManuallyConfigured"
+              AND NOT EXISTS (SELECT FROM "Directories" WHERE "ParentId" = d."Id")
+              AND NOT EXISTS (SELECT FROM "FileDirectories" WHERE "DirectoryId" = d."Id")
+              AND NOT EXISTS (SELECT FROM "ArchiveRules" WHERE "RootDirectoryId" = d."Id")
+              AND NOT EXISTS (SELECT FROM "ArchiveRuleDirectories" WHERE "DirectoryId" = d."Id")
+              AND NOT EXISTS (SELECT FROM "FileTasks" WHERE "Type" = 'BatchFiles' AND "Progress" LIKE 'DeleteDirectory%'
+                  AND "Status" IN ('Pending','Running','Paused','Failed') AND "FileId" = d."Id")
+            ORDER BY d."Id" LIMIT 500 FOR UPDATE OF d SKIP LOCKED
+            """).ToArrayAsync(ct);
+        if (candidates.Length == 0) return;
+        await db.Directories.Where(d => candidates.Contains(d.Id) && d.CreationSource == "ArchiveRule" &&
+            !d.ManuallyConfigured && !db.Directories.Any(child => child.ParentId == d.Id) &&
+            !db.FileDirectories.Any(link => link.DirectoryId == d.Id) &&
+            !db.ArchiveRules.Any(rule => rule.RootDirectoryId == d.Id) &&
+            !db.ArchiveRuleDirectories.Any(link => link.DirectoryId == d.Id)).ExecuteDeleteAsync(ct);
     }
 }

@@ -46,6 +46,9 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
         return result;
     }
 
+    public Task<(string[] Keys, string? Next)> InventoryAsync(StorageInstance storage, CancellationToken ct) =>
+        For(storage).InventoryAsync(storage, ct);
+
     public Task<Stream> OpenReadAsync(StorageInstance storage, string objectKey, long offset, long count, CancellationToken ct) =>
         For(storage).OpenReadAsync(storage, objectKey, offset, count, ct);
 
@@ -64,15 +67,15 @@ public sealed class StorageRouter : IStorageBackend, ITransientDependency
             return true;
         }, ct);
 
-    public async Task DeleteAsync(StorageInstance storage, string objectKey)
+    public async Task DeleteAsync(StorageInstance storage, string objectKey, CancellationToken ct)
     {
         try
         {
             await GuardAsync(storage, async s =>
             {
-                await For(s).DeleteAsync(s, objectKey);
+                await For(s).DeleteAsync(s, objectKey, ct);
                 return true;
-            }, CancellationToken.None);
+            }, ct);
         }
         catch (BusinessException)
         {

@@ -25,7 +25,7 @@ public class StorageController : ControllerBase, IStorageAppService
         _storage.GetListAsync(input, ct);
 
     [HttpPost]
-    public Task<StorageDto> CreateAsync([FromBody] StorageInput input, CancellationToken ct) =>
+    public Task<StorageDto> CreateAsync([FromBody] CreateStorageInput input, CancellationToken ct) =>
         _storage.CreateAsync(input, ct);
 
     [HttpPost("{id:guid}/default")]
@@ -43,7 +43,7 @@ public class StorageController : ControllerBase, IStorageAppService
     }
 
     [HttpPut("{id:guid}")]
-    public async Task UpdateAsync(Guid id, [FromBody] StorageInput input, CancellationToken ct)
+    public async Task UpdateAsync(Guid id, [FromBody] UpdateStorageInput input, CancellationToken ct)
     {
         await _storage.UpdateAsync(id, input, ct);
         Response.StatusCode = 204;
