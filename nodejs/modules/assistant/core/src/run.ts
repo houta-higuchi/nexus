@@ -28,7 +28,16 @@ export type Question = {
 };
 export type Execute = (question: Question, emit: (approved: string) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
-type State = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
+export interface TaskProgress {
+  state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
+  reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'version' | 'noMatch';
+  stage?: 'parse' | 'index';
+  outputMessageId?: string;
+  additions: string[];
+  result?: string;
+}
+
+type State = 'Running' | TaskProgress['state'];
 export interface Segment { text: string; evidenceIds: string[] }
 export interface Frame {
   sequence: string;
@@ -64,6 +73,28 @@ export class Run {
     readonly parentMessageId?: string,
   ) {}
 
+  accepted?: Promise<Run['ref']>;
+  durable = false;
+  private reason?: TaskProgress['reason'];
+  private stage?: 'parse' | 'index';
+
+  get active() {
+    return this.state === 'Running' || this.state === 'WaitingForUser' || this.state === 'WaitingForTask';
+  }
+
+  restore(data: TaskProgress, revision: number) {
+    if (this.durable && this.sequence > revision + 1) return;
+    this.durable = true;
+    this.sequence = revision + 1;
+    this.state = data.state;
+    this.reason = data.reason;
+    this.stage = data.stage;
+    this.outputMessageId = data.outputMessageId;
+    this.additions.splice(0, this.additions.length, ...data.additions);
+    this.segments.length = 0;
+    if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
+  }
+
   get effectiveText() {
     return [this.text, ...this.additions].join('\n');
   }
@@ -82,6 +113,7 @@ export class Run {
 
   snapshot() {
     return structuredClone({
+      ...this.durable && { stage: this.stage, reason: this.reason, retryable: this.reason === 'unavailable' },
       ...this.ref, state: this.state, sequence: String(this.sequence),
       segments: this.segments, additions: this.additions, outputMessageId: this.outputMessageId,
     });

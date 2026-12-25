@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import TaskList from './TaskList.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
-import { HttpError, observe, request, signOut, type Assistant, type Conversation, type Model, type Scope, type Turn } from './api';
+import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type Model, type Scope, type Turn } from './api';
 
 const username = ref('');
 const assistants = ref<Assistant[]>([]);
@@ -18,7 +19,8 @@ const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
 const current = computed(() => turns.value.at(-1));
-const activeId = computed(() => current.value?.state === 'Running' ? current.value.runId : undefined);
+const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
+const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
 const { selected, editing, leaves, visible, select } = useBranches(turns);
 const question = ref('');
 const connection = ref('');
@@ -44,9 +46,9 @@ function fail(reason: unknown) {
 
 function sync() {
   const turn = turns.value.at(-1);
-  busy.value = turn?.state === 'Running';
+  busy.value = !!activeId.value;
   nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
-  if (turn?.state === 'Failed') error.value = '回答未完成，请尝试缩小问题范围。';
+  if (turn?.state === 'Failed' && !turn.reason) error.value = '回答未完成，请尝试缩小问题范围。';
 }
 
 function commandError(reason: unknown) {
@@ -102,6 +104,8 @@ function watchTurn(queued = 0) {
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) commandError(reason);
       else refresh(250);
     });
+  } else if (waiting.value) {
+    refresh(1000);
   } else if (queued) {
     connection.value = '正在核验排队追问…';
     refresh(300);
@@ -265,6 +269,7 @@ onUnmounted(() => closeStream?.());
           </option>
         </select>
         <small v-else>仅自己可见</small>
+        <TaskList v-if="username" :state="current?.state" />
         <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
       </header>
       <div ref="feed" class="feed">
@@ -276,6 +281,7 @@ onUnmounted(() => closeStream?.());
             <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small></strong>
             <div class="reply" :class="{ running: turn.state === 'Running' }"><span
               v-for="(segment, index) in turn.segments" :key="index" data-segment>{{ segment.text }}</span></div>
+            <small v-if="progress(turn)" role="status">{{ progress(turn) }}</small>
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>
         </article>
@@ -296,7 +302,7 @@ onUnmounted(() => closeStream?.());
       <form @submit.prevent="send">
         <div v-if="error" role="alert">{{ error }} <a href="">刷新</a></div>
         <small v-if="connection">{{ connection }}</small>
-        <RunControls v-if="conversationId" :key="conversationId" :run-id="activeId" :text="question"
+        <RunControls v-if="conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
