@@ -110,7 +110,7 @@ Nexus/
 | 文档 | 说明 |
 | --- | --- |
 | [IAM 统一登录与应用授权](docs/iam/login/requirements.md) | 已确认的需求、设计和分阶段验收计划 |
-| [IAM 统一授权与数据权限](docs/iam/authorization/design.md) | 架构评审稿，涵盖网关、行级与字段级权限、跨语言协议及分期验收 |
+| [IAM 统一授权与数据权限](docs/iam/authorization/design.md) | 九阶段已批准，实施中。参见[工单及验证范围](docs/iam/authorization/changes/0002-implementation.md) |
 | [Matt Pocock Skills 使用指南](docs/mattpocock-skills.md) | Codex 提示词示例和技能速查 |
 | [工作流与架构图](docs/excalidraw/) | Excalidraw 源文件 |
 | [开发规范](AGENTS.md) | 仓库级开发与 AI 编码指令 |
