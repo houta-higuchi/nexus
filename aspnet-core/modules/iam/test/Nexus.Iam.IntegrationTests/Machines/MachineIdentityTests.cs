@@ -51,7 +51,7 @@ public sealed class MachineIdentityTests
         Assert.Equal("service", Assert.Single(state.GetProperty("machineSubjects").EnumerateArray()).GetString());
     }
 
-    private static async Task<Guid> ReaderAsync(HttpClient admin) =>
+    internal static async Task<Guid> ReaderAsync(HttpClient admin) =>
         (await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/roles"))!
             .Single(r => r.GetProperty("name").GetString() == "Reader").GetProperty("id").GetGuid();
 
@@ -110,7 +110,7 @@ public sealed class MachineIdentityTests
         Assert.False((await TokenAsync(auth, "sync", secret, "IAM")).IsSuccessStatusCode);
     }
 
-    private static async Task PermitAsync(HttpClient admin, Guid role, string application, params string[] features)
+    internal static async Task PermitAsync(HttpClient admin, Guid role, string application, params string[] features)
     {
         var path = $"/api/iam/roles/{role}/features/{application}";
         var revision = (await admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("revision").GetString();
@@ -118,7 +118,7 @@ public sealed class MachineIdentityTests
             .EnsureSuccessStatusCode();
     }
 
-    private static async Task<string> SecretAsync(HttpResponseMessage response) =>
+    internal static async Task<string> SecretAsync(HttpResponseMessage response) =>
         (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("secret").GetString()!;
 
     private static Task<HttpResponseMessage> TokenAsync(HttpClient auth, string clientId, string secret, string audience) =>
@@ -128,7 +128,7 @@ public sealed class MachineIdentityTests
             ["target_application"] = audience
         }));
 
-    private static async Task<string> AccessTokenAsync(HttpClient auth, string clientId, string secret, string audience)
+    internal static async Task<string> AccessTokenAsync(HttpClient auth, string clientId, string secret, string audience)
     {
         var response = await TokenAsync(auth, clientId, secret, audience);
         var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -251,7 +251,7 @@ public sealed class MachineIdentityTests
         Assert.Equal(2, completed);
     }
 
-    private sealed class Services : IForwarderHttpClientFactory
+    internal sealed class Services : IForwarderHttpClientFactory
     {
         private readonly AdminFixture fixture;
         private readonly WebApplication app;

@@ -29,7 +29,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Application.Contracts](../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj) | Nexus.Domain.Shared |
 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients, Nexus.Observability |
 | [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj) | Nexus.Observability |
-| [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.Redis |
+| [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.HttpClients, Nexus.Redis |
 | [Nexus.Configuration.Nacos](../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj) | 无 |
 | [Nexus.Core](../../framework/src/Nexus.Core/Nexus.Core.csproj) | 无 |
 | [Nexus.DataProtection](../../framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj) | 无 |
