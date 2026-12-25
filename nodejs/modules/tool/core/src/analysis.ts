@@ -6,6 +6,7 @@ type ReadDataset = (handle: string, context: Invocation) =>
   Promise<{ version: string; rows: readonly object[] } | null>;
 
 export interface AnalysisRunner {
+  readonly image?: string;
   healthy(): boolean;
   analyze(job: { tenant: string; code: string; rows: readonly object[] }, signal: AbortSignal):
     Promise<{ reason: string; image?: string; data?: unknown }>;
@@ -65,7 +66,8 @@ export function executePython(read: ReadDataset, runner: AnalysisRunner): LocalT
       }
       const { reason, image, data } = await runner.analyze({ tenant: context.tenantId, rows, code }, context.signal);
       if (reason !== 'success') {
-        if (reason === 'unavailable' || reason === 'cancelled' || reason === 'invalid_output') {
+        if (reason === 'syntax_error' || reason === 'type_error' ||
+            reason === 'unavailable' || reason === 'cancelled' || reason === 'invalid_output') {
           return { status: 'failed', code: reason };
         }
         if (reason === 'time_limit') return { status: 'failed', code: 'timeout' };

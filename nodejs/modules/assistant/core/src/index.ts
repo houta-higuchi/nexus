@@ -661,4 +661,4 @@ export function personalChat(
   };
 }
 export { openReadTasks, type ReadTask, type ReadTasks, type ReadWorker, type ReadCall } from './tasks.js';
-export { createTemperatureAnalyses, type Calculation, type CalculationOutput } from './analysis.js';
+export { createTemperatureAnalyses, AnalysisLimitError, type AnalysisOptions, type Calculation, type CalculationOutput } from './analysis.js';

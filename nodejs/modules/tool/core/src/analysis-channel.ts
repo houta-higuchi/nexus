@@ -11,6 +11,7 @@ export function connectAnalysisRunner(input: Readable, output: Writable, image: 
   let online = false;
   const unavailable = { reason: 'unavailable' };
   const runner: AnalysisRunner = {
+    image,
     healthy: () => online,
     async analyze(job, signal) {
       if (!online) return unavailable;

@@ -42,6 +42,10 @@ def main() -> None:
     signal.setitimer(signal.ITIMER_PROF, 0.5)
     try:
         exec(request["code"], {"json": json, "INPUT": f"/proc/self/fd/{fd}", "export": export})
+    except SyntaxError:
+        sys.exit(74)
+    except TypeError:
+        sys.exit(75)
     except OSError as error:
         if error.errno == errno.ENOSPC:
             sys.exit(72)
