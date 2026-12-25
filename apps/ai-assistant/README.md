@@ -42,6 +42,12 @@ pnpm test
 
 长会话会在发送给模型前按[上下文规则](../../docs/ai/context/design.md)裁剪。若问题本身超过当前模型窗口，请缩小范围后重新发送。
 
+## 从合成来源发起提问
+
+在 `nodejs/` 使用 `node services/ai-api/test/demo.mjs 3001 files` 启动回环演示，助手应用仍在本目录执行 `pnpm dev`。打开 http://127.0.0.1:5669/bff/file-demo ，勾选设备手册 v3、维修记录 v1，点击“询问 AI”。登录选择“林舟”，核对输入框上方的“仅选中资料”再提问。另用全新浏览器会话选择“陈晨”可复现重选提示。
+
+来源页面仅模拟 File Admin，固定使用林舟的合成身份。启动链接两分钟有效。会话只显示和提交这次选定的文件版本，不提供正文或真实文件问答。生产宿主关闭启动功能，真实 File Admin、SSO 和 File 逐版本授权联调仍为 BLOCKED。见[启动设计](../../docs/ai/assistant/design.md)。
+
 ## 执行中的操作
 
 要预留操作时间，可在 `nodejs/` 改用 `node services/ai-api/test/demo.mjs 3001 controlled` 启动演示。这个模式只返回会议或计划示例，以“等待”开头的问题会在回答前等待 15 秒，例如“等待会议”。

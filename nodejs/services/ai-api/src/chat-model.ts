@@ -88,6 +88,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
       authorized: id => deployments.some(item => item.id === id),
       notify() {},
       async send(request, abort, call) {
+        question.verifyLaunch?.();
         const answer = await send(request, abort, call);
         call.firstToken();
         if (Array.isArray(answer)) {
@@ -107,13 +108,15 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     const target = deployments[selection === 'deep' || typeof selection === 'object' ? 1 : 0]!;
     const selected: Message[] = [];
     if (question.scope.mode === 'selectedOnly') {
-      const resources = question.scope.files.map(file => ({
+      const resources = question.launchFiles ?? question.scope.files.map(file => ({
         ...file, title: file.fileId === 'A' ? 'sample-alpha' : 'sample-bravo',
       }));
       tools.push({
         name: 'readSelected', description: '读取本轮明确选中的合成样本',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
         async execute() {
+          question.verifyLaunch?.();
+          if (question.launchFiles) return JSON.stringify(resources);
           return JSON.stringify(resources.map(file => ({
             ...file, text: file.fileId === 'A' ? '合成会议清单' : '合成写作提纲',
           })));

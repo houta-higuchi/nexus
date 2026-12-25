@@ -1,3 +1,5 @@
+import type { LaunchFile, syntheticLaunches } from './launch.js';
+export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
 import { Run, type Execute, type Scope } from './run.js';
@@ -42,7 +44,15 @@ function identifier(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(value);
 }
 
-function parseScope(value: unknown): Scope {
+function parseScope(value: unknown, launchFiles?: LaunchFile[]): Scope {
+  if (launchFiles) {
+    const files = launchFiles.map(({ fileId, versionId }) => ({ fileId, versionId }));
+    if (!fields(value, ['mode', 'files']) || value.mode !== 'selectedOnly' ||
+        !Array.isArray(value.files) || value.files.length !== files.length ||
+        !value.files.every((file, i) => fields(file, ['fileId', 'versionId']) &&
+          file.fileId === files[i]!.fileId && file.versionId === files[i]!.versionId)) throw new ChatError(400);
+    return { mode: 'selectedOnly', files };
+  }
   if (fields(value, ['mode']) && value.mode === 'auto') return { mode: 'auto' };
   if (!fields(value, ['mode', 'files']) || value.mode !== 'selectedOnly' ||
       !Array.isArray(value.files) || !value.files.length || value.files.length > 2) throw new ChatError(400);
@@ -70,6 +80,8 @@ interface Queued {
 }
 
 interface Conversation {
+  launchId?: string;
+  launchFiles?: LaunchFile[];
   queue: Queued[];
   rejected: number;
   runs: Map<string, Run>;
@@ -87,13 +99,18 @@ export function memoryChatStore() {
   };
 }
 
-export function personalChat(execute?: Execute, store = memoryChatStore()) {
+export function personalChat(execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>) {
   const { runs, conversations, created } = store;
 
   function owned(user: Principal, id: string) {
     const row = conversations.get(id);
     if (!row || row.owner !== user.sub) throw new ChatError(404);
     granted(user, row.assistantId);
+    if (row.launchFiles) {
+      if (!launches) throw new ChatError(403);
+      try { row.launchFiles = launches.resolve(user.sub, row.launchFiles); }
+      catch { throw new ChatError(403); }
+    }
     return row;
   }
 
@@ -134,7 +151,7 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
     }
     const { requestId, text, parentMessageId, editMessageId, model = 'auto' } = body;
     if (!isModelSelection(model)) throw new ChatError(400);
-    const scope = parseScope(body.scope);
+    const scope = parseScope(body.scope, row.launchFiles);
     const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope]);
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
@@ -174,6 +191,8 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
     void run.start({
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
       temporary: row.temporary, text, model, scope, history, filtered,
+      launchFiles: structuredClone(row.launchFiles),
+      verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordContext: snapshot => run.contexts.push(snapshot),
     }, execute).then(() => advance(row, run));
     return run.ref;
@@ -182,20 +201,30 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
   return {
     assistants: (user: Principal) => structuredClone(available(user)),
     create(user: Principal, body: unknown) {
-      if (!fields(body, ['requestId', 'assistantId', 'temporary']) ||
+      if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||
         !identifier(body.requestId) || !identifier(body.assistantId) ||
+        (body.launchId !== undefined && !identifier(body.launchId)) ||
         (body.temporary !== undefined && typeof body.temporary !== 'boolean')) throw new ChatError(400);
-      const { assistantId, temporary = false } = body;
+      const { assistantId, temporary = false, launchId } = body;
       const key = JSON.stringify([user.sub, body.requestId]);
       const existing = created.get(key);
-      if (existing && (existing.assistantId !== assistantId || existing.temporary !== temporary)) {
+      if (existing && (existing.assistantId !== assistantId || existing.temporary !== temporary || existing.launchId !== launchId)) {
         throw new ChatError(409);
       }
       granted(user, assistantId);
-      if (existing) return { conversationId: existing.conversationId };
+      if (existing) return { conversationId: owned(user, existing.conversationId).conversationId };
       if (created.size >= 1000) throw new ChatError(503);
+      let launchFiles: LaunchFile[] | undefined;
+      if (launchId) {
+        if (!launches) throw new ChatError(403);
+        try { launchFiles = launches.open(user.sub, launchId); }
+        catch { throw new ChatError(403); }
+      }
       const conversationId = randomUUID();
-      const row: Conversation = { queue: [], rejected: 0, runs: new Map<string, Run>(), owner: user.sub, conversationId, assistantId, temporary };
+      const row: Conversation = {
+        launchId, launchFiles, queue: [], rejected: 0, runs: new Map<string, Run>(),
+        owner: user.sub, conversationId, assistantId, temporary,
+      };
       conversations.set(conversationId, row);
       created.set(key, row);
       return { conversationId };
@@ -239,11 +268,11 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
       };
     },
     read(user: Principal, id: string) {
-      const { conversationId, assistantId, temporary, runs, queue, rejected } = owned(user, id);
+      const { conversationId, assistantId, temporary, runs, queue, rejected, launchFiles } = owned(user, id);
       const turns = [...runs.values()].map(run => ({
         ...run.snapshot(), parentMessageId: run.parentMessageId, text: run.text, model: run.model, scope: structuredClone(run.scope),
       }));
-      return { conversationId, assistantId, temporary, turns, queued: queue.length, rejected };
+      return { conversationId, assistantId, temporary, launchFiles: structuredClone(launchFiles), turns, queued: queue.length, rejected };
     },
   };
 }

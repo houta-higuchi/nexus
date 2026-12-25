@@ -57,6 +57,18 @@ paths:
                       temporary: { type: boolean }
                       queued: { type: integer, minimum: 0, description: 当前待发送条数 }
                       rejected: { type: integer, minimum: 0, description: 此会话未通过启动复核的累计条数 }
+                      launchFiles:
+                        type: array
+                        description: 仅隔离启动会话返回，按受信来源选择顺序展示。提问时仅提交对应的文件及版本标识。
+                        minItems: 1
+                        maxItems: 2
+                        items:
+                          type: object
+                          required: [fileId, versionId, title]
+                          properties:
+                            fileId: { $ref: '#/components/schemas/Id' }
+                            versionId: { $ref: '#/components/schemas/Id' }
+                            title: { type: string }
                       turns:
                         type: array
                         items:
@@ -107,7 +119,8 @@ paths:
         ask 追问时，parentMessageId 必须为本会话中已完成的回答。
         编辑时以 editMessageId 指定本会话的原提问，并沿用原 parentMessageId。
         尚无成功回答或编辑根提问时可省略 parentMessageId。
-        当前合成环境仅支持无附件的 auto 或 selectedOnly（A、B 的 v1 版本）。
+        普通合成会话支持无附件的 auto 或 selectedOnly（A、B 的 v1 版本）。
+        隔离启动会话必须使用 selectedOnly 并按 launchFiles 顺序提交全部文件版本。
         重新生成与重新分析必须指定原回答，服务端从消息树解析分支和范围。
         重新生成只能复用经复核的原证据。已有活跃主 Run 时新请求返回 409，可显式排队。
       requestBody:
@@ -244,6 +257,10 @@ components:
         requestId: { $ref: '#/components/schemas/Id' }
         assistantId: { $ref: '#/components/schemas/Id' }
         temporary: { type: boolean, default: false }
+        launchId:
+          type: string
+          format: uuid
+          description: 仅隔离演示支持，短期不透明标识。无法核验时拒绝创建，需重新选择。
     Conversation:
       type: object
       required: [conversationId]
