@@ -4,7 +4,7 @@
 
 错误码位于 `Nexus.Iam.Errors`，其字符串前缀仍为 `Nexus.Iam:`。[模块入口](NexusIamDomainSharedModule.cs) 按程序集名和 `Localization.AdminMessages` 注册 [ErrorMessages](../../../../framework/src/Nexus.Domain.Shared/README.md)。中文默认资源覆盖带正文的错误，InvalidRequest 和 Missing 由 [管理过滤器](../Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 返回空响应。
 
-[通用错误](Errors/IamErrorCodes.cs)、[用户错误](Errors/UserErrorCodes.cs)、[角色错误](Errors/RoleErrorCodes.cs) 和 [注册错误](Errors/RegistrationErrorCodes.cs) 使用稳定字符串。[中文资源](Localization/AdminMessages.resx) 以原错误码为键。
+[通用错误](Errors/IamErrorCodes.cs)、[用户错误](Errors/UserErrorCodes.cs)、[角色错误](Errors/RoleErrorCodes.cs)、[组织错误](Errors/OrganizationErrorCodes.cs) 和 [注册错误](Errors/RegistrationErrorCodes.cs) 使用稳定字符串。[中文资源](Localization/AdminMessages.resx) 以原错误码为键。
 
 [清单错误](Errors/ManifestErrorCodes.cs) 由发布协议返回机器可读错误码和关联 ID。
 

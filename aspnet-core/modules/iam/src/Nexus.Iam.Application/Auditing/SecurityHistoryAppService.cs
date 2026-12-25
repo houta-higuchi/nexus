@@ -60,12 +60,20 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
     {
         await authorization.RequireOperationAsync<IAuditAppService>(ct, operation: nameof(IAuditAppService.GetListAsync));
         return (await logs.ListAsync(requestId, page, ct))
-            .Select(x => new AuditRowDto(x.Id, x.CreationTime, x.UserId,
-                x.UserId == null ? x.UserName : x.UserId.ToString(),
-                x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
-                    ? x.ExtraProperties.GetValueOrDefault("TargetId")?.ToString() : x.UserName,
-                x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),
-                x.ClientIpAddress, Device(x.BrowserInfo), x.Action, Result(x.Action), x.CorrelationId))
+            .Select(x =>
+            {
+                // Only expose the allow-listed organizational snapshots. Other events may contain sensitive metadata.
+                var organization = x.Action is "OrganizationCreated" or "OrganizationMoved" or
+                    "OrganizationDisabled" or "UserMembershipChanged";
+                string? Detail(string key) => organization ? x.ExtraProperties.GetValueOrDefault(key)?.ToString() : null;
+                var target = organization || x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
+                    ? x.ExtraProperties.GetValueOrDefault("TargetId")?.ToString() : x.UserName;
+                return new AuditRowDto(x.Id, x.CreationTime, x.UserId,
+                    x.UserId == null ? x.UserName : x.UserId.ToString(), target,
+                    x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),
+                    x.ClientIpAddress, Device(x.BrowserInfo), x.Action, Result(x.Action), x.CorrelationId,
+                    Detail("Before"), Detail("After"));
+            })
             .ToList();
     }
 }

@@ -12,5 +12,6 @@ public sealed class IamPermissionDefinitionProvider : PermissionDefinitionProvid
     {
         var group = context.AddGroup("Nexus");
         foreach (var name in IamPermissions.Names) group.AddPermission(name);
+        group.AddPermission(IamPermissions.Organizations);
     }
 }

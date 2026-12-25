@@ -12,4 +12,8 @@
   <data name="Nexus.Iam:InvalidRegistration"><value>请检查标识、名称、应用归属及地址格式</value></data>
   <data name="Nexus.Iam:DuplicateRecord"><value>记录已存在，请检查后重试</value></data>
   <data name="Nexus.Iam:ConcurrencyConflict"><value>记录已变更，请刷新后重试</value></data>
+  <data name="Nexus.Iam:OrganizationCycle"><value>上级组织不能是本组织或其下属组织</value></data>
+  <data name="Nexus.Iam:OrganizationInUse"><value>请先转移有效子组织及成员</value></data>
+  <data name="Nexus.Iam:OrganizationDisabled"><value>组织已停用，请刷新后重试</value></data>
+  <data name="Nexus.Iam:InvalidMembership"><value>有任职时必须指定一个有效主组织，组织不能重复</value></data>
 </root>

@@ -16,6 +16,7 @@
 | --- | --- |
 | 清单发布与查询 | [ManifestAppService](Manifests/ManifestAppService.cs) 通过限定发布凭据核对应用和模块归属。目录查询需要 `IAM.Applications`。 |
 | 用户管理 | [UserAppService](Users/UserAppService.cs) 检查 `IAM.Users`，分配角色还需 `IAM.Roles`。用户、角色和应用注册共用 [AdministrationResultMapper](Errors/AdministrationResultMapper.cs) 将领域失败结果映射为业务异常。 |
+| 组织与人员 | [OrganizationAppService](Organizations/OrganizationAppService.cs) 通过组织仓储修改树及成员，检查操作权限和版本。 |
 | 个人资料 | [ProfileAppService](Users/ProfileAppService.cs) 限本人修改资料和密码。 |
 | 在线设备 | [SessionAppService](Sessions/SessionAppService.cs) 校验页码后通过接口调用 [SessionLifecycleAppService](Sessions/SessionLifecycleAppService.cs) 的 OnlineAsync。查询全部会话需 `IAM.Sessions`，个人查询只允许本人。 |
 | 安全历史 | [AuditAppService](Auditing/AuditAppService.cs) 校验请求 ID 和页码后通过接口调用 [SecurityHistoryAppService](Auditing/SecurityHistoryAppService.cs) 的 ListAsync，需 `IAM.Audit`。RecentAsync 仅向本人返回近期登录摘要。PurgeAsync 按保留期清理，工作单元由宿主管理。 |
