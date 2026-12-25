@@ -43,3 +43,7 @@ node --test --test-isolation=none modules/knowledge/core/test/*.test.mjs service
 在 apps/ai-assistant 执行 `node --test test/attachments.test.mjs`，Chrome 两项通过。执行 `pnpm typecheck`、`pnpm build` 均通过。
 
 Knowledge Core 与 AI API 构建、类型检查、依赖检查均通过。后端首轮通过 158 项，跳过一项未设镜像的独立 Runner 用例。按后端说明执行 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev) node --test --test-name-pattern 'HTTP 经独立 Runner' services/ai-api/test/temperature-analysis.test.mjs`，该项补跑通过。
+
+### 合并复验
+
+合入 `2773f40` 后，在 nodejs 执行 `pnpm --filter @nexus/ai-api build`、`pnpm --filter @nexus/ai-api typecheck`、`pnpm check:deps` 和 `node --test --test-isolation=none modules/knowledge/core/test/{processing,membership}.test.mjs services/ai-api/test/{file-reads,launch,model-admin}.test.mjs`，检查通过，30 项测试通过。apps/ai-assistant 执行 `node --test --test-concurrency=1 test/{attachments,launch}.test.mjs`，Chrome 三项通过。四份文档的 79 条本地链接可解析。
