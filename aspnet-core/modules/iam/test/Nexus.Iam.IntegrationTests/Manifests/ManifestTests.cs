@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Nexus.HttpClients.Authorization;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Xunit;
 
@@ -20,11 +21,11 @@ public sealed class ManifestTests
     {
     }
 
-    private static HttpClient Publisher(AdminFixture fixture, string name, string module)
+    private static HttpClient Publisher(AdminFixture fixture, string name, string module, string application = "Shop")
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var key = $"Authorization:Publishers:{name}:";
-        fixture.Settings[key + "Application"] = "Shop";
+        fixture.Settings[key + "Application"] = application;
         fixture.Settings[key + "Module"] = module;
         fixture.Settings[key + "TokenHash"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
         var api = fixture.Api();
@@ -42,6 +43,52 @@ public sealed class ManifestTests
             new { code = "Shop", name = "商店", home = "https://shop.example.org/", enabled = true }))
             .EnsureSuccessStatusCode();
         return admin;
+    }
+
+    [Fact]
+    public async Task Discovered_and_external_catalogs_match_and_only_publishers_can_replay_at_startup()
+    {
+        await using var fixture = new AdminFixture();
+        using var admin = await RegisterAsync(fixture);
+        (await admin.PostAsJsonAsync("/api/iam/applications",
+            new { code = "Store", name = "分店", home = "https://store.example.org/", enabled = true }))
+            .EnsureSuccessStatusCode();
+        using var release = Publisher(fixture, "release", "Goods");
+        using var startup = Publisher(fixture, "startup", "Goods", "Store");
+        using var client = new HttpClient(fixture.ApiHandler()) { BaseAddress = new Uri("https://iam.example.org/") };
+        using var deployment = await release.PutAsJsonAsync(Publish, JsonNode.Parse(Product));
+        deployment.EnsureSuccessStatusCode();
+
+        await using var shop = MetadataDiscoveryTests.Shop();
+        var manifest = MetadataDiscoveryTests.Discover(shop);
+        var token = startup.DefaultRequestHeaders.Authorization!.Parameter!;
+        var first = await ManifestPublisher.PublishAsync(client, "Store", "Goods", token, manifest);
+        await shop.StartAsync();
+        Assert.Equal("r1", first.Revision);
+        Assert.Equal("1.0.0", first.ModuleVersion);
+        const string store = "/api/iam/applications/Store/modules/Goods/manifest";
+        var external = await admin.GetFromJsonAsync<JsonElement>(Catalog);
+        var discovered = await admin.GetFromJsonAsync<JsonElement>(store);
+        Assert.True(JsonElement.DeepEquals(external.GetProperty("manifest"), discovered.GetProperty("manifest")));
+
+        await using var replica = MetadataDiscoveryTests.Shop();
+        var repeated = await ManifestPublisher.PublishAsync(client, "Store", "Goods", token,
+            MetadataDiscoveryTests.Discover(replica));
+        await replica.StartAsync();
+        Assert.Equal(first, repeated);
+        var replay = await ManifestPublisher.PublishAsync(client, "Shop", "Goods",
+            release.DefaultRequestHeaders.Authorization!.Parameter!, manifest);
+        Assert.Equal("r1", replay.Revision);
+        var change = JsonNode.Parse(Product)!;
+        change["features"]![0]!["name"] = "越权修改";
+        var denied = await Assert.ThrowsAsync<HttpRequestException>(() => ManifestPublisher.PublishAsync(
+            client, "Store", "Goods", admin.DefaultRequestHeaders.Authorization!.Parameter!,
+            JsonSerializer.SerializeToElement(change)));
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        Assert.True(JsonElement.DeepEquals(discovered, await admin.GetFromJsonAsync<JsonElement>(store)));
+        var audit = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
+        Assert.Single(audit!, e => e.GetProperty("action").GetString() == "ManifestReplayed"
+            && e.GetProperty("actor").GetString() == "startup");
     }
 
     [Fact]

@@ -56,3 +56,7 @@ Task AssignRolesAsync(Guid userId, AssignRolesInput input, CancellationToken ct 
 - 两个入口都须拒绝缺失、空白或空列表定义。用 `requirement?.IsGranted(effectivePermissions) == true` 校验。有效权限由业务系统根据可信用户、应用准入和授权计算，资源范围另行验证。
 
 特性提供元数据，消费者须显式执行授权。参考 [IAM 契约](../../../modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs) 和 [IAM 授权](../../../modules/iam/src/Nexus.Iam.Application/Authorization/AdminAccess.cs)。权限名仍由业务模块向权限系统注册。
+
+## 权限清单声明
+
+在同一应用契约上用 [PermissionApi](Authorization/PermissionApiAttribute.cs) 声明独立于路由和方法名的 API 编码、显示名和业务操作。用 [ResourceUse](Authorization/ResourceUseAttribute.cs) 逐项声明资源、操作、用途、可读字段和参与行级范围的功能。示例见[隔离商品接口](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/GoodsController.cs)。同一操作要求的所有功能仍由 OperationPermission 指定。纯准入门槛不加入用途贡献功能。模块宿主负责提供功能名称并[发现清单](../Nexus.HttpApi/README.md#权限清单发现)。
