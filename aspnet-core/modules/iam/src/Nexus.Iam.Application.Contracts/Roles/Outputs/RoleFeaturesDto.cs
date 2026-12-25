@@ -2,6 +2,10 @@ namespace Nexus.Iam.Roles;
 
 public sealed class RoleFeaturesDto
 {
+    private readonly Dictionary<string, string> _reads;
+    public Dictionary<string, string> Reads { get { return _reads; } }
+    private readonly Dictionary<string, string[]> _readOptions;
+    public Dictionary<string, string[]> ReadOptions { get { return _readOptions; } }
     private readonly Dictionary<string, string> _scopes;
     private readonly Dictionary<string, string> _contributions;
     private readonly string _revision;
@@ -14,8 +18,10 @@ public sealed class RoleFeaturesDto
 
     public RoleFeaturesDto(string revision, string[] features, Dictionary<string, string> available, FeatureApiDto[] apis,
         Dictionary<string, string> scopes, Dictionary<string, string> contributions, string[] machineSubjects,
-        RowPolicyDto[] policies)
+        Dictionary<string, string> reads, Dictionary<string, string[]> readOptions, RowPolicyDto[] policies)
     {
+        _reads = reads;
+        _readOptions = readOptions;
         _scopes = scopes;
         _contributions = contributions;
         _revision = revision;

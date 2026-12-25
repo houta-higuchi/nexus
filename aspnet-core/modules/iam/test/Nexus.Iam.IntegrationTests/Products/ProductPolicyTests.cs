@@ -20,7 +20,7 @@ public sealed class ProductPolicyTests
 
     private static async Task<HttpResponseMessage> SaveAsync(ProductFixture shop, object condition, int version = 0)
     {
-        var path = shop.FeaturesPath("主管");
+        var path = shop.Features("主管");
         var revision = (await shop.Admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("revision").GetString();
         return await shop.Admin.PutAsJsonAsync(path, new
         {
@@ -51,13 +51,28 @@ public sealed class ProductPolicyTests
             Personal, new { type = "comparison", field = "organization", @operator = "eq", binding = "primary" }
         } } } };
         (await SaveAsync(shop, rule)).EnsureSuccessStatusCode();
-        var state = await shop.Admin.GetFromJsonAsync<JsonElement>(shop.FeaturesPath("员工"));
+        var state = await shop.Admin.GetFromJsonAsync<JsonElement>(shop.Features("员工"));
         var policy = Assert.Single(state.GetProperty("policies").EnumerateArray());
         Assert.Equal(Name, policy.GetProperty("name").GetString());
         Assert.Equal(1, policy.GetProperty("version").GetInt32());
         Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(rule), policy.GetProperty("condition")));
         await shop.GrantAsync("员工", new() { [ListUse] = Scope }, "Browse");
         Assert.Equal(["A", "C", "D"], await ItemsAsync(shop.Gateway));
+
+        // A shared condition must not share the permissions attached to each matching role.
+        const string cards = "Browse/IAM.Product.Cards/Product/Read/List";
+        var path = shop.Features("主管");
+        var revision = (await shop.Admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("revision").GetString();
+        (await shop.Admin.PutAsJsonAsync(path, new
+        {
+            revision, features = new[] { "Browse" }, scopes = new Dictionary<string, string> { [cards] = Scope },
+            reads = new Dictionary<string, string> { [cards + "/costAmount"] = "plain" }
+        })).EnsureSuccessStatusCode();
+        await shop.GrantAsync("员工", new() { [cards] = Scope }, "Browse");
+        var items = (await shop.Gateway.GetFromJsonAsync<JsonElement>("/api/iam/products/cards")).GetProperty("items");
+        Assert.Equal(["A", "C", "D"], items.EnumerateArray().Select(i => i.GetProperty("name").GetString()));
+        Assert.Equal(3000m, items[0].GetProperty("costAmount").GetDecimal());
+        Assert.False(items[1].TryGetProperty("costAmount", out _));
     }
 
     [Fact]
@@ -72,7 +87,7 @@ public sealed class ProductPolicyTests
         const string export = "Browse/IAM.Product.Export/Product/Export/Download";
         await shop.GrantAsync("Reader", new() { [export] = "self" }, "Browse");
         async Task<string?> RevisionAsync(string role) =>
-            (await shop.Admin.GetFromJsonAsync<JsonElement>(shop.FeaturesPath(role))).GetProperty("revision").GetString();
+            (await shop.Admin.GetFromJsonAsync<JsonElement>(shop.Features(role))).GetProperty("revision").GetString();
         var independent = await RevisionAsync("Reader");
         var linked = await RevisionAsync("员工");
         Assert.Equal(["A", "B", "C", "D"], await ItemsAsync(replica));

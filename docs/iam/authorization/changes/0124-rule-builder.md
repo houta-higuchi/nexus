@@ -46,3 +46,9 @@
 ### T15 角色页
 
 在 apps/iam-admin 使用 Node 24.19.0 和 pnpm 10.33.4，`corepack pnpm install --frozen-lockfile --offline` 成功。用 `corepack pnpm exec node --test --test-name-pattern='共享条件组' tests/role-features.test.mjs` 验证页面。首次缺少「编辑共享策略」入口，实际 0，预期 1。把条件树作为独立的递归字段接入原有 useForm 及 useModal 后 1/1 通过。浏览器拦截管理请求验证同一结构的组合策略、另一角色仅引用与修改时提交策略版本。真实 API、数据库执行与第二实例由上述 HTTP 专项覆盖。
+
+### T21 构建与专项回归
+
+- 基线 66ceca1 下，iam-admin 的 `corepack pnpm typecheck` 通过。在 aspnet-core 设置 `DOTNET_PROCESSOR_COUNT=2` 并清除 `Audit__RetentionDays`。以 `dotnet test <工程> -m:1 --no-restore` 串行运行 Nexus.Iam.Domain.Tests 23/23、Nexus.Iam.Application.Tests 20/20、Nexus.Iam.EntityFrameworkCore.Tests 5/5 和 Nexus.Architecture.Tests 159/159。已有集成工程 PositionApiTests.cs:67 的 CS8604 警告仍存在。
+- 补测与工单 20 的联用。角色页提交同一个策略，主管角色同时拥有商品卡片成本的明文读取权，员工角色没有。合并前 Role_editor_can_share 专项在字段授权 PUT 返回 400，先前的网关列表通过。
+- 同步集成基线 `963fbc2`，沿用字段、机器及共享策略配置和商品夹具。按每次分配绑定条件后用于行权限和字段匹配，保留对清单、授权组织与选中组织的限制。用 `dotnet build modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore` 构建，0 错误、1 条上述既有警告。随后对集成 DLL 使用 `dotnet vstest` 筛选 ProductPolicyTests、ProductFieldTests、ProductScopeTests、Machine_roles_require、IntegrationTests.Architecture 及 One_list_limits，11/11 通过。两角色复用组合，商品卡片 A、C、D 可见。主管来源的 A 返回成本 3000，员工来源的 C 不含成本字段。

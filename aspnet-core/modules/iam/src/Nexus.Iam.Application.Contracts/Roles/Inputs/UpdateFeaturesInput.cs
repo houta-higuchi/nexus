@@ -5,6 +5,8 @@ namespace Nexus.Iam.Roles;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class UpdateFeaturesInput
 {
+    private readonly Dictionary<string, string> _reads;
+    public Dictionary<string, string> Reads { get { return _reads; } }
     private readonly Dictionary<string, string> _scopes;
     private readonly string _revision;
     private readonly RowPolicyInput? _policy;
@@ -12,8 +14,9 @@ public sealed class UpdateFeaturesInput
     private readonly string[] _features;
 
     public UpdateFeaturesInput(string revision, string[] features, Dictionary<string, string>? scopes = null,
-        string[]? machineSubjects = null, RowPolicyInput? policy = null)
+        string[]? machineSubjects = null, Dictionary<string, string>? reads = null, RowPolicyInput? policy = null)
     {
+        _reads = reads ?? [];
         _scopes = scopes ?? [];
         _revision = revision;
         _policy = policy;

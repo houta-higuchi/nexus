@@ -79,10 +79,13 @@ public class RoleAppService : ApplicationService, IRoleAppService
                     permissions);
             }).ToArray();
         var contributions = RoleFeatures.Contributions(active);
-        var scopes = state.ReadScopes().Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
+        var settings = state.ReadScopes();
+        var options = RoleFeatures.ReadOptions(active);
+        var reads = settings.Where(pair => options.ContainsKey(pair.Key)).ToDictionary();
+        var scopes = settings.Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
         var policies = await repository.PoliciesAsync(application, ct);
         return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
-            available, apis, scopes, contributions, state.MachineSubjects ?? [],
+            available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options,
             policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray());
     }
 
@@ -109,7 +112,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
             if (!input.Scopes.ContainsValue(policy.Scope)) throw new BusinessException(IamErrorCodes.InvalidRequest);
         }
         state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects, policies);
+            input.MachineSubjects, input.Reads, policies);
         if (policy != null)
         {
             policy.Replace(input.Policy!.Version, input.Policy.Condition);

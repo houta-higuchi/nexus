@@ -79,9 +79,11 @@ const applications = computed(() => options.value
 const catalog = ref<RoleFeatures>();
 const featureError = ref('');
 const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
-type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[] } & Partial<Record<`scope${number}`, string>>;
+const fieldKeys = computed(() => Object.keys(catalog.value?.readOptions ?? {}));
+type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
-  computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value, catalog.value?.policies)),
+  computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value,
+    catalog.value?.readOptions, catalog.value?.policies)),
 );
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
@@ -98,6 +100,9 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       const values: FeatureValues = { features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])] };
       contributionKeys.value.forEach((key, i) => {
         values[`scope${i}`] = state.scopes?.[key];
+      });
+      fieldKeys.value.forEach((key, i) => {
+        values[`read${i}`] = state.reads?.[key];
       });
       await featureFormApi.setValues(values);
       scope.setState({ confirmDisabled: false });
@@ -148,8 +153,14 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         featureError.value = '机器角色不能使用「本人」范围，请更换范围或清空机器种类。';
         return;
       }
-      await updateRoleFeatures(target, state.revision, values.features, state.contributions ? scopes : undefined,
-        values.machineSubjects, policy && { name: name!, version: policy.version, condition: policy.condition });
+      const reads: Record<string, string> = {};
+      fieldKeys.value.forEach((key, i) => {
+        const value = values[`read${i}`];
+        if (value && scopes[key.slice(0, key.lastIndexOf('/'))]) reads[key] = value;
+      });
+      await updateRoleFeatures(target, state.revision, values.features,
+        state.contributions ? scopes : undefined, values.machineSubjects, state.readOptions ? reads : undefined,
+        policy && { name: name!, version: policy.version, condition: policy.condition });
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       return;
@@ -207,7 +218,7 @@ onMounted(load);
       </Alert>
       <p class="mb-3">应用访问权请在「授权」中单独配置。勾选功能不会改变内置权限。</p>
       <p v-if="contributionKeys.length" class="mb-3">
-        按功能、操作、资源、动作和用途设置范围。仅保存勾选功能的范围，留空时不授予数据。
+        按功能、操作、资源、动作和用途设置范围。仅保存勾选功能的范围，留空时不授予数据。字段读取仅在对应范围内生效，留空时默认隐藏。
       </p>
       <FeatureForm />
       <template v-if="catalog">

@@ -42,3 +42,11 @@
 ## 真实接入约束
 
 [IAM 用户更新输入](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Users/Inputs/UpdateUserInput.cs) 同时接收登录名、姓名、邮箱和手机号。试点需先建立提交字段存在性和部分修改语义，验证只改姓名不会清空手机号，手机号脱敏角色提交手机号则整体拒绝。[File 存储契约](../../file/upload/openapi.yaml) 中的只写凭据继续成对处理，普通字段配置不能令其回显。
+
+## 角色字段读取配置
+
+在[角色用途范围](data-permission.md#角色范围设置)下选择受控或敏感字段的读取级别。角色功能 GET 的 `readOptions` 为每个可配置字段提供可选值，`reads` 返回已选值。键为原用途键追加斜线及 URI 编码的字段标识，例如 `Browse/IAM.Product.Cards/Product/Read/List/customerPhone`。同一路径 PUT 将 `reads` 与 `features`、`scopes`、`revision` 一起提交。以清单和角色版本校验整份配置。省略 `reads` 等同移除全部显式读取许可，取消功能或范围时须同时移除相应字段设置。
+
+- `hidden` 为缺省值。只有用途与字段均允许时才可选 `masked` 或 `plain`。管理员只能选择级别，无法指定掩码代码。普通字段继承用途上限，系统保护字段不在选项中。
+- 只在字符串字段声明掩码。Phone 保留 11 位号码的前 3 后 4 位。Email 保留首个英文字母或数字及域名。IdCard 保留 18 位证件号前 3 后 4 位。BankCard 保留 12 至 19 位数字的末 4 位。Name 保留首个字符，其余替换为星号。Fixed 和格式不符或过短的输入统一返回 `****`。可见空值保持 null，数值字段不能使用字符串掩码。
+- [隔离商品接口](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)的 `GET /api/iam/products/cards`、`GET /api/iam/products/cards/{name}` 分别使用列表和详情用途。行提示仅包含同一快照下允许的操作标识。详情和编辑加载均发出独立请求。商品接口只装配在隔离测试宿主。

@@ -9,6 +9,13 @@ public sealed class ResourceUseAttribute : Attribute
     public readonly string[] ReadFields;
     public readonly string[] ContributingFeatures;
 
+    private string[] _previews = Array.Empty<string>();
+    public string[] PreviewOperations
+    {
+        get { return _previews; }
+        set { _previews = value; }
+    }
+
     private string[] _writeFields = Array.Empty<string>();
 
     public string[] WriteFields

@@ -102,7 +102,10 @@ public static class PermissionManifest
                 clr == typeof(DateOnly) ? "date" :
                 clr == typeof(DateTimeOffset) ? "instant" :
                 throw new InvalidOperationException($"字段类型不支持 {entity}.{code}");
-            fields.Add(code, new { code, type, classification });
+            if (field.Mask != null && (type != "string" || !FieldMasks.Names.Contains(field.Mask)))
+                throw new InvalidOperationException($"字段掩码无效 {entity}.{code}");
+            fields.Add(code, field.Mask == null ? new { code, type, classification } :
+                new { code, type, classification, mask = field.Mask });
         }
         return fields;
     }
@@ -122,16 +125,19 @@ public static class PermissionManifest
                 !mapped.TryGetValue(use.Resource, out var fields) ||
                 !Subset(use.ReadFields, fields) || !Subset(use.WriteFields, fields) || !Subset(use.ContributingFeatures, linked))
                 throw new InvalidOperationException($"用途或字段映射不符 {path} {use.Resource}.{use.Purpose}");
-            yield return new
+            var description = new Dictionary<string, object>
             {
-                resource = use.Resource, action = use.Action, purpose = use.Purpose,
-                contributingFeatures = use.ContributingFeatures.Order(StringComparer.Ordinal),
-                fieldCeiling = use.ReadFields.Union(use.WriteFields).ToDictionary(field => field, field => new
+                ["resource"] = use.Resource, ["action"] = use.Action, ["purpose"] = use.Purpose,
+                ["contributingFeatures"] = use.ContributingFeatures.Order(StringComparer.Ordinal),
+                ["fieldCeiling"] = use.ReadFields.Union(use.WriteFields).ToDictionary(field => field, field => new
                 {
                     read = use.ReadFields.Contains(field) ? "plain" : "hidden",
                     permissions = use.WriteFields.Contains(field) ? new[] { "write" } : Array.Empty<string>()
                 })
             };
+            if (use.PreviewOperations.Length > 0)
+                description["previewOperations"] = use.PreviewOperations.Select(Text).Distinct().Order(StringComparer.Ordinal);
+            yield return description;
         }
     }
 

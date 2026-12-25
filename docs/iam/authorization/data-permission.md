@@ -57,7 +57,7 @@
 
 角色功能接口 `GET /api/iam/roles/{id}/features/{application}` 返回 `contributions` 与 `scopes`。前者把可配置项映射到功能编码，后者保存已配置项。键依次由功能、操作、资源、动作和用途组成，各段用 URI 编码后以斜线连接。客户端应保留服务端返回的原键。示例键为 `Product.View/Product.List/Product/Read/List`。
 
-同一路径 PUT 时提交 `revision`、`features` 和 `scopes` 完整替换。范围值为 `self`、`organization`、`subtree`、`all` 或 `policy:策略名称`。省略范围视为空配置。清单外、未勾选或仅限准入的功能不得配置范围。角色功能版本或清单已变化时重新读取后再保存。
+同一路径 PUT 时提交 `revision`、`features`、`scopes` 和[字段读取配置](field-permission.md#角色字段读取配置) `reads` 完整替换。范围值为 `self`、`organization`、`subtree`、`all` 或 `policy:策略名称`。省略范围视为空配置。清单外、未勾选或仅限准入的功能不得配置范围。角色功能版本或清单已变化时重新读取后再保存。
 
 ## 共享行策略
 

@@ -11,6 +11,8 @@ public sealed class ProductDatabase : DbContext
     protected override void OnModelCreating(ModelBuilder model)
     {
         var products = model.Entity<Product>();
+        products.Property(p => p.CostAmount);
+        products.Property(p => p.CustomerPhone);
         products.HasKey(p => p.Name);
         products.Property<uint>("Version").IsRowVersion();
         products.Property(p => p.OrganizationId);

@@ -43,12 +43,14 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         if (contract?.GetCustomAttribute<PermissionApiAttribute>() is not { } declaration) return grants;
 
         var active = await manifests.CurrentAsync("IAM", ct);
-        var api = active.SelectMany(x => x.Effective().GetProperty("apis").EnumerateArray())
-            .SingleOrDefault(x => x.GetProperty("code").GetString() == declaration.Code);
+        var (module, api) = active.Select(x => x.Effective())
+            .SelectMany(m => m.GetProperty("apis").EnumerateArray().Select(entry => (m, entry)))
+            .SingleOrDefault(x => x.entry.GetProperty("code").GetString() == declaration.Code);
         if (uses.Length > 0)
         {
             if (organization.HasValue && !(await scoped.OrganizationsAsync(userId, ct)).ContainsKey(organization.Value))
                 return null;
+            if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined) return null;
             var primary = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
             var context = new RowContext(userId, primary, await scoped.HierarchyAsync(ct), clock);
             var sources = await scoped.SourcesAsync(userId, ct);
@@ -56,7 +58,7 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             var policies = (await roles.PoliciesAsync("IAM", ct, names))
                 .ToDictionary(p => p.Scope, p => new RowCondition(p.Read()));
             if (policies.Count != names.Length) return null;
-            return RowGrants.Create(userId, tenant.Id, organization, grants, api, declaration.Operation, uses,
+            return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
                 sources, context, policies);
         }
         // Only the pre-existing assignment contract works before first publication.

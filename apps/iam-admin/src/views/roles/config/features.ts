@@ -1,4 +1,4 @@
-import type { FeatureRule, RowPolicy } from '#/api/role-features';
+import type { FeatureRule, RoleFeatures, RowPolicy } from '#/api/role-features';
 import type { FormConfig, FormSchema, ModalConfig } from '#/hooks';
 
 import { markRaw } from 'vue';
@@ -10,7 +10,8 @@ export const featureModal = {
   confirmText: '保存',
 } satisfies ModalConfig;
 
-export function featureForm(available: Record<string, string>, keys: string[], policies: RowPolicy[] = []): FormConfig {
+export function featureForm(available: Record<string, string>, keys: string[],
+  readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = []): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
@@ -27,6 +28,17 @@ export function featureForm(available: Record<string, string>, keys: string[], p
     },
     fieldName: `scope${index}`,
     label: key.split('/').map(decodeURIComponent).join(' · '),
+  }));
+  const labels = { hidden: '隐藏', masked: '脱敏', plain: '明文' };
+  const fields = Object.entries(readOptions).map(([key, modes], index): FormSchema => ({
+    component: 'Select',
+    componentProps: {
+      allowClear: true,
+      options: modes.map(value => ({ label: labels[value], value })),
+      placeholder: '默认隐藏',
+    },
+    fieldName: `read${index}`,
+    label: `读取 · ${key.split('/').map(decodeURIComponent).join(' · ')}`,
   }));
   return {
     layout: 'vertical',
@@ -56,7 +68,7 @@ export function featureForm(available: Record<string, string>, keys: string[], p
       componentProps: { policies },
       fieldName: 'policy',
       label: '共享条件组',
-    } satisfies FormSchema] : []), ...ranges],
+    } satisfies FormSchema] : []), ...ranges, ...fields],
   };
 }
 

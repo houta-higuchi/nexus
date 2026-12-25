@@ -30,8 +30,7 @@ internal sealed class ProductFixture : IAsyncDisposable
     }
 
     public HttpClient Admin { get { return admin; } }
-    public string FeaturesPath(string role) => $"/api/iam/roles/{roles[role]}/features/IAM";
-
+    public string Features(string role) => $"/api/iam/roles/{roles[role]}/features/IAM";
     public HttpClient Gateway { get { return gateway; } }
     public Guid First { get { return first; } }
     public Guid Second { get { return second; } }
@@ -84,7 +83,8 @@ internal sealed class ProductFixture : IAsyncDisposable
         await using var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>().UseNpgsql(connection).Options);
         await db.Database.EnsureCreatedAsync();
         var other = Guid.NewGuid();
-        db.AddRange(new Product("A", first, other, 1), new Product("B", second, other, 2),
+        db.AddRange(new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678"),
+            new Product("B", second, other, 2, costAmount: 4200m, customerPhone: "13912346789"),
             new Product("C", second, reader, 4), new Product("D", first, reader, 8),
             new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32));
         await db.SaveChangesAsync();
@@ -124,7 +124,7 @@ internal sealed class ProductFixture : IAsyncDisposable
 
     public async Task GrantAsync(string role, Dictionary<string, string> scopes, params string[] features)
     {
-        var path = FeaturesPath(role);
+        var path = Features(role);
         var state = await admin.GetFromJsonAsync<JsonElement>(path);
         var revision = state.GetProperty("revision").GetString();
         (await admin.PutAsJsonAsync(path, new { revision, features, scopes })).EnsureSuccessStatusCode();

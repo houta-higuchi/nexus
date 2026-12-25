@@ -4,7 +4,7 @@ namespace Nexus.Iam.Roles;
 
 public sealed class RoleScope
 {
-    private readonly RoleFeatures? _settings;
+    private readonly Dictionary<string, string>? _settings;
     private readonly string _feature;
     private readonly Guid? _organization;
     private readonly string _resource;
@@ -17,7 +17,7 @@ public sealed class RoleScope
         Guid[]? allowedOrganizations = null, RoleFeatures? settings = null)
     {
         _allowedOrganizations = allowedOrganizations?.ToArray();
-        _settings = settings;
+        _settings = settings?.ReadScopes();
         _feature = feature;
         _organization = organization;
         _resource = resource;
@@ -28,13 +28,13 @@ public sealed class RoleScope
     public Guid? Organization { get { return _organization; } }
 
     public static string[] PolicyNames(IEnumerable<RoleScope> sources, string application) =>
-        sources.Select(s => s._settings).OfType<RoleFeatures>().Where(s => s.Application == application)
-            .DistinctBy(s => s.RoleId).SelectMany(s => s.ReadScopes().Values)
+        sources.Where(s => s._settings != null && s._feature.StartsWith(application + ":", StringComparison.Ordinal))
+            .SelectMany(s => s._settings!.Values)
             .Where(scope => scope.StartsWith("policy:", StringComparison.Ordinal))
             .Select(scope => scope["policy:".Length..]).Distinct(StringComparer.Ordinal).ToArray();
 
     public string? Range(string feature, string key) =>
-        feature == _feature ? _settings?.ReadScopes().GetValueOrDefault(key) : null;
+        feature == _feature ? _settings?.GetValueOrDefault(key) : null;
 
     // This view reports feature boundaries only. It grants no row or field access.
     public static Dictionary<string, Guid?[]> Features(IEnumerable<RoleScope> sources, Guid? selected)

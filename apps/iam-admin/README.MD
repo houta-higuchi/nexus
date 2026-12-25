@@ -84,6 +84,8 @@ corepack pnpm dev  # http://localhost:5666
 
 在「共享条件组」选择新建，填写名称后按「全部满足」或「任一满足」添加条件和子组，在至少一个已勾选功能的用途范围选「本次新建的策略」并保存。其他角色可直接选「共享 · 名称」。修改已有策略会影响同应用所有引用角色。组合包含本人、授权组织、主组织、上级工厂或上海业务日期，规则见[共享行策略](../../docs/iam/authorization/data-permission.md#共享行策略)。
 
+角色页在用途范围下按[字段读取选项](../../docs/iam/authorization/field-permission.md#角色字段读取配置)保存明文、脱敏或隐藏。运行 `corepack pnpm exec node --test tests/role-features.test.mjs tests/product-fields.test.mjs` 可验证角色保存及不同记录的展示。商品页使用[独立浏览器测试入口](tests/products.html)，不加入生产路由。
+
 ## 机器身份
 
 需要 IAM.Clients 与 IAM.Roles。先在角色管理按应用设置访问权、功能和同时适用的机器种类。允许机器的角色不能使用本人范围或依赖用户分配的共享条件组。在机器身份页按种类新增，客户端编号全局唯一。密钥只在创建成功时展示，关闭前请保存到受保护配置。调整授权支持清空角色与停用身份。详见[机器身份独立调用](../../docs/iam/authorization/machine-identities.md)。

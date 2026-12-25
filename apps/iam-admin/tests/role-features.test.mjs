@@ -18,6 +18,11 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
       revision: 'r1.0', features: ['A'], machineSubjects: [], available: { A: '查看团队', B: '查看名录', C: '复核' },
       contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B' },
       scopes: { 'A/People/Staff/Read/List': 'self' },
+      reads: { 'A/People/Staff/Read/List/phone': 'masked' },
+      readOptions: {
+        'A/People/Staff/Read/List/phone': ['hidden', 'masked', 'plain'],
+        'B/Team/Staff/Read/Detail/cost': ['hidden', 'plain'],
+      },
       apis: [
         { code: 'IAM.Role.Get', name: '角色详情', enabled: true, permissions: [],
           linkedFeatures: { operator: 'or', children: ['A', 'B'] } },
@@ -48,6 +53,9 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   assert.match(summary, /Team · Staff · Read · Detail/);
   await dialog.locator('.ant-select').nth(1).click();
   await page.getByText('授权组织及子树', { exact: true }).last().click();
+  assert.match(summary, /脱敏/);
+  await dialog.locator('.ant-select').nth(3).click();
+  await page.getByText('明文', { exact: true }).last().click();
   const save = dialog.getByRole('button', { name: /保\s*存/ });
   const service = dialog.getByRole('checkbox', { name: '内部服务' });
   assert.equal(await service.count(), 1);
@@ -63,6 +71,7 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await save.click();
   await dialog.waitFor({ state: 'hidden' });
   const expected = { revision: 'r1.0', features: ['A', 'B'],
+    reads: { 'A/People/Staff/Read/List/phone': 'masked', 'B/Team/Staff/Read/Detail/cost': 'plain' },
     machineSubjects: ['service'], scopes: { 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };
   assert.deepEqual(writes, [expected, expected]);
 });
