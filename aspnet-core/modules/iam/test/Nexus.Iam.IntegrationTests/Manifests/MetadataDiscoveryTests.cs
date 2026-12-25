@@ -90,6 +90,7 @@ public sealed class MetadataDiscoveryTests
     [InlineData("typed", true)]
     [InlineData("missing-endpoint")]
     [InlineData("missing-purpose")]
+    [InlineData("missing-ceiling")]
     [InlineData("unknown-field")]
     [InlineData("duplicate-operation")]
     [InlineData("duplicate-api")]
@@ -119,7 +120,8 @@ public sealed class MetadataDiscoveryTests
                 new OperationPermissionAttribute(variant == "missing-feature" ? "Unknown" : "Product.View"));
             if (variant != "missing-use")
                 endpoint.WithMetadata(new ResourceUseAttribute("Product", "Read",
-                    variant == "missing-purpose" ? "" : "Detail", [variant == "unknown-field" ? "cost" : "name"],
+                    variant == "missing-purpose" ? "" : "Detail",
+                    variant == "missing-ceiling" ? null! : [variant == "unknown-field" ? "cost" : "name"],
                     variant == "wrong-contributor" ? "Unknown" : "Product.View"));
         }
 
@@ -136,9 +138,16 @@ public sealed class MetadataDiscoveryTests
         Assert.Equal("uuid", actual.GetProperty("parameterTypes").GetProperty("id").GetString());
     }
 
-    [PermissionResource("Batch", "批次", "inherited", "Product")]
+    [PermissionResource("Batch", "批次", "inherited", "Product", ForeignKey = nameof(Batch.ProductName), ParentKey = nameof(Product.Name))]
     private sealed class Batch
     {
+        private string _productName = "";
+        public string ProductName
+        {
+            get { return _productName; }
+            set { _productName = value; }
+        }
+
         private Guid _owner;
         private decimal? _cost;
 
@@ -169,6 +178,17 @@ public sealed class MetadataDiscoveryTests
         }
     }
 
+    [Fact]
+    public async Task Inheritance_without_a_mapped_parent_key_blocks_discovery()
+    {
+        await using var app = Shop();
+        Assert.Throws<InvalidOperationException>(() => Discover(app, model =>
+        {
+            model.Entity<Batch>().Property(p => p.Owner);
+            model.Entity<Batch>().Property(p => p.Cost);
+        }));
+    }
+
     [Theory]
     [InlineData("mapped")]
     [InlineData("cycle")]
@@ -188,6 +208,7 @@ public sealed class MetadataDiscoveryTests
         {
             model.Entity<Batch>().Property(p => p.Owner);
             model.Entity<Batch>().Property(p => p.Cost);
+            model.Entity<Batch>().Property(p => p.ProductName);
             if (variant == "cycle") model.Entity<Cycle>();
             if (variant == "missing-parent") model.Ignore<Product>();
         });

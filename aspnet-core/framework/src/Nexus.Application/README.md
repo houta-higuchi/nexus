@@ -38,6 +38,8 @@ return await query.ToPageAsync(input,
 
 [RowAuthorization](Authorization/RowAuthorization.cs) 保存一次执行中已解析的操作和资源用途。受控仓储从 `AuthorizationExecution<RowAuthorization>` 读取本次快照并传入可信用户、租户和实体的组织、所有者映射。Filter 在原有 IQueryable 上追加条件。缺少上下文、身份不符或无法唯一选出用途时必须拒绝访问。示例见[隔离商品仓储](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductRepository.cs)。
 
+对继承资源使用 `FilterInherited`。传入子项和父项的原始受控查询、当前身份、子项用途、父项的组织与所有者属性及投影。框架核对清单的父资源与[本地关联键](../Nexus.Domain.Shared/README.md#逻辑资源声明)，使用相同动作和用途的父项范围与子项范围共同限制父项，再通过内连接排除孤立记录。子项直查也要从该入口进入。独立资源按各自用途使用 `Filter`，不能用父项权限替代。参见[隔离商品明细](../../../../docs/iam/authorization/data-permission.md#隔离商品明细与客户摘要)。
+
 写入也使用本次行授权快照。默认组织和有效组织集合由决策端提供，仓储将实际提交字段交给 `RowAuthorization.Create`。框架校验调用身份、用途、写入字段上限与目标行范围，再返回可信组织和所有者。缺少默认组织时禁止新增。参见[隔离商品写入](../../../../docs/iam/authorization/data-permission.md#隔离商品服务的写入执行)。
 
 对已有记录，`Original` 将具体动作的原行范围追加到查询。仓储在跟踪的实体上修改，用 `RequireChange` 传入可信旧归属、拟写归属与实际字段。普通编辑禁止变更归属。转移必须分别获得来源和目的地许可。删除只按原记录检查。持久化适配器须保留数据库并发条件，避免保存过期记录。

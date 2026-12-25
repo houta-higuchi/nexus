@@ -17,7 +17,7 @@ public static class PermissionManifest
             .Select(pair => new { code = Text(pair.Key), name = Text(pair.Value) });
         var resources = new SortedDictionary<string, object>(StringComparer.Ordinal);
         var mapped = new Dictionary<string, HashSet<string>>();
-        var parents = new Dictionary<string, string?>();
+        var entities = new Dictionary<string, (Type Entity, PermissionResourceAttribute Resource, HashSet<string> Properties)>();
         foreach (var (entity, properties) in mappings)
         {
             var resource = entity.GetCustomAttribute<PermissionResourceAttribute>();
@@ -27,22 +27,36 @@ public static class PermissionManifest
             var code = Text(resource.Code);
             var name = Text(resource.Name);
             var classification = resource.Classification;
-            if (!parents.TryAdd(code, resource.Parent))
+            var columns = properties.ToHashSet();
+            if (!entities.TryAdd(code, (entity, resource, columns)))
                 throw new InvalidOperationException($"资源重复 {code}");
-            var fields = DescribeFields(entity, properties.ToHashSet());
+            var fields = DescribeFields(entity, columns);
             mapped.Add(code, fields.Keys.ToHashSet());
             resources.Add(code, resource.Parent == null
                 ? new { code, name, classification, fields = fields.Values }
                 : new { code, name, classification, parent = resource.Parent, fields = fields.Values });
         }
 
-        foreach (var code in parents.Keys)
+        foreach (var (code, mapping) in entities)
         {
             var seen = new HashSet<string>();
             string? current = code;
             while (current != null)
-                if (!seen.Add(current) || !parents.TryGetValue(current, out current))
+            {
+                if (!seen.Add(current) || !entities.TryGetValue(current, out var entry))
                     throw new InvalidOperationException($"资源继承缺少映射或存在循环 {code}");
+                current = entry.Resource.Parent;
+            }
+
+            var resource = mapping.Resource;
+            if (resource.Parent == null) continue;
+            var parent = entities[resource.Parent];
+            if (resource.ForeignKey == null || !mapping.Properties.Contains(resource.ForeignKey) ||
+                resource.ParentKey == null || !parent.Properties.Contains(resource.ParentKey) ||
+                mapping.Entity.GetProperty(resource.ForeignKey) is not { } foreignKey ||
+                parent.Entity.GetProperty(resource.ParentKey) is not { } parentKey ||
+                (Nullable.GetUnderlyingType(foreignKey.PropertyType) ?? foreignKey.PropertyType) != parentKey.PropertyType)
+                throw new InvalidOperationException($"资源继承关联键未映射或类型不匹配 {code}");
         }
         var operations = new HashSet<string>();
         var apis = new SortedDictionary<string, object>(StringComparer.Ordinal);

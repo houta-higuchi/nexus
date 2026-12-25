@@ -102,6 +102,21 @@
 
 [组合规则](policy-engine.md#从入口到记录)应用于每个用途。范围按请求从当前授权来源解析，不缓存到下一次请求。IAM 会话和内置权限仍按原版本机制验证。测试宿主不启动通知发布，两个实例独立读取权威状态。
 
+## 隔离商品明细与客户摘要
+
+[商品契约](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)为关联明细和直接查询分别声明操作。两个操作都需要配置 `Product/Read/Contents` 和 `ProductPart/Read/Contents`，任一用途没有命中时均无明细。分配给子项的「全部」无法越过主项范围。
+
+- `GET /api/iam/products/contents/by-product/{name}` 读取指定商品下的明细，按明细 ID 排序，最多返回 100 条。
+- `GET /api/iam/products/parts/{id}` 直接按明细 ID 获取记录。主项不存在、主项或明细不可见均为 404。
+
+[明细声明](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductPart.cs)以 ProductName 对应商品的 Name。关联键不进入发布清单。父项提供可信组织和所有者，两侧都保留租户过滤。查询只输出该用途允许的 label。当前适配器支持单级、单键继承查询。父项本身仍需继承或缺少对应的执行映射时拒绝访问。普通写入接口不允许绕过父项检查修改继承资源。
+
+下单与客户详情共用 [ProductFields](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductFields.cs) 表示字段。客户是独立资源，订单中的客户外键只维护引用完整性。
+
+- `GET /api/iam/products/customers/{id}` 需要 `Browse` 功能下的 `IAM.Product.Customer` 操作，`OrderingCustomer/Read/Detail` 允许返回名称和普通地址。
+- `POST /api/iam/products/orders/{number}/{customerId}` 需要 `Create` 功能下的 `IAM.Product.Order` 操作。订单按 `ProductOrder/Create/Target` 校验目标归属和允许写入的订单编号、客户 ID。必需的客户按 `OrderingCustomer/Read/Summary` 独立过滤，隐藏与不存在均为 404。即使拥有客户详情范围，该操作也只能返回名称。地址、组织及所有者键均不输出。
+- 下单时请求体传 `{}`。收到任何客户字段（包括显式 null）均按客户修改检查。下单操作未声明客户编辑用途，返回 403，整单不保存。即使请求携带其他用途参数也不能获得编辑或详情权限。
+
 ## 隔离商品服务的写入执行
 
 商品写入沿用查询的测试宿主和任职范围。请求字段保留原始键，按操作契约与已发布清单的字段上限取交集。请求体不能指定创建人、所有者或租户，未列入白名单的字段会使整个请求被拒。
