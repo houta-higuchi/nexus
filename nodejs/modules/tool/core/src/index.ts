@@ -5,3 +5,5 @@ export { openLocalToolRegistry } from './local-registry.js';
 export type { ToolRegistry } from './release.js';
 export type { Grant, ToolRef, ToolDefinition, LocalTool, RunContext, ToolResult, Invocation } from './types.js';
 export { manualQuery, syntheticManual } from './manual.js';
+export { executePython, type AnalysisRunner } from './analysis.js';
+export { connectAnalysisRunner } from './analysis-channel.js';

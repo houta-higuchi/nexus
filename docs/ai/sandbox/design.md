@@ -23,3 +23,13 @@ Phase 0 只用合成数据验证隔离开发环境中的 Docker 原型。生产�
 [固定样例与复现命令](../../../fast-api/runner-probe/README.md)验证 T05 的 Runner 部分。合成表随镜像构建，任务没有上传入口。独立控制脚本只接收预设场景，检查结果和中止原因，逐个移除容器。此方案适合在开发机回归离线计算与配额行为。
 
 Docker 原型仍共享 Linux 内核。测试仅涵盖受信控制进程正常工作期间的清理，未模拟控制进程失联、引擎崩溃和并发租户。就绪信号来自固定脚本，不能作为不可信代码的计时依据。生产候选 gVisor 须另测分析库与系统调用兼容性、启动成本、配额与并发、断电重启后的残留回收、输入与导出校验及跨租户隔离。通过 T21 前保持动态工具关闭，仅使用经过测试的确定性业务工具。
+
+## Phase 4 隔离分析工具
+
+[工单 41](../assistant/changes/0045-41-isolated-analysis.md)在单机隔离开发环境接通 [Tool 目录](../tool/design.md) 和[独立控制进程](../../../fast-api/runner-probe/README.md)。默认未装配。真实数据与生产动态执行仍关闭。
+
+受信开发宿主通过 `connectAnalysisRunner(input, output, image)` 连接专用双向管道，传入核准的预构建镜像 ID。用 `const tool = executePython(read, runner)` 创建工具，再调用 `catalog.deploy(tool, runner.healthy)`。沿用目录授权、次数预算和取消机制。缺少镜像、镜像 ID 不符、引擎缺少必需配额、连接断开或隔离检查异常时关闭动态调用。仅在[隔离集成测试](../../../nodejs/modules/tool/core/test/analysis.test.mjs)中启动有 Docker 权限的控制进程。
+
+- `execute_python` 版本 1 需要 `analysis.execute` 和 L2 授权，参数只有 `handle` 和 `code`。工具先检查当前范围，再由宿主 `read(handle, invocation)` 按身份、执行与显式选择复核，返回 `{ version, rows }` 或拒绝。输入表限 1000000 字节 JSON，代码限 4096 字符。模型无法指定路径、镜像、身份或环境。
+- 计算用 `json.load(open(INPUT))` 读取行。结果只允许 1～64 个数值指标和最多 1024 个正整数源行号。受信侧附加句柄、输入版本、镜像 ID 与代码 SHA-256。调用方保留对应代码，按输入权限管理结果。指标和行号均为待复核数据，后续统计须独立核对公式、映射与覆盖。
+- Runner 返回 `time_limit`、`cpu_limit`、`memory_limit`、`process_limit`、`disk_limit`、`output_limit` 和 `concurrency_limit`。工具沿用统一错误，时间超限映射为 `timeout`，其余资源限制为 `budget_exceeded`。取消、导出不合规和环境不可用分别返回 `cancelled`、`invalid_output` 和 `unavailable`。
