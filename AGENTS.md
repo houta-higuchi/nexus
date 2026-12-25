@@ -15,7 +15,7 @@ Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组�
 ```text
 apps/           # Vue 前端应用（iam-admin / file-admin / sso）
 aspnet-core/    # .NET (ABP) 后端：framework / gateways / modules / services
-nodejs/         # 企业 AI 平台规范，工程待建
+nodejs/         # 企业 AI 平台工作区
 fast-api/       # 按需接入的 Python 专业服务
 docs/<module>/<feature>/ # 按业务模块和功能组织的文档
 docs/excalidraw/         # 工作流与架构图

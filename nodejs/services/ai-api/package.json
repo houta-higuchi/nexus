@@ -1,0 +1,27 @@
+{
+  "name": "@nexus/ai-api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@nexus/probe-contracts": "workspace:*",
+    "@nexus/probe-core": "workspace:*",
+    "@nestjs/common": "12.7.6",
+    "@nestjs/core": "12.7.6",
+    "@nestjs/platform-fastify": "12.7.6",
+    "fastify": "5.12.10",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  }
+}
