@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 
+export class UnsupportedFormat extends Error {}
+
 interface Version { fileId: string; versionId: string }
 interface Job extends Version { share: string }
 export interface FileInput extends Version { type: string; title: string; bytes: Uint8Array }
@@ -23,6 +25,7 @@ export function openFileProcessing<T extends ParsedFile>(url: string, parser: Fi
         resource jsonb PRIMARY KEY, lease uuid NOT NULL, expires timestamptz NOT NULL,
         document jsonb, failed boolean NOT NULL DEFAULT false
       )`;
+      await tx`ALTER TABLE knowledge.file_parses ADD COLUMN IF NOT EXISTS unsupported boolean NOT NULL DEFAULT false`;
     });
   }
 
@@ -40,9 +43,9 @@ export function openFileProcessing<T extends ParsedFile>(url: string, parser: Fi
       ON CONFLICT(resource) DO UPDATE SET lease=excluded.lease, expires=excluded.expires
       WHERE NOT p.failed AND p.document IS NULL AND p.expires<=clock_timestamp()`;
     if (!claimed.count) {
-      const [row] = await sql<{ failed: boolean; parse_id: string | null }[]>
-        `SELECT failed, document->>'parseId' AS parse_id FROM knowledge.file_parses WHERE resource=${key(job)}`;
-      if (row?.failed) return { status: 'processing' as const };
+      const [row] = await sql<{ failed: boolean; unsupported: boolean; parse_id: string | null }[]>
+        `SELECT failed, unsupported, document->>'parseId' AS parse_id FROM knowledge.file_parses WHERE resource=${key(job)}`;
+      if (row?.failed) return { status: row.unsupported ? 'unsupported' as const : 'processing' as const };
       if (!row?.parse_id) return { status: 'pending' as const };
       return { status: 'ready' as const, versionId: job.versionId, text: row.parse_id };
     }
@@ -64,20 +67,22 @@ export function openFileProcessing<T extends ParsedFile>(url: string, parser: Fi
     if (!input) return release('pending');
     if (!matches(input)) return release('version');
     let doc: T | undefined;
+    let unsupported = false;
     try {
       doc = await parser.parse(input, signal);
       if (!matches(doc) || !doc.parseId) return release('version');
-    } catch {
+    } catch (error) {
+      unsupported = error instanceof UnsupportedFormat;
       // 确定的格式失败与暂时无法读取分离，同一解析策略复用失败状态。
       doc = undefined;
     }
     if (signal.aborted) return release('unavailable');
-    const saved = await sql`UPDATE knowledge.file_parses SET failed=${!doc},
+    const saved = await sql`UPDATE knowledge.file_parses SET failed=${!doc}, unsupported=${unsupported},
       document=${doc ? sql.json(JSON.parse(JSON.stringify(doc))) : null}
       WHERE resource=${key(job)} AND lease=${lease} AND expires>clock_timestamp()`;
     if (!saved.count) return { status: 'pending' as const };
     return doc ? { status: 'ready' as const, versionId: doc.versionId, text: doc.parseId } :
-      { status: 'processing' as const };
+      { status: unsupported ? 'unsupported' as const : 'processing' as const };
   }
 
   return { migrate, process, get, revision: parser.revision, close: () => sql.end() };
