@@ -38,3 +38,5 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-concurrency=1 --test-isolation
 - [模型管理集成测试](../../../nodejs/services/ai-api/test/model-admin.test.mjs) 六项通过。发布后实际调用命中受限部署，向量和重排执行分别受控。紧急停用拦截后续轮次与能力测试。跨用途优先级、并发与配额生效，价格回滚不改写明细。
 - [浏览器](../../../apps/ai-admin/test/models.test.mjs) 通过双入口验证普通用户拒绝、模型发布、会话用量、审计、回滚与停用。前端两项通过，后端 127 项通过。构建、类型、依赖、契约与本地链接检查通过。
 - 真实 IAM 与供应商联调 **BLOCKED**，缺少注册、授权与供应商配置。仅使用同进程回环演示，未验证跨实例存储。其他回归中 26 项因未提供隔离 PostgreSQL 或 Runner 镜像跳过。
+
+合入 `84b2e20` 后复验模型、记忆、会话、检索与温度分析，38 项通过，独立 Runner 用例跳过。管理端模型 Chrome 测试通过。命令见变更记录。

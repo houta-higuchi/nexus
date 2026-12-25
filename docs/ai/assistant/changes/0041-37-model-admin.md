@@ -32,3 +32,5 @@ Model Core、Assistant Core、AI API、AI Admin、合成装配、测试、契约
 - [管理接口](../../model/openapi.yaml) 和 [AI Admin](../../../../apps/ai-admin/src/views/models/index.vue) 支持逐次计量核对。两次 100 输入和 10 输出按 5 与 7 的单价分别估算为 570，回滚至 1 与 2 的单价后新尝试为 120，旧明细不变。共享并发位按交互优先调度。
 - Node.js 冻结安装、三个受影响包独立构建、类型、依赖方向检查通过，127 项通过，26 项跳过。AI Admin 冻结安装、类型、生产构建与两项 Chrome 测试通过。Markdown 路径与 OpenAPI 引用核对通过。
 - 真实 IAM 与供应商 **BLOCKED**，缺少正式准入和服务绑定。其他用例因未配置专用 PostgreSQL 与隔离计算镜像跳过。仅验证受信合成目录、单进程账本和回环身份。没有接入真实凭据、生产持久化或财务系统。
+
+合入集成基线 `84b2e20` 后，保留个人记忆在发送前的复核，在异步读取偏好后再次检查部署。于 nodejs/ 执行 `node node_modules/typescript/bin/tsc -b services/ai-api`、`node scripts/check-deps.mjs`、`OTEL_TRACES_SAMPLER=always_off node --test --test-concurrency=1 --test-isolation=none services/ai-api/test/{model*,memory,assistant,temperature-analysis,retrieval}.test.mjs`，38 项通过，独立 Runner 镜像用例跳过。于 apps/ai-admin/ 重跑 `node --test test/models.test.mjs` 通过。复核 145 处本地 Markdown 链接与 109 处 OpenAPI 引用。
