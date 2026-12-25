@@ -178,6 +178,8 @@ const assistant = await createAssistantApp({ session, send, tools });
 
 [受控装配与 R2 样本](services/ai-api/test/retrieval.test.mjs)演示如何用 `migrateRetrieval(db)` 建表，通过 `createRetrievalIndex` 绑定租户、代次、模型空间及维度，按解析行和所属条目写入指定版本。数据库客户端由宿主传入，应设置语句超时。正常检索只需读权限。向 `createAssistantApp` 同时传入 `knowledge` 与 `retrieval` 后，仅选库的请求启用 [Pi 检索工具](services/ai-api/src/retrieval.ts)。默认启动不配置数据库。见[查询和降级规则](../docs/ai/knowledge/retrieval.md)。
 
+同一测试还覆盖[按库换代](../docs/ai/knowledge/retrieval.md)。通过 `createIndexRotation(db, source)` 为单个租户和库创建管理对象。受信宿主为 source 提供完整水位和获准版本、按版本读取及评测回调。后台先 `refresh(config, embedding)`，评测成功后 `activate(generation)`。回退使用相同入口。将管理对象作为对应库的 `retrieval` 返回值中的 `index`，并配置覆盖两代空间的模型部署。只运行换代测试时执行 `node --test --test-name-pattern=换代 services/ai-api/test/retrieval.test.mjs`。
+
 ## 合成反馈与诊断
 
 按[反馈契约](../docs/ai/assistant/openapi.yaml)使用 Vue 提交反馈，从独立管理入口 `GET /api/ai-admin/feedback/{feedbackId}` 查看诊断。需要在同一进程显式共享存储，双方传入各自受信会话校验器。默认回环演示仅提供提交。管理权限和保留范围见[评测设计](../docs/ai/evaluation/design.md)。
