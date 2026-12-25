@@ -26,10 +26,14 @@ internal static class ManifestUpgrade
         var retired = (current.Retired ?? []).Union(Keys(previous).Except(incoming)).ToArray();
         var overrides = JsonNode.Parse(current.Overrides ?? "{}")!.AsObject();
         var oldFeatures = Named(previous, "features");
+        var features = Named(next, "features");
         var oldApis = Named(previous, "apis");
         var apis = Named(next, "apis");
         foreach (var (code, api) in apis)
         {
+            if (overrides[code]?["linkedFeatures"] is { } rule &&
+                Leaves(JsonSerializer.SerializeToElement(rule)).Any(feature => !features.ContainsKey(feature)))
+                throw new BusinessException(ManifestErrorCodes.Override);
             if (overrides[code]?["subjects"] is JsonArray subjects &&
                 subjects.Any(x => !Subjects(api).Contains(x!.GetValue<string>())))
                 throw new BusinessException(ManifestErrorCodes.Override);

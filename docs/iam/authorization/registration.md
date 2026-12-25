@@ -103,7 +103,8 @@ P1 工单 01 的发布端由 IAM API 宿主承载，部署前通过 DbMigrator �
 以 `/api/iam/applications/Shop/modules/Goods/manifest` 为例，以下操作均需 IAM.Applications。
 
 - 向 `/preview` 子路径 POST 完整候选清单。响应与当前目录相同，附带 conflict。空值表示本次检查通过，replay 表示重复提交，其他值是冲突或无效声明的错误码。预检不占用基线，发布程序提交时会重新检查。
-- 向 `/overrides/Product.GetList` 子路径 PUT `{"revision":"r1","disabled":true,"subjects":["user"]}`，还须具备 IAM.Roles。整项替换该入口的管理员限制。subjects 必须是声明主体的非空子集，省略时恢复模块声明。disabled 必填，设为 false 时取消管理员停用，不改变模块停用状态。过期 revision 返回 409，需要先重读目录再决定是否提交。安全历史中的 ManifestOverrideChanged 记录目标和版本。
+- 向 `/overrides/Product.GetList` 子路径 PUT `{"revision":"r1","disabled":true,"subjects":["user"]}`，还须具备 IAM.Roles。本次写入同时替换该入口的停用和主体限制。subjects 必须是声明主体的非空子集，省略时恢复模块声明。disabled 必填，设为 false 时取消管理员停用，不改变模块停用状态。过期 revision 返回 409，需要先重读目录再决定是否提交。安全历史中的 ManifestOverrideChanged 记录目标和版本。
+- 对功能级入口还可在同一请求中写入 `linkedFeatures`，例如 `{"revision":"r2","disabled":false,"linkedFeatures":{"operator":"or","children":["Team.View","Directory.View"]}}`。省略关联时保留既有覆盖，显式 null 时恢复模块普通关联。只能引用当前模块已声明的功能，关联变更后原有数据用途的贡献功能仍须有效。不能写入 requiredFeatures 或取消契约必需权限。参见[角色功能与共享详情](api-permission.md#角色功能与共享详情)。
 - 通过同一应用的当前目录和历史快照核对发布声明与覆盖。已移除的功能、API 和资源只在历史中保留，旧编码禁止复用。撤销升级需从当前基线提交兼容的新版本。
 
 本阶段采用保守的升级检查。允许同编码改名、替换路由、收紧主体或停用。已有操作、模式、关联表达式、强制条件和用途须保持一致，不能扩大主体、重启模块已停用的 API 或改变已登记字段的约束。新 API 如关联既有功能须先声明停用。只有完全依赖新功能的功能入口可在升级时直接登记为启用。管理员覆盖与新默认不兼容时，须先审查并处理冲突。清单发布不会授予角色任何新权限。

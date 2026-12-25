@@ -79,3 +79,17 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 成功决策中的 `decisionId` 每次独立生成，`snapshot` 由主体、目录版本、API 与本次实际校验的有效权限集计算，二者都不能用作调用凭据。网关调用凭据缺失或失效时站点返回 503，用户凭据失效返回 401。协议缺失或无法确认时不回退直通转发。
 
 本阶段目录限内置 IAM 管理入口。跨应用发布目录接管、动态覆盖、操作选择器与数据用途策略分别按[阶段计划](tasks.md)实施。
+
+## 角色功能与共享详情
+
+[工单 06](changes/0106-feature-grants.md)在[角色契约](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Roles/IRoleAppService.cs)增加下列 IAM 管理入口。
+
+| 请求 | 条件与效果 |
+| --- | --- |
+| `GET /api/iam/roles/{id}/features/{application}` | 拥有 IAM.Roles 的管理员读取该角色在目标应用内的功能及版本 |
+| `PUT /api/iam/roles/{id}/features/{application}` | 同一权限。提交上次读取的 revision 和完整 features 编码数组。空数组撤销该应用的全部清单功能。版本过期返回 409，须重读后核对 |
+| `GET /api/iam/roles/{id}` | 共享只读详情。要求 IAM.Access 及 IAM 清单中已启用的 IAM.Role.Get 功能级入口。仅返回 id、name，缺声明时拒绝 |
+
+角色分配、应用访问权和内置功能继续由既有入口管理。清单功能按应用、角色标识单独存储。相同编码的清单功能不会赋予内置管理资格。删除后重建同名角色不会继承旧角色的清单功能。部署须先升级 IAM 的 FeatureGrants 迁移。回退前备份 RoleFeatures，降级会删除该表。
+
+对 `PUT /api/iam/users/{id}/roles`，发布前保留 IAM.Users 与 IAM.Roles 双权限门槛，两者可以来自不同直接角色。发布 IAM.User.AssignRoles 后，调用方还必须满足当前目录的 requiredFeatures 与 linkedFeatures。两项均可使用非空 and、or 表达式。强制条件独立判断。角色页只展示关联和要求，实际请求仍以网关、服务端独立检查为准。
