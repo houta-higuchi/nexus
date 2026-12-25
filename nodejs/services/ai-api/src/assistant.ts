@@ -11,7 +11,8 @@ import { ChatError, memoryChatStore, personalChat, type AssistantReleases, type 
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
 import { temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
-import { syntheticTemperature } from '@nexus/tool-core';
+import { temperatureAnalysis } from './temperature-analysis.js';
+import { syntheticTemperature, type AnalysisRunner } from '@nexus/tool-core';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { ChatRetrieval } from './retrieval.js';
@@ -55,9 +56,25 @@ class AssistantController {
   constructor(
     @Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
+    @Inject('Analysis') private readonly analysis: ReturnType<typeof temperatureAnalysis>,
     @Inject('Statistics') private readonly statistics: Statistics | null,
     @Inject('Ledger') private readonly ledger: Metering['ledger'],
   ) {}
+
+  @Post('knowledge-bases/:base/temperature-analyses')
+  calculate(@Req() request: Request, @Param('base') base: string, @Body() body: unknown) {
+    return this.analysis(request, base, { body });
+  }
+
+  @Get('knowledge-bases/:base/temperature-analyses/:id')
+  review(@Req() request: Request, @Param('base') base: string, @Param('id') id: string) {
+    return this.analysis(request, base, { id });
+  }
+
+  @Get('knowledge-bases/:base/temperature-analyses/:id/chart')
+  chart(@Req() request: Request, @Param('base') base: string, @Param('id') id: string) {
+    return this.analysis(request, base, { id, chart: true });
+  }
 
   @Post('knowledge-bases/:id/temperature-statistics')
   @HttpCode(200)
@@ -191,6 +208,7 @@ export function createAssistantApp(options: {
   feedback?: ReturnType<typeof createFeedbackStore>;
   knowledge?: KnowledgeDirectory;
   statistics?: Statistics;
+  analysisRunner?: AnalysisRunner;
   retrieval?: ChatRetrieval;
   allowsSyntheticDevice?: (userId: string, assistantId: string, deviceId: string) => boolean;
   launches?: ReturnType<typeof syntheticLaunches>;
@@ -213,6 +231,7 @@ export function createAssistantApp(options: {
     controllers: [AssistantController],
     providers: [
       { provide: 'Feedback', useValue: options.feedback ?? createFeedbackStore() },
+      { provide: 'Analysis', useValue: temperatureAnalysis(options.statistics, options.analysisRunner) },
       { provide: 'Statistics', useValue: options.statistics ?? null },
       { provide: 'Ledger', useValue: ledger },
       { provide: 'AssistantSession', useValue: options.session },
