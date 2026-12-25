@@ -6,6 +6,10 @@ public sealed class RoleScope
 {
     private readonly Dictionary<string, string>? _settings;
     private readonly string _feature;
+    private readonly Guid? _roleId;
+    private readonly string? _roleName;
+    private readonly long? _roleVersion;
+    private readonly string? _origin;
     private readonly Guid? _organization;
     private readonly string _resource;
     private readonly string _operation;
@@ -14,9 +18,13 @@ public sealed class RoleScope
     private readonly Guid[]? _allowedOrganizations;
 
     public RoleScope(string feature, Guid? organization, string resource, string operation, string purpose,
-        Guid[]? allowedOrganizations = null, RoleFeatures? settings = null)
+        Guid[]? allowedOrganizations = null, RoleFeatures? settings = null, string? origin = null)
     {
         _allowedOrganizations = allowedOrganizations?.ToArray();
+        _roleId = settings?.RoleId;
+        _roleName = settings?.RoleName;
+        _roleVersion = settings?.Version;
+        _origin = origin;
         _settings = settings?.ReadScopes();
         _feature = feature;
         _organization = organization;
@@ -25,6 +33,11 @@ public sealed class RoleScope
         _purpose = purpose;
     }
 
+    public string Feature { get { return _feature; } }
+    public string? Origin { get { return _origin; } }
+    public Guid? RoleId { get { return _roleId; } }
+    public string? RoleName { get { return _roleName; } }
+    public long? RoleVersion { get { return _roleVersion; } }
     public Guid? Organization { get { return _organization; } }
 
     public static string[] PolicyNames(IEnumerable<RoleScope> sources, string application) =>

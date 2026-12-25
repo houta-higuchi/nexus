@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Nexus.Iam.Users;
+using Nexus.Iam.Explanations;
 using Volo.Abp.Authorization;
 using Volo.Abp.Security.Claims;
 using System.Net;
@@ -70,6 +71,10 @@ public sealed class UserFieldTests
         var primaryId = (await admin.GetFromJsonAsync<JsonElement>(orgs))[0].GetProperty("id").GetGuid();
         (await admin.PutAsJsonAsync($"{orgs}/members/{id}", new { primaryId, organizationIds = new[] { primaryId }, version = 0 }))
             .EnsureSuccessStatusCode();
+        var subject = (await admin.GetFromJsonAsync<JsonElement>(Users + "?userName=reader"))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        (await admin.PutAsJsonAsync($"{orgs}/members/{subject}", new { primaryId, organizationIds = new[] { primaryId }, version = 0 }))
+            .EnsureSuccessStatusCode();
         using var publisher = ManifestTests.Publisher(fixture, "release", "UserProfiles", "IAM");
         var manifest = await System.IO.File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "TestData", "user-profiles.json"));
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/UserProfiles/manifest",
@@ -97,6 +102,25 @@ public sealed class UserFieldTests
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(Users)).StatusCode);
         Assert.Equal(0, target.BusinessRequests);
         await fixture.GrantAsync("IAM.Users", "IAM.Roles");
+        const string endpoint = "/api/iam/explanations";
+        ExplainPermissionInput Input(string code) => new ExplainPermissionInput(subject, "IAM", code, code, null, "User", id.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync(endpoint, Input("IAM.User.Get"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync("/api/iam/audit")).StatusCode);
+        Assert.Equal(0, target.BusinessRequests);
+        await fixture.GrantAsync("IAM.Audit");
+        async Task<ExplanationDto> ExplainAsync(string code)
+        {
+            var response = await gateway.PostAsJsonAsync(endpoint, Input(code));
+            response.EnsureSuccessStatusCode();
+            Assert.DoesNotContain(Phone, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<ExplanationDto>())!;
+        }
+        var explanation = await ExplainAsync("IAM.User.Get");
+        Assert.Equal("allow", explanation.Outcome);
+        Assert.Equal("masked", explanation.Fields["phoneNumber"]);
+        Assert.Equal("hidden", explanation.Fields["email"]);
+        Assert.Equal(["name"], (await ExplainAsync("IAM.User.Update")).WritableFields);
+        Assert.Contains("PermissionExplained", await gateway.GetStringAsync("/api/iam/audit"));
         var before = await gateway.GetFromJsonAsync<JsonElement>(role);
         var escalation = new
         {
@@ -143,6 +167,9 @@ public sealed class UserFieldTests
         (await gateway.PutAsJsonAsync(path, new { phoneNumber = (string?)null })).EnsureSuccessStatusCode();
         Assert.Equal(JsonValueKind.Null, (await ReadAsync(gateway)).GetProperty("phoneNumber").ValueKind);
         await GrantAsync("hidden");
+        var changed = await ExplainAsync("IAM.User.Get");
+        Assert.NotEqual(explanation.Revision, changed.Revision);
+        Assert.Equal("hidden", changed.Fields["phoneNumber"]);
         Assert.False((await ReadAsync(gateway)).TryGetProperty("phoneNumber", out _));
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PutAsJsonAsync(path, new { phoneNumber = Phone })).StatusCode);
         var latest = await admin.GetFromJsonAsync<JsonElement>(role);

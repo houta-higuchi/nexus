@@ -151,7 +151,8 @@ paths:
   /authorization/v1/explanations:
     post:
       operationId: explainPermission
-      summary: 仅获授权管理员查询授权来源或按候选配置模拟
+      summary: 有权管理员查询当前有效权限和记录的授权来源
+      description: 本阶段按有效用户、已登记操作和具体记录解释。无业务适配或依赖不可用返回 indeterminate。仅供分析，不能用作执行许可。
       requestBody:
         required: true
         content:
@@ -161,15 +162,15 @@ paths:
               additionalProperties: false
               required: [subject, application, api, operation]
               properties:
-                subject: { type: string }
+                subject: { type: string, format: uuid }
                 application: { type: string }
                 api: { type: string }
                 operation: { type: string }
-                organization: { type: string }
+                organization: { type: string, format: uuid }
                 resource: { type: string }
-                record: { type: string }
-                candidateRevision: { type: string }
-                at: { type: string, format: date-time }
+                record: { type: string, maxLength: 256 }
+                candidateRevision: { type: string, description: 保留给候选模拟，本阶段省略 }
+                at: { type: string, format: date-time, description: 仅支持当前时点，本阶段省略 }
       responses:
         '200':
           description: 经管理范围裁剪的解释，不能用作执行许可
@@ -177,10 +178,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [outcome, reasons, revision]
+                required: [outcome, reasons, revision, fields, writableFields]
                 properties:
                   outcome: { type: string, enum: [allow, deny, indeterminate] }
                   revision: { type: string }
+                  fields:
+                    description: 本行字段读取级别，不含原值
+                    type: object
+                    additionalProperties: { type: string, enum: [plain, masked, hidden] }
+                  writableFields:
+                    type: array
+                    items: { type: string }
                   reasons:
                     type: array
                     items:
@@ -189,8 +197,14 @@ paths:
                       properties:
                         stage: { type: string }
                         code: { type: string }
-                        assignment: { type: string }
-                        rule: { type: string }
+                        assignment: { type: string, nullable: true, description: 可查看的角色名 }
+                        source: { type: string, nullable: true, enum: [global, assignment, position, null] }
+                        organization: { type: string, format: uuid, nullable: true }
+                        feature: { type: string, nullable: true }
+                        rule: { type: string, nullable: true, description: 预置范围或可查看的具名策略引用 }
+        '400': { description: 输入错误或不支持的候选版本与时点 }
+        '403': { description: 缺少解释资格或超出管理委派 }
+        '404': { description: 记录或主体不可见或不存在 }
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:

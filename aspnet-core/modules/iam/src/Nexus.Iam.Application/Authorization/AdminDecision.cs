@@ -1,6 +1,8 @@
 using System.Reflection;
 using Nexus.Application.Contracts.Authorization;
+using Nexus.Iam.Auditing;
 using Nexus.Iam.Manifests;
+using Nexus.Iam.Explanations;
 using Nexus.Iam.Roles;
 using Nexus.Iam.Users;
 using Nexus.Iam.Organizations;
@@ -9,7 +11,7 @@ using Volo.Abp.MultiTenancy;
 
 namespace Nexus.Iam.Authorization;
 
-[ExposeServices(typeof(IAdminDecision))]
+[ExposeServices(typeof(IAdminDecision), typeof(AdminDecision))]
 public sealed class AdminDecision : IAdminDecision, ITransientDependency
 {
     private readonly BusinessOptions business;
@@ -37,16 +39,34 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         this.manifests = manifests;
     }
 
-    public async Task<IReadOnlySet<string>?> DecideAsync(Guid userId, OperationPermissionAttribute requirement,
-        MethodInfo? contract, CancellationToken ct, Guid? organization = null)
+    public Task<IReadOnlySet<string>?> DecideAsync(Guid userId, OperationPermissionAttribute requirement,
+        MethodInfo? contract, CancellationToken ct, Guid? organization = null) =>
+        DecideAsync(userId, requirement, contract, ct, organization, null);
+
+    internal async Task<IReadOnlySet<string>?> DecideAsync(Guid userId, OperationPermissionAttribute requirement,
+        MethodInfo? contract, CancellationToken ct, Guid? organization, ExplanationTrace? trace)
     {
         if (!await roles.IsActiveAsync(userId, ct)) return null;
         var grants = await access.PermissionsAsync(userId, "IAM", ct);
+        trace?.Admission(grants);
         var uses = contract?.GetCustomAttributes<ResourceUseAttribute>().ToArray() ?? [];
         var profile = contract?.DeclaringType == typeof(IUserAppService) && uses.Length > 0;
         if ((uses.Length == 0 || profile) && !requirement.IsGranted(grants)) return null;
         if (uses.Length > 0 && (!grants.Contains("IAM.Access") ||
             contract?.GetCustomAttribute<PermissionApiAttribute>() == null)) return null;
+        if (contract?.DeclaringType == typeof(IExplanationAppService))
+        {
+            // Both the gateway and the service must honor list permissions after each cutover.
+            MethodInfo[] required =
+            [
+                typeof(IAuditAppService).GetMethod(nameof(IAuditAppService.GetListAsync))!,
+                typeof(IRoleAppService).GetMethod(nameof(IRoleAppService.GetListAsync))!,
+                typeof(IUserAppService).GetMethod(nameof(IUserAppService.GetListAsync))!
+            ];
+            foreach (var list in required)
+                if (list.GetCustomAttribute<OperationPermissionAttribute>() is not { } permission ||
+                    await DecideAsync(userId, permission, list, ct) == null) return null;
+        }
         if (contract?.GetCustomAttribute<PermissionApiAttribute>() is not { } declaration) return grants;
 
         var active = (await manifests.CurrentAsync("IAM", ct)).Where(m => !IamMigration.IsCandidate(m)).ToList();
@@ -73,15 +93,24 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
                 return null;
             if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined) return null;
             var primary = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
-            var context = new RowContext(userId, primary, await scoped.HierarchyAsync(ct), clock);
+            var hierarchy = await scoped.HierarchyAsync(ct);
+            var context = new RowContext(userId, primary, hierarchy, clock);
             var sources = await scoped.SourcesAsync(userId, ct);
             var names = RoleScope.PolicyNames(sources, "IAM");
-            var policies = (await roles.PoliciesAsync("IAM", ct, names))
+            var rules = await roles.PoliciesAsync("IAM", ct, names);
+            var policies = rules
                 .ToDictionary(p => p.Scope, p => new RowCondition(p.Read()));
+            var manifest = active.Single(m => m.Module == moduleName);
             if (policies.Count != names.Length ||
-                !await business.IsCurrentAsync(active.Single(m => m.Module == moduleName), api, sources, policies, ct))
+                !await business.IsCurrentAsync(manifest, api, sources, policies, ct))
+            {
+                if (trace != null) trace.Unavailable();
                 return null;
-            var limits = mandatory.Bind("IAM", moduleName, module, await roles.MandatoryAsync("IAM", moduleName, ct));
+            }
+            var ceilings = await roles.MandatoryAsync("IAM", moduleName, ct);
+            var limits = mandatory.Bind("IAM", moduleName, module, ceilings);
+            trace?.Capture(manifest.Revision, api, sources, context,
+                hierarchy, rules, policies, ceilings, limits, organization);
             return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
                 sources, context, policies, limits, moduleName == IamMigration.Profiles);
         }

@@ -94,11 +94,12 @@ public sealed class RowAuthorization
 
     public (string[] Masked, string[] Writable) Describe(Guid? actor, Guid? tenant,
         (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
-        IEnumerable<string> fields, string operation)
+        IEnumerable<string> fields, string operation, (Guid Id, bool Member)? project = null)
     {
         if (_actor != actor || _tenant != tenant || !_fields.TryGetValue(use, out var reads))
             throw new AbpAuthorizationException();
-        var masked = fields.Where(field => reads.IsMasked(organization, owner, field)).ToArray();
+        if (_projectPlans.ContainsKey(use) && project == null) throw new AbpAuthorizationException();
+        var masked = fields.Where(field => reads.IsMasked(organization, owner, field, project.GetValueOrDefault())).ToArray();
         if (!_organizations.Contains(organization) ||
             !_previews.TryGetValue(use, out var hints) || !hints.TryGetValue(operation, out var matches) ||
             !matches(organization, owner) ||

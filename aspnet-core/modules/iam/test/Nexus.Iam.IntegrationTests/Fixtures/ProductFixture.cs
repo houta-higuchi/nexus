@@ -78,6 +78,7 @@ internal sealed class ProductFixture : IAsyncDisposable
         services.AddSingleton(options);
         services.AddSingleton<Nexus.Application.Contracts.Authorization.IPermissionOptionProvider>(options);
         services.AddScoped<ProductRepository>();
+        services.AddScoped<Nexus.Application.Contracts.Authorization.IExplanationResource, ProductExplanationResource>();
         services.AddScoped<ProductService>();
         services.AddSingleton(new MandatoryExecutor("IAM", "Goods", "Product", "Clearance",
             ["Read", "Create", "Edit", "Transfer", "Delete", "Export"], (_, level) => level >= 0));
