@@ -252,7 +252,9 @@ paths:
         普通合成会话支持无附件的 auto 或 selectedOnly（A、B 的 v1 版本，或单独使用 sample-manual 的 v3 版本）。
         装配受控来源与持久读取时，普通会话可用 knowledgeBases 的 latestFileId 明确查询选定库内某文件的最新版本。
         隔离启动会话必须使用 selectedOnly 并按 launchFiles 顺序提交全部文件版本。
-        重新生成与重新分析必须指定原回答，服务端从消息树解析分支和范围。
+        regenerate 与 reanalyze 必须用 parentMessageId 指定同会话中已完成的原回答。
+        不得提交 text、scope、editMessageId 或证据。服务端解析原问题及范围，省略 model 时沿用原选择。
+        两者复用 inputMessageId，在原回答旁建立新分支。重新分析前用户确认原范围，按当前授权重新解析版本。
         重新生成只能复用经复核的原证据。已有活跃主 Run 时新请求返回 409，可显式排队。
       requestBody:
         required: true
@@ -266,7 +268,16 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RunRef' }
         '400': { description: 参数或资源范围无效 }
-        '409': { description: 幂等键异参复用或当前状态不允许操作 }
+        '409':
+          description: 幂等键异参复用、无效父节点、当前状态不允许操作或缺少可复用证据。仅在缺证时返回 reanalyze。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statusCode]
+                properties:
+                  statusCode: { type: integer, enum: [409] }
+                  code: { type: string, enum: [reanalyze] }
         '401': { description: 身份无效 }
         '403': { description: 无应用或操作权限 }
         '404': { description: 资源不存在或不可见 }
@@ -543,6 +554,7 @@ components:
               - required: [text]
               - required: [scope]
               - required: [editMessageId]
+              - required: [skill]
       example:
         requestId: req_01
         intent: ask

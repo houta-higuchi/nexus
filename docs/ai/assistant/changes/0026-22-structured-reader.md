@@ -40,3 +40,14 @@ node --test --test-isolation=none modules/{knowledge,assistant}/core/test/*.test
 在 apps/ai-assistant 运行 `pnpm typecheck`、`pnpm build` 和 `node --test --test-concurrency=1 test/tasks.test.mjs`。
 
 三个后端包的独立构建与类型检查、依赖检查、124 个后端测试和遥测检查通过，未跳过。Vue 类型检查、构建和结构化文档 Chrome 场景通过。检查 112 条 Markdown 本地链接和 83 个 OpenAPI 内部引用，均可解析。T10 真实 IAM 和 File 授权、下载仍为 BLOCKED，合成演示仅验证 [T13](../tasks.md) 本票子集。
+
+### 合并复验
+
+合并 `705ea34` 和 `c6c34f6`，保留 42 的日温度计算导出与 29 的 File 重生成测试。五项 Chrome 任务回归通过，未跳过，含 PDF、图片、Excel、CSV 和结构化文档。更新后重新核对 117 条本地链接和 83 个 OpenAPI 内部引用。依赖检查和三个后端包重新构建通过。后端按下列命令复查涉及合并的调用路径。
+
+```sh
+node --test --test-isolation=none modules/knowledge/core/test/{daily,processing,structured,table}.test.mjs modules/assistant/core/test/evidence.test.mjs services/ai-api/test/{file-reads,temperature-analysis}.test.mjs
+ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev) node --test --test-name-pattern '独立 Runner' services/ai-api/test/temperature-analysis.test.mjs
+```
+
+第一条命令通过 39 项，未配置镜像时跳过 1 项独立 Runner。第二条使用工单 42 的本地开发镜像补跑该项，通过。再次在 apps/ai-assistant 执行 `pnpm typecheck`、`pnpm build` 和 `node --test --test-name-pattern 结构化文档 test/tasks.test.mjs`，均通过。

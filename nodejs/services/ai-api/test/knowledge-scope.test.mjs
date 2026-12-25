@@ -146,3 +146,36 @@ test('指定库只向获准手册版本开放引用，撤销版本后禁止核�
   manual.current = 'v2';
   assert.equal((await request(evidence)).status, 403);
 });
+
+test('原范围没有可复用证据时提示重新分析，确认后按库的当前版重查，不复述旧回答', async t => {
+  const { manual, knowledge } = fixture();
+  manual.fileId = 'sample-manual';
+  manual.current = 'v2';
+  const request = await connect(t, await createAssistantApp({
+    session: async sub => ({ sub, permissions: ['Assistant.Access'] }), knowledge,
+  }));
+  const created = await request('ai/conversations', 'lin', { requestId: 'open', assistantId: 'general' });
+  const path = 'ai/conversations/' + (await created.json()).conversationId + '/messages';
+  const submit = body => request(path, 'lin', { requestId: crypto.randomUUID(), ...body });
+  const finish = async response => {
+    assert.equal(response.status, 202);
+    const run = 'ai/runs/' + (await response.json()).runId;
+    await (await request(run + '/events')).text();
+    return (await request(run)).json();
+  };
+  const original = await finish(await submit({
+    intent: 'ask', text: 'E001 上限？', scope: { mode: 'knowledgeBases', knowledgeBaseIds: ['line'] },
+  }));
+  assert.equal(original.segments[0].evidenceIds.length, 0);
+  const parentMessageId = original.outputMessageId;
+  const rejected = await submit({ intent: 'regenerate', parentMessageId });
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json()).code, 'reanalyze');
+  manual.current = 'v3';
+  const fresh = await finish(await submit({ intent: 'reanalyze', parentMessageId }));
+  assert.equal(fresh.segments[0].text, 'E001 上限为 75℃。');
+  const target = 'ai/runs/' + fresh.runId + '/evidence/' + fresh.segments[0].evidenceIds[0];
+  assert.equal((await (await request(target)).json()).source.versionId, 'v3');
+  manual.current = 'v2';
+  assert.equal((await submit({ intent: 'regenerate', parentMessageId: fresh.outputMessageId })).status, 403);
+});

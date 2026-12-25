@@ -239,3 +239,35 @@ for (const [type, reason] of [
     assert.deepEqual(state.model, []);
   });
 }
+
+integration('File 原答案重生成不唤醒 Worker，重启后引用仍可核验，重新分析重新等待读取', async ({
+  ask, state, wake, request, start, owner,
+}) => {
+  state.available = true;
+  const { runId, path, conversationId } = await ask();
+  await wake(runId);
+  const original = await request(path);
+  const messages = 'conversations/' + conversationId + '/messages';
+  const derive = intent => ({ requestId: randomUUID(), intent, parentMessageId: original.outputMessageId });
+  const body = derive('regenerate');
+  const ref = await request(messages, body);
+  assert.equal(ref.inputMessageId, original.inputMessageId);
+  const copy = 'runs/' + ref.runId;
+  assert.match(await request(copy + '/events'), /75℃/);
+  assert.equal(state.reads.length, 1);
+  assert.equal(state.model.length, 1);
+  const next = await start();
+  assert.deepEqual(await next.request(messages, body), ref);
+  const result = await next.request(copy);
+  const id = result.segments[0].evidenceIds[0];
+  assert.notEqual(id, original.segments[0].evidenceIds[0]);
+  assert.deepEqual((await next.request(copy + '/evidence/' + id)).source, version);
+  const fresh = await next.request(messages, derive('reanalyze'));
+  assert.equal((await next.request('runs/' + fresh.runId)).state, 'WaitingForTask');
+  await next.wake(fresh.runId);
+  assert.equal((await next.request('runs/' + fresh.runId)).state, 'Completed');
+  assert.equal(state.model.length, 2);
+  state.revoked.add(owner);
+  await next.request(messages, derive('regenerate'), owner, 403);
+  await next.request(copy + '/evidence/' + id, undefined, owner, 403);
+});

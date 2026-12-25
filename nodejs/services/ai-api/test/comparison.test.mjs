@@ -8,10 +8,10 @@ let demo;
 before(async () => { demo = await comparisonDemo(); });
 after(async () => demo?.close());
 
-async function ask(t, text, knowledgeBaseIds) {
+async function ask(t, text, knowledgeBaseIds, options = {}) {
   const app = await createAssistantApp({
     session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
-    ...demo.options,
+    ...demo.options, ...options,
   });
   await app.listen(0, '127.0.0.1');
   t.after(() => { demo.blocked.clear(); return app.close(); });
@@ -32,6 +32,10 @@ async function ask(t, text, knowledgeBaseIds) {
   const snapshot = await (await request(path)).json();
   assert.equal(snapshot.state, 'Completed');
   return {
+    request, conversation, snapshot,
+    derive: intent => request(conversation + '/messages', {
+      requestId: randomUUID(), intent, parentMessageId: snapshot.outputMessageId,
+    }),
     events, segments: snapshot.segments, history: () => request(conversation),
     evidence: id => request(path + '/evidence/' + id),
   };
@@ -89,5 +93,38 @@ test('同一问题涉及两版手册和上报时，保留冲突，分别标注�
   for (const [manual, inference] of [[older, first], [newer, second]]) {
     assert.match(inference.text, /仍需现场核实/);
     assert.deepEqual(inference.citations, [...manual.citations, ...readings.citations]);
+  }
+});
+
+test('复用设备上报和条款不再检索，重新分析重新取数，撤权后两份引用与重生成均拒绝', async t => {
+  let embeddings = 0;
+  const { request, derive, snapshot } = await ask(t, '核对 E001 故障上报与手册', ['current'], {
+    retrieval() {
+      const { index, embedding } = demo.options.retrieval();
+      return { index, embedding: { ...embedding, send(...args) { embeddings++; return embedding.send(...args); } } };
+    },
+  });
+  const runs = [snapshot];
+  for (const intent of ['regenerate', 'reanalyze']) {
+    const response = await derive(intent);
+    assert.equal(response.status, 202);
+    const path = 'runs/' + (await response.json()).runId;
+    const stream = await (await request(path + '/events')).text();
+    assert.equal(embeddings, intent === 'regenerate' ? 1 : 2);
+    assert.match(stream, /75℃/);
+    assert.match(stream, /76℃/);
+    const current = await (await request(path)).json();
+    assert.equal(current.state, 'Completed');
+    const ids = current.segments.flatMap(s => s.evidenceIds);
+    assert.equal(new Set(ids).size, 2);
+    assert.ok(!runs.some(run => run.segments.some(s => s.evidenceIds.some(id => ids.includes(id)))));
+    runs.push(current);
+  }
+  demo.blocked.add('E001');
+  assert.equal((await derive('regenerate')).status, 403);
+  for (const run of runs) {
+    const path = 'runs/' + run.runId;
+    assert.equal((await request(path + '/events')).status, 403);
+    assert.equal((await request(path + '/evidence/' + run.segments[0].evidenceIds[0])).status, 403);
   }
 });

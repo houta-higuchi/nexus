@@ -45,7 +45,7 @@ async function fixture(t, options = {}) {
     assert.equal(snapshot.state, 'Completed');
     return { ...snapshot, answer: snapshot.segments.map(s => s.text).join('') };
   }
-  return { ask, reads, ledger };
+  return { ask, reads, ledger, request, conversationId };
 }
 
 test('个人会话只查设备，追问再对照手册，各轮共用受控计量且范围收窄后隔离', async t => {
@@ -115,4 +115,29 @@ test('同问设备与手册时不采信模型编造的全量结论', async t => 
   assert.equal(calls, 3);
   assert.match(turn.answer, /缺失 2 条[\s\S]*手册 V3/);
   assert.doesNotMatch(turn.answer, /全部正常|SECRET/);
+});
+
+test('自动范围重新分析只公布明确只读的工具，旧回答不再送入模型', async t => {
+  const sent = [];
+  const { ask, request, conversationId } = await fixture(t, {
+    tools: () => () => ['write', 'read'].map(name => ({
+      name, readOnly: name === 'read', description: name,
+      parameters: { type: 'object', properties: {} },
+      async execute() { throw Error('不应执行'); },
+    })),
+    send: async ({ parts }) => {
+      sent.push(parts);
+      return '先明确会议目标。\n列出待决定的问题，给每项分配时间。\n散会前确认负责人和截止日期。';
+    },
+  });
+  const first = await ask('会议');
+  const { runId } = await (await request('conversations/' + conversationId + '/messages', {
+    requestId: 'repeat', intent: 'reanalyze', parentMessageId: first.outputMessageId,
+  })).json();
+  await (await request('runs/' + runId + '/events')).text();
+  assert.equal((await (await request('runs/' + runId)).json()).state, 'Completed');
+  const tools = parts => JSON.parse(parts.find(part => part.kind === 'tools').content).map(tool => tool.name);
+  assert.deepEqual(tools(sent[0]), ['write', 'read']);
+  assert.deepEqual(tools(sent[1]), ['read']);
+  assert.doesNotMatch(JSON.stringify(sent[1]), /散会前确认/);
 });

@@ -48,6 +48,7 @@ export function catalogSkills({ skills, catalog, context }: SkillCatalog, fallba
       required.some(ref => ref.name === tool.name && ref.version === tool.version)
     ).map(tool => ({
       ...tool,
+      readOnly: tool.name === 'device_query' && tool.version === '1',
       async execute(input, id, signal) {
         const text = await tool.execute(input, id, signal);
         const result: ToolResult = JSON.parse(text);

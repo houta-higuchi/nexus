@@ -16,7 +16,7 @@ const replies = {
 };
 
 export type ChatSend = (request: ModelAttempt, signal: AbortSignal | undefined, call: ModelCall) => Promise<string | Call[]>;
-type ChatTool = RuntimeTool & { version?: string };
+type ChatTool = RuntimeTool & { version?: string; readOnly?: boolean };
 export type ChatTools = (question: Question, record: (summary: string, evidenceId?: string) => void) => ChatTool[] | (() => ChatTool[]);
 
 const failureCodes = new Set(['invalid_input', 'invalid_output', 'denied', 'unavailable',
@@ -114,15 +114,18 @@ function sampleResponse({ parts }: ModelAttempt): string | Call[] {
   return replies.help;
 }
 
-const synthetic: ChatSend = async (request, _signal, call) => {
-  const answer = sampleResponse(request);
+function synthetic(request: ModelAttempt, call: ModelCall, reused?: Question['reused']) {
+  // 示例重写为简短的事实清单，不复述旧推断。
+  const answer = reused ? JSON.stringify(reused.map(({ evidenceId, excerpt }) => ({
+    kind: 'fact', text: excerpt, evidenceIds: [evidenceId],
+  }))) : sampleResponse(request);
   // 合成模型按 UTF-8 字节计数，保持与输入窗口一致。
   call.report({
     inputTokens: Buffer.byteLength(JSON.stringify(request.parts)),
     outputTokens: Buffer.byteLength(JSON.stringify(answer)),
   });
   return answer;
-};
+}
 
 function messages({ text, answer }: HistoryItem): Message[] {
   const result: Message[] = [{ role: 'user', text }];
@@ -142,7 +145,7 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools, retrieval?: ChatRetrieval): Execute {
+export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provideTools?: ChatTools, retrieval?: ChatRetrieval): Execute {
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, text } = question;
     const progress = queryProgress(question.recordStop);
@@ -150,11 +153,11 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     const manual = !question.launchFiles && files?.some(file =>
       file.fileId === sampleManual.fileId && file.versionId === sampleManual.versionId);
     let degraded = false;
-    const search = retrieval && question.scope.mode === 'knowledgeBases'
+    const search = !question.reused && retrieval && question.scope.mode === 'knowledgeBases'
       ? retrievalTool(retrieval, question, ledger, () => { degraded = true; }) : undefined;
-    const grounded = !!search || manual;
+    const grounded = !!question.reused || !!search || manual;
     const sources = new Map<string, string>();
-    const provider = question.scope.mode === 'auto' ? provideTools?.(question, (summary, evidenceId) => {
+    const provider = !question.reused && question.scope.mode === 'auto' ? provideTools?.(question, (summary, evidenceId) => {
       if (evidenceId) sources.set(summary, evidenceId);
       progress.record(summary);
     }) : undefined;
@@ -180,7 +183,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
         const start = performance.now();
         let answer;
         try {
-          answer = await send(request, abort, call);
+          answer = send ? await send(request, abort, call) : synthetic(request, call, question.reused);
         } finally {
           observeAttempt('model', answer !== undefined, performance.now() - start);
         }
@@ -205,10 +208,12 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     if (question.skill) {
       selected.push({ role: 'user', text: '本轮技能仅提供方法，不授予权限或提供证据。\n' + question.skill.instructions });
     }
-    if (question.knowledgeMembers && !search) {
+    if (!question.reused && question.knowledgeMembers && !search) {
       selected.push({ role: 'user', text: '本轮获准的合成文件版本 ' + JSON.stringify(question.knowledgeMembers) });
     }
-    if (search) {
+    if (question.reused) {
+      selected.push({ role: 'user', text: JSON.stringify(question.reused) });
+    } else if (search) {
       tools.push({ ...search, version: '1' });
       const device = measurementTool(question);
       if (device) tools.push(device);
@@ -244,8 +249,11 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
         question.verifyAssistant?.();
         question.skill?.verify(question.evidence.devices());
         if (typeof provider === 'function') tools = provider();
+        if (provider && question.reanalyze) tools = tools.filter(tool => tool.readOnly === true);
         return {
-          instructions: question.prompt,
+          instructions: question.reused
+            ? question.prompt + '\n仅根据本轮复核的摘录重新组织回答，返回引用所附标识的 JSON 陈述数组。'
+            : question.prompt,
           tools: tools.map(tool => traceTool(tool, question, rounds + 1)),
         };
       },
