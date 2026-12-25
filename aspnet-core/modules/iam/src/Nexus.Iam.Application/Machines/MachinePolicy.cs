@@ -22,29 +22,35 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
         this.audit = audit;
     }
 
-    public async Task<(string Revision, JsonElement[] Apis)> RoutesAsync(string application, CancellationToken ct)
+    public Task<(string Revision, JsonElement[] Apis)> RoutesAsync(string application, CancellationToken ct) =>
+        EntriesAsync(application, "http", ct);
+
+    private async Task<(string Revision, JsonElement[] Apis)> EntriesAsync(string application, string entryKind,
+        CancellationToken ct)
     {
         var active = await manifests.CurrentAsync(application, ct);
         var apis = active.SelectMany(m => m.Effective().GetProperty("apis").EnumerateArray())
-            .Where(api => !api.TryGetProperty("entryKind", out var kind) || kind.GetString() == "http").ToArray();
+            .Where(api => (api.TryGetProperty("entryKind", out var kind) ? kind.GetString() : "http") == entryKind).ToArray();
         return (PermissionManifest.CatalogRevision(active), apis);
     }
 
     public async Task<string?> EvaluateAsync(Guid machineId, string clientId, string application, string api,
-        string operation, string stage, string revision, string decisionId, CancellationToken ct)
+        string operation, string stage, string revision, string decisionId, CancellationToken ct, Guid? taskId = null)
     {
-        var (current, entries) = await RoutesAsync(application, ct);
+        var (current, entries) = await EntriesAsync(application, stage == "task" ? "task" : "http", ct);
         if (current != revision) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var entry = entries.SingleOrDefault(e => e.GetProperty("code").GetString() == api);
         var resolved = await manager.ResolveAsync(clientId, application, ct);
         string? snapshot = null;
         if (resolved is { } actor && actor.Identity.Id == machineId &&
+            (stage != "task" || taskId.HasValue && actor.Identity.Kind == "service" &&
+                entry.ValueKind == JsonValueKind.Object && entry.GetProperty("mode").GetString() == "service") &&
             FeatureRule.Allows(entry, operation, actor.Roles.SelectMany(r => r.Features).ToHashSet(StringComparer.Ordinal),
                 actor.Identity.Kind) && entry.GetProperty("uses").GetArrayLength() == 0)
         {
             snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
-                application, api, operation, machineId, clientId, stage, revision, actor.Identity.Version,
+                application, api, operation, machineId, clientId, stage, revision, taskId, actor.Identity.Version,
                 roles = actor.Roles.OrderBy(r => r.RoleId).Select(r => new { r.RoleId, r.Version })
             })));
         }
@@ -53,7 +59,7 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
             Action = snapshot == null ? "MachineDenied" : "MachineAllowed", ClientId = application,
             UserName = $"machine:{machineId:D}",
             ExtraProperties = { ["TargetId"] = entry.ValueKind == JsonValueKind.Object ? api : "unknown",
-                ["After"] = $"{stage} {clientId} {decisionId} {revision} {snapshot}" }
+                ["After"] = $"{stage} {clientId} {decisionId} {revision} {snapshot}" + (taskId == null ? "" : $" {taskId:D}") }
         });
         return snapshot;
     }

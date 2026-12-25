@@ -18,15 +18,17 @@ internal sealed class MachineDecision
     private readonly ICorrelationIdProvider correlations;
     private readonly IHttpClientFactory clients;
     private readonly IMachinePolicy policy;
+    private readonly Authorization.UserTaskDecision tasks;
     private readonly IUnitOfWorkManager units;
 
     public MachineDecision(IConfiguration configuration, ICorrelationIdProvider correlations, IHttpClientFactory clients,
-        IMachinePolicy policy, IUnitOfWorkManager units)
+        IMachinePolicy policy, IUnitOfWorkManager units, Authorization.UserTaskDecision tasks)
     {
         this.configuration = configuration;
         this.correlations = correlations;
         this.clients = clients;
         this.policy = policy;
+        this.tasks = tasks;
         this.units = units;
     }
 
@@ -72,6 +74,7 @@ internal sealed class MachineDecision
         var ct = http.RequestAborted;
         if (!http.Request.HasJsonContentType()) return Failure(http, 400, "Request");
         string? api, revision, operation, application, stage;
+        Guid? taskId = null;
         try
         {
             var body = await http.Request.ReadFromJsonAsync<JsonElement>(ct);
@@ -84,8 +87,20 @@ internal sealed class MachineDecision
                 || string.IsNullOrWhiteSpace(operation) || string.IsNullOrWhiteSpace(application)
                 || string.IsNullOrWhiteSpace(revision) || body.GetProperty("capabilities").GetArrayLength() != 0
                 || body.EnumerateObject().Count() != 8) return Failure(http, 400, "Request");
-            if (application != executor["Application"] || stage is not ("service" or "gateway")
-                || stage != executor["Stage"] || body.GetProperty("mode").GetString() != "machine")
+            var mode = body.GetProperty("mode").GetString();
+            if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
+                return Failure(http, 403, "Operation");
+            if (executor["TaskApi"] != null)
+            {
+                if (executor["ClientId"] == null)
+                    return await tasks.DecideAsync(http, executor, application, api, operation, stage, mode, revision);
+                if (stage != "task" || mode != "machine" || api != executor["TaskApi"] ||
+                    executor["Source"] != null || executor["Worker"] != null ||
+                    !Guid.TryParseExact(http.Request.Headers["X-Nexus-Task-Id"], "D", out var id) || id == Guid.Empty)
+                    return Failure(http, 403, "Operation");
+                taskId = id;
+            }
+            else if (stage is not ("service" or "gateway") || mode != "machine")
                 return Failure(http, 403, "Operation");
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
@@ -111,15 +126,21 @@ internal sealed class MachineDecision
             var machineId = subject.GetProperty("machineId").GetGuid();
             var clientId = subject.GetProperty("clientId").GetString();
             if (machineId == Guid.Empty || string.IsNullOrWhiteSpace(clientId)) return Failure(http, 503, "Unavailable");
+            if (taskId.HasValue && clientId != executor["ClientId"]) return Failure(http, 403, "Subject");
             var decisionId = Guid.NewGuid().ToString("N");
             using var unit = units.Begin(new AbpUnitOfWorkOptions
             {
                 IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
             });
             var snapshot = await policy.EvaluateAsync(machineId, clientId, application, api, operation,
-                stage, revision, decisionId, ct);
+                stage, revision, decisionId, ct, taskId);
             await unit.CompleteAsync(ct);
             if (snapshot == null) return Failure(http, 403, "Operation");
+            if (taskId is Guid task)
+            {
+                http.Response.Headers["X-Nexus-Task-Actor"] = machineId.ToString("D");
+                http.Response.Headers["X-Nexus-Task-Id"] = task.ToString("D");
+            }
             return Results.Ok(new
             {
                 schemaVersion = "1.0", decisionId, revision, snapshot, stage, api, operation, plans = Array.Empty<object>()

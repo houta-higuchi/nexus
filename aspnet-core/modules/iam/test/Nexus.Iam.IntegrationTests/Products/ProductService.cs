@@ -46,4 +46,10 @@ public class ProductService : ApplicationService, IProductAppService
         products.TransferAsync(name, input, ct);
 
     public virtual Task DeleteAsync(string name, CancellationToken ct) => products.DeleteAsync(name, ct);
+
+    public virtual Task<int> BatchUpdateAsync(ProductBatchInput input, CancellationToken ct) =>
+        products.BatchUpdateAsync(input, ct);
+
+    public virtual Task<int> BatchDeleteAsync(ProductBatchInput input, CancellationToken ct) =>
+        products.BatchDeleteAsync(input, ct);
 }

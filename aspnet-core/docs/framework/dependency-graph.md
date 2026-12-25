@@ -59,7 +59,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.File.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
 | [Nexus.File.HttpApi.Host](../../services/src/Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.HttpApi, Nexus.File.Storage |
 | [Nexus.File.Worker](../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj) | Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.Storage |
-| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
+| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
 
 ## 自动检查
 

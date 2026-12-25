@@ -114,3 +114,16 @@
 已有记录未命中操作范围时，仅通过该操作的 `Product/Read/Visibility` 判断是否可见。可见返回 403，不可见与不存在均返回 404。入口资格不足时网关直接拒绝。
 
 商品仓储按调用者实际提交的字段和 EF Core 跟踪到的变更字段共同检查。更新与删除均带原 PostgreSQL 行版本条件。在查询后、保存前发生并发变更时，旧请求返回 409，客户端应重新读取。数据库的行版本和授权版本相互独立。
+
+## 隔离商品服务的同步批量操作
+
+批量请求沿用商品主键 `name` 作为 ID。批量操作和单条操作分别配置范围。
+
+- 批量编辑走 `POST /api/iam/products/batch/update`，使用功能 `Update` 和操作 `IAM.Product.BatchUpdate`，按 `Product/Edit/Save` 检查原记录及结果。`changes` 只接受 `quantity`，不能附带组织、所有者等字段。
+- 批量删除走 `POST /api/iam/products/batch/delete`，使用功能 `Delete` 和操作 `IAM.Product.BatchDelete`，按 `Product/Delete/Original` 检查原记录。请求仅提交选择条件或 ID，不接受修改内容。
+
+两类操作使用相同的选择与提交规则。
+
+- 条件选择使用普通字段数量下限。例如 `{"minQuantity":2,"changes":{"quantity":10}}` 只在编辑范围内选择数量至少为 2 的商品。
+- 明确 ID 使用 `{"ids":["A","D"],"changes":{"quantity":10}}`。相同 ID 按一次处理。任何 ID 未获授权，整批都不提交。对未获授权的目标只按该批量操作的 `Product/Read/Visibility` 判断可见性。若有不存在或不可见的目标，统一返回 404。其余越权返回 403。
+- 两种选择方式必须且只能使用一种。同步请求最多提交 1000 个 ID 或命中 1000 条可操作记录，超限返回 400，不截断提交。成功时返回实际改动的记录数，写入相同数量不计入。全部修改使用一次 EF Core 保存，任一写入出现行版本冲突时整批回滚并返回 409。

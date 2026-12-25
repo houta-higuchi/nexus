@@ -17,6 +17,7 @@ public class NexusIamHttpApiModule : AbpModule
     {
         context.Services.AddScoped<Machines.MachineDecision>();
         context.Services.AddScoped<AdminSession>();
+        context.Services.AddScoped<UserTaskDecision>();
         context.Services.AddSingleton<AdminRoutes>();
         context.Services.AddScoped<GatewayDecision>();
         context.Services.AddScoped<AdminFilter>();

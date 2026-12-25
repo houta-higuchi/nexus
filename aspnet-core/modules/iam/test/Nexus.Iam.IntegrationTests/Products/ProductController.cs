@@ -54,4 +54,12 @@ public class ProductController : ControllerBase, IProductAppService
 
     [HttpDelete("{name}")]
     public Task DeleteAsync(string name, CancellationToken ct) => service.DeleteAsync(name, ct);
+
+    [HttpPost("batch/update")]
+    public Task<int> BatchUpdateAsync([FromBody] ProductBatchInput input, CancellationToken ct) =>
+        service.BatchUpdateAsync(input, ct);
+
+    [HttpPost("batch/delete")]
+    public Task<int> BatchDeleteAsync([FromBody] ProductBatchInput input, CancellationToken ct) =>
+        service.BatchDeleteAsync(input, ct);
 }
