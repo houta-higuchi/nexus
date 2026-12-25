@@ -123,12 +123,49 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.ToTable("Organizations");
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Organizations.Position", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("RoleIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Positions");
+                });
+
             modelBuilder.Entity("Nexus.Iam.Organizations.UserMembership", b =>
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.PrimitiveCollection<Guid[]>("OrganizationIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.PrimitiveCollection<Guid[]>("PositionIds")
                         .IsRequired()
                         .HasColumnType("uuid[]");
 
@@ -144,6 +181,10 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.HasIndex("OrganizationIds");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OrganizationIds"), "gin");
+
+                    b.HasIndex("PositionIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PositionIds"), "gin");
 
                     b.HasIndex("PrimaryId");
 
@@ -186,6 +227,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("GrantedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -210,6 +254,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.Property<Guid>("RoleId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -221,9 +268,12 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
 
                     b.HasIndex("UserId", "OrganizationId", "RoleId")
                         .IsUnique()
-                        .HasFilter("\"RevokedAt\" IS NULL");
+                        .HasFilter("\"RevokedAt\" IS NULL AND \"EndsAt\" IS NULL");
 
-                    b.ToTable("ScopedRoleAssignments");
+                    b.ToTable("ScopedRoleAssignments", t =>
+                        {
+                            t.HasCheckConstraint("CK_ScopedRole_Window", "(\"StartsAt\" IS NULL AND \"EndsAt\" IS NULL)\nOR (\"StartsAt\" IS NOT NULL AND \"EndsAt\" IS NOT NULL AND \"StartsAt\" < \"EndsAt\")");
+                        });
                 });
 
             modelBuilder.Entity("Nexus.Iam.Sessions.UnifiedSession", b =>
@@ -1869,6 +1919,15 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Organizations.Position", b =>
+                {
+                    b.HasOne("Nexus.Iam.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nexus.Iam.Organizations.UserMembership", b =>
