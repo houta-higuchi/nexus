@@ -127,3 +127,26 @@ test('会话按助手与当前权限发现，Pi 加载一次方法，引用来�
     await api(path, { ...ask, requestId: 'new', parentMessageId: run.outputMessageId }, 403);
   }
 });
+
+test('技能测量仅复用已核验证据，重新分析重新查询，原权限撤销后三个分支均不可见', async t => {
+  const { admin, api, revoke } = await start(t);
+  const { files } = (await admin()).builtins[0];
+  await admin(change('save', 0, { files, required: ['device_query'], assistantIds: ['repair'] }));
+  await admin(change('test', 1));
+  await admin(change('publish', 2));
+  const { conversationId } = await api('conversations', { requestId: 'create', assistantId: 'repair' }, 201);
+  const path = 'conversations/' + conversationId + '/messages';
+  const ask = { intent: 'ask', text: '核对 E001 故障', scope: { mode: 'auto' }, skill: name };
+  const runs = [];
+  for (const intent of ['ask', 'regenerate', 'reanalyze']) {
+    const body = intent === 'ask' ? ask : { intent, parentMessageId: runs[0].outputMessageId };
+    const { runId } = await api(path, { ...body, requestId: intent }, 202);
+    assert.match(await api('runs/' + runId + '/events'), /76℃/);
+    const run = await api('runs/' + runId);
+    assert.ok(run.segments[0].evidenceIds.length);
+    runs.push(run);
+  }
+  await api(path, { requestId: 'extra', intent: 'regenerate', parentMessageId: runs[0].outputMessageId, skill: name }, 400);
+  revoke();
+  for (const run of runs) await api('runs/' + run.runId, undefined, 403);
+});

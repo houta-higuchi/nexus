@@ -35,7 +35,7 @@ async function chat(t, send) {
     assert.deepEqual(history.turns.at(-1).segments, snapshot.segments);
     return { path, stream, snapshot, history };
   }
-  return { ask, api };
+  return { ask, api, conversation };
 }
 
 test('选定文本由 Pi 读取，E001 引用复用编号，原版本源行仅对该会话用户和执行开放', async t => {
@@ -91,4 +91,48 @@ test('实发全部 SSE 帧、快照和历史均拦截错值、未知与跨 Run �
   assert.match(stream, /未通过核验/);
   assert.ok(snapshot.segments.every(s => s.kind === 'gap' && s.evidenceIds.length === 0));
   for (const id of ids) assert.equal((await api(path + '/evidence/' + id)).status, 404);
+});
+
+test('重新生成只给模型复核后的摘录和新标识，兄弟回答保留原提问，不声明工具或混入原结论', async t => {
+  const attempts = [];
+  let oldId;
+  const { ask, api, conversation } = await chat(t, async ({ parts }) => {
+    attempts.push(parts);
+    if (attempts.length === 1) return [{ name: 'readAlarmLimit', args: {}, id: 'read' }];
+    if (attempts.length === 2) {
+      const item = JSON.parse(JSON.parse(parts.at(-1).content).text);
+      oldId = item.evidenceId;
+      return JSON.stringify([{ kind: 'inference', text: '超过上限可能触发报警，实际原因仍需现场记录核实。', evidenceIds: [oldId] }]);
+    }
+    const [item] = JSON.parse(JSON.parse(parts.at(-2).content).text);
+    return JSON.stringify([
+      { kind: 'fact', text: item.excerpt, evidenceIds: [item.evidenceId] },
+      { kind: 'fact', text: item.excerpt, evidenceIds: [oldId] },
+      { kind: 'fact', text: 'E001 上限为 85℃。', evidenceIds: [item.evidenceId] },
+    ]);
+  });
+  const original = await ask('E001 上限');
+  const body = { requestId: 'again', intent: 'regenerate', parentMessageId: original.snapshot.outputMessageId };
+  const response = await api(conversation + '/messages', body);
+  assert.equal(response.status, 202);
+  const ref = await response.json();
+  assert.equal(ref.inputMessageId, original.snapshot.inputMessageId);
+  assert.deepEqual(await (await api(conversation + '/messages', body)).json(), ref);
+  const path = 'runs/' + ref.runId;
+  const events = await (await api(path + '/events')).text();
+  assert.equal(attempts.length, 3);
+  assert.deepEqual(attempts[2].map(part => part.kind), ['system', 'user', 'user']);
+  assert.doesNotMatch(JSON.stringify(attempts[2]), /触发报警/);
+  assert.ok(!JSON.stringify(attempts[2]).includes(oldId));
+  assert.match(events, /75℃/);
+  assert.doesNotMatch(events, /85℃/);
+  const { turns } = await (await api(conversation)).json();
+  assert.deepEqual(turns[0], original.history.turns[0]);
+  assert.equal(turns[1].parentMessageId, turns[0].parentMessageId);
+  assert.equal(turns[1].segments[1].kind, 'gap');
+  const [newId] = turns[1].segments[0].evidenceIds;
+  assert.notEqual(newId, oldId);
+  assert.equal((await api(path + '/evidence/' + oldId)).status, 404);
+  const prior = await (await api(original.path + '/evidence/' + oldId)).json();
+  assert.deepEqual(await (await api(path + '/evidence/' + newId)).json(), { ...prior, evidenceId: newId });
 });
