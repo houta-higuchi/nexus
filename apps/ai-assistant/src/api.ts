@@ -1,6 +1,8 @@
 export type Model = 'auto' | 'fast' | 'deep' | { model: string };
-export type Assistant = { assistantId: string; name: string; models: Model[] };
+export type Assistant = { assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
 export type Scope = { mode: 'auto' } | {
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+} | {
   mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
 };
 export type Citation = { evidenceId: string; number: number };

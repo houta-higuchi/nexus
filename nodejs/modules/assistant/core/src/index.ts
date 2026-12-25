@@ -2,7 +2,7 @@ import { ChatError } from './error.js';
 import type { ReadTasks } from './tasks.js';
 export { ChatError };
 
-import type { LaunchFile, syntheticLaunches } from './launch.js';
+import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
 export { EvidenceBook, alarmInference, type VerifiedClaim } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
@@ -11,6 +11,11 @@ import { Run, type Execute, type Scope } from './run.js';
 export { fitHistory, type HistoryItem } from './context.js';
 export type { Execute, Question, Frame, Scope } from './run.js';
 import { isModelSelection, type ModelSelection } from '@nexus/model-contracts';
+
+export interface KnowledgeDirectory {
+  list(sub: string, assistantId: string): { id: string; name: string }[];
+  resolve(sub: string, assistantId: string, ids: string[]): Version[] | undefined;
+}
 
 export interface Principal {
   sub: string;
@@ -52,6 +57,12 @@ function parseScope(value: unknown, launchFiles?: LaunchFile[]): Scope {
           file.fileId === files[i]!.fileId && file.versionId === files[i]!.versionId)) throw new ChatError(400);
     return { mode: 'selectedOnly', files };
   }
+  if (fields(value, ['mode', 'knowledgeBaseIds']) && value.mode === 'knowledgeBases') {
+    const ids = value.knowledgeBaseIds;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(identifier) ||
+        new Set(ids).size !== ids.length) throw new ChatError(400);
+    return { mode: 'knowledgeBases', knowledgeBaseIds: [...ids] };
+  }
   if (fields(value, ['mode']) && value.mode === 'auto') return { mode: 'auto' };
   if (!fields(value, ['mode', 'files']) || value.mode !== 'selectedOnly' ||
       !Array.isArray(value.files) || !value.files.length || value.files.length > 2) throw new ChatError(400);
@@ -70,6 +81,10 @@ function parseScope(value: unknown, launchFiles?: LaunchFile[]): Scope {
 }
 
 function compatible(previous: Scope, current: Scope) {
+  if (previous.mode === 'knowledgeBases' || current.mode === 'knowledgeBases') {
+    return previous.mode === 'knowledgeBases' && current.mode === 'knowledgeBases' &&
+      previous.knowledgeBaseIds.every(id => current.knowledgeBaseIds.includes(id));
+  }
   if (previous.mode === 'auto' || current.mode === 'auto') return previous.mode === current.mode;
   return previous.files.every(old => current.files.some(file =>
     old.fileId === file.fileId && old.versionId === file.versionId));
@@ -103,8 +118,25 @@ export function memoryChatStore() {
   };
 }
 
-export function personalChat(execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>, tasks?: ReadTasks) {
+export function personalChat(
+  execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>,
+  knowledge?: KnowledgeDirectory, tasks?: ReadTasks,
+) {
   const { runs, conversations, created } = store;
+
+  function resolveKnowledge(row: Conversation, scope: Scope) {
+    if (scope.mode !== 'knowledgeBases') return;
+    const versions = knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds);
+    if (!versions) throw new ChatError(403);
+    return versions;
+  }
+
+  function verifyKnowledge(row: Conversation, run: Run) {
+    if (!run.knowledgeMembers) return;
+    const current = resolveKnowledge(row, run.scope);
+    if (!current || !run.knowledgeMembers.every(old => current.some(file =>
+      old.fileId === file.fileId && old.versionId === file.versionId))) throw new ChatError(403);
+  }
 
   async function sync(user: Principal, id: string) {
     if (!tasks) return;
@@ -146,7 +178,7 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
   function authorizedRun(user: Principal, runId: string) {
     const run = runs.get(runId);
     if (!run) throw new ChatError(404);
-    owned(user, run.conversationId);
+    verifyKnowledge(owned(user, run.conversationId), run);
     return run;
   }
 
@@ -181,13 +213,17 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
     const { requestId, text, parentMessageId, editMessageId, model = 'auto' } = body;
     if (!isModelSelection(model)) throw new ChatError(400);
     const scope = parseScope(body.scope, row.launchFiles);
+    const knowledgeMembers = resolveKnowledge(row, scope);
     const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope]);
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
     const options = granted(user, row.assistantId).models;
     if (!options.some(item => typeof model === 'string' ? model === item :
       typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
-    if (existing) return existing.accepted ?? existing.ref;
+    if (existing) {
+      verifyKnowledge(row, existing);
+      return existing.accepted ?? existing.ref;
+    }
     const previous = [...row.runs.values()];
     if (previous.at(-1)?.active || row.queue[0] !== queued) throw new ChatError(409);
     if (editMessageId) {
@@ -203,17 +239,19 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
     for (const turn of previous.reverse()) {
       if (!parent) break;
       if (turn.state !== 'Completed' || turn.outputMessageId !== parent) continue;
-      if (compatible(turn.scope, scope)) ancestors.push(turn);
-      else filtered++;
+      if (compatible(turn.scope, scope)) {
+        verifyKnowledge(row, turn);
+        ancestors.push(turn);
+      } else filtered++;
       parent = turn.parentMessageId;
     }
     if (parent) throw new ChatError(409);
     if (!execute || runs.size >= 5000 || previous.length >= 200) throw new ChatError(503);
 
     const question = { userId: user.sub, assistantId: row.assistantId, temporary: row.temporary, text, model, scope };
-    const calls = tasks?.plan(question);
+    const calls = scope.mode === 'knowledgeBases' ? undefined : tasks?.plan(question);
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
-    const run = new Run(id, fingerprint, text, model, scope, parentMessageId);
+    const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers);
     row.runs.set(requestId, run);
     runs.set(run.ref.runId, run);
     if (calls && tasks) {
@@ -232,6 +270,8 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
     void run.start({
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
       temporary: row.temporary, text, model, scope, history, filtered,
+      knowledgeMembers: structuredClone(knowledgeMembers),
+      verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
       evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordContext: snapshot => run.contexts.push(snapshot),
@@ -252,7 +292,8 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
       if (!tasks) throw new ChatError(404);
       return tasks.store.ack(user.sub, id);
     },
-    assistants: (user: Principal) => structuredClone(available(user)),
+    assistants: (user: Principal) => structuredClone(available(user)).map(item => knowledge
+      ? { ...item, knowledgeBases: knowledge.list(user.sub, item.assistantId) } : item),
     create(user: Principal, body: unknown) {
       if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||
         !identifier(body.requestId) || !identifier(body.assistantId) ||
@@ -339,7 +380,9 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
       };
     },
     read(user: Principal, id: string) {
-      const { conversationId, assistantId, temporary, runs, queue, rejected, launchFiles } = owned(user, id);
+      const row = owned(user, id);
+      const { conversationId, assistantId, temporary, runs, queue, rejected, launchFiles } = row;
+      for (const run of runs.values()) verifyKnowledge(row, run);
       const turns = [...runs.values()].map(run => ({
         ...run.snapshot(), parentMessageId: run.parentMessageId, text: run.text, model: run.model, scope: structuredClone(run.scope),
       }));

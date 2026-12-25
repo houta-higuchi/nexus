@@ -47,3 +47,5 @@ done
 合入 `4609449`，保留 18 的来源校验和 19 的证据投影，任务列表同时按当前可用助手过滤。重新按锁文件安装，执行 `node scripts/check-deps.mjs`、`tsc -b services/ai-api`、Assistant Core 与 ai-api 的 `tsc -p <目录> --noEmit`，均通过。执行 `node --test --test-concurrency=1 modules/assistant/core/test/*.test.mjs services/ai-api/test/{tasks,launch,controls,evidence}.test.mjs`，18 项通过，无跳过。变更文档 90 条相对链接与 OpenAPI YAML 本地引用通过。
 
 在 Vue 应用重跑类型检查、生产构建与全部 5 项 Chrome 集成测试，均通过，无跳过。
+
+合入 `7250f8b` 后保留知识库授权与恢复入口。指定知识库仍走原有授权路径，持久计划不接管。复跑 `tsc -b services/ai-api`、`node --test --test-concurrency=1 services/ai-api/test/{tasks,knowledge-scope}.test.mjs` 和 Vue 应用的 `node --test --test-concurrency=1 test/{chat,tasks}.test.mjs`，4 项后端、2 项 Chrome 均通过。复查 94 条相对链接与 OpenAPI 本地引用均通过。

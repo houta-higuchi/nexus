@@ -1,5 +1,6 @@
 // 显式启动的回环 BFF 测试替身。独立进程、合成账号，不连接真实 IAM。
 import { setTimeout as delay } from 'node:timers/promises';
+import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
 import { syntheticLaunches } from '@nexus/assistant-core';
 import { createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
@@ -16,6 +17,7 @@ const launches = process.argv[3] === 'files' ? syntheticLaunches((sub, file) => 
 }) : undefined;
 const app = await createAssistantApp({
   readTasks: process.argv[3] === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
+  knowledge,
   launches,
   tools: syntheticChatTools([...users.keys()]),
   // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。

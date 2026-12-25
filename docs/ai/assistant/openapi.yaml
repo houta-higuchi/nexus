@@ -49,7 +49,7 @@ paths:
   /api/ai/assistants:
     get:
       operationId: listAssistants
-      summary: 当前用户获准的助手与可选模型
+      summary: 当前用户获准的助手、模型与知识库
       responses:
         '200':
           description: 按配置顺序返回
@@ -63,6 +63,15 @@ paths:
                   properties:
                     assistantId: { $ref: '#/components/schemas/Id' }
                     name: { type: string }
+                    knowledgeBases:
+                      description: 装配知识库时返回当前用户与助手均获准的范围。
+                      type: array
+                      items:
+                        type: object
+                        required: [id, name]
+                        properties:
+                          id: { $ref: '#/components/schemas/Id' }
+                          name: { type: string }
                     models:
                       type: array
                       items: { $ref: '#/components/schemas/ModelSelection' }
@@ -324,7 +333,9 @@ components:
           uniqueItems: true
           items: { $ref: '#/components/schemas/FileRef' }
         knowledgeBaseIds:
+          description: 全局选择提交本次助手目录列出的全部获准 ID。当前合成环境只接受选库，不接受同时附加文件。
           type: array
+          maxItems: 100
           minItems: 1
           uniqueItems: true
           items: { $ref: '#/components/schemas/Id' }

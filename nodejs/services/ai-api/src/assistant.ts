@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ChatError, memoryChatStore, personalChat, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
+import { ChatError, memoryChatStore, personalChat, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
@@ -123,6 +123,7 @@ class AssistantModule {}
 
 export function createAssistantApp(options: {
   session: Session;
+  knowledge?: KnowledgeDirectory;
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
@@ -143,7 +144,7 @@ export function createAssistantApp(options: {
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
-        useFactory: () => personalChat(chatExecutor(ledger, options.send, options.tools), store, options.launches, options.readTasks),
+        useFactory: () => personalChat(chatExecutor(ledger, options.send, options.tools), store, options.launches, options.knowledge, options.readTasks),
       },
     ],
   }, adapter, { logger: false, abortOnError: false });

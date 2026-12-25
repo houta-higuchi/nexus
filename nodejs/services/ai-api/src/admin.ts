@@ -1,12 +1,14 @@
 import {
-  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
+  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Param, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
+import type { createKnowledgeDirectory } from '@nexus/knowledge-core';
 import type { FastifyRequest } from 'fastify';
 
+type Knowledge = ReturnType<typeof createKnowledgeDirectory>;
 type Principal = { sub: string; permissions: readonly string[] };
 type AdminSession = (token: string) => Promise<Principal | null>;
 type Catalog = ReturnType<typeof createToolCatalog>;
@@ -36,7 +38,17 @@ class AdminGuard {
 @Controller('api/ai-admin')
 @UseGuards(AdminGuard)
 class AdminController {
-  constructor(@Inject('ToolCatalog') private readonly catalog: Catalog) {}
+  constructor(
+    @Inject('ToolCatalog') private readonly catalog: Catalog,
+    @Inject('Knowledge') private readonly knowledge: Knowledge | null,
+  ) {}
+
+  @Get('knowledge-bases/:id/members')
+  members(@Req() request: Request, @Param('id') id: string) {
+    const members = this.knowledge?.members(request.principal, id);
+    if (!members) throw new ForbiddenException();
+    return members;
+  }
 
   @Get('tools/releases')
   releases(@Req() request: Request) {
@@ -66,8 +78,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, catalog = createToolCatalog() }: {
-  session: AdminSession; catalog?: Catalog;
+export function createAdminApp({ session, knowledge, catalog = createToolCatalog() }: {
+  session: AdminSession; catalog?: Catalog; knowledge?: Knowledge;
 }) {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
@@ -79,6 +91,7 @@ export function createAdminApp({ session, catalog = createToolCatalog() }: {
     providers: [
       { provide: 'AdminSession', useValue: session },
       { provide: 'ToolCatalog', useValue: catalog },
+      { provide: 'Knowledge', useValue: knowledge ?? null },
     ],
   }, adapter, { logger: false, abortOnError: false });
 }
