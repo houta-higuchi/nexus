@@ -121,3 +121,11 @@ SigNoz 运行器在重放前记下 Unix 毫秒时间 `start`，调用 `test_iam.
 uv run --with openapi-spec-validator --with openapi-schema-validator --with pyyaml modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_contract.py
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ManifestTests|FullyQualifiedName~Architecture'
 ```
+
+## 跨实例授权失效
+
+[授权集成测试](Authorization/) 使用额外的独立 Redis 以及 `rabbitmq:4.2.9-management`，容器通过随机映射端口与临时凭据隔离，测试不使用外部代理。验证缓存命中、共享角色和成员撤权、应用停用、授权缓存故障、权威版本不可用、事务回滚及消息载荷。在 `aspnet-core/` 下执行以下专项。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~IntegrationTests.Authorization|FullyQualifiedName~SiteSessionTests|FullyQualifiedName~GatewayAuthorizationTests'
+```

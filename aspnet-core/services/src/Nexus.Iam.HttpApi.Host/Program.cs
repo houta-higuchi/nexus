@@ -7,6 +7,8 @@ using Nexus.Iam.HttpApi.Host.BackgroundServices;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
 using Volo.Abp.Tracing;
+using Volo.Abp.EventBus.RabbitMq;
+using Volo.Abp.Modularity.PlugIns;
 
 namespace Nexus.Iam.HttpApi.Host;
 
@@ -40,7 +42,14 @@ public static class IamHost
                 options.TrustOrigin(issuer, () => correlations.Get());
             });
         configure?.Invoke(builder.WebHost);
-        await builder.AddApplicationAsync<NexusIamHttpApiHostModule>();
+        var notify = builder.Configuration.GetValue<bool>("Authorization:Notifications:Enabled");
+        await builder.AddApplicationAsync<NexusIamHttpApiHostModule>(options =>
+        {
+            if (notify) options.PlugInSources.AddTypes(typeof(AbpEventBusRabbitMqModule));
+        });
+        if (notify)
+            builder.Services.AddNexusPeriodicWorker<PermissionChangeJob>(options =>
+                options.Period = TimeSpan.FromSeconds(5));
         // 监测服务先启动、后停止，覆盖清理任务的首轮执行和停机取消。
         builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
         {
