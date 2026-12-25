@@ -22,7 +22,9 @@
 
 ## 最终实施结果
 
-实施中。工单树基线 1340c61，包含工单 24。
+工单树基线 1340c61，包含工单 24。已同步工单 26 和 28。按批准范围增加[资源强制策略](../policy-engine.md#资源强制策略)、独立管理资格、策略版本与审计，管理端通过资源编码读取并编辑公司 UUID、最高密级和已登记执行器。普通角色与执行器只能在强制条件内提供访问。隔离商品中的公司采用组织标识，密级使用服务端数据。未对现有应用自动创建策略，未给初始管理员自动授予专门权限。
+
+策略存储独立于 API 覆盖和普通角色共享策略。清单仅发布执行器名称，已有清单协议仍拒绝内嵌 mandatory 与 mandatoryBindings。升级后若已绑定的执行器缺失或不再满足能力，授权时拒绝执行。平台管理员只能给他人授予专门角色，已设管理委派的账号不能维护全局上限。
 
 ### T14 策略版本与绑定参数
 
@@ -52,6 +54,8 @@
 
 在 apps/iam-admin 使用 Node 24.19.0、pnpm 10.33.4。离线锁定安装后运行 `corepack pnpm exec node --test tests/mandatory-policies.test.mjs`，首次读取应用编码控件得到 0，预期 1。增加独立路由、表单与弹窗后 1/1 通过。浏览器使用拦截响应验证按资源读取、编辑回填、409 保留输入、放弃后重读与提交新版本。真实 HTTP 和隔离数据库由上面的管理与执行测试覆盖。
 
+管理端 `corepack pnpm typecheck` 通过。首次 `corepack pnpm test` 与其他工作树的浏览器同时运行，宿主负载过高，主动停止本轮并等待空闲。该轮不计通过。
+
 ### T21 回归
 
 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore` 过滤 Products.MandatoryPolicyTests、Concurrent_membership_removals、Unavailable_substitute、IntegrationTests.Architecture 和 Role_editor_can_share。11/11 通过，无跳过。包含不可用候补、并发撤销最后管理员、共享条件、模块装配及真实接口描述。PositionApiTests.cs 第 67 行仍有既存 CS8604 警告。
@@ -62,15 +66,13 @@
 
 同步 a3ebea0 后，新增强制策略与继承资源的交叉用例。首次执行 MandatoryRowTests 时，直接投影子项未提供主项公司与密级却能取得字段。修复后子项投影同时检验主项强制条件和主项用途范围，缺失映射时拒绝。对 `framework/test/Nexus.Application.Tests` 筛选 MandatoryRowTests 和 ResourceUseTests，4/4 通过。
 
-管理端 `corepack pnpm typecheck` 通过。首次 `corepack pnpm test` 与其他工作树的浏览器同时运行，宿主负载过高，主动停止本轮并等待空闲。该轮不计通过。
-
 商品网关首次请求超密级主项的明细得到 403，预期 404。继承查询未传递主项安全映射，导致该用途无法执行。补齐 FilterInherited 的主项公司和密级表达式，并将同一主项值用于子项字段校验。
+
+同步 a3ebea0 后重新构建 IAM 集成工程，0 错误、既存 CS8604 警告 1 个。框架专项 4/4，网关 Products.MandatoryPolicyTests 和 Parent_and_direct_part 2/2 通过。读取密级过高的主项明细返回 404，放宽密级后同一请求成功，跨公司明细仍返回 404。普通角色管理员删除专门管理角色和给自己分配该角色均被拒绝。
 
 ### 管理资格与范围摘要
 
 补充 Domain.Tests 的 MandatoryPolicyTests 和 ScopedRoleTests。首次检查岗位及组织来源时，摘要中出现了只允许直接全局角色提供的 IAM.MandatoryPolicies。实际管理操作原本只查直接全局角色。范围摘要同步限制后 4/4 通过，选择组织前后均不显示无效来源。
-
-同步 a3ebea0 后重新构建 IAM 集成工程，0 错误、既存 CS8604 警告 1 个。框架专项 4/4，网关 Products.MandatoryPolicyTests 和 Parent_and_direct_part 2/2 通过。读取密级过高的主项明细返回 404，放宽密级后同一请求成功，跨公司明细仍返回 404。普通角色管理员删除专门管理角色和给自己分配该角色均被拒绝。
 
 ### 工单 28 联合验证
 
@@ -81,3 +83,9 @@
 利用已完成的依赖构建，串行运行 `dotnet build modules/iam/src/Nexus.Iam.Application -m:1 --no-restore --no-dependencies` 和同参数的 IAM 集成工程构建，0 错误，集成保留既存 CS8604。用 cmp 比较两处应用 DLL 相同后，重新执行 Products.MandatoryPolicyTests 和 IntegrationTests.Architecture。5 项架构检查通过。1 项网关测试在委派设置前查询策略遇到 503，未执行到新断言，该轮网关验证不计通过。
 
 保持相同二进制、超时及断言，执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore --no-build --filter FullyQualifiedName~Products.MandatoryPolicyTests` 单独重跑，1/1 通过。授予专门角色时可读取、修改策略，设置管理委派后同一账号 GET、PUT 都返回 403。
+
+### 合并后的前端与回归检查
+
+在 apps/iam-admin 设置 RAYON_NUM_THREADS=2、GOMAXPROCS=2，串行执行 `corepack pnpm typecheck`、`corepack pnpm test`、`corepack pnpm build`。类型检查、生产构建和全量自动化测试通过，46/46，无失败、跳过或取消。含强制策略冲突、管理委派和角色共享条件组。日志包含输入校验用例触发的提示和一次 ResizeObserver 未投递通知，测试未失败。
+
+在集成基线 3bedbc6 上重新运行 `dotnet test test/Nexus.Architecture.Tests -m:1 --no-restore`，159/159 通过，未跳过。检查本工单涉及的 9 份 Markdown 文档相对路径和 `git diff --check` 通过。工单 27 的四项验收均完成。
