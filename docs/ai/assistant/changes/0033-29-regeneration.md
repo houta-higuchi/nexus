@@ -60,3 +60,5 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/assista
 在 nodejs 执行 `pnpm install --frozen-lockfile --offline`、依赖检查、AI API 构建、两个受影响包类型检查，并运行 `node --test --test-isolation=none modules/assistant/core/test/*.test.mjs services/ai-api/test/{skills,branches,evidence,multi-turn,knowledge-scope,comparison,file-reads}.test.mjs`，46 项通过。OpenAPI 与本地文档链接检查通过。
 
 在 apps/ai-assistant 重跑 `pnpm typecheck`、`pnpm build` 和 `node --test --test-concurrency=1 test/{chat,skills}.test.mjs`，两个 Chrome 场景通过。
+
+同步 `705ea34` 后，重新执行 `node_modules/.bin/tsc -b services/ai-api` 和 `node --test --test-isolation=none modules/assistant/core/test/personal.test.mjs services/ai-api/test/{evidence,knowledge-scope,skills,temperature-analysis}.test.mjs`，17 项通过，独立 Runner 需要额外环境变量。按[工单 42](0046-42-reproducible-computation.md)设置 ANALYSIS_TEST_IMAGE，再用 `node --test --test-isolation=none --test-name-pattern '独立 Runner' services/ai-api/test/temperature-analysis.test.mjs` 复验该项通过。
