@@ -18,9 +18,14 @@ public class ProductService : ApplicationService, IProductAppService
     public virtual Task<ProductCard?> CardAsync(string name, CancellationToken ct) =>
         products.CardAsync(name, ct);
 
-    public virtual async Task<ProductPage> ListAsync(int skip, int take, CancellationToken ct)
+    public virtual Task<ProductPage> ListAsync(int skip, int take, string? term, string[]? command, CancellationToken ct) =>
+        PageAsync(products.Search(term, command), skip, take, ct);
+
+    public virtual Task<ProductPage> CombinedAsync(CancellationToken ct) =>
+        PageAsync(products.Query(), 0, 20, ct);
+
+    private static async Task<ProductPage> PageAsync(IQueryable<Product> rows, int skip, int take, CancellationToken ct)
     {
-        var rows = products.Query();
         var total = await rows.CountAsync(ct);
         var sum = await rows.SumAsync(p => p.Quantity, ct);
         var items = await rows.OrderBy(p => p.Name).Skip(Math.Max(0, skip))
@@ -28,14 +33,12 @@ public class ProductService : ApplicationService, IProductAppService
         return new ProductPage(total, sum, items);
     }
 
-    public virtual Task<string?> DetailAsync(string name, CancellationToken ct) => products.FindAsync(name, ct);
+    public virtual Task<string?> DetailAsync(string name, CancellationToken ct) => products.FindNameAsync(name, ct);
 
-    public virtual Task<string?> EditAsync(string name, CancellationToken ct) => products.FindAsync(name, ct);
+    public virtual Task<string?> EditAsync(string name, CancellationToken ct) => products.FindNameAsync(name, ct);
 
     public virtual Task<string[]> ExportAsync(CancellationToken ct) =>
         products.Query().OrderBy(p => p.Name).Select(p => p.Name).ToArrayAsync(ct);
-
-    public virtual Task<ProductPage> CombinedAsync(CancellationToken ct) => ListAsync(0, 20, ct);
 
     public virtual Task CreateAsync(ProductInput input, CancellationToken ct) => products.CreateAsync(input, ct);
 

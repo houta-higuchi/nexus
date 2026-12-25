@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Nexus.Application.Authorization;
 using Nexus.Iam.Errors;
 using Volo.Abp;
@@ -10,14 +11,16 @@ namespace Nexus.Iam.IntegrationTests.Products;
 
 public sealed class ProductRepository
 {
+    private readonly MemoryCache costs;
     private readonly ProductDatabase database;
     private readonly AuthorizationExecution<RowAuthorization> execution;
     private readonly ICurrentUser actor;
     private readonly ICurrentTenant tenant;
 
     public ProductRepository(ProductDatabase database, AuthorizationExecution<RowAuthorization> execution,
-        ICurrentUser actor, ICurrentTenant tenant)
+        ICurrentUser actor, ICurrentTenant tenant, MemoryCache costs)
     {
+        this.costs = costs;
         this.database = database;
         this.execution = execution;
         this.actor = actor;
@@ -32,8 +35,42 @@ public sealed class ProductRepository
         return new Nexus.Iam.Pagination.PageResultDto<ProductCard>(count, await ProjectAsync(page, "List", ct));
     }
 
-    internal async Task<ProductCard?> CardAsync(string name, CancellationToken ct) =>
-        (await ProjectAsync(Query("Detail").Where(p => p.Name == name), "Detail", ct)).SingleOrDefault();
+    internal async Task<ProductCard?> CardAsync(string name, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var query = Query("Detail").Where(p => p.Name == name);
+        var item = await query.Select(p => new
+        {
+            p.Name, p.OrganizationId, p.OwnerId, p.Level, p.CustomerPhone, Version = EF.Property<uint>(p, "Version")
+        }).SingleOrDefaultAsync(ct);
+        if (item == null) return null;
+
+        var use = ("Product", "Read", "Detail");
+        ProductCard Project(decimal? cost)
+        {
+            var (fields, actions) = rows.Project(actor.Id, tenant.Id, use, item.OrganizationId, item.OwnerId,
+                new() { ["name"] = item.Name, ["customerPhone"] = item.CustomerPhone, ["costAmount"] = cost },
+                (item.OrganizationId, item.Level));
+            return new ProductCard(fields, actions);
+        }
+
+        // A visible null keeps its key. Hidden costs must never open the cache.
+        var preview = Project(null);
+        if (!preview.Fields.ContainsKey("costAmount")) return preview;
+
+        var key = (tenant.Id, actor.Id, rows.Operation, use, item.Name, item.Version);
+        if (costs.TryGetValue(key, out decimal? cached)) return Project(cached);
+
+        // On a miss read only the same authorized version. Never cache the card or phone.
+        var current = await query.Where(p => EF.Property<uint>(p, "Version") == item.Version)
+            .Select(p => new { p.CostAmount }).SingleOrDefaultAsync(ct);
+        if (current == null) return null;
+        var card = Project(current.CostAmount);
+        if (card.Fields.TryGetValue("costAmount", out var value))
+            costs.Set(key, (decimal?)value, new MemoryCacheEntryOptions().SetSize(1)
+                .SetAbsoluteExpiration(TimeSpan.FromMinutes(5)));
+        return card;
+    }
 
     private async Task<ProductCard[]> ProjectAsync(IQueryable<Product> query, string purpose, CancellationToken ct)
     {
@@ -49,6 +86,18 @@ public sealed class ProductRepository
         }).ToArray();
     }
 
+    internal IQueryable<Product> Search(string? term, string[]? command)
+    {
+        var source = Query("List");
+        if (command is null or [])
+            return string.IsNullOrEmpty(term) ? source : source.Where(p => p.Name.Contains(term));
+
+        if (command is not ["search"]) throw new AbpAuthorizationException();
+        var escaped = (term ?? "").Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
+        var pattern = "%" + escaped + "%";
+        return source.Where(p => EF.Functions.Like(p.Name, pattern, "!"));
+    }
+
     internal IQueryable<Product> Query(string? purpose = null)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
@@ -57,7 +106,7 @@ public sealed class ProductRepository
             company: p => p.OrganizationId, level: p => p.Level);
     }
 
-    internal async Task<string?> FindAsync(string name, CancellationToken ct)
+    internal async Task<string?> FindNameAsync(string name, CancellationToken ct)
     {
         var edit = execution.Current?.Operation == "IAM.Product.Edit";
         var item = await Query(edit ? "Load" : "Detail").Where(p => p.Name == name)
