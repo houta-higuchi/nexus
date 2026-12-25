@@ -38,3 +38,28 @@ AI Admin 按工具展示来源、定义版本、可用实例、最近登记时�
 | 紧急停用 | 平台保留停用记录，旧实例心跳、滚动回退和自动登记只更新可用性 | 下一次发现与执行均被拒绝。无法核实当前开关时关闭调用，恢复需显式启用 |
 
 这组规则允许在单体内先用数据库发布修订和进程内缓存实现。新增代码工具需要部署其实现。已有受信 HTTP 服务可通过配置开放选定操作，无需为每个业务接口改动主循环。
+
+## Phase 1 合成设备接入
+
+[工单 09](../assistant/changes/0013-09-device-query.md)提供进程内 Local 目录。在 [Node.js 工作区](../../../nodejs/README.md)构建后用 `pnpm --filter @nexus/tool-core test` 复现。[公开入口](../../../nodejs/modules/tool/core/src/index.ts)供宿主装配，示例使用隔离身份。
+
+```ts
+import { createToolCatalog, deviceQuery } from '@nexus/tool-core';
+
+const catalog = createToolCatalog();
+const device = deviceQuery();
+catalog.deploy(device);
+const subject = { tenantId: 'factory', subjectId: 'user', assistantId: 'repair' };
+catalog.configure(device.definition, [{ ...subject, maxRisk: 1 }]);
+
+const run = catalog.beginRun({
+  ...subject, runId: 'example', maxCalls: 3,
+  scope: () => ({ permissions: ['device.read'], resources: ['E001'] }),
+});
+```
+
+- 部署按名称和版本登记，相同定义重放不改策略，同版异定义拒绝。新版本默认关闭。由部署方配置授权列表，空列表停用该版本。同名工具当前只能开放一个版本。
+- 每个 Run 建立一次执行入口。宿主每轮向 Pi 提供 `run.discover()`，执行时经同一 `run.invoke(ref, input, callId, signal)` 复核版本、主体、权限、范围和剩余次数。`scope` 由宿主读取当前授权，无法确认时拒绝。ToolCall 在进入业务前占用次数，同一 Run 内重复 ID 被拒绝。
+- `device_query` 版本 `1` 只接受设备编号 `code` 和 UTC 秒级时间 `from`、`to`，左闭右开。E001 在 2026 年 1 月 1～3 日零时分别为 75、76、70℃。合成规则以大于 75℃ 判定超限。4～5 日缺记录，覆盖数按时点统计并列明缺失时间。样本外区间返回成功空集合。
+- 设备结果在返回模型前检查结构、条数、时间范围和重复时点。部分成功使用 `partial`。受控失败使用 `failed` 及稳定错误码，区分五秒超时、取消、未知结果等情况。RuntimeTool 将业务状态作为 JSON 结果交给模型，Pi 协议错误另由运行时处理。执行器不重试。
+- 本阶段只验证本地模型和合成服务，未开放生产查询。目录、次数和重复调用保护均在内存中，跨重启恢复依赖任务检查点。实例健康、管理发布及 HTTP 工具留给后续阶段。

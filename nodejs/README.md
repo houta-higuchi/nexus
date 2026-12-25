@@ -11,6 +11,7 @@
 | 了解模块职责、授权和依赖 | [总体架构](../docs/ai/architecture.md) · [架构取舍](../docs/ai/adr/0001-runtime.md) |
 | 新增 NestJS 模块、接口或工具 | [本目录开发规范](AGENTS.md) · [仓库规范](../AGENTS.md) |
 | 理解提问、等待和恢复 | [会话设计](../docs/ai/assistant/design.md) · [运行时](../docs/ai/agent-runtime/design.md) · [接口草案](../docs/ai/assistant/openapi.yaml) |
+| 装配 Local 工具与合成设备 | [工具目录与执行入口](../docs/ai/tool/design.md) · [Pi 查询和拒绝用例](modules/tool/core/test/device.test.mjs) |
 | 规划开发与验收 | [开发规格](../.scratch/ai-assistant/spec.md) · [分阶段验收](../docs/ai/assistant/tasks.md) |
 
 ## 代码放在哪里
@@ -39,6 +40,7 @@ pnpm --filter @nexus/model-core build
 pnpm --filter @nexus/probe-contracts build
 pnpm --filter @nexus/probe-core build
 pnpm --filter @nexus/agent-runtime build
+pnpm --filter @nexus/tool-core build
 pnpm --filter @nexus/ai-api build
 pnpm build
 pnpm typecheck
