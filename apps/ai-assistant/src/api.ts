@@ -1,7 +1,7 @@
 export type Model = 'auto' | 'fast' | 'deep' | { model: string };
 export type Assistant = { assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
 export type Scope = { mode: 'auto' } | {
-  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[]; latestFileId?: string;
 } | {
   mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
 };
@@ -32,8 +32,8 @@ export type LaunchFile = { fileId: string; versionId: string; title: string };
 export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
 export class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(({
+  constructor(readonly status: number, code?: string) {
+    super(code === 'reanalyze' ? '原依据缺失或已失效，请重新分析。' : ({
       401: '登录已过期，请刷新页面重新登录。', 403: '没有访问权限。', 404: '会话不存在或不可访问。',
       409: '会话已更新，请刷新后继续。', 400: '请检查问题和模型选择。',
     } as Record<number, string>)[status] ?? '服务暂时不可用，请稍后重试。');
@@ -47,7 +47,10 @@ async function call(path: string, body?: object | null) {
     method: 'POST', headers: { 'X-Nexus-CSRF': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new HttpError(response.status);
+  if (!response.ok) {
+    const error = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
+    throw new HttpError(response.status, error?.code);
+  }
   return response;
 }
 

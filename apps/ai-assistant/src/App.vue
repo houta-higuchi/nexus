@@ -246,6 +246,46 @@ async function load() {
   }
 }
 
+async function submit(data: object) {
+  const key = JSON.stringify(data);
+  if (pending?.key !== key) pending = { key, id: crypto.randomUUID() };
+  const result = await request<Pick<Turn, 'runId' | 'inputMessageId'>>(
+    '/api/ai/conversations/' + encodeURIComponent(conversationId.value) + '/messages',
+    { requestId: pending.id, ...data },
+  );
+  pending = undefined;
+  return result;
+}
+
+function describeScope(source: Scope) {
+  if (source.mode === 'auto') return '自动范围（仅重新执行获准的只读查询）';
+  if (source.mode === 'knowledgeBases') {
+    const names = source.knowledgeBaseIds.map(id => bases.value.find(item => item.id === id)?.name ?? id);
+    return names.join('、') + (source.latestFileId ? ' · ' + source.latestFileId + ' 最新版' : '（重新核对版本）');
+  }
+  return source.files.map(({ fileId, versionId }) => {
+    const name = launchFiles.value?.find(item => item.fileId === fileId)?.title ??
+      (fileId === 'sample-manual' ? '合成设备手册' : fileId);
+    return name + ' · ' + versionId;
+  }).join('、');
+}
+
+async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
+  if (busy.value || blocked.value || !turn.outputMessageId) return;
+  if (intent === 'reanalyze' && !window.confirm('确认按原提问和以下范围重新分析？\n' + describeScope(turn.scope))) return;
+  busy.value = true;
+  error.value = '';
+  try {
+    await submit({ intent, parentMessageId: turn.outputMessageId });
+    refresh();
+  } catch (reason) {
+    fail(reason);
+    if (intent === 'regenerate' && reason instanceof HttpError && reason.status === 403) {
+      error.value = '无法确认原依据的访问权限，请重新选择获准资料后重新分析。';
+    }
+  }
+}
+
 async function send() {
   const text = question.value.trim();
   if (!text || emptyScope.value || !assistant.value || busy.value || blocked.value) return;
@@ -265,17 +305,11 @@ async function send() {
       text, model: model.value, parentMessageId, editMessageId: editing.value?.inputMessageId,
       intent: 'ask', scope: pinned.value ?? scope.value,
     };
-    const key = JSON.stringify(data);
-    if (pending?.key !== key) pending = { key, id: crypto.randomUUID() };
-    const ref = await request<Pick<Turn, 'runId' | 'inputMessageId'>>(
-      '/api/ai/conversations/' + encodeURIComponent(conversationId.value) + '/messages',
-      { requestId: pending.id, ...data },
-    );
+    const ref = await submit(data);
     turns.value.push({
       ...ref, text, parentMessageId, model: data.model, scope: data.scope,
       state: 'Running', segments: [], sequence: '0',
     });
-    pending = undefined;
     selectBranch(turns.value.at(-1));
     watchTurn();
   } catch (reason) {
@@ -369,7 +403,13 @@ onUnmounted(() => closeStream?.());
                   v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" />
               </span>
             </div>
-            <AnswerFeedback v-if="turn.state === 'Completed' && turn.outputMessageId" :run-id="turn.runId" @denied="commandError" />
+            <template v-if="turn.state === 'Completed' && turn.outputMessageId">
+              <div class="actions">
+                <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>
+                <button :disabled="busy || !!editing" @click="derive(turn, 'reanalyze')">重新分析</button>
+              </div>
+              <AnswerFeedback :run-id="turn.runId" @denied="commandError" />
+            </template>
             <small v-if="progress(turn)" role="status">{{ progress(turn) }}</small>
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>

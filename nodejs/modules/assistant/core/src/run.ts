@@ -27,6 +27,8 @@ export interface ToolAttempt {
   outcome: string;
 }
 export type Question = {
+  reanalyze?: boolean;
+  reused?: ReturnType<EvidenceBook['rebind']>;
   evidence: EvidenceBook;
   userId: string;
   runId: string;

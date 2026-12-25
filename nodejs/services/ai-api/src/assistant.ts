@@ -43,7 +43,7 @@ class SessionGuard {
 @Catch(ChatError)
 class ChatErrors implements ExceptionFilter {
   catch(error: ChatError, host: ArgumentsHost) {
-    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status });
+    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status, code: error.code });
   }
 }
 

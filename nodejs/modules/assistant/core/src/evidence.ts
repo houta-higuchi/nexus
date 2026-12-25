@@ -85,6 +85,7 @@ function gap(hasSource: boolean): VerifiedClaim {
 
 export class EvidenceBook {
   private readonly entries = new Map<string, {
+    origin?: { runId: string; evidenceId: string };
     runId: string; toolCallId: string; source: Source; fingerprint: string;
   }>();
 
@@ -93,6 +94,22 @@ export class EvidenceBook {
   save(evidenceIds: string[]) {
     const ids = new Set(evidenceIds);
     return [...this.entries].filter(([id]) => ids.has(id));
+  }
+
+  // 调用方已复核原执行权限。逐条验证实际发布的引用，再为本轮分配独立标识。
+  rebind(original: EvidenceBook, ids: string[]) {
+    return [...new Set(ids)].map(evidenceId => {
+      const prior = original.entries.get(evidenceId);
+      if (!prior || prior.runId !== original.runId ||
+          createHash('sha256').update(prior.source.excerpt).digest('hex') !== prior.fingerprint) {
+        throw new Error('原依据无效');
+      }
+      const item = 'deviceId' in prior.source
+        ? this.registerMeasurements(prior.toolCallId, prior.source)
+        : this.register(prior.toolCallId, prior.source);
+      this.entries.get(item.evidenceId)!.origin = { runId: prior.runId, evidenceId };
+      return item;
+    });
   }
 
   // 仅供受信工具适配器登记。给模型的投影不含跳转地址、来源元数据或调用身份。
