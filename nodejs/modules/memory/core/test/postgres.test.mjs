@@ -25,3 +25,23 @@ test('PostgreSQL 重启恢复偏好，并发写入保留一次修订，跨实例
   await right.change(scope, { action: 'clear', version: 2 });
   assert.deepEqual(await left.recall(scope, '会议准备'), []);
 });
+
+test('提取开关和来源随当前修订持久化，跨实例确认后仍需逐次复核来源', {
+  skip: !database && '需要隔离 PostgreSQL',
+}, async t => {
+  let allowed = true;
+  const scope = { userId: crypto.randomUUID(), assistantId: 'general', conversationId: 'source',
+    temporary: false, allowsSource: () => allowed };
+  const first = openPersonalMemory(database);
+  const second = openPersonalMemory(database);
+  t.after(() => Promise.all([first.close(), second.close()]));
+  await first.migrate();
+  await first.change(scope, { action: 'startExtraction', version: 0 });
+  const job = await second.prepareExtraction(scope, { runId: 'turn', text: '我习惯用英文回答', sensitive: false });
+  await job();
+  assert.equal((await first.settings(scope)).items[0].sourceRunId, 'turn');
+  await first.change(scope, { action: 'confirm', version: 2, key: 'language' });
+  assert.equal((await second.recall(scope, '会议'))[0].value, '英文');
+  allowed = false;
+  assert.deepEqual(await second.recall(scope, '会议'), []);
+});

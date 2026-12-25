@@ -130,3 +130,27 @@ test('用户在普通会话中管理当前助手偏好，检查保存来源，�
   await source.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
 });
+
+test('个人记忆面板中单独开启提取、确认、停用和删除推断偏好', { timeout: 180_000 }, async t => {
+  const login = await setup(t);
+  const page = await login('林舟', 375);
+  const dialog = page.getByRole('dialog', { name: '个人记忆' });
+  const click = name => page.getByRole('button', { name, exact: true }).click();
+  await click('个人记忆');
+  await click('开启自动提取');
+  await click('关闭面板');
+  await page.getByLabel('输入问题').fill('我习惯用分点回答');
+  await click('发送');
+  await page.locator('.reply:not(.running)').waitFor();
+  await click('个人记忆');
+  await dialog.getByText('待确认 · 分点').waitFor();
+  await click('确认回答格式');
+  await dialog.getByText('已确认 · 分点').waitFor();
+  await dialog.getByRole('link', { name: /提取来源/ }).waitFor();
+  await click('关闭自动提取');
+  await click('停用回答格式');
+  await dialog.getByText('已失效 · 分点').waitFor();
+  await click('删除回答格式');
+  await dialog.getByText('已失效 · 分点').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+});

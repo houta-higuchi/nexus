@@ -9,8 +9,12 @@ const choices = [
   { key: 'detail', name: '详略程度', values: ['简洁', '详细'] },
 ] as const;
 type Key = typeof choices[number]['key'];
-type Preference = { key: Key; value: string; source: string; updatedAt: string };
-type Settings = { enabled: boolean; version: number; items: Preference[] };
+const state = { pending: '待确认', invalidated: '已失效', expired: '已到期', active: '已确认' };
+type Preference = {
+  key: Key; value: string; source: string; updatedAt: string; status: keyof typeof state;
+  sourceRunId?: string; expiresAt?: string;
+};
+type Settings = { enabled: boolean; extraction: boolean; version: number; items: Preference[] };
 
 const dialog = ref<HTMLDialogElement>();
 const settings = ref<Settings>();
@@ -30,7 +34,7 @@ async function update(command?: object) {
     const response = await request<Settings>('/api/ai/conversations/' + encodeURIComponent(id) + '/memory',
       command && { ...command, version: settings.value?.version });
     settings.value = response;
-    drafts.value = Object.fromEntries(response.items.map(item => [item.key, item.value]));
+    drafts.value = Object.fromEntries(response.items.filter(item => item.status === 'active').map(item => [item.key, item.value]));
   } catch (reason) {
     settings.value = undefined;
     error.value = reason instanceof HttpError && reason.status === 409
@@ -57,6 +61,13 @@ async function update(command?: object) {
           {{ settings.enabled ? '关闭个人记忆' : '启用个人记忆' }}
         </button>
       </div>
+      <div class="row">
+        <span>从普通会话提取偏好，确认后才生效。提取后 30 天到期。</span>
+        <button :disabled="pending || !settings.enabled"
+          @click="update({ action: settings.extraction ? 'stopExtraction' : 'startExtraction' })">
+          {{ settings.extraction ? '关闭自动提取' : '开启自动提取' }}
+        </button>
+      </div>
       <div v-for="{ key, name, values } in choices" :key="key" class="choice">
         <div class="row">
           <label>{{ name }}
@@ -65,16 +76,22 @@ async function update(command?: object) {
               <option v-for="value in values" :key="value">{{ value }}</option>
             </select>
           </label>
-          <button :aria-label="'保存' + name" :disabled="pending || !settings.enabled || !drafts[key] || drafts[key] === saved(key)?.value"
+          <button :aria-label="'保存' + name" :disabled="pending || !settings.enabled || !drafts[key] || (saved(key)?.status === 'active' && drafts[key] === saved(key)?.value)"
             @click="update({ action: 'save', key, value: drafts[key] })">保存</button>
           <button v-if="saved(key)" :aria-label="'删除' + name" :disabled="pending"
             @click="update({ action: 'delete', key })">删除</button>
         </div>
         <div v-if="saved(key)" class="source">
-          <span>已保存 · {{ saved(key)?.value }}</span>
+          <span>{{ saved(key)!.status === 'active' && !saved(key)!.sourceRunId
+            ? '已保存' : state[saved(key)!.status] }} · {{ saved(key)!.value }}</span>
+          <button v-if="saved(key)!.status === 'pending'" :aria-label="'确认' + name"
+            :disabled="pending || !settings.enabled" @click="update({ action: 'confirm', key })">确认</button>
+          <button v-if="saved(key)!.status === 'active'" :aria-label="'停用' + name"
+            :disabled="pending" @click="update({ action: 'invalidate', key })">停用</button>
           <a :href="'?conversation=' + encodeURIComponent(saved(key)!.source)">
-            手动保存 · {{ new Date(saved(key)!.updatedAt).toLocaleString() }}
+            {{ saved(key)!.sourceRunId ? '提取来源' : '手动保存' }} · {{ new Date(saved(key)!.updatedAt).toLocaleString() }}
           </a>
+          <span v-if="saved(key)!.expiresAt">到期时间 {{ new Date(saved(key)!.expiresAt!).toLocaleString() }}</span>
         </div>
       </div>
       <div v-if="clearing" class="row">
