@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import PrivateAttachments from './PrivateAttachments.vue';
 import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
 import ConversationLibrary from './ConversationLibrary.vue';
@@ -466,7 +467,7 @@ onUnmounted(() => closeStream?.());
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
           <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
         </div>
-        <p>合成模型演示 · 请勿输入真实资料</p>
+        <p>合成模型演示 · 请勿输入真实资料 · <PrivateAttachments /></p>
       </form>
     </main>
   </div>

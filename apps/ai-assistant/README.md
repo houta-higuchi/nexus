@@ -52,6 +52,10 @@ pnpm test
 
 构建后端后，在本应用使用同一个 `ASSISTANT_TEST_DB` 环境变量运行 `node --test test/tasks.test.mjs`，测试自行启动独立的 BFF 与两个先后运行的 Worker，使用随机合成共享范围。没有该变量时测试会跳过。
 
+## 本地附件入口
+
+当前应用关闭附件上传，文件拖放和含文件的粘贴均不提交，纯文本可照常输入。请勿把私有资料放入共享目录。按[后端说明](../../nodejs/README.md)构建后，在本应用执行 `node --test test/attachments.test.mjs` 验证桌面和小屏。另设专用临时 PostgreSQL 16 的 `ASSISTANT_TEST_DB` 可运行[合成附件场景](../../docs/ai/assistant/changes/0034-30-private-attachments.md)。只有独立测试页和测试父进程可传入固定样本。真实 File 和 IAM 接入仍为 BLOCKED。
+
 ## 从合成来源发起提问
 
 在 `nodejs/` 使用 `node services/ai-api/test/demo.mjs 3001 files` 启动回环演示，助手应用仍在本目录执行 `pnpm dev`。打开 http://127.0.0.1:5669/bff/file-demo ，勾选设备手册 v3、维修记录 v1，点击“询问 AI”。登录选择“林舟”，核对输入框上方的“仅选中资料”再提问。另用全新浏览器会话选择“陈晨”可复现重选提示。

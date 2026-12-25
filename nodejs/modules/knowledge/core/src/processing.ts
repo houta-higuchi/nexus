@@ -85,5 +85,10 @@ export function openFileProcessing<T extends ParsedFile>(url: string, parser: Fi
       { status: unsupported ? 'unsupported' as const : 'processing' as const };
   }
 
-  return { migrate, process, get, revision: parser.revision, close: () => sql.end() };
+  // 受信宿主先关闭来源访问，再清理同一隔离范围、版本和解析策略。删除租约也阻止在途结果写回。
+  async function forget(job: Job) {
+    await sql`DELETE FROM knowledge.file_parses WHERE resource=${key(job)}`;
+  }
+
+  return { migrate, process, get, forget, revision: parser.revision, close: () => sql.end() };
 }
