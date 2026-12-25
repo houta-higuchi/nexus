@@ -52,6 +52,52 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.ToTable("Applications");
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Machines.MachineIdentity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.PrimitiveCollection<Guid[]>("RoleIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Application");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique();
+
+                    b.ToTable("Machines");
+                });
+
             modelBuilder.Entity("Nexus.Iam.Manifests.PermissionManifest", b =>
                 {
                     b.Property<string>("Application")
@@ -204,6 +250,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
 
                     b.PrimitiveCollection<string[]>("Features")
                         .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.PrimitiveCollection<string[]>("MachineSubjects")
                         .HasColumnType("text[]");
 
                     b.Property<string>("Ranges")
@@ -1905,6 +1954,15 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .IsUnique();
 
                     b.ToTable("AbpSettingDefinitions", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Machines.MachineIdentity", b =>
+                {
+                    b.HasOne("Nexus.Iam.Applications.BusinessApplication", null)
+                        .WithMany()
+                        .HasForeignKey("Application")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nexus.Iam.Manifests.PermissionManifest", b =>

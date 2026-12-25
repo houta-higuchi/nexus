@@ -4,10 +4,11 @@ namespace Nexus.Iam.Manifests;
 
 public static class FeatureRule
 {
-    public static bool Allows(JsonElement api, string operation, IReadOnlySet<string> features) =>
+    public static bool Allows(JsonElement api, string operation, IReadOnlySet<string> features, string subject = "user") =>
         api.ValueKind == JsonValueKind.Object && api.GetProperty("operation").GetString() == operation &&
-        api.GetProperty("enabled").GetBoolean() && api.GetProperty("mode").GetString() == "feature" &&
-        api.GetProperty("subjects").EnumerateArray().Any(x => x.GetString() == "user") &&
+        api.GetProperty("enabled").GetBoolean() && (api.GetProperty("mode").GetString() == "feature" ||
+            subject != "user" && api.GetProperty("mode").GetString() == "service") &&
+        api.GetProperty("subjects").EnumerateArray().Any(x => x.GetString() == subject) &&
         (!api.TryGetProperty("requiredFeatures", out var required) || Matches(required, features)) &&
         api.TryGetProperty("linkedFeatures", out var linked) && Matches(linked, features);
 

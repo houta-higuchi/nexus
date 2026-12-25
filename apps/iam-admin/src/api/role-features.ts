@@ -17,6 +17,7 @@ export interface RoleFeatures {
   available: Record<string, string>;
   contributions?: Record<string, string>;
   features: string[];
+  machineSubjects?: string[];
   scopes?: Record<string, string>;
   revision: string;
 }
@@ -36,6 +37,6 @@ export function getRoleFeatures(target: FeatureTarget) {
 }
 
 export function updateRoleFeatures(target: FeatureTarget, revision: string,
-  features: string[], scopes?: Record<string, string>) {
-  return adminApi(path(target), 'PUT', { features, revision, scopes });
+  features: string[], scopes?: Record<string, string>, machineSubjects?: string[]) {
+  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects });
 }

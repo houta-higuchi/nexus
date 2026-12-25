@@ -77,7 +77,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         var contributions = RoleFeatures.Contributions(active);
         var scopes = state.ReadScopes().Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
         return new RoleFeaturesDto(state.Revision(active), state.Features.Where(available.ContainsKey).ToArray(),
-            available, apis, scopes, contributions);
+            available, apis, scopes, contributions, state.MachineSubjects ?? []);
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
@@ -86,10 +86,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
         await guard.LockAsync(ct);
         if (!await manifests.LockApplicationAsync(application, ct)) throw new BusinessException(IamErrorCodes.Missing);
         var state = await FeaturesAsync(id, application, ct);
-        static string Describe(RoleFeatures role) => string.Join(", ", role.Features.Concat(
+        static string Describe(RoleFeatures role) => string.Join(", ", role.Features
+            .Concat((role.MachineSubjects ?? []).Select(kind => $"subject={kind}")).Concat(
             role.ReadScopes().OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")));
         var before = Describe(state);
-        state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes);
+        state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes,
+            input.MachineSubjects);
         if (state.Version == 1) await repository.AddAsync(state);
         await audit.SaveAsync(new AdminSecurityLogContext
         {

@@ -6,6 +6,19 @@ namespace Nexus.Bff.Endpoints;
 
 public static class BffEndpoints
 {
+    public static void MapMachineGateway(this WebApplication app, string site)
+    {
+        Uri Origin(string key)
+        {
+            var uri = new Uri(app.Configuration[site + ":" + key]!);
+            if (uri.Scheme != "https" || uri.AbsolutePath != "/" || uri.UserInfo + uri.Query + uri.Fragment != "")
+                throw new InvalidOperationException("Machine gateway requires trusted HTTPS origins");
+            return uri;
+        }
+        app.UseMiddleware<GatewayAuthorizationMiddleware>(Origin("MachineAuthority"), site, true);
+        app.MapForwarder("/api/{**path}", Origin("Api").AbsoluteUri);
+    }
+
     public static void MapBff(this WebApplication app, string code)
     {
         app.MapGet("/bff/login", (string? returnUrl) =>
@@ -38,7 +51,7 @@ public static class BffEndpoints
             var api = new Uri(target);
             if (api.Scheme != "https" || api.AbsolutePath != "/" || api.UserInfo + api.Query + api.Fragment != "")
                 throw new InvalidOperationException("API destination must be a trusted HTTPS origin");
-            if (code == "IAM") app.UseMiddleware<GatewayAuthorizationMiddleware>(api);
+            if (code == "IAM") app.UseMiddleware<GatewayAuthorizationMiddleware>(api, code, false);
             app.MapForwarder("/api/{**path}", api.AbsoluteUri);
         }
     }

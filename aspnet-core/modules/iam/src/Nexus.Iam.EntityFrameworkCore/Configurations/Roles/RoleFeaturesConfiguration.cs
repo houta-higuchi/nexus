@@ -19,6 +19,7 @@ internal sealed class RoleFeaturesConfiguration : IEntityTypeConfiguration<RoleF
         builder.HasKey(x => new { x.RoleId, x.Application });
         builder.Property(x => x.RoleName);
         builder.Property(x => x.Features);
+        builder.Property(x => x.MachineSubjects);
         builder.Property(x => x.Ranges).HasColumnType("jsonb");
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasOne<IdentityRole>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);

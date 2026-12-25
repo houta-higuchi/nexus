@@ -11,6 +11,7 @@ namespace Nexus.WebGateway.Routing;
 internal sealed class ApiForwarderFactory : ForwarderHttpClientFactory, IDisposable
 {
     private readonly Uri origin;
+    private readonly Uri authority;
     private readonly ICorrelationIdProvider correlations;
     private readonly IOptionsFactory<SslClientAuthenticationOptions> tls;
     private readonly X509Certificate2? certificate;
@@ -22,6 +23,7 @@ internal sealed class ApiForwarderFactory : ForwarderHttpClientFactory, IDisposa
         this.tls = tls;
         var site = configuration.GetSection(configuration["Site"] ?? "IAM");
         origin = new Uri(site["Api"]!);
+        authority = site["MachineAuthority"] is { } address ? new Uri(address) : origin;
         if (site["ApiClientCertificate"] is { } path)
             certificate = X509CertificateLoader.LoadPkcs12FromFile(path, site["ApiClientCertificatePassword"]);
     }
@@ -35,11 +37,14 @@ internal sealed class ApiForwarderFactory : ForwarderHttpClientFactory, IDisposa
         handler.SslOptions.ClientCertificates = [certificate];
     }
 
-    protected override HttpMessageHandler WrapHandler(ForwarderHttpClientContext context, HttpMessageHandler handler) =>
-        new HttpTraceHandler("http.proxy", () => origin)
+    protected override HttpMessageHandler WrapHandler(ForwarderHttpClientContext context, HttpMessageHandler handler)
+    {
+        var target = context.ClusterId == "authorization" ? authority : origin;
+        return new HttpTraceHandler("http.proxy", () => target)
         {
-            InnerHandler = new CorrelationHandler(base.WrapHandler(context, handler), origin, correlations)
+            InnerHandler = new CorrelationHandler(base.WrapHandler(context, handler), target, correlations)
         };
+    }
 
     public void Dispose() => certificate?.Dispose();
 
