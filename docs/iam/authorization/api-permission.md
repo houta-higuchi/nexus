@@ -70,7 +70,7 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 
 凭据只用于 IAM 网关查询和预判，不能复用发布者或 OIDC 客户端密钥。部署时先配置 IAM 宿主，再接入网关。配置缺失或不一致会阻止代理放行。协议通过既有可信 HTTPS 目标传输，支持[客户端证书和追踪关联](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md#跨服务关联)。业务请求及协议的凭据禁止写入日志。
 
-1. 网关验证站点票据与会话，使用独立调用凭据读取 `GET /authorization/v1/applications/IAM/routes`。目录取自绑定了操作声明的 IAM 管理端点，包含方法、路径及参数类型，版本指纹随路由目录变化。该阶段只识别固定段、UUID 和单路径段。
+1. 网关验证站点票据与会话，使用独立调用凭据读取 `GET /authorization/v1/applications/IAM/routes`。目录取自绑定了操作声明的 IAM 管理端点，包含方法、路径及参数类型，版本包含实际部署路由的指纹和 IAM 应用的当前清单版本。该阶段只识别固定段、UUID 和单路径段。
 2. 网关将唯一匹配的 API、操作、目录版本、`stage=gateway`、`mode=user` 和空能力列表发送至 `POST /authorization/v1/decisions`。协议头 `X-Nexus-Subject-Proof` 来自本站票据中的用户访问令牌。IAM 验证调用方，独立向认证中心核验主体，按当前管理契约检查操作权限。
 3. 仅相容的明确许可可进入业务服务。服务再次验证 Bearer 会话，按实际命中的控制器和应用契约复核。用户列表为 `GET /api/iam/users`，需要 `IAM.Access` 和 `IAM.Users`。网关写入的 `X-Nexus-Operation` 与服务端实际操作不一致时拒绝。缺失该头的直连仍须通过完整授权。
 
@@ -78,7 +78,7 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 
 成功决策中的 `decisionId` 每次独立生成，`snapshot` 由主体、目录版本、API 与本次实际校验的有效权限集计算，二者都不能用作调用凭据。网关调用凭据缺失或失效时站点返回 503，用户凭据失效返回 401。协议缺失或无法确认时不回退直通转发。
 
-本阶段目录限内置 IAM 管理入口。跨应用发布目录接管、动态覆盖、操作选择器与数据用途策略分别按[阶段计划](tasks.md)实施。
+网关目录只包含部署端声明的路由。清单发布、覆盖和恢复都推进应用版本。旧版本预判返回 409，网关重新取目录并匹配后才能继续。路由表的 enabled 标记表示部署端存在该路由，动态启停与主体限制由 IAM 预判和目标服务按绑定的清单操作分别执行。管理配置不能改写站点、目标地址或新增代理路径。
 
 ## 角色功能与共享详情
 
@@ -93,3 +93,20 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 角色分配、应用访问权和内置功能继续由既有入口管理。清单功能按应用、角色标识单独存储。相同编码的清单功能不会赋予内置管理资格。删除后重建同名角色不会继承旧角色的清单功能。部署须先升级 IAM 的 FeatureGrants 迁移。回退前备份 RoleFeatures，降级会删除该表。
 
 对 `PUT /api/iam/users/{id}/roles`，发布前保留 IAM.Users 与 IAM.Roles 双权限门槛，两者可以来自不同直接角色。发布 IAM.User.AssignRoles 后，调用方还必须满足当前目录的 requiredFeatures 与 linkedFeatures。两项均可使用非空 and、or 表达式。强制条件独立判断。角色页只展示关联和要求，实际请求仍以网关、服务端独立检查为准。
+
+## API 管理
+
+[工单 07](changes/0107-api-catalog.md)沿用 IAM.Applications 和 IAM.Roles 双权限。管理路径以 `/api/iam/applications/{application}/modules/{module}/manifest` 为前缀。按应用及模块读取同一份目录快照，批量提交的编码必须在这个模块内。
+
+向 `/apis` 发送 GET，返回应用目录版本 revision、模块发布版本 moduleVersion、覆盖后的 apis、主体上限 declaredSubjects、可关联的 features 和按 API 编码索引的 roles。IAM Admin 按分组和关键词筛选该模块快照，展示路由、参数类型、说明和契约引用。引用只作为文本。roles 仅列出单个角色已满足当前用户功能级入口的普通及强制功能条件的情况。多角色合并、应用准入、内置权限和主体身份仍由实际调用判定。
+
+向 `/overrides` 发送 PUT，一次替换 1 至 100 个不重复的 API 的指定属性。例如只停用共享角色详情可提交以下内容。
+
+```json
+{"revision":"r1","codes":["IAM.Role.Get"],"disabled":true}
+```
+
+- `disabled: false` 只解除管理员停用。模块未启用的入口保持关闭。
+- `subjects` 必须是每个所选 API 声明上限内的非空子集。只修改启停时省略该字段，原主体限制继续有效。
+- `linkedFeatures` 按模块中的功能编码或 and、or 表达式替换普通关联。显式 null 恢复模块默认值。省略时保留现状。强制功能、模式、路由和代理目标均不可写。
+- 成功追加一份模块快照，安全审计记录 ManifestBatchChanged。版本过期返回 409，须重新读取并核对其他管理员的修改。未知 API、越界主体、无效关联或版本冲突均不保存任何一项。单项覆盖仍按[原有约定](registration.md#升级预检与覆盖)处理。
