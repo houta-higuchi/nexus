@@ -66,6 +66,8 @@ export function computeMembership(base: KnowledgeBase, files: KnowledgeFile[]): 
 export function createKnowledgeDirectory(
   snapshot: () => { files: KnowledgeFile[] | undefined; bases: KnowledgeBase[] },
   access: {
+    managesBase?(sub: string, id: string): boolean;
+    readsMetadata?(sub: string, fileId: string, versionId: string): boolean;
     allowsBase(sub: string, assistantId: string, id: string): boolean;
     allowsVersion(sub: string, assistantId: string, fileId: string, versionId: string): boolean;
   },
@@ -93,11 +95,12 @@ export function createKnowledgeDirectory(
     },
     members(user: { sub: string; permissions: readonly string[] }, id: string) {
       if (!user.sub || !user.permissions.includes('AiAdmin.Access') ||
-          !user.permissions.includes('AiAdmin.Knowledge.Manage')) return;
+          !user.permissions.includes('AiAdmin.Knowledge.Manage') || access.managesBase?.(user.sub, id) !== true) return;
       const { files, bases } = snapshot();
       if (!files) return;
       const base = bases.find(item => item.id === id);
-      if (base) return computeMembership(base, files);
+      if (base) return computeMembership(base, files).filter(({ fileId, versionId }) =>
+        access.readsMetadata?.(user.sub, fileId, versionId) === true);
     },
   };
 }

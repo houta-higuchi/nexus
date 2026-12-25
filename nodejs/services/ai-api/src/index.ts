@@ -8,7 +8,7 @@ import { RunController } from './stream.js';
 import { ProbeRuns, syntheticProbe } from '@nexus/probe-core';
 
 type SetupAgent = (device: RuntimeTool) => AgentPorts;
-const SETUP_AGENT = Symbol('SetupAgent');
+
 
 function deviceTool(probe: Probe): RuntimeTool {
   return {
@@ -29,16 +29,15 @@ function deviceTool(probe: Probe): RuntimeTool {
 class ProbeController {
   constructor(
     @Inject(PROBE) private readonly probe: Probe,
-    @Inject(SETUP_AGENT) private readonly setup: SetupAgent | null,
+    @Inject(ProbeRuns) private readonly runs: ProbeRuns | null,
   ) {}
 
   @Post('agent')
   @HttpCode(200)
   async agent(@Body() input: unknown) {
-    if (!this.setup) throw new NotFoundException();
+    if (!this.runs) throw new NotFoundException();
     if (!isProbeQuery(input)) throw new BadRequestException();
-    const ports = this.setup(deviceTool(this.probe));
-    return { answer: await runAgent(input.code, ports) };
+    return { answer: await this.runs.immediate(input.code) };
   }
 
   @Post()
@@ -68,7 +67,7 @@ export function createApp(probe: Probe = syntheticProbe, setup: SetupAgent | nul
       module: ApiModule,
       controllers: runs ? [RunController] : [],
       providers: [
-        { provide: PROBE, useValue: probe }, { provide: SETUP_AGENT, useValue: setup },
+        { provide: PROBE, useValue: probe },
         { provide: ProbeRuns, useValue: runs },
       ],
     },
