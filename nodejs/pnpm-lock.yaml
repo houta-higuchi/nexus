@@ -32,6 +32,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/file-access: {}
+
   services/ai-api:
     dependencies:
       '@nestjs/common':
