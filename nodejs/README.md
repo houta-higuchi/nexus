@@ -219,7 +219,7 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 在本目录执行 `pnpm --filter @nexus/memory-core build` 和 `pnpm --filter @nexus/ai-api build`。回环演示默认注入 `createPersonalMemory()`，仅限单进程。配置独立合成 PostgreSQL 16 的 `ASSISTANT_TEST_DB` 后，执行 `node services/ai-api/test/demo.mjs 3001 memory` 可跨重启保存偏好，重启后会话本身仍为临时存储。仅在专用测试数据库中运行，初始化会创建 `memory` Schema。
 
-宿主可显式装配 `@nexus/memory-core` 导出的 `openPersonalMemory(url)`，先调用 `migrate()` 后作为 `memory` 传入 `createAssistantApp`，结束时调用 `close()`。真实站点默认不启用。执行 `node --test --test-isolation=none modules/memory/core/test/*.test.mjs services/ai-api/test/memory.test.mjs` 核验[个人偏好](../docs/ai/memory/design.md)与模型出站，缺数据库时跳过 PostgreSQL 重启与并发用例。
+宿主可显式装配 `@nexus/memory-core` 导出的 `openPersonalMemory(url)`，先调用 `migrate()` 后作为 `memory` 传入 `createAssistantApp`，结束时调用 `close()`。真实站点默认不启用。自动提取默认关闭。知识库通过 `allowsPreferenceExtraction(sub, assistantId, files)` 明确允许非敏感资料才可产生候选。回环样本仅允许会议记录 v3，其余资料默认拒绝。执行 `node --test --test-isolation=none modules/memory/core/test/*.test.mjs services/ai-api/test/memory.test.mjs` 核验[个人偏好](../docs/ai/memory/design.md)与模型出站，缺数据库时跳过 PostgreSQL 重启与并发用例。
 
 ## 从合成反馈复跑发布检查
 

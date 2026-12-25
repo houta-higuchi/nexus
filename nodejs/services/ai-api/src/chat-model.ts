@@ -149,6 +149,14 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
 export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provideTools?: ChatTools, retrieval?: ChatRetrieval, memory?: PersonalMemory): Execute {
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, text } = question;
+    const { userId, assistantId, temporary } = question;
+    const scope = { userId, assistantId, temporary, allowsSource: question.memory?.allowsSource };
+    if (memory && question.memory && !question.reused && !question.reanalyze) {
+      const task = await memory.prepareExtraction({ ...scope, conversationId: question.memory.conversationId }, {
+        runId: question.runId, text, sensitive: !question.memory.allowsExtraction(),
+      });
+      if (task) question.memory.afterCompletion(task);
+    }
     const progress = queryProgress(question.recordStop);
     const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
     const manual = !question.launchFiles && files?.some(file =>
@@ -164,6 +172,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
     }) : undefined;
     let tools: ChatTool[] = Array.isArray(provider) ? provider : [];
     let rounds = 0;
+    const usedPreferences = new Set<number>();
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
       metering: { ledger, userId: question.userId, runId: question.runId, reserveTokens: 32_000 },
@@ -177,6 +186,14 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
       authorized: id => deployments.some(item => item.id === id),
       notify() {},
       async send(request, abort, call) {
+        // 额度准入可能异步等待。本轮工具调用也可能依赖之前模型轮次中使用的偏好。
+        if (memory && usedPreferences.size) {
+          const current = await memory.recall(scope, '');
+          if ([...usedPreferences].some(id => !current.some(item => item.revision === id))) {
+            throw new Error('偏好或来源已失效');
+          }
+          abort?.throwIfAborted();
+        }
         question.verifyAssistant?.();
         question.skill?.verify(question.evidence.devices());
         question.verifyLaunch?.();
@@ -270,8 +287,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
         const revisions: number[] = [];
         if (memory && !question.temporary) {
           const instruction = request.messages.flatMap(m => m.role === 'user' ? [m.text] : []).join('\n');
-          const { userId, assistantId, temporary } = question;
-          const preferences = await memory.recall({ userId, assistantId, temporary }, instruction);
+          const preferences = await memory.recall(scope, instruction);
           if (preferences.length) {
             const text = '个人显示偏好，仅在本轮未指定时采用，不授予权限或提供证据。' +
               JSON.stringify(Object.fromEntries(preferences.map(p => [p.key, p.value])));
@@ -280,6 +296,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
               current.unshift({ role: 'user', text });
               used += cost;
               revisions.push(...preferences.map(p => p.revision));
+              for (const id of revisions) usedPreferences.add(id);
             }
           }
         }

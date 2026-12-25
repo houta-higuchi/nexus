@@ -21,6 +21,7 @@ export interface SkillDirectory {
 }
 
 export interface KnowledgeDirectory {
+  allowsPreferenceExtraction?(sub: string, assistantId: string, files: Version[]): boolean;
   latest?(sub: string, assistantId: string, ids: string[], fileId: string): Version | undefined;
   list(sub: string, assistantId: string): { id: string; name: string }[];
   resolve(sub: string, assistantId: string, ids: string[]): Version[] | undefined;
@@ -260,6 +261,30 @@ export function personalChat(
     return run;
   }
 
+  function allowsExtraction(row: Conversation, source: Run) {
+    if (row.temporary || row.launchFiles || source.skills.length) return false;
+    if (source.scope.mode === 'auto') return true;
+    const files = source.knowledgeMembers;
+    if (!files?.length) return false;
+    try {
+      return knowledge?.allowsPreferenceExtraction?.(row.owner, row.assistantId, structuredClone(files)) === true;
+    } catch { return false; }
+  }
+
+  function allowsSource(user: Principal, row: Conversation, id: string, current?: Run, ancestors?: Run[]) {
+    try {
+      const source = authorizedRun(user, id);
+      const origin = conversations.get(source.conversationId);
+      if (!origin || source.state !== 'Completed' || origin.assistantId !== row.assistantId ||
+          !allowsExtraction(origin, source)) return false;
+      if (!current) return true;
+      if (origin === row && current !== source && !ancestors?.includes(source)) return false;
+      return compatible(source.scope, current.scope) && (!source.knowledgeMembers ||
+        source.knowledgeMembers.every(old => current.knowledgeMembers?.some(file =>
+          old.fileId === file.fileId && old.versionId === file.versionId)));
+    } catch { return false; }
+  }
+
   async function advance(row: Conversation, run: Run) {
     while (row.queue.length) {
       const entry = row.queue[0]!;
@@ -388,11 +413,19 @@ export function personalChat(
       });
       return run.accepted;
     }
-    const history = reuse ? [] : ancestors.reverse().map(turn => ({
+    const history = reuse ? [] : ancestors.reverse()
+      .filter(turn => !turn.contexts.some(context => context.preferenceSource)).map(turn => ({
       memoryRevisions: turn.contexts.flatMap(context => context.memoryRevisions ?? []),
       runId: turn.ref.runId, text: turn.effectiveText, answer: turn.snapshot().segments.map(segment => segment.text).join(''),
     }));
+    let extract: (() => Promise<void>) | undefined;
     void run.start({
+      memory: row.temporary ? undefined : {
+        conversationId: id,
+        allowsExtraction: () => allowsExtraction(row, run),
+        allowsSource: source => allowsSource(user, row, source, run, ancestors),
+        afterCompletion: job => { extract = job; },
+      },
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
       temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant, skill,
       knowledgeMembers: structuredClone(knowledgeMembers),
@@ -402,17 +435,28 @@ export function personalChat(
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordStop: code => { run.stopReason = code; },
       recordTool: attempt => run.tools.push(attempt),
-      recordContext: snapshot => run.contexts.push(skill ? { ...snapshot, skills: run.skills } : snapshot),
-    }, execute, tasks ? () => tasks.store.history.complete(requestId, run) : undefined).then(() => advance(row, run));
+      recordContext: snapshot => run.contexts.push({
+        ...snapshot, ...skill && { skills: run.skills }, ...extract && { preferenceSource: true },
+      }),
+    }, execute, tasks ? () => tasks.store.history.complete(requestId, run) : undefined).then(() => {
+      if (extract && run.state === 'Completed' && run.effectiveText === text) {
+        const job = extract;
+        // 合成宿主的可丢弃任务，存储故障不改变已交付的回答。
+        setImmediate(() => void job().catch(() => undefined));
+      }
+      return advance(row, run);
+    });
     return run.ref;
   }
 
   return {
     sync, load,
     memoryScope(user: Principal, id: string) {
-      const { owner, assistantId, temporary, conversationId } = owned(user, id);
+      const row = owned(user, id);
+      const { owner, assistantId, temporary, conversationId } = row;
       if (temporary || !user.permissions.includes('Assistant.Access')) throw new ChatError(403);
-      return { userId: owner, assistantId, temporary, conversationId };
+      return { userId: owner, assistantId, temporary, conversationId,
+        allowsSource: (source: string) => allowsSource(user, row, source) };
     },
     async remove(user: Principal, id: string) {
       const row = readable(user, id);

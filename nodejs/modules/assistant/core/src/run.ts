@@ -12,6 +12,7 @@ export interface LoadedSkill extends SkillRef {
 }
 
 export interface ContextSnapshot {
+  preferenceSource?: boolean;
   memoryRevisions?: number[];
   skills?: SkillRef[];
   inputBytes: number;
@@ -36,6 +37,12 @@ export interface ToolAttempt {
   outcome: string;
 }
 export type Question = {
+  memory?: {
+    conversationId: string;
+    allowsExtraction(): boolean;
+    allowsSource(runId: string): boolean;
+    afterCompletion(job: () => Promise<void>): void;
+  };
   reanalyze?: boolean;
   reused?: ReturnType<EvidenceBook['rebind']>;
   evidence: EvidenceBook;

@@ -10,7 +10,7 @@ import { createModelLedger } from '@nexus/model-core';
 import { replayManual } from './regression.js';
 import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
-import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
+import { createToolCatalog, isReleaseCommand, createHttpTools, HttpToolError, type TrustedHttpService } from '@nexus/tool-core';
 import type { createKnowledgeDirectory } from '@nexus/knowledge-core';
 import type { FastifyRequest } from 'fastify';
 
@@ -47,6 +47,7 @@ class AdminController {
   constructor(
     @Inject('SkillReleases') private readonly skills: SkillReleases,
     @Inject('AssistantReleases') private readonly assistants: AssistantReleases,
+    @Inject('HttpTools') private readonly httpTools: ReturnType<typeof createHttpTools>,
     @Inject('ToolCatalog') private readonly catalog: Catalog,
     @Inject('Knowledge') private readonly knowledge: Knowledge | null,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
@@ -139,6 +140,33 @@ class AdminController {
     return members;
   }
 
+  private async httpAction<T>(action: () => T) {
+    try { return await action(); }
+    catch (error) {
+      if (!(error instanceof HttpToolError)) throw error;
+      if (error.status === 400) throw new BadRequestException();
+      if (error.status === 403) throw new ForbiddenException();
+      if (error.status === 409) throw new ConflictException();
+      throw new ServiceUnavailableException();
+    }
+  }
+
+  @Get('tools/http')
+  services(@Req() request: Request) {
+    return this.httpAction(() => this.httpTools.list(request.principal));
+  }
+
+  @Get('tools/http/:service')
+  operations(@Req() request: Request, @Param('service') id: string) {
+    return this.httpAction(() => this.httpTools.preview(request.principal, id));
+  }
+
+  @Post('tools/http/:service')
+  @HttpCode(200)
+  importOperation(@Req() request: Request, @Param('service') id: string, @Body() body: unknown) {
+    return this.httpAction(() => this.httpTools.register(request.principal, id, body));
+  }
+
   @Get('tools/releases')
   releases(@Req() request: Request) {
     const result = this.catalog.releases(request.principal);
@@ -167,7 +195,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+export function createAdminApp({ httpServices = [], session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  httpServices?: TrustedHttpService[];
   skills?: SkillReleases;
   assistants?: AssistantReleases;
   feedback?: ReturnType<typeof createFeedbackStore>;
@@ -188,6 +217,7 @@ export function createAdminApp({ session, knowledge, skills = createSkillRelease
       { provide: 'Feedback', useValue: feedback },
       { provide: 'AssistantReleases', useValue: assistants },
       { provide: 'AdminSession', useValue: session },
+      { provide: 'HttpTools', useValue: createHttpTools(httpServices, catalog) },
       { provide: 'ToolCatalog', useValue: catalog },
       { provide: 'Knowledge', useValue: knowledge ?? null },
     ],
