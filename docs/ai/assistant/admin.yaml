@@ -1,11 +1,74 @@
 openapi: 3.0.3
 info:
-  title: Nexus AI Admin 助手发布
+  title: Nexus AI Admin 助手与技能发布
   version: 0.1.0
   description: 合成管理会话需要 AiAdmin.Access 和 AiAdmin.Assistants.Manage。浏览器经同源 BFF 写入时携带 X-Nexus-CSRF 值 1。
 security:
   - accessToken: []
 paths:
+  /api/ai-admin/skills:
+    get:
+      operationId: listSkills
+      summary: Git 内置包、可绑定的助手与工具、草稿和历史版本
+      description: 在助手管理权限基础上另需 AiAdmin.Tools.Read 和 AiAdmin.Skills.Manage。
+      responses:
+        '200':
+          description: 当前管理快照
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [builtins, entries, targets]
+                properties:
+                  builtins:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, files]
+                      properties:
+                        name: { $ref: '#/components/schemas/SkillName' }
+                        files: { $ref: '#/components/schemas/SkillFiles' }
+                  entries: { type: array, items: { $ref: '#/components/schemas/SkillEntry' } }
+                  targets: { $ref: '#/components/schemas/SkillTargets' }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+    post:
+      operationId: changeSkill
+      summary: 受控导入或编辑独立草稿、依赖测试、发布
+      description: 与读取权限相同。初次保存修订为 0。每次修改后都要重新测试，发布时再次检查工具版本。最多 128 KiB。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, revision, action]
+              additionalProperties: false
+              properties:
+                name: { $ref: '#/components/schemas/SkillName' }
+                revision: { type: integer, minimum: 0 }
+                action: { type: string, enum: [save, test, publish] }
+                draft: { $ref: '#/components/schemas/SkillDraft' }
+              oneOf:
+                - required: [draft]
+                  properties: { action: { enum: [save] } }
+                - not: { required: [draft] }
+                  properties: { action: { enum: [test, publish] } }
+      responses:
+        '200':
+          description: 修改后的修订号
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 1 }
+        '400': { description: 技能包或操作不符合约束 }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+        '409': { description: 修订冲突、尚未通过测试或依赖不可用 }
+        '413': { description: 超过请求大小限制 }
   /api/ai-admin/assistants:
     get:
       operationId: listAssistantReleases
@@ -124,3 +187,76 @@ components:
               actor: { type: string }
               at: { type: string, format: date-time }
               active: { $ref: '#/components/schemas/Active' }
+
+    SkillName: { type: string, maxLength: 64, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+    SkillFiles:
+      type: object
+      description: 键为包根相对路径，内容为 UTF-8 文本。总计最多 65536 字节。仅收 SKILL.md 和 references、assets 内的 md、txt。
+      required: [SKILL.md]
+      maxProperties: 32
+      properties:
+        SKILL.md: { type: string, description: 4096 字节以内，YAML 的 name 与目录同名，description 和正文必填 }
+      additionalProperties: { type: string }
+    SkillTargets:
+      type: array
+      items:
+        type: object
+        required: [assistantId, tools]
+        properties:
+          assistantId: { $ref: '#/components/schemas/Id' }
+          tools:
+            type: array
+            items:
+              type: object
+              required: [name, version]
+              properties:
+                name: { type: string }
+                version: { type: string }
+    SkillDraft:
+      type: object
+      required: [files, assistantIds, required]
+      additionalProperties: false
+      properties:
+        files: { $ref: '#/components/schemas/SkillFiles' }
+        assistantIds:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 16
+          items: { $ref: '#/components/schemas/Id' }
+        required:
+          type: array
+          uniqueItems: true
+          maxItems: 16
+          items: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$' }
+    SkillEntry:
+      type: object
+      required: [name, revision, versions, history]
+      properties:
+        name: { $ref: '#/components/schemas/SkillName' }
+        revision: { type: integer }
+        active: { type: integer }
+        draft: { $ref: '#/components/schemas/SkillDraft' }
+        tested: { $ref: '#/components/schemas/SkillTargets' }
+        versions:
+          type: array
+          items:
+            type: object
+            required: [version, bindings, files, assistantIds, required, description]
+            properties:
+              version: { type: integer }
+              description: { type: string }
+              bindings: { $ref: '#/components/schemas/SkillTargets' }
+              files: { $ref: '#/components/schemas/SkillFiles' }
+              assistantIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+              required: { type: array, items: { type: string } }
+        history:
+          type: array
+          items:
+            type: object
+            required: [actor, action, at, revision]
+            properties:
+              actor: { type: string }
+              action: { type: string, enum: [save, test, publish] }
+              at: { type: string, format: date-time }
+              revision: { type: integer }

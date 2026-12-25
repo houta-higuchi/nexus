@@ -9,8 +9,10 @@ const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
 const mode = process.argv[3];
 const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : undefined;
+const managed = mode === 'managed' ? await import('./admin-demo.mjs') : undefined;
 const app = await createAssistantApp({
-  assistants: mode === 'managed' ? (await import('./admin-demo.mjs')).assistants : undefined,
+  assistants: managed?.assistants,
+  skillCatalog: managed?.skillCatalog,
   readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :
     mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
   knowledge,
@@ -96,7 +98,7 @@ server.post('/bff/login', async (req, res) => {
   const url = new URL(decodeURIComponent(req.body.returnUrl), 'http://' + req.headers.host);
   if (url.origin !== 'http://' + req.headers.host) return res.code(400).send();
   const token = randomUUID();
-  sessions.set(token, { sub, permissions: ['Assistant.Access'], until: Date.now() + 1800000 });
+  sessions.set(token, { sub, permissions: managed && sub === 'lin' ? ['Assistant.Access', 'Assistant.Repair'] : ['Assistant.Access'], until: Date.now() + 1800000 });
   res.header('Set-Cookie', 'assistantDemo=' + token + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800');
   return res.redirect(url.href, 303);
 });

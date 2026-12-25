@@ -4,4 +4,7 @@ import Tools from './views/tools/index.vue';
 
 import Assistants from './views/assistants/index.vue';
 
-createApp(new URLSearchParams(location.search).get('view') === 'assistants' ? Assistants : Tools).mount('#app');
+import Skills from './views/skills/index.vue';
+
+const view = new URLSearchParams(location.search).get('view');
+createApp(view === 'assistants' ? Assistants : view === 'skills' ? Skills : Tools).mount('#app');

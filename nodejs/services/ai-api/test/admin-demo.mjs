@@ -1,16 +1,17 @@
 // 仅显式启动的本机回环测试 BFF，使用独立 Cookie 与合成身份。
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
+import { createSkillReleases } from '@nexus/skill-core';
 import { createAssistantReleases } from '@nexus/assistant-core';
 import { createAdminApp } from '@nexus/ai-api';
 import { createToolCatalog, deviceQuery, openLocalToolRegistry } from '@nexus/tool-core';
 
 const accounts = new Map([
-  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage', 'AiAdmin.Assistants.Manage']],
+  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage', 'AiAdmin.Assistants.Manage', 'AiAdmin.Skills.Manage']],
   ['user', ['Assistant.Access']],
 ]);
 const sessions = new Map();
-const grant = { tenantId: 'factory', subjectId: 'PRIVATE_USER', assistantId: 'repair', maxRisk: 1 };
+const grant = { tenantId: 'factory', subjectId: 'lin', assistantId: 'repair', maxRisk: 1 };
 const registry = process.env.AI_TOOL_DEMO_DB
   ? openLocalToolRegistry(process.env.AI_TOOL_DEMO_DB, 'admin-demo')
   : undefined;
@@ -19,7 +20,7 @@ const catalog = createToolCatalog(Date.now, {
   bindings: [{ id: 'repair-team', label: '维修助手 · 维修组', grants: [grant] }],
 });
 const device = deviceQuery();
-device.definition.description = 'PRIVATE_CREDENTIAL';
+if (process.argv[3] !== 'managed') device.definition.description = 'PRIVATE_CREDENTIAL';
 catalog.deploy(device);
 catalog.deploy(device);
 catalog.configure(device.definition, [grant]);
@@ -35,7 +36,15 @@ catalog.deploy(backup, () => false);
 catalog.configure(backup.definition, [grant]);
 
 export const assistants = createAssistantReleases();
+export const skillCatalog = {
+  skills: createSkillReleases(), catalog,
+  context: () => ({
+    tenantId: grant.tenantId, maxCalls: 4,
+    scope: () => ({ permissions: ['device.read'], resources: ['E001'] }),
+  }),
+};
 const app = await createAdminApp({
+  skills: skillCatalog.skills,
   assistants,
   knowledge,
   catalog,

@@ -1,5 +1,6 @@
 export type Model = 'auto' | 'fast' | 'deep' | { model: string };
-export type Assistant = { assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
+type Skill = { name: string; version: number };
+export type Assistant = { skills?: (Skill & { description: string })[]; assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
 export type Scope = { mode: 'auto' } | {
   mode: 'knowledgeBases'; knowledgeBaseIds: string[];
 } | {
@@ -24,6 +25,7 @@ type Segment = {
   kind?: 'fact' | 'inference' | 'gap'; citations?: Citation[];
 };
 export type Turn = {
+  skills?: Skill[];
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
   model: Model; scope: Scope; text: string; state: Task['state']; stage?: Task['stage']; reason?: Task['reason']; retryable?: boolean; additions?: string[];
   sequence: string; segments: Segment[];

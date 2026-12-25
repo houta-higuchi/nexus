@@ -12,6 +12,7 @@ const username = ref('');
 const assistants = ref<Assistant[]>([]);
 const assistantId = ref('');
 const assistant = computed(() => assistants.value.find(item => item.assistantId === assistantId.value));
+const skill = ref('');
 const model = ref<Model>('auto');
 const scope = ref<Scope>({ mode: 'auto' });
 const bases = computed(() => assistant.value?.knowledgeBases ?? []);
@@ -162,6 +163,7 @@ function selectBranch(turn?: Turn) {
   question.value = '';
   error.value = '';
   scope.value = pinned.value ?? turn?.scope ?? { mode: 'auto' };
+  skill.value = '';
   model.value = turn?.model ?? 'auto';
   nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
 }
@@ -175,6 +177,7 @@ function edit(turn: Turn) {
 }
 
 function newChat() {
+  skill.value = '';
   launchFiles.value = undefined;
   blocked.value = false;
   select();
@@ -263,6 +266,7 @@ async function send() {
       visible.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
     const data = {
       text, model: model.value, parentMessageId, editMessageId: editing.value?.inputMessageId,
+      skill: !pinned.value && scope.value.mode === 'auto' && skill.value || undefined,
       intent: 'ask', scope: pinned.value ?? scope.value,
     };
     const key = JSON.stringify(data);
@@ -309,7 +313,7 @@ onUnmounted(() => closeStream?.());
       <ConversationLibrary v-if="username" :current="conversationId" @removed="newChat" />
       <section>
         <label>选择助手
-          <select v-model="assistantId" :disabled="!!conversationId || busy" @change="model = 'auto'; scope = { mode: 'auto' }">
+          <select v-model="assistantId" :disabled="!!conversationId || busy" @change="skill = ''; model = 'auto'; scope = { mode: 'auto' }">
             <option v-for="item in assistants" :key="item.assistantId" :value="item.assistantId">{{ item.name }}</option>
           </select>
         </label>
@@ -318,11 +322,19 @@ onUnmounted(() => closeStream?.());
             <option v-for="choice in assistant?.models" :key="label(choice)" :value="choice">{{ label(choice) }}</option>
           </select>
         </label>
+        <label v-if="!blocked && !launchFiles && scope.mode === 'auto' && assistant?.skills?.length">本轮技能
+          <select v-model="skill" :disabled="busy">
+            <option value="">不指定</option>
+            <option v-for="item in assistant.skills" :key="item.name" :value="item.name">
+              {{ item.name }} · v{{ item.version }} · {{ item.description }}
+            </option>
+          </select>
+        </label>
         <label class="temp">
           <input v-model="temporary" type="checkbox" :disabled="!!conversationId || busy">临时会话
         </label>
         <label v-if="!blocked && !launchFiles" class="scope">合成资料范围
-          <select v-model="scopeChoice" :disabled="busy">
+          <select v-model="scopeChoice" :disabled="busy" @change="skill = ''">
             <option :value="{ mode: 'auto' }">自动</option>
             <option v-if="bases.length" value="all">全局（获准知识库）</option>
             <option v-if="bases.length" value="custom">指定知识库</option>
@@ -362,7 +374,8 @@ onUnmounted(() => closeStream?.());
             <div class="question">{{ turn.text }}</div>
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
             <div class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
-            <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small></strong>
+            <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small>
+              <small v-for="used in turn.skills" :key="used.name">{{ used.name }} · v{{ used.version }}</small></strong>
             <div class="reply" :class="{ running: turn.state === 'Running' }">
               <span v-for="(segment, index) in turn.segments" :key="index" data-segment :class="{ claim: segment.kind }">
                 <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<CitationButton

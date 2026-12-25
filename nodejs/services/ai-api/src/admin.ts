@@ -1,3 +1,4 @@
+import { createSkillReleases, SkillError, type SkillReleases } from '@nexus/skill-core';
 import {
   BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
@@ -43,11 +44,42 @@ class AdminGuard {
 @UseGuards(AdminGuard)
 class AdminController {
   constructor(
+    @Inject('SkillReleases') private readonly skills: SkillReleases,
     @Inject('AssistantReleases') private readonly assistants: AssistantReleases,
     @Inject('ToolCatalog') private readonly catalog: Catalog,
     @Inject('Knowledge') private readonly knowledge: Knowledge | null,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
   ) {}
+
+  private skillAction(user: Principal, command?: { body: unknown }) {
+    try {
+      const tools = this.catalog.directory(user);
+      if (!tools) throw new ForbiddenException();
+      const targets = this.assistants.directory(user).filter(row => row.active).map(({ assistantId }) => ({
+        assistantId,
+        tools: tools.filter(t => t.availability === 'available' && t.assistants.includes(assistantId))
+          .map(({ name, version }) => ({ name, version })),
+      }));
+      if (command) return this.skills.change(user, command.body, targets);
+      return { ...this.skills.directory(user), targets };
+    } catch (error) {
+      if (!(error instanceof SkillError || error instanceof ChatError)) throw error;
+      if (error.status === 400) throw new BadRequestException();
+      if (error.status === 403) throw new ForbiddenException();
+      throw new ConflictException();
+    }
+  }
+
+  @Get('skills')
+  skillDirectory(@Req() request: Request) {
+    return this.skillAction(request.principal);
+  }
+
+  @Post('skills')
+  @HttpCode(200)
+  changeSkill(@Req() request: Request, @Body() body: unknown) {
+    return this.skillAction(request.principal, { body });
+  }
 
   @Get('assistants')
   directory(@Req() request: Request) {
@@ -114,12 +146,16 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, knowledge, assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+export function createAdminApp({ session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  skills?: SkillReleases;
   assistants?: AssistantReleases;
   feedback?: ReturnType<typeof createFeedbackStore>;
   session: AdminSession; catalog?: Catalog; knowledge?: Knowledge;
 }) {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 });
+  adapter.getInstance().addHook('onRoute', route => {
+    if (route.url === '/api/ai-admin/skills' && route.method === 'POST') route.bodyLimit = 128 * 1024;
+  });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
   });
@@ -127,6 +163,7 @@ export function createAdminApp({ session, knowledge, assistants = createAssistan
     module: AdminModule,
     controllers: [AdminController],
     providers: [
+      { provide: 'SkillReleases', useValue: skills },
       { provide: 'Feedback', useValue: feedback },
       { provide: 'AssistantReleases', useValue: assistants },
       { provide: 'AdminSession', useValue: session },
