@@ -45,3 +45,5 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none packages/file-a
 ```
 
 受影响的三个包独立构建、类型和依赖检查通过。首轮 124 项通过，仅缺独立计算镜像变量的一项跳过。使用已有开发镜像执行 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev) node --test --test-isolation=none --test-name-pattern '独立 Runner' services/ai-api/test/temperature-analysis.test.mjs`，该项通过。四份文档 49 条本地链接、目录和空白检查通过。
+
+同步集成 `83031a9` 后，在 nodejs 运行 `node_modules/.bin/tsc -b services/ai-api` 和 `node --test --test-isolation=none modules/assistant/core/test/evidence.test.mjs services/ai-api/test/{file-reads,comparison,latest}.test.mjs`，29 项通过。合并后的 51 条本地链接有效。
