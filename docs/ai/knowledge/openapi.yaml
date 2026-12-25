@@ -27,6 +27,7 @@ paths:
                   required: [fileId, versionId, sources]
                   properties:
                     fileId: { type: string }
+                    name: { type: string, description: 来源提供的当前名称，仅用于展示 }
                     versionId: { type: string }
                     sources:
                       type: array
