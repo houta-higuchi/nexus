@@ -104,3 +104,72 @@ test('提交和执行分别绑定执行器，保存 IAM 签发的任务发起关
   assert.equal(body.stage, 'service');
   await assert.rejects(submit(taskId, 'user-token'), { message: 'IAM unavailable' });
 });
+
+// IAM 33 受控单记录 Read 协议。记录由受信来源解析，不能据此推定对 File 版本有权。
+test('每次下载单独申请原用户的记录委派，源端撤权与错配计划均不交付预热内容', async () => {
+  const { delegatedRead } = await import('@nexus/file-access');
+  const record = 'eec0d6f8-0c07-4142-874e-383a9504c8a5';
+  const options = {
+    ...config, application: 'File', api: 'Attachment.Download', operation: 'Attachment.Read',
+    resource: 'Attachment', purpose: 'Report', field: 'content',
+  };
+  const plan = {
+    resource: 'Attachment', action: 'Read', purpose: 'Report',
+    mandatory: { type: 'comparison', field: 'id', operator: 'eq', binding: 'record' },
+    bindings: { record: { type: 'id', values: [record] }, actor: { type: 'id', values: [actor] } },
+    branches: [{
+      id: 'read', condition: { type: 'comparison', field: 'owner', operator: 'eq', binding: 'actor' },
+      fields: { content: { read: 'plain', permissions: [] } },
+    }],
+  };
+  const decision = {
+    ...response, stage: 'service', api: 'Attachment.Download', operation: 'Attachment.Read', plans: [plan],
+  };
+  const signed = { headers: { 'X-Nexus-Delegation-Proof': 'upstream' } };
+  const requests = [];
+  let result;
+  const issue = delegatedRead(options, async request => { requests.push(request); return result; });
+  let permitted = true;
+  const cache = new Map();
+  const access = fileAccess({
+    async authorize({ identity, target, operation }) {
+      if (identity.actor !== actor || identity.proof !== 'upstream' || operation !== 'download' ||
+          target.fileId !== file.fileId || target.versionId !== file.versionId) return null;
+      return { service: true, subject: true, scope: true, version: permitted, snapshot: 'file' };
+    },
+    async execute({ target }) {
+      if (!cache.has(target.versionId)) cache.set(target.versionId, '受限正文');
+      return cache.get(target.versionId);
+    },
+  });
+  async function download() {
+    const grant = await issue({ actor, record, userToken: 'user-token', machineToken: 'machine-token' });
+    return grant && access.delegated(grant, 'download', file);
+  }
+  result = Response.json(decision, signed);
+  assert.deepEqual(await download(), { status: 'ok', value: '受限正文' });
+  const [first] = requests;
+  assert.equal(first.url, 'https://iam.test/authorization/v1/decisions');
+  assert.equal(first.redirect, 'error');
+  assert.equal(first.headers.get('authorization'), 'Bearer ' + config.credential);
+  assert.equal(first.headers.get('X-Nexus-Subject-Proof'), 'machine-token');
+  assert.equal(first.headers.get('X-Nexus-Upstream-Proof'), 'user-token');
+  assert.equal(first.headers.get('X-Nexus-Record-Id'), record);
+  assert.deepEqual(await first.json(), {
+    schemaVersion: '1.0', application: 'File', api: 'Attachment.Download', operation: 'Attachment.Read',
+    revision: 'r1', stage: 'service', mode: 'delegated', capabilities: ['comparison'],
+  });
+  permitted = false;
+  result = Response.json(decision, signed);
+  assert.deepEqual(await download(), { status: 'denied' });
+  permitted = true;
+  result = new Response(null, { status: 403 });
+  assert.equal(await download(), null);
+  assert.equal(requests.length, 3);
+  for (result of [
+    new Response('机密', { status: 503 }), Response.json(decision),
+    ...[{ purpose: 'Other' }, { branches: [] }, { bindings: { ...plan.bindings, record: plan.bindings.actor } },
+        { bindings: { ...plan.bindings, actor: plan.bindings.record } }]
+      .map(change => Response.json({ ...decision, plans: [{ ...plan, ...change }] }, signed)),
+  ]) await assert.rejects(download(), { message: 'IAM unavailable' });
+});

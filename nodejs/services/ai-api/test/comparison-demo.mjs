@@ -4,7 +4,7 @@ import { vector } from '@electric-sql/pglite-pgvector';
 import { createRetrievalIndex, createSourceSync, migrateRetrieval, parseText } from '@nexus/knowledge-core';
 import { createModelSession } from '@nexus/model-core';
 
-export async function comparisonDemo() {
+export async function comparisonDemo(narrowUser) {
   const tenant = 'synthetic';
   const fileId = 'comparison-manual';
   const files = [{
@@ -19,8 +19,9 @@ export async function comparisonDemo() {
     tenant, revision: () => 1, read: async () => ({ tenant, revision: 1, complete: true, files }),
     bases: () => bases,
     access: {
-      allowsBase: (user, assistant) => user === 'lin' && assistant === 'general',
-      allowsVersion: (_user, _assistant, _file, version) => !blocked.has(version),
+      allowsBase: (user, assistant) => (user === 'lin' || (!!narrowUser && user === narrowUser)) && assistant === 'general',
+      allowsVersion: (user, _assistant, _file, version) => !blocked.has(version) &&
+        (user !== narrowUser || version === 'v3'),
     },
   });
   await source.reconcile();

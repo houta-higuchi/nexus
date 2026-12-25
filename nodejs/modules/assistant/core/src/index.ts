@@ -124,22 +124,41 @@ export function personalChat(
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
   const { available, bind: granted } = managed ?? createAssistantReleases();
 
+  function access<T>(check: () => T): T {
+    try { return check(); }
+    catch (error) {
+      if (error instanceof ChatError) throw error;
+      throw new ChatError(503);
+    }
+  }
+
   function resolveKnowledge(row: Conversation, scope: Scope) {
     if (scope.mode !== 'knowledgeBases') return;
     if (scope.latestFileId) {
-      const file = knowledge?.latest?.(row.owner, row.assistantId, scope.knowledgeBaseIds, scope.latestFileId);
+      const fileId = scope.latestFileId;
+      const file = access(() => knowledge?.latest?.(row.owner, row.assistantId, scope.knowledgeBaseIds, fileId));
       if (!file) throw new ChatError(403);
       return [file];
     }
-    const versions = knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds);
+    const versions = access(() => knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds));
     if (!versions) throw new ChatError(403);
     return versions;
   }
 
-  function verifyKnowledge(row: Conversation, run: Run, reanalyze = false) {
-    if (run.verifyTools) run.verifyTools();
+  function verifyKnowledge(row: Conversation, run: Run, reanalyze = false, checked = new Set<Run>()) {
+    if (checked.has(run)) return;
+    checked.add(run);
+    // 已送模型的完整历史与早期摘录都可能影响结论。只复核实际依赖，不牵连独立分支。
+    for (const context of run.contexts) {
+      for (const id of [...context.retained, ...context.excerpted]) {
+        const source = runs.get(id);
+        if (!source || source.conversationId !== row.conversationId) throw new ChatError(403);
+        verifyKnowledge(row, source, false, checked);
+      }
+    }
+    if (run.verifyTools) access(run.verifyTools);
     else for (const id of run.evidence.devices()) {
-      if (allowsDevice?.(row.owner, row.assistantId, id) !== true) throw new ChatError(403);
+      if (access(() => allowsDevice?.(row.owner, row.assistantId, id)) !== true) throw new ChatError(403);
     }
     if (!run.knowledgeMembers) return;
     const current = resolveKnowledge(row, run.scope);
@@ -229,7 +248,8 @@ export function personalChat(
 
   function readable(user: Principal, id: string) {
     const row = owned(user, id);
-    for (const run of row.runs.values()) verifyKnowledge(row, run);
+    const checked = new Set<Run>();
+    for (const run of row.runs.values()) verifyKnowledge(row, run, false, checked);
     return row;
   }
 
@@ -316,13 +336,14 @@ export function personalChat(
     }
     // 父回答必须属于本会话且先于本次提交，倒序只追溯该分支。
     const ancestors: Run[] = [];
+    const checked = new Set<Run>();
     let parent = parentMessageId;
     let filtered = 0;
     for (const turn of previous.reverse()) {
       if (!parent) break;
       if (turn.state !== 'Completed' || turn.outputMessageId !== parent) continue;
       if (compatible(turn.scope, scope)) {
-        verifyKnowledge(row, turn);
+        verifyKnowledge(row, turn, false, checked);
         ancestors.push(turn);
       } else filtered++;
       parent = turn.parentMessageId;
@@ -375,7 +396,7 @@ export function personalChat(
       temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant, skill,
       knowledgeMembers: structuredClone(knowledgeMembers),
       allowsDevice: device => allowsDevice?.(row.owner, row.assistantId, device) === true,
-      verifyKnowledge: knowledgeMembers || reuse?.verifyTools ? () => verifyKnowledge(row, run) : undefined,
+      verifyKnowledge: knowledgeMembers || reuse?.verifyTools || history.length ? () => verifyKnowledge(row, run) : undefined,
       reanalyze: intent === 'reanalyze', reused, evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordStop: code => { run.stopReason = code; },
@@ -449,7 +470,7 @@ export function personalChat(
           const item = summarize(readable(user, row.conversationId), keyword);
           if (item) result.push(item);
         } catch (error) {
-          if (!(error instanceof ChatError && [403, 404].includes(error.status))) throw error;
+          if (!(error instanceof ChatError && [403, 404, 503].includes(error.status))) throw error;
         }
       }
       return result.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
@@ -467,7 +488,7 @@ export function personalChat(
     },
     assistants: (user: Principal) => available(user).map(item => ({
       ...item,
-      ...knowledge && { knowledgeBases: knowledge.list(user.sub, item.assistantId) },
+      ...knowledge && { knowledgeBases: access(() => knowledge.list(user.sub, item.assistantId)) },
       ...skills && !tasks && { skills: skills.list(user.sub, item.assistantId) },
     })),
     create(user: Principal, body: unknown) {
