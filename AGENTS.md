@@ -4,7 +4,7 @@
 
 ## 1. 项目背景
 
-Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组织 .NET 后端、Python AI 服务与 Vue 前端，按业务能力划分模块（IAM、File、AI Knowledge），目标是提供可复用、可扩展的企业级基础能力。
+Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组织 .NET、Node.js、Python 与 Vue 各技术栈，按业务能力划分模块（IAM、File、AI 等），目标是提供可复用、可扩展的企业级基础能力。
 
 - 使用 Matt Pocock Skills 时，按需查阅 [本地工单](docs/agents/issue-tracker.md)、[分类标签](docs/agents/triage-labels.md)和[领域文档](docs/agents/domain.md)规则。
 - 项目介绍与技术栈：[README.md](README.md)
@@ -15,7 +15,8 @@ Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组�
 ```text
 apps/           # Vue 前端应用（iam-admin / file-admin / sso）
 aspnet-core/    # .NET (ABP) 后端：framework / gateways / modules / services
-fast-api/       # Python (FastAPI) AI 知识服务（knowledgebase）
+nodejs/         # 企业 AI 平台规范，工程待建
+fast-api/       # 按需接入的 Python 专业服务
 docs/<module>/<feature>/ # 按业务模块和功能组织的文档
 docs/excalidraw/         # 工作流与架构图
 ```
@@ -60,10 +61,10 @@ docs/excalidraw/         # 工作流与架构图
 
 ## 5. 模块边界与依赖
 
-- 模块按业务能力划分（IAM、File、AI Knowledge），职责边界必须清晰；各模块内部可按实际情况选择架构模式。
+- 模块按业务能力划分（IAM、File、AI 等），职责边界必须清晰；各模块内部可按实际情况选择架构模式。
 - 跨模块协作只依赖公开契约（接口、DTO、领域事件等），禁止直接引用其他模块的内部实现。
 - 不得为图方便引入新的模块间耦合；新增依赖必须在变更记录的「影响分析」中说明。
-- 技术栈相互隔离：.NET、Python、Vue 各自独立演进，跨栈协作通过 API 契约完成。
+- 技术栈相互隔离：.NET、Node.js、Python、Vue 各自独立演进，跨栈协作通过 API 契约完成。
 - 业务模块与部署单元解耦，不假设每个模块都独立部署。
 - 优先选择简单、可维护的实现，避免过度设计。
 
@@ -79,8 +80,9 @@ docs/excalidraw/         # 工作流与架构图
 ## 7. 各技术栈约定
 
 - **.NET（aspnet-core/）**：C# / .NET / ABP / EF Core / RabbitMQ。遵循 ABP 模块化约定，模块保持独立可测试。栈内具体规则以 `aspnet-core/AGENTS.md` 为准（该文件完善前，先遵循本文件）。
-- **Python（fast-api/）**：FastAPI；AI 能力涉及 LLM、Embedding、向量检索。代码组织在 `fast-api/knowledgebase/` 内。
-- **前端（apps/）**：Vue 3 + TypeScript，应用按 `iam-admin`、`file-admin`、`sso` 划分；两个 admin 基于 Vben Admin v5（各自私有 `vendor/vben/`）并使用 Ant Design Vue。运行方式与目录约定以 [apps/README.md](apps/README.md) 与各应用 README 为准。
+- **Node.js（nodejs/）** 企业 AI 平台使用 TypeScript、NestJS、Fastify 和独立 pnpm workspace。遵循 [Node.js 规范](nodejs/AGENTS.md) 和 [AI 架构](docs/ai/architecture.md)。
+- **Python（fast-api/）** 专业文档解析、OCR 等按需依照 [Python 规范](fast-api/AGENTS.md) 接入。动态分析代码仅在隔离的 Sandbox 执行。
+- **前端（apps/）**：Vue 3 + TypeScript，应用按 `iam-admin`、`file-admin`、`sso` 划分。规划新增独立的 `ai-assistant` 和 `ai-admin`。各 admin 基于 Vben Admin v5（各自私有 `vendor/vben/`）并使用 Ant Design Vue。运行方式与目录约定以 [apps/README.md](apps/README.md) 与各应用 README 为准。
 
 ## 8. 构建、测试与验证
 

@@ -1,0 +1,49 @@
+# Nexus 企业 AI 助手架构
+
+**目标架构已确认，工程待建。** 第一里程碑是带文件版本引用的问答。用户在 File Admin 选择设备手册，询问报警含义。助手等待文件处理，按权限检索，返回能跳转到原始版本的答案。若证据不足，用户能看到缺少什么。**报告文件生成已暂缓。**
+
+[需求与决策索引](assistant/requirements.md) · [阶段与自动化验收](assistant/tasks.md) · [术语](GLOSSARY.md) · [跨模块变更记录](assistant/changes/0001-architecture.md) · [可编辑架构图](../excalidraw/ai-platform.excalidraw)
+
+## 系统如何回答一个问题
+
+1. [Assistant](assistant/design.md) 用短期启动上下文承接 File 选择，经 SSO 和资源复核后固定文件版本。消息属于会话的一条分支，一次提交产生一次执行实例。
+2. [运行时](agent-runtime/design.md) 创建 Pi Agent。[上下文管理器](context/design.md) 组装当前目标、历史和允许的能力。[Model](model/design.md) 根据用途、预算、能力和本轮数据范围决定允许的模型部署。
+3. Pi 可自主多轮选择工具。需要文件时，[Tool](tool/design.md) 适配器验证调用并进入 [Knowledge](knowledge/design.md)。解析尚未完成时保存等待状态，释放实例。任务完成后重新鉴权，恢复原请求。
+4. 工具返回来源描述，平台登记[证据](assistant/evidence.md)。模型输出引用标记，服务端校验并生成可见段落。客户端通过[会话与事件契约草案](assistant/openapi.yaml)取得受控结果，可从指定版本核验原文。
+5. [Evaluation](evaluation/design.md) 通过运行记录定位问题。后续启用的 [Memory](memory/design.md) 在独立授权范围内提取记忆。二者均不能改变当时的证据。
+
+**扩展示例**　用户只问上位机近七天是否异常时，设备服务可发布有范围限制的查询和诊断 Tool，返回业务数据和计算依据。仅当需要核对维修手册时才调用 Knowledge。代码可确定的规则留在设备服务。新分析方法可写成 [Skill](skill/design.md)，探索性计算可调用 [Sandbox](sandbox/design.md)。该例说明扩展方式，设备服务和采集协议不在首个里程碑内。
+
+## 模块、依赖与宿主
+
+| 所有者 | 独立维护的数据和规则 | 向外提供 |
+| --- | --- | --- |
+| Assistant | 助手配置、会话树、Run、证据和生成物关系 | 提问、控制、恢复和核验 |
+| Knowledge | 知识来源、成员关系、解析结果、索引和批量清单 | 查询、读取、处理状态与来源描述 |
+| Memory | 各作用域记忆、候选、修订、失效 | 有效记忆检索和用户管理 |
+| Tool | 工具目录、版本、授权策略与可用性 | 发现、调用、结果和来源描述 |
+| Skill | 指令、参考资源、模板、发布版本 | 受控目录与按需加载 |
+| Model | 部署、路由、预算、用量记录 | 推理、向量化、重排等用途契约 |
+| Evaluation | 反馈、失败案例、样本与对比结果 | 评测与问题定位 |
+
+Node.js 使用 TypeScript、NestJS、Fastify 与独立 pnpm workspace。[工程规范](../../nodejs/AGENTS.md)限定包引用。模块按功能独立构建、测试、迁移，先共享 PostgreSQL 数据库并隔离 Schema。AI API、Worker 和迁移入口按需装配，允许先合并部署。Pi、Tool SDK 和外部客户端是技术组件。受信任的 Sandbox Runner 与动态代码执行环境隔离于 API 和普通 Worker。
+
+宿主将 Knowledge 等模块的能力适配为 Tool，将 Model 的流式调用适配为运行时端口。依赖方向从各业务实现指向所需公开契约或技术组件。Tool 不导入具体业务模块实现，Evaluation 通过公开事件和查询契约消费运行数据。业务关系与编译依赖分别检查。
+
+## 真实数据接入的先决条件
+
+| 边界 | 仓库已有依据 | 交付前要验证的增量 |
+| --- | --- | --- |
+| IAM | [SSO 与应用准入](../iam/login/requirements.md)、跨语言授权设计（外部评审稿 `docs/iam/authorization/integration.md`） | 新应用注册、用户委派、机器索引和代表用户的后台任务身份。按授权计划（外部评审稿 `docs/iam/authorization/tasks.md`）验证实际调用链 |
+| File | [传输接口](../file/upload/openapi.yaml)、[目录及标签](../file/organization/openapi.yaml)、[预览](../file/explorer/openapi.yaml) | [逐文件授权仍待接入](../file/authorization/changes/0002-defer.md)。补充受控附件、来源版本、稳定盘点和增量通知。AI 不直接访问 File 数据库或存储 |
+| 运行基础 | [可观测性设计](../framework/observability/design.md)、[配置部署](../framework/configuration-center/deployment.md) | 验证 Node 服务实际接入。部署引导和密钥按环境配置，AI 管理数据通过业务版本发布，不能假设 Nacos 已提供热加载 |
+
+每次独立受保护操作采用 IAM 的授权快照语义（外部评审稿 `docs/iam/authorization/requirements.md`）。把任务恢复、独立工具调用、候选送重排、送模型、交付引用、历史读取和下载建模为各自的受控入口，逐次确认当前有效范围。单次已通过的操作按该快照完成。缓存、索引、历史会话和后台任务身份不能补足用户权限。权限无法确认时停止交付受保护数据。开发可用隔离样本并行推进。
+
+## 架构取舍
+
+- [ADR 0001 运行技术栈和拆分方式](adr/0001-runtime.md)
+- [ADR 0002 授权与证据边界](adr/0002-evidence.md)
+- [ADR 0003 执行恢复和隔离计算](adr/0003-execution.md)
+
+评审确认的是职责、原则和分期。本文配套的接口字段、事件载荷、物理存储映射和评测参数仍是设计建议，实施前通过相应契约评审与自动化验证。

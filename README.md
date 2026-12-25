@@ -2,17 +2,17 @@
 
 **Nexus 是一个面向企业应用场景的技术平台，采用模块化架构，旨在提供可复用、可扩展的企业级基础能力。**
 
-项目采用 Monorepo 组织方式，整合 .NET 后端、Python AI 服务以及 Vue 前端应用，探索企业应用的模块化设计、系统架构与 AI 工程实践。
+项目采用 Monorepo 组织方式，整合 .NET 业务后端、Vue 前端与规划中的 Node.js AI 平台，按需接入 Python 专业计算服务，探索企业应用的模块化设计、系统架构与 AI 工程实践。
 
 ## 1. 项目介绍
 
 Nexus 致力于构建可复用的企业应用基础能力，降低不同业务系统在身份认证、文件管理及 AI 知识服务等方面的重复建设成本。
 
-当前主要包含以下能力：
+主要能力与规划如下。
 
 - **IAM（身份与访问管理）**：提供统一身份管理、认证、授权及应用权限管理能力。
 - **File（文件管理）**：提供统一文件存储、虚拟路径、文件管理及文档处理能力。
-- **AI Knowledge（企业 AI 知识服务）**：基于企业文档构建知识检索与 AI 问答能力，实现结合用户权限的知识访问。
+- **[企业 AI 助手](docs/ai/architecture.md)（设计已确认，工程待建）** 首个里程碑是从 File 选择文件、按权限提问并回到原始版本核验引用。后续接入业务工具和隔离数据分析。
 
 平台采用可扩展的模块化设计，未来可根据需要引入生产管理、质量管理等业务能力。
 
@@ -24,7 +24,7 @@ Nexus 采用 Monorepo 组织多个技术栈和业务能力，通过模块化设�
 
 模块化组织：按照业务能力划分模块，明确各模块的职责与边界。
 
-技术栈隔离：根据不同场景选择合适的技术栈，支持 .NET、Python 和 Vue 等技术体系协同开发。
+技术栈隔离：根据不同场景选择合适的技术栈，支持 .NET、Node.js、Python 和 Vue 等技术体系协同开发。
 
 依赖管理：明确模块之间的依赖关系，通过公开接口和契约进行协作，避免不必要的实现耦合。
 
@@ -40,7 +40,7 @@ Nexus 采用 Monorepo 组织多个技术栈和业务能力，通过模块化设�
 | ------------ | ---------------- | ------ |
 | IAM          | 身份管理、认证与授权       | .NET   |
 | File         | 文件存储、文件管理与文档处理   | .NET   |
-| AI Knowledge | 知识检索、RAG 与 AI 问答 | Python |
+| 企业 AI 平台（规划） | Agent 执行、知识检索、记忆、工具、技能、模型和评测 | Node.js / TypeScript |
 | 前端应用         | 管理后台与 AI 助手      | Vue    |
 
 以上模块代表业务能力划分，并不意味着每个模块都需要独立部署。
@@ -62,8 +62,8 @@ Nexus/
 │   │   └── file/
 │   └── services/           # 部署宿主
 │
-├── fast-api/               # Python AI 后端
-│   └── knowledgebase/
+├── nodejs/                 # 企业 AI 平台规范，工程待建
+├── fast-api/               # Python 专业服务规范，按需接入
 │
 └── docs/                   # 使用指南与 Excalidraw 图纸
 ```
@@ -78,12 +78,12 @@ Nexus/
 - Entity Framework Core
 - RabbitMQ
 
-**AI 服务**
+**AI 平台（规划）**
 
-- Python
-- FastAPI
+- TypeScript / NestJS / Fastify / Pi Agent Core
+- Python 专业解析服务与隔离计算按需接入
 - LLM / Embedding
-- 向量检索
+- PostgreSQL / pgvector / 混合检索
 
 **前端**
 
@@ -110,6 +110,7 @@ Nexus/
 | 文档 | 说明 |
 | --- | --- |
 | [IAM 统一登录与应用授权](docs/iam/login/requirements.md) | 已确认的需求、设计和分阶段验收计划 |
+| [企业 AI 助手](docs/ai/architecture.md) | [需求与决策](docs/ai/assistant/requirements.md) · [阶段与验收](docs/ai/assistant/tasks.md) · [Node.js 规范](nodejs/AGENTS.md) |
 | [Matt Pocock Skills 使用指南](docs/mattpocock-skills.md) | Codex 提示词示例和技能速查 |
 | [工作流与架构图](docs/excalidraw/) | Excalidraw 源文件 |
 | [开发规范](AGENTS.md) | 仓库级开发与 AI 编码指令 |

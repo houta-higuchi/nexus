@@ -1,0 +1,325 @@
+openapi: 3.0.3
+info:
+  title: Nexus AI Assistant 会话与运行
+  version: 0.1.0-draft
+  description: |
+    关键交互草案，尚未开放。以网关验证的访问令牌为示例，身份与租户由可信上下文解析。
+    写命令按主体、操作、目标和 requestId 去重。重试返回同一资源标识，读取响应仍需重新授权。
+    不接收模型提供的身份、权限、URL 或存储地址。所有路径默认仅会话所有者可用。
+security:
+  - accessToken: []
+paths:
+  /api/ai/conversations:
+    post:
+      operationId: createConversation
+      summary: 创建绑定助手的个人会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateConversation' }
+      responses:
+        '201':
+          description: 已创建个人会话
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '400': { description: 参数或资源范围无效 }
+        '409': { description: 幂等键异参复用或当前状态不允许操作 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 资源不存在或不可见 }
+        '503': { description: 授权或必要依赖不可用 }
+  /api/ai/conversations/{conversationId}/messages:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    post:
+      operationId: submitMessage
+      summary: 接受新问题或派生请求
+      description: |
+        父消息必须属于本会话。省略父消息仅可用于首条提问。
+        重新生成与重新分析必须指定原回答，服务端从消息树解析分支和范围。
+        重新生成只能复用经复核的原证据。已有活跃主 Run 时新请求返回 409，可显式排队。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitMessage' }
+      responses:
+        '202':
+          description: 返回执行标识，可观察进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunRef' }
+        '400': { description: 参数或资源范围无效 }
+        '409': { description: 幂等键异参复用或当前状态不允许操作 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 资源不存在或不可见 }
+        '503': { description: 授权或必要依赖不可用 }
+  /api/ai/runs/{runId}:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    get:
+      operationId: getRun
+      summary: 读取当前授权范围内的快照和事件水位
+      responses:
+        '200':
+          description: 快照与水位对应同一已提交进度，客户端用快照替换旧视图
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunSnapshot' }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 资源不存在或不可见 }
+        '503': { description: 授权或必要依赖不可用 }
+  /api/ai/runs/{runId}/events:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    get:
+      operationId: observeRun
+      summary: 增量订阅执行事件
+      description: |
+        id 为 Run 内递增十进制序号，event 为类型，data 是一行 EventData JSON。
+        只发送指定水位之后的可见事件，序号可不连续。重复序号忽略，终态后结束。
+        连接中权限变化时发送 resync 或关闭连接。重新连接前先刷新快照，清除失效内容。
+        连接本身不授权后续受保护内容。事件类型不包含模型私有推理或未经核验的企业陈述。
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string, pattern: '^[0-9]+$' }
+      responses:
+        '200':
+          description: 事件类型为 state、progress、answer、terminal 或 resync
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                id: 12
+                event: answer
+                data: {"state":"Running","segment":{"text":"E001 上限为 75℃。","evidenceIds":["ev_001"]}}
+
+        '400': { description: 水位格式无效或超出当前进度 }
+        '410': { description: 回放窗口已过，从快照水位续订 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 资源不存在或不可见 }
+        '503': { description: 授权或必要依赖不可用 }
+  /api/ai/runs/{runId}/commands:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    post:
+      operationId: controlRun
+      summary: 补充指令、排队追问或取消
+      description: |
+        steer 在安全边界处理，也用于补全等待中的信息。followUp 在队尾创建待发送项，
+        启动时创建独立 Run 并重新确认父消息、资料和权限。cancel 向当前 Run 传播取消。
+        命令被接受不代表执行已经终止，最终状态以快照为准。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunCommand' }
+      responses:
+        '202':
+          description: 命令已接受，返回命令标识
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandReceipt' }
+        '400': { description: 参数或资源范围无效 }
+        '409': { description: 幂等键异参复用或当前状态不允许操作 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 资源不存在或不可见 }
+        '503': { description: 授权或必要依赖不可用 }
+  /api/ai/runs/{runId}/evidence/{evidenceId}:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+      - name: evidenceId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      operationId: getFileEvidence
+      summary: 核验当前 Run 中的文件引用
+      description: 先核实证据归属及原版本权限。只返回允许展示的定位，预览及下载由 File 独立授权。
+      responses:
+        '200':
+          description: 仅文件来源。其他来源类型随相应功能评审
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileEvidence' }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 资源不存在或不可见 }
+        '503': { description: 授权或必要依赖不可用 }
+components:
+  securitySchemes:
+    accessToken: { type: http, scheme: bearer }
+  parameters:
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  schemas:
+    Id: { type: string, minLength: 1 }
+    CreateConversation:
+      type: object
+      additionalProperties: false
+      required: [requestId, assistantId]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        assistantId: { $ref: '#/components/schemas/Id' }
+        temporary: { type: boolean, default: false }
+    Conversation:
+      type: object
+      required: [conversationId]
+      properties:
+        conversationId: { $ref: '#/components/schemas/Id' }
+    FileRef:
+      type: object
+      additionalProperties: false
+      required: [fileId, versionId]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+    Scope:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [auto, selectedOnly, knowledgeBases] }
+        files:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/FileRef' }
+        knowledgeBaseIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+      oneOf:
+        - properties:
+            mode: { enum: [auto] }
+          not: { required: [knowledgeBaseIds] }
+        - required: [files]
+          properties:
+            mode: { enum: [selectedOnly] }
+          not: { required: [knowledgeBaseIds] }
+        - required: [knowledgeBaseIds]
+          properties:
+            mode: { enum: [knowledgeBases] }
+    SubmitMessage:
+      type: object
+      additionalProperties: false
+      required: [requestId, intent]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        parentMessageId: { $ref: '#/components/schemas/Id' }
+        intent: { type: string, enum: [ask, regenerate, reanalyze] }
+        text: { type: string, minLength: 1 }
+        scope: { $ref: '#/components/schemas/Scope' }
+      oneOf:
+        - required: [text, scope]
+          properties:
+            intent: { enum: [ask] }
+        - required: [parentMessageId]
+          properties:
+            intent: { enum: [regenerate, reanalyze] }
+          not:
+            anyOf:
+              - required: [text]
+              - required: [scope]
+      example:
+        requestId: req_01
+        intent: ask
+        text: E001 上限是多少
+        scope:
+          mode: selectedOnly
+          files: [{ fileId: f_manual, versionId: v3 }]
+    RunRef:
+      type: object
+      required: [runId, inputMessageId]
+      properties:
+        runId: { $ref: '#/components/schemas/Id' }
+        inputMessageId: { $ref: '#/components/schemas/Id' }
+    RunState:
+      type: string
+      enum: [Pending, Running, WaitingForTask, WaitingForUser, Completed, Failed, Cancelled]
+    Segment:
+      type: object
+      required: [text, evidenceIds]
+      properties:
+        text: { type: string }
+        evidenceIds:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+    RunSnapshot:
+      allOf:
+        - { $ref: '#/components/schemas/RunRef' }
+        - type: object
+          required: [state, sequence, segments]
+          properties:
+            state: { $ref: '#/components/schemas/RunState' }
+            sequence: { type: string, pattern: '^[0-9]+$' }
+            outputMessageId: { $ref: '#/components/schemas/Id' }
+            statusText: { type: string }
+            segments:
+              type: array
+              items: { $ref: '#/components/schemas/Segment' }
+    EventData:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: { $ref: '#/components/schemas/RunState' }
+        statusText: { type: string }
+        segment: { $ref: '#/components/schemas/Segment' }
+        outputMessageId: { $ref: '#/components/schemas/Id' }
+    RunCommand:
+      type: object
+      additionalProperties: false
+      required: [requestId, action]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        action: { type: string, enum: [steer, followUp, cancel] }
+        text: { type: string, minLength: 1 }
+      oneOf:
+        - required: [text]
+          properties:
+            action: { enum: [steer, followUp] }
+        - properties:
+            action: { enum: [cancel] }
+          not: { required: [text] }
+    CommandReceipt:
+      type: object
+      required: [commandId]
+      properties:
+        commandId: { $ref: '#/components/schemas/Id' }
+    FileEvidence:
+      type: object
+      required: [evidenceId, source, locator]
+      properties:
+        evidenceId: { $ref: '#/components/schemas/Id' }
+        source: { $ref: '#/components/schemas/FileRef' }
+        excerpt: { type: string }
+        locator:
+          type: object
+          required: [kind, label]
+          properties:
+            kind: { type: string, enum: [page, section, cells, lines, slide, image, excerpt] }
+            label: { type: string, minLength: 1 }
+            page: { type: integer, minimum: 1 }
+            sheet: { type: string }
+            range: { type: string }
+      example:
+        evidenceId: ev_001
+        source: { fileId: f_manual, versionId: v3 }
+        locator: { kind: page, label: 第 32 页, page: 32 }
+        excerpt: E001 上限为 75℃。
