@@ -89,7 +89,7 @@ internal sealed class ProductFixture : IAsyncDisposable
     public Product[] Seeded { get { return seeded; } }
     public JsonNode ManifestSample { get { return manifestSample.DeepClone(); } }
 
-    public async Task StartAsync(string? gatewayCredential = null)
+    public async Task StartAsync(string? gatewayCredential = null, bool readOnlyCards = false)
     {
         await database.StartPostgreSqlAsync();
         connection = database.Settings["ConnectionStrings:Default"]!;
@@ -158,6 +158,12 @@ internal sealed class ProductFixture : IAsyncDisposable
         fields.Single(f => f!["code"]!.ToString() == "projectId")!["provider"] = "Projects";
         fields.Single(f => f!["code"]!.ToString() == "organizationId")!["provider"] = "Factories";
         published["executors"] = new JsonArray("Clearance");
+        if (readOnlyCards)
+        {
+            // The 1.0 portable reader accepts only an explicitly read-only field ceiling.
+            var cards = published["apis"]!.AsArray().Single(api => api!["code"]!.ToString() == "IAM.Product.Cards")!;
+            cards["uses"]![0]!["fieldCeiling"]!["costAmount"]!["permissions"] = new JsonArray();
+        }
         manifestSample = published;
         using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", published))

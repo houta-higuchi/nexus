@@ -95,11 +95,12 @@ type FeatureValues = {
   machineSubjects: string[];
   writes: string[];
   exports: string[];
+  queries: string[];
 } & Partial<Record<`scope${number}` | `read${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
   computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value,
     catalog.value?.readOptions, catalog.value?.policies, catalog.value?.writeOptions,
-    catalog.value?.businessOptions, optionTarget.value, catalog.value?.exportOptions)),
+    catalog.value?.businessOptions, optionTarget.value, catalog.value?.exportOptions, catalog.value?.queryOptions)),
 );
 const canSimulate = computed(() => ['IAM.Users', 'IAM.Roles', 'IAM.Audit'].every(code => session.accessCodes.includes(code))
   && ['User.List', 'Role.List', 'Audit.List'].every(op => canOperate(session.accessCodes, op)));
@@ -122,6 +123,7 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       const values: FeatureValues = {
         features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])],
         writes: [...(state.writes ?? [])], exports: [...(state.exports ?? [])],
+        queries: [...(state.queries ?? [])],
       };
       contributionKeys.value.forEach((key, i) => {
         values[`scope${i}`] = state.scopes?.[key];
@@ -183,13 +185,14 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         const value = values[`read${i}`];
         if (value && scopes[key.slice(0, key.lastIndexOf('/'))]) reads[key] = value;
       });
-      const allowed = (choices?: string[], selected?: string[]) => choices?.filter(key =>
-        selected?.includes(key) && scopes[key.slice(0, key.lastIndexOf('/'))]);
+      const allowed = (choices?: string[], selected?: string[], suffix = 1) => choices?.filter(key =>
+        selected?.includes(key) && scopes[key.split('/').slice(0, -suffix).join('/')]);
       const change = {
         revision: state.revision, features: values.features, machineSubjects: values.machineSubjects,
         scopes: state.contributions ? scopes : undefined, reads: state.readOptions ? reads : undefined,
         policy: policy && { name: name!, version: policy.version, condition: policy.condition },
         writes: allowed(state.writeOptions, values.writes), exports: allowed(state.exportOptions, values.exports),
+        queries: allowed(state.queryOptions, values.queries, 2),
       };
       if (canSimulate.value) {
         const sample = await simulationApi.validateAndGetValues();
@@ -223,7 +226,7 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         await commitRoleFeatures(previous.input, previous.result.baseline);
       } else {
         await updateRoleFeatures(target, change.revision, change.features, change.scopes,
-          change.machineSubjects, change.reads, change.policy, change.writes, change.exports);
+          change.machineSubjects, change.reads, change.policy, change.writes, change.exports, change.queries);
       }
     } catch (e) {
       if (scope.isCurrent()) {

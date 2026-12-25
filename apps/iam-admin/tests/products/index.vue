@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Product } from './api';
+import type { Product, ProductCardPage, ProductQuery } from './api';
 
 import { computed, nextTick, ref } from 'vue';
 import { Alert, Button, Space } from 'ant-design-vue';
@@ -10,7 +10,9 @@ import { useForm, useModal } from '#/hooks';
 import { exportProducts, getExportOptions, getProduct, getProducts, loadForEdit } from './api';
 import { columns, display, fields } from './config/columns';
 import { exportForm, exportModal } from './config/export';
+import { queryForm } from './config/query';
 
+const summary = ref('');
 const error = ref('');
 const detail = ref<Product>();
 const editing = ref('');
@@ -24,21 +26,41 @@ function clearSelection() {
   return ++selection;
 }
 
+let capabilities: ProductCardPage['costQueries'] = [];
+
+function configure(queries: ProductCardPage['costQueries']) {
+  if (queries.join() === capabilities.join()) return;
+  capabilities = queries;
+  api.formApi.setLatestSubmissionValues({});
+  api.setState({ formOptions: queryForm(queries), showSearchForm: queries.length > 0 });
+}
+
 const [Grid, api] = useVbenVxeGrid<Product>({
+  formOptions: queryForm([]),
+  showSearchForm: false,
   gridOptions: {
     columns: columns([]),
     pagerConfig: { pageSize: 20 },
     proxyConfig: {
       ajax: {
-        async query({ page }: { page: { currentPage: number; pageSize: number } }) {
+        async query({ page }: { page: { currentPage: number; pageSize: number } }, values: ProductQuery = {}) {
           const id = ++request;
           clearSelection();
+          summary.value = '';
           try {
-            const result = await getProducts(page.currentPage, page.pageSize);
-            if (id === request) api.setGridOptions({ columns: columns(result.items) });
+            const result = await getProducts(page.currentPage, page.pageSize, values);
+            if (id === request) {
+              configure(result.costQueries ?? []);
+              api.setGridOptions({ columns: columns(result.items) });
+              summary.value = [
+                result.costTotal == null ? '' : `合计 ${result.costTotal}`,
+                result.costGroupCount == null ? '' : `分组数 ${result.costGroupCount}`,
+              ].filter(Boolean).join('，');
+            }
             return result;
           } catch (e) {
             if (id === request) {
+              configure([]);
               error.value = (e as Error).message;
               api.setGridOptions({ columns: columns([]) });
             }
@@ -116,6 +138,7 @@ const [ExportModal, modal] = useModal(exportModal, {
       <ExportForm />
     </ExportModal>
     <Alert v-if="error" type="error" :message="error" />
+    <p v-if="summary">{{ summary }}</p>
     <Grid>
       <template #actions="{ row }">
         <Space>

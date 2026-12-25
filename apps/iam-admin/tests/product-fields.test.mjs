@@ -77,3 +77,40 @@ test('商品导出只展示本次用途可选列，提交重新鉴权且文件�
   assert.deepEqual(await json(await download.createReadStream()), file);
   assert.deepEqual(requests, [file.fields, file.fields]);
 });
+
+test('查询项随本次成本能力展示，撤销后重读不再带入原值条件', async (t) => {
+  const page = await openPage(t);
+  /** @satisfies {import('./products/api').ProductCardPage} */
+  const report = {
+    total: 1, costQueries: ['filter', 'aggregate'],
+    items: [{ name: 'A', costAmount: 3000, allowedActions: [] }],
+  };
+  const calls = [];
+  await page.route('**/api/iam/products/cards?*', route => {
+    const query = new URL(route.request().url()).searchParams;
+    calls.push(Object.fromEntries(query));
+    if (calls.length === 1) return route.fulfill({ json: report });
+    if (calls.length === 2) return route.fulfill({ json: { ...report, costTotal: 3000, costGroupCount: 1 } });
+    if (calls.length === 3) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: { total: 1, costQueries: ['sort'], items: report.items } });
+  });
+  await page.goto('/tests/products.html', { waitUntil: 'domcontentloaded' });
+  await page.getByText('3000', { exact: true }).waitFor({ timeout: 120_000 });
+  const cost = page.getByPlaceholder('最低成本');
+  await cost.waitFor();
+  assert.equal(await page.getByText('成本升序').count(), 0);
+  await cost.fill('1000');
+  await page.getByText('成本合计', { exact: true }).click();
+  await page.getByText('成本分组数', { exact: true }).click();
+  await page.getByRole('button', { name: /查\s*询/ }).click();
+  await page.getByText('合计 3000，分组数 1').waitFor();
+  assert.deepEqual(calls[1], { skip: '0', take: '20', minCost: '1000', aggregate: 'costAmount', group: 'costAmount' });
+  await page.getByRole('button', { name: /查\s*询/ }).click();
+  await page.getByText('无权执行该操作').waitFor();
+  await cost.waitFor({ state: 'hidden' });
+  assert.equal(await page.getByText('合计 3000，分组数 1').count(), 0);
+  await page.getByRole('button', { name: '重读列表' }).click();
+  await page.getByText('成本升序').waitFor();
+  assert.deepEqual(calls[3], { skip: '0', take: '20' });
+  assert.equal(await page.getByText('成本合计', { exact: true }).count(), 0);
+});

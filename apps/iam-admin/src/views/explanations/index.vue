@@ -12,7 +12,7 @@ import { getOrganizations } from '#/api/organization';
 import { getUserList } from '#/api/user';
 import { useForm } from '#/hooks';
 
-import { explanationForm, labels, levels, lookupForm, outcomes } from './config/explanation';
+import { explanationForm, labels, levels, lookupForm, outcomes, queryLabels } from './config/explanation';
 
 const access = useAccessStore();
 const users = shallowRef<{ label: string; value: string }[]>([]);
@@ -130,6 +130,9 @@ onMounted(async () => {
         </DescriptionsItem>
       </Descriptions>
       <p v-if="result.value.writableFields?.length" class="mt-4">本行可写字段 {{ result.value.writableFields.join('、') }}</p>
+      <p v-for="(permissions, field) in result.value.queryFields" :key="field">
+        本行查询 · {{ field }} · {{ permissions.map(key => queryLabels[key]).join('、') }}
+      </p>
       <Descriptions v-if="Object.keys(result.value.fields).length" class="mt-4" bordered title="本行字段">
         <DescriptionsItem v-for="(level, field) in result.value.fields" :key="field" :label="field">
           {{ levels[level] }}

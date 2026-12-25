@@ -24,6 +24,7 @@ export interface Explanation {
   }[];
   revision: string;
   writableFields: string[];
+  queryFields?: Record<string, ('filter' | 'sort' | 'aggregate')[]>;
 }
 
 export function explainPermission(input: ExplanationInput) {

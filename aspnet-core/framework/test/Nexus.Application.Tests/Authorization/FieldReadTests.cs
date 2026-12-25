@@ -141,4 +141,119 @@ public sealed class FieldReadTests
         Assert.Equal(("hidden", (string?)null), FieldRead.For("sensitive", "plain", null, "Phone").Describe());
         Assert.Equal(("hidden", (string?)null), FieldRead.For("protected", "plain", "plain").Describe());
     }
+
+    [Theory]
+    [InlineData("hidden", false)]
+    [InlineData("masked", false)]
+    [InlineData("plain", true)]
+    public void Raw_queries_require_plain_visibility_and_each_independent_permission(string level, bool allowed)
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var reads = new FieldPlan((_, _) => true, new()
+        {
+            ["cost"] = FieldRead.For("controlled", "plain", level, "Fixed"),
+            ["name"] = FieldRead.For("ordinary", "plain")
+        }, queries: [("name", "filter")]);
+        var filters = new FieldPlan((org, _) => org == first, new(), queries: [("cost", "filter")]);
+        var reports = new FieldPlan((org, _) => org == second, new(), queries: [("cost", "sort"), ("cost", "aggregate")]);
+        var plan = reads.Union(filters).Union(reports);
+        Assert.True(plan.CanQuery(first, Guid.Empty, "name", "filter"));
+        Assert.Equal(allowed, plan.CanQuery(first, Guid.Empty, "cost", "filter"));
+        Assert.False(plan.CanQuery(second, Guid.Empty, "cost", "filter"));
+        foreach (var action in new[] { "sort", "aggregate", "group" })
+        {
+            Assert.False(plan.CanQuery(first, Guid.Empty, "cost", action));
+            Assert.Equal(allowed, plan.CanQuery(second, Guid.Empty, "cost", action));
+            Assert.False(plan.Intersect(reads).CanQuery(second, Guid.Empty, "cost", action));
+        }
+        Assert.False(plan.CanQuery(second, Guid.Empty, "cost", "unknown"));
+    }
+
+    [Theory]
+    [InlineData("hidden", false)]
+    [InlineData("masked", false)]
+    [InlineData("plain", true)]
+    public void Profit_cannot_reveal_cost_when_sales_are_visible(string mode, bool disclosed)
+    {
+        var actor = Guid.NewGuid();
+        var use = ("Product", "Read", "List");
+        var plan = new FieldPlan((_, _) => true, new()
+        {
+            ["cost"] = FieldRead.For("controlled", "plain", mode, "Fixed"),
+            ["sales"] = FieldRead.For("ordinary", "plain"),
+            ["profit"] = FieldRead.For("ordinary", "plain")
+        });
+        var rows = new RowAuthorization(actor, null, "List", new() { [use] = (_, _) => true },
+            fields: new() { [use] = plan });
+        Dictionary<string, object?> Project(params string[] sources) =>
+            rows.Project(actor, null, use, Guid.Empty, Guid.Empty, new() { ["sales"] = 4000m, ["profit"] = 1000m },
+                derived: new Dictionary<string, string[]> { ["profit"] = sources }).Fields;
+        var report = Project("sales", "cost");
+        Assert.Equal(4000m, report["sales"]);
+        Assert.Equal(disclosed, report.ContainsKey("profit"));
+        Assert.False(Project().ContainsKey("profit"));
+        Assert.False(Project("unknown").ContainsKey("profit"));
+        Assert.False(Project("profit").ContainsKey("profit"));
+    }
+
+    [Fact]
+    public void Aliases_and_nested_outputs_only_reshape_protected_scalars_and_require_an_explicit_source()
+    {
+        var actor = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var use = ("Product", "Read", "List");
+        var plan = new FieldPlan((org, _) => org == first, new()
+        {
+            ["cost"] = FieldRead.For("controlled", "plain", "plain")
+        }).Union(new FieldPlan((_, _) => true, new()
+        {
+            ["sales"] = FieldRead.For("ordinary", "plain"),
+            ["phone"] = FieldRead.For("sensitive", "plain", "masked", "Phone")
+        }));
+        var rows = new RowAuthorization(actor, null, "List", new() { [use] = (_, _) => true },
+            fields: new() { [use] = plan });
+        var values = new Dictionary<string, object?> { ["sales"] = 4000m, ["cost"] = 3000m, ["phone"] = "13812345678" };
+        var aliases = new Dictionary<string, string>
+        {
+            ["price"] = "cost", ["details.amount"] = "cost", ["details.contact"] = "phone"
+        };
+        Dictionary<string, object?> Project(Guid org) =>
+            rows.Project(actor, null, use, org, actor, values, aliases: aliases).Fields;
+
+        var visible = Project(first);
+        Assert.Equal(3000m, visible["price"]);
+        Assert.Equal(3000m, Assert.IsType<Dictionary<string, object?>>(visible["details"])["amount"]);
+        var restricted = Project(Guid.NewGuid());
+        Assert.Equal(["details"], restricted.Keys);
+        var details = Assert.IsType<Dictionary<string, object?>>(restricted["details"]);
+        Assert.Equal(["contact"], details.Keys);
+        Assert.Equal("138****5678", details["contact"]);
+        aliases["price"] = "missing";
+        Assert.Throws<Volo.Abp.Authorization.AbpAuthorizationException>(() => Project(first));
+        Assert.Throws<Volo.Abp.Authorization.AbpAuthorizationException>(() =>
+            rows.Project(actor, null, use, first, actor, new() { ["sales"] = new { cost = 3000m } }));
+    }
+
+    [Fact]
+    public void Sorting_by_profit_requires_permission_on_the_output_and_every_source_in_that_row()
+    {
+        var actor = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var use = ("Product", "Read", "List");
+        var plan = new FieldPlan((_, _) => true, new()
+        {
+            ["sales"] = FieldRead.For("ordinary", "plain"),
+            ["profit"] = FieldRead.For("ordinary", "plain"),
+            ["cost"] = FieldRead.For("controlled", "plain", "plain")
+        }, queries: [("sales", "sort"), ("profit", "sort")]).Union(
+            new FieldPlan((org, _) => org == first, new(), queries: [("cost", "sort")]));
+        var rows = new RowAuthorization(actor, null, "List", new() { [use] = (_, _) => true },
+            fields: new() { [use] = plan });
+        var sources = new Dictionary<string, string[]> { ["profit"] = ["sales", "cost"] };
+        Assert.True(rows.CanQuery(actor, null, use, first, actor, "profit", "sort", derived: sources));
+        Assert.False(rows.CanQuery(actor, null, use, Guid.NewGuid(), actor, "profit", "sort", derived: sources));
+        sources["profit"] = [];
+        Assert.False(rows.CanQuery(actor, null, use, first, actor, "profit", "sort", derived: sources));
+    }
 }

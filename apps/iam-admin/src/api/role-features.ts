@@ -44,6 +44,8 @@ export interface RoleFeatures {
   machineSubjects?: string[];
   readOptions?: Record<string, ('hidden' | 'masked' | 'plain')[]>;
   reads?: Record<string, string>;
+  queryOptions?: string[];
+  queries?: string[];
   exportOptions?: string[];
   exports?: string[];
   writeOptions?: string[];
@@ -68,8 +70,8 @@ export function getRoleFeatures(target: FeatureTarget) {
 
 export function updateRoleFeatures(target: FeatureTarget, revision: string,
   features: string[], scopes?: Record<string, string>, machineSubjects?: string[],
-  reads?: Record<string, string>, policy?: RowPolicy, writes?: string[], exports?: string[]) {
-  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects, reads, policy, writes, exports });
+  reads?: Record<string, string>, policy?: RowPolicy, writes?: string[], exports?: string[], queries?: string[]) {
+  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects, reads, policy, writes, exports, queries });
 }
 
 export interface BusinessOption {
@@ -96,6 +98,7 @@ export interface SimulationRequest {
     scopes?: Record<string, string>;
     writes?: string[];
     exports?: string[];
+    queries?: string[];
   };
   samples: ExplanationInput[];
 }

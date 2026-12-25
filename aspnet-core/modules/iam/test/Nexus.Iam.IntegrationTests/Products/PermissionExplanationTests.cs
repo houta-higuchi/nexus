@@ -145,6 +145,24 @@ public sealed class PermissionExplanationTests
         var scopes = new Dictionary<string, string> { [Cards] = "organization", [Edit] = "self", [Visibility] = "organization" };
         var reads = new Dictionary<string, string> { [Cards + "/costAmount"] = "plain", [Cards + "/customerPhone"] = "masked" };
         (await shop.Admin.PutAsJsonAsync(path, new { revision, features = new[] { "Browse" }, scopes, reads })).EnsureSuccessStatusCode();
+        var next = (await shop.Admin.GetFromJsonAsync<RoleFeaturesDto>(path))!;
+        var candidate = new
+        {
+            role = Guid.Parse(path.Split('/')[4]), application = "IAM",
+            change = new { revision = next.Revision, features = next.Features, scopes, reads,
+                queries = new[] { Cards + "/costAmount/filter" } },
+            samples = new[] { new ExplainPermissionInput(subject, "IAM", "IAM.Product.Cards", "IAM.Product.Cards", null, "Product", "A") }
+        };
+        var simulated = await ReadSimulationAsync(await analyst.PostAsJsonAsync("/api/iam/simulations", candidate));
+        var preview = Assert.Single(simulated.Records);
+        Assert.Equal("changed", preview.Change);
+        Assert.Empty(preview.Before.QueryFields);
+        Assert.Equal(["filter"], preview.After.QueryFields["costAmount"]);
+        const string filtered = "/api/iam/products/cards?minCost=1000";
+        Assert.Equal(HttpStatusCode.Forbidden, (await shop.Gateway.GetAsync(filtered)).StatusCode);
+        (await analyst.PostAsJsonAsync("/api/iam/simulations/commit",
+            new { simulation = candidate, baseline = simulated.Baseline })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await shop.Gateway.GetAsync(filtered)).StatusCode);
         await shop.GrantAsync("员工", new() { [Cards] = "organization" }, "Browse");
         var items = (await shop.Gateway.GetFromJsonAsync<JsonElement>("/api/iam/products/cards")).GetProperty("items");
         Assert.Equal("138****5678", items[0].GetProperty("customerPhone").GetString());

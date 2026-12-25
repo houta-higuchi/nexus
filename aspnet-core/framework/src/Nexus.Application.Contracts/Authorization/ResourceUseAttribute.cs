@@ -16,6 +16,27 @@ public sealed class ResourceUseAttribute : Attribute
         set { _previews = value; }
     }
 
+    private string[] _filterFields = Array.Empty<string>();
+    public string[] FilterFields
+    {
+        get { return _filterFields; }
+        set { _filterFields = value; }
+    }
+
+    private string[] _sortFields = Array.Empty<string>();
+    public string[] SortFields
+    {
+        get { return _sortFields; }
+        set { _sortFields = value; }
+    }
+
+    private string[] _aggregateFields = Array.Empty<string>();
+    public string[] AggregateFields
+    {
+        get { return _aggregateFields; }
+        set { _aggregateFields = value; }
+    }
+
     private string[] _exportFields = Array.Empty<string>();
     public string[] ExportFields
     {

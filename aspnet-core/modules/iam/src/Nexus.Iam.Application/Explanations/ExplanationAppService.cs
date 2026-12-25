@@ -167,6 +167,8 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
         if (before.Outcome == "indeterminate" || after.Outcome == "indeterminate") return "indeterminate";
         if (before.Outcome != after.Outcome) return after.Outcome == "allow" ? "added" : "removed";
         return before.Fields.OrderBy(p => p.Key).SequenceEqual(after.Fields.OrderBy(p => p.Key)) &&
+            before.QueryFields.Count == after.QueryFields.Count && before.QueryFields.All(entry =>
+                after.QueryFields.TryGetValue(entry.Key, out var next) && entry.Value.SequenceEqual(next)) &&
             before.WritableFields.Order().SequenceEqual(after.WritableFields.Order()) ? "unchanged" : "changed";
     }
 
@@ -284,7 +286,17 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
         var fields = target.ReadFields.ToDictionary(field => field,
             field => !visible.ContainsKey(field) ? "hidden" : masked.Contains(field) ? "masked" : "plain");
         if (target.Action != "Edit" || target.Purpose != "Save")
-            return trace.Result("allow", "row", "matched", fields);
+        {
+            var queries = new Dictionary<string, string[]>();
+            foreach (var field in target.FilterFields.Union(target.SortFields).Union(target.AggregateFields))
+            {
+                var allowed = new[] { "filter", "sort", "aggregate" }.Where(permission =>
+                    granted.Rows.CanQuery(input.Subject, tenant.Id, key, row.Organization, row.Owner, field, permission,
+                        (row.Organization, row.Level), (row.Project, row.SubjectMember))).ToArray();
+                if (allowed.Length > 0) queries.Add(field, allowed);
+            }
+            return trace.Result("allow", "row", "matched", fields, queryFields: queries);
+        }
 
         var writable = new List<string>();
         foreach (var field in target.WriteFields)

@@ -20,8 +20,15 @@ public class ProductController : ControllerBase, IProductAppService
         service.RetrieveAsync(ids, ct);
 
     [HttpGet("cards")]
-    public Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct) =>
-        service.CardsAsync(skip, take, ct);
+    public Task<ProductCardPage> CardsAsync(int skip, int take, decimal? minCost, string? sort,
+        string? aggregate, string? group, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || Request.Query.Any(pair =>
+                pair.Key is not ("skip" or "take" or "minCost" or "sort" or "aggregate" or "group") ||
+                pair.Value.Count != 1 || string.IsNullOrWhiteSpace(pair.Value[0])))
+            throw new Volo.Abp.Authorization.AbpAuthorizationException();
+        return service.CardsAsync(skip, take, minCost, sort, aggregate, group, ct);
+    }
 
     [HttpGet("cards/{name}")]
     public async Task<ProductCard?> CardAsync(string name, CancellationToken ct) =>

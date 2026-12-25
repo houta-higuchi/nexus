@@ -15,8 +15,9 @@ public class ProductService : ApplicationService, IProductAppService
     public virtual Task<ProductFields> RetrieveAsync(string[]? ids, CancellationToken ct) =>
         products.RetrieveAsync(ids, ct);
 
-    public virtual Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct) =>
-        products.CardsAsync(skip, take, ct);
+    public virtual Task<ProductCardPage> CardsAsync(int skip, int take, decimal? minCost, string? sort,
+        string? aggregate, string? group, CancellationToken ct) =>
+        products.CardsAsync(skip, take, minCost, sort, aggregate, group, ct);
 
     public virtual Task<ProductCard?> CardAsync(string name, CancellationToken ct) =>
         products.CardAsync(name, ct);

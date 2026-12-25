@@ -52,7 +52,7 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
             writes.Add((use.Resource, use.Action, use.Purpose),
                 use.WriteFields.Where(field => RoleFeatures.Allows(declared, field, "write")).ToArray());
             var key = (use.Resource, use.Action, use.Purpose);
-            var plan = Compile(api, declared, use.ReadFields, use.ExportFields);
+            var plan = Compile(api, declared, use.ReadFields, use);
             plans.Add(key, plan.Rows);
             if (plan.Related != null) projectPlans.Add(key, plan.Related);
             fields.Add(key, plan.Fields);
@@ -89,7 +89,7 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
             previewFields: previewFields, projectPlans: projectPlans), describe);
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields, Expression<Func<Guid, Guid, Guid, bool, bool>>? Related) Compile(JsonElement target,
-            JsonElement declared, string[] readFields, string[]? exportFields = null)
+            JsonElement declared, string[] readFields, ResourceUseAttribute? mapping = null)
         {
             var ranges = new Dictionary<string, Expression<Func<Guid, Guid, Guid, bool, bool>>>();
             var needsProject = false;
@@ -97,7 +97,14 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
             var definitions = RoleFeatures.Fields(module, declared).ToArray();
             var readable = definitions.Where(f => readFields.Contains(f.Code)).ToArray();
             var exportable = readable.Where(f => declared.GetProperty("action").GetString() == "Export" &&
-                exportFields?.Contains(f.Code) == true && RoleFeatures.Allows(declared, f.Code, "export")).ToArray();
+                mapping?.ExportFields.Contains(f.Code) == true && RoleFeatures.Allows(declared, f.Code, "export")).ToArray();
+            var queries = mapping?.Action == "Read"
+                ? readable.SelectMany(f => new[]
+                {
+                    ("filter", mapping.FilterFields), ("sort", mapping.SortFields), ("aggregate", mapping.AggregateFields)
+                }.Where(p => p.Item2.Contains(f.Code) && RoleFeatures.Allows(declared, f.Code, p.Item1))
+                    .Select(p => (f.Code, f.Classification, Permission: p.Item1))).ToArray()
+                : [];
             var editable = definitions.Where(f => declared.GetProperty("action").GetString() == "Edit" &&
                 RoleFeatures.Allows(declared, f.Code, "write")).ToArray();
             foreach (var item in declared.GetProperty("contributingFeatures").EnumerateArray())
@@ -145,7 +152,9 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
                     var writable = editable.Where(f => Granted(f.Code, f.Classification, "write"));
                     var exports = exportable.Where(f => Granted(f.Code, f.Classification, "export"));
                     plan = plan.Union(new FieldPlan(predicate, grantsForSource,
-                        writable.Select(f => f.Code), exports.Select(f => f.Code)));
+                        writable.Select(f => f.Code), exports.Select(f => f.Code),
+                        queries.Where(q => Granted(q.Code, q.Classification, q.Permission))
+                            .Select(q => (q.Code, q.Permission))));
                 }
                 reads.Add(feature, plan);
             }

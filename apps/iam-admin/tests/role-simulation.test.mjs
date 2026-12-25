@@ -16,14 +16,20 @@ test('角色模拟区分增减和未知，改动后重新模拟，基线冲突�
   await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [role] }));
   await page.route('**/api/iam/roles/permissions?*', route => route.fulfill({ json: ['IAM.Access'] }));
   const exports = 'Browse/IAM.Product.Export/Product/Export/Download';
+  const list = 'Browse/IAM.Product.Cards/Product/Read/List';
+  const filter = list + '/costAmount/filter';
   const saves = [];
   await page.route('**/api/iam/roles/*/features/IAM', route => {
     if (route.request().method() !== 'GET') saves.push('unexpected');
     return route.fulfill({ json: { revision: 'r1.1', available: { Browse: '查看商品', Edit: '编辑' },
-      features: ['Browse'], apis: [], contributions: { [exports]: 'Browse' },
-      scopes: { [exports]: 'organization' }, exportOptions: [exports + '/cost'], exports: [exports + '/cost'] } });
+      features: ['Browse'], apis: [], contributions: { [exports]: 'Browse', [list]: 'Browse' },
+      queries: [filter], queryOptions: [filter],
+      scopes: { [exports]: 'organization', [list]: 'organization' }, exportOptions: [exports + '/cost'], exports: [exports + '/cost'] } });
   });
   const previews = [];
+  /** @satisfies {import('../src/api/explanations').Explanation} */
+  const authorized = { outcome: 'allow', revision: 'v1', reasons: [], writableFields: [],
+    fields: { costAmount: 'plain' }, queryFields: { costAmount: ['filter'] } };
   const verdict = outcome => ({ outcome, reasons: [], fields: outcome === 'allow' ? { cost: 'masked' } : {},
     writableFields: [], revision: 'v1' });
   await page.route('**/api/iam/simulations', route => {
@@ -32,7 +38,7 @@ test('角色模拟区分增减和未知，改动后重新模拟，基线冲突�
       baseline: 'v' + previews.length, roles: [role, { id: '2', name: '员工' }], incomplete: true,
       members: [{ role: role.id, subject, organization, source: 'assignment' }],
       records: [
-        { change: 'added', before: verdict('deny'), after: verdict('allow') },
+        { change: 'added', before: verdict('deny'), after: authorized },
         { change: 'removed', before: verdict('allow'), after: verdict('deny') },
         { change: 'indeterminate', before: verdict('indeterminate'), after: verdict('indeterminate') },
       ],
@@ -59,14 +65,18 @@ test('角色模拟区分增减和未知，改动后重新模拟，基线冲突�
   await commit.waitFor();
   assert.equal(saves.length, 0);
   assert.equal(previews[0].role, role.id);
+  assert.deepEqual(previews[0].change.queries, [filter]);
+  await dialog.getByText('本行查询 · costAmount · 筛选').waitFor();
   assert.deepEqual(previews[0].change.exports, [exports + '/cost']);
   assert.deepEqual(previews[0].samples.map(s => s.record), ['A', 'B', 'C']);
   for (const word of ['新增', '失去', '无法确认', '员工', 'cost', '脱敏', organization, subject])
     assert.ok((await dialog.innerText()).includes(word), word);
   await dialog.getByRole('checkbox', { name: /编辑/ }).click();
+  await dialog.getByRole('checkbox', { name: /筛选 · Browse/ }).click();
   await commit.click();
   await dialog.getByText(/已重新模拟/).waitFor();
   assert.equal(saves.length, 0);
+  assert.deepEqual(previews[1].change.queries, []);
   assert.deepEqual(previews[1].change.features, ['Browse', 'Edit']);
   await commit.click();
   await dialog.getByText('版本已过期').waitFor();

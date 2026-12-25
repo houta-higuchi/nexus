@@ -3,7 +3,7 @@ import type { Simulation, SimulationRequest } from '#/api/role-features';
 
 import { Alert, Tag } from 'ant-design-vue';
 
-import { labels, levels, outcomes } from '../../explanations/config/explanation';
+import { labels, levels, outcomes, queryLabels } from '../../explanations/config/explanation';
 import { changes } from '../config/simulation';
 
 defineProps<{ input: SimulationRequest; result: Simulation }>();
@@ -28,6 +28,9 @@ defineProps<{ input: SimulationRequest; result: Simulation }>();
         {{ i ? '候选' : '基线' }} · {{ outcomes[side.outcome] }}
         <span v-for="(level, field) in side.fields" :key="field" class="ml-2">{{ field }} · {{ levels[level] }}</span>
         <span v-if="side.writableFields?.length"> · 可写 {{ side.writableFields.join('、') }}</span>
+        <p v-for="(permissions, field) in side.queryFields" :key="field">
+          本行查询 · {{ field }} · {{ permissions.map(key => queryLabels[key]).join('、') }}
+        </p>
         <p v-for="(reason, j) in side.reasons.filter(r => r.stage === 'source')" :key="j">
           {{ reason.assignment }} · {{ reason.feature }} · {{ labels[reason.code] }}
         </p>
