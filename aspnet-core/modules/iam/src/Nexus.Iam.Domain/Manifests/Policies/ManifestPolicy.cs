@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Nexus.Domain.Shared.Authorization;
 using System.Text.Json;
 using Nexus.Iam.Errors;
 using Volo.Abp;
@@ -15,7 +16,7 @@ internal static class ManifestPolicy
         Text(manifest, "baseRevision");
         var providers = Codes(manifest, "providers");
         var masks = Codes(manifest, "masks");
-        masks.Add("Phone");
+        masks.UnionWith(FieldMasks.Names);
         Codes(manifest, "variables");
         Codes(manifest, "executors");
         var features = Named(manifest, "features");
@@ -48,6 +49,7 @@ internal static class ManifestPolicy
                 Require(Text(field, "classification") is "ordinary" or "controlled" or "sensitive" or "protected");
                 Reference(field, "provider", providers);
                 Reference(field, "mask", masks);
+                if (field.TryGetProperty("mask", out _)) Require(Text(field, "type") == "string");
                 Codes(field, "capabilities");
             }
             foreach (var field in definitions)
@@ -95,6 +97,13 @@ internal static class ManifestPolicy
                     Require(read is "hidden" or "masked" or "plain");
                     if (read == "masked") Text(access, "mask");
                     Reference(access, "mask", masks);
+                    if (access.TryGetProperty("mask", out var configured))
+                    {
+                        var definition = resources[resource].GetProperty("fields").EnumerateArray()
+                            .Single(f => Text(f, "code") == name);
+                        Require(Text(definition, "type") == "string" &&
+                            (!definition.TryGetProperty("mask", out var declared) || declared.GetString() == configured.GetString()));
+                    }
                     Require(access.TryGetProperty("permissions", out _) &&
                         Codes(access, "permissions").IsSubsetOf(["write", "filter", "sort", "aggregate", "export"]));
                 }

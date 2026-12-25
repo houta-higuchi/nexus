@@ -24,6 +24,30 @@ public sealed class ProductRepository
         this.tenant = tenant;
     }
 
+    internal async Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct)
+    {
+        var query = Query("List");
+        var count = await query.CountAsync(ct);
+        var page = query.OrderBy(p => p.Name).Skip(Math.Max(0, skip)).Take(take is > 0 and <= 100 ? take : 20);
+        return new Nexus.Iam.Pagination.PageResultDto<ProductCard>(count, await ProjectAsync(page, "List", ct));
+    }
+
+    internal async Task<ProductCard?> CardAsync(string name, CancellationToken ct) =>
+        (await ProjectAsync(Query("Detail").Where(p => p.Name == name), "Detail", ct)).SingleOrDefault();
+
+    private async Task<ProductCard[]> ProjectAsync(IQueryable<Product> query, string purpose, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var values = await query.Select(p => new { p.OrganizationId, p.OwnerId, p.Name, p.CustomerPhone, p.CostAmount })
+            .ToArrayAsync(ct);
+        return values.Select(p =>
+        {
+            var (fields, actions) = rows.Project(actor.Id, tenant.Id, ("Product", "Read", purpose), p.OrganizationId,
+                p.OwnerId, new() { ["name"] = p.Name, ["costAmount"] = p.CostAmount, ["customerPhone"] = p.CustomerPhone });
+            return new ProductCard(fields, actions);
+        }).ToArray();
+    }
+
     internal IQueryable<Product> Query(string? purpose = null)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();

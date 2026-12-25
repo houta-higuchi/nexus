@@ -15,6 +15,14 @@ public class ProductController : ControllerBase, IProductAppService
         this.service = service;
     }
 
+    [HttpGet("cards")]
+    public Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct) =>
+        service.CardsAsync(skip, take, ct);
+
+    [HttpGet("cards/{name}")]
+    public async Task<ProductCard?> CardAsync(string name, CancellationToken ct) =>
+        await service.CardAsync(name, ct) ?? throw new Volo.Abp.BusinessException(Errors.IamErrorCodes.Missing);
+
     [HttpGet]
     public Task<ProductPage> ListAsync(int skip, int take, CancellationToken ct) =>
         service.ListAsync(skip, take, ct);
