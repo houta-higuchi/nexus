@@ -105,10 +105,8 @@ public class RoleAppService : ApplicationService, IRoleAppService
             .Select(api =>
             {
                 var code = api.GetProperty("code").GetString()!;
-                var permissions = application == "IAM" && code == "IAM.User.AssignRoles"
-                    ? OperationPermissionAttribute.Find<IUserAppService>(nameof(IUserAppService.AssignRolesAsync))!.Permissions.ToArray()
-                    : application == "IAM" && code is "IAM.User.List" or "IAM.User.Get" or "IAM.User.Update"
-                        ? new[] { Nexus.Iam.Permissions.IamPermissions.Users } : Array.Empty<string>();
+                var permissions = application != "IAM" ? [] : code == "IAM.User.Get"
+                    ? new[] { ApplicationGrants.Users } : IamMigration.Required(code);
                 return new FeatureApiDto(code, api.GetProperty("name").GetString()!,
                     api.GetProperty("enabled").GetBoolean() &&
                     api.GetProperty("subjects").EnumerateArray().Any(s => s.GetString() == "user"),

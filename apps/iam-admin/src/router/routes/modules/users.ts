@@ -4,7 +4,7 @@ export default [
   {
     component: () => import('#/views/users/index.vue'),
     meta: {
-      authority: ['IAM.Users'],
+      authority: ['IAM.User.List'],
       icon: 'lucide:users',
       title: '用户管理',
     },

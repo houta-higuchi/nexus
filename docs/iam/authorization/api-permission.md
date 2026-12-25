@@ -71,6 +71,8 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 
 ## IAM 管理入口接入
 
+[分批迁移](iam-migration.md)使用管理契约上的 PermissionApi 作为稳定操作编码，例如用户列表为 IAM.User.List，客户端轮换为 IAM.Client.Rotate。未声明稳定编码的其他管理端点保留部署路由编码。候选批次不接管原操作，生效批次同时核验契约门槛、清单启停和当前功能。
+
 [工单 05](changes/0105-gateway-user-list.md)沿用 IAM 管理应用契约的功能要求。网关仅对配置了 `IAM__Api` 的 IAM 站点启用预判。File 站点可单独启用[批量授权](task-identity.md#file-批量任务)，其他站点维持原流程。网关和 IAM API 宿主分别从受保护配置读取以下值。
 
 | 部署位置 | 配置键 | 内容 |

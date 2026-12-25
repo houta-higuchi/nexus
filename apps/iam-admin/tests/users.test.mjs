@@ -819,3 +819,14 @@ test('试点用户的表格、详情和编辑分别按本次授权展示，保�
   assert.doesNotMatch(await dialog.innerText(), /139\*{4}|138\*{4}/);
   assert.equal(reads, 3);
 });
+
+test('迁移后只展示当次会话有资格的用户操作', async (t) => {
+  const { page, row } = await openUsers(t, {
+    permissions: ['IAM.Access', 'IAM.Users', 'IAM.Roles', 'IAM.Management.Active', 'IAM.User.Unlock'],
+  });
+  assert.equal(await row.getByRole('button', { name: /解\s*锁/ }).count(), 1);
+  for (const label of ['停用', '重置密码', '强制下线', '删除', '分配角色']) {
+    assert.equal(await row.getByRole('button', { name: new RegExp([...label].join('\\s*')) }).count(), 0);
+  }
+  assert.equal(await page.getByRole('button', { name: '新增用户' }).count(), 0);
+});

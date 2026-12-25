@@ -3,6 +3,8 @@ import type { FeatureTarget, RoleFeatures, RowPolicy } from '#/api/role-features
 
 import { computed, nextTick, onMounted, ref } from 'vue';
 
+import { useAccessStore } from '@vben/stores';
+import { canOperate } from '#/utils/iam-operations';
 import { Page } from '@vben/common-ui';
 import { Alert, Button, Card, CheckboxGroup, Input, Modal, Popconfirm, Select, Table, Tag } from 'ant-design-vue';
 
@@ -19,6 +21,8 @@ interface Role {
   permissions: string[];
 }
 
+const session = useAccessStore();
+const can = (action: string) => canOperate(session.accessCodes, 'Role.' + action);
 const rows = ref<Role[]>([]);
 const options = ref<string[]>([]);
 const error = ref('');
@@ -37,7 +41,7 @@ const columns = [
 async function load() {
   try {
     [rows.value, options.value] = await Promise.all([
-      listAll<Role>('roles'), listAll<string>('roles/permissions'),
+      listAll<Role>('roles'), can('GetPermissions') ? listAll<string>('roles/permissions') : [],
     ]);
   } catch (e) {
     rows.value = [];
@@ -199,7 +203,7 @@ onMounted(load);
         <label class="mr-3">业务功能所属应用
           <Select v-model:value="application" class="ml-2 min-w-28" :options="applications" show-search />
         </label>
-        <Button type="primary" :disabled="!options.length || saving" @click="edit()">新增角色</Button>
+        <Button v-if="can('Create') && can('GetPermissions')" type="primary" :disabled="!options.length || saving" @click="edit()">新增角色</Button>
       </template>
       <Alert v-if="error && !open" type="error" :message="error" />
       <Table row-key="id" :columns="columns" :data-source="rows">
@@ -208,9 +212,9 @@ onMounted(load);
             <Tag v-for="code in record.permissions" :key="code">{{ code }}</Tag>
           </template>
           <template v-if="column.key === 'actions' && record.name !== '系统管理员'">
-            <Button type="link" @click="edit(record as Role)">授权</Button>
+            <Button v-if="can('Update') && can('GetPermissions')" type="link" @click="edit(record as Role)">授权</Button>
             <Button type="link" @click="showFeatures(record as Role)">业务功能</Button>
-            <Popconfirm title="删除角色并撤销所有成员的对应授权？" @confirm="save(record.id)">
+            <Popconfirm v-if="can('Delete')" title="删除角色并撤销所有成员的对应授权？" @confirm="save(record.id)">
               <Button type="link" danger>删除</Button>
             </Popconfirm>
           </template>

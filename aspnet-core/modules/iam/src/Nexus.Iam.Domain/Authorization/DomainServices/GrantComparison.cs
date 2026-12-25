@@ -14,33 +14,45 @@ public sealed class GrantComparison : DomainService
     private readonly IIdentityUserRepository _users;
     private readonly ApplicationAccess _access;
     private readonly IRoleRepository _roles;
+    private readonly IScopedRoleRepository _scoped;
     private readonly IManifestRepository _manifests;
 
     public GrantComparison(IUnitOfWorkManager units, IIdentityUserRepository users, ApplicationAccess access,
-        IRoleRepository roles, IManifestRepository manifests)
+        IRoleRepository roles, IManifestRepository manifests, IScopedRoleRepository scoped)
     {
         _units = units;
         _users = users;
         _access = access;
         _roles = roles;
+        _scoped = scoped;
         _manifests = manifests;
     }
 
     public async Task<GrantReport> CompareAsync(Guid userId, string application, string module, long revision,
         CancellationToken ct, GrantReview? review = null)
     {
-        var baseline = LegacyOperations.For(application);
         using var unit = _units.Begin(new AbpUnitOfWorkOptions
         {
             IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
         }, requiresNew: true);
+        var report = await ReplayAsync(userId, application, module, revision, ct, review == null ? [] : [review]);
+        await unit.CompleteAsync(ct);
+        return report;
+    }
+
+    internal async Task<GrantReport> ReplayAsync(Guid userId, string application, string module, long revision,
+        CancellationToken ct, GrantReview[] reviews)
+    {
+        var baseline = LegacyOperations.For(application);
         var user = await _users.GetAsync(userId, includeDetails: true, cancellationToken: ct);
         var grants = await _access.PermissionsAsync(userId, application, ct);
         var manifest = (await _manifests.CurrentAsync(application, ct))
             .SingleOrDefault(m => m.Module == module && m.Revision == revision);
         var apis = manifest?.Effective().GetProperty("apis").EnumerateArray()
             .ToDictionary(api => api.GetProperty("operation").GetString()!) ?? [];
-        var features = await _roles.DirectFeaturesAsync(userId, application, ct);
+        var features = application == "IAM" && module == IamMigration.Profiles
+            ? IamMigration.ProfileFeatures(await _scoped.SourcesAsync(userId, ct))
+            : await _roles.DirectFeaturesAsync(userId, application, ct);
         var access = application + ApplicationGrants.AccessSuffix;
         var admitted = grants.Contains(access);
         var rows = new List<GrantComparisonRow>();
@@ -61,9 +73,9 @@ public sealed class GrantComparison : DomainService
             var scopePending = eligible && (api.GetProperty("uses").GetArrayLength() > 0 ||
                 application == "File" && operation != access && operation != ApplicationGrants.FileWorkbench);
             rows.Add(new GrantComparisonRow(operation, api.GetProperty("code").GetString(), required ?? [],
-                legacy, eligible, scopePending, review?.Match(userId, application, module, revision, operation)));
+                legacy, eligible, scopePending, reviews.Select(r => r.Match(userId, application, module, revision, operation))
+                    .SingleOrDefault(reference => reference != null)));
         }
-        await unit.CompleteAsync(ct);
         return new GrantReport(userId, user.Roles.Select(r => r.RoleId).Order().ToArray(), application, module,
             revision, manifest?.ModuleVersion, rows);
     }

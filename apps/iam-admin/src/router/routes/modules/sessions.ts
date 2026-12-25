@@ -4,7 +4,7 @@ export default [
   {
     component: () => import('#/views/sessions/index.vue'),
     meta: {
-      authority: ['IAM.Sessions'],
+      authority: ['IAM.Session.List'],
       icon: 'lucide:monitor',
       title: '在线会话',
     },

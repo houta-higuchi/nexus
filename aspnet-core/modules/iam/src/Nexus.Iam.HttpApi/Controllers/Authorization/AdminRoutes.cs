@@ -41,8 +41,13 @@ internal sealed class AdminRoutes
         revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(apis)));
     }
 
-    public static string Code(ControllerActionDescriptor action) =>
-        $"IAM.{action.ControllerName}.{action.ActionName}";
+    public static string Code(ControllerActionDescriptor action)
+    {
+        var contract = OperationPermissionAttribute.FindContract<IApplicationService>(action.MethodInfo);
+        var declared = contract?.GetCustomAttribute<PermissionApiAttribute>();
+        return declared != null && declared.Code.StartsWith("IAM.", StringComparison.Ordinal)
+            ? declared.Code : $"IAM.{action.ControllerName}.{action.ActionName}";
+    }
 
     public IResult Directory(long catalog) => Results.Ok(new { revision = Version(catalog), apis });
 

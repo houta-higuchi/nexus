@@ -64,7 +64,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
             .Select(x =>
             {
                 // Only allow-listed events have safe detail projections.
-                var visible = x.Action is "AdminDelegationChanged" or "TaskAllowed" or "TaskDenied" or "MachineAllowed" or "MachineDenied" or "MachineCreated" or "MachineChanged" or
+                var visible = x.Action is "IamMigration" or "AdminDelegationChanged" or "TaskAllowed" or "TaskDenied" or "MachineAllowed" or "MachineDenied" or "MachineCreated" or "MachineChanged" or
                     "MandatoryPolicyChanged" or "DataPolicyChanged" or "RoleFeaturesChanged" or "OrganizationCreated" or "OrganizationMoved" or
                     "PositionCreated" or "PositionRolesChanged" or "PositionDisabled" or
                     "DelegatedCallDenied" or "DelegatedCallAllowed" or

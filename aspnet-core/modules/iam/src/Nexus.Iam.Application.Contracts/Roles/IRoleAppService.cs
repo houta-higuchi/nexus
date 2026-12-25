@@ -24,17 +24,22 @@ public interface IRoleAppService : IApplicationService
     Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
+    [PermissionApi("IAM.Role.List", "查询角色", "IAM.Role.List")]
     Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
+    [PermissionApi("IAM.Role.GetPermissions", "角色查询权限选项", "IAM.Role.GetPermissions")]
     Task<string[]> GetPermissionsAsync(int? page, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
+    [PermissionApi("IAM.Role.Create", "新增角色", "IAM.Role.Create")]
     Task CreateAsync(CreateRoleInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
+    [PermissionApi("IAM.Role.Update", "修改角色", "IAM.Role.Update")]
     Task UpdateAsync(Guid id, UpdateRoleInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
+    [PermissionApi("IAM.Role.Delete", "删除角色", "IAM.Role.Delete")]
     Task DeleteAsync(Guid id, CancellationToken ct = default);
 }
