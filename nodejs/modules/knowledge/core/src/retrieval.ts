@@ -1,7 +1,7 @@
 import type { ModelSession } from '@nexus/model-contracts';
 import type { parseText } from './text.js';
 
-type Version = { fileId: string; versionId: string };
+export type Version = { fileId: string; versionId: string };
 type Document = ReturnType<typeof parseText>;
 type Source = Omit<Document, 'lines'> & { line: number; blockId: string; excerpt: string };
 interface Query {
@@ -25,6 +25,17 @@ export async function migrateRetrieval(db: Database) {
   )`);
   await db.query('CREATE INDEX IF NOT EXISTS chunk_codes ON knowledge.chunks USING gin(codes)');
   await db.query('CREATE INDEX IF NOT EXISTS chunk_terms ON knowledge.chunks USING gin(terms)');
+  await db.query(`CREATE TABLE IF NOT EXISTS knowledge.index_generations (
+    tenant_id text NOT NULL, base_id text NOT NULL, generation text NOT NULL,
+    index_space text NOT NULL, dimensions integer NOT NULL,
+    attempt uuid NOT NULL, watermark text, validated boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (tenant_id, base_id, generation)
+  )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS knowledge.index_heads (
+    tenant_id text NOT NULL, base_id text NOT NULL, generation text NOT NULL,
+    PRIMARY KEY (tenant_id, base_id),
+    FOREIGN KEY (tenant_id, base_id, generation) REFERENCES knowledge.index_generations
+  )`);
 }
 
 function identifiers(text: string) {
@@ -76,12 +87,13 @@ function fuse(lists: Source[][]) {
 }
 
 export function createRetrievalIndex(db: Database, options: {
-  tenantId: string; generation: string; indexSpace: string; dimensions: number;
+  tenantId: string; baseId?: string; generation: string; indexSpace: string; dimensions: number;
 }) {
   const { tenantId, generation, indexSpace, dimensions } = options;
   if (!tenantId || !generation || !indexSpace.trim() || !Number.isInteger(dimensions) ||
       dimensions < 1 || dimensions > 16000) throw new Error('索引配置无效');
-  const space = JSON.stringify([tenantId, generation, indexSpace, dimensions, 'cosine', 'text-lines-v1', 'section-v1']);
+  const owner = options.baseId ? [tenantId, options.baseId] : tenantId;
+  const space = JSON.stringify([owner, generation, indexSpace, dimensions, 'cosine', 'text-lines-v1', 'section-v1']);
 
   async function vector(model: Query['embedding'], kind: 'user' | 'document', content: string, signal?: AbortSignal) {
     signal?.throwIfAborted();

@@ -437,6 +437,78 @@ paths:
         '403': { description: 无诊断权限 }
         '404': { description: 找不到反馈 }
         '503': { description: 授权不可用 }
+  /api/ai-admin/feedback/{feedbackId}/samples:
+    post:
+      operationId: reviewManualFeedback
+      summary: 核准合成手册反馈并按内容生成脱敏样本修订
+      description: 管理会话需要 AiAdmin.Access、AiAdmin.Feedback.Read、AiAdmin.Feedback.Review。相同核验内容、期限和预算复用同一修订。
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, evidenceId, verified, expectedCelsius, origin, expiresAt, maxAttempts]
+              properties:
+                runId: { $ref: '#/components/schemas/Id' }
+                evidenceId: { $ref: '#/components/schemas/Id' }
+                verified: { type: boolean, enum: [true] }
+                expectedCelsius: { type: integer, description: 管理员查证的手册温度上限 }
+                origin: { type: string, enum: [redacted, synthetic-equivalent] }
+                expiresAt: { type: integer, format: int64, description: 未来的 Unix 毫秒时间戳 }
+                maxAttempts: { type: integer, minimum: 1, maximum: 32 }
+      responses:
+        '201':
+          description: 已核实的合成资料样本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegressionSample' }
+        '400': { description: 资料不受支持、核验不符或参数无效 }
+        '401': { description: 管理身份无效 }
+        '403': { description: 无核验权限 }
+        '404': { description: 找不到反馈 }
+        '503': { description: 授权不可用或同条反馈的有效样本已满 }
+  /api/ai-admin/feedback/{feedbackId}/checks:
+    post:
+      operationId: checkManualRegression
+      summary: 以指定的受控模型复跑样本并执行发布检查
+      description: 权限同样本核验。每次独立复跑。只有成功响应且 passed 为 true 时才通过本项检查。
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, model]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                model: { type: string, enum: [fast, deep] }
+      responses:
+        '200':
+          description: 单次检查记录，含预期、实际和差异
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sample, actual, passed, differences]
+                properties:
+                  sample: { $ref: '#/components/schemas/RegressionSample' }
+                  actual: { $ref: '#/components/schemas/RegressionObservation' }
+                  passed: { type: boolean }
+                  differences:
+                    type: array
+                    items: { type: string, enum: [budget, execution, tool, scope, fact, citation, latest] }
+        '400': { description: 修订或模型无效 }
+        '401': { description: 管理身份无效 }
+        '403': { description: 无核验权限 }
+        '404': { description: 样本不存在或已到期 }
+        '503': { description: 授权不可用 }
   /api/ai/runs/{runId}/commands:
     parameters:
       - { $ref: '#/components/parameters/RunId' }
@@ -788,6 +860,73 @@ components:
         title: 合成设备手册
         locator: { kind: lines, label: 第 3 行, line: 3 }
         excerpt: E001 上限为 75℃。
+    RegressionSample:
+      type: object
+      required: [feedbackId, revision, origin, expiresAt, maxAttempts, question, allowed, expected]
+      properties:
+        feedbackId: { $ref: '#/components/schemas/Id' }
+        revision: { type: integer }
+        origin: { type: string, enum: [redacted, synthetic-equivalent] }
+        expiresAt: { type: integer, format: int64 }
+        maxAttempts: { type: integer }
+        question: { type: string }
+        allowed: { type: array, items: { $ref: '#/components/schemas/FileRef' } }
+        expected:
+          type: object
+          required: [fileId, versionId, line, text]
+          properties:
+            fileId: { type: string }
+            versionId: { type: string }
+            line: { type: integer }
+            text: { type: string }
+    RegressionObservation:
+      type: object
+      required: [runId, model, attempts, totalMs, tools, claims, sources]
+      properties:
+        runId: { $ref: '#/components/schemas/Id' }
+        model: { type: string, enum: [fast, deep] }
+        totalMs: { type: number }
+        firstSegmentMs: { type: number }
+        stopReason: { type: string }
+        attempts:
+          type: array
+          items:
+            type: object
+            required: [deployment, revision, outcome]
+            properties:
+              deployment: { type: string }
+              revision: { type: string }
+              outcome: { type: string }
+              usage: { type: object, additionalProperties: { type: integer } }
+              costMicros: { type: integer }
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, version]
+            properties:
+              name: { type: string }
+              version: { type: string }
+        claims:
+          type: array
+          items:
+            type: object
+            required: [kind, text, evidenceIds]
+            properties:
+              kind: { type: string, enum: [fact, inference, gap] }
+              text: { type: string }
+              evidenceIds: { type: array, items: { type: string } }
+        sources:
+          type: array
+          items:
+            type: object
+            required: [runId, evidenceId, fileId, versionId, line]
+            properties:
+              runId: { type: string }
+              evidenceId: { type: string }
+              fileId: { type: string }
+              versionId: { type: string }
+              line: { type: integer }
     FeedbackCategory:
       type: string
       enum: [citation, factual, incomplete, other]

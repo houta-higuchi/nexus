@@ -52,9 +52,8 @@ const knowledge = createKnowledgeDirectory(() => ({ files, bases }), {
   allowsVersion: (_sub, _assistant, file) => !file.startsWith('denied') && !blocked.has(file),
 });
 const versions = () => knowledge.resolve('lin', 'general', ['line', 'backup']);
-let index, close;
+let db, index, close;
 before(async () => {
-  let db;
   if (process.env.NEXUS_R2_TEST_URL) {
     const { default: postgres } = await import('postgres');
     const sql = postgres(process.env.NEXUS_R2_TEST_URL, {
@@ -174,13 +173,32 @@ test('助手问答按授权成员检索，重排失败时提示降级，原文�
   });
   assert.equal(all.vector.length, 20);
   assert.ok(all.vector.every(hit => hit.fileId.startsWith('denied')));
+  const { request, path, events } = await ask(t, index, config('embedding', embed));
+  assert.deepEqual(attempts.map(a => a.purpose), ['inference', 'embedding', 'rerank', 'inference']);
+  assert.match(JSON.stringify(attempts[2]), /停机检修/);
+  assert.match(JSON.stringify(attempts[3]), /作业前断电/);
+  assert.doesNotMatch(JSON.stringify(attempts) + events, /机密|旧版|denied-|E302|E3010|BS-90/);
+  assert.match(events, /重排不可用/);
+  const snapshot = await (await request(path)).json();
+  assert.equal(snapshot.state, 'Completed');
+  const claims = snapshot.segments.filter(s => s.kind === 'fact');
+  assert.deepEqual(claims.map(s => s.text), ['E301 冷却管堵塞，停机检修。', '作业前断电。']);
+  const evidence = path + '/evidence/' + claims[1].evidenceIds[0];
+  const source = await (await request(evidence)).json();
+  assert.deepEqual(source.source, { fileId: 'a', versionId: 'v2' });
+  assert.equal(source.locator.line, 2);
+  blocked.add('a');
+  assert.equal((await request(evidence)).status, 403);
+});
+
+async function ask(t, index, options, knowledgeBaseIds = ['line', 'backup']) {
   const { createAssistantApp } = await import('@nexus/ai-api');
   attempts.length = 0;
   const app = await createAssistantApp({
     session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
     knowledge,
     retrieval: () => ({
-      index, embedding: config('embedding', embed),
+      index, embedding: options,
       rerank: config('rerank', () => { throw new Error('断开'); }),
     }),
     async send(request) {
@@ -204,24 +222,172 @@ test('助手问答按授权成员检索，重排失败时提示降级，原文�
   const conversation = await request('conversations', { requestId: 'create', assistantId: 'general' });
   const submitted = await request('conversations/' + (await conversation.json()).conversationId + '/messages', {
     requestId: 'ask', intent: 'ask', text: 'BS-9 E301 冷却管堵塞',
-    scope: { mode: 'knowledgeBases', knowledgeBaseIds: ['line', 'backup'] },
+    scope: { mode: 'knowledgeBases', knowledgeBaseIds },
   });
   assert.equal(submitted.status, 202);
   const path = 'runs/' + (await submitted.json()).runId;
   const events = await (await request(path + '/events')).text();
-  assert.deepEqual(attempts.map(a => a.purpose), ['inference', 'embedding', 'rerank', 'inference']);
-  assert.match(JSON.stringify(attempts[2]), /停机检修/);
-  assert.match(JSON.stringify(attempts[3]), /作业前断电/);
-  assert.doesNotMatch(JSON.stringify(attempts) + events, /机密|旧版|denied-|E302|E3010|BS-90/);
-  assert.match(events, /重排不可用/);
+  return { path, request, events };
+}
+
+const first = { generation: 'first', indexSpace, dimensions: 5 };
+const second = { generation: 'second', indexSpace: 'r2-v2:5:cosine', dimensions: 5 };
+async function rotation() {
+  const { createIndexRotation } = await import('@nexus/knowledge-core');
+  const documents = new Map(corpus.slice(0, 5).map(([fileId, versionId, title, text, sections]) =>
+    [fileId, { document: parseText({ fileId, versionId, title }, text), sections }]));
+  const targets = [];
+  const options = config('embedding', embed);
+  options.routes[0].deployments.push('new');
+  options.deployments.push({ ...options.deployments[0], id: 'new', model: 'r2-v2', indexSpace: second.indexSpace });
+  options.send = async ({ parts, model, indexSpace }) => {
+    const { content, kind } = parts[0];
+    targets.push({ kind, content, model, indexSpace });
+    const vector = embed([content]);
+    return model === 'r2-v2' ? [...vector.slice(1), vector[0]] : vector;
+  };
+  const state = {
+    tenantId: randomUUID(), baseId: 'line', revision: 1, permissionRevision: 1,
+    snapshot: () => ({
+      revision: state.revision, permissionRevision: state.permissionRevision,
+      versions: [...documents.values()].map(({ document: { fileId, versionId } }) => ({ fileId, versionId })),
+    }),
+    read: async file => documents.get(file.fileId),
+    validate: async compare => (await compare('齿轮箱')).vector[0]?.fileId === 'd',
+  };
+  const manager = createIndexRotation(db, state);
+  const session = createModelSession(options);
+  await manager.refresh(first, session);
+  await manager.activate('first');
+  return { documents, targets, options, state, session, manager, reopen: () => createIndexRotation(db, state) };
+}
+
+test('换代期间的查询固定旧代，切换后新查询只使用新模型与同一空间的向量', async () => {
+  const { manager, state, targets, options, session, reopen } = await rotation();
+  await manager.refresh(second, session);
+  targets.length = 0;
+  const pending = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const query = { text: '齿轮箱', versions: () => state.snapshot().versions, embedding: session };
+  const inFlight = manager.search({
+    ...query, embedding: createModelSession({
+      ...options, async send(...args) {
+        const result = await options.send(...args);
+        pending.resolve();
+        await resume.promise;
+        return result;
+      },
+    }),
+  });
+  await Promise.race([pending.promise, inFlight]);
+  await manager.activate('second');
+  const current = await reopen().search(query);
+  resume.resolve();
+  assert.deepEqual((await inFlight).hits.map(key), ['d:1']);
+  assert.deepEqual(current.hits.map(key), ['d:1']);
+  assert.deepEqual(targets.map(t => [t.model, t.indexSpace]), [
+    ['r2-v1', first.indexSpace], ['r2-v2', second.indexSpace],
+  ]);
+});
+
+test('换代只追平新增版本，验证失败或水位过期时拒绝切换与回退', async () => {
+  const { documents, manager, session, state, targets } = await rotation();
+  const original = state.read;
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  state.read = async file => {
+    if (file.fileId === 'b') {
+      started.resolve();
+      await resume.promise;
+    }
+    return original(file);
+  };
+  targets.length = 0;
+  const building = manager.refresh(second, session);
+  await Promise.race([started.promise, building]);
+  const updated = parseText({ fileId: 'c', title: '新手册', versionId: 'v3' }, 'E3010 新版水路。');
+  documents.set('c', { document: updated, sections: ['E3010'] });
+  documents.delete('b');
+  state.revision++;
+  state.permissionRevision++;
+  resume.resolve();
+  await building;
+  assert.equal(targets.filter(t => t.kind === 'document' && t.content.includes('停机检修')).length, 1);
+  assert.doesNotMatch(JSON.stringify(targets), /过热|水路异常/);
+  assert.match(JSON.stringify(targets), /新版水路/);
+  state.permissionRevision++;
+  await assert.rejects(manager.activate('second'), /过期/);
+  const validate = state.validate;
+  state.validate = async () => false;
+  await assert.rejects(manager.refresh(second, session), /验证失败/);
+  await assert.rejects(manager.activate('second'), /过期/);
+  state.validate = validate;
+  await manager.refresh(second, session);
+  await manager.activate('second');
+  const query = { text: 'E3010', versions: () => state.snapshot().versions, embedding: session };
+  assert.equal((await manager.search(query)).hits[0].versionId, 'v3');
+  // 新模型故障。旧代未追平，不能通过回退绕开授权或使用旧版资料。
+  await assert.rejects(manager.search({ ...query, embedding }), /部署/);
+  await assert.rejects(manager.activate('first'), /过期/);
+  await assert.rejects(manager.refresh({ ...first, indexSpace: second.indexSpace }, session), /配置/);
+  await manager.refresh(first, session);
+  await manager.activate('first');
+  assert.equal((await manager.search(query)).hits[0].versionId, 'v3');
+  assert.equal(targets.at(-1).indexSpace, first.indexSpace);
+});
+
+test('换代与安全回退不恢复已撤权的片段，助手历史引用仍可定位原版原行', async t => {
+  const { manager, documents, options, state, session, targets } = await rotation();
+  const { request, path, events } = await ask(t, manager, options, ['line']);
+  assert.match(events, /作业前断电/);
   const snapshot = await (await request(path)).json();
   assert.equal(snapshot.state, 'Completed');
-  const claims = snapshot.segments.filter(s => s.kind === 'fact');
-  assert.deepEqual(claims.map(s => s.text), ['E301 冷却管堵塞，停机检修。', '作业前断电。']);
-  const evidence = path + '/evidence/' + claims[1].evidenceIds[0];
-  const source = await (await request(evidence)).json();
-  assert.deepEqual(source.source, { fileId: 'a', versionId: 'v2' });
-  assert.equal(source.locator.line, 2);
+  const claim = snapshot.segments.find(s => s.text === '作业前断电。');
+  const evidence = path + '/evidence/' + claim.evidenceIds[0];
+  const original = await (await request(evidence)).json();
+  assert.deepEqual(original.source, { fileId: 'a', versionId: 'v2' });
+  assert.equal(original.locator.line, 2);
+  await manager.refresh(second, session);
+  // 撤销索引机器对 b 的访问，用户侧仍可见原版本。两代都已有它的向量。
+  documents.delete('b');
+  state.permissionRevision++;
+  for (const config of [second, first]) {
+    await manager.refresh(config, session);
+    await manager.activate(config.generation);
+    const hidden = await manager.search({ text: 'BS-90 E301', versions, embedding: session });
+    assert.deepEqual(hidden.hits, []);
+    assert.deepEqual(await (await request(evidence)).json(), original);
+    const next = await ask(t, manager, options, ['line']);
+    assert.match(next.events, /作业前断电/);
+    assert.equal(targets.at(-1).indexSpace, config.indexSpace);
+  }
   blocked.add('a');
   assert.equal((await request(evidence)).status, 403);
+  assert.deepEqual((await manager.search({ text: 'BS-9 E301', versions, embedding: session })).hits, []);
+  state.snapshot = () => undefined;
+  await assert.rejects(manager.search({ text: '齿轮箱', versions, embedding: session }), /权限/);
+});
+
+test('换代拒绝跳过评测、已被替代的任务和跨库读指针', async () => {
+  const { manager, state, session, reopen } = await rotation();
+  const validate = state.validate;
+  state.validate = async () => true;
+  await assert.rejects(manager.refresh(second, session), /验证失败/);
+  await assert.rejects(manager.activate('second'), /未验证/);
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  state.validate = async compare => {
+    started.resolve();
+    await resume.promise;
+    return validate(compare);
+  };
+  const slow = manager.refresh(second, session);
+  await Promise.race([started.promise, slow]);
+  state.validate = async () => false;
+  await assert.rejects(manager.refresh(second, session), /验证失败/);
+  resume.resolve();
+  await assert.rejects(slow, /已被替代/);
+  await assert.rejects(manager.activate('second'), /未验证/);
+  state.baseId = 'other';
+  await assert.rejects(reopen().search({ text: '齿轮箱', versions, embedding: session }), /未就绪/);
 });

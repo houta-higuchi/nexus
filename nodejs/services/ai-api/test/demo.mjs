@@ -3,13 +3,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createPersonalMemory, openPersonalMemory } from '@nexus/memory-core';
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
-import { samples, sampleLaunches, openFileDemo } from './file-wait.mjs';
+import { samples as fileSamples, sampleLaunches, openFileDemo } from './file-wait.mjs';
 import { createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
 
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
 const mode = process.argv[3];
-const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : undefined;
+const scenario = mode === 'milestone' ? await (await import('./milestone.mjs')).milestone() : undefined;
+const samples = scenario?.samples ?? fileSamples;
+const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : scenario?.launches;
 const managed = mode === 'managed' ? await import('./admin-demo.mjs') : undefined;
 const persistent = mode === 'memory' && process.env.ASSISTANT_TEST_DB
   ? openPersonalMemory(process.env.ASSISTANT_TEST_DB) : undefined;
@@ -20,8 +22,8 @@ const app = await createAssistantApp({
   assistants: managed?.assistants,
   skillCatalog: managed?.skillCatalog,
   readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :
-    mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
-  knowledge,
+    mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : scenario?.readTasks,
+  knowledge: scenario?.knowledge ?? knowledge,
   ...mode === 'comparison' && (await (await import('./comparison-demo.mjs')).comparisonDemo()).options,
   launches,
   tools: syntheticChatTools([...users.keys()]),

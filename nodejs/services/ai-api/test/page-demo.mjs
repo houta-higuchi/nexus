@@ -13,11 +13,19 @@ export const pageSamples = pageParser ? [
   { fileId: 'jpeg', versionId: 'v3', title: '扫描条 JPG' },
 ] : [];
 
-export async function readPageSample(version, signal) {
-  const { fileId } = version;
-  if (!pageSamples.some(file => file.fileId === fileId)) return;
-  const { stdout } = await promisify(execFile)(python, ['-I', root + '/sample.py', fileId], {
-    signal, encoding: 'buffer', timeout: 5000,
+// 冷启动 Python 和构造合成来源属于样本准备，不能占用读取任务的租期。
+export async function preparePageSamples() {
+  if (!pageParser) return;
+  const { stdout } = await promisify(execFile)(python, ['-I', root + '/sample.py', 'bundle'], {
+    timeout: 30000, maxBuffer: 1024 ** 2,
   });
-  return { ...version, bytes: stdout, type: fileId === 'pdf' ? 'application/pdf' : 'image/' + fileId };
+  const files = JSON.parse(stdout);
+  return (version, signal) => {
+    signal.throwIfAborted();
+    const { fileId, versionId } = version;
+    const bytes = files[fileId + '/' + versionId];
+    if (!bytes) return;
+    const type = fileId === 'pdf' || fileId === 'private' ? 'application/pdf' : 'image/' + fileId;
+    return { ...version, bytes: Buffer.from(bytes, 'base64'), type };
+  };
 }

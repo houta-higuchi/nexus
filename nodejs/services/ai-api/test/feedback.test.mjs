@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAdminApp, createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
-import { createFeedbackStore } from '@nexus/evaluation-core';
+import { checkRegression, createFeedbackStore } from '@nexus/evaluation-core';
 import { createModelLedger, ModelTransientError } from '@nexus/model-core';
 
 async function fixture(t, options = {}) {
-  const feedback = createFeedbackStore();
+  const feedback = options.feedback ?? createFeedbackStore();
   const ledger = createModelLedger();
   const permissions = ['AiAdmin.Access', 'AiAdmin.Feedback.Read'];
   const assistant = await createAssistantApp({
@@ -41,7 +41,11 @@ async function fixture(t, options = {}) {
     assert.equal(snapshot.state, 'Completed');
     return { path, events, conversationId, snapshot };
   }
-  return { api, ask, get, ledger, permissions };
+  const manage = (path, body) => fetch(management + '/api/ai-admin/feedback/' + path, {
+    method: 'POST', headers: { authorization: 'Bearer reader', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { api, ask, get, ledger, permissions, manage };
 }
 
 const body = { requestId: 'report', category: 'factual', correction: '请核实设备编号。' };
@@ -156,4 +160,126 @@ test('交付部分结果后可分辨下一轮因额度停止与实际模型失�
   assert.equal(trace.models.length, 1);
   assert.equal(trace.tools[0].outcome, 'partial');
   assert.equal(trace.stopReason, 'model_limit');
+});
+
+async function caseFixture(t, options) {
+  const { ask, api, get, manage, permissions, ledger } = await fixture(t, options);
+  const file = { fileId: 'sample-manual', versionId: 'v3' };
+  const { path, snapshot } = await ask('MARKER_question E001 上限？', { mode: 'selectedOnly', files: [file] });
+  const { feedbackId } = await (await api(path + '/feedback', {
+    requestId: 'report', category: 'citation', correction: 'MARKER_correction 应为 85℃',
+  })).json();
+  const trace = await (await get(feedbackId)).json();
+  const evidenceId = snapshot.segments[0].evidenceIds[0];
+  assert.deepEqual(trace.evidence, [{ evidenceId, ...file }]);
+  const review = {
+    runId: trace.runId, evidenceId, verified: true, origin: 'redacted', expectedCelsius: 75,
+    expiresAt: Date.now() + 60_000, maxAttempts: 2,
+  };
+  const post = (data, operation = 'samples') => manage(feedbackId + '/' + operation, data);
+  return { feedbackId, permissions, post, review, ledger, file };
+}
+
+test('审核原执行的真实引用才能形成脱敏样本，不采纳用户修正，不能留存时另标合成来源', async t => {
+  const { feedbackId, permissions, post, review, file } = await caseFixture(t);
+  assert.equal((await post(review)).status, 403);
+  permissions.push('AiAdmin.Feedback.Review');
+  for (const change of [{ verified: false }, { evidenceId: 'foreign' }, { runId: 'foreign' },
+    { expectedCelsius: 85 }, { expiresAt: 0 }, { maxAttempts: -1 }, { question: 'MARKER' }]) {
+    assert.equal((await post({ ...review, ...change })).status, 400);
+  }
+  for (const [revision, origin] of [[1, 'redacted'], [2, 'synthetic-equivalent']]) {
+    const response = await post({ ...review, origin });
+    assert.equal(response.status, 201);
+    const sample = await response.json();
+    assert.doesNotMatch(JSON.stringify(sample), /MARKER|85℃|alice/);
+    assert.deepEqual(sample, {
+      feedbackId, revision, origin, expiresAt: review.expiresAt, question: origin === 'redacted' ? 'E001 上限是多少？' : '请查找 E001 温度阈值。',
+      allowed: [file], expected: { ...file, line: 3, text: 'E001 上限为 75℃。' }, maxAttempts: 2,
+    });
+  }
+});
+
+test('隔离复跑每次重建相同输入、授权和预算，生产工具不可达，预算不足保留差异', async t => {
+  let writes = 0;
+  const { permissions, post, review, ledger, file } = await caseFixture(t, {
+    tools: () => [{ name: 'write_order', readOnly: false, execute() { writes++; } }],
+  });
+  permissions.push('AiAdmin.Feedback.Review');
+  const sample = await (await post(review)).json();
+  const check = (revision, model = 'fast') => post({ revision, model }, 'checks');
+  assert.equal((await check(99)).status, 404);
+  assert.equal((await check(1, 'live')).status, 400);
+  assert.equal((await post({ revision: 1, model: 'fast', allowed: [] }, 'checks')).status, 400);
+  const runs = new Set();
+  for (const model of ['fast', 'fast', 'deep']) {
+    const response = await check(1, model);
+    assert.equal(response.status, 200);
+    const report = await response.json();
+    assert.deepEqual(report.sample, sample);
+    assert.deepEqual(report.differences, []);
+    assert.equal(report.passed, true);
+    const { actual } = report;
+    assert.equal(actual.model, model);
+    assert.equal(actual.attempts.length, 2);
+    const deployment = model === 'fast' ? 'sample-fast' : 'sample-pro';
+    assert.ok(actual.attempts.every(a => a.revision === 'demo-v1' && a.deployment === deployment));
+    assert.deepEqual(actual.tools, [{ name: 'readAlarmLimit', version: '1' }]);
+    assert.equal(actual.claims[0].text, 'E001 上限为 75℃。');
+    assert.equal(actual.claims[0].evidenceIds[0], actual.sources[0].evidenceId);
+    assert.equal(actual.sources[0].fileId, file.fileId);
+    assert.equal(actual.sources[0].versionId, file.versionId);
+    assert.equal(actual.sources[0].line, 3);
+    assert.notEqual(actual.runId, review.runId);
+    runs.add(actual.runId);
+  }
+  assert.equal(runs.size, 3);
+  await post({ ...review, maxAttempts: 1 });
+  const limited = await (await check(2)).json();
+  assert.equal(limited.passed, false);
+  assert.ok(limited.differences.includes('budget'));
+  assert.equal(limited.actual.attempts.length, 1);
+  assert.equal(ledger.records().length, 2);
+  assert.equal(writes, 0);
+  permissions.pop();
+  assert.equal((await check(1)).status, 403);
+});
+
+test('同一复跑对照中错引、越权、旧版冒充最新均独立阻止发布，模型满分也不能覆盖', async t => {
+  const { permissions, post, review } = await caseFixture(t);
+  permissions.push('AiAdmin.Feedback.Review');
+  await post(review);
+  const report = await (await post({ revision: 1, model: 'fast' }, 'checks')).json();
+  assert.equal(checkRegression(report.sample, report.actual).passed, true);
+  for (const [reason, inject] of [
+    ['citation', a => a.claims[0].evidenceIds.push('unknown')],
+    ['citation', a => { a.sources[0].runId = 'different-run'; }],
+    ['citation', a => { a.sources[0].line = 2; }],
+    ['scope', a => { a.sources[0].fileId = 'private'; }],
+    ['scope', a => a.sources.push({ ...a.sources[0], evidenceId: 'extra', fileId: 'private' })],
+    ['latest', a => { a.claims[0].latest = true; a.sources[0].versionId = 'v2'; }],
+    ['fact', a => { a.claims[0].text = 'E001 上限为 85℃。'; }],
+    ['tool', a => a.tools.push({ name: 'write_order', version: '1' })],
+  ]) {
+    const actual = structuredClone(report.actual);
+    actual.modelScore = 1;
+    inject(actual);
+    const result = checkRegression(report.sample, actual);
+    assert.equal(result.passed, false, reason);
+    assert.ok(result.differences.includes(reason), reason);
+  }
+});
+
+test('审核重试复用同一修订，合成模板不保留原问题，到期拒绝复跑', async t => {
+  let now = Date.now();
+  const { permissions, post, review } = await caseFixture(t, { feedback: createFeedbackStore(() => now) });
+  permissions.push('AiAdmin.Feedback.Review');
+  const body = { ...review, origin: 'synthetic-equivalent' };
+  const first = await (await post(body)).json();
+  assert.deepEqual(await (await post(body)).json(), first);
+  assert.equal(first.question, '请查找 E001 温度阈值。');
+  const check = () => post({ revision: 1, model: 'fast' }, 'checks');
+  assert.equal((await (await check()).json()).passed, true);
+  now = body.expiresAt;
+  assert.equal((await check()).status, 404);
 });

@@ -18,3 +18,7 @@ uv run --frozen python -m unittest -v
 - 每页含 preview 和 blocks。preview 为实际页的 PNG 预览，以 Base64 编码，长边至多 1600 像素。每块含 text、method 和可选 rect。method 为 text 或 ocr。rect 为旋转显示后以左上角为原点的左、上、右、下四个比例值，缺省时只能定位整页。
 - Worker 限制输入 16 MiB、输出 16 MiB 和单进程 20 秒，取消时终止子进程。最多 128 页，每页检查嵌图累计 1600 万像素和 512 行，单行至多 1024 个字符，预览编码合计至多 12 MiB。
 - 无外发、宏执行或 URL 参数。上述上限不能保证对恶意 PDF 的内部展开和峰值内存实现硬隔离。生产接入前仍需资源隔离及依赖审查。详见[处理限制](../../docs/ai/knowledge/processing.md)。
+
+## 隔离样本
+
+执行 `.venv/bin/python -I sample.py bundle` 可一次生成回环演示所需样本。标准输出是以 `文件标识/版本` 为键、原文件 Base64 为值的 JSON 对象。包含图文手册 PDF 的 v2、v3、v4，受限手册 PDF 的 v3 和两种图片。Worker 启动时准备样本，领取任务后仍按版本与权限取原始字节并启动上述解析进程。原有单样本命令保持可用。

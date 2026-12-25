@@ -8,3 +8,4 @@ export * from './table.js';
 export * from './source-sync.js';
 export * from './structured.js';
 export { dailyTemperatures } from './daily.js';
+export { createIndexRotation } from './rotation.js';
