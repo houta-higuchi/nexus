@@ -24,8 +24,8 @@ public class ProductController : ControllerBase, IProductAppService
         await service.CardAsync(name, ct) ?? throw new Volo.Abp.BusinessException(Errors.IamErrorCodes.Missing);
 
     [HttpGet]
-    public Task<ProductPage> ListAsync(int skip, int take, CancellationToken ct) =>
-        service.ListAsync(skip, take, ct);
+    public Task<ProductPage> ListAsync(int skip, int take, string? term, [FromQuery] string[]? command, CancellationToken ct) =>
+        service.ListAsync(skip, take, term, command, ct);
 
     [HttpGet("detail/{name}")]
     public async Task<string?> DetailAsync(string name, CancellationToken ct) =>

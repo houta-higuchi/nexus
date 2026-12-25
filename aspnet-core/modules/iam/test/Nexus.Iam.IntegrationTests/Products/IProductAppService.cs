@@ -20,7 +20,7 @@ public interface IProductAppService : IApplicationService
     [OperationPermission("Browse")]
     [PermissionApi("IAM.Product.List", "商品列表", "IAM.Product.List")]
     [ResourceUse("Product", "Read", "List", new[] { "name", "quantity" }, "Browse")]
-    Task<ProductPage> ListAsync(int skip, int take, CancellationToken ct);
+    Task<ProductPage> ListAsync(int skip, int take, string? term, string[]? command, CancellationToken ct);
 
     [OperationPermission("Browse")]
     [PermissionApi("IAM.Product.Detail", "商品详情", "IAM.Product.Detail")]
