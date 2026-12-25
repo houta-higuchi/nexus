@@ -30,6 +30,10 @@ public sealed class AdminDelegation
         _version = version;
     }
 
+    public bool AllowsAssignment(Guid organizationId, Guid roleId, DateTimeOffset? start, DateTimeOffset? end) =>
+        _organizationIds.Contains(organizationId) && _assignableRoleIds.Contains(roleId) &&
+        (_startsAt == null || start >= _startsAt && end <= _endsAt);
+
     public Guid ManagerId { get { return _managerId; } }
     public Guid[] UserIds { get { return [.. _userIds]; } }
     public Guid[] OrganizationIds { get { return [.. _organizationIds]; } }

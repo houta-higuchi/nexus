@@ -1,6 +1,8 @@
 import { adminApi, listAll } from '#/api/admin';
 
 export interface User {
+  canDelegate?: boolean;
+  delegated?: boolean;
   creationTime: string;
   email: null | string;
   id: string;

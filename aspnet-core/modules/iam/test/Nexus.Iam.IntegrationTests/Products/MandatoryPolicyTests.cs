@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.Roles;
 using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Products;
@@ -83,5 +84,12 @@ public sealed class MandatoryPolicyTests
         Assert.Contains(audit!, e => e.GetProperty("action").GetString() == "MandatoryPolicyChanged"
             && e.GetProperty("actorId").GetGuid() == actor && e.GetProperty("target").GetString() == "Goods/Product"
             && e.GetProperty("after").GetString()!.Contains("v2"));
+
+        // A factory delegation covers shared role policies only, never the global resource ceiling.
+        var delegated = new SetDelegationInput([reader], [shop.First], [], [], ["IAM"], [], null, null, 0);
+        (await shop.Admin.PutAsJsonAsync($"/api/iam/delegations/{actor}", delegated)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync(endpoint,
+            rule with { version = 2, maximumLevel = 10 })).StatusCode);
     }
 }

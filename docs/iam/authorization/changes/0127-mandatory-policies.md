@@ -71,3 +71,13 @@
 补充 Domain.Tests 的 MandatoryPolicyTests 和 ScopedRoleTests。首次检查岗位及组织来源时，摘要中出现了只允许直接全局角色提供的 IAM.MandatoryPolicies。实际管理操作原本只查直接全局角色。范围摘要同步限制后 4/4 通过，选择组织前后均不显示无效来源。
 
 同步 a3ebea0 后重新构建 IAM 集成工程，0 错误、既存 CS8604 警告 1 个。框架专项 4/4，网关 Products.MandatoryPolicyTests 和 Parent_and_direct_part 2/2 通过。读取密级过高的主项明细返回 404，放宽密级后同一请求成功，跨公司明细仍返回 404。普通角色管理员删除专门管理角色和给自己分配该角色均被拒绝。
+
+### 工单 28 联合验证
+
+同步 3bedbc6，保留委派管理的角色分页、前置授权、分配检查、管理员锁和审计事件。分厂获准维护的共享策略没有资源强制策略的标识，不能据此查询或修改全局上限。扩展 HTTP 测试，验证原本已持有专门角色的用户进入分厂委派范围后的管理请求。
+
+完整构建联合工程运行同一 T15 专项，新增管理委派后，原专门管理员查询全局强制策略返回 200，预期为 403。GET 和 PUT 都增加 DelegationAccess.RequireUnrestrictedAsync 检查。
+
+利用已完成的依赖构建，串行运行 `dotnet build modules/iam/src/Nexus.Iam.Application -m:1 --no-restore --no-dependencies` 和同参数的 IAM 集成工程构建，0 错误，集成保留既存 CS8604。用 cmp 比较两处应用 DLL 相同后，重新执行 Products.MandatoryPolicyTests 和 IntegrationTests.Architecture。5 项架构检查通过。1 项网关测试在委派设置前查询策略遇到 503，未执行到新断言，该轮网关验证不计通过。
+
+保持相同二进制、超时及断言，执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore --no-build --filter FullyQualifiedName~Products.MandatoryPolicyTests` 单独重跑，1/1 通过。授予专门角色时可读取、修改策略，设置管理委派后同一账号 GET、PUT 都返回 403。

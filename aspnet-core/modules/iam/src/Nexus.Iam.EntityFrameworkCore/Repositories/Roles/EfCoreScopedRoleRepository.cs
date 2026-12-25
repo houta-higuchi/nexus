@@ -46,18 +46,27 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
         where a.UserId == userId && o.Enabled && m.OrganizationIds.Contains(o.Id)
         select a;
 
-    public async Task<List<ScopedRoleAssignment>> ListAsync(Guid userId, int page, int size, CancellationToken ct)
+    private static IQueryable<ScopedRoleAssignment> Visible(IQueryable<ScopedRoleAssignment> rows, AdminDelegation? scope)
+    {
+        if (scope == null) return rows;
+        var organizations = scope.OrganizationIds;
+        var roles = scope.AssignableRoleIds;
+        return rows.Where(a => organizations.Contains(a.OrganizationId) && roles.Contains(a.RoleId) &&
+            (scope.StartsAt == null || a.StartsAt >= scope.StartsAt && a.EndsAt <= scope.EndsAt));
+    }
+
+    public async Task<List<ScopedRoleAssignment>> ListAsync(Guid userId, int page, int size, CancellationToken ct, AdminDelegation? scope = null)
     {
         var db = await databases.GetDbContextAsync();
-        return await Active(db, userId).AsNoTracking().OrderBy(a => a.OrganizationId).ThenBy(a => a.Id)
+        return await Visible(Active(db, userId), scope).AsNoTracking().OrderBy(a => a.OrganizationId).ThenBy(a => a.Id)
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);
     }
 
     public async Task<(long Total, List<ScopedRoleAssignment> Items)> HistoryAsync(
-        Guid userId, int offset, int size, CancellationToken ct)
+        Guid userId, int offset, int size, CancellationToken ct, AdminDelegation? scope = null)
     {
         var db = await databases.GetDbContextAsync();
-        var history = db.ScopedRoleAssignments.AsNoTracking().Where(a => a.UserId == userId);
+        var history = Visible(db.ScopedRoleAssignments.AsNoTracking().Where(a => a.UserId == userId), scope);
         return (await history.LongCountAsync(ct), await history.OrderByDescending(a => a.GrantedAt)
             .ThenByDescending(a => a.Id).Skip(offset).Take(size).ToListAsync(ct));
     }

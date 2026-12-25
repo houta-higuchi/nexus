@@ -14,6 +14,7 @@ namespace Nexus.Iam.Roles;
 public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyAppService
 {
     private readonly IAdminOperationAccess access;
+    private readonly DelegationAccess delegation;
     private readonly IRoleRepository roles;
     private readonly IManifestRepository manifests;
     private readonly MandatoryPlans plans;
@@ -21,9 +22,10 @@ public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyApp
     private readonly IGuidGenerator ids;
 
     public MandatoryPolicyAppService(IAdminOperationAccess access, IRoleRepository roles, IManifestRepository manifests,
-        MandatoryPlans plans, IdentitySecurityLogManager audit, IGuidGenerator ids)
+        MandatoryPlans plans, IdentitySecurityLogManager audit, IGuidGenerator ids, DelegationAccess delegation)
     {
         this.access = access;
+        this.delegation = delegation;
         this.roles = roles;
         this.manifests = manifests;
         this.plans = plans;
@@ -34,6 +36,7 @@ public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyApp
     public virtual async Task<MandatoryPolicyDto> GetAsync(string application, string module, string resource, CancellationToken ct)
     {
         await access.RequireOperationAsync<IMandatoryPolicyAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         var (manifest, policy) = await ReadAsync(application, module, resource, ct);
         var options = plans.Available(application, module, resource, manifest);
         return new MandatoryPolicyDto(policy?.Version ?? 0, options.Keys.Order(StringComparer.Ordinal).ToArray(),
@@ -45,6 +48,7 @@ public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyApp
         UpdateMandatoryPolicyInput input, CancellationToken ct)
     {
         await access.RequireOperationAsync<IMandatoryPolicyAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         if (!await manifests.LockApplicationAsync(application, ct)) throw new BusinessException(IamErrorCodes.Missing);
         var (manifest, current) = await ReadAsync(application, module, resource, ct);
         if (!input.Version.HasValue || !input.MaximumLevel.HasValue || string.IsNullOrWhiteSpace(input.Executor) ||

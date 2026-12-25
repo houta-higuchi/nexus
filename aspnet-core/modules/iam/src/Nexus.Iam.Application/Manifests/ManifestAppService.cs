@@ -17,15 +17,17 @@ namespace Nexus.Iam.Manifests;
 
 public class ManifestAppService : ApplicationService, IManifestAppService
 {
+    private readonly DelegationAccess delegation;
     private readonly IManifestRepository _repository;
     private readonly IRoleRepository _roles;
     private readonly IAdminOperationAccess _access;
     private readonly IConfiguration _configuration;
     private readonly IdentitySecurityLogManager _audit;
 
-    public ManifestAppService(IManifestRepository repository, IAdminOperationAccess access, IConfiguration configuration,
+    public ManifestAppService(DelegationAccess delegation, IManifestRepository repository, IAdminOperationAccess access, IConfiguration configuration,
         IdentitySecurityLogManager audit, IRoleRepository roles)
     {
+        this.delegation = delegation;
         _repository = repository;
         _access = access;
         _configuration = configuration;
@@ -95,6 +97,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        await delegation.ApplicationAsync(application, ct);
         var active = await _repository.CurrentAsync(application, ct);
         var current = active.SingleOrDefault(x => x.Module == module)
             ?? throw new BusinessException(IamErrorCodes.Missing);
@@ -107,6 +110,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
     public virtual async Task<ApiCatalogDto> GetApisAsync(string application, string module, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        await delegation.ApplicationAsync(application, ct);
         var active = await _repository.CurrentAsync(application, ct);
         var current = active.SingleOrDefault(x => x.Module == module)
             ?? throw new BusinessException(IamErrorCodes.Missing);
@@ -115,7 +119,8 @@ public class ManifestAppService : ApplicationService, IManifestAppService
             api => api.GetProperty("subjects").EnumerateArray().Select(item => item.GetString()!).ToArray());
         var features = declared.GetProperty("features").EnumerateArray()
             .ToDictionary(item => item.GetProperty("code").GetString()!, item => item.GetProperty("name").GetString()!);
-        var grants = await _roles.RoleFeaturesAsync(application, features.Keys.ToArray(), ct);
+        var grants = await _roles.RoleFeaturesAsync(application, features.Keys.ToArray(), ct,
+            (await delegation.CurrentAsync(ct))?.RoleIds);
         var apis = current.Effective().GetProperty("apis");
         var roles = apis.EnumerateArray().ToDictionary(api => api.GetProperty("code").GetString()!,
             api => grants.Where(role => FeatureRule.Allows(api, api.GetProperty("operation").GetString()!, role.Value))
@@ -128,6 +133,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        await delegation.ApplicationAsync(application, ct);
         if (!revision.StartsWith('r') || !long.TryParse(revision.AsSpan(1), out var id) || revision != $"r{id}")
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         var item = await _repository.AtAsync(application, module, id, ct)
@@ -140,6 +146,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         PublishManifestInput input, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        await delegation.ApplicationAsync(application, ct);
         var active = await _repository.CurrentAsync(application, ct);
         var current = active.SingleOrDefault(x => x.Module == module)
             ?? throw new BusinessException(IamErrorCodes.Missing);
@@ -160,6 +167,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         OverrideManifestInput input, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        await delegation.ApplicationAsync(application, ct);
         return await ApplyAsync(application, module, new BatchOverrideInput(input.Revision, [code], input.Subjects,
             input.Disabled, input.LinkedFeatures), false, ct);
     }
@@ -169,6 +177,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         BatchOverrideInput input, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        await delegation.ApplicationAsync(application, ct);
         return await ApplyAsync(application, module, input, true, ct);
     }
 

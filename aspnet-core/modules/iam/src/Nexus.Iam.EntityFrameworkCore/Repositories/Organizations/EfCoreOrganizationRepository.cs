@@ -17,10 +17,11 @@ public sealed class EfCoreOrganizationRepository : IOrganizationRepository, ITra
         this.databases = databases;
     }
 
-    public async Task<List<Organization>> ListAsync(int page, int size, CancellationToken ct)
+    public async Task<List<Organization>> ListAsync(int page, int size, CancellationToken ct, Guid[]? allowed = null)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.Organizations.AsNoTracking().OrderBy(node => node.Id)
+        return await db.Organizations.AsNoTracking().Where(x => allowed == null || allowed.Contains(x.Id))
+            .OrderBy(node => node.Id)
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);
     }
 

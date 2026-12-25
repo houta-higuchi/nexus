@@ -140,7 +140,11 @@ public class RoleTests
         }
         await Create("Entry", "IAM.Access", "IAM.Roles");
         await Create("Manage", "IAM.Users");
-        await Assign("Reader", "Manage", "Entry", "Entry");
+        // An independent administrator establishes the initial union. The reader can still narrow it.
+        using var issuer = (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"],
+            newPassword: "New!" + Guid.NewGuid())).Api;
+        (await issuer.PutAsJsonAsync($"{Users}/{reader}/roles",
+            new { roles = new[] { "Reader", "Manage", "Entry", "Entry" } })).EnsureSuccessStatusCode();
         await Assign("Manage", "Entry");
         Assert.Equal(HttpStatusCode.OK, (await replica.GetAsync(Users)).StatusCode);
         await Assign("Entry");

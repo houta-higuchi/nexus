@@ -34,7 +34,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
 
     private static string Result(string? action) => action switch
     {
-        "TaskDenied" or "MachineDenied" or "ManifestDenied" => "拒绝",
+        "DelegationDenied" or "TaskDenied" or "MachineDenied" or "ManifestDenied" => "拒绝",
         "ManifestInvalid" or "ManifestConflict" => "失败",
         "UnknownUser" or "Disabled" or "Locked" or "BadPassword" or "InvalidTotp" => "失败",
         "AccessDenied" or "SessionQueryDenied" or "ForceLogoutDenied" or "SourceThrottled" or "AccountThrottled" => "拒绝",
@@ -63,7 +63,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
             .Select(x =>
             {
                 // Only expose allow-listed organization and feature changes. Other events may contain sensitive metadata.
-                var visible = x.Action is "TaskAllowed" or "TaskDenied" or "MachineAllowed" or "MachineDenied" or "MachineCreated" or "MachineChanged" or
+                var visible = x.Action is "AdminDelegationChanged" or "TaskAllowed" or "TaskDenied" or "MachineAllowed" or "MachineDenied" or "MachineCreated" or "MachineChanged" or
                     "MandatoryPolicyChanged" or "DataPolicyChanged" or "RoleFeaturesChanged" or "OrganizationCreated" or "OrganizationMoved" or
                     "PositionCreated" or "PositionRolesChanged" or "PositionDisabled" or
                     "OrganizationDisabled" or "UserMembershipChanged" or "ScopedRoleGranted" or "ScopedRoleRevoked";
