@@ -25,10 +25,11 @@ public sealed class EfCoreApplicationRepository : IApplicationRepository, ITrans
         return await db.Applications.FindAsync([code], ct);
     }
 
-    public async Task<List<BusinessApplication>> ListAsync(int page, CancellationToken ct)
+    public async Task<List<BusinessApplication>> ListAsync(int page, CancellationToken ct, string[]? allowed = null)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.Applications.AsNoTracking().OrderBy(a => a.Code).Skip((page - 1) * 50).Take(50).ToListAsync(ct);
+        return await db.Applications.AsNoTracking().Where(x => allowed == null || allowed.Contains(x.Code))
+            .OrderBy(a => a.Code).Skip((page - 1) * 50).Take(50).ToListAsync(ct);
     }
 
     public async Task<List<ClientRegistration>> WebClientsAsync(int offset, int count, CancellationToken ct)

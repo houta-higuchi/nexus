@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
+import type { DelegationFields, DelegationOptions } from '#/api/delegation';
 import type { Organization } from '#/api/organization';
 import type { Position } from '#/api/position';
 import type { RoleChoice, RoleGrant, ScopedRole } from '#/api/scoped-role';
@@ -14,6 +15,7 @@ import {
   Alert, Button, Card, Popconfirm, Space, Tag,
 } from 'ant-design-vue';
 
+import { loadDelegation, saveDelegation } from '#/api/delegation';
 import { getMembership, getOrganizations, setMembership } from '#/api/organization';
 import { getPositions, transferMember } from '#/api/position';
 import { getAssignmentHistory, getRoleChoices, grantRole, revokeRole } from '#/api/scoped-role';
@@ -24,6 +26,7 @@ import {
 } from '#/api/user';
 import { useForm, useModal } from '#/hooks';
 
+import { delegationForm, delegationModal, localInput } from './config/delegation';
 import { membershipForm, membershipModal } from './config/membership';
 import { columns } from './config/columns';
 import { editUserTitle, passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
@@ -36,6 +39,7 @@ import { getUserFormConfig } from './config/user-form';
 const access = useAccessStore();
 
 // 查询与分页
+const delegated = ref(false);
 const loadError = ref('');
 const actionError = ref('');
 let requestId = 0;
@@ -67,8 +71,9 @@ const [UserGrid, gridApi] = useVbenVxeGrid<User>({
           try {
             while (id === requestId) {
               const read = getUserList({ page, pageSize, userName: userName?.trim() ?? '' });
-              const { total } = await read;
+              const { total, items } = await read;
               if (id !== requestId) return false;
+              if (items.length) delegated.value = !!items[0]?.delegated;
               const lastPage = Math.ceil(total / pageSize);
               // VXE 只会修正越界页码。仅在有数据且页码严格减小时补读。
               if (lastPage > 0 && lastPage < page) {
@@ -217,6 +222,59 @@ async function handlePasswordSave(scope: ModalScope<User>) {
   await gridApi.query({ refresh: true });
 }
 
+// 管理委派
+const delegationOptions = ref<DelegationOptions>();
+const delegationError = ref('');
+const delegationReady = ref(false);
+let delegationVersion = 0;
+const [DelegationForm, delegationFields] = useForm<DelegationFields>(
+  computed(() => delegationForm(delegationOptions.value)),
+);
+const [DelegationModal, delegationEditor] = useModal<User>(delegationModal, {
+  async onOpened(scope) {
+    try {
+      await delegationFields.resetForm();
+      const user = scope.getData();
+      if (!scope.isCurrent() || !user) return;
+      const { options, value } = await loadDelegation(user.id);
+      if (!scope.isCurrent()) return;
+      delegationOptions.value = options;
+      delegationVersion = value.version;
+      await delegationFields.setValues({
+        applications: value.applications, assignableRoleIds: value.assignableRoleIds,
+        organizationIds: value.organizationIds, policyIds: value.policyIds,
+        roleIds: value.roleIds, userIds: value.userIds,
+        startsAt: localInput(value.startsAt), endsAt: localInput(value.endsAt),
+      });
+      if (scope.isCurrent()) delegationReady.value = true;
+    } catch (error) {
+      if (scope.isCurrent()) delegationError.value = (error as Error).message;
+      throw error;
+    }
+  },
+  async onConfirm(scope) {
+    const fields = await delegationFields.validateAndGetValues();
+    const user = scope.getData();
+    if (!scope.isCurrent() || !user || !fields) return;
+    try {
+      await saveDelegation(user.id, delegationVersion, fields);
+    } catch (error) {
+      if (scope.isCurrent()) delegationError.value = (error as Error).message;
+      return;
+    }
+    if (!scope.isCurrent()) return;
+    await scope.close();
+    await gridApi.query({ refresh: true });
+  },
+});
+
+function openDelegation(user: User) {
+  delegationReady.value = false;
+  delegationError.value = '';
+  delegationEditor.setState({ title: `管理委派 · ${user.userName}` });
+  delegationEditor.open(user);
+}
+
 // 组织任职
 const membershipNodes = ref<Organization[]>([]);
 const membershipPositions = ref<Position[]>();
@@ -311,7 +369,7 @@ const [ScopedRoleModal, scopedModalApi] = useModal<User>(scopedRoleModal, {
       const user = scope.getData();
       if (!user || !scope.isCurrent()) return;
       const [nodes, membership, options, current] = await Promise.all([
-        getOrganizations(), getMembership(user.id), getRoleChoices(), getAssignmentHistory(user.id),
+        getOrganizations(), getMembership(user.id), getRoleChoices(user.delegated), getAssignmentHistory(user.id),
       ]);
       if (!scope.isCurrent()) return;
       scopedNodes.value = nodes.filter(node => node.enabled && membership.organizationIds.includes(node.id));
@@ -447,7 +505,7 @@ async function handleRoleSave(scope: ModalScope<User>) {
   <Page>
     <Card title="用户管理">
       <template #extra>
-        <Button type="primary" :disabled="savingRow" @click="handleEditUser()">新增用户</Button>
+        <Button v-if="!delegated" type="primary" :disabled="savingRow" @click="handleEditUser()">新增用户</Button>
       </template>
       <Alert v-if="loadError" type="error" class="mb-4" :message="loadError">
         <template #action>
@@ -477,7 +535,9 @@ async function handleRoleSave(scope: ModalScope<User>) {
               :disabled="rowDisabled" @click="openMembership(row)">组织任职</Button>
             <Button v-if="access.accessCodes.includes('IAM.Roles') && access.accessCodes.includes('IAM.Organizations')"
               type="link" size="small" :disabled="rowDisabled" @click="openScopedRoles(row)">组织角色</Button>
-            <Button v-if="access.accessCodes.includes('IAM.Roles')" type="link" size="small"
+            <Button v-if="row.canDelegate && access.accessCodes.includes('IAM.Roles') && access.accessCodes.includes('IAM.Organizations')"
+              type="link" size="small" :disabled="rowDisabled" @click="openDelegation(row)">管理委派</Button>
+            <Button v-if="!row.delegated && access.accessCodes.includes('IAM.Roles')" type="link" size="small"
               :disabled="rowDisabled" @click="handleAssignRoles(row)">分配角色</Button>
             <Popconfirm :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
               @confirm="handleRowAction(() => setUserActive(row.id, { isActive: !row.isActive }))">
@@ -500,6 +560,14 @@ async function handleRoleSave(scope: ModalScope<User>) {
         </template>
       </UserGrid>
     </Card>
+    <DelegationModal>
+      <Alert v-if="delegationError" type="error" :message="delegationError" />
+      <p v-if="!delegationReady && !delegationError">正在读取委派范围…</p>
+      <div v-show="delegationReady">
+        <p class="mb-3">委派只限制已有管理权限。时间均留空表示长期有效，清空所有名单可收回范围。</p>
+        <DelegationForm />
+      </div>
+    </DelegationModal>
     <ScopedRoleModal>
       <Alert v-if="scopedError" type="error" :message="scopedError" />
       <p v-if="!scopedReady && !scopedError">正在读取组织角色…</p>

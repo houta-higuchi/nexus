@@ -16,6 +16,7 @@ namespace Nexus.Iam.Organizations;
 
 public class OrganizationAppService : ApplicationService, IOrganizationAppService
 {
+    private readonly DelegationAccess delegation;
     private readonly IAdminOperationAccess authorization;
     private readonly IOrganizationRepository repository;
     private readonly IScopedRoleRepository roles;
@@ -27,6 +28,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     private readonly IObjectMapper<NexusIamApplicationModule> mapper;
 
     public OrganizationAppService(
+        DelegationAccess delegation,
         IAdminOperationAccess authorization,
         IOrganizationRepository repository,
         IScopedRoleRepository roles,
@@ -37,6 +39,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         IdentitySecurityLogManager audit,
         IObjectMapper<NexusIamApplicationModule> mapper)
     {
+        this.delegation = delegation;
         this.authorization = authorization;
         this.repository = repository;
         this.roles = roles;
@@ -51,13 +54,17 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task<List<OrganizationDto>> GetListAsync(int? page, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
-        var nodes = await repository.ListAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct);
-        return nodes.Select(mapper.Map<Organization, OrganizationDto>).ToList();
+        var scope = await delegation.CurrentAsync(ct);
+        var nodes = await repository.ListAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct, scope?.OrganizationIds);
+        return nodes.Select(n => scope != null && n.ParentId is { } parent && !scope.OrganizationIds.Contains(parent)
+            ? new OrganizationDto(n.Id, n.Name, n.Kind, null, n.Enabled, n.Version)
+            : mapper.Map<Organization, OrganizationDto>(n)).ToList();
     }
 
     public virtual async Task CreateAsync(CreateOrganizationInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         var tree = await repository.LockBranchAsync(null, input.ParentId, ct);
         var node = tree.Add(ids.Create(), input.Name, input.Kind, input.ParentId);
         await repository.AddAsync(node);
@@ -69,8 +76,14 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
         var tree = await repository.LockBranchAsync(id, input.ParentId, ct);
         var node = tree.Require(id);
+        var scope = await delegation.CurrentAsync(ct);
+        if (scope != null)
+            await delegation.RequireAsync(scope.OrganizationIds.Contains(id) &&
+                (node.ParentId == null || scope.OrganizationIds.Contains(node.ParentId.Value)));
         node.RequireVersion(input.Version);
         var before = Describe(node);
+        if (scope != null)
+            await delegation.RequireAsync(input.ParentId is { } parent && scope.OrganizationIds.Contains(parent));
         tree.Move(id, input.ParentId);
         await RecordAsync("OrganizationMoved", id, before, Describe(node));
     }
@@ -80,6 +93,10 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
         var tree = await repository.LockBranchAsync(id, null, ct);
         var node = tree.Require(id);
+        var scope = await delegation.CurrentAsync(ct);
+        if (scope != null)
+            await delegation.RequireAsync(scope.OrganizationIds.Contains(id) &&
+                (node.ParentId == null || scope.OrganizationIds.Contains(node.ParentId.Value)));
         node.RequireVersion(input.Version);
         var before = Describe(node);
         tree.Disable(id, await repository.HasMembersAsync(id, ct));
@@ -89,7 +106,12 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task<MembershipDto> GetMembershipAsync(Guid userId, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
-        return mapper.Map<UserMembership, MembershipDto>(await repository.GetMembershipAsync(userId, ct));
+        var scope = await delegation.UserAsync(userId, ct);
+        var member = await repository.GetMembershipAsync(userId, ct);
+        if (scope == null) return mapper.Map<UserMembership, MembershipDto>(member);
+        var visible = member.OrganizationIds.Intersect(scope.OrganizationIds).ToArray();
+        return new MembershipDto(userId, visible, [], member.PrimaryId is { } id && visible.Contains(id) ? id : null,
+            member.Version);
     }
 
     public virtual async Task SetMembershipAsync(Guid userId, SetMembershipInput input, CancellationToken ct)
@@ -106,8 +128,13 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
 
     private async Task ChangeMembershipAsync(Guid userId, SetMembershipInput input, Guid[]? positionIds, CancellationToken ct)
     {
+        var scope = await delegation.UserAsync(userId, ct);
         var tree = await repository.LockAssignmentsAsync(input.OrganizationIds, ct);
         var member = await repository.GetMembershipAsync(userId, ct);
+        if (scope != null)
+            await delegation.RequireAsync(member.PositionIds.Length == 0 && positionIds is not { Length: > 0 } &&
+                !member.OrganizationIds.Union(input.OrganizationIds).Except(scope.OrganizationIds).Any() &&
+                !member.OrganizationIds.Except(input.OrganizationIds).Any());
         if (member.Version != input.Version)
             throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var before = Describe(member);
@@ -134,6 +161,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        if (await delegation.CurrentAsync(ct) != null) return [];
         var positions = await repository.ListPositionsAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct);
         return positions.Select(mapper.Map<Position, PositionDto>).ToList();
     }
@@ -141,6 +169,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task CreatePositionAsync(CreatePositionInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         await guard.LockAsync(ct);
         var tree = await repository.LockAssignmentsAsync([input.OrganizationId], ct);
         tree.Require(input.OrganizationId);
@@ -153,6 +182,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task SetPositionRolesAsync(Guid id, SetPositionRolesInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         await guard.LockAsync(ct);
         await repository.LockAssignmentsAsync([], ct);
         var position = (await repository.PositionsAsync([id], ct)).Single();
@@ -168,6 +198,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task DisablePositionAsync(Guid id, DisablePositionInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         await repository.LockAssignmentsAsync([], ct);
         var position = (await repository.PositionsAsync([id], ct)).Single();
         var before = Describe(position);

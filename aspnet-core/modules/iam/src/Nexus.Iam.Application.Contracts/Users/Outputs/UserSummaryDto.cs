@@ -2,6 +2,8 @@ namespace Nexus.Iam.Users;
 
 public sealed class UserSummaryDto
 {
+    private readonly bool _canDelegate;
+    private readonly bool _delegated;
     private readonly Guid _id;
     private readonly string _userName;
     private readonly string? _name;
@@ -25,8 +27,12 @@ public sealed class UserSummaryDto
         bool isLocked,
         DateTime? lastModificationTime,
         DateTime? lastLoginTime,
-        string[] roles)
+        string[] roles,
+        bool canDelegate = false,
+        bool delegated = false)
     {
+        _canDelegate = canDelegate;
+        _delegated = delegated;
         _id = id;
         _userName = userName;
         _name = name;
@@ -39,6 +45,9 @@ public sealed class UserSummaryDto
         _lastLoginTime = lastLoginTime;
         _roles = roles;
     }
+
+    public bool CanDelegate { get { return _canDelegate; } }
+    public bool Delegated { get { return _delegated; } }
 
     public Guid Id
     {

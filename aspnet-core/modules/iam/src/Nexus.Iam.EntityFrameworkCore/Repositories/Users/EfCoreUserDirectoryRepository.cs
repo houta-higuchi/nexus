@@ -51,10 +51,17 @@ public sealed class EfCoreUserDirectoryRepository : IUserDirectoryRepository, IT
                 || (phone != null && u.PhoneNumber == phone)), ct);
     }
 
-    public async Task<(int Total, List<UserDirectoryEntry> Rows)> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
+    public async Task<(int Total, List<UserDirectoryEntry> Rows)> ListAsync(string? userName, int page, int pageSize, CancellationToken ct, Guid[]? allowed = null)
     {
         var db = await databases.GetDbContextAsync();
         var query = db.Set<IdentityUser>().AsNoTracking().Where(u => !u.IsDeleted);
+        if (allowed != null)
+        {
+            var protectedUsers = from m in db.Set<IdentityUserRole>()
+                                 join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
+                                 where r.Name == AdministratorGuard.Role select m.UserId;
+            query = query.Where(u => allowed.Contains(u.Id) && !protectedUsers.Contains(u.Id));
+        }
         if (!string.IsNullOrWhiteSpace(userName))
         {
             var filter = userName.Trim().ToUpperInvariant();

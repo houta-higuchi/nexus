@@ -722,3 +722,52 @@ test('临时代理校验起止时间并提交带时区的期限，历史中可�
   await dialog.waitFor({ state: 'hidden' });
   assert.deepEqual(recorded[1].slice(0, 2), ['DELETE', `${path}/grant`]);
 });
+
+test('管理委派分别保存可维护和可代授角色，加载和校验失败时不会覆盖已有配置', async (t) => {
+  const { page, row } = await openUsers(t, {
+    items: [{ ...user, canDelegate: true }, other],
+    permissions: ['IAM.Access', 'IAM.Users', 'IAM.Roles', 'IAM.Applications', 'IAM.Organizations'],
+  });
+  const input = {
+    version: 2, userIds: [other.id], organizationIds: ['org'], roleIds: ['editor'],
+    assignableRoleIds: ['operator'], applications: ['File'], policyIds: ['policy'],
+    startsAt: null, endsAt: null,
+  };
+  const submissions = [];
+  await page.route('**/api/iam/delegations/policies?*', route =>
+    route.fulfill({ json: [{ id: 'policy', name: '工厂规则', application: 'File' }] }));
+  await page.route('**/api/iam/applications?*', route =>
+    route.fulfill({ json: [{ code: 'File', name: '文件' }] }));
+  await page.route('**/api/iam/organizations?*', route =>
+    route.fulfill({ json: [{ id: 'org', enabled: true, name: '一厂' }] }));
+  await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [
+    { id: 'editor', name: '编辑', permissions: [] }, { id: 'operator', name: '操作员', permissions: [] },
+  ] }));
+  const url = '**/api/iam/delegations/' + user.id;
+  await page.route(url, route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: input });
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(url, route => route.fulfill({ status: 503, json: { message: '读取委派失败' } }), { times: 1 });
+  const entry = row.getByText('管理委派');
+  assert.equal(await entry.count(), 1);
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: /保\s*存/ });
+  await dialog.getByText('读取委派失败').waitFor();
+  assert.equal(await confirm.isDisabled(), true);
+  await dialog.getByRole('button', { name: /取\s*消/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await entry.click();
+  await dialog.getByText('操作员', { exact: true }).first().waitFor();
+  const dates = dialog.locator('input[type=datetime-local]');
+  await dates.first().fill('2099-01-03T10:00');
+  await confirm.click();
+  await dialog.getByText(/请同时填写/).waitFor();
+  assert.equal(submissions.length, 0);
+  await dates.first().fill('');
+  await confirm.click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(submissions, [input]);
+});

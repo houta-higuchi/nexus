@@ -17,6 +17,7 @@ namespace Nexus.Iam.Roles;
 
 public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
 {
+    private readonly DelegationAccess delegation;
     private readonly IAdminOperationAccess authorization;
     private readonly ICurrentUser actor;
     private readonly AdministratorGuard guard;
@@ -27,10 +28,11 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
     private readonly TimeProvider time;
     private readonly IdentitySecurityLogManager audit;
 
-    public ScopedRoleAppService(IAdminOperationAccess authorization, ICurrentUser actor, AdministratorGuard guard,
+    public ScopedRoleAppService(DelegationAccess delegation, IAdminOperationAccess authorization, ICurrentUser actor, AdministratorGuard guard,
         IOrganizationRepository organizations, IScopedRoleRepository roles, IObjectMapper<NexusIamApplicationModule> mapper,
         IGuidGenerator ids, TimeProvider time, IdentitySecurityLogManager audit)
     {
+        this.delegation = delegation;
         this.authorization = authorization;
         this.actor = actor;
         this.guard = guard;
@@ -45,8 +47,9 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
     public virtual async Task<List<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, int? page, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
+        var scope = await delegation.UserAsync(userId, ct);
         await organizations.GetMembershipAsync(userId, ct);
-        var assignments = await roles.ListAsync(userId, PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct);
+        var assignments = await roles.ListAsync(userId, PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct, scope);
         return assignments.Select(mapper.Map<ScopedRoleAssignment, ScopedRoleDto>).ToList();
     }
 
@@ -54,8 +57,9 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
         Guid userId, PageInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
+        var scope = await delegation.UserAsync(userId, ct);
         await organizations.GetMembershipAsync(userId, ct);
-        var history = await roles.HistoryAsync(userId, input.GetOffset(), input.PageSize, ct);
+        var history = await roles.HistoryAsync(userId, input.GetOffset(), input.PageSize, ct, scope);
         return new PageResultDto<ScopedRoleDto>(
             history.Total, history.Items.Select(mapper.Map<ScopedRoleAssignment, ScopedRoleDto>).ToList());
     }
@@ -63,8 +67,13 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
     public virtual async Task GrantAsync(Guid userId, GrantScopedRoleInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
-        if (userId == actor.GetId()) throw new AbpAuthorizationException();
+        await delegation.RequireAsync(userId != actor.GetId());
         await guard.LockAsync(ct);
+        if (await delegation.UserAsync(userId, ct) is { } scope)
+        {
+            await delegation.RequireAsync(scope.AllowsAssignment(input.OrganizationId, input.RoleId, input.StartsAt, input.EndsAt));
+            await delegation.RequireBusinessRoleAsync(input.RoleId, ct);
+        }
         var tree = await organizations.LockAssignmentsAsync([input.OrganizationId], ct);
         var member = await organizations.GetMembershipAsync(userId, ct);
         var roleName = await roles.RoleNameAsync(input.RoleId, ct);
@@ -78,8 +87,13 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
     public virtual async Task RevokeAsync(Guid userId, Guid id, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
+        await guard.LockAsync(ct);
+        var scope = await delegation.UserAsync(userId, ct);
         await organizations.LockAssignmentsAsync([], ct);
         var assignment = await roles.GetAsync(userId, id, ct);
+        if (scope != null)
+            await delegation.RequireAsync(scope.AllowsAssignment(assignment.OrganizationId, assignment.RoleId,
+                assignment.StartsAt, assignment.EndsAt));
         assignment.Revoke(actor.GetId(), time.GetUtcNow());
         await RecordAsync(assignment);
     }

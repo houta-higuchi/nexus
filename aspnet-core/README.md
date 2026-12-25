@@ -212,3 +212,25 @@ IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.A
 IAM API 宿主通过 [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) 在启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。每轮独立事务，失败后下一轮继续执行。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。
 
 可按[部署说明](../docs/framework/configuration-center/deployment.md)为 IAM API 启用 Nacos，在服务文档中设置 `Audit:RetentionDays`，重启后生效。环境变量 `Audit__RetentionDays` 优先于远程值。默认关闭接入，浏览器禁止访问 Nacos。
+
+## 管理委派
+
+平台管理员通过 `GET /api/iam/delegations/{id}` 读取指定人员的委派，通过同一路径的 PUT 提交完整配置。入口要求 IAM.Users、IAM.Roles 及直接的系统管理员资格。首次读取版本为 0，之后按返回的 version 保存。系统管理员与管理委派不能兼任，已有委派的账号不能作为系统管理员接班人。旧版本冲突返回 409，需重新读取。请求体示例如下，空数组表示该项无可管理对象。
+
+```json
+{
+  "version": 0,
+  "userIds": ["00000000-0000-0000-0000-000000000001"],
+  "organizationIds": ["00000000-0000-0000-0000-000000000002"],
+  "roleIds": [],
+  "assignableRoleIds": ["00000000-0000-0000-0000-000000000003"],
+  "applications": [],
+  "policyIds": [],
+  "startsAt": "2027-01-01T00:00:00Z",
+  "endsAt": "2027-02-01T00:00:00Z"
+}
+```
+
+先设置委派范围，再授予办理操作所需的 IAM 功能。范围只收窄已有权限。未设置过委派的人员沿用原有管理权限。起止时间均为空表示长期有效，指定时间时按前闭后开区间生效。到期保留限制。撤销全部管理范围时提交六组空数组并收回管理功能。参见[管理边界](../docs/iam/authorization/domain-model.md#管理边界)与[迁移说明](modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md#管理委派)。
+
+管理端用 `GET /api/iam/roles/assignable?page=1` 获取可代授角色名称和 ID，维护角色仍通过 `GET /api/iam/roles` 查询。平台管理员用 `GET /api/iam/delegations/policies?page=1` 获取共享策略 ID、名称和所属应用。两者沿用目录分页，每页 50 条。代授要求 IAM.Users、IAM.Roles 及 IAM.Organizations，权限、目标、期限、版本通过校验后调用[组织角色](#按组织分配角色)接口。含 IAM 内置管理权限的角色不能作为受委派人员代授的业务角色。

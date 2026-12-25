@@ -6,6 +6,9 @@ namespace Nexus.Iam.Roles;
 
 public interface IRoleAppService : IApplicationService
 {
+    [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Organizations)]
+    Task<List<RoleDetailDto>> GetAssignableAsync(int? page, CancellationToken ct = default);
+
     [OperationPermission(IamPermissions.IamAccess)]
     [PermissionApi("IAM.Role.Get", "角色详情", "IAM.Role.Get")]
     Task<RoleDetailDto> GetAsync(Guid id, CancellationToken ct = default);

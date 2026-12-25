@@ -31,13 +31,13 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         select grant.Name;
 
     public async Task<Dictionary<string, HashSet<string>>> RoleFeaturesAsync(string application, string[] features,
-        CancellationToken ct)
+        CancellationToken ct, Guid[]? allowed = null)
     {
         if (features.Length == 0) return [];
         var db = await databases.GetDbContextAsync();
         var query = from grant in db.RoleFeatures.AsNoTracking()
                     join role in db.Set<IdentityRole>() on grant.RoleId equals role.Id
-                    where grant.Application == application && grant.Features.Any(feature => features.Contains(feature))
+                    where (allowed == null || allowed.Contains(role.Id)) && grant.Application == application && grant.Features.Any(feature => features.Contains(feature))
                     select new { role.Name, grant.Features };
         return await query.ToDictionaryAsync(x => x.Name, x => x.Features.ToHashSet(StringComparer.Ordinal), ct);
     }
@@ -99,15 +99,31 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         return await db.Applications.CountAsync(a => requested.Contains(a.Code + ApplicationGrants.AccessSuffix), ct) == requested.Length;
     }
 
-    public async Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct)
+    public async Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct, Guid[]? allowed = null, bool businessOnly = false)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.Set<IdentityRole>().OrderBy(r => r.Name).ThenBy(r => r.Id)
+        var rows = db.Set<IdentityRole>().AsQueryable();
+        if (allowed != null) rows = rows.Where(r => allowed.Contains(r.Id));
+        if (businessOnly)
+        {
+            var management = EfCoreDelegationRepository.ManagementRoles(db);
+            rows = rows.Where(r => !management.Contains(r.Id));
+        }
+        return await rows.OrderBy(r => r.Name).ThenBy(r => r.Id)
             .Skip((page - 1) * 50).Take(50).Select(r => new RoleGrants(
             r.Id, r.Name,
             db.Set<PermissionGrant>().Where(g => g.ProviderName == "R" && g.ProviderKey == r.Name)
                 .OrderBy(g => g.Name).Select(g => g.Name).ToArray()
         )).ToListAsync(ct);
+    }
+
+    public async Task<string[]> PermissionsAsync(Guid roleId, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await (from r in db.Set<IdentityRole>()
+                      join grant in db.Set<PermissionGrant>() on r.Name equals grant.ProviderKey
+                      where r.Id == roleId && grant.ProviderName == "R"
+                      select grant.Name).ToArrayAsync(ct);
     }
 
     public async Task<string[]> ReplaceGrantsAsync(string name, string[] desired, CancellationToken ct)
