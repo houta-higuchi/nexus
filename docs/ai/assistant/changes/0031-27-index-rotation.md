@@ -47,3 +47,5 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/knowled
 ```
 
 首次把独立 PostgreSQL 的检索测试放进共享进程时，初始化语句超时导致公共准备失败。保持语句超时设置，将独立 PostgreSQL 复验单独运行，合并回归用 PGlite 跑检索，其他持久任务仍使用临时 PostgreSQL。Knowledge、AI API 与遥测合计 144 项全部通过，零跳过。检查四份 Markdown 的 91 条本地链接、目录和空白，均通过。
+
+合并 `aa4a5d1` 后保留工单 32 的文件样本与演示装配。设置独立 PostgreSQL 检索与页面解析变量，执行 `node --test --test-concurrency=1 modules/knowledge/core/test/pages.test.mjs services/ai-api/test/retrieval.test.mjs`，9 项通过，零跳过。
