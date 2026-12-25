@@ -3,6 +3,7 @@ import { sampleManual, findAlarmLimit } from '@nexus/knowledge-core';
 import { alarmInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
 import { ModelLimit } from '@nexus/model-contracts';
 import type { ModelAttempt, Deployment, ModelCall, Metering } from '@nexus/model-core';
+import { retrievalTool, type ChatRetrieval } from './retrieval.js';
 import { observeAttempt } from './telemetry.js';
 import { createAgentModel, modelParts } from './model.js';
 
@@ -53,6 +54,13 @@ function sampleResponse({ parts }: ModelAttempt): string | Call[] {
   const declarations = parts.find(part => part.kind === 'tools');
   const available: string[] = declarations ? JSON.parse(declarations.content).map((t: RuntimeTool) => t.name) : [];
   const results = parts.slice(current + 1).filter(p => p.kind === 'result');
+  if (available.includes('searchKnowledge')) {
+    if (!results.length) return [{ id: 'lookup', name: 'searchKnowledge', args: {} }];
+    const result = JSON.parse(results[0]!.content);
+    if (result.failed) return '[]';
+    const source = JSON.parse(result.text).sources[0];
+    return JSON.stringify(source ? [{ kind: 'fact', text: source.excerpt, evidenceIds: [source.evidenceId] }] : []);
+  }
   if (available.includes('readAlarmLimit')) {
     if (!results.length) return [{ id: 'limit', name: 'readAlarmLimit', args: {} }];
     const result = JSON.parse(results[0]!.content);
@@ -113,13 +121,17 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools): Execute {
+export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools, retrieval?: ChatRetrieval): Execute {
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, assistantId, text } = question;
     const progress = queryProgress(question.recordStop);
     const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
     const manual = !question.launchFiles && files?.some(file =>
       file.fileId === sampleManual.fileId && file.versionId === sampleManual.versionId);
+    let degraded = false;
+    const search = retrieval && question.scope.mode === 'knowledgeBases'
+      ? retrievalTool(retrieval, question, ledger, () => { degraded = true; }) : undefined;
+    const grounded = !!search || manual;
     const provider = question.scope.mode === 'auto' ? provideTools?.(question, progress.record) : undefined;
     let tools: ChatTool[] = Array.isArray(provider) ? provider : [];
     let rounds = 0;
@@ -155,7 +167,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
           return progress.accept(answer) ? answer : '已停止。';
         }
         if (progress.projected) return '已核对。';
-        if (manual) return typeof answer === 'string' && answer.length <= 8192 ? answer : '[]';
+        if (grounded) return typeof answer === 'string' && answer.length <= 8192 ? answer : '[]';
         // 合成环境只投影预先批准的示例，真实企业陈述必须另走证据核验。
         if (!Object.values(replies).includes(answer)) throw new Error('回答未核验');
         return answer;
@@ -163,10 +175,12 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     });
     const target = deployments[selection === 'deep' || typeof selection === 'object' ? 1 : 0]!;
     const selected: Message[] = [];
-    if (question.knowledgeMembers) {
+    if (question.knowledgeMembers && !search) {
       selected.push({ role: 'user', text: '本轮获准的合成文件版本 ' + JSON.stringify(question.knowledgeMembers) });
     }
-    if (manual) {
+    if (search) {
+      tools.push({ ...search, version: '1' });
+    } else if (manual) {
       tools.push({
         name: 'readAlarmLimit', version: '1', description: '在合成设备手册 V3 中按用户提问的报警编号查找温度上限',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
@@ -218,10 +232,11 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
         }
       },
       onEvent(event) {
-        if (!manual && !progress.projected && event.type === 'text' && event.text) emit(event.text);
+        if (!grounded && !progress.projected && event.type === 'text' && event.text) emit(event.text);
       },
     }, { signal, drainSteering });
-    if (manual && !progress.projected) {
+    if (grounded && !progress.projected) {
+      if (degraded) emit('重排不可用，已按授权范围使用融合检索结果。');
       const claims = question.evidence.verify(draft);
       for (const [i, claim] of claims.entries()) {
         if (claim.kind !== 'gap' || claims[i - 1]?.kind !== 'gap') emit(claim);

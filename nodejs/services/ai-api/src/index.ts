@@ -84,3 +84,5 @@ export { createAdminApp } from './admin.js';
 export { catalogToolChat } from './catalog-tools.js';
 export { syntheticChatTools } from './query-tools.js';
 export type { ChatTools } from './chat-model.js';
+export { createFileReads } from './file-reads.js';
+export type { ChatRetrieval } from './retrieval.js';

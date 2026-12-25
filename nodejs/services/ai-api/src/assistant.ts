@@ -11,6 +11,7 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
+import type { ChatRetrieval } from './retrieval.js';
 import type { Session } from './session.js';
 
 type Request = FastifyRequest & { principal: Principal; renew: () => Promise<Principal | null> };
@@ -168,6 +169,7 @@ export function createAssistantApp(options: {
   session: Session;
   feedback?: ReturnType<typeof createFeedbackStore>;
   knowledge?: KnowledgeDirectory;
+  retrieval?: ChatRetrieval;
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
@@ -190,7 +192,10 @@ export function createAssistantApp(options: {
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
-        useFactory: () => personalChat(chatExecutor(ledger, options.send, options.tools), store, options.launches, options.knowledge, options.readTasks),
+        useFactory: () => personalChat(
+          chatExecutor(ledger, options.send, options.tools, options.retrieval),
+          store, options.launches, options.knowledge, options.readTasks,
+        ),
       },
     ],
   }, adapter, { logger: false, abortOnError: false });

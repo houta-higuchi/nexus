@@ -36,3 +36,5 @@
 在 `nodejs/` 运行 `node scripts/check-deps.mjs`，分别对 `modules/assistant/core`、`services/ai-api` 执行 `node node_modules/typescript/bin/tsc -b <目录>` 和 `node node_modules/typescript/bin/tsc -p <目录> --noEmit`，均通过。为降低内存占用，使用 `node --test --test-concurrency=1 --test-isolation=none modules/assistant/core/test/*.test.mjs services/ai-api/test/*.test.mjs` 串行回归，64 项通过，无跳过。
 
 在 `apps/ai-assistant/` 执行 `node --test --test-concurrency=1 test/*.test.mjs`，6 项 Chrome 测试通过，无跳过。核对本次 90 个 Markdown 相对链接、OpenAPI YAML 的本地引用和 15 个唯一操作标识、变更目录以及空白检查。
+
+合入 `6003713`，沿用工单 20 的执行标识和来源复核，恢复读取任务时同时保留分支顺序和启动选择，普通轮次只保存实际引用的来源。执行 `pnpm install --offline --frozen-lockfile`、`node node_modules/typescript/bin/tsc -b services/ai-api`，随后 `node --test --test-concurrency=1 --test-isolation=none modules/assistant/core/test/*.test.mjs services/ai-api/test/{library,tasks,file-reads,launch,evidence,knowledge-scope}.test.mjs` 共 27 项通过，无跳过。再次核对 99 个相对链接、OpenAPI 本地引用和空白检查。

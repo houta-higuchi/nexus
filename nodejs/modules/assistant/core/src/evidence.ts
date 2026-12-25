@@ -34,14 +34,9 @@ export class EvidenceBook {
 
   constructor(private readonly runId: string, private readonly files: FileRef[]) {}
 
-  save() {
-    return [...this.entries];
-  }
-
-  restore(entries: ReturnType<EvidenceBook['save']>) {
-    for (const [id, entry] of entries) {
-      if (entry.runId === this.runId) this.entries.set(id, entry);
-    }
+  save(evidenceIds: string[]) {
+    const ids = new Set(evidenceIds);
+    return [...this.entries].filter(([id]) => ids.has(id));
   }
 
   // 仅供受信工具适配器登记。给模型的投影不含跳转地址、来源元数据或调用身份。
@@ -57,6 +52,23 @@ export class EvidenceBook {
       fingerprint: createHash('sha256').update(source.excerpt).digest('hex'),
     });
     return { evidenceId, excerpt: source.excerpt };
+  }
+
+  verifyForStorage(draft: string) {
+    const claims = this.verify(draft);
+    const ids = new Set(claims.flatMap(c => c.evidenceIds));
+    const sources = [...this.entries].filter(([id]) => ids.has(id));
+    return { claims, sources };
+  }
+
+  restore(sources: ReturnType<EvidenceBook['verifyForStorage']>['sources']) {
+    this.entries.clear();
+    for (const [id, entry] of sources) {
+      if (entry.runId === this.runId && this.files.some(f =>
+        f.fileId === entry.source.fileId && f.versionId === entry.source.versionId)) {
+        this.entries.set(id, entry);
+      }
+    }
   }
 
   locate(evidenceId: string) {

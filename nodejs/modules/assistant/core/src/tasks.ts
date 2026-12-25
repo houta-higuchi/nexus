@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { EvidenceBook } from './evidence.js';
 import { ChatError } from './error.js';
 import postgres from 'postgres';
 import { conversationHistory } from './history.js';
@@ -21,23 +22,25 @@ export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'tem
   fingerprint?: string;
   position?: number;
   updatedAt?: number;
+  launched?: boolean;
   calls: ReadCall[];
 }
 
 type Result = ReadCall & { text: string };
 type Reason = NonNullable<TaskProgress['reason']>;
-type Status = { status: 'processing' | 'noMatch' | 'unavailable' } | { status: 'pending' } | { status: 'ready'; versionId: string; text: string };
+type Status = { status: 'processing' | 'noMatch' | 'unavailable' | 'version' } | { status: 'pending' } | { status: 'ready'; versionId: string; text: string };
 export interface ReadWorker {
   check(task: ReadTask & { additions: string[] }, signal: AbortSignal): Promise<{
     subject: string; allowed: boolean; remaining: number; needsInput?: boolean;
   }>;
   lookup(call: ReadCall, task: ReadTask, signal: AbortSignal): Promise<Status>;
-  resume(task: ReadTask & { results: Result[]; additions: string[] }, signal: AbortSignal): Promise<string>;
+  resume(task: ReadTask & { results: Result[]; additions: string[] }, signal: AbortSignal,
+    evidence: EvidenceBook): Promise<string | { draft: string } | { reason: 'noMatch' | 'version' | 'revoked' }>;
 }
 
 export interface ReadTasks {
   store: ReturnType<typeof openReadTasks>;
-  plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'>): ReadCall[] | undefined;
+  plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'|'launched'>): ReadCall[] | undefined;
   visible(task: ReadTask): Promise<boolean>;
 }
 
@@ -193,7 +196,7 @@ export function openReadTasks(url: string) {
         const result = await worker.lookup(call, data, signal);
         if (result.status === 'pending') continue;
         if (result.status !== 'ready') {
-          return fail(result.status === 'processing' || result.status === 'noMatch' ? result.status : 'unavailable');
+          return fail(['noMatch', 'processing', 'version'].includes(result.status) ? result.status : 'unavailable');
         }
         if (result.versionId !== call.versionId) return fail('version');
         if (typeof result.text !== 'string' || result.text.length > 16000) return fail('processing');
@@ -203,10 +206,22 @@ export function openReadTasks(url: string) {
       if (!pending(data)) {
         if (!await check() || !await save(false)) return;
         data.results = data.calls.map(call => data.results.find(r => r.id === call.id)!);
-        const answer = await worker.resume(data, signal);
+        const book = new EvidenceBook(id, data.scope.mode === 'selectedOnly' ? data.scope.files : []);
+        const answer = await worker.resume(data, signal, book);
         if (!await check()) return;
-        if (typeof answer !== 'string' || !answer || answer.length > 8000) return fail('processing');
-        data.result = answer;
+        let result: string;
+        let publication: TaskProgress['publication'];
+        if (typeof answer === 'string') {
+          if (data.launched) return fail('processing');
+          result = answer;
+        } else {
+          if ('reason' in answer) return fail(answer.reason);
+          publication = book.verifyForStorage(answer.draft);
+          result = publication.claims.map(c => c.text).join('\n');
+        }
+        if (!result || result.length > 8000) return fail('processing');
+        data.publication = publication;
+        data.result = result;
         data.outputMessageId = randomUUID();
         data.state = 'Completed';
       }
@@ -223,8 +238,8 @@ export function openReadTasks(url: string) {
   }
 
   // 通知只用来唤醒对账。漏信和过期租约由 Worker 扫描补偿。
-  async function notify(worker: ReadWorker, call?: ReadCall) {
-    const match = call ? [resource(call)] : [];
+  async function notify(worker: ReadWorker, call?: ReadCall | Pick<ReadCall, 'share' | 'stage' | 'toolVersion'>) {
+    const match = call ? ['fileId' in call ? resource(call) : call] : [];
     const rows = await sql<{ id: string }[]>`SELECT id FROM assistant.read_tasks
       WHERE expires<=clock_timestamp() AND data->>'state'='WaitingForTask'
       AND data->'calls' @> ${json(match)} ORDER BY revision,created LIMIT 50`;

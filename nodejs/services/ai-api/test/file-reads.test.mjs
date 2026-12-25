@@ -1,0 +1,171 @@
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as api from '@nexus/ai-api';
+import { openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
+import { openFileProcessing, textParser, findAlarmLimit } from '@nexus/knowledge-core';
+
+const database = process.env.ASSISTANT_TEST_DB;
+const version = { fileId: 'manual', versionId: 'v3' };
+const title = '合成手册';
+const files = [version];
+const integration = (name, run) => test(name, { skip: !database && '需要隔离 PostgreSQL' }, async t => {
+  const share = randomUUID();
+  const owner = randomUUID();
+  const state = {
+    available: false, reads: [], model: [], revoked: new Set(),
+    content: { ...version, title, type: 'text/plain', bytes: Buffer.from('手册\nE002 上限为 85℃。\nE001 上限为 75℃。') },
+  };
+  async function start() {
+    const store = openReadTasks(database);
+    const processing = openFileProcessing(database, textParser);
+    t.after(async () => { await store.close(); await processing.close(); });
+    await store.migrate();
+    await processing.migrate();
+    const launches = syntheticLaunches((sub, file) => !state.revoked.has(sub)
+      && file.fileId === 'manual' && file.versionId === 'v3' ? title : undefined);
+    const { readTasks, worker, reconcile } = api.createFileReads({
+      store, processing, share, launches, find: findAlarmLimit,
+      async check(task) {
+        return { subject: task.userId, allowed: !state.revoked.has(task.userId), remaining: 1 };
+      },
+      async read(task, file) {
+        state.reads.push({ subject: task.userId, file });
+        if (state.down) throw Error('内部错误');
+        if (state.available) return state.content;
+      },
+      async send(request, _abort, call) {
+        state.model.push(request.parts);
+        const result = JSON.parse(request.parts.find(part => part.kind === 'result').content);
+        const evidence = JSON.parse(result.text);
+        call.report({ inputTokens: 300, outputTokens: 32 });
+        return JSON.stringify([{ kind: 'fact', text: evidence.excerpt, evidenceIds: [evidence.evidenceId] }]);
+      },
+    });
+    const app = await api.createAssistantApp({
+      launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
+    });
+    await app.listen(0, '127.0.0.1');
+    const url = await app.getUrl();
+    t.after(() => app.close());
+    async function request(path, body, sub = owner, status = body ? 202 : 200) {
+      const response = await fetch(url + '/api/ai/' + path, {
+        method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+        headers: { authorization: 'Bearer ' + sub, ...body && { 'content-type': 'application/json' } },
+      });
+      const text = await response.text();
+      assert.equal(response.status, status, path + ' ' + text);
+      return path.endsWith('/events') && status === 200 ? text : text && JSON.parse(text);
+    }
+    async function ask(sub = owner, text = 'E001 上限？') {
+      const launchId = launches.issue({ sub, source: 'File', target: 'Assistant', files });
+      const { conversationId } = await request('conversations',
+        { assistantId: 'general', requestId: randomUUID(), launchId }, sub, 201);
+      const { runId } = await request('conversations/' + conversationId + '/messages',
+        { requestId: 'q', text, intent: 'ask', scope: { mode: 'selectedOnly', files } }, sub);
+      return { runId, conversationId, path: 'runs/' + runId };
+    }
+    return { ask, request, store, worker, reconcile, wake: id => store.reconcile(worker, id) };
+  }
+  await run({ owner, state, start, ...await start() });
+});
+
+integration('只在 Worker 就绪后续答，重启 API 和 Worker 仍能核验固定版本源行', async ({
+  ask, state, wake, request, start,
+}) => {
+  const { runId, path, conversationId } = await ask();
+  await wake(runId);
+  await wake(runId);
+  assert.equal((await request(path)).stage, 'parse');
+  assert.match(await request(path + '/events'), /WaitingForTask/);
+  assert.deepEqual(state.model, []);
+  state.available = true;
+  const restarted = await start();
+  await restarted.wake(runId);
+  const turn = await restarted.request(path);
+  assert.equal(turn.state, 'Completed');
+  assert.equal(turn.segments[0].text, 'E001 上限为 75℃。');
+  assert.equal(state.model.length, 1);
+  assert.doesNotMatch(JSON.stringify(state.model), /85℃/);
+  assert.deepEqual(state.reads.map(r => r.file), [version, version, version]);
+  const evidenceId = turn.segments[0].citations[0].evidenceId;
+  const another = await start();
+  const ref = await another.request(path + '/evidence/' + evidenceId);
+  assert.deepEqual(ref.source, version);
+  assert.equal(ref.locator.line, 3);
+  assert.equal(ref.excerpt, 'E001 上限为 75℃。');
+  assert.deepEqual((await another.request('conversations/' + conversationId)).launchFiles, [{ ...version, title }]);
+});
+
+integration('共享同一版本，独立取消，重启后重复通知只完成一次，缓存不跨授权', async ({
+  owner, state, ask, start, request, reconcile,
+}) => {
+  const second = randomUUID();
+  const a = await ask();
+  const b = await ask(second);
+  await reconcile();
+  assert.equal((await request(a.path)).state, 'WaitingForTask');
+  assert.equal((await request(b.path, undefined, second)).state, 'WaitingForTask');
+  await request(a.path + '/commands', { action: 'cancel', requestId: 'cancel' });
+  state.available = true;
+  state.reads = [];
+  const restarted = await start();
+  await Promise.all([restarted.reconcile(), restarted.reconcile()]);
+  await restarted.reconcile();
+  assert.deepEqual(state.reads, [{ subject: second, file: version }]);
+  assert.equal(state.model.length, 1);
+  assert.equal((await request(a.path)).state, 'Cancelled');
+  assert.equal((await request('tasks', undefined, owner))[0].unread, false);
+  const tasks = await request('tasks', undefined, second);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].unread, true);
+  assert.equal(tasks[0].result, 'E001 上限为 75℃。');
+  await request('tasks/' + b.runId + '/ack', {}, second, 204);
+  await restarted.reconcile();
+  assert.equal((await request('tasks', undefined, second))[0].unread, false);
+  const c = await ask();
+  await restarted.reconcile();
+  assert.equal((await request(c.path)).state, 'Completed');
+  assert.equal(state.reads.length, 1);
+});
+
+integration('等待时撤权，即使其他用户完成也不得复用、送出或回放', async ({
+  state, owner, ask, request, reconcile, store,
+}) => {
+  const a = await ask();
+  const b = randomUUID();
+  const other = await ask(b);
+  await reconcile();
+  state.revoked.add(owner);
+  state.available = true;
+  state.reads = [];
+  await reconcile();
+  assert.equal((await store.list(owner))[0].reason, 'revoked');
+  assert.deepEqual(state.reads, [{ subject: b, file: version }]);
+  assert.equal(state.model.length, 1);
+  assert.deepEqual(await request('tasks'), []);
+  for (const path of [a.path, a.path + '/events', 'conversations/' + a.conversationId]) {
+    assert.deepEqual(await request(path, undefined, owner, 403), { statusCode: 403 });
+  }
+  const evidence = (await request(other.path, undefined, b)).segments[0].evidenceIds[0];
+  state.revoked.add(b);
+  await request(other.path + '/evidence/' + evidence, undefined, b, 403);
+  assert.deepEqual(await request('tasks', undefined, b), []);
+});
+
+for (const reason of ['noMatch', 'version', 'processing', 'unavailable']) {
+  integration('已登记读取按原因返回 ' + reason, async ({ state, ask, request, reconcile }) => {
+    state.available = true;
+    if (reason === 'processing') state.content.bytes = Buffer.from([255]);
+    if (reason === 'version') state.content.versionId = 'v2';
+    if (reason === 'unavailable') state.down = true;
+    const { path } = await ask(undefined, reason === 'noMatch' ? 'E007 上限？' : 'E001 上限？');
+    await reconcile();
+    const result = await request(path);
+    assert.equal(result.state, 'Failed');
+    assert.equal(result.reason, reason);
+    assert.equal(result.retryable, reason === 'unavailable');
+    assert.deepEqual(result.segments, []);
+    assert.deepEqual(state.model, []);
+  });
+}

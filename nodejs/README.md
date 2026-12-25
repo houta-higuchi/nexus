@@ -101,6 +101,21 @@ node services/ai-api/test/task-worker.mjs
 
 同一 `tasks` 演示还会把个人会话和普通轮次终态写入 `assistant.conversations` 与 `assistant.answers`。单个 API 进程首次按用户载入，执行中不支持横向扩容。测试时在本目录执行 `node --test services/ai-api/test/library.test.mjs`，设置上述变量可覆盖重启和清除。默认内存演示不跨进程保存。详见[会话管理](../docs/ai/assistant/design.md)。
 
+## 指定文件版本的持久读取
+
+只用隔离合成 PostgreSQL 16 和本地回环演示。沿用上节的 `ASSISTANT_TEST_DB`。按本目录步骤构建后执行以下命令，浏览器操作见[助手说明](../apps/ai-assistant/README.md)。
+
+```sh
+node --test --test-concurrency=1 modules/knowledge/core/test/processing.test.mjs services/ai-api/test/file-reads.test.mjs
+node services/ai-api/test/demo.mjs 3001 file-wait
+# 另一个终端，使用相同数据库。提交问题后按需执行一次对账。
+node services/ai-api/test/file-wait.mjs
+```
+
+[装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, textParser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
+
+[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。当前只装配纯文本行定位。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用，真实 IAM、File 与 T10 联调仍为 BLOCKED。
+
 ## Pi 断点恢复原型
 
 构建后执行 `node --test packages/agent-runtime/test/resume.test.mjs`。测试通过 [openReadProbe](packages/agent-runtime/src/resume.ts) 装配 Pi 和受控模型。仅在临时目录使用 Node.js 内置 SQLite，进程退出后新实例可以重新打开同一检查点。测试结束删除临时样本。默认 HTTP 宿主不启用该原型。
@@ -142,6 +157,12 @@ const assistant = await createAssistantApp({ session, send, tools });
 ## 知识库范围
 
 在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/ai-api build`，再运行 `node --test modules/knowledge/core/test/membership.test.mjs services/ai-api/test/knowledge-scope.test.mjs`。受信宿主将 `createKnowledgeDirectory(snapshot, access)` 作为 knowledge 传入管理或助手宿主，见[合成配置](services/ai-api/test/knowledge-demo.mjs)与[访问限制](../docs/ai/knowledge/design.md)。默认宿主无知识库。
+
+## 混合检索与合成问答
+
+在本目录构建 Knowledge 与 AI API 后，运行 `node --test services/ai-api/test/retrieval.test.mjs`。默认通过 PGlite 在内存中运行 PostgreSQL 与 pgvector。复验独立数据库时，将 `NEXUS_R2_TEST_URL` 设为隔离的临时 PostgreSQL 连接串，使用已提供 vector 扩展的实例。测试会启用扩展、创建 knowledge 表和合成数据，使用新租户隔离每次运行。仅使用可在测试后整体回收的数据库。
+
+[受控装配与 R2 样本](services/ai-api/test/retrieval.test.mjs)演示如何用 `migrateRetrieval(db)` 建表，通过 `createRetrievalIndex` 绑定租户、代次、模型空间及维度，按解析行和所属条目写入指定版本。数据库客户端由宿主传入，应设置语句超时。正常检索只需读权限。向 `createAssistantApp` 同时传入 `knowledge` 与 `retrieval` 后，仅选库的请求启用 [Pi 检索工具](services/ai-api/src/retrieval.ts)。默认启动不配置数据库。见[查询和降级规则](../docs/ai/knowledge/retrieval.md)。
 
 ## 合成反馈与诊断
 

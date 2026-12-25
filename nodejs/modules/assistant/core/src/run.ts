@@ -54,6 +54,7 @@ export interface TaskProgress {
   outputMessageId?: string;
   additions: string[];
   result?: string;
+  publication?: ReturnType<EvidenceBook['verifyForStorage']>;
 }
 
 type State = 'Running' | TaskProgress['state'];
@@ -65,7 +66,6 @@ export interface Frame {
 }
 
 export class Run {
-  readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
   readonly evidence: EvidenceBook;
   stopReason?: StopReason;
   readonly tools: ToolAttempt[] = [];
@@ -94,9 +94,8 @@ export class Run {
     readonly scope: Scope,
     readonly parentMessageId?: string,
     readonly knowledgeMembers?: Version[],
-    ref?: Run['ref'],
+    readonly ref: { runId: string; inputMessageId: string } = { runId: randomUUID(), inputMessageId: randomUUID() },
   ) {
-    if (ref) Object.assign(this.ref, ref);
     this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : knowledgeMembers ?? []);
   }
 
@@ -104,7 +103,7 @@ export class Run {
     const { ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
       state, outputMessageId, segments, additions, evidence, commands, tools, contexts, stopReason } = this;
     return { ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
-      state, outputMessageId, segments, additions, evidence: evidence.save(), commands: [...commands],
+      state, outputMessageId, segments, additions, evidence: evidence.save(segments.flatMap(segment => segment.evidenceIds)), commands: [...commands],
       tools, contexts, stopReason, sequence: this.sequence + 1 };
   }
 
@@ -158,7 +157,10 @@ export class Run {
     this.outputMessageId = data.outputMessageId;
     this.additions.splice(0, this.additions.length, ...data.additions);
     this.segments.length = 0;
-    if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
+    if (data.publication) {
+      this.evidence.restore(data.publication.sources);
+      this.segments.push(...data.publication.claims);
+    } else if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
   }
 
   get effectiveText() {
