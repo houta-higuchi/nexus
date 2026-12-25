@@ -16,17 +16,20 @@ internal sealed class GatewayDecision
     private readonly IConfiguration configuration;
     private readonly ICorrelationIdProvider correlations;
     private readonly AdminRoutes routes;
+    private readonly IAdminRouteCatalog catalog;
     private readonly AdminSession session;
     private readonly ICurrentPrincipalAccessor principals;
     private readonly IAdminOperationAccess access;
     private readonly IUnitOfWorkManager units;
 
     public GatewayDecision(IConfiguration configuration, ICorrelationIdProvider correlations, AdminRoutes routes,
-        AdminSession session, ICurrentPrincipalAccessor principals, IAdminOperationAccess access, IUnitOfWorkManager units)
+        AdminSession session, ICurrentPrincipalAccessor principals, IAdminOperationAccess access, IUnitOfWorkManager units,
+        IAdminRouteCatalog catalog)
     {
         this.configuration = configuration;
         this.correlations = correlations;
         this.routes = routes;
+        this.catalog = catalog;
         this.session = session;
         this.principals = principals;
         this.access = access;
@@ -45,10 +48,21 @@ internal sealed class GatewayDecision
             && CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     }
 
-    public IResult Routes(HttpContext http, string application)
+    public async Task<IResult> RoutesAsync(HttpContext http, string application)
     {
         if (!Authenticate(http)) return Failure(http, 401, "Caller");
-        return application == "IAM" ? routes.Directory() : Failure(http, 403, "Application");
+        if (application != "IAM") return Failure(http, 403, "Application");
+        try
+        {
+            using var unit = units.Begin(isTransactional: false);
+            var revision = await catalog.RevisionAsync(http.RequestAborted);
+            await unit.CompleteAsync(http.RequestAborted);
+            return routes.Directory(revision);
+        }
+        catch (Exception error) when (error is DbException or TimeoutException)
+        {
+            return Failure(http, 503, "Unavailable");
+        }
     }
 
     public async Task<IResult> DecideAsync(HttpContext http)
@@ -75,16 +89,17 @@ internal sealed class GatewayDecision
         {
             return Failure(http, 400, "Request");
         }
-        if (!routes.Current(revision)) return Failure(http, 409, "Revision");
-        if (routes.Find(api) is not { } action) return Failure(http, 403, "Operation");
         try
         {
+            using var unit = units.Begin(isTransactional: false);
+            if (routes.Version(await catalog.RevisionAsync(ct)) != revision)
+                return Failure(http, 409, "Revision");
+            if (routes.Find(api) is not { } action) return Failure(http, 403, "Operation");
             var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
             if (proof.Count != 1 || string.IsNullOrWhiteSpace(proof[0])) return Failure(http, 401, "Subject");
             var status = await session.AuthenticateAsync(http, "Bearer " + proof[0]);
             if (status != 200) return Failure(http, status, "Subject");
             using var principal = principals.Change(http.User);
-            using var unit = units.Begin(isTransactional: false);
             var grants = await access.RequireEndpointAsync(action, null, ct);
             await unit.CompleteAsync(ct);
             var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new

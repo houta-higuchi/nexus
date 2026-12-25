@@ -22,6 +22,13 @@ public sealed class EfCoreManifestRepository : IManifestRepository, ITransientDe
         return app?.Enabled == true;
     }
 
+    public async Task<long> RevisionAsync(string application, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        return await db.PermissionManifests.Where(x => x.Application == application)
+            .MaxAsync(x => (long?)x.Revision, ct) ?? 0;
+    }
+
     public async Task<List<PermissionManifest>> CurrentAsync(string application, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();

@@ -76,6 +76,38 @@ public sealed class FeatureGrantTests
     }
 
     [Fact]
+    public async Task Enabled_status_refreshes_hot_routes_and_restores_only_the_existing_feature_grants()
+    {
+        await using var fixture = new AdminFixture();
+        await using var hosts = new TestEnvironment();
+        var (client, target) = await StartAsync(fixture, hosts);
+        using var gateway = client;
+        using var admin = (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"],
+            newPassword: "New!" + Guid.NewGuid())).Api;
+        using var direct = (await fixture.LoginAsync()).Api;
+        using var publisher = ManifestTests.Publisher(fixture, "release", "Directory", "IAM");
+        (await publisher.PutAsJsonAsync(Publish, JsonNode.Parse(Manifest))).EnsureSuccessStatusCode();
+        var detail = await RoleAsync(admin, "Reader");
+        var features = detail + "/features/IAM";
+        await GrantAsync(admin, features, "Team.View");
+        Assert.Equal(HttpStatusCode.OK, (await gateway.GetAsync(detail)).StatusCode);
+        var warm = target.Directories;
+        const string change = "/api/iam/applications/IAM/modules/Directory/manifest/overrides/IAM.Role.Get";
+        (await admin.PutAsJsonAsync(change, new { revision = "r1", disabled = true })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(detail)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await direct.GetAsync(detail)).StatusCode);
+        Assert.Equal(1, target.BusinessRequests);
+        Assert.Equal(warm + 1, target.Directories);
+        (await admin.PutAsJsonAsync(change, new { revision = "r2", disabled = false })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await gateway.GetAsync(detail)).StatusCode);
+        Assert.Equal(warm + 2, target.Directories);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(detail)).StatusCode);
+        await GrantAsync(admin, features);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(detail)).StatusCode);
+        Assert.Equal(2, target.BusinessRequests);
+    }
+
+    [Fact]
     public async Task Shared_role_detail_requires_at_least_one_view_feature()
     {
         await using var fixture = new AdminFixture();
