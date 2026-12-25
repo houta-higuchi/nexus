@@ -4,11 +4,11 @@ import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
 import { createSkillReleases } from '@nexus/skill-core';
 import { createAssistantReleases } from '@nexus/assistant-core';
-import { createAdminApp } from '@nexus/ai-api';
+import { createAdminApp, createManagedModels } from '@nexus/ai-api';
 import { createToolCatalog, deviceQuery, openLocalToolRegistry } from '@nexus/tool-core';
 
 const accounts = new Map([
-  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage', 'AiAdmin.Assistants.Manage', 'AiAdmin.Skills.Manage']],
+  ['admin', ['AiAdmin.Access', 'AiAdmin.Models.Manage', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage', 'AiAdmin.Assistants.Manage', 'AiAdmin.Skills.Manage']],
   ['user', ['Assistant.Access']],
 ]);
 const sessions = new Map();
@@ -36,6 +36,7 @@ backup.definition.displayName = '备用设备温度查询';
 catalog.deploy(backup, () => false);
 catalog.configure(backup.definition, [grant]);
 
+export const models = createManagedModels();
 export const assistants = createAssistantReleases();
 export const skillCatalog = {
   skills: createSkillReleases(), catalog,
@@ -46,6 +47,7 @@ export const skillCatalog = {
 };
 const upstream = await httpDevice();
 const app = await createAdminApp({
+  models,
   httpServices: [upstream.service],
   skills: skillCatalog.skills,
   assistants,

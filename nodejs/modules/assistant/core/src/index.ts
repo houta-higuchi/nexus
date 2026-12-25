@@ -17,7 +17,7 @@ import { isModelSelection, type ModelSelection } from '@nexus/model-contracts';
 
 export interface SkillDirectory {
   list(sub: string, assistantId: string): { name: string; description: string; version: number }[];
-  load(sub: string, assistantId: string, name: string): LoadedSkill;
+  load(sub: string, assistantId: string, text: string, name?: string): LoadedSkill | undefined;
 }
 
 export interface KnowledgeDirectory {
@@ -120,6 +120,7 @@ export function personalChat(
   knowledge?: KnowledgeDirectory, tasks?: ReadTasks, managed?: AssistantReleases,
   allowsDevice?: (userId: string, assistantId: string, deviceId: string) => boolean,
   skills?: SkillDirectory,
+  modelAllowed: (selection: ModelSelection) => boolean = () => true,
 ) {
   const { runs, conversations, created } = store;
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
@@ -318,7 +319,7 @@ export function personalChat(
       const { model = original.model } = body;
       if (!isModelSelection(model)) throw new ChatError(400);
       return {
-        skill: intent === 'reanalyze' ? original.skills[0]?.name : undefined,
+        skill: intent === 'reanalyze' ? original.requestedSkill : undefined,
         requestId, intent, model, original, text: original.effectiveText, scope: structuredClone(original.scope),
         parentMessageId: original.parentMessageId, fingerprint: JSON.stringify([intent, parentMessageId, model]),
       };
@@ -341,14 +342,15 @@ export function personalChat(
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
     const { models: options, prompt, verifyAssistant, binding } = granted(user, row.assistantId);
-    if (!options.some(item => typeof model === 'string' ? model === item :
+    if (!modelAllowed(model) || !options.some(item => typeof model === 'string' ? model === item :
       typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
     if (existing) {
       verifyKnowledge(row, existing);
       return existing.accepted ?? existing.ref;
     }
     if (requestedSkill && (!skills || scope.mode !== 'auto' || tasks)) throw new ChatError(403);
-    const skill = requestedSkill ? skills!.load(user.sub, row.assistantId, requestedSkill) : undefined;
+    const skill = !tasks && scope.mode === 'auto' && intent !== 'regenerate'
+      ? skills?.load(user.sub, row.assistantId, text, requestedSkill) : undefined;
     const previous = [...row.runs.values()];
     if (previous.at(-1)?.active || row.queue[0] !== queued) throw new ChatError(409);
     if (original) verifyKnowledge(row, original, intent === 'reanalyze');
@@ -386,8 +388,10 @@ export function personalChat(
     const ref = original ? { runId: randomUUID(), inputMessageId: original.ref.inputMessageId } : undefined;
     const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers, ref);
     if (skill) {
-      run.skills.push({ name: skill.name, version: skill.version });
-      run.verifyTools = () => skill.verify(run.evidence.devices());
+      run.requestedSkill = requestedSkill;
+      run.skills.push(...skill.refs);
+      // 回放只核验工具和设备授权，停用后的版本记录仍可查询。
+      run.verifyTools = () => skill.verify(run.evidence.devices(), true);
     }
     let reused;
     if (reuse) {
@@ -537,10 +541,10 @@ export function personalChat(
       return tasks.store.ack(user.sub, id);
     },
     assistants: (user: Principal) => available(user).map(item => ({
-      ...item,
+      ...item, models: item.models.filter(modelAllowed),
       ...knowledge && { knowledgeBases: access(() => knowledge.list(user.sub, item.assistantId)) },
       ...skills && !tasks && { skills: skills.list(user.sub, item.assistantId) },
-    })),
+    })).filter(item => item.models.length),
     create(user: Principal, body: unknown) {
       if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||
         !identifier(body.requestId) || !identifier(body.assistantId) ||

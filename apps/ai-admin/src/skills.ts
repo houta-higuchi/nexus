@@ -2,9 +2,12 @@ type Files = Record<string, string>;
 export interface Draft {
   files: Files;
   required: string[];
+  optional: string[];
+  trigger?: string;
+  group?: string;
   assistantIds: string[];
 }
-export type Action = 'save' | 'test' | 'publish';
+export type Action = 'save' | 'test' | 'publish' | 'disable' | 'rollback';
 interface Target { assistantId: string; tools: { name: string; version: string }[] }
 export interface Entry {
   name: string;
@@ -13,7 +16,7 @@ export interface Entry {
   draft?: Draft;
   tested?: Target[];
   versions: (Draft & { version: number; bindings: Target[] })[];
-  history: { actor: string; action: Action; revision: number; at: string }[];
+  history: { actor: string; action: Action; version?: number; revision: number; at: string }[];
 }
 export interface Directory {
   builtins: { name: string; files: Files }[];
@@ -29,10 +32,10 @@ export async function directory(): Promise<Directory | 401 | 403> {
   return result.json();
 }
 
-export async function changeSkill(name: string, revision: number, action: Action, draft?: Draft) {
+export async function changeSkill(name: string, revision: number, action: Action, draft?: Draft, version?: number) {
   const result = await fetch(path, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Nexus-CSRF': '1' },
-    body: JSON.stringify({ name, action, revision, draft }),
+    body: JSON.stringify({ name, action, revision, draft, version }),
   });
   return result.status;
 }

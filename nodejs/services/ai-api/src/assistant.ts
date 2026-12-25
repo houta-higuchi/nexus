@@ -9,7 +9,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTemperatureAnalyses, AnalysisLimitError, type AnalysisOptions, ChatError, memoryChatStore, personalChat, type AssistantReleases, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { createModelLedger, type Metering } from '@nexus/model-core';
+import { createModelLedger, type ModelReleases, type Metering } from '@nexus/model-core';
 import { sampleManual, temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
 import { temperatureAnalysis } from './temperature-analysis.js';
 import { syntheticTemperature, type AnalysisRunner } from '@nexus/tool-core';
@@ -236,6 +236,7 @@ class AssistantModule {}
 
 export function createAssistantApp(options: {
   session: Session;
+  models?: ModelReleases;
   assistants?: AssistantReleases;
   memory?: PersonalMemory;
   feedback?: ReturnType<typeof createFeedbackStore>;
@@ -255,7 +256,7 @@ export function createAssistantApp(options: {
 }) {
   const store = memoryChatStore();
   const skills = options.skillCatalog && catalogSkills(options.skillCatalog, options.tools);
-  const ledger = options.ledger ?? createModelLedger({ perRun: { requestsPerMinute: 32 } });
+  const ledger = options.models?.ledger ?? options.ledger ?? createModelLedger({ perRun: { requestsPerMinute: 32 } });
   const adapter = new FastifyAdapter({ bodyLimit: 65_536, ...options.https && { https: options.https } });
   const analyses = createTemperatureAnalyses(options.analysisOptions);
   adapter.getInstance().addHook('onClose', async () => analyses.close());
@@ -275,8 +276,8 @@ export function createAssistantApp(options: {
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
         useFactory: () => personalChat(
-          chatExecutor(ledger, options.send, skills?.tools ?? options.tools, options.retrieval, options.memory),
-          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice, skills?.directory,
+          chatExecutor(ledger, options.send, skills?.tools ?? options.tools, options.retrieval, options.memory, options.models),
+          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice, skills?.directory, options.models?.allows,
         ),
       },
     ],

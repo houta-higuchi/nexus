@@ -207,7 +207,7 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 ## 技能发布与会话调用
 
-冻结安装后单独执行 `pnpm --filter @nexus/skill-core build` 与 `pnpm --filter @nexus/ai-api build`。部署需保留技能模块的 builtins 目录。运行 `node services/ai-api/test/demo.mjs 3001 managed 3002` 启动两个回环应用，共享进程中的技能、助手与工具发布目录。见[技能包限制](../docs/ai/skill/design.md)与[后台操作](../apps/ai-admin/README.md)。运行 `pnpm --filter @nexus/skill-core test` 和 `node --test services/ai-api/test/skills.test.mjs` 覆盖导入、发布、会话调用与撤权。
+冻结安装后单独执行 `pnpm --filter @nexus/skill-core build` 与 `pnpm --filter @nexus/ai-api build`。部署需保留技能模块的 builtins 目录。运行 `node services/ai-api/test/demo.mjs 3001 managed 3002` 启动两个回环应用，共享进程中的技能、助手与工具发布目录。见[技能包限制](../docs/ai/skill/design.md)与[后台操作](../apps/ai-admin/README.md)。运行 `pnpm --filter @nexus/skill-core test` 和 `node --test services/ai-api/test/skills.test.mjs` 覆盖导入、发布、会话组合、资源去重、撤权、回滚与紧急停用。
 
 ## 复核隔离计算结果与图表
 
@@ -229,3 +229,9 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 1. 向 `POST /api/ai-admin/feedback/{feedbackId}/samples` 提交 `{ runId, evidenceId, verified: true, expectedCelsius: 75, origin: 'synthetic-equivalent', expiresAt: Date.now() + 60000, maxAttempts: 2 }` 的 JSON 编码。
 2. 向同一反馈下的 `POST /checks` 提交返回的 `revision` 和 `model`，分别选 `fast` 和 `deep`，保存每次的预期、实际与差异。核验权限为 `AiAdmin.Feedback.Review`，还需 `AiAdmin.Access` 与 `AiAdmin.Feedback.Read`。只使用本地隔离合成资料。
+
+## 模型管理与用量核对
+
+构建 Model Core、Assistant Core 和 AI API 后运行 `node --test services/ai-api/test/model-admin.test.mjs`。使用 `node services/ai-api/test/demo.mjs 3001 managed 3002` 同时启动两套合成 BFF，见[管理端步骤](../apps/ai-admin/README.md)和[治理规则](../docs/ai/model/design.md)。
+
+在同一进程以 `createManagedModels()` 创建合成目录，作为 `models` 同时传入 `createAdminApp` 和 `createAssistantApp`，使用目录自带的共享账本。受信宿主可通过 `@nexus/model-core` 的 `createModelReleases(catalog, seed, probe)` 提供部署描述、初始配置和可取消的受控探测端。业务发送端须按目标标识绑定可信客户端。默认宿主不启用模型管理。

@@ -58,8 +58,8 @@ export function readPackage(name: string, files: unknown) {
 
 interface Tool { name: string; version: string }
 interface Target { assistantId: string; tools: Tool[] }
-interface Draft { files: Files; assistantIds: string[]; required: string[] }
-interface Release extends Draft { version: number; bindings: Target[]; description: string }
+interface Draft { files: Files; assistantIds: string[]; required: string[]; optional: string[]; trigger?: string; group?: string }
+interface Release extends Draft { version: number; bindings: Target[]; description: string; instructions: string }
 interface Entry {
   name: string;
   revision: number;
@@ -67,7 +67,8 @@ interface Entry {
   tested?: Target[];
   versions: Release[];
   active?: number;
-  history: { actor: string; action: string; at: string; revision: number }[];
+  disabledAtRevision?: number;
+  history: { actor: string; action: string; version?: number; at: string; revision: number }[];
 }
 interface Actor { sub: string; permissions: readonly string[] }
 
@@ -82,12 +83,15 @@ function strings(value: unknown, pattern: RegExp): value is string[] {
 }
 
 function parseDraft(name: string, value: unknown): Draft {
-  valid(object(value) && Object.keys(value).length === 3);
-  const { files, assistantIds, required } = value;
+  valid(object(value) && Object.keys(value).every(key => ['files', 'assistantIds', 'required', 'optional', 'trigger', 'group'].includes(key)));
+  const { files, assistantIds, required, optional = [], trigger, group } = value;
   readPackage(name, files);
   valid(strings(assistantIds, /^[a-z][a-z0-9-]{0,31}$/) && assistantIds.length);
-  valid(strings(required, /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/));
-  return structuredClone({ files: files as Files, assistantIds, required });
+  const toolName = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
+  valid(strings(required, toolName) && strings(optional, toolName) && !optional.some(t => required.includes(t)));
+  valid(trigger === undefined || typeof trigger === 'string' && trigger.trim() && trigger.length <= 64);
+  valid(group === undefined || skillName(group));
+  return structuredClone({ files: files as Files, assistantIds, required, optional, group, trigger: trigger?.trim() });
 }
 
 function checkTargets(draft: Draft, targets: Target[]) {
@@ -99,6 +103,10 @@ function checkTargets(draft: Draft, targets: Target[]) {
       if (!tool) throw new SkillError(409);
       return { name, version: tool.version };
     });
+    for (const name of draft.optional) {
+      const tool = target.tools.find(t => t.name === name);
+      if (tool) tools.push({ name, version: tool.version });
+    }
     return { assistantId, tools };
   });
 }
@@ -107,9 +115,10 @@ function permitted(entry: Entry, assistantId: string, available: Tool[]) {
   const release = entry.active && entry.versions[entry.active - 1];
   if (!release) return;
   const binding = release.bindings.find(b => b.assistantId === assistantId);
-  if (!binding || binding.tools.some(ref =>
-    !available.some(t => t.name === ref.name && t.version === ref.version))) return;
-  return { release, binding };
+  if (!binding) return;
+  const tools = binding.tools.filter(ref => available.some(t => t.name === ref.name && t.version === ref.version));
+  if (release.required.some(name => !tools.some(t => t.name === name))) return;
+  return { release, tools };
 }
 
 export function createSkillReleases() {
@@ -128,28 +137,44 @@ export function createSkillReleases() {
       valid(object(body));
       const { action, revision, name } = body;
       valid(skillName(name) && Number.isSafeInteger(revision) &&
-        Object.keys(body).length === (action === 'save' ? 4 : 3));
+        Object.keys(body).length === (action === 'save' || action === 'rollback' ? 4 : 3));
       const row: Entry = entries.get(name) ?? { name, revision: 0, history: [], versions: [] };
       if (revision !== row.revision) throw new SkillError(409);
-      if (action === 'save') {
+      const previous = row.active;
+      if (action === 'disable') {
+        if (!previous) throw new SkillError(409);
+        row.disabledAtRevision = row.revision + 1;
+        delete row.active;
+      } else if (action === 'rollback') {
+        const version = body.version;
+        valid(typeof version === 'number' && Number.isSafeInteger(version) && version > 0);
+        const release = row.versions[version - 1];
+        if (!release || previous === version) throw new SkillError(409);
+        for (const id of release.assistantIds) {
+          const target = targets.find(t => t.assistantId === id);
+          if (!target || !permitted({ ...row, active: version }, id, target.tools)) throw new SkillError(409);
+        }
+        row.active = version;
+      } else if (action === 'save') {
         row.draft = parseDraft(name, body.draft);
         delete row.tested;
       } else if (action === 'test' || action === 'publish') {
         const draft = row.draft;
         if (!draft) throw new SkillError(409);
-        const { description } = readPackage(name, draft.files);
+        const { description, instructions } = readPackage(name, draft.files);
         const bindings = checkTargets(draft, targets);
         if (action === 'test') {
           row.tested = bindings;
         } else {
           if (JSON.stringify(row.tested) !== JSON.stringify(bindings)) throw new SkillError(409);
           row.active = row.versions.length + 1;
-          row.versions.push({ ...draft, version: row.active, bindings, description });
+          row.versions.push({ ...draft, version: row.active, bindings, description, instructions });
           delete row.draft;
           delete row.tested;
         }
       } else throw new SkillError(400);
-      row.history.push({ actor: actor.sub, action, at: new Date().toISOString(), revision: ++row.revision });
+      const version = action === 'disable' ? previous : action === 'rollback' || action === 'publish' ? row.active : undefined;
+      row.history.push({ actor: actor.sub, action, version, at: new Date().toISOString(), revision: ++row.revision });
       entries.set(name, row);
       return { revision: row.revision };
     },
@@ -162,13 +187,68 @@ export function createSkillReleases() {
         return [{ name, version, description }];
       });
     },
+    compose(assistantId: string, available: Tool[], text: string, explicit?: string) {
+      let selected = [...entries.values()].flatMap(entry => {
+        const match = permitted(entry, assistantId, available);
+        if (!match) return [];
+        const { trigger } = match.release;
+        return entry.name === explicit || trigger && (trigger === '*' || text.includes(trigger))
+          ? [{ entry, revision: entry.revision, ...match }] : [];
+      });
+      if (explicit) {
+        const index = selected.findIndex(s => s.entry.name === explicit);
+        if (index < 0) throw new SkillError(403);
+        selected.unshift(...selected.splice(index, 1));
+        const group = selected[0]!.release.group;
+        if (group) selected = selected.filter(s => s.entry.name === explicit || s.release.group !== group);
+      }
+      if (!selected.length) return;
+      const groups = new Map<string, string>();
+      let clarification = '';
+      for (const { entry, release } of selected) {
+        if (!release.group) continue;
+        const prior = groups.get(release.group);
+        if (prior) {
+          clarification = '方法互斥，请在本轮技能中选择 ' + prior + ' 或 ' + entry.name + ' 后重新提问。';
+          selected = [];
+          break;
+        }
+        groups.set(release.group, entry.name);
+      }
+
+      const materials = new Set<string>();
+      const missing = new Set<string>();
+      for (const { release, tools } of selected) {
+        materials.add(release.instructions);
+        for (const name of release.optional) if (!tools.some(t => t.name === name)) missing.add(name);
+        // 仅读取正文直接链接且问题明确请求的静态资源。资源中的链接不再展开。
+        for (const [, label, path] of release.instructions.matchAll(/\[([^\[\]\n]+)\]\s*\(([^)]+)\)/g)) {
+          if (text.includes(label!) && resource.test(path!)) materials.add(release.files[path!]!.trim());
+        }
+      }
+      const tools = [...new Map(selected.flatMap(s => s.tools).map(t => [t.name, t])).values()];
+      return {
+        clarification,
+        refs: selected.map(s => ({ name: s.entry.name, version: s.release.version })),
+        instructions: [...materials].join('\n'),
+        tools: structuredClone(tools),
+        notice: missing.size ? '已降级，缺少可选工具 ' + [...missing].join('、') : '',
+        verify(current: Tool[], accessOnly = false) {
+          if (!accessOnly && selected.some(s => (s.entry.disabledAtRevision ?? 0) > s.revision)) {
+            throw new SkillError(403);
+          }
+          if (tools.some(ref => !current.some(t => t.name === ref.name && t.version === ref.version))) {
+            throw new SkillError(403);
+          }
+        },
+      };
+    },
     load(assistantId: string, tools: Tool[], name: string) {
       const entry = entries.get(name);
       const match = entry && permitted(entry, assistantId, tools);
       if (!match) throw new SkillError(403);
-      const { release, binding } = match;
-      const { instructions } = readPackage(name, release.files);
-      return { name, version: release.version, instructions, required: structuredClone(binding.tools) };
+      const { release } = match;
+      return { name, version: release.version, instructions: release.instructions, required: structuredClone(match.tools.filter(t => release.required.includes(t.name))) };
     },
   };
 }
