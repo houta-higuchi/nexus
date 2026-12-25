@@ -210,7 +210,7 @@ export function openReadTasks(url: string) {
           result = answer;
         } else {
           if ('reason' in answer) return fail(answer.reason);
-          publication = book.publish(answer.draft);
+          publication = book.verifyForStorage(answer.draft);
           result = publication.claims.map(c => c.text).join('\n');
         }
         if (!result || result.length > 8000) return fail('processing');

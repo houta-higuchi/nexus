@@ -49,14 +49,14 @@ export class EvidenceBook {
     return { evidenceId, excerpt: source.excerpt };
   }
 
-  publish(draft: string) {
+  verifyForStorage(draft: string) {
     const claims = this.verify(draft);
     const ids = new Set(claims.flatMap(c => c.evidenceIds));
     const sources = [...this.entries].filter(([id]) => ids.has(id));
     return { claims, sources };
   }
 
-  restore(sources: ReturnType<EvidenceBook['publish']>['sources']) {
+  restore(sources: ReturnType<EvidenceBook['verifyForStorage']>['sources']) {
     this.entries.clear();
     for (const [id, entry] of sources) {
       if (entry.runId === this.runId && this.files.some(f =>

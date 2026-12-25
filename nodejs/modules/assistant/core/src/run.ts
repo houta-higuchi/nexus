@@ -54,7 +54,7 @@ export interface TaskProgress {
   outputMessageId?: string;
   additions: string[];
   result?: string;
-  publication?: ReturnType<EvidenceBook['publish']>;
+  publication?: ReturnType<EvidenceBook['verifyForStorage']>;
 }
 
 type State = 'Running' | TaskProgress['state'];
