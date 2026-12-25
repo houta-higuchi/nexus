@@ -26,7 +26,7 @@ IAM 的清单领域、持久化与增量迁移、应用服务及契约、HTTP �
 
 ## 最终实施结果
 
-已通过后端回归，管理页面待完成回归。基线 66eeae6，生成迁移前已同步 13d69da。沿用 [PermissionManifest](../../../../aspnet-core/modules/iam/src/Nexus.Iam.Domain/Manifests/Entities/PermissionManifest.cs) 和 03 的版本触发器，按应用串行追加快照，保留管理员覆盖和已移除编码。历史和预检接口使用 IAM.Applications，单项覆盖还需 IAM.Roles，发布资格仍独立。参见[操作说明](../registration.md#升级预检与覆盖)。
+本工单范围已完成并通过验证。基线 66eeae6，生成迁移前已同步 13d69da。沿用 [PermissionManifest](../../../../aspnet-core/modules/iam/src/Nexus.Iam.Domain/Manifests/Entities/PermissionManifest.cs) 和 03 的版本触发器，按应用串行追加快照，保留管理员覆盖和已移除编码。历史和预检接口使用 IAM.Applications，单项覆盖还需 IAM.Roles，发布资格仍独立。参见[操作说明](../registration.md#升级预检与覆盖)。
 
 为完成兼容覆盖验收，增加单项主体收紧及停用、恢复模块默认的管理操作。本工单不开放批量管理。升级采用保守规则，无法证明不扩权的旧 API 关联与用途变更会冲突，新入口可以先登记为停用。页面只比较和预检。部署前须执行 [ManifestOverrides](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/20261225063002_ManifestOverrides.cs)，已有覆盖快照时不能直接降级至旧唯一索引，参见[迁移说明](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md)。
 
@@ -45,3 +45,7 @@ dotnet test test/Nexus.Architecture.Tests -m:1 --no-restore
 dotnet test modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests -m:1 --no-restore
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-build --filter 'FullyQualifiedName~ManifestTests|FullyQualifiedName~IntegrationTests.Architecture|FullyQualifiedName~MetadataDiscoveryTests'
 ```
+
+[浏览器测试](../../../../apps/iam-admin/tests/manifests.test.mjs) 先复现页面不存在，再用 Chrome 拦截管理端 HTTP 响应验证路由、覆盖及新增和移除项，预检出现冲突时未调用发布。真实发布与管理 HTTP 持久化由上述 IAM 集成测试覆盖。
+
+在 apps/iam-admin 使用 Node 24.19.0 和 pnpm 10.33.4 离线安装依赖后单独生成 stub。执行 `corepack pnpm typecheck`、`corepack pnpm test` 和 `corepack pnpm build`，类型检查、38 项浏览器测试和生产构建通过。浏览器测试运行用户管理用例时 Vite 输出一次 ResizeObserver 通知，测试未失败。Markdown 相对链接和 git diff 空白检查通过。
