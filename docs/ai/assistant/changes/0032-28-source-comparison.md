@@ -46,3 +46,7 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/{assist
 Assistant、Evaluation、AI API 独立构建、类型与静态依赖检查通过。93 项测试与遥测检查通过，无跳过。检查本票 Markdown 的 93 条本地链接和 OpenAPI YAML 的 80 处本地引用，均可解析。
 
 在 apps/ai-assistant 执行 `pnpm typecheck`、`pnpm build` 与 `node --test --test-concurrency=1 --test-name-pattern 'Chrome|从同版引用|从合成 File|两个隔离浏览器' test/{chat,comparison,tasks}.test.mjs`。类型与构建通过。首次 4 项通过，PDF 任务返回 unavailable，浏览器等待引用超时。按页区说明单独执行 PDF 样本解析成功，原条件执行 `node --test --test-name-pattern 从同版引用 test/tasks.test.mjs` 通过，未调整超时或断言。未确定首次不可用原因。
+
+### 合并复验
+
+合入 `74b1b16` 后保留工单 40 的统计入口和设备固定规则。在 nodejs 重跑依赖检查和 AI API 的独立构建、类型检查，执行 `node --test --test-isolation=none modules/assistant/core/test/evidence.test.mjs modules/tool/core/test/device.test.mjs services/ai-api/test/{comparison,manifest}.test.mjs`，21 项全部通过。在 apps/ai-assistant 重跑 `node --test test/comparison.test.mjs`，Chrome 多来源场景通过。合并后 96 条本地链接和 80 处 OpenAPI 引用有效。
