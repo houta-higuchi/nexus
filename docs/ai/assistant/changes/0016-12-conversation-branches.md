@@ -39,3 +39,7 @@ Assistant 用例、NestJS 模型装配、独立 Vue 应用、OpenAPI、相关自
 ### 验证边界
 
 沿用工单 10 的回环合成身份。真实 IAM 站点与 File 授权联调 **BLOCKED**，缺少登记、凭据及资源级授权服务。本票按 Phase 1 验收合成路径。预算只覆盖合成模型的字节窗口，早期轮次采用摘录，未接入厂商分词器或独立模型摘要。
+
+### 合并复验
+
+同步集成分支 `2fee49b` 后，在 `nodejs/` 重新执行 `pnpm install --frozen-lockfile --offline`、`node node_modules/typescript/bin/tsc -b services/ai-api` 和 `node --test modules/assistant/core/test/personal.test.mjs services/ai-api/test/{assistant,branches,admin}.test.mjs`。构建及 13 项会话与管理入口回归通过。
