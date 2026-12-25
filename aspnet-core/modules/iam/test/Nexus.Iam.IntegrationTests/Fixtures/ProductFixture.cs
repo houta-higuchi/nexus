@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.HttpApi.Authorization;
 using Nexus.Iam.IntegrationTests.Gateway;
@@ -12,6 +13,7 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class ProductFixture : IAsyncDisposable
 {
+    private readonly SavePause pause = new SavePause();
     private readonly TestEnvironment database = new TestEnvironment();
     private readonly TestEnvironment hosts = new TestEnvironment();
     private readonly AdminFixture iam = new AdminFixture();
@@ -28,12 +30,13 @@ internal sealed class ProductFixture : IAsyncDisposable
     }
 
     public HttpClient Gateway { get { return gateway; } }
+    public Guid First { get { return first; } }
     public Guid Second { get { return second; } }
 
     private void Configure(IServiceCollection services)
     {
         services.AddControllers().AddApplicationPart(typeof(ProductController).Assembly);
-        services.AddDbContext<ProductDatabase>(options => options.UseNpgsql(connection));
+        services.AddDbContext<ProductDatabase>(options => options.UseNpgsql(connection).AddInterceptors(pause));
         services.AddScoped<ProductRepository>();
         services.AddScoped<ProductService>();
     }
@@ -83,10 +86,36 @@ internal sealed class ProductFixture : IAsyncDisposable
             new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32));
         await db.SaveChangesAsync();
         var manifest = PermissionManifest.Discover(iam.Routes(), "/api/iam/products", "1.0.0", "0",
-            new Dictionary<string, string> { ["Browse"] = "查看商品", ["Inspect"] = "核对商品", ["Gate"] = "准入" },
+            new Dictionary<string, string> { ["Browse"] = "查看商品", ["Inspect"] = "核对商品", ["Gate"] = "准入",
+                ["Create"] = "新增商品", ["Update"] = "修改商品", ["Delete"] = "删除商品", ["Transfer"] = "转移商品" },
             db.Model.GetEntityTypes().Select(e => (e.ClrType, e.GetProperties().Select(p => p.Name))));
         using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", manifest))
+            .EnsureSuccessStatusCode();
+    }
+
+    public void BeforeNextSave(Func<Task> action) => pause.Next = action;
+
+    private sealed class SavePause : SaveChangesInterceptor
+    {
+        public Func<Task>? Next;
+
+        public SavePause()
+        {
+        }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref Next, null) is { } action) await action();
+            return result;
+        }
+    }
+
+    public async Task RemoveMembershipsAsync()
+    {
+        (await admin.PutAsJsonAsync($"/api/iam/organizations/members/{reader}",
+            new { version = 1, organizationIds = Array.Empty<Guid>(), primaryId = (Guid?)null }))
             .EnsureSuccessStatusCode();
     }
 

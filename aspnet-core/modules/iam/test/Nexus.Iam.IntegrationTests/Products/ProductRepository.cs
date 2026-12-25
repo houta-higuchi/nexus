@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Authorization;
+using Nexus.Iam.Errors;
+using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.MultiTenancy;
 using Volo.Abp.Users;
@@ -37,5 +39,53 @@ public sealed class ProductRepository
         if (item == null && edit && await Query("Visibility").AnyAsync(p => p.Name == name, ct))
             throw new AbpAuthorizationException();
         return item;
+    }
+
+    internal async Task CreateAsync(ProductInput input, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var target = rows.Create(actor.Id, tenant.Id, "Product", input.Fields.Keys);
+        database.Add(new Product(input.Name(), target.Organization, target.Owner, input.Quantity(), tenant.Id));
+        await database.SaveChangesAsync(ct);
+    }
+
+    internal Task UpdateAsync(string name, ProductInput input, CancellationToken ct) =>
+        ChangeAsync(name, "Edit", input, product => product.SetQuantity(input.Quantity()), ct);
+
+    internal Task TransferAsync(string name, ProductInput input, CancellationToken ct) =>
+        ChangeAsync(name, "Transfer", input, product => product.Transfer(input.Destination()), ct);
+
+    internal async Task DeleteAsync(string name, CancellationToken ct)
+    {
+        var product = await OriginalAsync(name, "Delete", ct);
+        database.Remove(product);
+        await database.SaveChangesAsync(ct);
+    }
+
+    private async Task ChangeAsync(string name, string action, ProductInput input, Action<Product> change, CancellationToken ct)
+    {
+        var product = await OriginalAsync(name, action, ct);
+        var organization = product.OrganizationId;
+        var owner = product.OwnerId;
+        change(product);
+
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var modified = database.Entry(product).Properties.Where(p => p.IsModified)
+            .Select(p => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Metadata.Name));
+        rows.RequireChange(actor.Id, tenant.Id, "Product", action, organization, owner,
+            product.OrganizationId, product.OwnerId, input.Fields.Keys.Union(modified));
+        await database.SaveChangesAsync(ct);
+    }
+
+    private async Task<Product> OriginalAsync(string name, string action, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var source = rows.Original(database.Set<Product>(), actor.Id, tenant.Id, "Product", action,
+            p => p.OrganizationId, p => p.OwnerId);
+        var product = await source.SingleOrDefaultAsync(p => p.Name == name, ct);
+        if (product != null) return product;
+        if (await Query("Visibility").AnyAsync(p => p.Name == name, ct))
+            throw new AbpAuthorizationException();
+        throw new BusinessException(IamErrorCodes.Missing);
     }
 }
