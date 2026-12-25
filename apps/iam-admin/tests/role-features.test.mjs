@@ -13,25 +13,30 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await page.route('**/api/iam/roles?*', (route) => route.fulfill({ json: [role] }));
   await page.route('**/api/iam/roles/permissions?*', (route) => route.fulfill({ json: ['IAM.Access', 'IAM.Roles'] }));
   const edit = 'A/People/Staff/Edit/Save';
+  const download = 'Download/People.Export/Staff/Export/Download';
   const writes = [];
+  /** @satisfies {import('../src/api/role-features').RoleFeatures} */
+  const state = {
+    revision: 'r1.0', features: ['A', 'Download'], machineSubjects: [],
+    available: { A: '查看团队', Download: '导出名录', B: '查看名录', C: '复核' },
+    contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B', [edit]: 'A', [download]: 'Download' },
+    scopes: { 'A/People/Staff/Read/List': 'self', [edit]: 'organization', [download]: 'organization' },
+    exports: [download + '/phone'], exportOptions: [download + '/phone', download + '/email'],
+    writes: [edit + '/phone'], writeOptions: [edit + '/phone', edit + '/email'],
+    reads: { 'A/People/Staff/Read/List/phone': 'masked' },
+    readOptions: {
+      'A/People/Staff/Read/List/phone': ['hidden', 'masked', 'plain'],
+      'B/Team/Staff/Read/Detail/cost': ['hidden', 'plain'],
+    },
+    apis: [
+      { code: 'IAM.Role.Get', name: '角色详情', enabled: true, permissions: [],
+        linkedFeatures: { operator: 'or', children: ['A', 'B'] } },
+      { code: 'IAM.User.AssignRoles', name: '分配用户角色', enabled: true,
+        linkedFeatures: 'B', requiredFeatures: 'C', permissions: ['IAM.Users', 'IAM.Roles'] },
+    ],
+  };
   await page.route('**/api/iam/roles/*/features/IAM', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: {
-      revision: 'r1.0', features: ['A'], machineSubjects: [], available: { A: '查看团队', B: '查看名录', C: '复核' },
-      contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B', [edit]: 'A' },
-      scopes: { 'A/People/Staff/Read/List': 'self', [edit]: 'organization' },
-      writes: [edit + '/phone'], writeOptions: [edit + '/phone', edit + '/email'],
-      reads: { 'A/People/Staff/Read/List/phone': 'masked' },
-      readOptions: {
-        'A/People/Staff/Read/List/phone': ['hidden', 'masked', 'plain'],
-        'B/Team/Staff/Read/Detail/cost': ['hidden', 'plain'],
-      },
-      apis: [
-        { code: 'IAM.Role.Get', name: '角色详情', enabled: true, permissions: [],
-          linkedFeatures: { operator: 'or', children: ['A', 'B'] } },
-        { code: 'IAM.User.AssignRoles', name: '分配用户角色', enabled: true,
-          linkedFeatures: 'B', requiredFeatures: 'C', permissions: ['IAM.Users', 'IAM.Roles'] },
-      ],
-    } });
+    if (route.request().method() === 'GET') return route.fulfill({ json: state });
     writes.push(route.request().postDataJSON());
     return route.fulfill(writes.length === 1 ? { status: 409, json: { message: '版本已过期' } } : { status: 204 });
   });
@@ -60,7 +65,12 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   assert.equal(await phone.count(), 1);
   assert.ok(await phone.isChecked());
   await dialog.getByRole('checkbox', { name: /Staff · Edit · Save · email/ }).click();
-  await dialog.locator('.ant-select').nth(4).click();
+  assert.ok(await dialog.getByRole('checkbox', { name: /导出名录/ }).isChecked());
+  const exported = dialog.getByRole('checkbox', { name: /Staff · Export · Download · phone/ });
+  assert.equal(await exported.count(), 1);
+  assert.ok(await exported.isChecked());
+  await dialog.getByRole('checkbox', { name: /Staff · Export · Download · email/ }).click();
+  await dialog.locator('.ant-select').nth(5).click();
   await page.getByText('明文', { exact: true }).last().click();
   const save = dialog.getByRole('button', { name: /保\s*存/ });
   const service = dialog.getByRole('checkbox', { name: '内部服务' });
@@ -76,10 +86,11 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   assert.ok(await dialog.getByRole('checkbox', { name: /查看名录/ }).isChecked());
   await save.click();
   await dialog.waitFor({ state: 'hidden' });
-  const expected = { revision: 'r1.0', features: ['A', 'B'],
+  const expected = { revision: 'r1.0', features: ['A', 'Download', 'B'],
+    exports: [download + '/phone', download + '/email'],
     reads: { 'A/People/Staff/Read/List/phone': 'masked', 'B/Team/Staff/Read/Detail/cost': 'plain' },
     writes: [edit + '/phone', edit + '/email'],
-    machineSubjects: ['service'], scopes: { [edit]: 'organization', 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };
+    machineSubjects: ['service'], scopes: { [download]: 'organization', [edit]: 'organization', 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };
   assert.deepEqual(writes, [expected, expected]);
 });
 

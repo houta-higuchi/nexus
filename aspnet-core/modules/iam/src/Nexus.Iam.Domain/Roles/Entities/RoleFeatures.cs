@@ -63,18 +63,25 @@ public sealed class RoleFeatures
 
     public static string FieldKey(string scope, string field) => scope + "/" + Uri.EscapeDataString(field);
 
-    public static string[] WriteOptions(IEnumerable<PermissionManifest> manifests)
+    public static string[] WriteOptions(IEnumerable<PermissionManifest> manifests) =>
+        Options(manifests, "Edit", "write");
+
+    public static string[] ExportOptions(IEnumerable<PermissionManifest> manifests) =>
+        Options(manifests, "Export", "export");
+
+    private static string[] Options(IEnumerable<PermissionManifest> manifests, string action, string permission)
     {
         var options = new List<string>();
         foreach (var module in manifests.Select(m => m.Effective()))
         foreach (var api in module.GetProperty("apis").EnumerateArray())
         foreach (var use in api.GetProperty("uses").EnumerateArray())
         {
-            if (use.GetProperty("action").GetString() != "Edit" ||
+            if (use.GetProperty("action").GetString() != action ||
                 !use.TryGetProperty("contributingFeatures", out var features)) continue;
             foreach (var field in Fields(module, use))
             {
-                if (field.Classification is not ("controlled" or "sensitive") || !AllowsWrite(use, field.Code)) continue;
+                if (field.Classification is not ("controlled" or "sensitive") ||
+                    permission == "export" && field.Ceiling == "hidden" || !Allows(use, field.Code, permission)) continue;
                 foreach (var feature in features.EnumerateArray())
                     options.Add(FieldKey(ScopeKey(feature.GetString()!, api.GetProperty("operation").GetString()!, use), field.Code));
             }
@@ -82,9 +89,9 @@ public sealed class RoleFeatures
         return options.ToArray();
     }
 
-    public static bool AllowsWrite(JsonElement use, string field) =>
+    public static bool Allows(JsonElement use, string field, string permission) =>
         use.GetProperty("fieldCeiling").TryGetProperty(field, out var access) &&
-        access.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == "write");
+        access.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == permission);
 
     public static Dictionary<string, string[]> ReadOptions(IEnumerable<PermissionManifest> manifests)
     {
@@ -128,10 +135,11 @@ public sealed class RoleFeatures
     // A changed predicate can be incomparable with its predecessor. Require an independent
     // editor unless the candidate only removes grants or reduces a known read level.
     public bool MayExpand(string[] features, Dictionary<string, string> scopes, Dictionary<string, string> reads,
-        string[] writes)
+        string[] writes, string[] exports)
     {
         var current = ReadScopes();
         return features.Except(_features).Any() ||
+            exports.Any(key => current.GetValueOrDefault(key + "/export") != "export") ||
             writes.Any(key => current.GetValueOrDefault(key + "/write") != "write") ||
             scopes.Any(pair => current.GetValueOrDefault(pair.Key) != pair.Value) ||
             reads.Any(pair => pair.Value != "hidden" && current.GetValueOrDefault(pair.Key) != pair.Value &&
@@ -163,7 +171,7 @@ public sealed class RoleFeatures
 
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
         Dictionary<string, string> scopes, string[]? machineSubjects, Dictionary<string, string>? reads,
-        IReadOnlyList<RowPolicy> policies, string[]? writes = null)
+        IReadOnlyList<RowPolicy> policies, string[]? writes = null, string[]? exports = null)
     {
         if (RoleName == AdministratorGuard.Role) throw new BusinessException(RoleErrorCodes.ProtectedRole);
         if (revision != Revision(manifests, policies)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -190,13 +198,20 @@ public sealed class RoleFeatures
                 throw new BusinessException(IamErrorCodes.InvalidRequest);
             settings.Add(key, mode);
         }
-        var permitted = WriteOptions(manifests).ToHashSet(StringComparer.Ordinal);
-        foreach (var key in writes ?? [])
+        AddPermissions(writes, WriteOptions(manifests), "write");
+        AddPermissions(exports, ExportOptions(manifests), "export");
+
+        void AddPermissions(string[]? selected, string[] availableKeys, string permission)
         {
-            if (!permitted.Remove(key) || !scopes.ContainsKey(key[..key.LastIndexOf('/')]))
-                throw new BusinessException(IamErrorCodes.InvalidRequest);
-            settings.Add(key + "/write", "write");
+            var permitted = availableKeys.ToHashSet(StringComparer.Ordinal);
+            foreach (var key in selected ?? [])
+            {
+                if (!permitted.Remove(key) || !scopes.ContainsKey(key[..key.LastIndexOf('/')]))
+                    throw new BusinessException(IamErrorCodes.InvalidRequest);
+                settings.Add(key + "/" + permission, permission);
+            }
         }
+
         _ranges = settings.Count == 0 ? null : JsonSerializer.Serialize(settings);
         _features = features.Distinct().Order(StringComparer.Ordinal).ToArray();
         _version = checked(_version + 1);

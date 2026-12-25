@@ -83,4 +83,53 @@ public sealed class FieldReadTests
         Assert.Equal("张**", Show(Grant("masked", "Name"), "张三丰"));
         Assert.Equal("****", Show(Grant("masked", "Fixed"), number));
     }
+
+    [Fact]
+    public void Export_combines_permissions_for_the_current_record_and_never_exceeds_read_access()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var project = Guid.NewGuid();
+        var publicFields = new FieldPlan((_, _) => true, new()
+        {
+            ["name"] = FieldRead.For("ordinary", "plain"),
+            ["cost"] = FieldRead.For("controlled", "plain", "plain")
+        }, exportable: ["name", "phone", "secret"]);
+        var manager = new FieldPlan((org, _, id, member) => org == first && id == project && member, new()
+        {
+            ["phone"] = FieldRead.For("sensitive", "masked", "plain", "Phone")
+        }, exportable: ["cost"]);
+        var plan = publicFields.Union(manager);
+        var raw = new Dictionary<string, object?>
+        {
+            ["name"] = "商品", ["cost"] = 3000m, ["phone"] = "13812345678", ["secret"] = "凭据"
+        };
+        var a = plan.Export(first, Guid.Empty, raw, (project, true));
+        Assert.Equal(["name", "cost", "phone"], a.Keys);
+        Assert.Equal("138****5678", a["phone"]);
+        Assert.Equal(["name"], plan.Export(second, Guid.Empty, raw, (project, true)).Keys);
+        Assert.Equal(["name"], plan.Export(first, Guid.Empty, raw, (project, false)).Keys);
+        Assert.Equal(["name"], plan.Intersect(publicFields).Export(first, Guid.Empty, raw, (project, true)).Keys);
+    }
+
+    [Theory]
+    [InlineData("hidden", true, false)]
+    [InlineData("masked", true, false)]
+    [InlineData("plain", false, false)]
+    [InlineData("plain", true, true)]
+    public void Derived_exports_require_plain_and_exportable_sources(string mode, bool allowSource, bool included)
+    {
+        var actor = Guid.NewGuid();
+        var use = ("Product", "Export", "Download");
+        var plan = new FieldPlan((_, _) => true, new()
+        {
+            ["phone"] = FieldRead.For("sensitive", "plain", mode, "Phone"),
+            ["prefix"] = FieldRead.For("ordinary", "plain")
+        }, exportable: allowSource ? ["phone", "prefix"] : ["prefix"]);
+        var rows = new RowAuthorization(actor, null, "Download", new() { [use] = (_, _) => true },
+            fields: new() { [use] = plan });
+        var (fields, _) = rows.Project(actor, null, use, Guid.Empty, Guid.Empty, new() { ["prefix"] = "1381234" },
+            derived: new Dictionary<string, string[]> { ["prefix"] = ["phone"] });
+        Assert.Equal(included, fields.ContainsKey("prefix"));
+    }
 }

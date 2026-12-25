@@ -64,7 +64,7 @@ public sealed class RowAuthorization
     public (Dictionary<string, object?> Fields, string[] Actions) Project(Guid? actor, Guid? tenant,
         (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
         Dictionary<string, object?> values, (Guid Company, int Level)? security = null,
-        (Guid Id, bool Member)? project = null)
+        (Guid Id, bool Member)? project = null, IReadOnlyDictionary<string, string[]>? derived = null)
     {
         if (_actor != actor || _tenant != tenant || !_fields.TryGetValue(use, out var plan))
             throw new AbpAuthorizationException();
@@ -76,7 +76,9 @@ public sealed class RowAuthorization
                 throw new AbpAuthorizationException();
         }
         if (_projectPlans.ContainsKey(use) && project == null) throw new AbpAuthorizationException();
-        var visible = plan.Project(organization, owner, values, project.GetValueOrDefault());
+        var visible = use.Action == "Export"
+            ? plan.Export(organization, owner, values, project.GetValueOrDefault(), derived)
+            : plan.Project(organization, owner, values, project.GetValueOrDefault());
         var actions = _previews.TryGetValue(use, out var previews)
             ? previews.Where(p => p.Value(organization, owner)).Select(p => p.Key).ToArray() : [];
         return (visible, actions);

@@ -20,3 +20,19 @@ export function getProduct(name: string) {
 export function loadForEdit(name: string) {
   return adminApi<string>(`products/edit/${encodeURIComponent(name)}`);
 }
+
+export interface ProductExport {
+  fields: string[];
+  total: number;
+  items: Partial<Omit<Product, 'allowedActions'>>[];
+}
+
+export function getExportOptions() {
+  return adminApi<ProductExport>('products/export?options=true');
+}
+
+export function exportProducts(fields: string[]) {
+  const query = new URLSearchParams();
+  for (const field of fields) query.append('field', field);
+  return adminApi<ProductExport>(`products/export?${query}`);
+}

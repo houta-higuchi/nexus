@@ -139,7 +139,7 @@ internal sealed class ProductFixture : IAsyncDisposable
             new OrderingCustomer(2, "客户乙", "二厂路", second, other, null));
         await db.SaveChangesAsync();
         var manifest = PermissionManifest.Discover(iam.Routes(), "/api/iam/products", "1.0.0", "0",
-            new Dictionary<string, string> { ["Browse"] = "查看商品", ["Inspect"] = "核对商品", ["Gate"] = "准入",
+            new Dictionary<string, string> { ["Browse"] = "查看商品", ["Export"] = "导出商品", ["Inspect"] = "核对商品", ["Gate"] = "准入",
                 ["Create"] = "新增商品", ["Update"] = "修改商品", ["Delete"] = "删除商品", ["Transfer"] = "转移商品" },
             db.Model.GetEntityTypes().Select(e => (e.ClrType, e.GetProperties().Select(p => p.Name))));
         var published = JsonNode.Parse(manifest.GetRawText())!;

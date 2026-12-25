@@ -116,6 +116,8 @@ public class RoleAppService : ApplicationService, IRoleAppService
         var contributions = RoleFeatures.Contributions(active);
         var settings = state.ReadScopes();
         var options = RoleFeatures.ReadOptions(active);
+        var exportOptions = RoleFeatures.ExportOptions(active);
+        var exports = exportOptions.Where(key => settings.GetValueOrDefault(key + "/export") == "export").ToArray();
         var writeOptions = RoleFeatures.WriteOptions(active);
         var writes = writeOptions.Where(key => settings.GetValueOrDefault(key + "/write") == "write").ToArray();
         var reads = settings.Where(pair => options.ContainsKey(pair.Key)).ToDictionary();
@@ -124,7 +126,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
             available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options,
             policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray(), writes, writeOptions,
-            business.Available(active));
+            business.Available(active), exports, exportOptions);
     }
 
     public virtual async Task<PermissionOptionsDto> GetOptionsAsync(Guid id, string application, PermissionOptionInput input,
@@ -166,12 +168,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
             await delegation.RequireAsync(WithinPolicies(input.Scopes.Values, policies) && input.MachineSubjects.Length == 0 &&
                 state.MachineSubjects is not { Length: > 0 });
         var active = await manifests.CurrentAsync(application, ct);
-        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads, input.Writes))
+        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads, input.Writes, input.Exports))
             await delegation.RequireAsync(!(await delegation.BeneficiaryRolesAsync(ct)).Contains(id));
         if (policy is { Version: > 0 })
             await delegation.RequirePolicyEditAsync(policy, boundary, ct);
         state.Replace(active, input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects, input.Reads, policies, input.Writes);
+            input.MachineSubjects, input.Reads, policies, input.Writes, input.Exports);
         policy?.Replace(input.Policy!.Version, input.Policy.Condition);
         await business.ValidateAsync(active, boundary, input.Scopes, policies, ct);
         if (policy != null)

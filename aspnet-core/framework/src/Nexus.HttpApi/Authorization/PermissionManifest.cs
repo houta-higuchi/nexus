@@ -137,7 +137,9 @@ public static class PermissionManifest
         {
             if (!purposes.Add((Text(use.Resource), Text(use.Action), Text(use.Purpose))) ||
                 !mapped.TryGetValue(use.Resource, out var fields) ||
-                !Subset(use.ReadFields, fields) || !Subset(use.WriteFields, fields) || !Subset(use.ContributingFeatures, linked))
+                !Subset(use.ReadFields, fields) || !Subset(use.WriteFields, fields) ||
+                !Subset(use.ExportFields, use.ReadFields) || use.ExportFields.Length > 0 && use.Action != "Export" ||
+                !Subset(use.ContributingFeatures, linked))
                 throw new InvalidOperationException($"用途或字段映射不符 {path} {use.Resource}.{use.Purpose}");
             var description = new Dictionary<string, object>
             {
@@ -146,7 +148,8 @@ public static class PermissionManifest
                 ["fieldCeiling"] = use.ReadFields.Union(use.WriteFields).ToDictionary(field => field, field => new
                 {
                     read = use.ReadFields.Contains(field) ? "plain" : "hidden",
-                    permissions = use.WriteFields.Contains(field) ? new[] { "write" } : Array.Empty<string>()
+                    permissions = (use.WriteFields.Contains(field) ? new[] { "write" } : Array.Empty<string>())
+                        .Concat(use.ExportFields.Contains(field) ? ["export"] : [])
                 })
             };
             if (use.PreviewOperations.Length > 0)
