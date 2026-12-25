@@ -1,0 +1,75 @@
+# 权限清单注册与发布
+
+[协议](openapi.yaml) · [使用清单完成一次决策](integration.md) · [网关匹配](api-permission.md)
+
+## 接入者要提交什么
+
+接入前由 IAM 登记应用、发布身份及其允许管理的模块，运维独立配置可信目标。每个模块提交完整清单，按模块比对增量。应用与模块来自 URL，租户来自可信身份。下面是 `PUT /authorization/v1/applications/Sales/modules/Order/manifest` 的 Manifest 样例，使用首发基线 `0`。
+
+```json
+{
+  "schemaVersion":"1.0",
+  "moduleVersion":"1.0.0",
+  "baseRevision":"0",
+  "features":[{"code":"Order.View","name":"查看订单"}],
+  "resources":[{
+    "code":"Order","name":"订单","classification":"controlled",
+    "organizationField":"factory",
+    "relations":["projectMember"],
+    "fields":[
+      {"code":"department","type":"id","classification":"ordinary"},
+      {"code":"owner","type":"id","classification":"ordinary"},
+      {"code":"factory","type":"id","classification":"controlled","provider":"Factories"},
+      {"code":"phone","type":"string","classification":"sensitive","mask":"Phone"}
+    ]
+  }],
+  "apis":[{
+    "code":"Order.GetList","name":"订单列表","operation":"Order.List",
+    "mode":"feature","subjects":["user"],"enabled":true,
+    "routes":[{"method":"GET","path":"/api/orders"}],
+    "linkedFeatures":"Order.View",
+    "uses":[{
+      "resource":"Order","action":"Read","purpose":"List","contributingFeatures":["Order.View"],
+      "fieldCeiling":{
+        "department":{"read":"plain","permissions":[]},
+        "owner":{"read":"plain","permissions":[]},
+        "phone":{"read":"masked","mask":"Phone","permissions":[]}
+      }
+    }]
+  }],
+  "providers":["Factories"]
+}
+```
+
+每个用途的 `fieldCeiling` 由模块按允许列生成，普通字段可以按公开 DTO 约定生成，无需逐字段手写。缺少上限拒绝发布，空对象表示该用途不披露也不接收写入字段。字段上限只限定该用途，不能为角色增加授权。框架为判断范围读取的内部归属键不自动成为可返回、可筛选字段。例如这里 factory 用于组织边界，调用者不能读取其原值。
+
+示例发布响应（Revision）如下。
+
+```json
+{"revision":"r17","moduleVersion":"1.0.0"}
+```
+
+`schemaVersion` 约束语言无关的数据结构，`moduleVersion` 标识模块发布物，`revision` 标识整个应用当前可用的目录版本。计算结果另有授权依赖指纹。注册成功不自动给任何角色新增授权。
+
+## 发布顺序与冲突处理
+
+1. 开发环境可启动扫描，生产推荐 CI/CD 发布，两者调用同一个幂等接口。先验证身份和所有权，禁止跨应用、跨模块覆盖。运行身份默认无发布权。普通副本启动不得抢占发布基线。
+2. 对同一模块版本比较规范化清单内容。相同内容重发不再修改状态，先识别重放再检查基线。历史版本重发不能回退激活状态。同版不同内容、过期基线或清单冲突返回 409。回滚使用当前基线发布经过评审的新版本。
+3. 校验协议主版本、稳定编码、资源分类、继承环、字段类型、可用能力、显式用途、强制条件与功能引用。作用域内编码唯一。删除仍被引用的字段或功能时列出受影响配置，禁止默默移除约束。关系、变量、掩码与执行器只可引用已登记能力。
+4. HTTP 入口至少有一条路由。非 HTTP 的 task 和 internal 入口用空路由，只能由对应执行器调用。按部署可达范围分析冲突，忽略占位符名称差异，保留类型、方法和枚举判别条件。等价模板、无确定优先级的交叠、JSON 判别缺少上限或枚举交集均拒绝。网关和目标服务需对同一组边界样例匹配一致。
+5. 比较上次模块默认、当前管理员覆盖与新默认。保留兼容覆盖，冲突项需显式解决。新增 API 即使关联既有功能也须先确认启用对已有角色的影响，禁止静默扩大授权。移除项停用并保留引用及历史，禁止将旧编码复用于新语义。
+6. 在事务中激活一致版本、记录差异及通知。读者只能取得完整版本。失败保留上份清单，未发布的新接口继续关闭。滚动部署期间仅允许清单和实例均支持的操作，遇到版本缺口返回冲突或不可用，不能放宽为路径前缀授权。
+
+## 管理员可调整的内容
+
+模块拥有 API 语义、路由、允许的主体与方式、必需功能、资源用途和字段上限。管理员可在上限内启停、收紧允许主体、调整普通功能关联、配置角色及数据范围。按当前关联重新生成可贡献范围的功能集合，任何关联都需明确用途。目录可按应用、模块、分组、主体、变更版本搜索，可批量预览关联和生效角色。参数说明来自已登记的接口契约，禁止将说明引用解释为任意代理地址。
+
+工厂、项目和客户选项通过 `listPermissionOptions` 调用所属模块的可信提供者。请求带字段、资源、搜索条件、游标和管理委派凭据，结果为可管理的标识与名称。保存前复核选项资格，停用、缺失和越界引用不得放大许可。IAM 只保存引用及必要展示信息，不复制业务关系全量明细。
+
+以下 [PermissionChanged 变更通知](openapi.yaml) 仅携带更新索引。
+
+```json
+{"eventId":"E17","tenant":"default","kind":"ApiPermissionChanged","objectId":"Sales","version":17,"occurredAt":"2026-12-25T04:00:00Z"}
+```
+
+消息只用于刷新，不能作为请求授权。对象的单调版本与应用目录的不透明 revision 分别使用。
