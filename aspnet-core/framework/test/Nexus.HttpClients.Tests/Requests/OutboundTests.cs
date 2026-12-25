@@ -7,6 +7,8 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Net.Http.Json;
+using Nexus.HttpClients.Authorization;
 using Nexus.HttpClients.Configuration;
 using Nexus.TestBase.Logging;
 using Xunit;
@@ -17,6 +19,27 @@ public sealed class OutboundTests
 {
     public OutboundTests()
     {
+    }
+
+    [Fact]
+    public async Task Factory_report_requires_a_service_decision_bound_to_the_verified_sourceAsync()
+    {
+        var first = Guid.NewGuid();
+        using var client = new HttpClient(new Remote((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    schemaVersion = "1.0", decisionId = "decision", revision = "r1", snapshot = "snapshot",
+                    stage = "service", api = "Report.Send", operation = "Report.Send", plans = Array.Empty<object>()
+                })
+            }))) { BaseAddress = new Uri("https://iam.example.org/") };
+        Task<int> ReportAsync(Guid? registered) => MachineAuthorization.AuthorizeReportAsync(client,
+            new string('x', 32), "proof", "Quality", "Report.Send", "Report.Send", "r1", first, "sensor-1",
+            (_, _) => Task.FromResult(registered), default);
+        Assert.Equal(403, await ReportAsync(null));
+        Assert.Equal(403, await ReportAsync(Guid.NewGuid()));
+        Assert.Equal(503, await ReportAsync(first));
     }
 
     [Fact]

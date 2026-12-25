@@ -504,7 +504,12 @@ components:
         api: { type: string, minLength: 1, description: 非 HTTP 任务使用预登记的受控执行入口编码 }
         operation: { type: string, minLength: 1 }
         revision: { type: string, minLength: 1 }
-        organization: { type: string }
+        organization: { type: string, description: 工厂上报填入与设备台账核对后的目标工厂 UUID }
+        sourceDevice:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 仅限机器上报的服务阶段。与 organization 同时提交，填入目标台账确认的设备编号。
         mode: { type: string, enum: [public, user, machine, delegated, onBehalfTask] }
         capabilities: { $ref: '#/components/schemas/Codes' }
     Decision:
@@ -519,6 +524,8 @@ components:
         stage: { type: string, enum: [gateway, service, task] }
         api: { type: string, minLength: 1 }
         operation: { type: string, minLength: 1 }
+        organization: { type: string, format: uuid, description: 工厂上报服务决策核准的工厂 }
+        sourceDevice: { type: string, minLength: 1, maxLength: 100, description: 工厂上报服务决策核准的设备编号 }
         previews:
           type: array
           description: 按登记的列表用途附加的行操作提示策略，不能充当其他操作的许可

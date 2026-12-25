@@ -11,6 +11,7 @@ export interface MachineInput {
   application: string;
   clientId: string;
   name: string;
+  organizationId?: null | string;
   roleIds: string[];
   enabled: boolean;
 }
@@ -34,7 +35,10 @@ export async function getMachineRoles(kind: Kind) {
 
 export function createMachine(kind: Kind, values: MachineInput) {
   const { name, clientId, application, roleIds, enabled } = values;
-  return adminApi<{ secret: string }>('machines', 'POST', { name, clientId, kind, application, roleIds, enabled });
+  const organizationId = kind === 'factoryGateway' || kind === 'device' ? values.organizationId : undefined;
+  return adminApi<{ secret: string }>('machines', 'POST', {
+    name, clientId, kind, application, roleIds, enabled, organizationId,
+  });
 }
 
 export function updateMachine(machine: Machine, values: MachineInput) {

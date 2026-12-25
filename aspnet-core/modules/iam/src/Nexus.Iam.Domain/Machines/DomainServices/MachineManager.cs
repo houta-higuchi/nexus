@@ -24,9 +24,15 @@ public sealed class MachineManager : DomainService
         this.machines = machines;
     }
 
+    private async Task<bool> HasValidBindingAsync(MachineIdentity identity, CancellationToken ct) =>
+        identity.RequiresFactory()
+            ? identity.OrganizationId is Guid id && await machines.IsFactoryAsync(id, ct)
+            : identity.OrganizationId == null;
+
     public async Task<string> RegisterAsync(MachineIdentity identity, Guid[] roleIds, bool enabled, CancellationToken ct)
     {
         if (identity.ClientId == null || !Regex.IsMatch(identity.ClientId, @"\A[A-Za-z0-9_-]{1,100}\z")
+            || !await HasValidBindingAsync(identity, ct)
             || string.IsNullOrEmpty(identity.Application) || await applications.FindAsync(identity.Application, ct) == null)
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         if (await clients.FindByClientIdAsync(identity.ClientId, ct) != null)
@@ -60,6 +66,7 @@ public sealed class MachineManager : DomainService
         string clientId, string application, CancellationToken ct)
     {
         if (await machines.ByClientAsync(clientId, ct) is not { } identity ||
+            !await HasValidBindingAsync(identity, ct) ||
             await applications.FindAsync(identity.Application, ct) is not { Enabled: true } ||
             await applications.FindAsync(application, ct) is not { Enabled: true } ||
             await clients.FindByClientIdAsync(clientId, ct) is not { } client)

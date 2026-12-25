@@ -11,13 +11,15 @@ public sealed class CreateMachineInput
     private readonly string _application;
     private readonly Guid[] _roleIds;
     private readonly bool _enabled;
+    private readonly Guid? _organizationId;
 
     public CreateMachineInput(string name,
         string kind,
         string clientId,
         string application,
         Guid[] roleIds,
-        bool enabled)
+        bool enabled,
+        Guid? organizationId = null)
     {
         _name = name;
         _kind = kind;
@@ -25,6 +27,7 @@ public sealed class CreateMachineInput
         _application = application;
         _roleIds = roleIds;
         _enabled = enabled;
+        _organizationId = organizationId;
     }
 
     public string Name { get { return _name; } }
@@ -32,5 +35,6 @@ public sealed class CreateMachineInput
     public string ClientId { get { return _clientId; } }
     public string Application { get { return _application; } }
     public Guid[] RoleIds { get { return _roleIds; } }
+    public Guid? OrganizationId { get { return _organizationId; } }
     public bool Enabled { get { return _enabled; } }
 }

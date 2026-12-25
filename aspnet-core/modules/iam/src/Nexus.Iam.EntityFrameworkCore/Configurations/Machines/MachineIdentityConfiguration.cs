@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Machines;
+using Nexus.Iam.Organizations;
 
 namespace Nexus.Iam.EntityFrameworkCore.Machines;
 
@@ -23,6 +24,7 @@ internal sealed class MachineIdentityConfiguration : IEntityTypeConfiguration<Ma
         builder.Property(x => x.RoleIds);
         builder.Property(x => x.Enabled);
         builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BusinessApplication>().WithMany().HasForeignKey(x => x.Application).OnDelete(DeleteBehavior.Restrict);
     }
 }

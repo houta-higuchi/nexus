@@ -31,10 +31,19 @@ public sealed class EfCoreMachineRepository : IMachineRepository, ITransientDepe
         await (await databases.GetDbContextAsync()).Machines.AsNoTracking()
             .SingleOrDefaultAsync(m => m.ClientId == clientId && m.Enabled, ct);
 
-    public async Task<(long Total, List<MachineIdentity> Items)> ListAsync(int offset, int size, CancellationToken ct)
+    public async Task<(long Total, List<MachineIdentity> Items)> ListAsync(int offset, int size, CancellationToken ct,
+        AdminDelegation? scope = null)
     {
         var db = await databases.GetDbContextAsync();
-        return (await db.Machines.LongCountAsync(ct), await db.Machines.AsNoTracking()
+        var machines = db.Machines.AsNoTracking();
+        if (scope != null)
+        {
+            var factories = scope.OrganizationIds;
+            var applications = scope.Applications;
+            machines = machines.Where(m => m.Kind != "factoryGateway" && m.Kind != "device" ||
+                m.OrganizationId.HasValue && factories.Contains(m.OrganizationId.Value) && applications.Contains(m.Application));
+        }
+        return (await machines.LongCountAsync(ct), await machines
             .OrderBy(m => m.ClientId).Skip(offset).Take(size).ToListAsync(ct));
     }
 
@@ -53,6 +62,16 @@ public sealed class EfCoreMachineRepository : IMachineRepository, ITransientDepe
         join role in db.Set<IdentityRole>() on assignments.RoleId equals role.Id
         where ids.Contains(role.Id) && assignments.MachineSubjects != null && assignments.MachineSubjects.Contains(kind)
         select assignments;
+
+    public async Task<bool> WithinApplicationsAsync(string kind, Guid[] roleIds, string[] applications, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return !await Eligible(db, kind, roleIds).AnyAsync(role => !applications.Contains(role.Application), ct);
+    }
+
+    public async Task<bool> IsFactoryAsync(Guid organizationId, CancellationToken ct) =>
+        await (await databases.GetDbContextAsync()).Organizations.AnyAsync(
+            node => node.Id == organizationId && node.Kind == "工厂" && node.Enabled, ct);
 
     public async Task<bool> EligibleAsync(string kind, Guid[] roleIds, CancellationToken ct)
     {
