@@ -38,12 +38,12 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
         db.ScopedRoleAssignments.Add(assignment);
     }
 
-    private IQueryable<ScopedRoleAssignment> Active(IamDbContext db, Guid userId) =>
+    private IQueryable<ScopedRoleAssignment> Active(IamDbContext db, Guid? userId) =>
         from a in db.ScopedRoleAssignments.Where(ScopedRoleAssignment.EffectiveAt(time.GetUtcNow()))
         join m in db.UserMemberships on a.UserId equals m.UserId
         join o in db.Organizations on a.OrganizationId equals o.Id
         join r in db.Set<IdentityRole>() on a.RoleId equals r.Id
-        where a.UserId == userId && o.Enabled && m.OrganizationIds.Contains(o.Id)
+        where (userId == null || a.UserId == userId) && o.Enabled && m.OrganizationIds.Contains(o.Id)
         select a;
 
     private static IQueryable<ScopedRoleAssignment> Visible(IQueryable<ScopedRoleAssignment> rows, AdminDelegation? scope)
@@ -97,6 +97,32 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
     {
         var db = await databases.GetDbContextAsync();
         return await db.Organizations.AsNoTracking().Where(o => o.Enabled).ToListAsync(ct);
+    }
+
+    public async Task<List<(Guid Role, Guid User, Guid? Organization, string Source, Guid Primary)>> MembersAsync(
+        Guid[] roles, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var global = db.Set<IdentityUserRole>().Where(m => roles.Contains(m.RoleId))
+            .Select(m => new { m.RoleId, m.UserId, Organization = (Guid?)null, Source = "global" });
+        var assigned = Active(db, null).Where(m => roles.Contains(m.RoleId))
+            .Select(m => new { m.RoleId, m.UserId, Organization = (Guid?)m.OrganizationId, Source = "assignment" });
+        var positions = from member in db.UserMemberships
+                        from position in db.Positions.Where(p => member.PositionIds.Contains(p.Id))
+                        join org in db.Organizations on position.OrganizationId equals org.Id
+                        from role in position.RoleIds
+                        where org.Enabled && position.Enabled && member.OrganizationIds.Contains(org.Id) && roles.Contains(role)
+                        select new { RoleId = role, member.UserId, Organization = (Guid?)org.Id, Source = "position" };
+        var members = await (from m in global.Concat(assigned).Concat(positions)
+                             join user in db.Set<IdentityUser>() on m.UserId equals user.Id
+                             where !user.IsDeleted
+                             select new
+                             {
+                                 m.RoleId, m.UserId, m.Organization, m.Source,
+                                 Primary = db.UserMemberships.Where(u => u.UserId == m.UserId)
+                                     .Select(u => u.PrimaryId).FirstOrDefault() ?? Guid.Empty
+                             }).ToListAsync(ct);
+        return members.Select(m => (m.RoleId, m.UserId, m.Organization, m.Source, m.Primary)).ToList();
     }
 
     public async Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct)

@@ -30,6 +30,8 @@ public sealed class RowPolicy
 
     public JsonElement Read() => JsonSerializer.Deserialize<JsonElement>(Condition);
 
+    public RowPolicy Draft() => (RowPolicy)MemberwiseClone();
+
     public void Replace(long version, JsonElement condition)
     {
         if (version != Version) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);

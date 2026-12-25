@@ -169,6 +169,8 @@ public sealed class RoleFeatures
         return policyVersion == 0 ? current : $"{current}.{policyVersion}";
     }
 
+    public RoleFeatures Draft() => (RoleFeatures)MemberwiseClone();
+
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
         Dictionary<string, string> scopes, string[]? machineSubjects, Dictionary<string, string>? reads,
         IReadOnlyList<RowPolicy> policies, string[]? writes = null, string[]? exports = null)

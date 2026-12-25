@@ -19,7 +19,7 @@ public interface IRoleRepository
     Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct, Guid[]? allowed = null, bool businessOnly = false);
     Task<string[]> PermissionsAsync(Guid roleId, CancellationToken ct);
     Task<string[]> ReplaceGrantsAsync(string name, string[] desired, CancellationToken ct);
-    Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct);
+    Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct, bool cacheable = true);
     Task<List<BusinessApplication>> AccessibleAsync(Guid userId, int page, CancellationToken ct);
     Task<bool> IsActiveAsync(Guid id, CancellationToken ct);
 }
