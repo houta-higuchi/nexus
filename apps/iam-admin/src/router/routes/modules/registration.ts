@@ -15,4 +15,10 @@ export default [
     path: '/clients',
     props: { clients: true },
   },
+  {
+    component: () => import('#/views/machines/index.vue'),
+    meta: { authority: ['IAM.Clients'], icon: 'lucide:workflow', title: '机器身份' },
+    name: 'Machines',
+    path: '/machines',
+  },
 ] satisfies RouteRecordRaw[];

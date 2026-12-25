@@ -37,7 +37,8 @@ public static class WebGateway
             builder.Services.TryAddSingleton<IForwarderHttpClientFactory, ApiForwarderFactory>();
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusWebGatewayModule>();
-        builder.AddBff(site);
+        var machine = config[site + ":MachineAuthority"] != null;
+        if (!machine) builder.AddBff(site);
         builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
         {
             var issuer = new Uri(options.Authority!);
@@ -54,7 +55,12 @@ public static class WebGateway
         });
         var app = builder.Build();
         await app.InitializeApplicationAsync();
-        app.UseMiddleware<GatewayRequestMiddleware>(home);
+        app.UseMiddleware<GatewayRequestMiddleware>(home, machine);
+        if (machine)
+        {
+            app.MapMachineGateway(site);
+            return app;
+        }
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseAuthentication();

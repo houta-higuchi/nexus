@@ -9,6 +9,8 @@ internal sealed class GatewayAuthorizationMiddleware
 {
     private readonly RequestDelegate next;
     private readonly Uri origin;
+    private readonly string application;
+    private readonly bool machine;
     private readonly IConfiguration configuration;
     private readonly HttpMessageInvoker client;
     private volatile DirectorySnapshot? directory;
@@ -26,10 +28,12 @@ internal sealed class GatewayAuthorizationMiddleware
     }
 
     public GatewayAuthorizationMiddleware(RequestDelegate next, Uri origin, IConfiguration configuration,
-        IForwarderHttpClientFactory factory, IHostApplicationLifetime lifetime)
+        IForwarderHttpClientFactory factory, IHostApplicationLifetime lifetime, string application, bool machine)
     {
         this.next = next;
         this.origin = origin;
+        this.application = application;
+        this.machine = machine;
         this.configuration = configuration;
         client = factory.CreateClient(new ForwarderHttpClientContext { ClusterId = "authorization", NewConfig = new() });
         lifetime.ApplicationStopped.Register(client.Dispose);
@@ -42,6 +46,17 @@ internal sealed class GatewayAuthorizationMiddleware
         {
             await next(http);
             return;
+        }
+        if (machine)
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            request.Headers.Remove("Cookie");
+            if (!AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var token) ||
+                !token.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || token.Parameter == null)
+            {
+                http.Response.StatusCode = 401;
+                return;
+            }
         }
         request.Headers.Remove("X-Nexus-Subject-Proof");
         request.Headers.Remove("X-Nexus-Operation");
@@ -67,7 +82,7 @@ internal sealed class GatewayAuthorizationMiddleware
 
     private async Task<int> CheckAsync(HttpRequest request, CancellationToken ct)
     {
-        if (configuration["IAM:GatewayCredential"] is not { Length: >= 32 } credential) return 503;
+        if (configuration[application + ":GatewayCredential"] is not { Length: >= 32 } credential) return 503;
         var caller = new AuthenticationHeaderValue("Bearer", credential);
         var cached = directory;
         if (cached != null)
@@ -77,7 +92,7 @@ internal sealed class GatewayAuthorizationMiddleware
         }
 
         // A miss or revision conflict must be matched again against a fresh directory.
-        using var lookup = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "authorization/v1/applications/IAM/routes"));
+        using var lookup = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, $"authorization/v1/applications/{application}/routes"));
         lookup.Headers.Authorization = caller;
         using var catalog = await client.SendAsync(lookup, ct);
         if (catalog.StatusCode != HttpStatusCode.OK) return 503;
@@ -109,8 +124,8 @@ internal sealed class GatewayAuthorizationMiddleware
         decision.Headers.Add("X-Nexus-Subject-Proof", AuthenticationHeaderValue.Parse(request.Headers.Authorization!).Parameter);
         decision.Content = JsonContent.Create(new
         {
-            schemaVersion = "1.0", application = "IAM", stage = "gateway", api, operation,
-            revision, mode = "user", capabilities = Array.Empty<string>()
+            schemaVersion = "1.0", application, stage = "gateway", api, operation,
+            revision, mode = machine ? "machine" : "user", capabilities = Array.Empty<string>()
         });
         using var response = await client.SendAsync(decision, ct);
         if (response.StatusCode == HttpStatusCode.Conflict) return 409;

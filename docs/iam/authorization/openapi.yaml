@@ -60,7 +60,7 @@ paths:
         - name: X-Nexus-Subject-Proof
           in: header
           required: false
-          description: 用户或受委派主体的可验证凭据。独立机器调用使用调用方身份，任务使用受限执行凭据。禁止记录此头。
+          description: 用户或受委派主体的可验证凭据。机器请求由网关和服务以独立执行器身份提交，此头传递目标受众的机器访问令牌。任务使用受限执行凭据。禁止记录此头。
           schema: { type: string, minLength: 1 }
       requestBody:
         required: true

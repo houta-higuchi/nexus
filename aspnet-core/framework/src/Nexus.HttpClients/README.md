@@ -45,3 +45,7 @@ Web 宿主启用指标后，同步与异步发送按一次调用记录一次请�
 ## 权限清单发布
 
 [ManifestPublisher.PublishAsync](Authorization/ManifestPublisher.cs) 接受专用 HTTPS 客户端、应用、模块、独立发布凭据和 JSON 清单，成功返回应用 revision 与模块版本。专用客户端使用受信 IAM 配置指定 BaseAddress，按上文为同一源配置 TrustOrigin，关闭重定向。凭据按单次请求传入，禁止复制登录用户的 Authorization。失败保留 HTTP 错误状态，调用方不得自动换用新基线重试。开发启动与部署发布共用[登记协议](../../../../docs/iam/authorization/registration.md)。
+
+## 机器身份
+
+专用机密客户端、目标受众、角色适用主体及服务端接入见[机器身份独立调用](../../../../docs/iam/authorization/machine-identities.md)。

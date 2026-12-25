@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Nexus.Iam.Applications;
+using Nexus.Iam.Machines;
 using Nexus.Iam.Sessions;
 using Nexus.Iam.Users;
 using Volo.Abp;
@@ -17,6 +18,7 @@ namespace Nexus.Iam.Authentication;
 public class LoginAppService : ApplicationService, ILoginAppService
 {
     private readonly LoginManager login;
+    private readonly MachineManager machines;
     private readonly ClientAccessManager clients;
     private readonly SessionManager sessions;
     private readonly IdentityUserManager users;
@@ -26,6 +28,7 @@ public class LoginAppService : ApplicationService, ILoginAppService
 
     public LoginAppService(
         LoginManager login,
+        MachineManager machines,
         ClientAccessManager clients,
         SessionManager sessions,
         IdentityUserManager users,
@@ -34,6 +37,7 @@ public class LoginAppService : ApplicationService, ILoginAppService
         IObjectMapper<NexusIamApplicationModule> mapper)
     {
         this.login = login;
+        this.machines = machines;
         this.clients = clients;
         this.sessions = sessions;
         this.users = users;
@@ -41,6 +45,9 @@ public class LoginAppService : ApplicationService, ILoginAppService
         this.audit = audit;
         this.mapper = mapper;
     }
+
+    public virtual async Task<Guid?> MachineAsync(string clientId, string application, CancellationToken ct) =>
+        (await machines.ResolveAsync(clientId, application, ct))?.Identity.Id;
 
     public virtual async Task<LoginResultDto> LoginAsync(LoginInput input, CancellationToken ct)
     {

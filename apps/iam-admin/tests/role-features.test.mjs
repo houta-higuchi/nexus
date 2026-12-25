@@ -15,7 +15,7 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   const writes = [];
   await page.route('**/api/iam/roles/*/features/IAM', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: {
-      revision: 'r1.0', features: ['A'], available: { A: '查看团队', B: '查看名录', C: '复核' },
+      revision: 'r1.0', features: ['A'], machineSubjects: [], available: { A: '查看团队', B: '查看名录', C: '复核' },
       contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B' },
       scopes: { 'A/People/Staff/Read/List': 'self' },
       apis: [
@@ -49,12 +49,20 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await dialog.locator('.ant-select').nth(1).click();
   await page.getByText('授权组织及子树', { exact: true }).last().click();
   const save = dialog.getByRole('button', { name: /保\s*存/ });
+  const service = dialog.getByRole('checkbox', { name: '内部服务' });
+  assert.equal(await service.count(), 1);
+  await service.click();
+  await save.click();
+  await dialog.getByText(/机器角色不能使用/).waitFor();
+  assert.equal(writes.length, 0);
+  await dialog.locator('.ant-select').first().click();
+  await page.getByText('授权组织', { exact: true }).last().click();
   await save.click();
   await dialog.getByText(/版本已过期/).waitFor();
   assert.ok(await dialog.getByRole('checkbox', { name: /查看名录/ }).isChecked());
   await save.click();
   await dialog.waitFor({ state: 'hidden' });
   const expected = { revision: 'r1.0', features: ['A', 'B'],
-    scopes: { 'A/People/Staff/Read/List': 'self', 'B/Team/Staff/Read/Detail': 'subtree' } };
+    machineSubjects: ['service'], scopes: { 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };
   assert.deepEqual(writes, [expected, expected]);
 });

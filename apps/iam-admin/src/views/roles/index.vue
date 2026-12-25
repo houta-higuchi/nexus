@@ -78,7 +78,7 @@ const applications = computed(() => options.value
 const catalog = ref<RoleFeatures>();
 const featureError = ref('');
 const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
-type FeatureValues = { features: string[] } & Partial<Record<`scope${number}`, string>>;
+type FeatureValues = { features: string[]; machineSubjects: string[] } & Partial<Record<`scope${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
   computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value)),
 );
@@ -94,12 +94,12 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       catalog.value = state;
       await nextTick();
       if (!scope.isCurrent()) return;
-      const values: FeatureValues = { features: [...state.features] };
+      const values: FeatureValues = { features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])] };
       contributionKeys.value.forEach((key, i) => {
         values[`scope${i}`] = state.scopes?.[key];
       });
       await featureFormApi.setValues(values);
-      scope.setState({ confirmDisabled: !Object.keys(state.available).length });
+      scope.setState({ confirmDisabled: false });
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       throw e;
@@ -117,7 +117,12 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         const value = values[`scope${i}`];
         if (value && values.features.includes(state.contributions![key]!)) scopes[key] = value;
       });
-      await updateRoleFeatures(target, state.revision, values.features, state.contributions ? scopes : undefined);
+      if (values.machineSubjects.length && Object.values(scopes).includes('self')) {
+        featureError.value = '机器角色不能使用「本人」范围，请更换范围或清空机器种类。';
+        return;
+      }
+      await updateRoleFeatures(target, state.revision, values.features, state.contributions ? scopes : undefined,
+        values.machineSubjects);
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       return;
