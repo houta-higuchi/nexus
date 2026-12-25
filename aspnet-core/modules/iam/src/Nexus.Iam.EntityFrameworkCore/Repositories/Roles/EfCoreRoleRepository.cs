@@ -48,6 +48,21 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         return await db.RoleFeatures.SingleOrDefaultAsync(x => x.RoleId == roleId && x.Application == application, ct);
     }
 
+    public async Task<List<RowPolicy>> PoliciesAsync(string application, CancellationToken ct, string[]? names = null)
+    {
+        if (names is { Length: 0 }) return [];
+        var db = await databases.GetDbContextAsync();
+        var query = db.RowPolicies.Where(p => p.Application == application);
+        if (names != null) query = query.AsNoTracking().Where(p => names.Contains(p.Name));
+        return await query.OrderBy(p => p.Name).ToListAsync(ct);
+    }
+
+    public async Task AddAsync(RowPolicy policy)
+    {
+        var db = await databases.GetDbContextAsync();
+        db.RowPolicies.Add(policy);
+    }
+
     public async Task AddAsync(RoleFeatures features)
     {
         var db = await databases.GetDbContextAsync();

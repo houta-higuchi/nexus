@@ -30,3 +30,15 @@
 
 1. 第一次构建报告 CS0246，缺少条件组与绑定上下文。补齐后 1/1 通过。一厂按主组织匹配，二厂只命中本人，独立部门缺少祖先工厂时无结果。
 2. 第二次构建报告 CS1729，尚不接受可控时钟。按 Asia/Shanghai 在上下文创建时读取一次日期后 2/2 通过。UTC 15:59:59 到 16:00:00 跨业务日，两个主体的绑定互不污染。
+
+### T15 角色功能与网关
+
+`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore --filter FullyQualifiedName~ProductPolicyTests` 首次运行在合法条件组写入时返回 400。工作树自 b1d2a4a 建立，生成迁移前同步至 66ceca1，包含机器身份的两条迁移。DbMigrator 构建 0 错误、0 警告。EF 工具 10.0.10 提示运行时为 10.0.11。核对新增迁移与快照，只增加策略表、索引、关联和版本通知触发器。
+
+补齐持久化和角色功能契约、接入每次分配的条件计算后，同一命令 1/1 通过。空组、owner 的组织变量、未知变量、数字日期及额外 sql 字段均返回 400。角色管理接口为主管保存组合策略，员工回读并通过名称复用。真实网关只返回 A、C、D。
+
+### T03 双实例收窄
+
+首轮使用集成工程的 `dotnet build --no-dependencies --no-restore -m:1` 后 `dotnet vstest` 筛选 Shared_changes。另一实例无需通知即从 A、B、C、D 收窄至 C、D，旧策略版本返回 409。但未引用共享策略的 Reader 角色版本从 r1.1.1 变为 r1.1.2，导致独立编辑也会冲突。将角色版本改为只计算已引用策略，运行时按授权来源批量读取关联策略，缺失引用时拒绝。
+
+`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore --filter FullyQualifiedName~Shared_changes` 重建并复测，1/1 通过，两个角色的收窄、独立导出、引用者版本及独立版本都符合预期。

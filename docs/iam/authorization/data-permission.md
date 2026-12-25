@@ -57,7 +57,40 @@
 
 角色功能接口 `GET /api/iam/roles/{id}/features/{application}` 返回 `contributions` 与 `scopes`。前者把可配置项映射到功能编码，后者保存已配置项。键依次由功能、操作、资源、动作和用途组成，各段用 URI 编码后以斜线连接。客户端应保留服务端返回的原键。示例键为 `Product.View/Product.List/Product/Read/List`。
 
-同一路径 PUT 时提交 `revision`、`features` 和 `scopes` 完整替换。范围值为 `self`、`organization`、`subtree` 或 `all`。省略范围视为空配置。清单外、未勾选或仅限准入的功能不得配置范围。角色功能版本或清单已变化时重新读取后再保存。
+同一路径 PUT 时提交 `revision`、`features` 和 `scopes` 完整替换。范围值为 `self`、`organization`、`subtree`、`all` 或 `policy:策略名称`。省略范围视为空配置。清单外、未勾选或仅限准入的功能不得配置范围。角色功能版本或清单已变化时重新读取后再保存。
+
+## 共享行策略
+
+角色功能读取结果的 `policies` 列出同一应用的具名条件组。在用途范围选择 `policy:工厂规则` 即可引用「工厂规则」。创建或编辑时随角色变更提交一个 `policy`，同时在勾选功能的至少一个用途引用它。名称在应用内唯一，最多 64 个字符。新建版本为 0，编辑带回读到的版本。冲突返回 409，需重新读取再核对后保存。单纯复用只提交范围引用。共享条件依赖用户分配，机器角色不得引用。
+
+下例中，每次分配只允许授权组织本级的数据。主组织可看该组织内所有记录，其他组织只看本人记录。角色的授权组织边界、选中组织与租户隔离始终保留。
+
+```json
+{
+  "name": "工厂规则",
+  "version": 0,
+  "condition": {
+    "type": "and",
+    "children": [
+      { "type": "comparison", "field": "organization", "operator": "eq", "binding": "assignment" },
+      { "type": "or", "children": [
+        { "type": "comparison", "field": "owner", "operator": "eq", "binding": "currentUser" },
+        { "type": "comparison", "field": "organization", "operator": "eq", "binding": "primary" }
+      ] }
+    ]
+  }
+}
+```
+
+此处是管理端输入。组 `and` 要求全部命中，`or` 要求至少一项命中。根必须为组，最多 6 层、共 64 个节点。空组、多余属性、未知变量、类型不匹配均返回 400。变量按单次分配解析，缺失时对应比较为假。组织仅使用启用节点。
+
+| 比较字段 | 运算符 | 参数 |
+| --- | --- | --- |
+| owner | eq | binding 为 currentUser，取可信用户 |
+| organization | eq、in | binding 为 assignment、primary 或 factory，分别取授权组织、主组织、沿授权组织向上含自身最近的「工厂」。eq 只匹配本级，in 包括启用的后代 |
+| businessDate | eq、le、ge | value 为 YYYY-MM-DD，按 Asia/Shanghai 在决策时取当天，分别表示当天、不晚于、不早于 |
+
+[条件组](../../../aspnet-core/modules/iam/src/Nexus.Iam.Domain/Roles/ValueObjects/RowCondition.cs)只构造受限表达式。每次新决策读取权威策略，已建立的执行快照不重绑。修改影响同应用所有引用角色，取消一处引用不会删除共享策略。变更历史以 DataPolicyChanged 记录策略标识及版本。
 
 ## 隔离商品服务的查询执行
 

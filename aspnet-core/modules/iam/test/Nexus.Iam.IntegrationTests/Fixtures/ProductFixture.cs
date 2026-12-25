@@ -29,6 +29,9 @@ internal sealed class ProductFixture : IAsyncDisposable
     {
     }
 
+    public HttpClient Admin { get { return admin; } }
+    public string FeaturesPath(string role) => $"/api/iam/roles/{roles[role]}/features/IAM";
+
     public HttpClient Gateway { get { return gateway; } }
     public Guid First { get { return first; } }
     public Guid Second { get { return second; } }
@@ -121,7 +124,7 @@ internal sealed class ProductFixture : IAsyncDisposable
 
     public async Task GrantAsync(string role, Dictionary<string, string> scopes, params string[] features)
     {
-        var path = $"/api/iam/roles/{roles[role]}/features/IAM";
+        var path = FeaturesPath(role);
         var state = await admin.GetFromJsonAsync<JsonElement>(path);
         var revision = state.GetProperty("revision").GetString();
         (await admin.PutAsJsonAsync(path, new { revision, features, scopes })).EnsureSuccessStatusCode();

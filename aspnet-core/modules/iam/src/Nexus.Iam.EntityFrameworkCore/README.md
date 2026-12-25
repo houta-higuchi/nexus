@@ -75,3 +75,7 @@ dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualif
 在 `RoleDataRanges` 之后应用 `20261225080419_MachineRoleSubjects`、`20261225080915_MachineIdentities`。前者为角色功能添加可空的 `MachineSubjects`，现有用户角色默认不对机器开放。后者建立 `Machines`、唯一客户端索引、所属应用外键和 `MachineAuthorizationChanged` 触发器，角色 ID 列表按目标与当前有效角色联查。删除角色后旧标识不再贡献许可。迁移不写入客户端密钥。
 
 回退会丢失机器身份及适用主体配置。先停止机器流量与签发，备份 IAM 库并在受控环境移除专用客户端，避免遗留无 Web 回调的客户端被旧版注册页读取。保留历史授权审计，禁止通过恢复旧角色绕过撤权。参见[工单 31 实施记录](../../../../../docs/iam/authorization/changes/0131-machine-identities.md)。
+
+## 共享行策略
+
+[RowPolicies](Migrations/20261225085434_RowPolicies.cs) 以应用与策略名称作为唯一键，保存 JSONB 条件组和并发版本。变更以策略 ID 推进 DataPolicyChanged 版本，沿用同事务待通知机制。现有角色不自动取得任何策略。回退前停止相关入口，备份策略及角色范围，并处理所有 policy: 引用。回退会删除新增表，旧版本不会解释共享策略。

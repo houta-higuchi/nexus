@@ -21,6 +21,7 @@ public sealed class RowContext
     }
 
     internal DateOnly BusinessDate { get { return businessDate; } }
+    public IEnumerable<Guid> Organizations { get { return nodes.Keys; } }
     public Guid Actor { get { return actor; } }
     public Guid? Primary { get { return primary; } }
 

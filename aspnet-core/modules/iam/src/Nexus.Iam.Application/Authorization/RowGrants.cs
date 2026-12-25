@@ -18,7 +18,7 @@ internal sealed class RowGrants : HashSet<string>
 
     public static RowGrants? Create(Guid actor, Guid? tenant, Guid? selected, HashSet<string> grants,
         JsonElement api, string operation, ResourceUseAttribute[] uses, List<RoleScope> sources,
-        ILookup<Guid?, Guid> children, Guid? defaultOrganization)
+        RowContext context, Dictionary<string, RowCondition> policies)
     {
         var features = RoleScope.Features(sources, selected).Keys
             .Where(key => key.StartsWith("IAM:", StringComparison.Ordinal))
@@ -40,7 +40,7 @@ internal sealed class RowGrants : HashSet<string>
                 .Where(field => ceiling.TryGetProperty(field, out var entry) &&
                     entry.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == "write")).ToArray());
             var ranges = use.ContributingFeatures.Where(features.Contains).ToDictionary(feature => feature,
-                feature => Range(actor, selected, feature, RoleFeatures.ScopeKey(feature, operation, declared), sources, children));
+                feature => Range(actor, selected, feature, RoleFeatures.ScopeKey(feature, operation, declared), sources, context, policies));
             var organization = Expression.Parameter(typeof(Guid), "organization");
             var owner = Expression.Parameter(typeof(Guid), "owner");
             var result = Evaluate(api.GetProperty("linkedFeatures"), features, ranges, organization, owner);
@@ -48,12 +48,13 @@ internal sealed class RowGrants : HashSet<string>
                 Expression.Lambda<Func<Guid, Guid, bool>>(result.Rows, organization, owner));
         }
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
-            defaultOrganization, children.SelectMany(group => group)));
+            selected ?? context.Primary, context.Organizations));
     }
 
     private static Expression<Func<Guid, Guid, bool>> Range(Guid actor, Guid? selected, string feature, string key,
-        IEnumerable<RoleScope> sources, ILookup<Guid?, Guid> children)
+        IEnumerable<RoleScope> sources, RowContext context, Dictionary<string, RowCondition> policies)
     {
+        var conditions = new List<Expression<Func<Guid, Guid, bool>>>();
         var all = false;
         var self = false;
         var allowed = new HashSet<Guid>();
@@ -71,22 +72,25 @@ internal sealed class RowGrants : HashSet<string>
                 case "all" when root == null && selected == null: all = true; break;
                 case "all" when selected.HasValue: allowed.Add(selected.Value); break;
                 case "subtree" or "all" when root.HasValue:
-                    var pending = new Queue<Guid>();
-                    pending.Enqueue(root.Value);
-                    var visited = new HashSet<Guid>();
-                    while (pending.TryDequeue(out var node))
-                    {
-                        if (!visited.Add(node)) continue;
-                        allowed.Add(node);
-                        if (selected == null)
-                            foreach (var child in children[node]) pending.Enqueue(child);
-                    }
+                    if (selected.HasValue) allowed.Add(selected.Value);
+                    else allowed.UnionWith(context.Subtree(root));
+                    break;
+                case string _ when policies.TryGetValue(scope, out var condition):
+                    conditions.Add(condition.Bind(context, root));
                     break;
             }
         }
         var organizations = allowed.ToArray();
         var personalRows = owned.ToArray();
-        return (org, owner) => all || organizations.Contains(org) || owner == actor && (self || personalRows.Contains(org));
+        Expression<Func<Guid, Guid, bool>> preset = (org, owner) => all || Enumerable.Contains(organizations, org)
+            || owner == actor && (self || Enumerable.Contains(personalRows, org));
+        if (conditions.Count == 0) return preset;
+        var organization = preset.Parameters[0];
+        var matches = conditions.Select(rule => (Expression)Expression.Invoke(rule, organization, preset.Parameters[1]))
+            .Aggregate(Expression.OrElse);
+        if (selected.HasValue)
+            matches = Expression.AndAlso(Expression.Equal(organization, Expression.Constant(selected.Value)), matches);
+        return Expression.Lambda<Func<Guid, Guid, bool>>(Expression.OrElse(preset.Body, matches), preset.Parameters);
     }
 
     // Preserve gate-only paths separately. They can satisfy a sibling's AND, never grant rows by themselves.

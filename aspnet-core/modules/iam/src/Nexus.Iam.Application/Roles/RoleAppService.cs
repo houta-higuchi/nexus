@@ -8,12 +8,14 @@ using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
+using Volo.Abp.Guids;
 using static Nexus.Iam.Errors.RoleErrorCodes;
 
 namespace Nexus.Iam.Roles;
 
 public class RoleAppService : ApplicationService, IRoleAppService
 {
+    private readonly IGuidGenerator ids;
     private readonly IScopedRoleRepository scoped;
     private readonly IManifestRepository manifests;
     private readonly AdministratorGuard guard;
@@ -23,6 +25,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     private readonly IdentitySecurityLogManager audit;
 
     public RoleAppService(
+        IGuidGenerator ids,
         IScopedRoleRepository scoped,
         IManifestRepository manifests,
         AdministratorGuard guard,
@@ -31,6 +34,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         IAdminOperationAccess authorization,
         IdentitySecurityLogManager audit)
     {
+        this.ids = ids;
         this.scoped = scoped;
         this.manifests = manifests;
         this.guard = guard;
@@ -76,8 +80,10 @@ public class RoleAppService : ApplicationService, IRoleAppService
             }).ToArray();
         var contributions = RoleFeatures.Contributions(active);
         var scopes = state.ReadScopes().Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
-        return new RoleFeaturesDto(state.Revision(active), state.Features.Where(available.ContainsKey).ToArray(),
-            available, apis, scopes, contributions, state.MachineSubjects ?? []);
+        var policies = await repository.PoliciesAsync(application, ct);
+        return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
+            available, apis, scopes, contributions, state.MachineSubjects ?? [],
+            policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray());
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
@@ -90,8 +96,31 @@ public class RoleAppService : ApplicationService, IRoleAppService
             .Concat((role.MachineSubjects ?? []).Select(kind => $"subject={kind}")).Concat(
             role.ReadScopes().OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")));
         var before = Describe(state);
+        var policies = await repository.PoliciesAsync(application, ct);
+        RowPolicy? policy = null;
+        if (input.Policy is { } edit)
+        {
+            policy = policies.SingleOrDefault(p => p.Name == edit.Name);
+            if (policy == null)
+            {
+                policy = new RowPolicy(ids.Create(), application, edit.Name);
+                policies.Add(policy);
+            }
+            if (!input.Scopes.ContainsValue(policy.Scope)) throw new BusinessException(IamErrorCodes.InvalidRequest);
+        }
         state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects);
+            input.MachineSubjects, policies);
+        if (policy != null)
+        {
+            policy.Replace(input.Policy!.Version, input.Policy.Condition);
+            if (policy.Version == 1) await repository.AddAsync(policy);
+            await audit.SaveAsync(new AdminSecurityLogContext
+            {
+                ClientId = application, Action = "DataPolicyChanged",
+                ExtraProperties = { ["TargetId"] = policy.Id, ["Before"] = input.Policy.Version.ToString(),
+                    ["After"] = policy.Version.ToString() }
+            });
+        }
         if (state.Version == 1) await repository.AddAsync(state);
         await audit.SaveAsync(new AdminSecurityLogContext
         {

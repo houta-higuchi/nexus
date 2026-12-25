@@ -273,6 +273,36 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.ToTable("RoleFeatures");
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Roles.RowPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Application", "Name")
+                        .IsUnique();
+
+                    b.ToTable("RowPolicies");
+                });
+
             modelBuilder.Entity("Nexus.Iam.Roles.ScopedRoleAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2017,6 +2047,15 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Roles.RowPolicy", b =>
+                {
+                    b.HasOne("Nexus.Iam.Applications.BusinessApplication", null)
+                        .WithMany()
+                        .HasForeignKey("Application")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

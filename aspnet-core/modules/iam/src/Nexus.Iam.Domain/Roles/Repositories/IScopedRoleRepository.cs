@@ -9,6 +9,6 @@ public interface IScopedRoleRepository
     Task<ScopedRoleAssignment> GetAsync(Guid userId, Guid id, CancellationToken ct);
     Task<List<ScopedRoleAssignment>> DepartingAsync(Guid userId, Guid[] remaining, CancellationToken ct);
     Task<Dictionary<Guid, string>> OrganizationsAsync(Guid userId, CancellationToken ct);
-    Task<ILookup<Guid?, Guid>> ChildrenAsync(CancellationToken ct);
+    Task<List<Nexus.Iam.Organizations.Organization>> HierarchyAsync(CancellationToken ct);
     Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct);
 }

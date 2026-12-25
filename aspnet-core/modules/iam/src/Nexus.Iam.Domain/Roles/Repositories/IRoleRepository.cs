@@ -6,6 +6,8 @@ public interface IRoleRepository
 {
     Task<Dictionary<string, HashSet<string>>> RoleFeaturesAsync(string application, string[] features, CancellationToken ct);
     Task<RoleFeatures?> FeaturesAsync(Guid roleId, string application, CancellationToken ct);
+    Task<List<RowPolicy>> PoliciesAsync(string application, CancellationToken ct, string[]? names = null);
+    Task AddAsync(RowPolicy policy);
     Task AddAsync(RoleFeatures features);
     Task<HashSet<string>> DirectFeaturesAsync(Guid userId, string application, CancellationToken ct);
     Task<bool> AllExistAsync(string[] requested, CancellationToken ct);

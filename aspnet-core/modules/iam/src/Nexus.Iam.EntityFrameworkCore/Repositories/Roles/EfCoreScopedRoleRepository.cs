@@ -84,11 +84,10 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
             .OrderBy(o => o.Name).ThenBy(o => o.Id).ToDictionaryAsync(o => o.Id, o => o.Name, ct);
     }
 
-    public async Task<ILookup<Guid?, Guid>> ChildrenAsync(CancellationToken ct)
+    public async Task<List<Nexus.Iam.Organizations.Organization>> HierarchyAsync(CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        var edges = await db.Organizations.Where(o => o.Enabled).Select(o => new { o.ParentId, o.Id }).ToListAsync(ct);
-        return edges.ToLookup(o => o.ParentId, o => o.Id);
+        return await db.Organizations.AsNoTracking().Where(o => o.Enabled).ToListAsync(ct);
     }
 
     public async Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct)

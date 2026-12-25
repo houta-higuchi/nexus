@@ -53,3 +53,5 @@ dotnet test Nexus.slnx --filter FullyQualifiedName~ApplicationContractsTests
 ```
 
 角色功能的 GET 和 PUT 包含按清单贡献项设置的行范围，详见[角色范围设置](../../../../../docs/iam/authorization/data-permission.md#角色范围设置)。本地决策接口与执行入口支持传入选中组织。选中组织只能收窄，不代替当前主体与租户。
+
+角色功能读取的 `policies` 返回同应用共享策略。写入时可附带一个 [RowPolicyInput](Roles/Inputs/RowPolicyInput.cs)，只引用已有策略时无需重传定义。条件组、变量和版本见[共享行策略](../../../../../docs/iam/authorization/data-permission.md#共享行策略)。
