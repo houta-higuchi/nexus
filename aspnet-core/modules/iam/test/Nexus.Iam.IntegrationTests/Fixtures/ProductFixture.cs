@@ -84,13 +84,18 @@ internal sealed class ProductFixture : IAsyncDisposable
             ["Read", "Create", "Edit", "Transfer", "Delete", "Export"], (_, level) => level >= 0));
     }
 
-    public async Task StartAsync()
+    private Product[] seeded = [];
+    private JsonNode manifestSample = null!;
+    public Product[] Seeded { get { return seeded; } }
+    public JsonNode ManifestSample { get { return manifestSample.DeepClone(); } }
+
+    public async Task StartAsync(string? gatewayCredential = null)
     {
         await database.StartPostgreSqlAsync();
         connection = database.Settings["ConnectionStrings:Default"]!;
         var cache = await database.StartRedisAsync();
         iam.Settings["ConnectionStrings:AuthorizationRedis"] = cache.GetConnectionString();
-        (gateway, _) = await FeatureGrantTests.StartAsync(iam, hosts, Configure);
+        (gateway, _) = await FeatureGrantTests.StartAsync(iam, hosts, Configure, gatewayCredential);
         await Inspection.RunAsync<IdentityFixture>(iam.Settings, services =>
             services.Permissions.SeedAsync("R", "系统管理员", ["IAM.Organizations"]));
         admin = (await iam.LoginAsync("admin", iam.Settings["AdminPassword"],
@@ -128,10 +133,11 @@ internal sealed class ProductFixture : IAsyncDisposable
         options.Add("projectId", first, production, "生产一");
         options.Add("projectId", second, supply, "生产二");
         var other = Guid.NewGuid();
-        db.AddRange(new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678", level: 2, projectId: production),
+        seeded = [new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678", level: 2, projectId: production),
             new Product("B", second, other, 2, costAmount: 4200m, customerPhone: "13912346789", projectId: production),
             new Product("C", second, reader, 4), new Product("D", first, reader, 8),
-            new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32, projectId: supply));
+            new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32, projectId: supply)];
+        db.AddRange(seeded);
         db.AddRange(new ProductPart(1, "A", "螺母"), new ProductPart(2, "B", "螺栓"),
             new ProductPart(3, "missing", "孤立"), new ProductPart(4, "E", "外租户主项"),
             new ProductPart(5, "A", "外租户子项", Guid.NewGuid()));
@@ -145,11 +151,14 @@ internal sealed class ProductFixture : IAsyncDisposable
         var published = JsonNode.Parse(manifest.GetRawText())!;
         published["providers"] = new JsonArray("Projects", "Factories");
         var product = published["resources"]!.AsArray().Single(r => r!["code"]!.ToString() == "Product")!;
+        published["variables"] = new JsonArray("currentUser", "assignment");
+        product["organizationField"] = "organizationId";
         product["relations"] = new JsonArray("projectMember");
         var fields = product["fields"]!.AsArray();
         fields.Single(f => f!["code"]!.ToString() == "projectId")!["provider"] = "Projects";
         fields.Single(f => f!["code"]!.ToString() == "organizationId")!["provider"] = "Factories";
         published["executors"] = new JsonArray("Clearance");
+        manifestSample = published;
         using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", published))
             .EnsureSuccessStatusCode();

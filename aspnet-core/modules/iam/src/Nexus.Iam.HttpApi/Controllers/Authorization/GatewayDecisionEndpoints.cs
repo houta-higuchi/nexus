@@ -10,7 +10,12 @@ public static class GatewayDecisionEndpoints
                     : handler.RoutesAsync(context, application));
         app.MapPost("/authorization/v1/decisions",
             (GatewayDecision handler, Machines.MachineDecision machines, HttpContext context) =>
-                machines.Authenticate(context) is { } executor ? machines.DecideAsync(context, executor)
-                    : handler.DecideAsync(context));
+            {
+                var executor = machines.Authenticate(context);
+                if (executor == null) return handler.DecideAsync(context);
+                return executor["ReadApi"] == null
+                    ? machines.DecideAsync(context, executor)
+                    : handler.DecideAsync(context, executor);
+            });
     }
 }

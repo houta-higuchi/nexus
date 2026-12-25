@@ -36,9 +36,10 @@ public sealed class FeatureGrantTests
     }
 
     internal static async Task<(HttpClient, GatewayAuthorizationTests.Target)> StartAsync(
-        AdminFixture fixture, TestEnvironment hosts, Action<IServiceCollection>? configureApi = null)
+        AdminFixture fixture, TestEnvironment hosts, Action<IServiceCollection>? configureApi = null,
+        string? gatewayCredential = null)
     {
-        var credential = GatewayLogin.ConfigureCredential(fixture.Settings);
+        var credential = gatewayCredential ?? GatewayLogin.ConfigureCredential(fixture.Settings);
         await fixture.StartAsync(configureApi: configureApi);
         using var auth = fixture.Auth();
         await fixture.LoginSessionAsync(auth, "reader");

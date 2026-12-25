@@ -41,6 +41,7 @@ internal sealed class Product
     [PermissionField("projectId", "controlled")]
     public Guid ProjectId { get { return _projectId; } }
     public int Level { get { return _level; } }
+    [PermissionField("owner", "protected")]
     public Guid OwnerId { get { return _ownerId; } }
     public Guid? TenantId { get { return _tenantId; } }
     [PermissionField("quantity", "ordinary")]

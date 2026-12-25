@@ -16,11 +16,43 @@ public sealed class RowCondition
     private bool requiresMembership;
     public bool RequiresMembership { get { return requiresMembership; } }
     private readonly Predicate predicate;
+    private readonly JsonElement definition;
 
     public RowCondition(JsonElement rule)
     {
         var remaining = 64;
         predicate = Read(rule, 1, ref remaining);
+        definition = rule.Clone();
+    }
+
+    // Only the validated currentUser comparison and projectMember have the same shape on the wire.
+    public (JsonElement Condition, JsonElement Bindings) BindProtocol(RowContext context, Guid assignment)
+    {
+        var bindings = new Dictionary<string, object>
+        {
+            ["assignment"] = new { type = "id", values = context.Subtree(assignment) }
+        };
+        Validate(definition);
+        var boundary = new { type = "comparison", field = "organizationId", @operator = "in", binding = "assignment" };
+        var condition = new { type = "and", children = new object[] { boundary, definition } };
+        return (JsonSerializer.SerializeToElement(condition), JsonSerializer.SerializeToElement(bindings));
+
+        void Validate(JsonElement node)
+        {
+            switch (node.GetProperty("type").GetString())
+            {
+                case "and" or "or":
+                    foreach (var child in node.GetProperty("children").EnumerateArray()) Validate(child);
+                    break;
+                case "relation" when node.GetProperty("name").GetString() == "projectMember":
+                    break;
+                case "comparison" when node.GetProperty("field").GetString() == "owner" &&
+                    node.GetProperty("operator").GetString() == "eq" && node.GetProperty("binding").GetString() == "currentUser":
+                    bindings["currentUser"] = new { type = "id", values = new[] { context.Actor } };
+                    break;
+                default: throw Invalid();
+            }
+        }
     }
 
     public Expression<Func<Guid, Guid, bool>> Bind(RowContext context, Guid? assignment)

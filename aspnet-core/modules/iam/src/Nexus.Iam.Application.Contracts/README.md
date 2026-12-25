@@ -22,6 +22,8 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 [IAdminDecision](Authorization/IAdminDecision.cs) 是网关预判和服务复核在 IAM 内使用的本地决策接口。授权组件从可信上下文和实际声明取得参数，许可时返回本次有效权限集，缺少资格时返回空引用。它不发布为 HTTP 服务，也不接收前端提供的授权结果。
 
+[只读计划](Authorization/IAdminReadPlan.cs)用于将一次已通过的端点授权转换为协议 1.0 的单个 Read 计划。调用方传入本次协商的能力。缺少该接口、缺能力或不能完整表达本地限制时拒绝服务阶段的决策。参见[用户服务决策](../../../../../docs/iam/authorization/integration.md#iam-用户服务决策)。
+
 使用旧版 PermissionNames 或 InitialPermissions 的 .NET 调用方需引用本项目，改用 `Nexus.Iam.Permissions` 下的对应类型并重新编译。已有权限字符串保持不变。
 
 ## 按调用方查找 DTO

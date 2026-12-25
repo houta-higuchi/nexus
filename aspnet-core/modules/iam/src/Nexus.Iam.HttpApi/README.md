@@ -18,7 +18,7 @@
 
 ## 管理路由与预判
 
-[独立协议入口](Controllers/Authorization/GatewayDecisionEndpoints.cs)只接受受信网关调用，限定 IAM 用户模式。目录按已声明的实际管理端点生成。预判及业务请求分别调用 [AdminSession](Controllers/Authorization/AdminSession.cs) 验证用户凭据，共用管理操作授权服务。凭据配置与协议范围见[管理入口接入](../../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
+[独立协议入口](Controllers/Authorization/GatewayDecisionEndpoints.cs)对 IAM 用户模式分别校验网关凭据和[受限只读服务执行器](../../../../../docs/iam/authorization/integration.md#iam-用户服务决策)。目录按已声明的实际管理端点生成。预判及业务请求分别调用 [AdminSession](Controllers/Authorization/AdminSession.cs) 验证用户凭据，共用管理操作授权服务。凭据配置与协议范围见[管理入口接入](../../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
 
 ## 装配和验证
 

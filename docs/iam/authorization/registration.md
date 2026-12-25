@@ -37,7 +37,8 @@
       }
     }]
   }],
-  "providers":["Factories"]
+  "providers":["Factories"],
+  "variables":["currentUser","assignment"]
 }
 ```
 

@@ -25,6 +25,13 @@ public readonly struct FieldRead
             ? new FieldRead(Level.Masked, mask) : default;
     }
 
+    public (string Read, string? Mask) Describe() => level switch
+    {
+        Level.Plain => ("plain", null),
+        Level.Masked => ("masked", mask),
+        _ => ("hidden", null)
+    };
+
     internal FieldRead Union(FieldRead other)
     {
         if (level == Level.Plain || other.level == Level.Hidden) return this;
