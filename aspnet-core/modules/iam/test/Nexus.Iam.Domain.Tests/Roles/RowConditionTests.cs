@@ -113,4 +113,38 @@ public sealed class RowConditionTests
         Assert.False(Decide(first)(organization, first));
         Assert.True(previous(organization, first));
     }
+
+    [Fact]
+    public void Protocol_bindings_keep_the_assignment_boundary_and_resolve_the_current_user_per_execution()
+    {
+        var tree = new OrganizationTree([]);
+        var first = tree.Add(Guid.NewGuid(), "一厂", "工厂", null);
+        var team = tree.Add(Guid.NewGuid(), "一车间", "车间", first.Id);
+        var second = tree.Add(Guid.NewGuid(), "二厂", "工厂", null);
+        var rule = new RowCondition(JsonSerializer.Deserialize<JsonElement>("""
+            {"type":"or","children":[
+                {"type":"comparison","field":"owner","operator":"eq","binding":"currentUser"},
+                {"type":"relation","name":"projectMember"}
+            ]}
+            """));
+        foreach (var assignment in new[] { first, second })
+        {
+            var user = Guid.NewGuid();
+            var context = new RowContext(user, first.Id, [first, team, second], new TestClock());
+            var (condition, bindings) = rule.BindProtocol(context, assignment.Id);
+            var children = condition.GetProperty("children");
+            Assert.Equal("and", condition.GetProperty("type").GetString());
+            Assert.Equal("organizationId", children[0].GetProperty("field").GetString());
+            Assert.Equal("in", children[0].GetProperty("operator").GetString());
+            var boundary = bindings.GetProperty(children[0].GetProperty("binding").GetString()!);
+            Assert.Equal(assignment == first ? [first.Id, team.Id] : new[] { second.Id },
+                boundary.GetProperty("values").Deserialize<Guid[]>()!);
+            Assert.Equal("or", children[1].GetProperty("type").GetString());
+            var match = children[1].GetProperty("children");
+            Assert.Equal("projectMember", match[1].GetProperty("name").GetString());
+            var me = bindings.GetProperty(match[0].GetProperty("binding").GetString()!);
+            Assert.Equal("id", me.GetProperty("type").GetString());
+            Assert.Equal([user], me.GetProperty("values").Deserialize<Guid[]>()!);
+        }
+    }
 }

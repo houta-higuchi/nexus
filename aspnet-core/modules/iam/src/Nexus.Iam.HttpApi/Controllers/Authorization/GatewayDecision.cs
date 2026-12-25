@@ -65,9 +65,15 @@ internal sealed class GatewayDecision
         }
     }
 
-    public async Task<IResult> DecideAsync(HttpContext http)
+    public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection? executor = null)
     {
-        if (!Authenticate(http)) return Failure(http, 401, "Caller");
+        if (executor == null && !Authenticate(http)) return Failure(http, 401, "Caller");
+        if (executor != null && (executor["Application"] != "IAM" || executor["UserHttp"] != "true" ||
+            executor["Stage"] != "service" || executor["TaskApi"] != null || executor["Delegation"] != null ||
+            executor["ClientId"] != null || executor["Worker"] != null || executor["Source"] != null))
+            return Failure(http, 403, "Operation");
+        var stage = executor == null ? "gateway" : "service";
+        var capabilities = new HashSet<string>(StringComparer.Ordinal);
         var ct = http.RequestAborted;
         if (!http.Request.HasJsonContentType()) return Failure(http, 400, "Request");
         string? api;
@@ -77,11 +83,17 @@ internal sealed class GatewayDecision
             var body = await http.Request.ReadFromJsonAsync<JsonElement>(ct);
             api = body.GetProperty("api").GetString();
             revision = body.GetProperty("revision").GetString();
+            foreach (var value in body.GetProperty("capabilities").EnumerateArray())
+            {
+                if (value.GetString() is not { Length: > 0 } name || !capabilities.Add(name))
+                    return Failure(http, 400, "Request");
+            }
             if (body.GetProperty("schemaVersion").GetString() != "1.0" || string.IsNullOrWhiteSpace(api)
-                || string.IsNullOrWhiteSpace(revision) || body.GetProperty("capabilities").GetArrayLength() != 0
+                || string.IsNullOrWhiteSpace(revision) || executor == null && capabilities.Count != 0
                 || body.EnumerateObject().Count() != 8)
                 return Failure(http, 400, "Request");
-            if (body.GetProperty("application").GetString() != "IAM" || body.GetProperty("stage").GetString() != "gateway"
+            if (body.GetProperty("application").GetString() != "IAM" || body.GetProperty("stage").GetString() != stage
+                || executor != null && executor["ReadApi"] != api
                 || body.GetProperty("mode").GetString() != "user" || body.GetProperty("operation").GetString() != api)
                 return Failure(http, 403, "Operation");
         }
@@ -91,7 +103,10 @@ internal sealed class GatewayDecision
         }
         try
         {
-            using var unit = units.Begin(isTransactional: false);
+            using var unit = executor == null ? units.Begin(isTransactional: false) : units.Begin(new AbpUnitOfWorkOptions
+            {
+                IsTransactional = true, IsolationLevel = System.Data.IsolationLevel.RepeatableRead
+            });
             if (routes.Version(await catalog.RevisionAsync(ct)) != revision)
                 return Failure(http, 409, "Revision");
             if (routes.Find(api) is not { } action) return Failure(http, 403, "Operation");
@@ -101,17 +116,23 @@ internal sealed class GatewayDecision
             if (status != 200) return Failure(http, status, "Subject");
             using var principal = principals.Change(http.User);
             var grants = await access.RequireEndpointAsync(action, null, ct);
+            JsonElement[] plans = [];
+            if (executor != null)
+            {
+                if (grants is not IAdminReadPlan decision) return Failure(http, 403, "Operation");
+                plans = [decision.RequireReadPlan(capabilities)];
+            }
             await unit.CompleteAsync(ct);
             var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
                 subject = http.User.FindFirst(AbpClaimTypes.UserId)!.Value,
-                revision, api, grants = grants.Order(StringComparer.Ordinal)
+                revision, api, stage, plans, grants = grants.Order(StringComparer.Ordinal)
             })));
             var decisionId = Guid.NewGuid().ToString("N");
             return Results.Ok(new
             {
                 schemaVersion = "1.0", decisionId, revision, snapshot,
-                stage = "gateway", api, operation = api, plans = Array.Empty<object>()
+                stage, api, operation = api, plans
             });
         }
         catch (AbpAuthorizationException)

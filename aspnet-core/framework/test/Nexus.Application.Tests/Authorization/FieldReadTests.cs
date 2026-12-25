@@ -132,4 +132,13 @@ public sealed class FieldReadTests
             derived: new Dictionary<string, string[]> { ["prefix"] = ["phone"] });
         Assert.Equal(included, fields.ContainsKey("prefix"));
     }
+
+    [Fact]
+    public void Protocol_field_access_reports_the_effective_limit_and_only_applicable_masks()
+    {
+        Assert.Equal(("masked", "Phone"), FieldRead.For("sensitive", "masked", "plain", "Phone").Describe());
+        Assert.Equal(("plain", (string?)null), FieldRead.For("ordinary", "plain", null, "Phone").Describe());
+        Assert.Equal(("hidden", (string?)null), FieldRead.For("sensitive", "plain", null, "Phone").Describe());
+        Assert.Equal(("hidden", (string?)null), FieldRead.For("protected", "plain", "plain").Describe());
+    }
 }

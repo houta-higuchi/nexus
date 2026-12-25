@@ -126,6 +126,17 @@ uv run --with openapi-spec-validator --with openapi-schema-validator --with pyya
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ManifestTests|FullyQualifiedName~Architecture'
 ```
 
+## 跨语言策略一致性
+
+上面的静态检查也核对[固定向量](../../../../../docs/iam/authorization/policy-vectors.json)与协议文档，验证清单、请求和响应的正反例。以下命令从 `aspnet-core/` 执行。首项为离线单元测试，第二项使用隔离 PostgreSQL、Redis、认证中心、IAM 和 WebGateway。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~PolicyVectorTests
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~PolicyConformanceTests
+```
+
+[样例读取器](Authorization/PolicyReader.cs)仅实现测试所需的单分支 Read 子集。[商品测试](Products/PolicyConformanceTests.cs)把同一份发布清单和初始化记录交给公开服务计划及本地商品执行，按可见标识和响应字段比较。不能将样例或任一测试凭据用于生产。
+
 ## 跨实例授权失效
 
 [授权集成测试](Authorization/) 使用额外的独立 Redis 以及 `rabbitmq:4.2.9-management`，容器通过随机映射端口与临时凭据隔离，测试不使用外部代理。验证缓存命中、共享角色和成员撤权、应用停用、授权缓存故障、权威版本不可用、事务回滚及消息载荷。在 `aspnet-core/` 下执行以下专项。

@@ -8,13 +8,20 @@ using Volo.Abp.Authorization;
 
 namespace Nexus.Iam.Authorization;
 
-internal sealed class RowGrants : HashSet<string>
+internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
 {
     public readonly RowAuthorization Rows;
 
-    private RowGrants(IEnumerable<string> grants, RowAuthorization rows) : base(grants, StringComparer.Ordinal)
+    private readonly Func<IReadOnlySet<string>, JsonElement>? readPlan;
+
+    public JsonElement RequireReadPlan(IReadOnlySet<string> capabilities) =>
+        readPlan?.Invoke(capabilities) ?? throw new AbpAuthorizationException();
+
+    private RowGrants(IEnumerable<string> grants, RowAuthorization rows,
+        Func<IReadOnlySet<string>, JsonElement>? readPlan) : base(grants, StringComparer.Ordinal)
     {
         Rows = rows;
+        this.readPlan = readPlan;
     }
 
     public static RowGrants? Create(Guid actor, Guid? tenant, Guid? selected, HashSet<string> grants,
@@ -32,6 +39,7 @@ internal sealed class RowGrants : HashSet<string>
         var fields = new Dictionary<(string, string, string), FieldPlan>();
         var previewFields = new Dictionary<(string, string, string, string), FieldPlan>();
         var previews = new Dictionary<(string, string, string), Dictionary<string, Func<Guid, Guid, bool>>>();
+        Func<IReadOnlySet<string>, JsonElement>? describe = null;
         foreach (var use in uses)
         {
             var declared = api.GetProperty("uses").EnumerateArray().SingleOrDefault(u =>
@@ -78,7 +86,7 @@ internal sealed class RowGrants : HashSet<string>
             .ToDictionary(r => r.GetProperty("code").GetString()!, r => r.GetProperty("parent").GetString()!);
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
             selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory,
-            previewFields: previewFields, projectPlans: projectPlans));
+            previewFields: previewFields, projectPlans: projectPlans), describe);
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields, Expression<Func<Guid, Guid, Guid, bool, bool>>? Related) Compile(JsonElement target,
             JsonElement declared, string[] readFields, string[]? exportFields = null)
@@ -118,6 +126,19 @@ internal sealed class RowGrants : HashSet<string>
                     var predicate = Range(actor, selected, feature, scope, [source], context, policies).Compile(preferInterpretation: true);
                     var grantsForSource = readable.ToDictionary(f => f.Code, f => FieldRead.For(
                         f.Classification, f.Ceiling, source.Range("IAM:" + feature, RoleFeatures.FieldKey(scope, f.Code)), f.Mask));
+                    // Export only a complete single-source Read. Never replace local-only limits with "all".
+                    if (uses.Length == 1 && api.GetProperty("uses").GetArrayLength() == 1 &&
+                        target.GetProperty("operation").GetString() == operation && target.GetProperty("code").GetString() == operation &&
+                        declared.GetProperty("action").GetString() == "Read" &&
+                        target.GetProperty("linkedFeatures").ValueKind == JsonValueKind.String &&
+                        target.GetProperty("linkedFeatures").GetString() == feature && matches.Length == 1 &&
+                        !requireOwnership && selected == null && tenant == null && mandatory.Count == 0 &&
+                        source.Organization is Guid assignment &&
+                        policies.TryGetValue(source.Range("IAM:" + feature, scope)!, out var policy))
+                    {
+                        describe = capabilities => ServiceReadPlan.Bind(module, declared, grantsForSource, policy,
+                            context, assignment, capabilities);
+                    }
                     bool Granted(string code, string classification, string capability) => classification == "ordinary" ||
                         classification is "controlled" or "sensitive" &&
                         source.Range("IAM:" + feature, RoleFeatures.FieldKey(scope, code) + "/" + capability) == capability;

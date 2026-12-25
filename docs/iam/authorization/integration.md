@@ -35,6 +35,22 @@
 
 真实 Python 接入验收为 `BLOCKED`，当前工作树缺少 `fast-api/knowledgebase/` 工程。此示例未连接真实向量库或模型。
 
+## IAM 用户服务决策
+
+IAM 用户模式下，网关和目标服务分别以独立调用凭据向 `POST /authorization/v1/decisions` 发起决策。网关的 `stage=gateway` 请求不声明行执行能力，成功时 `plans` 为空。目标服务独立核对同一已发布清单和当前路由版本。仅启用一个明确登记的只读操作时，在 IAM API 受控配置的 `Authorization:MachineExecutors:<执行器名>` 节点设置下列值。
+
+| 配置 | 值 |
+| --- | --- |
+| Application、Stage、UserHttp | 分别为 `IAM`、`service`、`true` |
+| ReadApi | 已登记的单一 API 编码，当前要求与业务操作编码相同 |
+| Sha256 | 该执行器独立随机凭据的 SHA-256 十六进制摘要。调用时以 Bearer 提交原凭据，用户证明通过 `X-Nexus-Subject-Proof` 独立传递 |
+
+当前实现支持单个受控 Read 用途、单一贡献功能与一份组织任职下的共享条件组。清单声明 `organizationField=organizationId` 和变量 `assignment`。规则可用非空 and、or 嵌套组合 `owner eq currentUser` 和 `projectMember`，相应字段为 id，变量和关系均须登记。分配组织及下级组织解析为 `in` 参数。本地执行器用已认证主体确认非空项目的当前成员关系。租户隔离、软删除等业务约束仍由接入服务执行。
+
+请求中的 `capabilities` 逐项声明组合、比较、具名关系和掩码能力。例如隔离商品使用 `["and","or","comparison","relation:projectMember","mask:Phone"]`。服务端返回当前授权分支的有效读取级别和脱敏方式，不授予写入或其他字段操作。多来源、额外用途、附加资格限制无法完整编码时拒绝。已配置的强制执行器依赖本地代码，当前不能转换成 1.0 表达式，因此拒绝公开服务计划，本地执行继续严格应用该约束。未配置执行器时不开放服务阶段决策。
+
+调用方或主体证明无效返回 401，能力不足、调用越界或授权不成立返回 403，目录过期返回 409。失败响应没有计划。隔离商品路由只存在于测试宿主。下方 Sales 示例描述通用协议和固定输入，不能直接作为已注册的 IAM 生产入口调用。
+
 ## 服务端示例
 
 假定 [Sales 清单](registration.md) 已生效，张三持有一厂角色，仅可读取一厂内本人或本人项目的订单。网关对相同入口发起 stage 为 gateway 的决策。以下为服务复核的 DecisionRequest，省略实际 HTTP 凭据。
@@ -74,7 +90,7 @@ Decision 样例如下。分支内保留角色绑定的工厂边界。mandatory �
 
 ## 表达协议 1.0
 
-下列是跨语言一致性建议，供各适配器契约测试。OpenAPI 负责结构，以下约束还需语义校验。运行端只接受已协商版本。新增不兼容节点升级协议，未知规则不可忽略。
+执行组件按下列规则做跨语言一致性测试。OpenAPI 负责结构，以下约束还需语义校验。运行端只接受已协商版本。新增不兼容节点升级协议，未知规则不可忽略。
 
 | 元素 | 语义 |
 | --- | --- |
@@ -83,10 +99,16 @@ Decision 样例如下。分支内保留角色绑定的工厂边界。mandatory �
 | 类型 | ID 与字符串区分大小写、按原值精确比较，不自动裁剪、折叠或跨类型转换。无序类型只接受相等、集合与空值测试 |
 | 数值与时间 | 线上的 values 使用字符串。integer 为十进制整数，decimal 为十进制精确值，禁止浮点近似比较。boolean 仅 true 或 false。instant 使用带偏移的 RFC 3339 时刻并转 UTC，date 使用 YYYY-MM-DD。业务日期按明确业务时区计算 |
 | 空值 | 除显式空值测试外，遇到 null 一律不匹配，包括 ne。字段不存在、参数缺失和类型不符属于无效规则，不能当成 null |
-| 变量与关系 | IAM 按单次分配解析动态变量为 bindings。relation 按登记名称调用本地适配器，用已验证身份和当前资源判断。无法确认关系即停止执行。清单中的强制条件常量来自 mandatoryBindings |
+| 变量与关系 | IAM 按单次分配解析动态变量为 bindings。relation 按登记名称调用本地适配器，用已验证身份和当前资源判断。无法确认关系即停止执行。当前 IAM 通过独立资格维护强制条件。清单中的 mandatory 和 mandatoryBindings 仍保留在协议中，发布时拒绝内嵌值 |
 | 字段 | masked 必须指定可执行的掩码。按用途取 fieldCeiling、系统约束和行分支许可的交集。普通字段在分支未单列时继承用途内的资源许可，受控或敏感字段缺省关闭。只允许清单规定的操作，实际输出按[字段规则](field-permission.md)合并 |
 
 ## 跨语言验收向量
+
+下载[固定输入与预期结果](policy-vectors.json)。`manifest`、`request`、`decision` 分别按 OpenAPI 的 Manifest、DecisionRequest 和 Decision 读取。Sales 和示例版本号用于离线适配器验证。绑定名 `me`、`plant` 对应清单变量 `currentUser`、`assignment` 在本次分配解析出的值。实际执行须使用经过认证的主体和实时关系。
+
+1. 对 `rows` 按记录编号执行完整计划。项目成员查询读取测试上下文的 `projects`，结果与 `expected` 比对，包括键是否出现。掩码 Phone 保留合法 11 位数字的前三位和后四位，中间替换为四个星号。无效格式输出四个星号。
+2. 对 `comparisons` 中每一项独立增加类型为 `fieldType` 的受控字段 `sample`，填入 `value`。合入该项可选的 `bindings`，用 `condition` 替换计划的 `mandatory`，检查 V1 是否匹配 `matches`。另将 decimal 参数类型改为 string，应拒绝执行。
+3. 对 `rejections` 每项从原样例重新开始。按 `path` 的属性名和零起始数组下标定位，替换为 `value`。即使记录集为空也必须拒绝整份计划。结构校验无法代替字段映射、变量类型、关系登记和执行能力检查。
 
 每个执行组件必须对相同输入得到相同结果。由服务端验证的 U1 参与 P1，未参与 P2。四条记录都带同一手机号，结果按示例执行。
 
@@ -102,4 +124,4 @@ Decision 样例如下。分支内保留角色绑定的工厂边界。mandatory �
 | V8 | 2026-12-25T08:00:00+08:00 与 2026-12-25T00:00:00Z | 作为 instant 相等 |
 | V9 | 未知运算符、空 AND、缺掩码、未登记关系、缺字段映射 | 整个计划拒绝执行 |
 
-Python 侧遵守[项目约定](../../../fast-api/AGENTS.md)，文件与 IAM 均通过公开契约访问。向量检索还须限制候选、重排、引用和缓存范围。本轮只给出协议与验收输入，其他语言 SDK 和真实服务互操作尚未实施。
+Python 侧遵守[项目约定](../../../fast-api/AGENTS.md)，文件与 IAM 均通过公开契约访问。向量检索还须限制候选、重排、引用和缓存范围。其他语言 SDK 和真实服务互操作尚未实施。
