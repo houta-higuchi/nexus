@@ -22,7 +22,7 @@ IAM 目录查询、批量覆盖和审计，网关目录版本确认，IAM Admin 
 
 ## 最终实施结果
 
-进行中。
+按工单实施并通过专项验证。参见[API 管理](../api-permission.md#api-管理)。管理端按应用、模块读取目录，分组与关键词在模块快照内检索。批量写入限定同一模块，每批最多 100 个编码。角色列显示单个角色满足的用户功能条件，不代表某个用户的最终准入。网关部署路由与实际代理目标保持原有来源，清单版本用于通知重新匹配。未接入的调用方式保持关闭。未改共享数据库，未执行后端全量回归。
 
 ### 实施与验证过程
 
@@ -41,3 +41,4 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 \
 ```
 
 - T21 · 在 apps/iam-admin 执行 `corepack pnpm test`，Chrome 41/41 通过，无跳过。运行已有用户管理场景时 Vite 报 ResizeObserver 通知，未导致用例失败。`corepack pnpm build` 生产构建通过。
+- Static Analysis · 在 aspnet-core 执行 `dotnet test test/Nexus.Architecture.Tests -m:1 --no-restore`，158/158 通过，无跳过。文档相对路径和 Git 空白检查通过。
