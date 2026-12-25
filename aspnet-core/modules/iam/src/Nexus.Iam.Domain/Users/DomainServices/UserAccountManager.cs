@@ -33,8 +33,19 @@ public class UserAccountManager : DomainService
     }
 
     public async Task<UserChange> SaveAsync(Guid? id, string? userName, string? displayName, string? contactEmail,
-        string? contactPhone, string? password, CancellationToken ct)
+        string? contactPhone, string? password, CancellationToken ct, IReadOnlySet<string>? submitted = null)
     {
+        var existing = id.HasValue ? await users.FindByIdAsync(id.Value.ToString()) : null;
+        if (id.HasValue && (existing == null || existing.IsDeleted)) return new UserChange(UserResult.Missing);
+        if (existing != null && submitted != null)
+        {
+            if (submitted.Count == 0) return new UserChange(UserResult.Invalid);
+            if (!submitted.Contains("userName")) userName = existing.UserName;
+            if (!submitted.Contains("name")) displayName = existing.Name;
+            if (!submitted.Contains("email")) contactEmail = UserEmail.EmailOrNull(existing.Id, existing.Email);
+            if (!submitted.Contains("phoneNumber")) contactPhone = existing.PhoneNumber;
+        }
+
         var login = userName?.Trim();
         var name = displayName?.Trim();
         var email = string.IsNullOrWhiteSpace(contactEmail) ? null : contactEmail.Trim();
@@ -52,8 +63,7 @@ public class UserAccountManager : DomainService
 
         var userId = id ?? ids.Create();
         email ??= UserEmail.EmptyEmail(userId);
-        var user = id == null ? new IdentityUser(userId, login, email) : await users.FindByIdAsync(userId.ToString());
-        if (user == null || user.IsDeleted) return new UserChange(UserResult.Missing);
+        var user = existing ?? new IdentityUser(userId, login, email);
         user.Name = name;
         if (user.PhoneNumber != phone) user.SetPhoneNumber(phone, false);
         if (user.UserName != login && !WriteSucceeded(await users.SetUserNameAsync(user, login)))

@@ -104,7 +104,8 @@ public class RoleAppService : ApplicationService, IRoleAppService
                 var code = api.GetProperty("code").GetString()!;
                 var permissions = application == "IAM" && code == "IAM.User.AssignRoles"
                     ? OperationPermissionAttribute.Find<IUserAppService>(nameof(IUserAppService.AssignRolesAsync))!.Permissions.ToArray()
-                    : Array.Empty<string>();
+                    : application == "IAM" && code is "IAM.User.List" or "IAM.User.Get" or "IAM.User.Update"
+                        ? new[] { Nexus.Iam.Permissions.IamPermissions.Users } : Array.Empty<string>();
                 return new FeatureApiDto(code, api.GetProperty("name").GetString()!,
                     api.GetProperty("enabled").GetBoolean() &&
                     api.GetProperty("subjects").EnumerateArray().Any(s => s.GetString() == "user"),
@@ -114,12 +115,14 @@ public class RoleAppService : ApplicationService, IRoleAppService
         var contributions = RoleFeatures.Contributions(active);
         var settings = state.ReadScopes();
         var options = RoleFeatures.ReadOptions(active);
+        var writeOptions = RoleFeatures.WriteOptions(active);
+        var writes = writeOptions.Where(key => settings.GetValueOrDefault(key + "/write") == "write").ToArray();
         var reads = settings.Where(pair => options.ContainsKey(pair.Key)).ToDictionary();
         var scopes = settings.Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
         var policies = await VisiblePoliciesAsync(state, boundary, ct);
         return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
             available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options,
-            policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray());
+            policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray(), writes, writeOptions);
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
@@ -151,12 +154,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
             await delegation.RequireAsync(WithinPolicies(input.Scopes.Values, policies) && input.MachineSubjects.Length == 0 &&
                 state.MachineSubjects is not { Length: > 0 });
         var active = await manifests.CurrentAsync(application, ct);
-        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads))
+        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads, input.Writes))
             await delegation.RequireAsync(!(await delegation.BeneficiaryRolesAsync(ct)).Contains(id));
         if (policy is { Version: > 0 })
             await delegation.RequirePolicyEditAsync(policy, boundary, ct);
         state.Replace(active, input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects, input.Reads, policies);
+            input.MachineSubjects, input.Reads, policies, input.Writes);
         if (policy != null)
         {
             policy.Replace(input.Policy!.Version, input.Policy.Condition);

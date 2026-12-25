@@ -41,7 +41,7 @@
 
 ## 真实接入约束
 
-[IAM 用户更新输入](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Users/Inputs/UpdateUserInput.cs) 同时接收登录名、姓名、邮箱和手机号。试点需先建立提交字段存在性和部分修改语义，验证只改姓名不会清空手机号，手机号脱敏角色提交手机号则整体拒绝。[File 存储契约](../../file/upload/openapi.yaml) 中的只写凭据继续成对处理，普通字段配置不能令其回显。
+[IAM 用户更新输入](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Users/Inputs/UpdateUserInput.cs) 同时接收登录名、姓名、邮箱和手机号。[用户资料试点](#用户资料试点)按实际提交的字段检查写入权限，未提交项保留原值。[File 存储契约](../../file/upload/openapi.yaml) 中的只写凭据继续成对处理，普通字段配置不能令其回显。
 
 ## 角色字段读取配置
 
@@ -50,3 +50,19 @@
 - `hidden` 为缺省值。只有用途与字段均允许时才可选 `masked` 或 `plain`。管理员只能选择级别，无法指定掩码代码。普通字段继承用途上限，系统保护字段不在选项中。
 - 只在字符串字段声明掩码。Phone 保留 11 位号码的前 3 后 4 位。Email 保留首个英文字母或数字及域名。IdCard 保留 18 位证件号前 3 后 4 位。BankCard 保留 12 至 19 位数字的末 4 位。Name 保留首个字符，其余替换为星号。Fixed 和格式不符或过短的输入统一返回 `****`。可见空值保持 null，数值字段不能使用字符串掩码。
 - [隔离商品接口](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)的 `GET /api/iam/products/cards`、`GET /api/iam/products/cards/{name}` 分别使用列表和详情用途。行提示仅包含同一快照下允许的操作标识。详情和编辑加载均发出独立请求。商品接口只装配在隔离测试宿主。
+
+## 用户资料试点
+
+只在隔离环境使用[试点清单](user-profiles.json)。在空目录中通过受限发布者向 `PUT /authorization/v1/applications/IAM/modules/UserProfiles/manifest` 发布完整示例。已有应用目录先按[清单升级说明](registration.md)核对版本及冲突。离线比对清单使用独立编码，避免提前启用。试点前，原列表和更新仍按内置权限执行，新增详情关闭。一旦登记任一试点 API 编码，另外两个缺失时拒绝，退役和撤销授权不恢复旧路径。
+
+管理员在「角色管理 → 业务功能」选择 IAM。系统管理员角色不可编辑，另设办理角色，保留 IAM.Access、IAM.Users 和管理委派约束。对目标用户按主组织与用户 ID 判断用途范围，先过滤再统计分页。没有有效主组织的记录不可编辑。试点仅控制用户资料，创建、状态、密码和角色分配仍有各自原操作约束。
+
+| 操作 | 功能和范围 | 结果 |
+| --- | --- | --- |
+| GET /api/iam/users | User.View 的 User/Read/List | 用户名、姓名和原有管理状态。按本行许可返回联系人及操作提示 |
+| GET /api/iam/users/{id} | User.View 的 User/Read/Detail | 重新鉴权，独立配置详情读取。不可见为 404 |
+| PUT /api/iam/users/{id} | User.Edit 的 User/Read/Visibility 和 User/Edit/Save | 分别指定可见与可编辑范围。姓名继承编辑范围，不能改登录名。邮箱和手机号需单独授予写入 |
+
+角色功能 GET 的 `writeOptions` 和 `writes` 分别列出可选与已选的受控、敏感编辑字段。PUT 与 `reads` 一起提交 `writes` 数组，省略即移除显式编辑许可。键与读取一样按用途追加字段名，例如 `User.Edit/IAM.User.Update/User/Edit/Save/phoneNumber`。字段须在用途的发布上限内且已给该角色选择范围。姓名可编辑、电话仅脱敏的客服在列表和详情对 phoneNumber 选择「脱敏」，不勾选该字段写入。
+
+试点响应逐行返回 `allowedActions`、`writableFields` 与 `maskedFields`。隐藏的联系方式省略，可见空值为 null。表单不以掩码填充写入输入。原有全量编辑客户端应改为按需提交，例如 `{"name":"李四"}`。越权提交原值、空值或同时修改其他字段都返回 403，整次不落库。安全审计可查 UserFieldWriteDenied，记录目标 ID，不记录提交的号码。

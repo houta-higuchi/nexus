@@ -771,3 +771,51 @@ test('管理委派分别保存可维护和可代授角色，加载和校验失�
   await dialog.waitFor({ state: 'hidden' });
   assert.deepEqual(submissions, [input]);
 });
+
+test('试点用户的表格、详情和编辑分别按本次授权展示，保存不发送掩码或隐藏字段', async (t) => {
+  const record = {
+    ...user, phoneNumber: '138****5678', maskedFields: ['phoneNumber'], writableFields: ['name'],
+    allowedActions: ['IAM.User.Get', 'IAM.User.Update'],
+  };
+  delete record.email;
+  const hidden = { ...record, ...other, allowedActions: [], writableFields: [], maskedFields: [] };
+  delete hidden.email;
+  delete hidden.phoneNumber;
+  const { page, row, writes } = await openUsers(t, { items: [record, hidden] });
+  assert.match(await row.innerText(), /138\*{4}5678/);
+  const otherRow = page.getByRole('row').filter({ hasText: 'brian' });
+  assert.doesNotMatch(await otherRow.innerText(), /138\*{4}|编辑|详情/);
+  let reads = 0;
+  await page.route(`**/api/iam/users/${user.id}`, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    reads++;
+    if (reads === 3) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: {
+      ...record, name: '本次详情', phoneNumber: reads === 1 ? null : '139****1234',
+      allowedActions: ['IAM.User.Update'],
+    } });
+  });
+  const dialog = page.getByRole('dialog');
+  await row.getByRole('button', { name: '详情' }).click();
+  await dialog.getByText('本次详情').waitFor();
+  assert.match(await dialog.innerText(), /手机号.*空值/s);
+  assert.doesNotMatch(await dialog.innerText(), /138\*{4}|邮箱/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await row.getByRole('button', { name: '编辑' }).click();
+  const name = dialog.getByLabel('姓名');
+  await name.waitFor();
+  assert.equal(await name.inputValue(), '本次详情');
+  assert.match(await dialog.innerText(), /139\*{4}1234/);
+  assert.equal(await dialog.getByRole('textbox').count(), 1);
+  await name.fill('只改姓名');
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(writes.filter(([method]) => method !== 'GET'),
+    [['PUT', `/api/iam/users/${user.id}`, { name: '只改姓名' }]]);
+  await row.getByRole('button', { name: '编辑' }).click();
+  await dialog.getByText('无权执行该操作').waitFor();
+  assert.ok(await dialog.getByRole('button', { name: /保\s*存/ }).isDisabled());
+  assert.doesNotMatch(await dialog.innerText(), /139\*{4}|138\*{4}/);
+  assert.equal(reads, 3);
+});

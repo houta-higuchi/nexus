@@ -7,7 +7,7 @@ import type { RoleChoice, RoleGrant, ScopedRole } from '#/api/scoped-role';
 import type { UpdateUserInput, User } from '#/api/user';
 import type { ModalScope } from '#/hooks';
 
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import { useAccessStore } from '@vben/stores';
 import { Page } from '@vben/common-ui';
@@ -21,14 +21,14 @@ import { getPositions, transferMember } from '#/api/position';
 import { getAssignmentHistory, getRoleChoices, grantRole, revokeRole } from '#/api/scoped-role';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
-  createUser, deleteUser, forceLogoutUser, getRoleNames, getUserList, resetUserPassword,
+  createUser, deleteUser, forceLogoutUser, getRoleNames, getUser, getUserList, resetUserPassword,
   setUserActive, setUserRoles, unlockUser, updateUser,
 } from '#/api/user';
 import { useForm, useModal } from '#/hooks';
 
 import { delegationForm, delegationModal, localInput } from './config/delegation';
 import { membershipForm, membershipModal } from './config/membership';
-import { columns } from './config/columns';
+import { columns, profileFields } from './config/columns';
 import { editUserTitle, passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
 import { passwordFormConfig } from './config/password-form';
 import { getRoleFormConfig } from './config/role-form';
@@ -51,7 +51,7 @@ const [UserGrid, gridApi] = useVbenVxeGrid<User>({
   // 只遮住表体，读取期间仍可提交查询和翻页。
   gridClass: 'before:pointer-events-none',
   gridOptions: {
-    columns,
+    columns: columns([]),
     rowConfig: { keyField: 'id' },
     pagerConfig: {
       pageSize: 20,
@@ -81,6 +81,7 @@ const [UserGrid, gridApi] = useVbenVxeGrid<User>({
                 await gridApi.grid.setCurrentPage(page);
                 continue;
               }
+              gridApi.setGridOptions({ columns: columns(items) });
               reads.set(params, read);
               return true;
             }
@@ -129,10 +130,20 @@ async function handleRowAction(write: () => Promise<void>, action?: 'delete') {
 
 // 新增与编辑
 const editing = ref(false);
+const viewing = ref(false);
+const detail = ref<User>();
+const writable = computed(() => viewing.value ? [] : detail.value?.writableFields);
+const displayFields = computed(() => profileFields.filter(({ field }) =>
+  detail.value && Object.hasOwn(detail.value, field) &&
+  (!writable.value?.includes(field) || detail.value.maskedFields?.includes(field))));
+function canEdit(row: User) {
+  return !row.allowedActions || (row.allowedActions.includes('IAM.User.Get') &&
+    row.allowedActions.includes('IAM.User.Update') && !!row.writableFields?.length);
+}
 const userReady = ref(false);
 const userError = ref('');
 const [UserForm, userFormApi] = useForm<UpdateUserInput & { password?: string }>(
-  computed(() => getUserFormConfig(editing.value)),
+  computed(() => getUserFormConfig(editing.value, writable.value)),
 );
 const [UserModal, userModalApi] = useModal<User>(userModalConfig, {
   onOpened: handleUserOpened,
@@ -140,11 +151,16 @@ const [UserModal, userModalApi] = useModal<User>(userModalConfig, {
   onBeforeClose: () => userFormApi.resetForm(),
 });
 
-function handleEditUser(user?: User) {
+function handleEditUser(user?: User, readOnly = false) {
+  viewing.value = readOnly;
+  detail.value = undefined;
   editing.value = !!user;
   userError.value = '';
   userReady.value = false;
-  userModalApi.setState({ title: user ? editUserTitle : userModalConfig.title });
+  userModalApi.setState({
+    title: readOnly ? '用户详情' : user ? editUserTitle : userModalConfig.title,
+    showConfirmButton: !readOnly,
+  });
   userModalApi.open(user);
 }
 
@@ -152,18 +168,38 @@ async function handleUserOpened(scope: ModalScope<User>) {
   await userFormApi.resetForm();
   if (!scope.isCurrent()) return;
   const user = scope.getData();
-  if (user) {
+  if (user?.allowedActions) {
+    try {
+      const current = await getUser(user.id);
+      if (!scope.isCurrent()) return;
+      if (current.id !== user.id || !current.maskedFields || !current.writableFields ||
+        (!viewing.value && !current.writableFields.length)) throw new Error('无权执行该操作');
+      detail.value = current;
+      await nextTick();
+      if (!scope.isCurrent()) return;
+      await userFormApi.resetForm();
+      if (!scope.isCurrent()) return;
+      const initial: Partial<UpdateUserInput> = {};
+      for (const { field } of profileFields) {
+        if (writable.value?.includes(field) && !current.maskedFields.includes(field)) {
+          initial[field] = current[field] ?? '';
+        }
+      }
+      if (!viewing.value) await userFormApi.setValues(initial);
+    } catch (e) {
+      if (scope.isCurrent()) userError.value = (e as Error).message;
+      throw e;
+    }
+  } else if (user) {
     await userFormApi.setValues({
-      email: user.email ?? '',
-      name: user.name,
-      phoneNumber: user.phoneNumber ?? '',
-      userName: user.userName,
+      email: user.email ?? '', name: user.name, phoneNumber: user.phoneNumber ?? '', userName: user.userName,
     });
   }
   if (scope.isCurrent()) userReady.value = true;
 }
 
 async function handleUserSave(scope: ModalScope<User>) {
+  if (viewing.value) return;
   userError.value = '';
   const values = await userFormApi.validateAndGetValues();
   if (!values || !scope.isCurrent()) return;
@@ -171,7 +207,18 @@ async function handleUserSave(scope: ModalScope<User>) {
   const { email, name, phoneNumber, userName, password } = values;
   const profile = { email, name, phoneNumber, userName };
   try {
-    if (user) await updateUser(user.id, profile);
+    if (user?.allowedActions) {
+      const current = detail.value;
+      if (!current) return;
+      const changed: Partial<UpdateUserInput> = {};
+      for (const { field } of profileFields) {
+        if (!current.writableFields?.includes(field)) continue;
+        const previous = current.maskedFields?.includes(field) ? '' : current[field] ?? '';
+        if (profile[field] !== undefined && previous !== profile[field]) changed[field] = profile[field];
+      }
+      if (!Object.keys(changed).length) return scope.close();
+      await updateUser(user.id, changed);
+    } else if (user) await updateUser(user.id, profile);
     else if (password) await createUser({ ...profile, password });
     else return;
   } catch (e) {
@@ -530,7 +577,9 @@ async function handleRoleSave(scope: ModalScope<User>) {
         <template #roles="{ row }">{{ row.roles.join('、') || '—' }}</template>
         <template #actions="{ row }">
           <Space>
-            <Button type="link" size="small" :disabled="rowDisabled" @click="handleEditUser(row)">编辑</Button>
+            <Button v-if="row.allowedActions?.includes('IAM.User.Get')" type="link" size="small"
+              :disabled="rowDisabled" @click="handleEditUser(row, true)">详情</Button>
+            <Button v-if="canEdit(row)" type="link" size="small" :disabled="rowDisabled" @click="handleEditUser(row)">编辑</Button>
             <Button v-if="access.accessCodes.includes('IAM.Organizations')" type="link" size="small"
               :disabled="rowDisabled" @click="openMembership(row)">组织任职</Button>
             <Button v-if="access.accessCodes.includes('IAM.Roles') && access.accessCodes.includes('IAM.Organizations')"
@@ -626,7 +675,13 @@ async function handleRoleSave(scope: ModalScope<User>) {
     </RoleModal>
     <UserModal>
       <Alert v-if="userError" type="error" class="mb-4" :message="userError" />
-      <div v-show="userReady"><UserForm /></div>
+      <dl v-if="userReady && detail" class="mb-4 grid grid-cols-[6rem_1fr] gap-2">
+        <template v-for="{ field, title } in displayFields" :key="field">
+          <dt>{{ title }}</dt>
+          <dd>{{ detail[field] ?? '空值' }}</dd>
+        </template>
+      </dl>
+      <div v-show="userReady && !viewing"><UserForm /></div>
     </UserModal>
   </Page>
 </template>

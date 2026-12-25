@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using Nexus.Iam.Organizations;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Iam.Users;
 using Volo.Abp.DependencyInjection;
@@ -51,7 +53,8 @@ public sealed class EfCoreUserDirectoryRepository : IUserDirectoryRepository, IT
                 || (phone != null && u.PhoneNumber == phone)), ct);
     }
 
-    public async Task<(int Total, List<UserDirectoryEntry> Rows)> ListAsync(string? userName, int page, int pageSize, CancellationToken ct, Guid[]? allowed = null)
+    public async Task<(int Total, List<UserDirectoryEntry> Rows)> ListAsync(string? userName, int page, int pageSize, CancellationToken ct, Guid[]? allowed = null,
+        Guid? id = null, Expression<Func<Guid, Guid, bool>>? range = null)
     {
         var db = await databases.GetDbContextAsync();
         var query = db.Set<IdentityUser>().AsNoTracking().Where(u => !u.IsDeleted);
@@ -67,10 +70,21 @@ public sealed class EfCoreUserDirectoryRepository : IUserDirectoryRepository, IT
             var filter = userName.Trim().ToUpperInvariant();
             query = query.Where(u => u.NormalizedUserName.Contains(filter));
         }
+        if (id.HasValue) query = query.Where(u => u.Id == id);
+        var memberships = db.Set<UserMembership>();
+        if (range != null)
+        {
+            Expression<Func<IdentityUser, Guid>> primary = u =>
+                memberships.Where(m => m.UserId == u.Id).Select(m => m.PrimaryId).FirstOrDefault() ?? Guid.Empty;
+            var user = primary.Parameters[0];
+            var allowedRow = Expression.Invoke(range, primary.Body, Expression.Property(user, nameof(IdentityUser.Id)));
+            query = query.Where(Expression.Lambda<Func<IdentityUser, bool>>(allowedRow, user));
+        }
         var total = await query.CountAsync(ct);
         var rows = await query.OrderBy(u => u.NormalizedUserName).ThenBy(u => u.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(u => new UserDirectoryEntry(
+                memberships.Where(m => m.UserId == u.Id).Select(m => m.PrimaryId).FirstOrDefault() ?? Guid.Empty,
                 u.Id, u.UserName, u.Name, u.Email, u.PhoneNumber, u.IsActive, u.CreationTime,
                 u.LastModificationTime, u.ExtraProperties, u.LockoutEnd, u.LockoutEnabled,
                 (from m in db.Set<IdentityUserRole>()

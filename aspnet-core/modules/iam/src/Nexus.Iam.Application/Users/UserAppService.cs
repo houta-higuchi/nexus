@@ -1,4 +1,9 @@
+using System.Text.Json;
+using Nexus.Application.Authorization;
 using Nexus.Iam.Auditing;
+using Nexus.Iam.Organizations;
+using Volo.Abp.Authorization;
+using Volo.Abp.MultiTenancy;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
@@ -18,7 +23,9 @@ public class UserAppService : ApplicationService, IUserAppService
     private readonly UserAccountManager users;
     private readonly ICurrentUser actor;
     private readonly RoleManager roles;
-    private readonly IAdminOperationAccess authorization;
+    private readonly AdminAccess authorization;
+    private readonly ICurrentTenant tenant;
+    private readonly IOrganizationRepository organizations;
     private readonly IUserDirectoryRepository directory;
     private readonly TimeProvider time;
     private readonly IdentitySecurityLogManager audit;
@@ -29,7 +36,9 @@ public class UserAppService : ApplicationService, IUserAppService
         UserAccountManager users,
         ICurrentUser actor,
         RoleManager roles,
-        IAdminOperationAccess authorization,
+        AdminAccess authorization,
+        ICurrentTenant tenant,
+        IOrganizationRepository organizations,
         IUserDirectoryRepository directory,
         TimeProvider time,
         IdentitySecurityLogManager audit)
@@ -40,6 +49,8 @@ public class UserAppService : ApplicationService, IUserAppService
         this.actor = actor;
         this.roles = roles;
         this.authorization = authorization;
+        this.tenant = tenant;
+        this.organizations = organizations;
         this.directory = directory;
         this.time = time;
         this.audit = audit;
@@ -50,8 +61,16 @@ public class UserAppService : ApplicationService, IUserAppService
         if (userName?.Length > 256)
             throw new BusinessException(InvalidRequest);
         var (number, size) = PageLimits.Users(page, pageSize);
-        await authorization.RequireOperationAsync<IUserAppService>(ct);
-        return await ListAsync(userName, number, size, ct);
+        var rows = await authorization.RequireRowsAsync<IUserAppService>(ct);
+        return await ListAsync(userName, number, size, ct, rows);
+    }
+
+    public virtual async Task<UserSummaryDto> GetAsync(Guid id, CancellationToken ct)
+    {
+        var rows = await authorization.RequireRowsAsync<IUserAppService>(ct, id)
+            ?? throw new AbpAuthorizationException();
+        var result = await ListAsync(null, 1, 1, ct, rows, id);
+        return result.Items.SingleOrDefault() ?? throw new BusinessException(Missing);
     }
 
     public virtual async Task CreateAsync(CreateUserInput input, CancellationToken ct)
@@ -63,10 +82,26 @@ public class UserAppService : ApplicationService, IUserAppService
 
     public virtual async Task UpdateAsync(Guid id, UpdateUserInput input, CancellationToken ct)
     {
-        await authorization.RequireOperationAsync<IUserAppService>(ct);
+        var rows = await authorization.RequireRowsAsync<IUserAppService>(ct, id);
         await guard.LockAsync(ct);
         await delegation.UserAsync(id, ct);
-        await CompleteAsync(await users.SaveAsync(id, input.UserName, input.Name, input.Email, input.PhoneNumber, null, ct));
+        var fields = input.SubmittedFields();
+        if (rows != null)
+        {
+            var organization = (await organizations.GetMembershipAsync(id, ct)).PrimaryId ?? Guid.Empty;
+            var visible = rows.Predicate(actor.GetId(), tenant.Id, ("User", "Read", "Visibility"));
+            if (!visible.Compile(preferInterpretation: true)(organization, id)) throw new BusinessException(Missing);
+            try
+            {
+                rows.RequireChange(actor.GetId(), tenant.Id, "User", "Edit", organization, id, organization, id, fields);
+            }
+            catch (AbpAuthorizationException)
+            {
+                await authorization.RecordDenialAsync("UserFieldWriteDenied", id.ToString());
+                throw;
+            }
+        }
+        await CompleteAsync(await users.SaveAsync(id, input.UserName, input.Name, input.Email, input.PhoneNumber, null, ct, fields));
     }
 
     public virtual async Task SetActiveAsync(Guid id, SetUserActiveInput input, CancellationToken ct)
@@ -134,16 +169,32 @@ public class UserAppService : ApplicationService, IUserAppService
         _ => null
     };
 
-    private async Task<PageResultDto<UserSummaryDto>> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
+    private async Task<PageResultDto<UserSummaryDto>> ListAsync(string? userName, int page, int pageSize,
+        CancellationToken ct, RowAuthorization? plan, Guid? id = null)
     {
         var scope = await delegation.CurrentAsync(ct);
-        var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct, scope?.UserIds);
+        var use = ("User", "Read", id.HasValue ? "Detail" : "List");
+        var predicate = plan?.Predicate(actor.GetId(), tenant.Id, use);
+        var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct, scope?.UserIds, id, predicate);
         var platform = scope == null && await delegation.IsPlatformAsync(ct);
-        var items = rows.Select(u => new UserSummaryDto(u.Id, u.UserName, u.Name,
-            UserEmail.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
-            u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(), u.LastModificationTime,
-            LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), scope == null ? u.Roles : [],
-            platform && !u.Roles.Contains(AdministratorGuard.Role), scope != null)).ToArray();
+        var items = rows.Select(u =>
+        {
+            var values = new Dictionary<string, object?> { ["userName"] = u.UserName, ["name"] = u.Name,
+                ["email"] = UserEmail.EmailOrNull(u.Id, u.Email), ["phoneNumber"] = u.PhoneNumber };
+            var projection = plan?.Project(actor.GetId(), tenant.Id, use, u.PrimaryId, u.Id, values);
+            var fields = projection?.Fields ?? values;
+            if (!fields.ContainsKey("userName") || !fields.ContainsKey("name")) throw new AbpAuthorizationException();
+            var hints = plan?.Describe(actor.GetId(), tenant.Id, use, u.PrimaryId, u.Id,
+                ["name", "email", "phoneNumber"], "IAM.User.Update");
+            JsonElement Contact(string key) => fields.TryGetValue(key, out var value)
+                ? JsonSerializer.SerializeToElement(value) : default;
+            return new UserSummaryDto(u.Id, (string)fields["userName"]!, (string?)fields["name"],
+                Contact("email"), Contact("phoneNumber"), u.IsActive, u.CreationTime,
+                u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(), u.LastModificationTime,
+                LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), scope == null ? u.Roles : [],
+                platform && !u.Roles.Contains(AdministratorGuard.Role), scope != null,
+                hints?.Writable, hints?.Masked, projection?.Actions);
+        }).ToArray();
         return new(total, items);
     }
 
