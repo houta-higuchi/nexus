@@ -208,6 +208,8 @@ GET /api/iam/sessions?page=1 需要 IAM.Sessions，每页 20 项，返回 total 
 
 IAM API 宿主的 `GET /api/iam/audit` 校验当前会话、IAM.Access 和 IAM.Audit。请求可指定 `page`（从 1 开始，每页 20 条）与 `requestId`（精确匹配）。响应为按时间倒序的事件数组，包含 UTC 时间、操作者、对象、应用、IP、浏览器类别、事件、结果和关联请求 ID。未登录返回 401，缺少授权返回 403。撤权立即限制查询，保留已有记录。
 
+同一入口支持用 decisionId 或 chainRequestId [检索委派链](../docs/iam/authorization/delegated-calls.md#检索委派链)，返回按时间正序排列的允许和拒绝事件。三个检索字段互斥。受管理委派限制时，普通列表和委派链检索均按原始用户及源、目标应用过滤委派事件。
+
 认证中心、网关和 IAM API 宿主为外部请求生成唯一响应头 `X-Correlation-Id`，同一请求的安全记录共用该值。配置[网关和 IAM 的双向 TLS](gateways/src/Nexus.WebGateway/README.md#跨服务关联)可复用网关生成的关联值。IP、设备以宿主获得的信息为准，代理场景可能显示代理地址。离线恢复不包含 HTTP 上下文。查询不返回日志扩展字段或完整浏览器标识。
 
 IAM API 宿主通过 [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWorkers/README.md) 在启动时及之后每 24 小时清理一次 Nexus 登录与操作安全记录。每轮独立事务，失败后下一轮继续执行。默认保留 90 天，部署时通过环境变量 `Audit__RetentionDays` 设置正整数天数。过期删除不可恢复。

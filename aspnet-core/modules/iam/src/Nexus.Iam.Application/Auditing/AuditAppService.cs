@@ -14,10 +14,14 @@ public class AuditAppService : ApplicationService, IAuditAppService
         this.history = history;
     }
 
-    public virtual async Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct)
+    public virtual async Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page,
+        string? decisionId, string? chainRequestId, CancellationToken ct)
     {
-        if (requestId?.Length > 64)
+        if (requestId?.Length > 64 || chainRequestId?.Length > 64 ||
+            decisionId != null && !Guid.TryParseExact(decisionId, "N", out _) ||
+            decisionId != null && chainRequestId != null ||
+            requestId != null && (decisionId != null || chainRequestId != null))
             throw new BusinessException(InvalidRequest);
-        return await history.ListAsync(requestId, PageLimits.History(page), ct);
+        return await history.ListAsync(requestId, PageLimits.History(page), ct, decisionId?.ToLowerInvariant(), chainRequestId);
     }
 }

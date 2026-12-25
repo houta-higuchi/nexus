@@ -8,5 +8,6 @@ public interface IAuditAppService : IApplicationService
 {
     [OperationPermission(IamPermissions.Audit)]
     [PermissionApi("IAM.Audit.List", "查询审计", "IAM.Audit.List")]
-    Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct = default);
+    Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page,
+        string? decisionId = null, string? chainRequestId = null, CancellationToken ct = default);
 }

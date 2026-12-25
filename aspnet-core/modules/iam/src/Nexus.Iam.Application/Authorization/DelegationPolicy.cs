@@ -37,15 +37,20 @@ public sealed class DelegationPolicy : IDelegationPolicy, ITransientDependency
     {
         var (_, _, origin) = await EntryAsync(source, sourceApi, sourceRevision, ct);
         var (moduleName, module, entry) = await EntryAsync(application, api, revision, ct);
+        // Fingerprint the versions actually consulted, including on an early denial.
+        List<RoleScope> grants = [];
+        (MachineIdentity Identity, List<RoleFeatures> Roles)? service = null;
+        MandatoryPolicy? mandatory = null;
         if (!await roles.IsActiveAsync(actor, ct)) return await RecordAsync("Inactive");
-        var grants = await scoped.SourcesAsync(actor, ct);
+        grants = await scoped.SourcesAsync(actor, ct);
         var features = RoleScope.Features(grants, null)
             .Where(p => p.Key.StartsWith(source + ":", StringComparison.Ordinal) && p.Value.Contains(null))
             .Select(p => p.Key[(source.Length + 1)..]).ToHashSet(StringComparer.Ordinal);
         if (!FeatureRule.Allows(origin, sourceOperation, features) || origin.GetProperty("uses").GetArrayLength() != 0)
             return await RecordAsync("SourceFeature");
 
-        if (await machines.ResolveAsync(clientId, application, ct) is not { } caller ||
+        service = await machines.ResolveAsync(clientId, application, ct);
+        if (service is not { } caller ||
             caller.Identity.Id != machine || caller.Identity.Application != source || caller.Identity.Kind != "service")
             return await RecordAsync("Caller");
 
@@ -66,7 +71,8 @@ public sealed class DelegationPolicy : IDelegationPolicy, ITransientDependency
         if (model.GetProperty("classification").GetString() != "controlled" || model.TryGetProperty("mandatory", out _) ||
             !HasIdentifier(model, "id") || !HasIdentifier(model, "owner")) return await RecordAsync("Resource");
         // The single-record adapter cannot enforce a company or clearance condition.
-        if ((await roles.MandatoryAsync(application, moduleName, ct)).Any(rule => rule.Resource == resource))
+        mandatory = (await roles.MandatoryAsync(application, moduleName, ct)).FirstOrDefault(rule => rule.Resource == resource);
+        if (mandatory != null)
             return await RecordAsync("MandatoryPolicy");
         var fields = RoleFeatures.Fields(module, use).ToArray();
         if (fields.Length != 1 || fields[0].Classification != "ordinary" || fields[0].Ceiling != "plain")
@@ -91,6 +97,16 @@ public sealed class DelegationPolicy : IDelegationPolicy, ITransientDependency
         async Task<(string Snapshot, JsonElement Plan)?> RecordAsync(string result,
             (string Snapshot, JsonElement Plan)? allowed = null)
         {
+            var authorizationVersion = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                source, sourceRevision, application, revision, actor, machine,
+                userGrants = grants.Where(g => g.Organization == null)
+                    .Select(g => new { g.Feature, g.RoleId, g.RoleVersion }).Distinct()
+                    .OrderBy(g => g.Feature, StringComparer.Ordinal).ThenBy(g => g.RoleId),
+                machineVersion = service?.Identity.Version,
+                machineGrants = service?.Roles.OrderBy(r => r.RoleId).Select(r => new { r.RoleId, r.Version }),
+                mandatoryVersion = mandatory?.Version
+            })));
             await audit.SaveAsync(new AdminSecurityLogContext(denied: allowed == null)
             {
                 Action = allowed == null ? "DelegatedCallDenied" : "DelegatedCallAllowed",
@@ -102,7 +118,7 @@ public sealed class DelegationPolicy : IDelegationPolicy, ITransientDependency
                     {
                         chainId, decisionId, executor, machine, clientId, source, sourceApi, sourceOperation,
                         sourceRevision, application, api, operation, revision, resource, purpose, result,
-                        snapshot = allowed?.Snapshot
+                        authorizationVersion, snapshot = allowed?.Snapshot
                     })
                 }
             });
