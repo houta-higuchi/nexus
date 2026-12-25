@@ -6,7 +6,7 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ChatError, createAssistantReleases, type AssistantReleases } from '@nexus/assistant-core';
-import { createModelLedger } from '@nexus/model-core';
+import { createModelLedger, ModelConfigError, type ModelReleases } from '@nexus/model-core';
 import { replayManual } from './regression.js';
 import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
@@ -45,6 +45,7 @@ class AdminGuard {
 @UseGuards(AdminGuard)
 class AdminController {
   constructor(
+    @Inject('ModelReleases') private readonly models: ModelReleases | null,
     @Inject('SkillReleases') private readonly skills: SkillReleases,
     @Inject('AssistantReleases') private readonly assistants: AssistantReleases,
     @Inject('HttpTools') private readonly httpTools: ReturnType<typeof createHttpTools>,
@@ -52,6 +53,29 @@ class AdminController {
     @Inject('Knowledge') private readonly knowledge: Knowledge | null,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
   ) {}
+
+  private async modelAction(user: Principal, command?: { body: unknown }) {
+    if (!this.models) throw new NotFoundException();
+    try {
+      return command ? await this.models.change(user, command.body) : this.models.directory(user);
+    } catch (error) {
+      if (!(error instanceof ModelConfigError)) throw error;
+      if (error.status === 400) throw new BadRequestException();
+      if (error.status === 403) throw new ForbiddenException();
+      throw new ConflictException();
+    }
+  }
+
+  @Get('models')
+  modelsDirectory(@Req() request: Request) {
+    return this.modelAction(request.principal);
+  }
+
+  @Post('models')
+  @HttpCode(200)
+  changeModels(@Req() request: Request, @Body() body: unknown) {
+    return this.modelAction(request.principal, { body });
+  }
 
   private skillAction(user: Principal, command?: { body: unknown }) {
     try {
@@ -195,7 +219,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ httpServices = [], session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+export function createAdminApp({ models, httpServices = [], session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  models?: ModelReleases;
   httpServices?: TrustedHttpService[];
   skills?: SkillReleases;
   assistants?: AssistantReleases;
@@ -204,6 +229,7 @@ export function createAdminApp({ httpServices = [], session, knowledge, skills =
 }) {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 });
   adapter.getInstance().addHook('onRoute', route => {
+    if (route.url === '/api/ai-admin/models' && route.method === 'POST') route.bodyLimit = 16 * 1024;
     if (route.url === '/api/ai-admin/skills' && route.method === 'POST') route.bodyLimit = 128 * 1024;
   });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
@@ -213,6 +239,7 @@ export function createAdminApp({ httpServices = [], session, knowledge, skills =
     module: AdminModule,
     controllers: [AdminController],
     providers: [
+      { provide: 'ModelReleases', useValue: models ?? null },
       { provide: 'SkillReleases', useValue: skills },
       { provide: 'Feedback', useValue: feedback },
       { provide: 'AssistantReleases', useValue: assistants },

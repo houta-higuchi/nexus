@@ -1,0 +1,191 @@
+openapi: 3.0.3
+info:
+  title: Nexus AI Admin 模型管理
+  version: 0.1.0
+  description: 仅供隔离合成环境。需要 AiAdmin.Access 和 AiAdmin.Models.Manage，浏览器写入经同源 BFF 携带 X-Nexus-CSRF 值 1。
+security:
+  - bearer: []
+paths:
+  /api/ai-admin/models:
+    get:
+      operationId: listModelReleases
+      summary: 查询受信部署、配置、草稿、审计和调用用量
+      responses:
+        '200':
+          description: 仅返回安全目录字段，不含用户资料、模型载荷或密钥
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Directory' }
+        '401': { description: 身份无效 }
+        '403': { description: 无模型管理权限 }
+        '404': { description: 未装配模型管理 }
+    post:
+      operationId: changeModelRelease
+      summary: 保存草稿、能力测试、发布、回滚或紧急停用与恢复
+      description: 最多 16 KiB。必须提交最新修订。回滚选择已发布的版本，不会覆盖紧急停用状态。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, revision]
+              properties:
+                action: { type: string, enum: [save, test, publish, rollback, disable, enable] }
+                revision: { type: integer, minimum: 0 }
+                config: { $ref: '#/components/schemas/Config' }
+                version: { type: integer, minimum: 1 }
+                deployment: { type: string }
+              oneOf:
+                - required: [config]
+                  maxProperties: 3
+                  properties: { action: { enum: [save] } }
+                - maxProperties: 2
+                  properties: { action: { enum: [test, publish] } }
+                - required: [version]
+                  maxProperties: 3
+                  properties: { action: { enum: [rollback] } }
+                - required: [deployment]
+                  maxProperties: 3
+                  properties: { action: { enum: [disable, enable] } }
+      responses:
+        '200':
+          description: 新修订
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties: { revision: { type: integer } }
+        '400': { description: 请求无效、重复路由或未知部署 }
+        '401': { description: 身份无效 }
+        '403': { description: 无模型管理权限 }
+        '404': { description: 未装配模型管理 }
+        '409': { description: 修订冲突、能力测试失败或状态不允许 }
+        '413': { description: 请求过大 }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  schemas:
+    Config:
+      type: object
+      additionalProperties: false
+      required: [pools, deployments, routes]
+      properties:
+        pools:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, concurrency, tokens]
+            properties:
+              id: { type: string, pattern: '^[a-z][a-z0-9-]{0,31}$' }
+              concurrency: { type: integer, minimum: 1, maximum: 1000 }
+              tokens: { type: integer, minimum: 0 }
+        deployments:
+          type: array
+          description: 每个受信目标一项，单价单位为百万分之一货币单位每 Token
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, pool, concurrency, tokens, inputMicros, outputMicros]
+            properties:
+              id: { type: string }
+              pool: { type: string }
+              concurrency: { type: integer, minimum: 1, maximum: 1000 }
+              tokens: { type: integer, minimum: 0 }
+              inputMicros: { type: integer, minimum: 0, maximum: 1000000 }
+              outputMicros: { type: integer, minimum: 0, maximum: 1000000 }
+        routes:
+          type: array
+          description: 每种用途与选择唯一，必须包含推理自动模式，按主用、备用顺序列出部署
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [purpose, selection, priority, deployments]
+            properties:
+              purpose: { type: string, enum: [inference, summary, embedding, rerank, vision, ocr] }
+              selection: { $ref: '../assistant/openapi.yaml#/components/schemas/ModelSelection' }
+              priority: { type: string, enum: [interactive, analysis, index, backfill] }
+              deployments: { type: array, minItems: 1, maxItems: 2, uniqueItems: true, items: { type: string } }
+    Directory:
+      type: object
+      required: [revision, active, config, tested, disabled, targets, history, versions, usage]
+      properties:
+        revision: { type: integer }
+        active: { type: integer }
+        config: { $ref: '#/components/schemas/Config' }
+        draft: { $ref: '#/components/schemas/Config' }
+        versions: { type: array, items: { $ref: '#/components/schemas/Config' } }
+        tested: { type: boolean }
+        disabled: { type: array, items: { type: string } }
+        targets:
+          type: array
+          items:
+            type: object
+            required: [id, provider, model, zone, levels, capabilities]
+            additionalProperties: false
+            properties:
+              id: { type: string }
+              provider: { type: string }
+              model: { type: string }
+              zone: { type: string, enum: [external, private, dedicated] }
+              levels: { type: array, items: { type: string } }
+              capabilities: { type: array, items: { type: string } }
+        history:
+          type: array
+          items:
+            type: object
+            required: [actor, revision, at, action, active]
+            properties:
+              actor: { type: string }
+              revision: { type: integer }
+              at: { type: string, format: date-time }
+              action: { type: string, enum: [save, test, publish, rollback, disable, enable] }
+              active: { type: integer }
+              deployment: { type: string }
+        usage:
+          type: array
+          items:
+            type: object
+            required: [id, runId, turn, attempt, purpose, provider, model, deployment, pool, revision, outcome, costSource, queueMs]
+            properties:
+              id: { type: string }
+              runId: { type: string }
+              turn: { type: integer }
+              attempt: { type: integer }
+              purpose: { type: string }
+              provider: { type: string }
+              model: { type: string }
+              deployment: { type: string }
+              pool: { type: string }
+              revision: { type: string }
+              startedAt: { type: integer }
+              reserved: { type: integer }
+              outcome: { type: string }
+              queueMs: { type: integer }
+              firstTokenMs: { type: integer }
+              durationMs: { type: integer }
+              costSource: { type: string, enum: [actual, estimated, unknown] }
+              costMicros: { type: integer }
+              price:
+                type: object
+                required: [revision, inputMicros, outputMicros]
+                properties:
+                  revision: { type: string }
+                  inputMicros: { type: integer }
+                  outputMicros: { type: integer }
+              usage:
+                type: object
+                required: [inputTokens, outputTokens]
+                properties:
+                  inputTokens: { type: integer }
+                  outputTokens: { type: integer }
+                  cachedTokens: { type: integer }
+                  reasoningTokens: { type: integer }
+                  actualMicros: { type: integer }

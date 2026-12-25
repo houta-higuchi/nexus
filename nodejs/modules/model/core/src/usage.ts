@@ -14,7 +14,7 @@ export class ModelTransientError extends Error {
   }
 }
 
-interface Limit {
+export interface Limit {
   tokens?: number;
   concurrency?: number;
   requestsPerMinute?: number;
@@ -41,7 +41,7 @@ export interface ModelCall {
   firstToken(): void;
   report(usage: ModelUsage): void;
 }
-interface Entry extends Omit<ModelAttempt, 'parts'> {
+export interface Entry extends Omit<ModelAttempt, 'parts'> {
   id: string;
   userId: string;
   runId: string;
@@ -143,6 +143,11 @@ export function createModelLedger(config: Limits = {}) {
   }
 
   return {
+    setCapacity(pools: Record<string, Limit>, deployments: Record<string, Limit>) {
+      // 切换限额不更换队列、预留或历史记录。后续准入读取当前限额。
+      limits.pools = structuredClone(pools);
+      limits.deployments = structuredClone(deployments);
+    },
     settle(id: string, value: ModelUsage) {
       const entry = records.get(id);
       if (!entry || entry.outcome === 'running') throw new Error('无法核对此调用');
