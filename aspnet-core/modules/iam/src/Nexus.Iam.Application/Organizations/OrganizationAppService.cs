@@ -3,6 +3,8 @@ using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
 using Nexus.Iam.Roles;
+using Nexus.Iam.Users;
+using Volo.Abp.Authorization;
 using Volo.Abp.Users;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Guids;
@@ -18,6 +20,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     private readonly IOrganizationRepository repository;
     private readonly IScopedRoleRepository roles;
     private readonly ICurrentUser actor;
+    private readonly AdministratorGuard guard;
     private readonly TimeProvider time;
     private readonly IGuidGenerator ids;
     private readonly IdentitySecurityLogManager audit;
@@ -28,6 +31,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         IOrganizationRepository repository,
         IScopedRoleRepository roles,
         ICurrentUser actor,
+        AdministratorGuard guard,
         TimeProvider time,
         IGuidGenerator ids,
         IdentitySecurityLogManager audit,
@@ -37,6 +41,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         this.repository = repository;
         this.roles = roles;
         this.actor = actor;
+        this.guard = guard;
         this.time = time;
         this.ids = ids;
         this.audit = audit;
@@ -90,19 +95,35 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task SetMembershipAsync(Guid userId, SetMembershipInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await ChangeMembershipAsync(userId, input, null, ct);
+    }
+
+    public virtual async Task TransferAsync(Guid userId, TransferInput input, CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await ChangeMembershipAsync(userId, input.Membership, input.PositionIds, ct);
+    }
+
+    private async Task ChangeMembershipAsync(Guid userId, SetMembershipInput input, Guid[]? positionIds, CancellationToken ct)
+    {
         var tree = await repository.LockAssignmentsAsync(input.OrganizationIds, ct);
         var member = await repository.GetMembershipAsync(userId, ct);
         if (member.Version != input.Version)
             throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var before = Describe(member);
-        member.Assign(tree, input.OrganizationIds, input.PrimaryId);
+        var positions = await repository.PositionsAsync(positionIds ?? member.PositionIds, ct);
+        if (positionIds == null)
+            positions = positions.Where(p => p.Enabled && input.OrganizationIds.Contains(p.OrganizationId)).ToArray();
+        if (userId == actor.GetId() && positions.Any(p => !member.PositionIds.Contains(p.Id)))
+            throw new AbpAuthorizationException();
+        member.Transfer(tree, input.OrganizationIds, input.PrimaryId, positions);
         if (input.Version == 0) await repository.AddMembershipAsync(member);
         else
         {
             var departing = await roles.DepartingAsync(userId, member.OrganizationIds, ct);
+            member.EndDepartedRoles(departing, actor.GetId(), time.GetUtcNow());
             foreach (var assignment in departing)
             {
-                assignment.Revoke(actor.GetId(), time.GetUtcNow());
                 await RecordAsync("ScopedRoleRevoked", userId,
                     $"分配 {assignment.Id} · 组织 {assignment.OrganizationId} · 角色 {assignment.RoleId} · 离任", "");
             }
@@ -110,11 +131,67 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         await RecordAsync("UserMembershipChanged", userId, before, Describe(member));
     }
 
+    public virtual async Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        var positions = await repository.ListPositionsAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct);
+        return positions.Select(mapper.Map<Position, PositionDto>).ToList();
+    }
+
+    public virtual async Task CreatePositionAsync(CreatePositionInput input, CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await guard.LockAsync(ct);
+        var tree = await repository.LockAssignmentsAsync([input.OrganizationId], ct);
+        tree.Require(input.OrganizationId);
+        await RequireRolesAsync(input.RoleIds, ct);
+        var position = new Position(ids.Create(), input.OrganizationId, input.Name, input.RoleIds);
+        await repository.AddPositionAsync(position, ct);
+        await RecordAsync("PositionCreated", position.Id, "", Describe(position));
+    }
+
+    public virtual async Task SetPositionRolesAsync(Guid id, SetPositionRolesInput input, CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await guard.LockAsync(ct);
+        await repository.LockAssignmentsAsync([], ct);
+        var position = (await repository.PositionsAsync([id], ct)).Single();
+        var holder = await repository.GetMembershipAsync(actor.GetId(), ct);
+        if (holder.PositionIds.Contains(id) && input.RoleIds.Except(position.RoleIds).Any())
+            throw new AbpAuthorizationException();
+        await RequireRolesAsync(input.RoleIds, ct);
+        var before = Describe(position);
+        position.SetRoles(input.RoleIds, input.Version);
+        await RecordAsync("PositionRolesChanged", id, before, Describe(position));
+    }
+
+    public virtual async Task DisablePositionAsync(Guid id, DisablePositionInput input, CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await repository.LockAssignmentsAsync([], ct);
+        var position = (await repository.PositionsAsync([id], ct)).Single();
+        var before = Describe(position);
+        position.Disable(input.Version);
+        await RecordAsync("PositionDisabled", id, before, Describe(position));
+    }
+
+    private async Task RequireRolesAsync(Guid[] roleIds, CancellationToken ct)
+    {
+        var names = await repository.RoleNamesAsync(roleIds, ct);
+        if (names.Count != roleIds.Distinct().Count())
+            throw new BusinessException(IamErrorCodes.Missing);
+        if (names.Values.Contains(AdministratorGuard.Role))
+            throw new BusinessException(RoleErrorCodes.ProtectedRole);
+    }
+
+    private static string Describe(Position position) =>
+        $"v{position.Version} {position.Name} · 组织 {position.OrganizationId} · 角色 {string.Join("、", position.RoleIds)} · {(position.Enabled ? "启用" : "停用")}";
+
     private static string Describe(Organization node) =>
         $"v{node.Version} {node.Name}（{node.Kind}） · 上级 {node.ParentId?.ToString() ?? "无"} · {(node.Enabled ? "启用" : "停用")}";
 
     private static string Describe(UserMembership member) =>
-        $"v{member.Version} 主组织 {member.PrimaryId?.ToString() ?? "无"} · 兼职 {string.Join("、", member.OrganizationIds.Where(id => id != member.PrimaryId))}";
+        $"v{member.Version} 主组织 {member.PrimaryId?.ToString() ?? "无"} · 兼职 {string.Join("、", member.OrganizationIds.Where(id => id != member.PrimaryId))} · 岗位 {string.Join("、", member.PositionIds)}";
 
     private Task RecordAsync(string action, Guid target, string before, string after) =>
         audit.SaveAsync(new AdminSecurityLogContext

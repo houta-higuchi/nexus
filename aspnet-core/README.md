@@ -150,10 +150,24 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 | POST | 提交 name（1 至 100 个字符）、kind（1 至 32 个字符）和可选 parentId。 |
 | PUT /{id}/parent | 提交 version 和 parentId，显式传 null 表示移至顶层。 |
 | PUT /{id}/disable | 提交 version。有效子组织和成员必须先转移。 |
-| GET /members/{userId} | 返回 userId、organizationIds、primaryId 和 version。未设置时为 []、null 和 0。 |
+| GET /members/{userId} | 返回 userId、organizationIds、primaryId、positionIds 和 version。无任职时两个数组为空，主组织为 null。首次配置前版本为 0。 |
 | PUT /members/{userId} | 提交 version、完整的 organizationIds 和 primaryId。清空任职时提交 [] 和 null。 |
 
 成功写入返回 204。目标不存在返回 404。版本过期、成环、停用组织或任职约束冲突返回 409。通过 `/api/iam/audit` 查询组织变更，target 为组织或人员标识，before、after 为变更前后的版本与归属。
+
+## 岗位授权与调动
+
+备份后通过 DbMigrator 应用 `PositionTransfer` 迁移。存量人员的岗位集合初始为空。回退会移除岗位和任职关联，需先导出保存。下列操作要求 `IAM.Access`、`IAM.Organizations`、`IAM.Roles` 和 `IAM.Users`，沿用组织管理的会话与 CSRF 约定。
+
+| 方法与路径（相对 `/api/iam/organizations`） | 请求与结果 |
+| --- | --- |
+| GET /positions | page 从 1 开始，每页 50 项。返回 id、organizationId、name、roleIds、enabled、version。 |
+| POST /positions | 提交 organizationId、name（1 至 100 个字符）和 roleIds。同一组织内岗位名称唯一。 |
+| PUT /positions/{id}/roles | 提交 version 和完整 roleIds，空数组移除全部关联。禁止给本人任职的岗位增加角色。 |
+| PUT /positions/{id}/disable | 提交 version。所有成员随后失去该岗位来源，历史岗位仍可查询。 |
+| PUT /members/{userId}/transfer | 提交 membership（version、organizationIds、primaryId）及完整 positionIds。组织和岗位一起变更。禁止为本人新增岗位。 |
+
+岗位不能授予系统管理员。岗位所属组织固定。调动只能选择目标组织集合中的有效岗位。重复提交过期版本返回 409，不新增重复任职。仅调用原组织任职接口时，保留仍在任组织的有效岗位并结束离开组织的岗位。通过 `/api/iam/audit` 查看岗位创建、角色变化、停用和人员调动的前后记录。
 
 ## 按组织分配角色
 

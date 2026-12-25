@@ -51,6 +51,8 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 
 [FeatureGrants](Migrations/20261225065054_FeatureGrants.cs) 新增按角色和应用隔离的 RoleFeatures 表，单独保存清单功能数组和授权版本。变更在同一事务内更新角色版本及待发布事件。升级不会给既有角色增加权限。回退前备份，降级会删除该表；回退时须继续关闭此前受清单门槛保护的入口。
 
+[PositionTransfer](Migrations/20261225071011_PositionTransfer.cs) 增加组织岗位表及人员任职的岗位 ID 集合。存量成员初始为空集合。岗位角色和启停变更在事务内推进 PositionChanged，人员调整复用 UserAuthorizationChanged。回退前停止维护并导出岗位与人员关联，回退会删除该表和关联列。
+
 检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 
 ## 构建与验证
