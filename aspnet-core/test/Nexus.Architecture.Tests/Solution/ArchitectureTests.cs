@@ -36,6 +36,8 @@ public sealed class ArchitectureTests
         var names = syntax.DescendantNodes().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText);
         Assert.DoesNotContain(names, name => name is "IgnoreQueryFilters" or "Disable" or "CurrentTenant"
             or "TenantId" or "OwnerId" or "OrganizationId" or "CurrentUser" or "HttpContext"
+            or "ProductDatabase" or "DbContext" or "IsInRole" or "SaveChanges" or "SaveChangesAsync"
+            or "ExecuteUpdate" or "ExecuteUpdateAsync" or "ExecuteDelete" or "ExecuteDeleteAsync"
             or "IAdminAccess" or "IAdminDecision" or "AuthorizationExecution" or "RowAuthorization");
     }
 

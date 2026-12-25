@@ -2,6 +2,7 @@ using System.Reflection;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Manifests;
 using Nexus.Iam.Roles;
+using Nexus.Iam.Organizations;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.MultiTenancy;
 
@@ -11,15 +12,17 @@ namespace Nexus.Iam.Authorization;
 public sealed class AdminDecision : IAdminDecision, ITransientDependency
 {
     private readonly IScopedRoleRepository scoped;
+    private readonly IOrganizationRepository organizations;
     private readonly ICurrentTenant tenant;
     private readonly ApplicationAccess access;
     private readonly IRoleRepository roles;
     private readonly IManifestRepository manifests;
 
     public AdminDecision(ApplicationAccess access, IRoleRepository roles, IManifestRepository manifests,
-        IScopedRoleRepository scoped, ICurrentTenant tenant)
+        IScopedRoleRepository scoped, ICurrentTenant tenant, IOrganizationRepository organizations)
     {
         this.scoped = scoped;
+        this.organizations = organizations;
         this.tenant = tenant;
         this.access = access;
         this.roles = roles;
@@ -44,8 +47,11 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         {
             if (organization.HasValue && !(await scoped.OrganizationsAsync(userId, ct)).ContainsKey(organization.Value))
                 return null;
+            var defaultOrganization = organization;
+            if (organization == null && uses.Any(use => use.Action == "Create"))
+                defaultOrganization = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
             return RowGrants.Create(userId, tenant.Id, organization, grants, api, declaration.Operation, uses,
-                await scoped.SourcesAsync(userId, ct), await scoped.ChildrenAsync(ct));
+                await scoped.SourcesAsync(userId, ct), await scoped.ChildrenAsync(ct), defaultOrganization);
         }
         // Only the pre-existing assignment contract works before first publication.
         if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&

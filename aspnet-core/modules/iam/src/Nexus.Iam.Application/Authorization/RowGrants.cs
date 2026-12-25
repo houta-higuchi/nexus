@@ -18,13 +18,14 @@ internal sealed class RowGrants : HashSet<string>
 
     public static RowGrants? Create(Guid actor, Guid? tenant, Guid? selected, HashSet<string> grants,
         JsonElement api, string operation, ResourceUseAttribute[] uses, List<RoleScope> sources,
-        ILookup<Guid?, Guid> children)
+        ILookup<Guid?, Guid> children, Guid? defaultOrganization)
     {
         var features = RoleScope.Features(sources, selected).Keys
             .Where(key => key.StartsWith("IAM:", StringComparison.Ordinal))
             .Select(key => key[4..]).ToHashSet(StringComparer.Ordinal);
         if (!FeatureRule.Allows(api, operation, features)) return null;
         var plans = new Dictionary<(string, string, string), Expression<Func<Guid, Guid, bool>>>();
+        var writes = new Dictionary<(string, string, string), string[]>();
         foreach (var use in uses)
         {
             var declared = api.GetProperty("uses").EnumerateArray().SingleOrDefault(u =>
@@ -34,6 +35,10 @@ internal sealed class RowGrants : HashSet<string>
                 !declared.TryGetProperty("contributingFeatures", out var contributors) ||
                 !use.ContributingFeatures.ToHashSet().SetEquals(contributors.EnumerateArray().Select(c => c.GetString()!)))
                 return null;
+            var ceiling = declared.GetProperty("fieldCeiling");
+            writes.Add((use.Resource, use.Action, use.Purpose), use.WriteFields
+                .Where(field => ceiling.TryGetProperty(field, out var entry) &&
+                    entry.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == "write")).ToArray());
             var ranges = use.ContributingFeatures.Where(features.Contains).ToDictionary(feature => feature,
                 feature => Range(actor, selected, feature, RoleFeatures.ScopeKey(feature, operation, declared), sources, children));
             var organization = Expression.Parameter(typeof(Guid), "organization");
@@ -42,7 +47,8 @@ internal sealed class RowGrants : HashSet<string>
             plans.Add((use.Resource, use.Action, use.Purpose),
                 Expression.Lambda<Func<Guid, Guid, bool>>(result.Rows, organization, owner));
         }
-        return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans));
+        return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
+            defaultOrganization, children.SelectMany(group => group)));
     }
 
     private static Expression<Func<Guid, Guid, bool>> Range(Guid actor, Guid? selected, string feature, string key,

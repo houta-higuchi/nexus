@@ -30,4 +30,14 @@ public class ProductService : ApplicationService, IProductAppService
         products.Query().OrderBy(p => p.Name).Select(p => p.Name).ToArrayAsync(ct);
 
     public virtual Task<ProductPage> CombinedAsync(CancellationToken ct) => ListAsync(0, 20, ct);
+
+    public virtual Task CreateAsync(ProductInput input, CancellationToken ct) => products.CreateAsync(input, ct);
+
+    public virtual Task UpdateAsync(string name, ProductInput input, CancellationToken ct) =>
+        products.UpdateAsync(name, input, ct);
+
+    public virtual Task TransferAsync(string name, ProductInput input, CancellationToken ct) =>
+        products.TransferAsync(name, input, ct);
+
+    public virtual Task DeleteAsync(string name, CancellationToken ct) => products.DeleteAsync(name, ct);
 }
