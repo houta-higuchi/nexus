@@ -2,8 +2,8 @@ import type { PersonalMemory } from '@nexus/memory-core';
 import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
 import { sampleManual, findAlarmLimit } from '@nexus/knowledge-core';
 import { alarmInference, versionConflict, measurementInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
-import { ModelLimit } from '@nexus/model-contracts';
-import type { ModelAttempt, Deployment, ModelCall, Metering } from '@nexus/model-core';
+import { ModelLimit, ModelUnavailable } from '@nexus/model-contracts';
+import type { ModelAttempt, Deployment, ModelCall, Metering, ModelReleases } from '@nexus/model-core';
 import { measurementTool } from './measurement.js';
 import { retrievalTool, type ChatRetrieval } from './retrieval.js';
 import { observeAttempt } from './telemetry.js';
@@ -52,7 +52,7 @@ function traceTool(tool: ChatTool, question: Question, turn: number): RuntimeToo
   };
 }
 
-function sampleResponse({ parts }: ModelAttempt): string | Call[] {
+export function sampleResponse({ parts }: ModelAttempt): string | Call[] {
   const current = parts.findLastIndex(part => part.kind === 'user');
   const text: string = JSON.parse(parts[current]!.content).text;
   const declarations = parts.find(part => part.kind === 'tools');
@@ -140,18 +140,26 @@ function measure(item: HistoryItem) {
   return Buffer.byteLength(JSON.stringify(parts)) - 1;
 }
 
-const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
+export const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   id: model, provider: 'synthetic', model, zone: 'dedicated', levels: ['Restricted'],
   capabilities: ['text', 'stream', 'tools'], toolProtocol: 'nexus-v1',
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provideTools?: ChatTools, retrieval?: ChatRetrieval, memory?: PersonalMemory): Execute {
+export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provideTools?: ChatTools, retrieval?: ChatRetrieval, memory?: PersonalMemory, models?: ModelReleases): Execute {
   return async (question, emit, signal, drainSteering) => {
     if (question.skill?.clarification) return emit(question.skill.clarification);
     const { model: selection, text } = question;
     const { userId, assistantId, temporary } = question;
     const scope = { userId, assistantId, temporary, allowsSource: question.memory?.allowsSource };
+    const progress = queryProgress(question.recordStop);
+    const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
+    const manual = !question.launchFiles && files?.some(file =>
+      file.fileId === sampleManual.fileId && file.versionId === sampleManual.versionId);
+    let degraded = false;
+    const search = !question.reused && retrieval && question.scope.mode === 'knowledgeBases'
+      ? retrievalTool(retrieval, question, ledger, () => { degraded = true; }, models) : undefined;
+    const managed = models?.bind('inference', selection);
     if (memory && question.memory && !question.reused && !question.reanalyze) {
       const task = await memory.prepareExtraction({ ...scope, conversationId: question.memory.conversationId }, {
         runId: question.runId, text, sensitive: !question.memory.allowsExtraction(),
@@ -159,13 +167,6 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
       if (task) question.memory.afterCompletion(task);
     }
     if (question.skill?.notice) emit(question.skill.notice + '\n');
-    const progress = queryProgress(question.recordStop);
-    const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
-    const manual = !question.launchFiles && files?.some(file =>
-      file.fileId === sampleManual.fileId && file.versionId === sampleManual.versionId);
-    let degraded = false;
-    const search = !question.reused && retrieval && question.scope.mode === 'knowledgeBases'
-      ? retrievalTool(retrieval, question, ledger, () => { degraded = true; }) : undefined;
     const grounded = !!question.reused || !!search || manual;
     const sources = new Map<string, string>();
     const provider = !question.reused && question.scope.mode === 'auto' ? provideTools?.(question, (summary, evidenceId) => {
@@ -177,7 +178,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
     const usedPreferences = new Set<number>();
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
-      metering: { ledger, userId: question.userId, runId: question.runId, reserveTokens: 32_000 },
+      metering: { ledger, priority: managed?.priority, userId: question.userId, runId: question.runId, reserveTokens: 32_000 },
       routes: [
         { purpose: 'inference', selection: 'auto', deployments: ['sample-fast', 'sample-pro'] },
         { purpose: 'inference', selection: 'fast', deployments: ['sample-fast'] },
@@ -186,7 +187,10 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
       ],
       classify: () => 'Restricted',
       authorized: id => deployments.some(item => item.id === id),
-      notify() {},
+      ...managed,
+      notify(notice) {
+        if (notice.type === 'model-switched') emit(notice.message);
+      },
       async send(request, abort, call) {
         // 额度准入可能异步等待。本轮工具调用也可能依赖之前模型轮次中使用的偏好。
         if (memory && usedPreferences.size) {
@@ -200,6 +204,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
         question.skill?.verify(question.evidence.devices());
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
+        if (managed && !managed.authorized(request.deployment)) throw new ModelUnavailable();
         const start = performance.now();
         let answer;
         try {
@@ -224,7 +229,8 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
         return answer;
       },
     });
-    const target = deployments[selection === 'deep' || typeof selection === 'object' ? 1 : 0]!;
+    const target = managed?.deployments.find(t => managed.authorized(t.id) && t.levels.includes('Restricted'))
+      ?? deployments[selection === 'deep' || typeof selection === 'object' ? 1 : 0]!;
     const selected: Message[] = [];
     if (question.skill) {
       selected.push({ role: 'user', text: '本轮技能仅提供方法，不授予权限或提供证据。\n' + [question.skill.notice, question.skill.instructions].filter(Boolean).join('\n') });
@@ -307,6 +313,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
         try {
           return await model({ ...request, messages: [...history.flatMap(messages), ...current] }, abort);
         } catch (error) {
+          if (error instanceof ModelUnavailable) return progress.stop('当前没有获准且兼容的模型部署');
           if (error instanceof ModelLimit) return progress.stop('已达到模型调用限额');
           throw error;
         }

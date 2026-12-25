@@ -11,6 +11,7 @@ const reasons = {
   '重复请求无进展，已停止调用': 'duplicate_call',
   '已达到模型轮次上限': 'turn_limit',
   '已达到模型输入上限': 'input_limit',
+  '当前没有获准且兼容的模型部署': 'model_unavailable',
   '已达到模型调用限额': 'model_limit',
 } as const;
 

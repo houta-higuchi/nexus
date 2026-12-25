@@ -2,7 +2,7 @@ import { observeAttempt } from './telemetry.js';
 import type { RuntimeTool } from '@nexus/agent-runtime';
 import type { Question } from '@nexus/assistant-core';
 import type { createRetrievalIndex } from '@nexus/knowledge-core';
-import { createModelSession, type Metering, type ModelOptions } from '@nexus/model-core';
+import { createModelSession, type Metering, type ModelOptions, type ModelReleases } from '@nexus/model-core';
 
 type Options = Omit<ModelOptions<unknown>, 'purpose' | 'metering'>;
 
@@ -13,15 +13,22 @@ export type ChatRetrieval = (run: Pick<Question, 'userId' | 'assistantId' | 'run
 };
 
 export function retrievalTool(
-  provide: ChatRetrieval, question: Question, ledger: Metering['ledger'], onDegraded: () => void,
+  provide: ChatRetrieval, question: Question, ledger: Metering['ledger'], onDegraded: () => void, models?: ModelReleases,
 ): RuntimeTool {
   const { userId, assistantId, runId, scope, verifyKnowledge, knowledgeMembers } = question;
   if (!verifyKnowledge || !knowledgeMembers) throw new Error('检索范围不可确认');
   const { index, embedding, rerank } = provide({ userId, assistantId, runId, scope });
 
+  const bindings = {
+    embedding: models?.bind('embedding', embedding.selection),
+    rerank: rerank && models?.bind('rerank', rerank.selection),
+  };
   const session = (purpose: 'embedding' | 'rerank', options: Options) => {
+    const binding = bindings[purpose];
     return createModelSession({
-      ...options, purpose, metering: { userId, runId, ledger, reserveTokens: 32_000 },
+      ...options, ...binding, purpose,
+      authorized: id => (!binding || binding.authorized(id)) && options.authorized(id),
+      metering: { userId, runId, ledger, reserveTokens: 32_000, priority: binding?.priority },
       async send(request, signal, call) {
         // 排队和重试期间可能撤权。每次实际发送时都要重新确认。
         question.verifyAssistant?.();

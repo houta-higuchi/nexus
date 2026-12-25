@@ -20,6 +20,7 @@ await persistent?.migrate();
 const app = await createAssistantApp({
   memory: persistent ?? createPersonalMemory(),
   assistants: managed?.assistants,
+  models: managed?.models,
   skillCatalog: managed?.skillCatalog,
   readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :
     mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : scenario?.readTasks,

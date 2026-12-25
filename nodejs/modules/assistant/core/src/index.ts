@@ -120,6 +120,7 @@ export function personalChat(
   knowledge?: KnowledgeDirectory, tasks?: ReadTasks, managed?: AssistantReleases,
   allowsDevice?: (userId: string, assistantId: string, deviceId: string) => boolean,
   skills?: SkillDirectory,
+  modelAllowed: (selection: ModelSelection) => boolean = () => true,
 ) {
   const { runs, conversations, created } = store;
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
@@ -341,7 +342,7 @@ export function personalChat(
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
     const { models: options, prompt, verifyAssistant, binding } = granted(user, row.assistantId);
-    if (!options.some(item => typeof model === 'string' ? model === item :
+    if (!modelAllowed(model) || !options.some(item => typeof model === 'string' ? model === item :
       typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
     if (existing) {
       verifyKnowledge(row, existing);
@@ -540,10 +541,10 @@ export function personalChat(
       return tasks.store.ack(user.sub, id);
     },
     assistants: (user: Principal) => available(user).map(item => ({
-      ...item,
+      ...item, models: item.models.filter(modelAllowed),
       ...knowledge && { knowledgeBases: access(() => knowledge.list(user.sub, item.assistantId)) },
       ...skills && !tasks && { skills: skills.list(user.sub, item.assistantId) },
-    })),
+    })).filter(item => item.models.length),
     create(user: Principal, body: unknown) {
       if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||
         !identifier(body.requestId) || !identifier(body.assistantId) ||
@@ -664,4 +665,4 @@ export function personalChat(
   };
 }
 export { openReadTasks, type ReadTask, type ReadTasks, type ReadWorker, type ReadCall } from './tasks.js';
-export { createTemperatureAnalyses, type Calculation, type CalculationOutput } from './analysis.js';
+export { createTemperatureAnalyses, AnalysisLimitError, type AnalysisOptions, type Calculation, type CalculationOutput } from './analysis.js';

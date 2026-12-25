@@ -108,6 +108,8 @@ def _execute(container: str, image: str, payload: bytes, cancel: Event) -> dict:
         if _docker("inspect", "-f", "{{.State.OOMKilled}}", container) == "true":
             return {"reason": "memory_limit"}
         reasons = {72: "disk_limit", 73: "process_limit", 152: "cpu_limit", 155: "cpu_limit"}
+        if output == ready:
+            reasons.update({74: "syntax_error", 75: "type_error"})
         return {"reason": reasons.get(status, "failed")}
     try:
         envelope = json.loads(output[len(ready):].decode(), object_pairs_hook=_unique)

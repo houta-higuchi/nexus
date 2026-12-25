@@ -61,6 +61,15 @@ export({'metrics': {'total': sum(row['a'] for row in rows)}, 'rows': [1, 2]})
             with self.subTest(reason=reason):
                 self.assertEqual(self.execute(code), {"reason": reason})
 
+    def test_classifies_only_repairable_errors_without_details(self) -> None:
+        for code, reason in [
+            ("if", "syntax_error"),
+            ("'private' + 1", "type_error"),
+            ("raise PermissionError('private')", "failed"),
+        ]:
+            with self.subTest(reason=reason):
+                self.assertEqual(self.execute(code), {"reason": reason})
+
     def test_cancellation_frees_tenant_slot(self) -> None:
         from concurrent.futures import ThreadPoolExecutor
         from threading import Event

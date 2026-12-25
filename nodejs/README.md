@@ -211,9 +211,9 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 ## 复核隔离计算结果与图表
 
-构建 Knowledge、Assistant 和 AI API 后，执行 `node --test --test-isolation=none modules/knowledge/core/test/daily.test.mjs services/ai-api/test/temperature-analysis.test.mjs`。按[独立开发 Runner](../fast-api/runner-probe/README.md)预构建专用镜像后，可在同一命令前设置 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)` 验证实际隔离计算。未设置时跳过 Docker 用例。
+构建 Tool、Knowledge、Assistant 和 AI API 后，执行 `node --test --test-isolation=none modules/assistant/core/test/analysis.test.mjs modules/knowledge/core/test/daily.test.mjs services/ai-api/test/temperature-analysis.test.mjs`。按[独立开发 Runner](../fast-api/runner-probe/README.md)预构建专用镜像后，可在同一命令前设置 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)` 验证实际隔离计算。未设置时跳过 Docker 用例。
 
-[集成测试](services/ai-api/test/temperature-analysis.test.mjs)给 `createAssistantApp` 同时注入 `statistics` 和 `analysisRunner`。仅用于合成数据，默认关闭。见[日均值复核口径](../docs/ai/sandbox/design.md)和[接口](../docs/ai/sandbox/openapi.yaml)。
+[集成测试](services/ai-api/test/temperature-analysis.test.mjs)给 `createAssistantApp` 同时注入 `statistics` 和 `analysisRunner`。可选的 `analysisOptions` 接受 `maxRepairs`（0～3，默认 3）、`maxCalls`（含首次和修复，默认 4）和 `registryPath`（隔离的本机 SQLite 文件，省略时仅在内存登记）。仅用于合成数据，默认关闭。见[日均值复核口径](../docs/ai/sandbox/design.md)和[接口](../docs/ai/sandbox/openapi.yaml)。
 
 ## 个人记忆
 
@@ -229,3 +229,9 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 1. 向 `POST /api/ai-admin/feedback/{feedbackId}/samples` 提交 `{ runId, evidenceId, verified: true, expectedCelsius: 75, origin: 'synthetic-equivalent', expiresAt: Date.now() + 60000, maxAttempts: 2 }` 的 JSON 编码。
 2. 向同一反馈下的 `POST /checks` 提交返回的 `revision` 和 `model`，分别选 `fast` 和 `deep`，保存每次的预期、实际与差异。核验权限为 `AiAdmin.Feedback.Review`，还需 `AiAdmin.Access` 与 `AiAdmin.Feedback.Read`。只使用本地隔离合成资料。
+
+## 模型管理与用量核对
+
+构建 Model Core、Assistant Core 和 AI API 后运行 `node --test services/ai-api/test/model-admin.test.mjs`。使用 `node services/ai-api/test/demo.mjs 3001 managed 3002` 同时启动两套合成 BFF，见[管理端步骤](../apps/ai-admin/README.md)和[治理规则](../docs/ai/model/design.md)。
+
+在同一进程以 `createManagedModels()` 创建合成目录，作为 `models` 同时传入 `createAdminApp` 和 `createAssistantApp`，使用目录自带的共享账本。受信宿主可通过 `@nexus/model-core` 的 `createModelReleases(catalog, seed, probe)` 提供部署描述、初始配置和可取消的受控探测端。业务发送端须按目标标识绑定可信客户端。默认宿主不启用模型管理。
