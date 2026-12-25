@@ -8,9 +8,9 @@ export function catalogToolChat(
   context: (question: Question) => Pick<RunContext, 'tenantId' | 'maxCalls' | 'scope'>,
 ): ChatTools {
   const begin = (question: Question) => catalog.beginRun({
-      ...context(question),
-      subjectId: question.userId, runId: question.runId, assistantId: question.assistantId,
-    });
+    ...context(question),
+    subjectId: question.userId, runId: question.runId, assistantId: question.assistantId,
+  });
   const tools: ChatTools = (question, record) => {
     if (question.scope.mode !== 'auto') return [];
     const run = begin(question);
@@ -28,19 +28,9 @@ export function catalogToolChat(
         if (!question.protectResult) throw new Error('无法复核工具来源');
         question.protectResult(active => run.permitsResult(tool, args, active));
         question.verifyKnowledge?.();
-        if ('source' in result.data && 'items' in result.data && Array.isArray(result.data.items)) {
-          const { service, operation, version, code } = result.data.source as Record<string, string>;
-          record([service, operation, 'v' + version, code].join(' · '));
-          for (const item of result.data.items) record(JSON.stringify(item));
-          if (!result.data.items.length) record('指定范围没有记录。');
-          if (result.coverage) {
-            const { expected, succeeded, failed, excluded, missing } = result.coverage;
-            record('预期 ' + expected + ' 条，成功 ' + succeeded + ' 条，失败 ' + failed +
-              ' 条，排除 ' + excluded + ' 条，缺失 ' + missing.join('、') + '。');
-          }
-        } else {
-          record(tool.name + ' · v' + tool.version + ' · ' + result.summary);
-        }
+        const summary = tool.name + ' · v' + tool.version + ' · ' + result.summary;
+        if (summary.length <= 1023) record(summary);
+        else for (const line of summary.split('\n')) record(line);
         return text;
       },
     }));

@@ -215,3 +215,27 @@ test('字符串字段不得透传凭据或超长内容，异常响应不得充�
     assert.deepEqual(await run.invoke(ref, input, crypto.randomUUID()), { status: 'failed', code: 'invalid_output' });
   }
 });
+
+test('发布后的 HTTP 读数可在合成助手直接提问，显示可用数据和缺失范围', async t => {
+  const { api, catalog, device } = await fixture(t);
+  await publish(api);
+  device.status = 206;
+  device.reply.coverage = { expected: 3, failed: 1, excluded: 1, missing: [2] };
+  const app = await createAssistantApp({
+    session: async sub => ({ sub, permissions: ['Assistant.Access', 'Assistant.Repair'] }),
+    tools: catalogToolChat(catalog, () => context),
+  });
+  t.after(() => app.close());
+  await app.listen(0, '127.0.0.1');
+  const chat = async (route, body) => fetch(await app.getUrl() + '/api/ai/' + route, {
+    headers: { authorization: 'Bearer lin', ...body && { 'content-type': 'application/json' } },
+    method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+  });
+  const { conversationId } = await (await chat('conversations', { requestId: 'c', assistantId: 'repair' })).json();
+  const { runId } = await (await chat('conversations/' + conversationId + '/messages', {
+    requestId: 'q', text: 'E001 最新读数', intent: 'ask', scope: { mode: 'auto' },
+  })).json();
+  const events = await (await chat('runs/' + runId + '/events')).text();
+  assert.match(events, /factory.*readings[\s\S]*73[\s\S]*缺失 2/);
+  assert.doesNotMatch(events, /PRIVATE|unit|reader|127\.0|Bearer|deviceId/);
+});

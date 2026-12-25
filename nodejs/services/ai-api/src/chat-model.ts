@@ -98,6 +98,10 @@ export function sampleResponse({ parts }: ModelAttempt): string | Call[] {
     ]);
   }
   const previous = parts.slice(0, current).findLast(p => p.kind === 'assistant');
+  const deviceCode = text.match(/\bE[0-9]{3}\b/)?.[0];
+  if (!results.length && deviceCode && /读数/.test(text) && available.includes('http_readings')) {
+    return [{ name: 'http_readings', id: 'read', args: { code: deviceCode } }];
+  }
   const followUp = available.includes('manual_query') && previous?.content.includes('合成设备 E001 实测');
   if (available.includes('device_query') && (followUp || /E[0-9]{3}|设备/.test(text)) && !results.length) {
     const code = text.match(/E[0-9]{3}/)?.[0] ?? 'E001';
