@@ -212,3 +212,12 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 构建 Knowledge、Assistant 和 AI API 后，执行 `node --test --test-isolation=none modules/knowledge/core/test/daily.test.mjs services/ai-api/test/temperature-analysis.test.mjs`。按[独立开发 Runner](../fast-api/runner-probe/README.md)预构建专用镜像后，可在同一命令前设置 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)` 验证实际隔离计算。未设置时跳过 Docker 用例。
 
 [集成测试](services/ai-api/test/temperature-analysis.test.mjs)给 `createAssistantApp` 同时注入 `statistics` 和 `analysisRunner`。仅用于合成数据，默认关闭。见[日均值复核口径](../docs/ai/sandbox/design.md)和[接口](../docs/ai/sandbox/openapi.yaml)。
+
+## 从合成反馈复跑发布检查
+
+沿用上面的共享反馈装配。在本目录构建后执行 `node --test services/ai-api/test/feedback.test.mjs`。见[样本与放行规则](../docs/ai/evaluation/design.md)、[管理接口](../docs/ai/assistant/openapi.yaml)和[集成示例](services/ai-api/test/feedback.test.mjs)。
+
+在仅选合成手册 v3 的会话查询 E001 上限并提交反馈。具有诊断和核验权限的管理会话从反馈中取出 Run 与证据标识，独立核对第 3 行后，按以下步骤在管理入口复验。
+
+1. 向 `POST /api/ai-admin/feedback/{feedbackId}/samples` 提交 `{ runId, evidenceId, verified: true, expectedCelsius: 75, origin: 'synthetic-equivalent', expiresAt: Date.now() + 60000, maxAttempts: 2 }` 的 JSON 编码。
+2. 向同一反馈下的 `POST /checks` 提交返回的 `revision` 和 `model`，分别选 `fast` 和 `deep`，保存每次的预期、实际与差异。核验权限为 `AiAdmin.Feedback.Review`，还需 `AiAdmin.Access` 与 `AiAdmin.Feedback.Read`。只使用本地隔离合成资料。

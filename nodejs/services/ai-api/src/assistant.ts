@@ -10,7 +10,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { ChatError, memoryChatStore, personalChat, type AssistantReleases, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
-import { temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
+import { sampleManual, temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
 import { temperatureAnalysis } from './temperature-analysis.js';
 import { syntheticTemperature, type AnalysisRunner } from '@nexus/tool-core';
 import { createFeedbackStore } from '@nexus/evaluation-core';
@@ -162,7 +162,18 @@ class AssistantController {
       durationMs: call.durationMs, priceRevision: call.price?.revision,
       costSource: call.costSource, costMicros: call.costMicros, usage: call.usage,
     }));
-    const result = this.feedback.submit({ ...target, models }, body);
+    // 仅从本次已发布的合成手册定位提取结构化事实，不转存问题、摘录或用户修正。
+    const cited = target.evidence.find(e => 'fileId' in e &&
+      e.fileId === sampleManual.fileId && e.versionId === sampleManual.versionId);
+    let manual;
+    if (cited && 'fileId' in cited) {
+      const { locator, excerpt } = await this.chat.evidence(request.principal, id, cited.evidenceId);
+      const match = /^(E\d{3}) 上限为 (\d{1,4})℃。$/.exec(excerpt);
+      if (locator.kind === 'lines' && match && sampleManual.lines[locator.line - 1] === excerpt) {
+        manual = { ...cited, line: locator.line, code: match[1]!, celsius: Number(match[2]) };
+      }
+    }
+    const result = this.feedback.submit({ ...target, models }, body, manual);
     if (result === 'invalid') throw new ChatError(400);
     if (result === 'conflict') throw new ChatError(409);
     if (result === 'full') throw new ChatError(503);
