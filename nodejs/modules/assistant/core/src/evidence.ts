@@ -7,6 +7,7 @@ export interface TextSource extends FileRef {
   parseId: string;
   blockId: string;
   line: number;
+  locator?: { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
   excerpt: string;
 }
 
@@ -77,7 +78,7 @@ export class EvidenceBook {
     const { fileId, versionId, title, line, excerpt } = entry.source;
     return {
       evidenceId, source: { fileId, versionId }, title, excerpt,
-      locator: { kind: 'lines' as const, line, label: '第 ' + line + ' 行' },
+      locator: entry.source.locator ?? { kind: 'lines' as const, line, label: '第 ' + line + ' 行' },
     };
   }
 

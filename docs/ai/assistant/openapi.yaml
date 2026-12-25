@@ -617,10 +617,10 @@ components:
           properties:
             kind: { type: string, enum: [page, section, cells, lines, slide, image, excerpt] }
             label: { type: string, minLength: 1 }
-            line: { type: integer, minimum: 1, description: 合成文本原始行号，包含空行 }
+            line: { type: integer, minimum: 1, description: 原始起始行号，从 1 开始。CSV 按物理行计，XLSX 保留工作表行号 }
             page: { type: integer, minimum: 1 }
-            sheet: { type: string }
-            range: { type: string }
+            sheet: { type: string, description: XLSX 原始工作表名 }
+            range: { type: string, description: 表格 A1 地址范围，CSV 按原始物理行和字段列号换算 }
       example:
         evidenceId: ev_001
         source: { fileId: sample-manual, versionId: v3 }
