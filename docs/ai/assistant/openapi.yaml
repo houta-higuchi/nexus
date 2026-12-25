@@ -5,7 +5,7 @@ info:
   description: |
     关键交互草案。工单 10 在合成环境开放助手目录、个人会话、auto 范围的 ask、快照和 SSE。
     浏览器使用同源 BFF，写入时携带 X-Nexus-CSRF 值 1。API 复核网关转交的令牌。
-    写命令按主体、操作、目标和 requestId 去重。重试返回同一资源标识，读取响应仍需重新授权。
+    除基于 version 的个人记忆设置外，写命令按主体、操作、目标和 requestId 去重。重试返回同一资源标识，读取响应仍需重新授权。
     不接收模型提供的身份、权限、URL 或存储地址。所有路径默认仅会话所有者可用。
 security:
   - accessToken: []
@@ -63,6 +63,7 @@ paths:
                   properties:
                     assistantId: { $ref: '#/components/schemas/Id' }
                     name: { type: string }
+                    personalMemory: { type: boolean, description: 已装配个人偏好管理和召回，临时会话除外 }
                     skills:
                       type: array
                       description: 仅列出已发布、已绑定且当前用户具备全部必需工具权限的摘要。
@@ -88,6 +89,58 @@ paths:
         '401': { description: 身份无效 }
         '403': { description: 无应用权限 }
         '503': { description: 授权不可用 }
+  /api/ai/conversations/{conversationId}/memory:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      operationId: getPersonalMemory
+      summary: 查看个人开关和当前助手的显式偏好及来源
+      responses:
+        '200': { $ref: '#/components/responses/PersonalMemory' }
+        '401': { description: 身份无效 }
+        '403': { description: 临时会话或无权限 }
+        '404': { description: 未装配或非本人会话 }
+        '409': { description: 会话正在修改 }
+    post:
+      operationId: changePersonalMemory
+      summary: 保存或删除当前助手的偏好，或为本人全部助手启用、关闭或清空偏好
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [version, action, key, value]
+                  properties:
+                    version: { type: integer, minimum: 0 }
+                    action: { type: string, enum: [save] }
+                    key: { $ref: '#/components/schemas/PreferenceKey' }
+                    value: { $ref: '#/components/schemas/PreferenceValue' }
+                - type: object
+                  additionalProperties: false
+                  required: [version, action, key]
+                  properties:
+                    version: { type: integer, minimum: 0 }
+                    action: { type: string, enum: [delete] }
+                    key: { $ref: '#/components/schemas/PreferenceKey' }
+                - type: object
+                  additionalProperties: false
+                  required: [version, action]
+                  properties:
+                    version: { type: integer, minimum: 0 }
+                    action: { type: string, enum: [enable, disable, clear] }
+      responses:
+        '200': { $ref: '#/components/responses/PersonalMemory' }
+        '400': { description: 命令无效或偏好键值不匹配 }
+        '401': { description: 身份无效 }
+        '403': { description: 临时会话、无权限或关闭时尝试保存 }
+        '404': { description: 未装配或非本人会话 }
+        '409': { description: 会话正在修改或设置版本冲突，重新读取核对 }
   /api/ai/conversations/{conversationId}:
     parameters:
       - name: conversationId
@@ -384,6 +437,78 @@ paths:
         '403': { description: 无诊断权限 }
         '404': { description: 找不到反馈 }
         '503': { description: 授权不可用 }
+  /api/ai-admin/feedback/{feedbackId}/samples:
+    post:
+      operationId: reviewManualFeedback
+      summary: 核准合成手册反馈并按内容生成脱敏样本修订
+      description: 管理会话需要 AiAdmin.Access、AiAdmin.Feedback.Read、AiAdmin.Feedback.Review。相同核验内容、期限和预算复用同一修订。
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, evidenceId, verified, expectedCelsius, origin, expiresAt, maxAttempts]
+              properties:
+                runId: { $ref: '#/components/schemas/Id' }
+                evidenceId: { $ref: '#/components/schemas/Id' }
+                verified: { type: boolean, enum: [true] }
+                expectedCelsius: { type: integer, description: 管理员查证的手册温度上限 }
+                origin: { type: string, enum: [redacted, synthetic-equivalent] }
+                expiresAt: { type: integer, format: int64, description: 未来的 Unix 毫秒时间戳 }
+                maxAttempts: { type: integer, minimum: 1, maximum: 32 }
+      responses:
+        '201':
+          description: 已核实的合成资料样本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegressionSample' }
+        '400': { description: 资料不受支持、核验不符或参数无效 }
+        '401': { description: 管理身份无效 }
+        '403': { description: 无核验权限 }
+        '404': { description: 找不到反馈 }
+        '503': { description: 授权不可用或同条反馈的有效样本已满 }
+  /api/ai-admin/feedback/{feedbackId}/checks:
+    post:
+      operationId: checkManualRegression
+      summary: 以指定的受控模型复跑样本并执行发布检查
+      description: 权限同样本核验。每次独立复跑。只有成功响应且 passed 为 true 时才通过本项检查。
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, model]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                model: { type: string, enum: [fast, deep] }
+      responses:
+        '200':
+          description: 单次检查记录，含预期、实际和差异
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sample, actual, passed, differences]
+                properties:
+                  sample: { $ref: '#/components/schemas/RegressionSample' }
+                  actual: { $ref: '#/components/schemas/RegressionObservation' }
+                  passed: { type: boolean }
+                  differences:
+                    type: array
+                    items: { type: string, enum: [budget, execution, tool, scope, fact, citation, latest] }
+        '400': { description: 修订或模型无效 }
+        '401': { description: 管理身份无效 }
+        '403': { description: 无核验权限 }
+        '404': { description: 样本不存在或已到期 }
+        '503': { description: 授权不可用 }
   /api/ai/runs/{runId}/commands:
     parameters:
       - { $ref: '#/components/parameters/RunId' }
@@ -449,7 +574,34 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    PersonalMemory:
+      description: 本人全局版本、开关和当前助手的偏好。source 为本人手动保存时的会话 ID。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, enabled, items]
+            properties:
+              version: { type: integer, minimum: 0 }
+              enabled: { type: boolean }
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [key, value, revision, source, updatedAt]
+                  properties:
+                    key: { $ref: '#/components/schemas/PreferenceKey' }
+                    value: { $ref: '#/components/schemas/PreferenceValue' }
+                    revision: { type: integer, minimum: 1 }
+                    source: { $ref: '#/components/schemas/Id' }
+                    updatedAt: { type: string, format: date-time }
   schemas:
+    PreferenceKey: { type: string, enum: [format, language, detail] }
+    PreferenceValue:
+      type: string
+      description: format 仅限表格、分点、段落。language 仅限中文、英文、日文。detail 仅限简洁、详细。
+      enum: [表格, 分点, 段落, 中文, 英文, 日文, 简洁, 详细]
     Id: { type: string, minLength: 1 }
     CreateConversation:
       type: object
@@ -708,6 +860,73 @@ components:
         title: 合成设备手册
         locator: { kind: lines, label: 第 3 行, line: 3 }
         excerpt: E001 上限为 75℃。
+    RegressionSample:
+      type: object
+      required: [feedbackId, revision, origin, expiresAt, maxAttempts, question, allowed, expected]
+      properties:
+        feedbackId: { $ref: '#/components/schemas/Id' }
+        revision: { type: integer }
+        origin: { type: string, enum: [redacted, synthetic-equivalent] }
+        expiresAt: { type: integer, format: int64 }
+        maxAttempts: { type: integer }
+        question: { type: string }
+        allowed: { type: array, items: { $ref: '#/components/schemas/FileRef' } }
+        expected:
+          type: object
+          required: [fileId, versionId, line, text]
+          properties:
+            fileId: { type: string }
+            versionId: { type: string }
+            line: { type: integer }
+            text: { type: string }
+    RegressionObservation:
+      type: object
+      required: [runId, model, attempts, totalMs, tools, claims, sources]
+      properties:
+        runId: { $ref: '#/components/schemas/Id' }
+        model: { type: string, enum: [fast, deep] }
+        totalMs: { type: number }
+        firstSegmentMs: { type: number }
+        stopReason: { type: string }
+        attempts:
+          type: array
+          items:
+            type: object
+            required: [deployment, revision, outcome]
+            properties:
+              deployment: { type: string }
+              revision: { type: string }
+              outcome: { type: string }
+              usage: { type: object, additionalProperties: { type: integer } }
+              costMicros: { type: integer }
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, version]
+            properties:
+              name: { type: string }
+              version: { type: string }
+        claims:
+          type: array
+          items:
+            type: object
+            required: [kind, text, evidenceIds]
+            properties:
+              kind: { type: string, enum: [fact, inference, gap] }
+              text: { type: string }
+              evidenceIds: { type: array, items: { type: string } }
+        sources:
+          type: array
+          items:
+            type: object
+            required: [runId, evidenceId, fileId, versionId, line]
+            properties:
+              runId: { type: string }
+              evidenceId: { type: string }
+              fileId: { type: string }
+              versionId: { type: string }
+              line: { type: integer }
     FeedbackCategory:
       type: string
       enum: [citation, factual, incomplete, other]

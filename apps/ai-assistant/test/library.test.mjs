@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
-test('个人会话按标题和正文搜索，刷新后可管理、删除和验证旧链接', { timeout: 180_000 }, async t => {
+async function setup(t) {
   const backend = spawn(process.execPath, ['services/ai-api/test/demo.mjs', '0'], {
     cwd: new URL('../../../nodejs/', import.meta.url), stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -34,6 +34,11 @@ test('个人会话按标题和正文搜索，刷新后可管理、删除和验�
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     return page;
   }
+  return login;
+}
+
+test('个人会话按标题和正文搜索，刷新后可管理、删除和验证旧链接', { timeout: 180_000 }, async t => {
+  const login = await setup(t);
   const page = await login('林舟', 1280);
   const second = await login('陈晨', 375);
   async function ask(tab, text) {
@@ -86,4 +91,42 @@ test('个人会话按标题和正文搜索，刷新后可管理、删除和验�
   await page.goto(old);
   await page.getByRole('alert').filter({ hasText: '会话不存在' }).waitFor();
   assert.equal(await page.locator('.question').count(), 0);
+});
+
+test('用户在普通会话中管理当前助手偏好，检查保存来源，临时会话隐藏入口', { timeout: 180_000 }, async t => {
+  const login = await setup(t);
+  const page = await login('林舟', 375);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const click = name => button(name).click();
+  const dialog = page.getByRole('dialog', { name: '个人记忆' });
+  await page.getByLabel('临时会话').check();
+  assert.equal(await button('个人记忆').count(), 0);
+  await page.getByLabel('临时会话').uncheck();
+  await click('个人记忆');
+  await dialog.getByRole('combobox', { name: '回答格式' }).selectOption('表格');
+  await click('保存回答格式');
+  await dialog.getByText('已保存 · 表格').waitFor();
+  const first = page.url();
+  await click('关闭面板');
+  await click('＋ 新建会话');
+  await click('个人记忆');
+  await dialog.getByText('已保存 · 表格').waitFor();
+  const source = dialog.getByRole('link', { name: /手动保存/ });
+  assert.equal(new URL(await source.getAttribute('href'), page.url()).href, first);
+  await dialog.getByRole('combobox', { name: '回答格式' }).selectOption('段落');
+  await click('保存回答格式');
+  await dialog.getByText('已保存 · 段落').waitFor();
+  await click('关闭个人记忆');
+  await button('启用个人记忆').waitFor();
+  assert.ok(await dialog.getByRole('combobox', { name: '回答格式' }).isDisabled());
+  await click('启用个人记忆');
+  await click('删除回答格式');
+  await source.waitFor({ state: 'hidden' });
+  await dialog.getByRole('combobox', { name: '回答语言' }).selectOption('英文');
+  await click('保存回答语言');
+  await dialog.getByText('已保存 · 英文').waitFor();
+  await click('清空所有助手的偏好');
+  await click('确认清空');
+  await source.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
 });

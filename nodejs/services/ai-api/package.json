@@ -30,7 +30,8 @@
     "@nexus/tool-core": "workspace:*",
     "@nexus/knowledge-core": "workspace:*",
     "@nexus/evaluation-core": "workspace:*",
-    "@nexus/skill-core": "workspace:*"
+    "@nexus/skill-core": "workspace:*",
+    "@nexus/memory-core": "workspace:*"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",

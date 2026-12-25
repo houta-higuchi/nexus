@@ -10,9 +10,10 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { ChatError, memoryChatStore, personalChat, type AssistantReleases, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
-import { temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
+import { sampleManual, temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
 import { temperatureAnalysis } from './temperature-analysis.js';
 import { syntheticTemperature, type AnalysisRunner } from '@nexus/tool-core';
+import { MemoryError, type PersonalMemory } from '@nexus/memory-core';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { ChatRetrieval } from './retrieval.js';
@@ -42,10 +43,10 @@ class SessionGuard {
   }
 }
 
-@Catch(ChatError)
+@Catch(ChatError, MemoryError)
 class ChatErrors implements ExceptionFilter {
-  catch(error: ChatError, host: ArgumentsHost) {
-    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status, code: error.code });
+  catch(error: ChatError | MemoryError, host: ArgumentsHost) {
+    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status, code: error instanceof ChatError ? error.code : undefined });
   }
 }
 
@@ -55,6 +56,7 @@ class ChatErrors implements ExceptionFilter {
 class AssistantController {
   constructor(
     @Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>,
+    @Inject('PersonalMemory') private readonly memory: PersonalMemory | null,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
     @Inject('Analysis') private readonly analysis: ReturnType<typeof temperatureAnalysis>,
     @Inject('Statistics') private readonly statistics: Statistics | null,
@@ -104,7 +106,8 @@ class AssistantController {
 
   @Get('assistants')
   assistants(@Req() request: Request) {
-    return this.chat.assistants(request.principal);
+    const catalog = this.chat.assistants(request.principal);
+    return this.memory ? catalog.map(item => ({ ...item, personalMemory: true })) : catalog;
   }
 
   @Get('conversations')
@@ -130,6 +133,21 @@ class AssistantController {
   async create(@Req() request: Request, @Body() body: unknown) {
     await this.chat.load(request.principal);
     return this.chat.create(request.principal, body);
+  }
+
+  @Get('conversations/:id/memory')
+  async settings(@Req() request: Request, @Param('id') id: string) {
+    if (!this.memory) throw new ChatError(404);
+    await this.chat.sync(request.principal, id);
+    return this.memory.settings(this.chat.memoryScope(request.principal, id));
+  }
+
+  @Post('conversations/:id/memory')
+  @HttpCode(200)
+  async updateSettings(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    if (!this.memory) throw new ChatError(404);
+    await this.chat.sync(request.principal, id);
+    return this.memory.change(this.chat.memoryScope(request.principal, id), body);
   }
 
   @Post('conversations/:id/messages')
@@ -162,7 +180,18 @@ class AssistantController {
       durationMs: call.durationMs, priceRevision: call.price?.revision,
       costSource: call.costSource, costMicros: call.costMicros, usage: call.usage,
     }));
-    const result = this.feedback.submit({ ...target, models }, body);
+    // 仅从本次已发布的合成手册定位提取结构化事实，不转存问题、摘录或用户修正。
+    const cited = target.evidence.find(e => 'fileId' in e &&
+      e.fileId === sampleManual.fileId && e.versionId === sampleManual.versionId);
+    let manual;
+    if (cited && 'fileId' in cited) {
+      const { locator, excerpt } = await this.chat.evidence(request.principal, id, cited.evidenceId);
+      const match = /^(E\d{3}) 上限为 (\d{1,4})℃。$/.exec(excerpt);
+      if (locator.kind === 'lines' && match && sampleManual.lines[locator.line - 1] === excerpt) {
+        manual = { ...cited, line: locator.line, code: match[1]!, celsius: Number(match[2]) };
+      }
+    }
+    const result = this.feedback.submit({ ...target, models }, body, manual);
     if (result === 'invalid') throw new ChatError(400);
     if (result === 'conflict') throw new ChatError(409);
     if (result === 'full') throw new ChatError(503);
@@ -205,6 +234,7 @@ class AssistantModule {}
 export function createAssistantApp(options: {
   session: Session;
   assistants?: AssistantReleases;
+  memory?: PersonalMemory;
   feedback?: ReturnType<typeof createFeedbackStore>;
   knowledge?: KnowledgeDirectory;
   statistics?: Statistics;
@@ -230,6 +260,7 @@ export function createAssistantApp(options: {
     module: AssistantModule,
     controllers: [AssistantController],
     providers: [
+      { provide: 'PersonalMemory', useValue: options.memory ?? null },
       { provide: 'Feedback', useValue: options.feedback ?? createFeedbackStore() },
       { provide: 'Analysis', useValue: temperatureAnalysis(options.statistics, options.analysisRunner) },
       { provide: 'Statistics', useValue: options.statistics ?? null },
@@ -238,7 +269,7 @@ export function createAssistantApp(options: {
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
         useFactory: () => personalChat(
-          chatExecutor(ledger, options.send, skills?.tools ?? options.tools, options.retrieval),
+          chatExecutor(ledger, options.send, skills?.tools ?? options.tools, options.retrieval, options.memory),
           store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice, skills?.directory,
         ),
       },
