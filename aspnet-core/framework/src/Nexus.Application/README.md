@@ -32,6 +32,8 @@ return await query.ToPageAsync(input,
 
 [AuthorizationExecution&lt;TSnapshot&gt;](Authorization/AuthorizationExecution.cs) 供受信服务入口在一次执行内传递已验证的只读授权快照。由作用域内的授权服务持有，授权成功后通过 RunAsync 包住用例及工作单元提交。普通异步调用可以读取 Current，嵌套执行返回后恢复外层状态。退出时清除本次引用，包括已继承执行上下文的异步分支。调用方负责核对主体、租户和操作。独立请求不得接收上次快照作为凭据。
 
+[FieldPlan](Authorization/FieldPlan.cs) 按实际组织、所有者求每行字段读取权限。先在仓储按 `RowAuthorization.Filter` 限定查询，分页后用同一快照的 `Project` 输出允许的字段和可预览操作。只序列化投影结果，归属键和原始行留在服务端。字段缺失表示隐藏，可见空值保留。参见[字段配置及掩码](../../../../docs/iam/authorization/field-permission.md)。
+
 普通操作复用 ABP 的 Audited、DisableAuditing 和 IAuditingManager。按用例启用审计范围，含凭据的操作或字段应禁用自动审计。安全事件的内容和事务归业务模块，例如 [IAM 管理操作](../../../modules/iam/src/Nexus.Iam.Application/README.md#操作审计与安全事件)。请求日志不作为安全记录的来源。
 
 [RowAuthorization](Authorization/RowAuthorization.cs) 保存一次执行中已解析的操作和资源用途。受控仓储从 `AuthorizationExecution<RowAuthorization>` 读取本次快照并传入可信用户、租户和实体的组织、所有者映射。Filter 在原有 IQueryable 上追加条件。缺少上下文、身份不符或无法唯一选出用途时必须拒绝访问。示例见[隔离商品仓储](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductRepository.cs)。

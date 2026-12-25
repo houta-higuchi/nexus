@@ -1,4 +1,4 @@
-import type { FeatureRule } from '#/api/role-features';
+import type { FeatureRule, RoleFeatures } from '#/api/role-features';
 import type { FormConfig, FormSchema, ModalConfig } from '#/hooks';
 
 export const featureModal = {
@@ -6,7 +6,8 @@ export const featureModal = {
   confirmText: '保存',
 } satisfies ModalConfig;
 
-export function featureForm(available: Record<string, string>, keys: string[]): FormConfig {
+export function featureForm(available: Record<string, string>, keys: string[],
+  readOptions: RoleFeatures['readOptions'] = {}): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
@@ -21,6 +22,17 @@ export function featureForm(available: Record<string, string>, keys: string[]): 
     },
     fieldName: `scope${index}`,
     label: key.split('/').map(decodeURIComponent).join(' · '),
+  }));
+  const labels = { hidden: '隐藏', masked: '脱敏', plain: '明文' };
+  const fields = Object.entries(readOptions).map(([key, modes], index): FormSchema => ({
+    component: 'Select',
+    componentProps: {
+      allowClear: true,
+      options: modes.map(value => ({ label: labels[value], value })),
+      placeholder: '默认隐藏',
+    },
+    fieldName: `read${index}`,
+    label: `读取 · ${key.split('/').map(decodeURIComponent).join(' · ')}`,
   }));
   return {
     layout: 'vertical',
@@ -45,7 +57,7 @@ export function featureForm(available: Record<string, string>, keys: string[]): 
         { label: '工厂网关', value: 'factoryGateway' },
         { label: '独立设备', value: 'device' },
       ] },
-    }, ...ranges],
+    }, ...ranges, ...fields],
   };
 }
 

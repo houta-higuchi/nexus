@@ -1,0 +1,71 @@
+using Nexus.Application.Authorization;
+using Xunit;
+
+namespace Nexus.Application.Tests.Authorization;
+
+public sealed class FieldReadTests
+{
+    public FieldReadTests()
+    {
+    }
+
+    [Fact]
+    public void Only_matching_assignments_contribute_and_only_ordinary_fields_inherit()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var supervisor = new FieldPlan((org, _) => org == first, new()
+        {
+            ["name"] = FieldRead.For("ordinary", "plain"),
+            ["address"] = FieldRead.For("ordinary", "hidden"),
+            ["cost"] = FieldRead.For("controlled", "plain", "plain"),
+            ["phone"] = FieldRead.For("sensitive", "plain"),
+            ["key"] = FieldRead.For("protected", "plain", "plain")
+        });
+        var employee = new FieldPlan((org, _) => org == second, new()
+        {
+            ["name"] = FieldRead.For("ordinary", "plain"),
+            ["cost"] = FieldRead.For("controlled", "plain")
+        });
+        var plan = supervisor.Union(employee);
+        var raw = new Dictionary<string, object?>
+        {
+            ["name"] = "商品", ["address"] = "内部", ["cost"] = 3000m,
+            ["phone"] = "13812345678", ["key"] = "secret", ["other"] = 1
+        };
+        var a = plan.Project(first, Guid.Empty, raw);
+        Assert.Equal(["name", "cost"], a.Keys);
+        Assert.Equal(3000m, a["cost"]);
+        Assert.Equal(["name"], plan.Project(second, Guid.Empty, raw).Keys);
+        Assert.Empty(plan.Project(Guid.NewGuid(), Guid.Empty, raw));
+    }
+
+    [Fact]
+    public void Highest_grant_wins_but_an_intersection_or_ceiling_limits_plain_and_masks_never_combine()
+    {
+        static FieldPlan Grant(string mode, string? mask = null, string ceiling = "plain") =>
+            new FieldPlan((_, _) => true, new() { ["v"] = FieldRead.For("sensitive", ceiling, mode, mask) });
+        static object? Show(FieldPlan plan, object? value) =>
+            plan.Project(Guid.Empty, Guid.Empty, new() { ["v"] = value }).GetValueOrDefault("v", "omitted");
+
+        var phone = Grant("masked", "Phone");
+        var plain = Grant("plain");
+        var hidden = Grant("hidden");
+        const string number = "13812345678";
+        Assert.Equal("138****5678", Show(hidden.Union(phone), number));
+        Assert.Equal(number, Show(phone.Union(plain), number));
+        Assert.Equal("138****5678", Show(phone.Intersect(plain), number));
+        Assert.Equal("138****5678", Show(Grant("plain", "Phone", "masked"), number));
+        Assert.Equal("omitted", Show(plain.Intersect(hidden), number));
+        Assert.Equal("omitted", Show(phone.Union(Grant("masked", "Fixed")).Union(phone), number));
+        Assert.Equal("omitted", Show(Grant("masked", "Unknown"), number));
+        Assert.Equal("omitted", Show(phone, 3000));
+        Assert.Null(Show(phone, null));
+        Assert.Equal("****", Show(phone, "123"));
+        Assert.Equal("a***@example.org", Show(Grant("masked", "Email"), "alice@example.org"));
+        Assert.Equal("110***********5678", Show(Grant("masked", "IdCard"), "110101199001015678"));
+        Assert.Equal("****6789", Show(Grant("masked", "BankCard"), "1234567890126789"));
+        Assert.Equal("张**", Show(Grant("masked", "Name"), "张三丰"));
+        Assert.Equal("****", Show(Grant("masked", "Fixed"), number));
+    }
+}

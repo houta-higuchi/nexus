@@ -14,14 +14,21 @@ public sealed class RowAuthorization
     private readonly Guid? _defaultOrganization;
     private readonly HashSet<Guid> _organizations;
 
+    private readonly Dictionary<(string, string, string), FieldPlan> _fields;
+    private readonly Dictionary<(string, string, string), Dictionary<string, Func<Guid, Guid, bool>>> _previews;
+
     public RowAuthorization(Guid actor, Guid? tenant, string operation,
         Dictionary<(string Resource, string Action, string Purpose), Expression<Func<Guid, Guid, bool>>> plans,
         Dictionary<(string, string, string), string[]>? writes = null,
-        Guid? defaultOrganization = null, IEnumerable<Guid>? organizations = null)
+        Guid? defaultOrganization = null, IEnumerable<Guid>? organizations = null,
+        Dictionary<(string, string, string), FieldPlan>? fields = null,
+        Dictionary<(string, string, string), Dictionary<string, Func<Guid, Guid, bool>>>? previews = null)
     {
         _writes = writes?.ToDictionary(p => p.Key, p => p.Value.ToHashSet(StringComparer.Ordinal)) ?? [];
         _defaultOrganization = defaultOrganization;
         _organizations = organizations?.ToHashSet() ?? [];
+        _fields = fields?.ToDictionary() ?? [];
+        _previews = previews?.ToDictionary(p => p.Key, p => p.Value.ToDictionary()) ?? [];
         _actor = actor;
         _tenant = tenant;
         _operation = operation;
@@ -29,6 +36,18 @@ public sealed class RowAuthorization
     }
 
     public string Operation { get { return _operation; } }
+
+    public (Dictionary<string, object?> Fields, string[] Actions) Project(Guid? actor, Guid? tenant,
+        (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
+        Dictionary<string, object?> values)
+    {
+        if (_actor != actor || _tenant != tenant || !_fields.TryGetValue(use, out var plan))
+            throw new AbpAuthorizationException();
+        var visible = plan.Project(organization, owner, values);
+        var actions = _previews.TryGetValue(use, out var previews)
+            ? previews.Where(p => p.Value(organization, owner)).Select(p => p.Key).ToArray() : [];
+        return (visible, actions);
+    }
 
     public IQueryable<T> Filter<T>(IQueryable<T> source, Guid? actor, Guid? tenant, string resource,
         Expression<Func<T, Guid>> organization, Expression<Func<T, Guid>> owner,

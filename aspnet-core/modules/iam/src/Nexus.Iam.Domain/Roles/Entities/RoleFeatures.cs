@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Nexus.Domain.Shared.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Manifests;
 using Nexus.Iam.Users;
@@ -60,11 +61,53 @@ public sealed class RoleFeatures
     public static bool SupportsMachine(string kind) =>
         kind is "service" or "external" or "factoryGateway" or "device";
 
+    public static string FieldKey(string scope, string field) => scope + "/" + Uri.EscapeDataString(field);
+
+    public static Dictionary<string, string[]> ReadOptions(IEnumerable<PermissionManifest> manifests)
+    {
+        var options = new Dictionary<string, string[]>();
+        foreach (var module in manifests.Select(m => m.Effective()))
+        foreach (var api in module.GetProperty("apis").EnumerateArray())
+        foreach (var use in api.GetProperty("uses").EnumerateArray())
+        {
+            if (!use.TryGetProperty("contributingFeatures", out var features)) continue;
+            foreach (var (code, classification, ceiling, mask) in Fields(module, use))
+            {
+                if (classification is not ("controlled" or "sensitive") || ceiling == "hidden") continue;
+                var modes = new List<string> { "hidden" };
+                if (mask != null && FieldMasks.Names.Contains(mask)) modes.Add("masked");
+                if (ceiling == "plain") modes.Add("plain");
+                foreach (var feature in features.EnumerateArray())
+                {
+                    var key = ScopeKey(feature.GetString()!, api.GetProperty("operation").GetString()!, use);
+                    options[FieldKey(key, code)] = modes.ToArray();
+                }
+            }
+        }
+        return options;
+    }
+
+    public static IEnumerable<(string Code, string Classification, string Ceiling, string? Mask)> Fields(
+        JsonElement module, JsonElement use)
+    {
+        var resource = module.GetProperty("resources").EnumerateArray().Single(r =>
+            r.GetProperty("code").GetString() == use.GetProperty("resource").GetString());
+        foreach (var field in resource.GetProperty("fields").EnumerateArray())
+        {
+            var code = field.GetProperty("code").GetString()!;
+            if (!use.GetProperty("fieldCeiling").TryGetProperty(code, out var access)) continue;
+            var mask = access.TryGetProperty("mask", out var rule) || field.TryGetProperty("mask", out rule)
+                ? rule.GetString() : null;
+            yield return (code, field.GetProperty("classification").GetString()!, access.GetProperty("read").GetString()!, mask);
+        }
+    }
+
     public string Revision(List<PermissionManifest> manifests) =>
         $"{PermissionManifest.CatalogRevision(manifests)}.{Version}";
 
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
-        Dictionary<string, string> scopes, string[]? machineSubjects = null)
+        Dictionary<string, string> scopes, string[]? machineSubjects = null,
+        Dictionary<string, string>? reads = null)
     {
         if (RoleName == AdministratorGuard.Role) throw new BusinessException(RoleErrorCodes.ProtectedRole);
         if (revision != Revision(manifests)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -80,7 +123,16 @@ public sealed class RoleFeatures
             (machineSubjects.Any(kind => !SupportsMachine(kind)) || scopes.ContainsValue("self")))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         _machineSubjects = machineSubjects?.Distinct().Order(StringComparer.Ordinal).ToArray();
-        _ranges = scopes.Count == 0 ? null : JsonSerializer.Serialize(scopes);
+        var settings = new Dictionary<string, string>(scopes);
+        var options = ReadOptions(manifests);
+        foreach (var (key, mode) in reads ?? [])
+        {
+            if (!options.TryGetValue(key, out var allowed) || !allowed.Contains(mode) ||
+                !scopes.ContainsKey(key[..key.LastIndexOf('/')]))
+                throw new BusinessException(IamErrorCodes.InvalidRequest);
+            settings.Add(key, mode);
+        }
+        _ranges = settings.Count == 0 ? null : JsonSerializer.Serialize(settings);
         _features = features.Distinct().Order(StringComparer.Ordinal).ToArray();
         _version = checked(_version + 1);
     }

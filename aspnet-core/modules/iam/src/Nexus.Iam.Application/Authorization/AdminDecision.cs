@@ -41,16 +41,18 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         if (contract?.GetCustomAttribute<PermissionApiAttribute>() is not { } declaration) return grants;
 
         var active = await manifests.CurrentAsync("IAM", ct);
-        var api = active.SelectMany(x => x.Effective().GetProperty("apis").EnumerateArray())
-            .SingleOrDefault(x => x.GetProperty("code").GetString() == declaration.Code);
+        var (module, api) = active.Select(x => x.Effective())
+            .SelectMany(m => m.GetProperty("apis").EnumerateArray().Select(entry => (m, entry)))
+            .SingleOrDefault(x => x.entry.GetProperty("code").GetString() == declaration.Code);
         if (uses.Length > 0)
         {
             if (organization.HasValue && !(await scoped.OrganizationsAsync(userId, ct)).ContainsKey(organization.Value))
                 return null;
+            if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined) return null;
             var defaultOrganization = organization;
             if (organization == null && uses.Any(use => use.Action == "Create"))
                 defaultOrganization = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
-            return RowGrants.Create(userId, tenant.Id, organization, grants, api, declaration.Operation, uses,
+            return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
                 await scoped.SourcesAsync(userId, ct), await scoped.ChildrenAsync(ct), defaultOrganization);
         }
         // Only the pre-existing assignment contract works before first publication.

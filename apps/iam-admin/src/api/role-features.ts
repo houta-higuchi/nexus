@@ -18,6 +18,8 @@ export interface RoleFeatures {
   contributions?: Record<string, string>;
   features: string[];
   machineSubjects?: string[];
+  readOptions?: Record<string, ('hidden' | 'masked' | 'plain')[]>;
+  reads?: Record<string, string>;
   scopes?: Record<string, string>;
   revision: string;
 }
@@ -37,6 +39,6 @@ export function getRoleFeatures(target: FeatureTarget) {
 }
 
 export function updateRoleFeatures(target: FeatureTarget, revision: string,
-  features: string[], scopes?: Record<string, string>, machineSubjects?: string[]) {
-  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects });
+  features: string[], scopes?: Record<string, string>, machineSubjects?: string[], reads?: Record<string, string>) {
+  return adminApi(path(target), 'PUT', { features, machineSubjects, reads, revision, scopes });
 }

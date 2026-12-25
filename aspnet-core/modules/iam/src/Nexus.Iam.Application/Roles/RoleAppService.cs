@@ -75,9 +75,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
                     permissions);
             }).ToArray();
         var contributions = RoleFeatures.Contributions(active);
-        var scopes = state.ReadScopes().Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
+        var settings = state.ReadScopes();
+        var options = RoleFeatures.ReadOptions(active);
+        var reads = settings.Where(pair => options.ContainsKey(pair.Key)).ToDictionary();
+        var scopes = settings.Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
         return new RoleFeaturesDto(state.Revision(active), state.Features.Where(available.ContainsKey).ToArray(),
-            available, apis, scopes, contributions, state.MachineSubjects ?? []);
+            available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options);
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
@@ -91,7 +94,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
             role.ReadScopes().OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")));
         var before = Describe(state);
         state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects);
+            input.MachineSubjects, input.Reads);
         if (state.Version == 1) await repository.AddAsync(state);
         await audit.SaveAsync(new AdminSecurityLogContext
         {
