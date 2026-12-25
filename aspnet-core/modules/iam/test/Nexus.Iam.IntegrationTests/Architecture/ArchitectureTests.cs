@@ -87,7 +87,11 @@ public class ArchitectureTests
             .Where(controller => controller.GetProperty("type").GetString()!.StartsWith("Nexus.Iam."))
             .ToArray();
         var endpoints = fixture.ApiEndpoints().Where(endpoint =>
-            endpoint.RoutePattern.RawText?.StartsWith("api/iam/") == true).ToArray();
+            endpoint.RoutePattern.RawText?.StartsWith("api/iam/") == true ||
+            endpoint.RoutePattern.RawText?.StartsWith("authorization/v1/") == true).ToArray();
+        Assert.Single(endpoints, endpoint => endpoint.RoutePattern.RawText ==
+            "authorization/v1/applications/{application}/modules/{module}/manifest" &&
+            endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.SequenceEqual(["PUT"]));
         var routes = endpoints.Select(endpoint =>
             (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single(), endpoint.RoutePattern.RawText));
         Assert.Equal(endpoints.Length, routes.Distinct().Count());

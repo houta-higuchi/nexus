@@ -34,6 +34,8 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
 
     private static string Result(string? action) => action switch
     {
+        "ManifestDenied" => "拒绝",
+        "ManifestInvalid" or "ManifestConflict" => "失败",
         "UnknownUser" or "Disabled" or "Locked" or "BadPassword" or "InvalidTotp" => "失败",
         "AccessDenied" or "SessionQueryDenied" or "ForceLogoutDenied" or "SourceThrottled" or "AccountThrottled" => "拒绝",
         "AdditionalSteps" => "待验证",
@@ -59,7 +61,10 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
         await authorization.RequireOperationAsync<IAuditAppService>(ct, operation: nameof(IAuditAppService.GetListAsync));
         return (await logs.ListAsync(requestId, page, ct))
             .Select(x => new AuditRowDto(x.Id, x.CreationTime, x.UserId,
-                x.UserId == null ? x.UserName : x.UserId.ToString(), x.UserName, x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),
+                x.UserId == null ? x.UserName : x.UserId.ToString(),
+                x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
+                    ? x.ExtraProperties.GetValueOrDefault("TargetId")?.ToString() : x.UserName,
+                x.ClientId ?? (x.Identity == "Nexus.DbMigrator" ? "IAM" : "SSO"),
                 x.ClientIpAddress, Device(x.BrowserInfo), x.Action, Result(x.Action), x.CorrelationId))
             .ToList();
     }

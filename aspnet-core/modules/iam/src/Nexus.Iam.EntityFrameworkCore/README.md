@@ -11,11 +11,12 @@
 | 用户 | [未软删除用户的用户名、邮箱与手机号唯一](Configurations/Users/IdentityUserConfiguration.cs) | [查询用户、串行化登录和管理员变更](Repositories/Users/EfCoreUserDirectoryRepository.cs) |
 | 角色 | ABP Identity 默认映射 | [查询与更新角色授权](Repositories/Roles/EfCoreRoleRepository.cs) |
 | 业务应用 | [应用代码主键和名称、主页、图标、启用状态并发标记](Configurations/Applications/BusinessApplicationConfiguration.cs) | [读写业务应用](Repositories/Applications/EfCoreApplicationRepository.cs) |
+| 权限清单 | [应用目录版本与模块发布版本唯一](Configurations/Manifests/PermissionManifestConfiguration.cs) | [锁定应用、读取与追加清单](Repositories/Manifests/EfCoreManifestRepository.cs) |
 | OAuth 客户端 | [ClientId 唯一索引](Configurations/Registration/OpenIddictApplicationConfiguration.cs) | OpenIddict 管理器 |
 | 统一会话 | [用户与结束时间联合索引](Configurations/Sessions/UnifiedSessionConfiguration.cs) | [加锁读取、批量结束会话](Repositories/Sessions/EfCoreSessionRepository.cs) |
 | 安全日志 | ABP Identity 默认映射 | [查询和清理审计记录](Repositories/Auditing/EfCoreSecurityLogRepository.cs) |
 
-[AddNexusDbContext](../../../../framework/src/Nexus.EntityFrameworkCore/README.md) 注册 IamDbContext。BusinessApplication 和 UnifiedSession 沿用原有 POCO，五个 `EfCore…Repository` 通过 `ITransientDependency` 按 ABP 约定注册为领域接口。自然键、相等性、跟踪更新与行锁仍由专用实现维护。
+[AddNexusDbContext](../../../../framework/src/Nexus.EntityFrameworkCore/README.md) 注册 IamDbContext。BusinessApplication 和 UnifiedSession 沿用原有 POCO，各 `EfCore…Repository` 通过 `ITransientDependency` 按 ABP 约定注册为领域接口。自然键、相等性、跟踪更新与行锁仍由专用实现维护。
 
 直接通过 IamDbContext 联查用户、角色、角色成员、权限授予和安全日志，默认遵守实体的软删除与租户过滤。IdentityDbContext 仍由 ABP Identity 模块管理。两者都只允许已授权操作在受限作用域内切换过滤器，详见[真实数据库测试](../../test/Nexus.Iam.IntegrationTests/Bootstrap/DatabaseConstraintTests.cs)。
 
@@ -35,6 +36,8 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 ```
 
 使用 `--no-connect` 时只列出项目中的迁移，无法判断目标库已应用哪些迁移。
+
+[PermissionManifests](Migrations/20261225045032_PermissionManifests.cs) 新增目录表，依赖现有 Applications 应用代码，回滚将删除已发布的目录。回滚前停止发布并备份目录。完整清单使用 jsonb 存储，应用行锁在同一事务中串行化发布。
 
 检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 

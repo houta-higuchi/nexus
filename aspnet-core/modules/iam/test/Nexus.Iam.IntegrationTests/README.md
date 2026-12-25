@@ -111,3 +111,12 @@ SigNoz 运行器在重放前记下 Unix 毫秒时间 `start`，调用 `test_iam.
 ## File Admin 文件夹传输
 
 [FileTransferTests](Gateway/FileTransferTests.cs) 复用登录夹具并在测试内装配 File API、Worker 及单独迁移的 File PostgreSQL。浏览器通过 HTTPS 同源网关向 File API 传输文件。测试环境本地证书处理仅适用于回环地址。按 [File 回归说明](../../../file/test/Nexus.File.IntegrationTests/README.md#传输进程中断与真实站点)分别运行磁盘和隔离 S3。
+
+## 首发权限清单
+
+在 `aspnet-core/` 运行。静态检查使用隔离 Python 环境，核对 [OpenAPI](../../../../../docs/iam/authorization/openapi.yaml)、[注册说明](../../../../../docs/iam/authorization/registration.md)与[商品清单](TestData/product-manifest.json)。[协议测试](Manifests/ManifestTests.cs)通过临时凭据与隔离 IAM 宿主发布，不依赖生产业务部署。
+
+```sh
+uv run --with openapi-spec-validator --with openapi-schema-validator --with pyyaml modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_contract.py
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ManifestTests|FullyQualifiedName~Architecture'
+```

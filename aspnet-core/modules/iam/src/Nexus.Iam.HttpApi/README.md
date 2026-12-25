@@ -2,7 +2,7 @@
 
 ## 管理 HTTP 接口
 
-[控制器](Controllers/) 按 Users、Roles、Registration、Sessions 和 Auditing 分组，分别实现并注入对应的[应用服务契约](../Nexus.Iam.Application.Contracts/README.md)。例如 [UserController](Controllers/Users/UserController.cs) 将 `/api/iam/users` 下的请求转交 `IUserAppService`。当前操作直接绑定契约参数与 DTO。
+[控制器](Controllers/) 按 Users、Roles、Registration、Sessions、Manifests 和 Auditing 分组，分别实现并注入对应的[应用服务契约](../Nexus.Iam.Application.Contracts/README.md)。例如 [UserController](Controllers/Users/UserController.cs) 将 `/api/iam/users` 下的请求转交 `IUserAppService`。当前操作直接绑定契约参数与 DTO。
 
 [应用契约](../Nexus.Iam.Application.Contracts/README.md) 标明操作所需的全部权限及可选的拒绝审计动作。[AdminFilter](Filters/AdminFilter.cs) 验证 Bearer 会话，在工作单元内将实际控制器方法交给 [IAdminOperationAccess](../Nexus.Iam.Application.Contracts/Authorization/IAdminOperationAccess.cs) 校验权限，缺少声明时拒绝。过滤器继续负责 HTTP 错误映射，拒绝事件由 IAM 授权服务独立写入。路由与权限表见 [IAM API 宿主](../../../../services/src/Nexus.Iam.HttpApi.Host/README.md)。
 
@@ -11,6 +11,10 @@
 管理端从 [Domain.Shared](../Nexus.Iam.Domain.Shared/README.md) 注入错误资源。InvalidRequest、Missing 分别保留无正文的 400、404。InvalidUser、InvalidRole、InvalidRegistration 使用 400，角色保护等冲突使用 409，返回 code 和中文 message。
 
 修改控制器后检查 ABP API 描述、原有请求路径和 HTTP 状态码。不要在本层注入应用服务实现类或数据库上下文。
+
+## 权限清单
+
+[ManifestController](Controllers/Manifests/ManifestController.cs) 在 `/authorization/v1/` 下提供限定发布身份的 PUT 协议。管理端 GET 使用 AdminFilter 校验用户会话，见[清单注册说明](../../../../../docs/iam/authorization/registration.md)。
 
 ## 装配和验证
 
