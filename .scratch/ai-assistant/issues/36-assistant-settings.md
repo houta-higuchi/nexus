@@ -44,3 +44,5 @@ node node_modules/typescript/bin/tsc -p services/ai-api --noEmit
 - [浏览器](../../../apps/ai-admin/test/assistants.mjs)经回环 BFF 登录，创建、编辑并发布两版，检查回滚后的准入、提示词、模型及审计，再紧急停用。普通账号界面和写请求均被拒绝。
 
 真实 IAM **BLOCKED**，缺少生产应用注册和受信授权凭据。管理状态为单进程合成演示，未验证生产持久化、集群或真实模型。
+
+快进至工单 20 后，45 项后端测试通过，AI Admin 的 Chrome 测试、构建、类型与依赖检查通过。合入工单 11 后重新构建冲突包并复验 30 项会话、等待任务、管理与文件读取测试，另用两个独立登录的回环 BFF 核对停用结果。复验范围见[最终实施结果](../../../docs/ai/assistant/changes/0040-36-assistant-settings.md)。

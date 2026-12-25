@@ -1,5 +1,5 @@
 import {
-  Body, Catch, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Module, Param, Post, Req,
+  Body, Catch, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Module, Param, Post, Query, Req,
   Res, Scope,
   ServiceUnavailableException, UnauthorizedException, UseFilters, UseGuards,
   type ArgumentsHost, type ExecutionContext, type ExceptionFilter,
@@ -70,8 +70,28 @@ class AssistantController {
     return this.chat.assistants(request.principal);
   }
 
+  @Get('conversations')
+  library(@Req() request: Request, @Query() query: unknown) {
+    return this.chat.library(request.principal, query);
+  }
+
+  @Delete('conversations/:id')
+  @HttpCode(204)
+  async remove(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
+    return this.chat.remove(request.principal, id);
+  }
+
+  @Post('conversations/:id/changes')
+  @HttpCode(204)
+  async change(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    await this.chat.sync(request.principal, id);
+    return this.chat.change(request.principal, id, body);
+  }
+
   @Post('conversations')
-  create(@Req() request: Request, @Body() body: unknown) {
+  async create(@Req() request: Request, @Body() body: unknown) {
+    await this.chat.load(request.principal);
     return this.chat.create(request.principal, body);
   }
 

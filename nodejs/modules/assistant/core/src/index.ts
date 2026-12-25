@@ -1,3 +1,4 @@
+import { summarize, type LibraryEntry } from './library.js';
 import { ChatError } from './error.js';
 import type { ReadTasks } from './tasks.js';
 export { ChatError };
@@ -83,14 +84,15 @@ interface Queued {
   model: ModelSelection;
 }
 
-interface Conversation {
+interface Conversation extends LibraryEntry {
   launchId?: string;
   launchFiles?: LaunchFile[];
+  changes: Map<string, string>;
+  changing?: boolean;
+  creating?: Promise<{ conversationId: string }>;
   queue: Queued[];
   rejected: number;
-  runs: Map<string, Run>;
   owner: string;
-  conversationId: string;
   assistantId: string;
   temporary: boolean;
 }
@@ -100,6 +102,7 @@ export function memoryChatStore() {
     runs: new Map<string, Run>(),
     conversations: new Map<string, Conversation>(),
     created: new Map<string, Conversation>(),
+    loaded: new Map<string, Promise<void>>(),
   };
 }
 
@@ -125,20 +128,53 @@ export function personalChat(
       old.fileId === file.fileId && old.versionId === file.versionId))) throw new ChatError(403);
   }
 
+  // 合成宿主单进程写入。只在该主体首次访问时载入已提交会话。
+  function load(user: Principal) {
+    if (!tasks) return;
+    const owner = user.sub;
+    const prior = store.loaded.get(owner);
+    if (prior) return prior;
+    const loading = tasks.store.history.load(owner).then(({ headers, answers }) => {
+      for (const { data, request } of headers) {
+        const row: Conversation = {
+          ...data, changes: new Map(data.changes), queue: [], runs: new Map(), rejected: 0,
+        };
+        conversations.set(row.conversationId, row);
+        created.set(JSON.stringify([owner, request]), row);
+      }
+      for (const answer of answers) {
+        const row = conversations.get(answer.conversation)!;
+        const run = Run.load(answer.data);
+        row.runs.set(answer.request, run);
+        runs.set(run.ref.runId, run);
+        row.updatedAt = Math.max(row.updatedAt, answer.updated.getTime());
+      }
+    }).catch(() => {
+      store.loaded.delete(owner);
+      throw new ChatError(503);
+    });
+    store.loaded.set(owner, loading);
+    return loading;
+  }
+
   async function sync(user: Principal, id: string) {
     if (!tasks) return;
-    const entries = await tasks.store.restore(user.sub, id);
+    await load(user);
+    await refreshTasks(user, await tasks.store.restore(user.sub, runs.get(id)?.conversationId ?? id));
+  }
+
+  type Entries = Awaited<ReturnType<ReadTasks['store']['restore']>>;
+
+  async function refreshTasks(user: Principal, entries: Entries) {
+    if (!tasks) return;
     for (const { data } of entries) {
       granted(user, data.assistantId);
       if (!await tasks.visible(data)) throw new ChatError(403);
     }
     for (const { data, revision } of entries) {
-      const { userId, conversationId, assistantId, temporary, requestId, runId } = data;
-      let row = conversations.get(conversationId);
-      if (!row) {
-        row = { owner: userId, conversationId, assistantId, temporary, runs: new Map(), queue: [], rejected: 0 };
-        conversations.set(conversationId, row);
-      }
+      const { conversationId, requestId, runId } = data;
+      const row = conversations.get(conversationId);
+      if (!row) throw new ChatError(404);
       if (data.launched) {
         if (!launches || data.scope.mode !== 'selectedOnly') throw new ChatError(403);
         try { row.launchFiles = launches.resolve(user.sub, data.scope.files); }
@@ -148,7 +184,10 @@ export function personalChat(
       if (!run) {
         run = new Run(conversationId, data.fingerprint ?? '', data.text, data.model, data.scope,
           data.parentMessageId, undefined, { runId, inputMessageId: data.inputMessageId });
-        row.runs.set(requestId, run);
+        const turns = [...row.runs];
+        turns.splice(data.position ?? turns.length, 0, [requestId, run]);
+        row.runs = new Map(turns);
+        row.updatedAt = Math.max(row.updatedAt, data.updatedAt ?? 0);
         runs.set(runId, run);
       }
       run.restore(data, revision);
@@ -158,12 +197,19 @@ export function personalChat(
   function owned(user: Principal, id: string) {
     const row = conversations.get(id);
     if (!row || row.owner !== user.sub) throw new ChatError(404);
+    if (row.changing) throw new ChatError(409);
     granted(user, row.assistantId);
     if (row.launchFiles) {
       if (!launches) throw new ChatError(403);
       try { row.launchFiles = launches.resolve(user.sub, row.launchFiles); }
       catch { throw new ChatError(403); }
     }
+    return row;
+  }
+
+  function readable(user: Principal, id: string) {
+    const row = owned(user, id);
+    for (const run of row.runs.values()) verifyKnowledge(row, run);
     return row;
   }
 
@@ -244,12 +290,14 @@ export function personalChat(
     const calls = scope.mode === 'knowledgeBases' ? undefined : tasks?.plan({ ...question, launched: !!row.launchFiles });
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
     const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers);
+    row.updatedAt = Date.now();
     row.runs.set(requestId, run);
     runs.set(run.ref.runId, run);
     if (calls && tasks) {
       run.accepted = tasks.store.submit({
         ...question, ...run.ref, launched: !!row.launchFiles, requestId, conversationId: id, parentMessageId, calls, fingerprint,
         assistantBinding: managed ? binding : undefined,
+        position: previous.length, updatedAt: row.updatedAt,
       }).then(() => run.ref).catch(error => {
         row.runs.delete(requestId);
         runs.delete(run.ref.runId);
@@ -270,12 +318,79 @@ export function personalChat(
       recordStop: code => { run.stopReason = code; },
       recordTool: attempt => run.tools.push(attempt),
       recordContext: snapshot => run.contexts.push(snapshot),
-    }, execute).then(() => advance(row, run));
+    }, execute, tasks ? () => tasks.store.history.complete(requestId, run) : undefined).then(() => advance(row, run));
     return run.ref;
   }
 
   return {
-    sync,
+    sync, load,
+    async remove(user: Principal, id: string) {
+      const row = readable(user, id);
+      if (row.queue.length || [...row.runs.values()].some(run => run.active)) throw new ChatError(409);
+      if (tasks) {
+        row.changing = true;
+        try { await tasks.store.history.remove(user.sub, id); }
+        catch { throw new ChatError(503); }
+        finally { row.changing = false; }
+      }
+      for (const run of row.runs.values()) runs.delete(run.ref.runId);
+      for (const [key, target] of created) if (target === row) created.delete(key);
+      conversations.delete(id);
+    },
+    async change(user: Principal, id: string, body: unknown) {
+      const row = readable(user, id);
+      if (!fields(body, ['requestId', 'title', 'pinned', 'archived']) || !identifier(body.requestId) ||
+          Object.keys(body).length < 2 ||
+          (body.title !== undefined && (typeof body.title !== 'string' || !body.title.trim() ||
+            body.title.length > 80 || /[\u0000-\u001f]/.test(body.title))) ||
+          (body.pinned !== undefined && typeof body.pinned !== 'boolean') ||
+          (body.archived !== undefined && typeof body.archived !== 'boolean')) throw new ChatError(400);
+      const fingerprint = JSON.stringify([body.title?.trim(), body.pinned, body.archived]);
+      const prior = row.changes.get(body.requestId);
+      if (prior && prior !== fingerprint) throw new ChatError(409);
+      if (prior) return;
+      if (row.changes.size >= 1000) throw new ChatError(503);
+      const patch = {
+        title: body.title?.trim() ?? row.title, pinned: body.pinned ?? row.pinned,
+        archived: body.archived ?? row.archived, changes: new Map(row.changes).set(body.requestId, fingerprint),
+      };
+      if (tasks) {
+        row.changing = true;
+        try { await tasks.store.history.change({ ...row, ...patch }); }
+        catch { throw new ChatError(503); }
+        finally { row.changing = false; }
+      }
+      Object.assign(row, patch);
+    },
+    async library(user: Principal, query: unknown) {
+      available(user);
+      if (!fields(query, ['q', 'archived']) ||
+        (query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 128)) ||
+        (query.archived !== undefined && query.archived !== 'true' && query.archived !== 'false')) throw new ChatError(400);
+      await load(user);
+      const keyword = query.q?.trim().toLowerCase() ?? '';
+      const byConversation = new Map<string, Entries>();
+      if (tasks) {
+        for (const entry of await tasks.store.restore(user.sub)) {
+          const id = entry.data.conversationId;
+          if (!byConversation.has(id)) byConversation.set(id, []);
+          byConversation.get(id)!.push(entry);
+        }
+      }
+      const result = [];
+      for (const row of conversations.values()) {
+        if (row.creating || row.owner !== user.sub || !!row.archived !== (query.archived === 'true')) continue;
+        try {
+          const entries = byConversation.get(row.conversationId);
+          if (entries) await refreshTasks(user, entries);
+          const item = summarize(readable(user, row.conversationId), keyword);
+          if (item) result.push(item);
+        } catch (error) {
+          if (!(error instanceof ChatError && [403, 404].includes(error.status))) throw error;
+        }
+      }
+      return result.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+    },
     list(user: Principal) {
       const permitted = available(user);
       if (!tasks) return [];
@@ -301,7 +416,7 @@ export function personalChat(
         throw new ChatError(409);
       }
       granted(user, assistantId);
-      if (existing) return { conversationId: owned(user, existing.conversationId).conversationId };
+      if (existing) return existing.creating ?? { conversationId: owned(user, existing.conversationId).conversationId };
       if (created.size >= 1000) throw new ChatError(503);
       let launchFiles: LaunchFile[] | undefined;
       if (launchId) {
@@ -311,12 +426,21 @@ export function personalChat(
       }
       const conversationId = randomUUID();
       const row: Conversation = {
-        launchId, launchFiles, queue: [], rejected: 0, runs: new Map<string, Run>(),
+        changes: new Map(), updatedAt: Date.now(), launchId, launchFiles, queue: [], rejected: 0, runs: new Map<string, Run>(),
         owner: user.sub, conversationId, assistantId, temporary,
       };
       conversations.set(conversationId, row);
       created.set(key, row);
-      return { conversationId };
+      if (!tasks) return { conversationId };
+      row.creating = tasks.store.history.create(row, body.requestId).then(() => {
+        row.creating = undefined;
+        return { conversationId };
+      }).catch(() => {
+        conversations.delete(conversationId);
+        created.delete(key);
+        throw new ChatError(503);
+      });
+      return row.creating;
     },
     submit: (user: Principal, id: string, body: unknown) => submit(user, id, body),
     command(user: Principal, id: string, body: unknown, renew: Renew) {
@@ -384,9 +508,8 @@ export function personalChat(
       };
     },
     read(user: Principal, id: string) {
-      const row = owned(user, id);
+      const row = readable(user, id);
       const { conversationId, assistantId, temporary, runs, queue, rejected, launchFiles } = row;
-      for (const run of runs.values()) verifyKnowledge(row, run);
       const turns = [...runs.values()].map(run => ({
         ...run.snapshot(), parentMessageId: run.parentMessageId, text: run.text, model: run.model, scope: structuredClone(run.scope),
       }));
