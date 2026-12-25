@@ -60,6 +60,9 @@ internal sealed class GatewayAuthorizationMiddleware
             }
         }
         request.Headers.Remove("X-Nexus-Subject-Proof");
+        request.Headers.Remove("X-Nexus-Upstream-Proof");
+        request.Headers.Remove("X-Nexus-Delegation-Proof");
+        request.Headers.Remove("X-Nexus-Record-Id");
         request.Headers.Remove("X-Nexus-Operation");
         request.Headers.Remove("X-Nexus-Permissions");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);

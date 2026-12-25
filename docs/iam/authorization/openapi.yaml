@@ -60,8 +60,18 @@ paths:
         - name: X-Nexus-Subject-Proof
           in: header
           required: false
-          description: 用户或受委派主体的可验证凭据。机器请求由网关和服务以独立执行器身份提交，此头传递目标受众的机器访问令牌。用户任务提交时传目标用户访问令牌，执行时传受保护的发起关系。系统任务只传独立机器访问令牌。禁止记录此头。
+          description: 用户或受委派主体的可验证凭据。委派请求传机器访问令牌，原用户或受保护证明另传。机器请求由网关和服务以独立执行器身份提交，此头传递目标受众的机器访问令牌。用户任务提交时传目标用户访问令牌，执行时传受保护的发起关系。系统任务只传独立机器访问令牌。禁止记录此头。
           schema: { type: string, minLength: 1 }
+        - name: X-Nexus-Upstream-Proof
+          in: header
+          required: false
+          description: 委派时必填。源端传当前用户访问令牌，目标端传 IAM 返回的受保护证明。禁止记录。
+          schema: { type: string, minLength: 1 }
+        - name: X-Nexus-Record-Id
+          in: header
+          required: false
+          description: 单记录委派读取时必填。由源端从业务关联确定，目标端根据实际访问的记录独立绑定。
+          schema: { type: string, format: uuid }
         - name: X-Nexus-Task-Id
           in: header
           required: false
@@ -76,6 +86,9 @@ paths:
         '200':
           description: 仅在明确允许时返回。网关只取得准入，服务端必须验证用途完整性。
           headers:
+            X-Nexus-Delegation-Proof:
+              description: 仅返回给受信委派源端，绑定原会话、机器、两端执行器、应用、操作、用途、版本及记录。禁止记录。
+              schema: { type: string, minLength: 1 }
             X-Nexus-Task-Id:
               description: 任务提交和启动的受信任任务标识
               schema: { type: string, format: uuid }

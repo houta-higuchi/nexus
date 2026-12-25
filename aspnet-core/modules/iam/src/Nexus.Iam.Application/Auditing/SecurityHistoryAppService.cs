@@ -34,6 +34,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
 
     private static string Result(string? action) => action switch
     {
+        "DelegatedCallDenied" => "拒绝",
         "DelegationDenied" or "TaskDenied" or "MachineDenied" or "ManifestDenied" => "拒绝",
         "ManifestInvalid" or "ManifestConflict" => "失败",
         "UnknownUser" or "Disabled" or "Locked" or "BadPassword" or "InvalidTotp" => "失败",
@@ -62,10 +63,11 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
         return (await logs.ListAsync(requestId, page, ct))
             .Select(x =>
             {
-                // Only expose allow-listed organization and feature changes. Other events may contain sensitive metadata.
+                // Only allow-listed events have safe detail projections.
                 var visible = x.Action is "AdminDelegationChanged" or "TaskAllowed" or "TaskDenied" or "MachineAllowed" or "MachineDenied" or "MachineCreated" or "MachineChanged" or
                     "MandatoryPolicyChanged" or "DataPolicyChanged" or "RoleFeaturesChanged" or "OrganizationCreated" or "OrganizationMoved" or
                     "PositionCreated" or "PositionRolesChanged" or "PositionDisabled" or
+                    "DelegatedCallDenied" or "DelegatedCallAllowed" or
                     "OrganizationDisabled" or "UserMembershipChanged" or "ScopedRoleGranted" or "ScopedRoleRevoked";
                 string? Detail(string key) => visible ? x.ExtraProperties.GetValueOrDefault(key)?.ToString() : null;
                 var target = visible || x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true

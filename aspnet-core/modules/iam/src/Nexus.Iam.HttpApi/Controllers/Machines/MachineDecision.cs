@@ -19,16 +19,19 @@ internal sealed class MachineDecision
     private readonly IHttpClientFactory clients;
     private readonly IMachinePolicy policy;
     private readonly Authorization.UserTaskDecision tasks;
+    private readonly Authorization.DelegationDecision delegations;
     private readonly IUnitOfWorkManager units;
 
     public MachineDecision(IConfiguration configuration, ICorrelationIdProvider correlations, IHttpClientFactory clients,
-        IMachinePolicy policy, IUnitOfWorkManager units, Authorization.UserTaskDecision tasks)
+        IMachinePolicy policy, IUnitOfWorkManager units, Authorization.UserTaskDecision tasks,
+        Authorization.DelegationDecision delegations)
     {
         this.configuration = configuration;
         this.correlations = correlations;
         this.clients = clients;
         this.policy = policy;
         this.tasks = tasks;
+        this.delegations = delegations;
         this.units = units;
     }
 
@@ -75,6 +78,7 @@ internal sealed class MachineDecision
         if (!http.Request.HasJsonContentType()) return Failure(http, 400, "Request");
         string? api, revision, operation, application, stage;
         Guid? taskId = null;
+        var delegated = executor["Delegation"] != null;
         try
         {
             var body = await http.Request.ReadFromJsonAsync<JsonElement>(ct);
@@ -85,12 +89,18 @@ internal sealed class MachineDecision
             stage = body.GetProperty("stage").GetString();
             if (body.GetProperty("schemaVersion").GetString() != "1.0" || string.IsNullOrWhiteSpace(api)
                 || string.IsNullOrWhiteSpace(operation) || string.IsNullOrWhiteSpace(application)
-                || string.IsNullOrWhiteSpace(revision) || body.GetProperty("capabilities").GetArrayLength() != 0
+                || string.IsNullOrWhiteSpace(revision) || body.GetProperty("capabilities").GetArrayLength() != (delegated ? 1 : 0)
                 || body.EnumerateObject().Count() != 8) return Failure(http, 400, "Request");
             var mode = body.GetProperty("mode").GetString();
             if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
                 return Failure(http, 403, "Operation");
-            if (executor["TaskApi"] != null)
+            if (delegated)
+            {
+                if (executor["TaskApi"] != null || stage != "service" || mode != "delegated" ||
+                    body.GetProperty("capabilities")[0].GetString() != "comparison")
+                    return Failure(http, 403, "Operation");
+            }
+            else if (executor["TaskApi"] != null)
             {
                 if (executor["ClientId"] == null)
                     return await tasks.DecideAsync(http, executor, application, api, operation, stage, mode, revision);
@@ -126,6 +136,8 @@ internal sealed class MachineDecision
             var machineId = subject.GetProperty("machineId").GetGuid();
             var clientId = subject.GetProperty("clientId").GetString();
             if (machineId == Guid.Empty || string.IsNullOrWhiteSpace(clientId)) return Failure(http, 503, "Unavailable");
+            if (delegated)
+                return await delegations.DecideAsync(http, executor, machineId, clientId, application, api, operation, revision);
             if (taskId.HasValue && clientId != executor["ClientId"]) return Failure(http, 403, "Subject");
             var decisionId = Guid.NewGuid().ToString("N");
             using var unit = units.Begin(new AbpUnitOfWorkOptions
@@ -150,7 +162,7 @@ internal sealed class MachineDecision
         {
             return Failure(http, 409, "Revision");
         }
-        catch (Exception e) when (e is DbException or TimeoutException or HttpRequestException or JsonException
+        catch (Exception e) when (e is DbException or TimeoutException or CryptographicException or HttpRequestException or JsonException
             or KeyNotFoundException or FormatException or TaskCanceledException or InvalidOperationException)
         {
             return Failure(http, 503, "Unavailable");
