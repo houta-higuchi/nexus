@@ -251,3 +251,5 @@ pnpm --filter @nexus/model-probe test
 ```
 
 [最小宿主](services/model-probe/src/index.ts)仅装配 Model。用 `createLocalHost(authorized, send)` 直调本地函数，或以 `createLoopbackHost(authorized, port)` 连接受信的本机合成服务。两者均返回 `ModelSession<{ text: string }>`。回环适配器固定 127.0.0.1，禁止重定向，只接受小型定长响应。服务端和端口由[集成测试](services/model-probe/test/host.test.mjs)提供。仅验证合成场景的适配器替换。
+
+持久读取通过 `createFileReads` 装配。使用发布目录时给 API 和 Worker 传入同一 `models`。独立 Worker 还需配置与 API 相同的 `knowledge` 与 `retrieval` 才能恢复语义检索。执行 `node --test services/ai-api/test/{file-reads,retrieval}.test.mjs`，设置独立的 `ASSISTANT_TEST_DB` 后覆盖持久任务和索引等待。详见[集成评审修正](../docs/ai/assistant/changes/0052-integration-review.md)。

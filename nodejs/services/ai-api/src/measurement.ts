@@ -1,9 +1,9 @@
-import type { ToolResult } from '@nexus/tool-core';
-import type { ChatTools } from './chat-model.js';
+import type { createToolCatalog, ToolResult } from '@nexus/tool-core';
+export type CatalogRun = ReturnType<ReturnType<typeof createToolCatalog>['beginRun']>;
 import type { Measurements, Question } from '@nexus/assistant-core';
 
 // 与自动范围隔离。只能查询演示故障和已知时段，不接受模型指定的设备或时间参数。
-export function measurementTool(question: Question, run?: ReturnType<NonNullable<ChatTools['begin']>>) {
+export function measurementTool(question: Question, run?: CatalogRun) {
   const { allowsDevice, text } = question;
   const query = { code: 'E001', from: '2026-01-01T00:00:00Z', to: '2026-01-06T00:00:00Z' };
   if (!/\bE001\b/i.test(text) || !/上报|实测|测量/.test(text) || /不要|无需|不查|不用/.test(text) ||

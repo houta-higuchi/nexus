@@ -4,7 +4,7 @@ import { sampleManual, findAlarmLimit } from '@nexus/knowledge-core';
 import { allowedTools, turnLimit, preferenceContext, alarmInference, versionConflict, measurementInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
 import { ModelLimit, ModelUnavailable } from '@nexus/model-contracts';
 import type { ModelAttempt, Deployment, ModelCall, Metering, ModelReleases } from '@nexus/model-core';
-import { measurementTool } from './measurement.js';
+import { measurementTool, type CatalogRun } from './measurement.js';
 import { retrievalTool, type ChatRetrieval } from './retrieval.js';
 import { observeAttempt } from './telemetry.js';
 import { createAgentModel, modelParts } from './model.js';
@@ -19,7 +19,7 @@ const replies = {
 export type ChatSend = (request: ModelAttempt, signal: AbortSignal | undefined, call: ModelCall) => Promise<string | Call[]>;
 type ChatTool = RuntimeTool & { version?: string; readOnly?: boolean };
 export type ChatTools = ((question: Question, record: (summary: string, evidenceId?: string) => void) => ChatTool[] | (() => ChatTool[])) & {
-  begin?: (question: Question) => ReturnType<ReturnType<typeof import('@nexus/tool-core').createToolCatalog>['beginRun']>;
+  begin?: (question: Question) => CatalogRun;
 };
 
 const failureCodes = new Set(['invalid_input', 'invalid_output', 'denied', 'unavailable',
