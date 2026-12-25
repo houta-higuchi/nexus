@@ -11,6 +11,7 @@ namespace Nexus.Iam.IntegrationTests.Products;
 
 public sealed class ProductRepository
 {
+    private readonly SyntheticIndex index;
     private readonly MemoryCache costs;
     private readonly ProductOptions options;
     private readonly ProductDatabase database;
@@ -19,14 +20,25 @@ public sealed class ProductRepository
     private readonly ICurrentTenant tenant;
 
     public ProductRepository(ProductOptions options, ProductDatabase database, AuthorizationExecution<RowAuthorization> execution,
-        ICurrentUser actor, ICurrentTenant tenant, MemoryCache costs)
+        ICurrentUser actor, ICurrentTenant tenant, MemoryCache costs, SyntheticIndex index)
     {
+        this.index = index;
         this.costs = costs;
         this.database = database;
         this.options = options;
         this.execution = execution;
         this.actor = actor;
         this.tenant = tenant;
+    }
+
+    internal async Task<ProductFields> RetrieveAsync(string[]? ids, CancellationToken ct)
+    {
+        const string purpose = "Retrieval";
+        var indexed = index.DocumentIds;
+        var query = Query(purpose).Where(p => indexed.Contains(p.Name));
+        if (ids is { Length: > 0 }) query = query.Where(p => ids.Contains(p.Name));
+
+        return index.Answer(tenant.Id, actor.Id, await ProjectAsync(query, purpose, ct));
     }
 
     internal async Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct)

@@ -33,9 +33,15 @@ internal sealed class ProductFixture : IAsyncDisposable
     private Guid reader;
     private readonly Dictionary<string, Guid> roles = new Dictionary<string, Guid>();
 
+    private readonly SyntheticIndex index;
+
     public ProductFixture()
     {
+        index = new SyntheticIndex(cardCache);
     }
+
+    public AdminFixture Authority { get { return iam; } }
+    public SyntheticIndex Index { get { return index; } }
 
     public async Task<HttpClient> LoginAsync(string userName, string password) => (await iam.LoginAsync(userName, password)).Api;
 
@@ -61,6 +67,7 @@ internal sealed class ProductFixture : IAsyncDisposable
     {
         services.AddControllers().AddApplicationPart(typeof(ProductController).Assembly);
         services.AddSingleton(cardCache);
+        services.AddSingleton(index);
         services.AddScoped(_ =>
         {
             var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>()
