@@ -45,7 +45,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
       },
     });
     const app = await api.createAssistantApp({
-      models: state.models, assistants: state.assistants, launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
+      feedback: state.feedback, models: state.models, assistants: state.assistants, launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
     });
     await app.listen(0, '127.0.0.1');
     const url = await app.getUrl();
@@ -380,4 +380,17 @@ integration('重启后按父消息追溯文件编号，不读取另一分支', a
   const turn = await restarted.request('runs/' + runId);
   assert.equal(turn.segments[0]?.text, 'E001 上限为 75℃。');
   assert.doesNotMatch(JSON.stringify(state.model.at(-1)), /E002/);
+});
+
+integration('重启后反馈仍含独立 Worker 的模型尝试，不保存模型正文', async ({ state, ask, wake, start, owner }) => {
+  const { createFeedbackStore } = await import('@nexus/evaluation-core');
+  state.available = true;
+  const { runId, path } = await ask();
+  await wake(runId);
+  state.feedback = createFeedbackStore();
+  const { request } = await start();
+  const { feedbackId } = await request(path + '/feedback', { requestId: 'feedback', category: 'other' }, owner, 201);
+  const trace = state.feedback.diagnose({ sub: 'admin', permissions: ['AiAdmin.Access', 'AiAdmin.Feedback.Read'] }, feedbackId);
+  assert.equal(trace.models[0]?.deployment, 'sample-fast');
+  assert.doesNotMatch(JSON.stringify(trace.models), /75℃|E001/);
 });

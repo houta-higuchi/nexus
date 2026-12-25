@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import { revisedQuestion } from '@nexus/assistant-core';
-import { continueRead } from '@nexus/agent-runtime';
+import { createHash } from 'node:crypto';
+import { retrievalTool, type ChatRetrieval } from './retrieval.js';
+import { IndexPending } from '@nexus/knowledge-core';
+import { modelAttempts } from './attempts.js';
+import { revisedQuestion, type KnowledgeDirectory } from '@nexus/assistant-core';
+import { continueRead, type Call } from '@nexus/agent-runtime';
 import type {
   ReadTask, ReadTasks, ReadWorker, TextSource, syntheticLaunches,
 } from '@nexus/assistant-core';
@@ -21,6 +25,8 @@ interface FileReads<T extends ParsedFile> {
   find(document: T, question: string): TextSource | undefined;
   preview?(document: T, page: number): string | undefined;
   models?: ModelReleases;
+  retrieval?: ChatRetrieval;
+  knowledge?: KnowledgeDirectory;
   send: ChatSend;
 }
 
@@ -28,6 +34,10 @@ interface FileReads<T extends ParsedFile> {
 export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
   const { store, processing, share, launches } = options;
   const models = options.models ?? createManagedModels();
+
+  const indexPolicy = 'knowledge-search-v1';
+  let retrieval = options.retrieval;
+  let knowledge = options.knowledge ?? options.source?.directory;
 
   const plan: ReadTasks['plan'] = task => {
     const { scope } = task;
@@ -38,6 +48,14 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
       const file = options.source?.directory.latest(task.userId, task.assistantId, scope.knowledgeBaseIds, scope.latestFileId);
       if (!file) return;
       files = [file];
+    } else if (retrieval && task.knowledgeMembers && scope.mode === 'knowledgeBases') {
+      const visible = knowledge?.resolve(task.userId, task.assistantId, scope.knowledgeBaseIds);
+      if (!visible || !task.knowledgeMembers.every(old => visible.some(current =>
+        old.fileId === current.fileId && old.versionId === current.versionId))) return;
+      // 一次检索覆盖本次获准的完整版本集合。以范围摘要区分依赖，不将命中正文存进任务队列。
+      const digest = (values: unknown) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
+      return [{ id: 'search', stage: 'index', share, toolVersion: indexPolicy,
+        fileId: digest(scope.knowledgeBaseIds), versionId: digest(task.knowledgeMembers) }];
     } else return;
     return files.map(({ fileId, versionId }, i) => ({
       id: 'read-' + i, fileId, versionId, share, toolVersion: processing.revision, stage: 'parse',
@@ -61,7 +79,14 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
     return result;
   };
 
-  const readTasks: ReadTasks & { models: ModelReleases } = {
+  const readTasks: ReadTasks & {
+    models: ModelReleases;
+    connectSearch(search: ChatRetrieval, directory: KnowledgeDirectory): void;
+  } = {
+    connectSearch(search, directory) {
+      retrieval = search;
+      knowledge = directory;
+    },
     store, plan, models,
     bindModel: selection => models.bind('inference', selection).revision,
     async preview(file, parseId, page) {
@@ -80,7 +105,7 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
 
   const worker: ReadWorker = {
     check,
-    lookup(call, task, signal) {
+    async lookup(call, task, signal) {
       const { fileId, versionId } = call;
       // 用户读取可取消。已取到版本后，解析由共享任务自己的截止时间控制。
       return processing.process(call, () => options.read(task, { fileId, versionId }, signal), AbortSignal.timeout(25_000));
@@ -89,31 +114,54 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
       const results = [];
       const text = revisedQuestion(task.text, task.additions);
       const question = task.priorCode && !/\bE\d{3}\b/i.test(text) ? task.priorCode + ' ' + text : text;
-      for (const call of task.results) {
+      if (!task.modelRevision) return { reason: 'version' };
+      async function verify() {
+        const auth = await check(task, signal);
+        signal.throwIfAborted();
+        if (auth.subject !== task.userId || auth.allowed !== true || !Number.isFinite(auth.remaining) || auth.remaining <= 0 || auth.needsInput) {
+          throw new Error('无法继续读取');
+        }
+        await task.verifyLease();
+        task.verifyAssistant?.(auth.permissions);
+      }
+      for (const call of task.calls) {
+        if (call.stage === 'index') {
+          if (!retrieval) return { reason: 'version' };
+          const search = retrievalTool(retrieval, {
+            ...task, text: question, history: [], evidence, verifyAssistant: undefined,
+            verifyKnowledge() {
+              if (!isDeepStrictEqual(plan(task), task.calls)) throw new Error('检索权限失效');
+            },
+          }, models.ledger, () => {}, options.models, { revision: task.modelRevision, verify });
+          try {
+            const text = await search.execute({}, call.id, signal);
+            if (!JSON.parse(text).sources.length) return { reason: 'noMatch' };
+            results.push({ id: call.id, text });
+          } catch (error) {
+            if (error instanceof IndexPending) return { pending: true };
+            throw error;
+          }
+          continue;
+        }
+        const result = task.results.find(item => item.id === call.id);
+        if (!result) return { reason: 'version' };
         const document = await processing.get(call);
-        if (!document || document.parseId !== call.text || document.versionId !== call.versionId ||
+        if (!document || document.parseId !== result.text || document.versionId !== call.versionId ||
             document.fileId !== call.fileId) return { reason: 'version' };
         const source = options.find(document, question);
         if (source && (source.fileId !== call.fileId || source.versionId !== call.versionId ||
-            source.parseId !== call.text)) return { reason: 'version' };
+            source.parseId !== result.text)) return { reason: 'version' };
         const item = source ? evidence.register(call.id, source) : null;
         results.push({ id: call.id, text: JSON.stringify(item) });
       }
       if (results.every(r => r.text === 'null')) return { reason: 'noMatch' };
-      if (!task.modelRevision) return { reason: 'version' };
       const binding = models.bind('inference', task.model, task.modelRevision);
       const model = createAgentModel({
         ...binding, selection: task.model, classify: () => 'Restricted', notify() {},
         metering: { ledger: models.ledger, priority: binding.priority, userId: task.userId, runId: task.runId,
           reserveTokens: 32_000, maxOutputBytes: 24_576 },
         async send(request, abort, call) {
-          const auth = await check(task, signal);
-          signal.throwIfAborted();
-          if (auth.subject !== task.userId || auth.allowed !== true || !Number.isFinite(auth.remaining) || auth.remaining <= 0 || auth.needsInput) {
-            throw new Error('无法继续读取');
-          }
-          await task.verifyLease();
-          task.verifyAssistant?.(auth.permissions);
+          await verify();
           if (!binding.authorized(request.deployment)) throw new Error('模型部署已停用');
           const response = await options.send(request, abort, call);
           call.firstToken();
@@ -123,13 +171,15 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
       });
       const draft = await continueRead({
         prompt: question, additions: [], results,
-        calls: task.calls.map(({ id, fileId, versionId }) => ({ id, name: 'read', args: { fileId, versionId } })),
+        calls: task.calls.map(({ id, fileId, versionId, stage }): Call => stage === 'index'
+          ? { id, name: 'searchKnowledge', args: {} } : { id, name: 'read', args: { fileId, versionId } }),
       }, [task.prompt, '仅根据版本读取结果返回带证据的陈述。'].filter(Boolean).join('\n'), model, signal);
-      return { draft };
+      return { draft, attempts: modelAttempts(models.ledger, task.runId) };
     },
   };
   async function reconcile() {
     await options.source?.reconcile();
+    if (retrieval) await store.notify(worker, { share, stage: 'index', toolVersion: indexPolicy });
     await store.notify(worker, { share, stage: 'parse', toolVersion: processing.revision });
   }
   return { readTasks, worker, reconcile };

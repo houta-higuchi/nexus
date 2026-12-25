@@ -45,13 +45,13 @@ export interface ReadWorker {
     prompt?: string;
     verifyLease(): Promise<void>;
     verifyAssistant?(permissions?: readonly string[]): void;
-  }, signal: AbortSignal, evidence: EvidenceBook): Promise<string | { draft: string } | { reason: 'noMatch' | 'version' | 'revoked' }>;
+  }, signal: AbortSignal, evidence: EvidenceBook): Promise<string | { pending: true } | { draft: string; attempts?: TaskProgress['attempts'] } | { reason: 'noMatch' | 'version' | 'revoked' }>;
 }
 
 export interface ReadTasks {
   bindModel?(selection: ReadTask['model']): string;
   store: ReturnType<typeof openReadTasks>;
-  plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'|'launched'>): ReadCall[] | undefined;
+  plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'|'launched'|'knowledgeMembers'>): ReadCall[] | undefined;
   preview?(source: { fileId: string; versionId: string }, parseId: string, page: number): Promise<string | undefined>;
   visible(task: ReadTask): Promise<boolean>;
 }
@@ -233,7 +233,9 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
       return true;
     }
     try {
-      for (const call of data.calls) {
+      // 语义检索通过恢复入口查询授权索引。等待时不记录虚构结果，也不持久化检索正文。
+      const search = data.scope.mode === 'knowledgeBases' && data.calls.every(call => call.stage === 'index');
+      for (const call of search ? [] : data.calls) {
         if (data.results.some(result => result.id === call.id)) continue;
         if (!await check()) return;
         const result = await guarded(() => worker.lookup(call, data, signal));
@@ -246,9 +248,9 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
         data.results.push({ ...call, text: result.text });
         if (!await save(false)) return;
       }
-      if (!pending(data)) {
+      if (search || !pending(data)) {
         if (!await check() || !await save(false)) return;
-        data.results = data.calls.map(call => data.results.find(r => r.id === call.id)!);
+        if (!search) data.results = data.calls.map(call => data.results.find(r => r.id === call.id)!);
         const book = new EvidenceBook(id, data.scope.mode === 'selectedOnly' ? data.scope.files : data.knowledgeMembers ?? []);
         const version = boundVersion();
         if ((assistants || data.assistantBinding) && !version) return fail('revoked');
@@ -265,7 +267,12 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
           if (data.launched || data.knowledgeMembers) return fail('processing');
           result = answer;
         } else {
+          if ('pending' in answer) {
+            await save(true);
+            return;
+          }
           if ('reason' in answer) return fail(answer.reason);
+          data.attempts = answer.attempts;
           publication = book.verifyForStorage(answer.draft);
           result = publication.claims.map(c => c.text).join('\n');
         }

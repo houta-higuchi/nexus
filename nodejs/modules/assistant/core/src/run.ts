@@ -2,7 +2,7 @@ import type { StopReason } from './query.js';
 import { EvidenceBook, type VerifiedClaim } from './evidence.js';
 import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
-import type { ModelSelection } from '@nexus/model-contracts';
+import type { ModelUsage, ModelSelection } from '@nexus/model-contracts';
 
 export interface SkillRef { name: string; version: number }
 export interface LoadedSkill {
@@ -74,6 +74,11 @@ export type Question = {
 export type Execute = (question: Question, emit: (approved: string | VerifiedClaim) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
 export interface TaskProgress {
+  attempts?: {
+    id: string; turn: number; attempt: number; purpose: string; model: string; deployment: string;
+    revision: string; outcome: string; durationMs?: number; priceRevision?: string;
+    costSource: string; costMicros?: number; usage?: ModelUsage;
+  }[];
   state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
   reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'unsupported' | 'version' | 'noMatch';
   stage?: 'parse' | 'index';
@@ -170,6 +175,7 @@ export class Run {
 
   accepted?: Promise<Run['ref']>;
   durable = false;
+  attempts?: TaskProgress['attempts'];
   private reason?: TaskProgress['reason'];
   private stage?: 'parse' | 'index';
 
@@ -185,6 +191,7 @@ export class Run {
     this.sequence = revision + 1;
     this.state = data.state;
     this.reason = data.reason;
+    this.attempts = data.attempts;
     this.stage = data.stage;
     this.outputMessageId = data.outputMessageId;
     this.additions.splice(0, this.additions.length, ...data.additions);

@@ -1,3 +1,4 @@
+import { modelAttempts } from './attempts.js';
 import { catalogSkills, type SkillCatalog } from './skills.js';
 import {
   Body, Catch, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Module, Param, Post, Query, Req,
@@ -176,13 +177,9 @@ class AssistantController {
   @Post('runs/:id/feedback')
   async report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     await this.chat.sync(request.principal, id);
-    const target = this.chat.feedbackTarget(request.principal, id);
-    const models = this.ledger.records(id).map(call => ({
-      id: call.id, turn: call.turn, attempt: call.attempt, purpose: call.purpose,
-      model: call.model, deployment: call.deployment, revision: call.revision, outcome: call.outcome,
-      durationMs: call.durationMs, priceRevision: call.price?.revision,
-      costSource: call.costSource, costMicros: call.costMicros, usage: call.usage,
-    }));
+    const { attempts, ...target } = this.chat.feedbackTarget(request.principal, id);
+    const live = modelAttempts(this.ledger, id);
+    const models = live.length ? live : attempts ?? [];
     const manual = await citedManual(target, sampleManual, evidenceId =>
       this.chat.evidence(request.principal, id, evidenceId));
     const result = this.feedback.submit({ ...target, models }, body, manual);
@@ -241,12 +238,16 @@ export function createAssistantApp(options: {
   send?: ChatSend;
   tools?: ChatTools;
   skillCatalog?: SkillCatalog;
-  readTasks?: ReadTasks & { models?: ModelReleases };
+  readTasks?: ReadTasks & {
+    models?: ModelReleases;
+    connectSearch?(search: ChatRetrieval, directory: KnowledgeDirectory): void;
+  };
   ledger?: Metering['ledger'];
   https?: { key: Buffer; cert: Buffer };
 }) {
   const store = memoryChatStore();
   const skills = options.skillCatalog && catalogSkills(options.skillCatalog, options.tools);
+  if (options.retrieval && options.knowledge) options.readTasks?.connectSearch?.(options.retrieval, options.knowledge);
   const models = options.models ?? options.readTasks?.models;
   if (options.readTasks?.models && (models !== options.readTasks.models ||
       options.ledger && models?.ledger !== options.ledger)) throw new Error('读取任务必须共用模型目录与账本');

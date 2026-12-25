@@ -13,15 +13,17 @@ export type ChatRetrieval = (run: Pick<Question, 'userId' | 'assistantId' | 'run
 };
 
 export function retrievalTool(
-  provide: ChatRetrieval, question: Question, ledger: Metering['ledger'], onDegraded: () => void, models?: ModelReleases,
+  provide: ChatRetrieval, question: Pick<Question, 'userId' | 'assistantId' | 'runId' | 'scope' | 'text' |
+    'verifyKnowledge' | 'knowledgeMembers' | 'verifyAssistant' | 'history' | 'evidence'>, ledger: Metering['ledger'], onDegraded: () => void, models?: ModelReleases,
+  resume?: { revision: string; verify(): Promise<void> },
 ): RuntimeTool {
   const { userId, assistantId, runId, scope, verifyKnowledge, knowledgeMembers } = question;
   if (!verifyKnowledge || !knowledgeMembers) throw new Error('检索范围不可确认');
   const { index, embedding, rerank } = provide({ userId, assistantId, runId, scope });
 
   const bindings = {
-    embedding: models?.bind('embedding', embedding.selection),
-    rerank: rerank && models?.bind('rerank', rerank.selection),
+    embedding: models?.bind('embedding', embedding.selection, resume?.revision),
+    rerank: rerank && models?.bind('rerank', rerank.selection, resume?.revision),
   };
   const session = (purpose: 'embedding' | 'rerank', options: Options) => {
     const binding = bindings[purpose];
@@ -31,6 +33,8 @@ export function retrievalTool(
       metering: { userId, runId, ledger, reserveTokens: 32_000, priority: binding?.priority },
       async send(request, signal, call) {
         // 排队和重试期间可能撤权。每次实际发送时都要重新确认。
+        if (resume) await resume.verify();
+        if (binding && !binding.authorized(request.deployment)) throw new Error('模型已停用');
         question.verifyAssistant?.();
         verifyKnowledge();
         const start = performance.now();

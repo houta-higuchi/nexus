@@ -15,7 +15,8 @@ export function catalogToolChat(
     if (question.scope.mode !== 'auto') return [];
     const run = begin(question);
     return () => run.discover().map(tool => ({
-      ...tool, readOnly: true,
+      ...tool, readOnly: catalog.list().some(definition => definition.name === tool.name &&
+        definition.version === tool.version && definition.risk <= 1),
       async execute(input, id, signal) {
         const args = structuredClone(input);
         const text = await tool.execute(input, id, signal);

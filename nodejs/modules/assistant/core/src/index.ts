@@ -319,8 +319,7 @@ export function personalChat(
 
     const question = { userId: user.sub, assistantId: row.assistantId, temporary: row.temporary, text, model, scope };
     const latest = scope.mode === 'knowledgeBases' && scope.latestFileId;
-    const calls = reuse || (scope.mode === 'knowledgeBases' && !latest) ? undefined :
-      tasks?.plan({ ...question, launched: !!row.launchFiles });
+    const calls = reuse ? undefined : tasks?.plan({ ...question, knowledgeMembers, launched: !!row.launchFiles });
     if (!reuse && latest && (!calls || calls.length !== 1 || calls[0]!.fileId !== latest ||
         calls[0]!.versionId !== knowledgeMembers?.[0]?.versionId)) throw new ChatError(403);
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
@@ -561,7 +560,7 @@ export function personalChat(
       return structuredClone({
         ...run.ref, conversationId: run.conversationId, assistantId: conversations.get(run.conversationId)!.assistantId,
         outputMessageId: run.outputMessageId, contexts: run.contexts, evidence: run.citedSources(),
-        tools: run.tools, stopReason: run.stopReason,
+        tools: run.tools, stopReason: run.stopReason, attempts: run.attempts,
       });
     },
     async evidence(user: Principal, id: string, evidenceId: string) {
