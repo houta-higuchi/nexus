@@ -90,6 +90,12 @@ corepack pnpm dev  # http://localhost:5666
 
 角色页在用途范围下按[字段读取选项](../../docs/iam/authorization/field-permission.md#角色字段读取配置)保存明文、脱敏或隐藏。运行 `corepack pnpm exec node --test tests/role-features.test.mjs tests/product-fields.test.mjs` 可验证角色保存及不同记录的展示。商品页使用[独立浏览器测试入口](tests/products.html)，不加入生产路由。
 
+## 用户资料字段试点
+
+受限发布者在隔离环境登记[用户资料清单](../../docs/iam/authorization/field-permission.md#用户资料试点)后，用户管理只在本页有人可见联系方式时展示相应列。详情与编辑每次打开都会按当前授权重新读取。脱敏号码仅作展示。编辑只提交发生变化且获准写入的字段。权限变更导致提交失败时，可取消并重新打开获取新权限。试点前的原有管理流程仍可用。
+
+用户资料试点的「角色管理 → 业务功能」按用途选择范围和读取级别，在「允许写入」勾选可编辑的敏感字段。仅需修改姓名的客服无需勾选联系方式。未配置相应用途范围时，保存会同时移除字段许可。参见[用户资料试点](../../docs/iam/authorization/field-permission.md#用户资料试点)。
+
 ## 机器身份
 
 需要 IAM.Clients 与 IAM.Roles。先在角色管理按应用设置访问权、功能和同时适用的机器种类。允许机器的角色不能使用本人范围或依赖用户分配的共享条件组。在机器身份页按种类新增，客户端编号全局唯一。密钥只在创建成功时展示，关闭前请保存到受保护配置。调整授权支持清空角色与停用身份。详见[机器身份独立调用](../../docs/iam/authorization/machine-identities.md)。

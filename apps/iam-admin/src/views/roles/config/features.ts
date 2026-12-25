@@ -11,7 +11,7 @@ export const featureModal = {
 } satisfies ModalConfig;
 
 export function featureForm(available: Record<string, string>, keys: string[],
-  readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = []): FormConfig {
+  readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = [], writeOptions: string[] = []): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
@@ -68,7 +68,17 @@ export function featureForm(available: Record<string, string>, keys: string[],
       componentProps: { policies },
       fieldName: 'policy',
       label: '共享条件组',
-    } satisfies FormSchema] : []), ...ranges, ...fields],
+    } satisfies FormSchema] : []), ...ranges, ...fields, ...(writeOptions.length ? [{
+      component: 'CheckboxGroup',
+      fieldName: 'writes',
+      label: '允许写入',
+      defaultValue: [],
+      componentProps: {
+        options: writeOptions.map(value => ({
+          label: value.split('/').map(decodeURIComponent).join(' · '), value,
+        })),
+      },
+    } satisfies FormSchema] : [])],
   };
 }
 

@@ -2,6 +2,7 @@ using System.Reflection;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Manifests;
 using Nexus.Iam.Roles;
+using Nexus.Iam.Users;
 using Nexus.Iam.Organizations;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.MultiTenancy;
@@ -40,7 +41,8 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         if (!await roles.IsActiveAsync(userId, ct)) return null;
         var grants = await access.PermissionsAsync(userId, "IAM", ct);
         var uses = contract?.GetCustomAttributes<ResourceUseAttribute>().ToArray() ?? [];
-        if (uses.Length == 0 && !requirement.IsGranted(grants)) return null;
+        var profile = contract?.DeclaringType == typeof(IUserAppService) && uses.Length > 0;
+        if ((uses.Length == 0 || profile) && !requirement.IsGranted(grants)) return null;
         if (uses.Length > 0 && (!grants.Contains("IAM.Access") ||
             contract?.GetCustomAttribute<PermissionApiAttribute>() == null)) return null;
         if (contract?.GetCustomAttribute<PermissionApiAttribute>() is not { } declaration) return grants;
@@ -49,6 +51,16 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         var (moduleName, module, api) = active.Select(x => (x.Module, Content: x.Effective()))
             .SelectMany(m => m.Content.GetProperty("apis").EnumerateArray().Select(entry => (m.Module, m.Content, entry)))
             .SingleOrDefault(x => x.entry.GetProperty("code").GetString() == declaration.Code);
+        // Once any profile action is published, missing actions cannot fall back to full contacts or full writes.
+        if (profile && api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&
+            declaration.Code is "IAM.User.List" or "IAM.User.Update" &&
+            !active.Any(x => x.Effective().GetProperty("apis").EnumerateArray().Any(a =>
+                IsProfile(a.GetProperty("code").GetString())) ||
+                x.Retired?.Any(key => key.StartsWith("apis:") && IsProfile(key[5..])) == true))
+            return grants;
+
+        static bool IsProfile(string? code) => code is "IAM.User.List" or "IAM.User.Get" or "IAM.User.Update";
+
         if (uses.Length > 0)
         {
             if (organization.HasValue && !(await scoped.OrganizationsAsync(userId, ct)).ContainsKey(organization.Value))

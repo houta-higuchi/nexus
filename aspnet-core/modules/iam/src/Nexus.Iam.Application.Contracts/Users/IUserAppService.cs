@@ -8,12 +8,25 @@ namespace Nexus.Iam.Users;
 public interface IUserAppService : IApplicationService
 {
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.List", "用户列表", "IAM.User.List")]
+    [ResourceUse("User", "Read", "List", new[] { "userName", "name", "email", "phoneNumber" }, "User.View",
+        PreviewOperations = new[] { "IAM.User.Get", "IAM.User.Update" })]
     Task<PageResultDto<UserSummaryDto>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.Get", "用户详情", "IAM.User.Get")]
+    [ResourceUse("User", "Read", "Detail", new[] { "userName", "name", "email", "phoneNumber" }, "User.View",
+        PreviewOperations = new[] { "IAM.User.Update" })]
+    Task<UserSummaryDto> GetAsync(Guid id, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
     Task CreateAsync(CreateUserInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
+    [PermissionApi("IAM.User.Update", "更新用户资料", "IAM.User.Update")]
+    [ResourceUse("User", "Read", "Visibility", new string[0], "User.Edit")]
+    [ResourceUse("User", "Edit", "Save", new string[0], "User.Edit",
+        WriteFields = new[] { "name", "email", "phoneNumber" })]
     Task UpdateAsync(Guid id, UpdateUserInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]

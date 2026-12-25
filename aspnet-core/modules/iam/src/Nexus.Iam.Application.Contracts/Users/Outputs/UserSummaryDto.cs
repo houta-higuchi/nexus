@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Nexus.Iam.Users;
 
 public sealed class UserSummaryDto
@@ -7,8 +10,11 @@ public sealed class UserSummaryDto
     private readonly Guid _id;
     private readonly string _userName;
     private readonly string? _name;
-    private readonly string? _email;
-    private readonly string? _phoneNumber;
+    private readonly JsonElement _email;
+    private readonly JsonElement _phoneNumber;
+    private readonly string[]? _writableFields;
+    private readonly string[]? _maskedFields;
+    private readonly string[]? _allowedActions;
     private readonly bool _isActive;
     private readonly DateTime _creationTime;
     private readonly bool _isLocked;
@@ -20,8 +26,8 @@ public sealed class UserSummaryDto
         Guid id,
         string userName,
         string? name,
-        string? email,
-        string? phoneNumber,
+        JsonElement email,
+        JsonElement phoneNumber,
         bool isActive,
         DateTime creationTime,
         bool isLocked,
@@ -29,8 +35,14 @@ public sealed class UserSummaryDto
         DateTime? lastLoginTime,
         string[] roles,
         bool canDelegate = false,
-        bool delegated = false)
+        bool delegated = false,
+        string[]? writableFields = null,
+        string[]? maskedFields = null,
+        string[]? allowedActions = null)
     {
+        _writableFields = writableFields;
+        _maskedFields = maskedFields;
+        _allowedActions = allowedActions;
         _canDelegate = canDelegate;
         _delegated = delegated;
         _id = id;
@@ -64,12 +76,24 @@ public sealed class UserSummaryDto
         get { return _name; }
     }
 
-    public string? Email
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? WritableFields { get { return _writableFields; } }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? MaskedFields { get { return _maskedFields; } }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? AllowedActions { get { return _allowedActions; } }
+
+    // Undefined is omitted. A visible but empty contact remains JSON null.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement Email
     {
         get { return _email; }
     }
 
-    public string? PhoneNumber
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement PhoneNumber
     {
         get { return _phoneNumber; }
     }

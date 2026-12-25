@@ -108,7 +108,8 @@ dotnet run --project services/src/Nexus.DbMigrator
 | --- | --- |
 | GET | userName 按用户名包含匹配，忽略大小写。page 从 1 开始，pageSize 默认 20，上限 100。返回 total 和 items，isLocked 表示仍在锁定期。 |
 | POST | JSON 包含 userName、name、password，可选 email 和 phoneNumber。 |
-| PUT /{id} | 更新同一组资料，省略可选项表示清空。此操作不修改密码。 |
+| GET /{id} | 仅在[用户资料试点](../docs/iam/authorization/field-permission.md#用户资料试点)登记且获准时读取详情。 |
+| PUT /{id} | 局部更新 userName、name、email、phoneNumber。省略项保留原值，获准的 email 和 phoneNumber 可用 null 清空，必填项不可清空。试点写入遵守字段白名单，越权整次返回 403。此操作不修改密码。 |
 | PUT /{id}/active | JSON 字段 isActive 为布尔值。停用会撤销所有会话，启用后需重新登录。 |
 | PUT /{id}/unlock | 清除登录锁定和失败次数，不改变启停状态。 |
 | PUT /{id}/password | JSON 字段 password 为临时密码，须符合密码策略且不同于当前密码。撤销全部会话，保留锁定状态，下次登录必须改密。 |

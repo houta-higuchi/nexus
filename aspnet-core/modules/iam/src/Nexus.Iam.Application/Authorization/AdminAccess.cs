@@ -15,7 +15,7 @@ using Volo.Abp.Users;
 
 namespace Nexus.Iam.Authorization;
 
-[ExposeServices(typeof(IAdminAccess), typeof(IAdminOperationAccess))]
+[ExposeServices(typeof(IAdminAccess), typeof(IAdminOperationAccess), typeof(AdminAccess))]
 public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
 {
     private readonly AuthorizationExecution<Snapshot> execution = new AuthorizationExecution<Snapshot>();
@@ -68,7 +68,8 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
         return await execution.RunAsync(snapshot, execute);
     }
 
-    public Task RequireOperationAsync<TContract>(CancellationToken ct, Guid? target, string operation)
+    public Task RequireOperationAsync<TContract>(CancellationToken ct, Guid? target = null,
+        [System.Runtime.CompilerServices.CallerMemberName] string operation = "")
         where TContract : IApplicationService
     {
         ct.ThrowIfCancellationRequested();
@@ -81,6 +82,21 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
             target != null && target != snapshot.Target || requirement?.IsGranted(snapshot.Grants) != true)
             throw new AbpAuthorizationException();
         return Task.CompletedTask;
+    }
+
+    internal async Task<RowAuthorization?> RequireRowsAsync<TContract>(CancellationToken ct, Guid? target = null,
+        [System.Runtime.CompilerServices.CallerMemberName] string operation = "") where TContract : IApplicationService
+    {
+        if (execution.Current != null)
+        {
+            await RequireOperationAsync<TContract>(ct, target, operation);
+            return rows.Current;
+        }
+
+        // Direct application calls have no endpoint frame. Keep their own decision for this invocation only.
+        var grants = await CheckAsync(OperationPermissionAttribute.Find<TContract>(operation), target, ct,
+            typeof(TContract).GetMethod(operation));
+        return (grants as RowGrants)?.Rows;
     }
 
     private sealed class Snapshot

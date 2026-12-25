@@ -80,10 +80,10 @@ const catalog = ref<RoleFeatures>();
 const featureError = ref('');
 const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
 const fieldKeys = computed(() => Object.keys(catalog.value?.readOptions ?? {}));
-type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
+type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[]; writes: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
   computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value,
-    catalog.value?.readOptions, catalog.value?.policies)),
+    catalog.value?.readOptions, catalog.value?.policies, catalog.value?.writeOptions)),
 );
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
@@ -97,7 +97,9 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       catalog.value = state;
       await nextTick();
       if (!scope.isCurrent()) return;
-      const values: FeatureValues = { features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])] };
+      const values: FeatureValues = {
+        features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])], writes: [...(state.writes ?? [])],
+      };
       contributionKeys.value.forEach((key, i) => {
         values[`scope${i}`] = state.scopes?.[key];
       });
@@ -158,9 +160,11 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         const value = values[`read${i}`];
         if (value && scopes[key.slice(0, key.lastIndexOf('/'))]) reads[key] = value;
       });
+      const writes = state.writeOptions?.filter(key =>
+        values.writes?.includes(key) && scopes[key.slice(0, key.lastIndexOf('/'))]);
       await updateRoleFeatures(target, state.revision, values.features,
         state.contributions ? scopes : undefined, values.machineSubjects, state.readOptions ? reads : undefined,
-        policy && { name: name!, version: policy.version, condition: policy.condition });
+        policy && { name: name!, version: policy.version, condition: policy.condition }, writes);
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       return;

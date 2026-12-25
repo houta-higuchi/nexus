@@ -37,6 +37,8 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 | 会话 | 受信任宿主从声明构造 [SessionIdentityInput](Sessions/Inputs/SessionIdentityInput.cs)，供会话校验与登出使用 | [DeviceSummaryDto](Sessions/Outputs/DeviceSummaryDto.cs) |
 | 审计 | 请求 ID、页码 | [管理和个人历史输出](Auditing/Outputs/) 分别可见操作及个人登录结果 |
 
+[UpdateUserInput](Users/Inputs/UpdateUserInput.cs) 的四参数构造函数表示提交全部四项。应用服务直调可用 `new UpdateUserInput { Name = "李四" }` 只改姓名。HTTP 客户端只发送需要写入的属性。省略保留原值，显式 null 检查写入权限与业务约束。[用户资料试点](../../../../../docs/iam/authorization/field-permission.md#用户资料试点)中邮箱和手机号可隐藏，.NET 端通过 JsonElement.ValueKind 区分 Undefined、Null 和 String。
+
 [CreateRoleInput](Roles/Inputs/CreateRoleInput.cs) 在应用服务授权后校验。角色名去除首尾空白后须为 1 至 64 个字符，权限数组必填且允许为空数组。输入无效时沿用 HTTP 400 和 `Nexus.Iam:InvalidRole`。角色名创建后固定。[UpdateRoleInput](Roles/Inputs/UpdateRoleInput.cs) 的 `name` 字段仅为兼容旧请求保留，更新只修改权限。
 
 用户和会话列表共用 [PageResultDto](Pagination/PageResultDto.cs)，沿用从 1 开始的页码、`total` 和 `items`。应用、客户端、角色和审计列表仍返回数组。
