@@ -47,6 +47,7 @@ paths:
   /api/file/tasks/batch:
     post:
       operationId: createFileBatch
+      description: 启用批量授权时，JSON 最大 65536 字节，按实际 operation 授权。条件选择仅处理许可内文件。显式 ID 可部分成功。
       summary: 提交文件批量操作。指定文件 ID 或全部匹配条件，二选一
       requestBody:
         required: true
@@ -96,6 +97,8 @@ paths:
       responses:
         '202': { $ref: '#/components/responses/TaskAccepted' }
         '400': { $ref: '#/components/responses/Invalid' }
+        '403': { description: 无当前操作资格 }
+        '503': { description: 无法确认授权 }
   /api/file/tasks:
     get:
       operationId: listFileTasks
@@ -142,7 +145,7 @@ paths:
         - { $ref: '#/components/parameters/PageSize' }
       responses:
         '200':
-          description: 明细按文件 ID 和规则 ID 升序
+          description: 明细按文件 ID 和规则 ID 升序。受控文件批量任务仅发起人可查，每个失败项的 fileId 为全零 UUID，error 为 Nexus.File:BatchFailures。
           content:
             application/json:
               schema:

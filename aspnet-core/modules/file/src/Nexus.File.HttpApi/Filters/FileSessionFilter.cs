@@ -99,6 +99,18 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                 context.Result = new UnauthorizedResult();
                 return;
             }
+            if (context.ActionDescriptor is ControllerActionDescriptor endpoint &&
+                endpoint.ControllerTypeInfo.AsType() == typeof(Tasks.FileTaskController) &&
+                endpoint.MethodInfo.Name == nameof(Tasks.FileTaskController.BatchAsync) &&
+                _configuration.GetSection("File:Authorization").Exists())
+            {
+                var match = await FileBatchRequest.MatchAsync(http);
+                if (match != 200)
+                {
+                    context.Result = new StatusCodeResult(match);
+                    return;
+                }
+            }
             http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString()), FileAccessGrant.Verified(id)], "Bearer"));
         }
         catch (Exception error) when (!ct.IsCancellationRequested &&

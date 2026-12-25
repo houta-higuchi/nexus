@@ -94,6 +94,13 @@ internal sealed class MachineDecision
             var mode = body.GetProperty("mode").GetString();
             if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
                 return Failure(http, 403, "Operation");
+            if (executor["UserHttp"] == "true")
+            {
+                if (application != "File" || delegated || executor["TaskApi"] != null || executor["ClientId"] != null ||
+                    stage is not ("gateway" or "service") || mode != "user")
+                    return Failure(http, 403, "Operation");
+                return await tasks.DecideHttpAsync(http, executor.Key, application, api, operation, stage, revision);
+            }
             if (delegated)
             {
                 if (executor["TaskApi"] != null || stage != "service" || mode != "delegated" ||

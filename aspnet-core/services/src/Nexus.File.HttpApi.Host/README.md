@@ -6,6 +6,8 @@
 
 S3 实例的宿主配置见[存储适配器](../../../modules/file/src/Nexus.File.Storage/README.md)。两种存储共用以下传输接口，Worker 与 API 使用相同的实例配置。
 
+[批量任务授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)使用独立的 IAM 决策地址和执行器凭据。与网关、Worker 一起配置。未确定文件范围的操作不能仅凭应用准入执行。
+
 ## 磁盘普通上传联调
 
 在独立测试环境执行 [File 迁移](../Nexus.DbMigrator/README.md#file-迁移)。迁移登记一个默认磁盘实例。为所有副本配置指向同一持久目录的绝对路径 `File__DiskRoot`，授予进程读写权限。已有内容时保持该目录与实例的对应关系，切换目录不会迁移数据。ASP.NET Core 表单缓冲超出内存阈值会使用临时磁盘，需为 `ASPNETCORE_TEMP` 或系统临时目录预留空间。

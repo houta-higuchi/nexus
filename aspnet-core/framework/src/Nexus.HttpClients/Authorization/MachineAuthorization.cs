@@ -7,8 +7,16 @@ namespace Nexus.HttpClients.Authorization;
 public static class MachineAuthorization
 {
     // Only for registered operations without resource plans. Deployment supplies the target and catalog revision.
-    public static async Task<int> AuthorizeAsync(HttpClient authority, string credential, string proof,
-        string application, string api, string operation, string revision, CancellationToken ct)
+    public static Task<int> AuthorizeAsync(HttpClient authority, string credential, string proof,
+        string application, string api, string operation, string revision, CancellationToken ct) =>
+        DecideAsync(authority, credential, proof, application, api, operation, revision, "machine", ct);
+
+    public static Task<int> AuthorizeUserAsync(HttpClient authority, string credential, string proof,
+        string application, string api, string operation, string revision, CancellationToken ct) =>
+        DecideAsync(authority, credential, proof, application, api, operation, revision, "user", ct);
+
+    private static async Task<int> DecideAsync(HttpClient authority, string credential, string proof,
+        string application, string api, string operation, string revision, string mode, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(proof)) return 401;
         if (authority.BaseAddress is not { Scheme: "https", UserInfo: "" } || credential.Length < 32) return 503;
@@ -20,7 +28,7 @@ public static class MachineAuthorization
             request.Content = JsonContent.Create(new
             {
                 schemaVersion = "1.0", application, api, operation, revision,
-                stage = "service", mode = "machine", capabilities = Array.Empty<string>()
+                stage = "service", mode, capabilities = Array.Empty<string>()
             });
             using var response = await authority.SendAsync(request, ct);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);

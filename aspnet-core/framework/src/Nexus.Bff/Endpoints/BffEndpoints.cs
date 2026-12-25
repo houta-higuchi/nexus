@@ -52,6 +52,15 @@ public static class BffEndpoints
             if (api.Scheme != "https" || api.AbsolutePath != "/" || api.UserInfo + api.Query + api.Fragment != "")
                 throw new InvalidOperationException("API destination must be a trusted HTTPS origin");
             if (code == "IAM") app.UseMiddleware<GatewayAuthorizationMiddleware>(api, code, false);
+            if (code == "File" && app.Configuration.GetSection("File:Authorization").Exists())
+            {
+                var authority = new Uri(app.Configuration["File:Authorization:Authority"]!);
+                if (authority.Scheme != "https" || authority.AbsolutePath != "/" ||
+                    authority.UserInfo + authority.Query + authority.Fragment != "")
+                    throw new InvalidOperationException("File authorization requires a trusted HTTPS origin");
+                app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api/file/tasks/batch"),
+                    branch => branch.UseMiddleware<GatewayAuthorizationMiddleware>(authority, code, false));
+            }
             app.MapForwarder("/api/{**path}", api.AbsoluteUri);
         }
     }

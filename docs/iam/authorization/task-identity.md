@@ -44,7 +44,7 @@ await worker.RunUserAsync(taskId, proof, async () =>
 后台任务回调中只有已核验的 `Current.Actor`、任务、操作、决策和版本信息。不得接收任务参数里的任意用户 ID，不自动恢复浏览器会话，也不能将快照作为另一次服务请求的证明。
 
 - 异步导出与 IAM 商品隔离示例同宿主时，受信任任务适配器先比对本地任务类型、清单操作和固定导出契约。仅在当前依赖作用域内，将已验证的用户主体通过 `ICurrentPrincipalAccessor.Change` 绑定至执行。依照 [AdminFilter](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 使用 `IAdminOperationAccess.ExecuteEndpointAsync` 包住本次所有批次，传入固定的导出入口和任务创建时已绑定的组织选择。实际用途许可由服务按当前授权产生，仓储从 `AuthorizationExecution<RowAuthorization>` 读取快照，通过 `Filter` 和 `Project` 限定结果。必须在退出时恢复主体。不得根据外部方法名选择入口。
-- File 批量任务只能使用对外协议或本地已接入的适配器，在首批之前按具体动作取得受限范围，并把所有批次放在该范围内。通过 `RowAuthorization.Filter` 指定真实资源、动作及用途，写入时检查并发与原行，重试重新进入任务边界。不得从 File 直接访问 IAM 内部实现、表或 IAM 的管理端身份。工单 34 没有提供 File 的业务策略或生产适配器。
+- File 批量任务只能使用对外协议或本地已接入的适配器，在首批之前按具体动作取得受限范围，并把所有批次放在该范围内。已有组织与归属映射时通过 `RowAuthorization.Filter` 指定真实资源、动作及用途。明确授权不可变 ID 时，直接在文件查询中对许可 ID 取交集。写入时检查并发与原行，重试重新进入任务边界。不得从 File 直接访问 IAM 内部实现、表或 IAM 的管理端身份。[批量接入](#file-批量任务)支持可信来源对不可变文件 ID 的明确许可，不定义 File 的业务继承策略。
 
 版本冲突停止本次执行，先确认最新目录与部署实现相容。任何身份、用途或范围校验失败均不得开始业务写入。
 
@@ -57,3 +57,26 @@ Testing 环境使用内存密钥。各 IAM 宿主仅在测试显式注入相同 
 ## 自动清理
 
 另配 `Stage=task`、`TaskApi=Jobs.Cleanup`、`Application=IAM` 和 `ClientId=maintenance`。执行器不得有 `Source` 或 `Worker`。登记同名 OAuth 客户端对应的内部服务，显式授予目标应用准入与该任务功能。客户端凭据授权取得目标机器令牌后调用 `RunSystemAsync(taskId, machineToken, cleanupAsync, ct)`。决策请求的 `stage=task, mode=machine`，证明头传真实机器令牌。IAM 同时核验绑定客户端、身份种类、任务 API 与功能。只有通过后才执行回调，`Current.IsSystem` 为真，`Actor` 为机器 ID。用户任务失败直接结束，不能尝试系统入口。独立调度器从可信任务表选择处理器，禁止接受客户端指定的系统身份或清理回调。
+
+## File 批量任务
+
+[工单 41](changes/0141-file-batch.md)沿用 [File 的持久任务](../../file/organization/design.md#合并和批量任务接口)。只切换明确配置的批量入口，目录、标签和多目录写入仍按[暂缓决定](../../file/authorization/changes/0002-defer.md)处理。
+
+为每个启用的动作分别发布 HTTP 和 task 两个入口。以 Delete 为例，两者都声明 `mode=feature`、`subjects=["user"]`、`linkedFeatures="Delete"` 和空 `uses`。HTTP 的 code 和 operation 为 `Batch.Delete`，路由为 `POST /api/file/tasks/batch`，selector 为 `{"source":"json","name":"operation","value":"Delete","maxBytes":65536}`。任务的 code 和 operation 为 `Run.Delete`，entryKind 为 task，路由为空。Move 等其他动作对应各自独立功能，查看许可不能代替删除许可。文件没有组织映射时，只采用全局功能资格。操作准入不产生任何文件范围。
+
+IAM 在 `Authorization__MachineExecutors` 下为 File 配置四类独立执行器，Application 均为 File。按上文保存密钥摘要，互不复用。站点、File API 与 Worker 只取得自己使用的凭据。
+
+| 位置 | Stage | 执行器绑定 | 调用方配置 |
+| --- | --- | --- | --- |
+| File 网关 | gateway | UserHttp 为 true | `File__GatewayCredential` |
+| File API | service | UserHttp 为 true | `File__Authorization__Service` |
+| File 提交 | service | TaskApi 为 Run.Delete，Worker 指向消费端 | `File__Authorization__Submit__Delete` |
+| File Worker | task | TaskApi 为 Run.Delete，Source 指向提交端 | `File__Authorization__Worker__Delete` |
+
+三端配置 `File__Authorization__Authority` 为 IAM API 的 HTTPS 根地址。服务和 Worker 配置 `File__Authorization__Revision` 为已部署清单的目录版本。File 网关使用原站点票据，经[操作选择器](api-permission.md#兼容入口的选择器)识别批量动作并按实际用户令牌预判。UserHttp 执行器仅允许用户模式、对应阶段和应用中的 HTTP 功能操作，不接收任务或机器证明。
+
+[File API](../../../aspnet-core/modules/file/src/Nexus.File.HttpApi/Filters/FileBatchRequest.cs)在绑定前按本地部署重新识别同一操作。应用服务核对实际参数与已验证的请求，独立向 IAM 检查该 HTTP 操作，再申请任务证明。任务受保护的发起关系存入 FileTask 的 ExtraProperties，保留原有不可由外部修改的 Payload。受控任务的失败明细和控制操作仅限发起人。重试或恢复时，服务按持久化操作校验当前用户资格，不重签原始证明。
+
+Worker 需要且仅接受一个 [IFileBatchGrants](../../../aspnet-core/modules/file/src/Nexus.File.Application/Tasks/IFileBatchGrants.cs) 实现。在已核验的任务回调中，用真实发起人和完整请求解析明确许可，复制去重后的 ID 集合供本次执行使用。参数含目录、标签或筛选条件时，适配器必须确认整个操作均获准，缺少依据时返回 null。每次条件查询先按动作许可收窄，再排序并取页。显式 ID 和重试失败项进入单文件事务后先核对同一许可，原有行锁、状态检查和租约校验仍然适用。ID 范围只适用于明确授权且文件标识不可复用的场景。不能用目录、组织或其他可变归属预先计算一次 ID 来替代实际写入时的检查。
+
+仓库只在[隔离集成用例](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Tasks/FileBatchAuthorizationTests.cs)提供有限许可。没有审批通过的来源时，Worker 终止受控任务。不要在生产环境启用测试授权。首次接入须同步更新 API 和 Worker 二进制、核对目录版本，并处理无证明的旧任务。只有既未配置批量授权又未携带证明的旧任务保留原有流程。启用后无证明、关闭后仍有证明都不能走旧路径。
