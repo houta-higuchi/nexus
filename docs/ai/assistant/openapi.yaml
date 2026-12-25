@@ -942,7 +942,7 @@ components:
         runId: { $ref: '#/components/schemas/Id' }
         inputMessageId: { $ref: '#/components/schemas/Id' }
         outputMessageId: { $ref: '#/components/schemas/Id' }
-        stopReason: { type: string, enum: [invalid_call, duplicate_call, turn_limit, input_limit, model_limit] }
+        stopReason: { type: string, enum: [invalid_call, duplicate_call, turn_limit, input_limit, model_limit, model_unavailable] }
         contexts:
           type: array
           description: 按轮排列，不包含问题或历史文本。
