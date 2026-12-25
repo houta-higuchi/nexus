@@ -2,7 +2,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 export default [
   {
-    component: () => import('#/views/Audit.vue'),
+    component: () => import('#/views/audit/index.vue'),
     meta: {
       authority: ['IAM.Audit.List'],
       icon: 'lucide:history',

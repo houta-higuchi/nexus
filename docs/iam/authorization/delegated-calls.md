@@ -52,4 +52,20 @@ var read = new DelegatedRead(iam, credential, "File", "Attachment.Download",
 
 持有 IAM 审计访问权的管理员可通过 `GET /api/iam/audit` 查看已验证主体的委派决策。DelegatedCallAllowed 和 DelegatedCallDenied 与管理员授权委派事件分开记录。actor 为原用户，target 为目标 API。after 的 JSON 记录 machine、clientId、executor、两端应用和操作、目录版本、决策标识、结果及成功时的快照指纹。source 是源应用，application 是目标应用。chainId 取自源决策标识，随受保护证明传往目标。每次目标复核都有新 decisionId。审计查询标识不能用于认证，不记录凭据、附件内容或实际记录 ID。
 
-缺少有效身份或上游证明时在进入资源判定前拒绝，不根据外部声明构造用户或调用链。授权通过表示取得执行计划，具体记录仍须由目标匹配。按链检索和分级展示见[工单 38](../../../.scratch/iam-authorization/issues/38-delegation-audit.md)。
+缺少有效身份或上游证明时在进入资源判定前拒绝，不根据外部声明构造用户或调用链。授权通过表示取得执行计划，具体记录仍须由目标匹配。
+
+## 检索委派链
+
+打开 [IAM Admin 安全审计](../../../apps/iam-admin/README.MD#安全审计)。每次读取要求当前会话、IAM.Access 和 IAM.Audit，管理操作接管后还要通过 IAM.Audit.List。页面和管理接口使用同一入口 `GET /api/iam/audit`，以下条件互斥，页码 page 从 1 开始，每页最多 20 行。
+
+| 查询按钮 | 参数 | 返回顺序 |
+| --- | --- | --- |
+| 查询或回车 | requestId 为关联请求 ID，留空列出全部可见事件 | 从新到旧 |
+| 按决策标识查委派链 | decisionId 为任一跳的 32 位十六进制决策标识，也可用源端 chainId | 从早到晚 |
+| 按关联请求查委派链 | chainRequestId 为任一跳在 IAM 审计中记录的关联请求 ID | 从早到晚 |
+
+链查询只返回匹配链内仍在保留期的委派事件。每次目标复核单独一行。按 chainId 归组，decisionId 与 chainId 相等的是源端，其他为目标复核。关联请求 ID 仅用于定位事件，不能把另一请求并入已验证的上游证明。撤权不覆盖过去的允许结果。
+
+持有管理委派的审计员必须在有效期内，人员范围包含原始用户，应用范围同时包含源和目标。范围不足时，普通列表、单请求和委派链查询均不返回相应的委派事件。范围内可核对两端操作、版本、判定及原因，隐藏机器标识、客户端、执行器、源接口、资源用途和执行快照。未设置管理委派的审计员可见上述委派详情。两种权限都不返回该类事件的 IP 和浏览器信息。
+
+新事件的 after 包含 authorizationVersion。它是本次已核对的目录、全局授权与角色版本、机器和强制策略版本的摘要，拒绝时也记录。提前拒绝只计入已核对部分。历史事件未记录该值时不追补。snapshot 仅在成功时表示单次计划指纹。result 为 Allowed 或拒绝原因，例如 SourceFeature 表示缺少源功能，ServiceGrant 表示服务授权不足，UserScope 表示用户没有可用的目标范围。版本、标识和摘要均无鉴权效力。

@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Authorization;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Iam.IntegrationTests.Manifests;
+using Nexus.Iam.IntegrationTests.Gateway;
+using Nexus.Integration.TestBase.Fixtures;
 using static Nexus.Iam.IntegrationTests.Machines.MachineIdentityTests;
 using Xunit;
 
@@ -30,6 +32,7 @@ public sealed class DelegatedCallTests : IAsyncLifetime
     private Guid reader;
     private Guid actor;
     private Guid service;
+    private string gatewayCredential = null!;
     private string machine = null!;
     private string independent = null!;
     private DelegatedRead quality = null!;
@@ -145,6 +148,132 @@ public sealed class DelegatedCallTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await ReceiveAsync(report, proof)).StatusCode);
     }
 
+    [Fact]
+    public async Task Audit_follows_a_decision_or_request_across_revocation_without_trusting_trace_headers()
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadAsync(other)).StatusCode);
+        var proof = await IssueAsync(report);
+        Assert.Equal(HttpStatusCode.OK, (await ReceiveAsync(report, proof)).StatusCode);
+        await ScopeAsync(reader, null);
+        var forged = Guid.NewGuid().ToString("N");
+        iam.DefaultRequestHeaders.Add("X-Correlation-Id", forged);
+        iam.DefaultRequestHeaders.Add("X-Nexus-Decision-Id", forged);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ReceiveAsync(report, proof)).StatusCode);
+
+        var recent = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
+        var denied = Assert.Single(recent!, row => row.GetProperty("action").GetString() == "DelegatedCallDenied");
+        var detail = Hop(denied);
+        var id = detail.GetProperty("decisionId").GetString();
+        var chain = detail.GetProperty("chainId").GetString();
+        Assert.NotEqual(forged, id);
+        Assert.NotEqual(forged, chain);
+        var request = denied.GetProperty("requestId").GetString();
+        Assert.False(string.IsNullOrEmpty(request));
+        Assert.NotEqual(forged, request);
+        await using var hosts = new TestEnvironment();
+        var (client, targetApi) = await FeatureGrantTests.StartGatewayAsync(fixture, hosts, gatewayCredential);
+        using var gateway = client;
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync("/api/iam/audit?decisionId=" + id)).StatusCode);
+        Assert.Equal(0, targetApi.BusinessRequests);
+        await fixture.GrantAsync("IAM.Audit");
+        foreach (var query in new[] { "decisionId=" + id, "chainRequestId=" + request })
+        {
+            var rows = (await gateway.GetFromJsonAsync<JsonElement[]>("/api/iam/audit?" + query))!;
+            Assert.Equal(3, rows.Length);
+            Assert.All(rows, row =>
+            {
+                Assert.Equal(actor.ToString("D"), row.GetProperty("actor").GetString());
+                Assert.True(row.GetProperty("time").GetDateTime() > DateTime.UnixEpoch);
+                var hop = Hop(row);
+                Assert.Equal(chain, hop.GetProperty("chainId").GetString());
+                Assert.Equal("IAM", hop.GetProperty("source").GetString());
+                Assert.Equal("File", hop.GetProperty("application").GetString());
+                Assert.Equal("r1", hop.GetProperty("sourceRevision").GetString());
+                Assert.Equal("r1", hop.GetProperty("revision").GetString());
+                Assert.Equal("quality-service", hop.GetProperty("clientId").GetString());
+                Assert.Equal("Attachment.Read", hop.GetProperty("operation").GetString());
+            });
+            var versions = rows.Select(row => Hop(row).GetProperty("authorizationVersion").GetString()).ToArray();
+            Assert.All(versions, version => Assert.Equal(64, version!.Length));
+            Assert.Equal(versions[0], versions[1]);
+            Assert.NotEqual(versions[1], versions[2]);
+            Assert.Equal(new[] { "quality", "attachments", "attachments" },
+                rows.Select(row => Hop(row).GetProperty("executor").GetString()));
+            Assert.Equal(new[] { "Allowed", "Allowed", "UserScope" },
+                rows.Select(row => Hop(row).GetProperty("result").GetString()));
+        }
+        Assert.Empty((await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit?decisionId=" + forged))!);
+        Assert.Empty((await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit?decisionId=" + id + "&page=2"))!);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.GetAsync("/api/iam/audit?decisionId=" + id + "&requestId=" + request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Audit_requires_permission_and_trims_delegated_details_in_both_chain_and_ordinary_queries()
+    {
+        const string role = "Auditor";
+        const string name = "report-auditor";
+        var password = "New!" + Guid.NewGuid();
+        (await admin.PostAsJsonAsync("/api/iam/roles", new
+        {
+            name = role, permissions = new[] { "IAM.Access", "IAM.Audit" }
+        })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync("/api/iam/users", new { userName = name, name, password })).EnsureSuccessStatusCode();
+        var auditorId = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=" + name))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        async Task RestrictAsync(int version, Guid[] userIds, string[] applications) =>
+            (await admin.PutAsJsonAsync("/api/iam/delegations/" + auditorId, new
+            {
+                version, userIds, applications, roleIds = Array.Empty<Guid>(), assignableRoleIds = Array.Empty<Guid>(),
+                organizationIds = Array.Empty<Guid>(), policyIds = Array.Empty<Guid>()
+            })).EnsureSuccessStatusCode();
+        await RestrictAsync(0, [actor], ["IAM", "File"]);
+        (await admin.PutAsJsonAsync($"/api/iam/users/{auditorId}/roles", new { roles = new[] { role } }))
+            .EnsureSuccessStatusCode();
+        using var auditor = (await fixture.LoginAsync(name, password)).Api;
+        var proof = await IssueAsync(report);
+        Assert.Equal(HttpStatusCode.OK, (await ReceiveAsync(report, proof)).StatusCode);
+        const string path = "/api/iam/audit";
+        var recent = (await admin.GetFromJsonAsync<JsonElement[]>(path))!;
+        var target = recent.First(row => row.GetProperty("action").GetString() == "DelegatedCallAllowed");
+        var query = path + "?decisionId=" + Hop(target).GetProperty("decisionId").GetString();
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync(query)).StatusCode);
+        var scoped = (await auditor.GetFromJsonAsync<JsonElement[]>(query))!;
+        Assert.Equal(2, scoped.Length);
+        var all = (await auditor.GetFromJsonAsync<JsonElement[]>(path))!;
+        var ordinary = all.Where(row => row.GetProperty("action").GetString() == "DelegatedCallAllowed").ToArray();
+        Assert.Equal(2, ordinary.Length);
+        Assert.All(scoped.Concat(ordinary), row =>
+        {
+            var detail = Hop(row);
+            Assert.Equal("Attachment.Read", detail.GetProperty("operation").GetString());
+            foreach (var key in new[] { "machine", "clientId", "executor", "snapshot", "resource", "purpose" })
+                Assert.False(detail.TryGetProperty(key, out _));
+        });
+        await RestrictAsync(1, [actor], ["IAM"]);
+        Assert.Empty((await auditor.GetFromJsonAsync<JsonElement[]>(query))!);
+        Assert.DoesNotContain((await auditor.GetFromJsonAsync<JsonElement[]>(path))!,
+            row => row.GetProperty("action").GetString() == "DelegatedCallAllowed");
+        await RestrictAsync(2, [], ["IAM", "File"]);
+        Assert.Empty((await auditor.GetFromJsonAsync<JsonElement[]>(query))!);
+        Assert.Equal(2, (await admin.GetFromJsonAsync<JsonElement[]>(query))!.Length);
+        await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
+        {
+            var entries = await services.Logs.GetListAsync();
+            Assert.Equal(2, entries.Count(e => e.Action == "DelegatedCallAllowed"));
+            var logs = JsonSerializer.Serialize(entries, new JsonSerializerOptions
+            {
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+            foreach (var secret in new[] { machine, proof, independent, user.DefaultRequestHeaders.Authorization!.Parameter!,
+                password, report.ToString(), "质量合格" })
+                Assert.DoesNotContain(secret, logs);
+        });
+    }
+
+    private static JsonElement Hop(JsonElement row) =>
+        JsonSerializer.Deserialize<JsonElement>(row.GetProperty("after").GetString()!);
+
     private Task<string> IssueAsync(Guid id) =>
         quality.IssueAsync(id, user.DefaultRequestHeaders.Authorization!.Parameter!, machine, default);
 
@@ -172,6 +301,7 @@ public sealed class DelegatedCallTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        gatewayCredential = GatewayLogin.ConfigureCredential(fixture.Settings);
         independent = Executor("independent");
         fixture.Settings["Authorization:MachineExecutors:independent:Delegation"] = null;
         var source = Executor("quality");
