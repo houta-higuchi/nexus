@@ -91,6 +91,11 @@ internal sealed class ProductFixture : IAsyncDisposable
             new Product("B", second, other, 2, costAmount: 4200m, customerPhone: "13912346789"),
             new Product("C", second, reader, 4), new Product("D", first, reader, 8),
             new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32));
+        db.AddRange(new ProductPart(1, "A", "螺母"), new ProductPart(2, "B", "螺栓"),
+            new ProductPart(3, "missing", "孤立"), new ProductPart(4, "E", "外租户主项"),
+            new ProductPart(5, "A", "外租户子项", Guid.NewGuid()));
+        db.AddRange(new OrderingCustomer(1, "客户甲", "一厂路", first, other, null),
+            new OrderingCustomer(2, "客户乙", "二厂路", second, other, null));
         await db.SaveChangesAsync();
         var manifest = PermissionManifest.Discover(iam.Routes(), "/api/iam/products", "1.0.0", "0",
             new Dictionary<string, string> { ["Browse"] = "查看商品", ["Inspect"] = "核对商品", ["Gate"] = "准入",

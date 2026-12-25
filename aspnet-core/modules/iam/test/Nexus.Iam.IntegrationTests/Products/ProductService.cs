@@ -52,4 +52,17 @@ public class ProductService : ApplicationService, IProductAppService
 
     public virtual Task<int> BatchDeleteAsync(ProductBatchInput input, CancellationToken ct) =>
         products.BatchDeleteAsync(input, ct);
+
+    public virtual Task<ProductFields[]> PartsAsync(string name, CancellationToken ct) =>
+        products.PartsAsync(name, null, ct);
+
+    public virtual async Task<ProductFields?> PartAsync(int id, CancellationToken ct) =>
+        (await products.PartsAsync(null, id, ct)).SingleOrDefault();
+
+    public virtual Task<ProductFields> CustomerAsync(int id, CancellationToken ct) =>
+        products.CustomerAsync(id, "Detail", ct);
+
+    [Volo.Abp.Auditing.DisableAuditing]
+    public virtual Task<ProductFields> OrderAsync(string number, int customerId, ProductFields customer, CancellationToken ct) =>
+        products.OrderAsync(number, customerId, customer, ct);
 }

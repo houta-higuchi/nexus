@@ -62,4 +62,19 @@ public class ProductController : ControllerBase, IProductAppService
     [HttpPost("batch/delete")]
     public Task<int> BatchDeleteAsync([FromBody] ProductBatchInput input, CancellationToken ct) =>
         service.BatchDeleteAsync(input, ct);
+
+    [HttpGet("contents/by-product/{name}")]
+    public Task<ProductFields[]> PartsAsync(string name, CancellationToken ct) => service.PartsAsync(name, ct);
+
+    [HttpGet("parts/{id:int}")]
+    public async Task<ProductFields?> PartAsync(int id, CancellationToken ct) =>
+        await service.PartAsync(id, ct) ?? throw new Volo.Abp.BusinessException(Errors.IamErrorCodes.Missing);
+
+    [HttpGet("customers/{id:int}")]
+    public Task<ProductFields> CustomerAsync(int id, CancellationToken ct) => service.CustomerAsync(id, ct);
+
+    [HttpPost("orders/{number}/{customerId:int}")]
+    [Volo.Abp.Auditing.DisableAuditing]
+    public Task<ProductFields> OrderAsync(string number, int customerId, [FromBody] ProductFields customer, CancellationToken ct) =>
+        service.OrderAsync(number, customerId, customer, ct);
 }

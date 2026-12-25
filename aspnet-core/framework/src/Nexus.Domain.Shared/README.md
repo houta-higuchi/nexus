@@ -20,6 +20,6 @@ context.Services.AddSingleton(new ErrorMessages<NexusIamDomainSharedModule>("Loc
 
 ## 逻辑资源声明
 
-在模块实体上用 [PermissionResource](Authorization/PermissionResourceAttribute.cs) 标明稳定编码、名称、分类。分类使用 controlled、shared、internal 或 inherited。仅 inherited 还需传入直接父资源编码。对可参与权限的已映射实例属性用 [PermissionField](Authorization/PermissionFieldAttribute.cs) 声明逻辑编码和 ordinary、controlled、sensitive 或 protected 分类。未声明的属性不会进入权限清单。
+在模块实体上用 [PermissionResource](Authorization/PermissionResourceAttribute.cs) 标明稳定编码、名称、分类。分类使用 controlled、shared、internal 或 inherited。inherited 还需传入直接父资源编码，并用 ForeignKey 和 ParentKey 分别声明本实体的关联属性和父实体的唯一键属性。用 nameof 指定已映射的 CLR 属性，关联键保留在本模块。对可参与权限的已映射实例属性用 [PermissionField](Authorization/PermissionFieldAttribute.cs) 声明逻辑编码和 ordinary、controlled、sensitive 或 protected 分类。未声明的属性不会进入权限清单。
 
 [宿主发现](../Nexus.HttpApi/README.md#权限清单发现)以 CLR 属性推导协议字段类型。支持 Guid、string、decimal、int、long、bool、DateOnly、DateTimeOffset 及可空形式，分别映射到 id、string、decimal、integer、integer、boolean、date、instant。缺失持久化映射、继承环或类型不支持会阻止生成。

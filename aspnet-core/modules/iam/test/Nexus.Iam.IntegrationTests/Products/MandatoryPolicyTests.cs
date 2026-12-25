@@ -23,6 +23,8 @@ public sealed class MandatoryPolicyTests
 
         await shop.GrantAsync("Reader", new()
         {
+            ["Browse/IAM.Product.Part/ProductPart/Read/Contents"] = "all",
+            ["Browse/IAM.Product.Part/Product/Read/Contents"] = "all",
             ["Browse/IAM.Product.List/Product/Read/List"] = "all",
             ["Browse/IAM.Product.Detail/Product/Read/Detail"] = "all",
             ["Update/IAM.Product.Update/Product/Edit/Save"] = "all",
@@ -40,12 +42,20 @@ public sealed class MandatoryPolicyTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(endpoint, rule)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/iam/roles",
             new { name = "越级授权", permissions = new[] { "IAM.MandatoryPolicies" } })).StatusCode);
+        var operatorRole = (await shop.Admin.GetFromJsonAsync<JsonElement[]>("/api/iam/roles"))!
+            .Single(role => role.GetProperty("name").GetString() == "强制策略管理").GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/api/iam/roles/{operatorRole}")).StatusCode);
+        var reader = (await shop.Admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=reader"))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/iam/users/{reader}/roles",
+            new { roles = new[] { "Reader", "强制策略管理" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(endpoint,
             rule with { executor = "Unregistered" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(endpoint,
             new { rule.version, rule.executor, rule.companyId })).StatusCode);
         (await admin.PutAsJsonAsync(endpoint, rule)).EnsureSuccessStatusCode();
         Assert.Equal(["D"], await ItemsAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(products + "/parts/1")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(endpoint, rule)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(endpoint,
             rule with { version = 1, maximumLevel = 9 })).StatusCode);
@@ -65,6 +75,8 @@ public sealed class MandatoryPolicyTests
         Assert.Equal(1, state.GetProperty("version").GetInt32());
         (await admin.PutAsJsonAsync(endpoint, rule with { version = 1, maximumLevel = 2 })).EnsureSuccessStatusCode();
         Assert.Equal(["A", "D"], await ItemsAsync());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(products + "/parts/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(products + "/parts/2")).StatusCode);
         var actor = (await shop.Admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=policy-operator"))
             .GetProperty("items")[0].GetProperty("id").GetGuid();
         var audit = await shop.Admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");

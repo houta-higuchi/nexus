@@ -61,8 +61,11 @@ internal sealed class RowGrants : HashSet<string>
                     hints[name] = Compile(target, candidates[0], []).Rows.Compile(preferInterpretation: true);
             }
         }
+        var parents = module.GetProperty("resources").EnumerateArray()
+            .Where(r => r.GetProperty("classification").GetString() == "inherited")
+            .ToDictionary(r => r.GetProperty("code").GetString()!, r => r.GetProperty("parent").GetString()!);
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
-            selected ?? context.Primary, context.Organizations, fields, previews, mandatory: mandatory));
+            selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory));
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields) Compile(JsonElement target,
             JsonElement declared, string[] readFields)

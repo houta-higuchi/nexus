@@ -43,4 +43,28 @@ public sealed class MandatoryRowTests
         Assert.Throws<AbpAuthorizationException>(() => Edit(3, company, 1));
         Assert.Throws<AbpAuthorizationException>(() => Edit(1, other, 1));
     }
+
+    [Fact]
+    public void A_child_cannot_disclose_fields_without_the_authorized_parent_security_values()
+    {
+        var company = Guid.NewGuid();
+        var actor = Guid.NewGuid();
+        var child = ("Part", "Read", "Contents");
+        var snapshot = new RowAuthorization(actor, null, "Parts", new()
+        {
+            [child] = (_, _) => true,
+            [("Product", "Read", "Contents")] = (_, _) => true
+        }, fields: new()
+        {
+            [child] = new FieldPlan((_, _) => true, new() { ["name"] = FieldRead.For("ordinary", "plain") })
+        }, parents: new() { ["Part"] = "Product" },
+            mandatory: new() { ["Product"] = (id, level) => id == company && level <= 1 });
+
+        object? Name((Guid, int)? parent) => snapshot.Project(actor, null, child, company, actor,
+            new() { ["name"] = "组件" }, parent).Fields["name"];
+        Assert.Equal("组件", Name((company, 1)));
+        Assert.Throws<AbpAuthorizationException>(() => Name(null));
+        Assert.Throws<AbpAuthorizationException>(() => Name((company, 2)));
+        Assert.Throws<AbpAuthorizationException>(() => Name((Guid.NewGuid(), 1)));
+    }
 }

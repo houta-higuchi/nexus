@@ -57,3 +57,17 @@
 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore` 过滤 Products.MandatoryPolicyTests、Concurrent_membership_removals、Unavailable_substitute、IntegrationTests.Architecture 和 Role_editor_can_share。11/11 通过，无跳过。包含不可用候补、并发撤销最后管理员、共享条件、模块装配及真实接口描述。PositionApiTests.cs 第 67 行仍有既存 CS8604 警告。
 
 在 1340c61 与 ccf929a 基础上运行 `dotnet test test/Nexus.Architecture.Tests -m:1 --no-restore`，159/159 通过。
+
+### 工单 26 联合验证
+
+同步 a3ebea0 后，新增强制策略与继承资源的交叉用例。首次执行 MandatoryRowTests 时，直接投影子项未提供主项公司与密级却能取得字段。修复后子项投影同时检验主项强制条件和主项用途范围，缺失映射时拒绝。对 `framework/test/Nexus.Application.Tests` 筛选 MandatoryRowTests 和 ResourceUseTests，4/4 通过。
+
+管理端 `corepack pnpm typecheck` 通过。首次 `corepack pnpm test` 与其他工作树的浏览器同时运行，宿主负载过高，主动停止本轮并等待空闲。该轮不计通过。
+
+商品网关首次请求超密级主项的明细得到 403，预期 404。继承查询未传递主项安全映射，导致该用途无法执行。补齐 FilterInherited 的主项公司和密级表达式，并将同一主项值用于子项字段校验。
+
+### 管理资格与范围摘要
+
+补充 Domain.Tests 的 MandatoryPolicyTests 和 ScopedRoleTests。首次检查岗位及组织来源时，摘要中出现了只允许直接全局角色提供的 IAM.MandatoryPolicies。实际管理操作原本只查直接全局角色。范围摘要同步限制后 4/4 通过，选择组织前后均不显示无效来源。
+
+同步 a3ebea0 后重新构建 IAM 集成工程，0 错误、既存 CS8604 警告 1 个。框架专项 4/4，网关 Products.MandatoryPolicyTests 和 Parent_and_direct_part 2/2 通过。读取密级过高的主项明细返回 404，放宽密级后同一请求成功，跨公司明细仍返回 404。普通角色管理员删除专门管理角色和给自己分配该角色均被拒绝。

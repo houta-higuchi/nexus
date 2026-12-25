@@ -40,6 +40,8 @@ return await query.ToPageAsync(input,
 
 [MandatoryExecutor](Authorization/MandatoryExecutor.cs) 由业务模块在宿主显式注册，指定应用、模块、资源、名称、允许的动作及附加行条件。宿主只使用同名已发布执行器。附加条件与公司和密级上限相交。配置后须向 Filter 和 Original 提供可信公司和密级表达式，向 Project、Create 和 RequireChange 提供对应值。缺少映射时拒绝该次访问。参见[强制策略](../../../../docs/iam/authorization/policy-engine.md#资源强制策略)。
 
+对继承资源使用 `FilterInherited`。传入子项和父项的原始受控查询、当前身份、子项用途、父项的组织与所有者属性及投影。框架核对清单的父资源与[本地关联键](../Nexus.Domain.Shared/README.md#逻辑资源声明)，使用相同动作和用途的父项范围与子项范围共同限制父项，再通过内连接排除孤立记录。配置主项强制策略时，向 FilterInherited 传入主项公司和密级表达式，投影时向 Project 提供主项对应值。子项直查也要从该入口进入。独立资源按各自用途使用 `Filter`，不能用父项权限替代。参见[隔离商品明细](../../../../docs/iam/authorization/data-permission.md#隔离商品明细与客户摘要)。
+
 写入也使用本次行授权快照。默认组织和有效组织集合由决策端提供，仓储将实际提交字段交给 `RowAuthorization.Create`。框架校验调用身份、用途、写入字段上限与目标行范围，再返回可信组织和所有者。缺少默认组织时禁止新增。参见[隔离商品写入](../../../../docs/iam/authorization/data-permission.md#隔离商品服务的写入执行)。
 
 对已有记录，`Original` 将具体动作的原行范围追加到查询。仓储在跟踪的实体上修改，用 `RequireChange` 传入可信旧归属、拟写归属与实际字段。普通编辑禁止变更归属。转移必须分别获得来源和目的地许可。删除只按原记录检查。持久化适配器须保留数据库并发条件，避免保存过期记录。

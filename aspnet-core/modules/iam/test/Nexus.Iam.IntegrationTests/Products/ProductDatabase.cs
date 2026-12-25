@@ -10,6 +10,30 @@ public sealed class ProductDatabase : DbContext
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        var customers = model.Entity<OrderingCustomer>();
+        customers.HasKey(c => c.Id);
+        customers.Property(c => c.Name);
+        customers.Property(c => c.Address);
+        customers.Property(c => c.OrganizationId);
+        customers.Property(c => c.OwnerId);
+        customers.Property(c => c.TenantId);
+        customers.HasQueryFilter(c => c.TenantId == null);
+
+        var orders = model.Entity<ProductOrder>();
+        orders.HasKey(o => o.Number);
+        orders.HasOne<OrderingCustomer>().WithMany().HasForeignKey(o => o.CustomerId);
+        orders.Property(o => o.OrganizationId);
+        orders.Property(o => o.OwnerId);
+        orders.Property(o => o.TenantId);
+        orders.HasQueryFilter(o => o.TenantId == null);
+
+        var parts = model.Entity<ProductPart>();
+        parts.HasKey(p => p.Id);
+        parts.Property(p => p.ProductName);
+        parts.Property(p => p.Label);
+        parts.Property(p => p.TenantId);
+        parts.HasQueryFilter(p => p.TenantId == null);
+
         var products = model.Entity<Product>();
         products.Property(p => p.CostAmount);
         products.Property(p => p.CustomerPhone);

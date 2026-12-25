@@ -167,4 +167,52 @@ public sealed class ProductRepository
             throw new BusinessException(IamErrorCodes.Missing);
         throw new AbpAuthorizationException();
     }
+
+    internal async Task<ProductFields[]> PartsAsync(string? name, int? id, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var use = ("ProductPart", "Read", "Contents");
+        var parents = database.Set<Product>().AsNoTracking();
+        var parts = database.Set<ProductPart>().AsNoTracking();
+        if (name != null) parents = parents.Where(p => p.Name == name);
+        if (id != null) parts = parts.Where(p => p.Id == id);
+        var items = await rows.FilterInherited(parts, parents, actor.Id, tenant.Id, use,
+                p => p.OrganizationId, p => p.OwnerId,
+                (part, product) => new { part.Id, part.Label, product.OrganizationId, product.OwnerId, product.Level },
+                p => p.OrganizationId, p => p.Level)
+            .OrderBy(p => p.Id).Take(100).ToArrayAsync(ct);
+        return items.Select(p => new ProductFields(rows.Project(actor.Id, tenant.Id, use,
+            p.OrganizationId, p.OwnerId, new() { ["label"] = p.Label }, (p.OrganizationId, p.Level)).Fields)).ToArray();
+    }
+
+    internal async Task<ProductFields> CustomerAsync(int id, string purpose, CancellationToken ct,
+        ProductFields? changes = null)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var customer = await rows.Filter(database.Set<OrderingCustomer>().AsNoTracking(), actor.Id, tenant.Id,
+                "OrderingCustomer", c => c.OrganizationId, c => c.OwnerId, "Read", purpose)
+            .SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new BusinessException(IamErrorCodes.Missing);
+
+        if (changes?.Fields.Count > 0)
+            rows.RequireChange(actor.Id, tenant.Id, "OrderingCustomer", "Edit",
+                customer.OrganizationId, customer.OwnerId, customer.OrganizationId, customer.OwnerId, changes.Fields.Keys);
+
+        var result = rows.Project(actor.Id, tenant.Id, ("OrderingCustomer", "Read", purpose),
+            customer.OrganizationId, customer.OwnerId, new()
+            {
+                ["name"] = customer.Name, ["address"] = customer.Address,
+                ["organizationId"] = customer.OrganizationId, ["ownerId"] = customer.OwnerId
+            });
+        return new ProductFields(result.Fields);
+    }
+
+    internal async Task<ProductFields> OrderAsync(string number, int customerId, ProductFields customer, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var target = rows.Create(actor.Id, tenant.Id, "ProductOrder", ["number", "customerId"]);
+        var summary = await CustomerAsync(customerId, "Summary", ct, customer);
+        database.Add(new ProductOrder(number, customerId, target.Organization, target.Owner, tenant.Id));
+        await database.SaveChangesAsync(ct);
+        return summary;
+    }
 }
