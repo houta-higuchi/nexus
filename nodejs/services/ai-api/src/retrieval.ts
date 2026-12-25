@@ -7,7 +7,7 @@ import { createModelSession, type Metering, type ModelOptions } from '@nexus/mod
 type Options = Omit<ModelOptions<unknown>, 'purpose' | 'metering'>;
 
 export type ChatRetrieval = (run: Pick<Question, 'userId' | 'assistantId' | 'runId' | 'scope'>) => {
-  index: ReturnType<typeof createRetrievalIndex>;
+  index: Pick<ReturnType<typeof createRetrievalIndex>, 'search'>;
   embedding: Options;
   rerank?: Options;
 };
