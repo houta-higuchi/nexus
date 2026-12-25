@@ -76,6 +76,8 @@ public sealed class AdminFixture : IAsyncDisposable
     public Task GrantAsync(params string[] permissions) => Inspection.RunAsync<IdentityFixture>(Settings, services =>
         services.Permissions.SeedAsync("R", "Reader", permissions));
 
+    internal IEndpointRouteBuilder Routes() => _api;
+
     public IEnumerable<RouteEndpoint> ApiEndpoints() =>
         ((IEndpointRouteBuilder)_api).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
 

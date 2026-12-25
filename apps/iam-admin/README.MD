@@ -79,3 +79,5 @@ corepack pnpm dev  # http://localhost:5666
 在本应用根目录安装依赖后执行 `pnpm test`。测试使用 Node 自带测试框架和开发依赖 `playwright-core`，默认启动本机 Google Chrome。可用 `CHROME_PATH` 指定兼容的 Chrome 或 Chromium 可执行文件。
 
 测试在本机临时端口启动 Vite，每个用例使用独立浏览器上下文，结束后自动关闭。单独验证表单可执行 `pnpm exec node --test tests/form.test.mjs`。独立宿主使用本应用的 Vben 适配器，无需启动网关或后端。
+
+角色页的「业务功能」支持按清单贡献项配置本人、授权组织、子树及全部范围。留空时该功能不授予相应用途的行权限。参见[角色范围设置](../../docs/iam/authorization/data-permission.md#角色范围设置)。

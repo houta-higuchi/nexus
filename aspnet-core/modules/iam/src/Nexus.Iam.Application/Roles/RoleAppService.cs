@@ -74,7 +74,10 @@ public class RoleAppService : ApplicationService, IRoleAppService
                     api.GetProperty("linkedFeatures"), api.TryGetProperty("requiredFeatures", out var rule) ? rule : null,
                     permissions);
             }).ToArray();
-        return new RoleFeaturesDto(state.Revision(active), state.Features.Where(available.ContainsKey).ToArray(), available, apis);
+        var contributions = RoleFeatures.Contributions(active);
+        var scopes = state.ReadScopes().Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
+        return new RoleFeaturesDto(state.Revision(active), state.Features.Where(available.ContainsKey).ToArray(),
+            available, apis, scopes, contributions);
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
@@ -83,14 +86,16 @@ public class RoleAppService : ApplicationService, IRoleAppService
         await guard.LockAsync(ct);
         if (!await manifests.LockApplicationAsync(application, ct)) throw new BusinessException(IamErrorCodes.Missing);
         var state = await FeaturesAsync(id, application, ct);
-        var before = state.Features;
-        state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features);
+        static string Describe(RoleFeatures role) => string.Join(", ", role.Features.Concat(
+            role.ReadScopes().OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")));
+        var before = Describe(state);
+        state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes);
         if (state.Version == 1) await repository.AddAsync(state);
         await audit.SaveAsync(new AdminSecurityLogContext
         {
             ClientId = application, Action = "RoleFeaturesChanged",
             ExtraProperties = { ["TargetId"] = id, ["Role"] = state.RoleName,
-                ["Before"] = string.Join(", ", before), ["After"] = string.Join(", ", state.Features) }
+                ["Before"] = before, ["After"] = Describe(state) }
         });
     }
 

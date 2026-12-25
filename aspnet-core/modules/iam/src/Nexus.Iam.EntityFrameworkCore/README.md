@@ -67,3 +67,5 @@ dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualif
 ```
 
 更多场景见[集成测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)。
+
+迁移 `20261225073621_RoleDataRanges` 为角色功能增加可空的 `Ranges` JSONB 列。原记录不授予行权限。回退会移除此列，需先备份范围配置。详见[角色范围设置](../../../../../docs/iam/authorization/data-permission.md#角色范围设置)。

@@ -206,6 +206,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<string>("Ranges")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("RoleName")
                         .IsRequired()
                         .HasColumnType("text");

@@ -1,0 +1,33 @@
+using Microsoft.EntityFrameworkCore;
+using Volo.Abp.Application.Services;
+
+namespace Nexus.Iam.IntegrationTests.Products;
+
+public class ProductService : ApplicationService, IProductAppService
+{
+    private readonly ProductRepository products;
+
+    public ProductService(ProductRepository products)
+    {
+        this.products = products;
+    }
+
+    public virtual async Task<ProductPage> ListAsync(int skip, int take, CancellationToken ct)
+    {
+        var rows = products.Query();
+        var total = await rows.CountAsync(ct);
+        var sum = await rows.SumAsync(p => p.Quantity, ct);
+        var items = await rows.OrderBy(p => p.Name).Skip(Math.Max(0, skip))
+            .Take(take is > 0 and <= 100 ? take : 20).Select(p => p.Name).ToArrayAsync(ct);
+        return new ProductPage(total, sum, items);
+    }
+
+    public virtual Task<string?> DetailAsync(string name, CancellationToken ct) => products.FindAsync(name, ct);
+
+    public virtual Task<string?> EditAsync(string name, CancellationToken ct) => products.FindAsync(name, ct);
+
+    public virtual Task<string[]> ExportAsync(CancellationToken ct) =>
+        products.Query().OrderBy(p => p.Name).Select(p => p.Name).ToArrayAsync(ct);
+
+    public virtual Task<ProductPage> CombinedAsync(CancellationToken ct) => ListAsync(0, 20, ct);
+}

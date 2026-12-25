@@ -77,8 +77,10 @@ const applications = computed(() => options.value
   .map(code => ({ value: code.slice(0, -'.Access'.length) })));
 const catalog = ref<RoleFeatures>();
 const featureError = ref('');
-const [FeatureForm, featureFormApi] = useForm<{ features: string[] }>(
-  computed(() => featureForm(catalog.value?.available ?? {})),
+const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
+type FeatureValues = { features: string[] } & Partial<Record<`scope${number}`, string>>;
+const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
+  computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value)),
 );
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
@@ -92,7 +94,11 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       catalog.value = state;
       await nextTick();
       if (!scope.isCurrent()) return;
-      await featureFormApi.setValues({ features: [...state.features] });
+      const values: FeatureValues = { features: [...state.features] };
+      contributionKeys.value.forEach((key, i) => {
+        values[`scope${i}`] = state.scopes?.[key];
+      });
+      await featureFormApi.setValues(values);
       scope.setState({ confirmDisabled: !Object.keys(state.available).length });
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
@@ -105,7 +111,13 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
     if (!scope.isCurrent() || !target || !catalog.value || !values) return;
     featureError.value = '';
     try {
-      await updateRoleFeatures(target, catalog.value.revision, values.features);
+      const state = catalog.value;
+      const scopes: Record<string, string> = {};
+      contributionKeys.value.forEach((key, i) => {
+        const value = values[`scope${i}`];
+        if (value && values.features.includes(state.contributions![key]!)) scopes[key] = value;
+      });
+      await updateRoleFeatures(target, state.revision, values.features, state.contributions ? scopes : undefined);
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       return;
@@ -162,6 +174,9 @@ onMounted(load);
         </template>
       </Alert>
       <p class="mb-3">应用访问权请在「授权」中单独配置。勾选功能不会改变内置权限。</p>
+      <p v-if="contributionKeys.length" class="mb-3">
+        按功能、操作、资源、动作和用途设置范围。仅保存勾选功能的范围，留空时不授予数据。
+      </p>
       <FeatureForm />
       <template v-if="catalog">
         <p v-if="!Object.keys(catalog.available).length">此应用尚未发布业务功能。</p>

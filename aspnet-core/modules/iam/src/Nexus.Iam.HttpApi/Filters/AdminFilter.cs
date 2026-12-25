@@ -88,8 +88,16 @@ internal sealed class AdminFilter : IAsyncActionFilter
             && (operation.Count != 1 || operation[0] != AdminRoutes.Code(action)))
             return new StatusCodeResult(403);
         Guid? target = Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id) ? id : null;
+        Guid? selected = null;
+        if (action.ControllerTypeInfo.IsDefined(typeof(IamEndpointAttribute), true) &&
+            http.Request.Query.TryGetValue("organizationId", out var organization))
+        {
+            if (organization.Count != 1 || !Guid.TryParseExact(organization[0], "D", out var parsed))
+                return new BadRequestResult();
+            selected = parsed;
+        }
         return await access.ExecuteEndpointAsync(action.MethodInfo, target, ct,
-            () => InvokeAsync(context, next, unit, ct));
+            () => InvokeAsync(context, next, unit, ct), selected);
     }
 
     private static async Task<IActionResult> InvokeAsync(ActionExecutingContext context, ActionExecutionDelegate next,

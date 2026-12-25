@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { openPage } from './browser.mjs';
 
-test('角色业务功能显示共享入口和强制条件，冲突时保留选择，保存只提交功能与版本', async (t) => {
+test('角色业务功能显示共享入口和强制条件，冲突时保留选择，按功能保存用途范围和版本', async (t) => {
   const page = await openPage(t);
   const role = { id: '00000000-0000-0000-0000-000000000042', name: 'Reader', permissions: ['IAM.Access'] };
   await page.route('**/bff/user', (route) => route.fulfill({ json: {
@@ -16,6 +16,8 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await page.route('**/api/iam/roles/*/features/IAM', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: {
       revision: 'r1.0', features: ['A'], available: { A: '查看团队', B: '查看名录', C: '复核' },
+      contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B' },
+      scopes: { 'A/People/Staff/Read/List': 'self' },
       apis: [
         { code: 'IAM.Role.Get', name: '角色详情', enabled: true, permissions: [],
           linkedFeatures: { operator: 'or', children: ['A', 'B'] } },
@@ -42,12 +44,17 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   assert.match(summary, /A 或 B/);
   assert.match(summary, /强制.*C/);
   assert.match(summary, /IAM.Users 且 IAM.Roles/);
+  assert.match(summary, /本人/);
+  assert.match(summary, /Team · Staff · Read · Detail/);
+  await dialog.locator('.ant-select').nth(1).click();
+  await page.getByText('授权组织及子树', { exact: true }).last().click();
   const save = dialog.getByRole('button', { name: /保\s*存/ });
   await save.click();
   await dialog.getByText(/版本已过期/).waitFor();
   assert.ok(await dialog.getByRole('checkbox', { name: /查看名录/ }).isChecked());
   await save.click();
   await dialog.waitFor({ state: 'hidden' });
-  const expected = { revision: 'r1.0', features: ['A', 'B'] };
+  const expected = { revision: 'r1.0', features: ['A', 'B'],
+    scopes: { 'A/People/Staff/Read/List': 'self', 'B/Team/Staff/Read/Detail': 'subtree' } };
   assert.deepEqual(writes, [expected, expected]);
 });
