@@ -4,6 +4,8 @@ ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsMod
 
 本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 [TestEnvironment](../../../../framework/test/Nexus.Integration.TestBase/README.md) 管理每个用例的 PostgreSQL、Redis 和 Web 宿主。测试模块引用 [Nexus.TestBase](../../../../framework/test/Nexus.TestBase/README.md) 复用配置、作用域与测试时钟。登录、迁移命令、种子和权限由本项目准备。无需启动日常开发数据库或预览服务。
 
+[临时角色测试](Roles/TemporaryRoleApiTests.cs) 使用两个 IAM API 宿主、同一可控时钟与独立 Redis。在缓存命中时观察开始点和结束点的首次决策，并验证提前撤销、重叠分配、来源和操作者。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TemporaryRoleApiTests`。
+
 [请求快照测试](Gateway/RequestSnapshotTests.cs) 在隔离 PostgreSQL、Redis、认证中心、IAM API 和真实网关上执行。测试在业务转发与服务鉴权后的公开边界插入撤权，通过实际用户查询验证提交结果。使用 `--filter 'FullyQualifiedName~RequestSnapshotTests|FullyQualifiedName~GatewayAuthorizationTests'` 验证热目录、决策次数与异常退出隔离。
 
 ## 选择测试范围

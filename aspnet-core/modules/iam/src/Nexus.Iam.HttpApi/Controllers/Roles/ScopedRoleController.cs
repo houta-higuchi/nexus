@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Pagination;
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Roles;
 using Volo.Abp;
@@ -22,6 +23,10 @@ public class ScopedRoleController : AbpControllerBase, IScopedRoleAppService
     [HttpGet(Assignments)]
     public Task<List<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, int? page, CancellationToken ct) =>
         service.GetAssignmentsAsync(userId, page, ct);
+
+    [HttpGet(Assignments + "/history")]
+    public Task<PageResultDto<ScopedRoleDto>> GetHistoryAsync(Guid userId, [FromQuery] PageInput input,
+        CancellationToken ct) => service.GetHistoryAsync(userId, input, ct);
 
     [HttpPost(Assignments)]
     public Task GrantAsync(Guid userId, [FromBody] GrantScopedRoleInput input, CancellationToken ct) =>

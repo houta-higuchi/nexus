@@ -16,7 +16,7 @@ import {
 
 import { getMembership, getOrganizations, setMembership } from '#/api/organization';
 import { getPositions, transferMember } from '#/api/position';
-import { getAssignments, getRoleChoices, grantRole, revokeRole } from '#/api/scoped-role';
+import { getAssignmentHistory, getRoleChoices, grantRole, revokeRole } from '#/api/scoped-role';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   createUser, deleteUser, forceLogoutUser, getRoleNames, getUserList, resetUserPassword,
@@ -29,7 +29,7 @@ import { columns } from './config/columns';
 import { editUserTitle, passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
 import { passwordFormConfig } from './config/password-form';
 import { getRoleFormConfig } from './config/role-form';
-import { scopedRoleForm, scopedRoleModal } from './config/scoped-role';
+import { grantState, localTime, scopedRoleForm, scopedRoleModal } from './config/scoped-role';
 import { searchFormConfig } from './config/search';
 import { getUserFormConfig } from './config/user-form';
 
@@ -291,6 +291,10 @@ function openMembership(user: User) {
 
 // 组织角色
 const scopedNodes = ref<Organization[]>([]);
+const historyNodes = ref<Organization[]>([]);
+const historyTotal = ref(0);
+const historyLoading = ref(false);
+let historyPage = 1;
 const scopedOptions = ref<RoleChoice[]>([]);
 const grants = ref<ScopedRole[]>([]);
 const pendingRevocation = ref<ScopedRole>();
@@ -307,12 +311,15 @@ const [ScopedRoleModal, scopedModalApi] = useModal<User>(scopedRoleModal, {
       const user = scope.getData();
       if (!user || !scope.isCurrent()) return;
       const [nodes, membership, options, current] = await Promise.all([
-        getOrganizations(), getMembership(user.id), getRoleChoices(), getAssignments(user.id),
+        getOrganizations(), getMembership(user.id), getRoleChoices(), getAssignmentHistory(user.id),
       ]);
       if (!scope.isCurrent()) return;
       scopedNodes.value = nodes.filter(node => node.enabled && membership.organizationIds.includes(node.id));
       scopedOptions.value = options;
-      grants.value = current;
+      historyNodes.value = nodes;
+      grants.value = current.items;
+      historyTotal.value = current.total;
+      historyPage = 1;
       grantVersion = membership.version;
       scope.setState({ confirmDisabled: scopedNodes.value.length === 0 });
       scopedReady.value = true;
@@ -346,13 +353,35 @@ function openScopedRoles(user: User) {
   scopedReady.value = false;
   scopedError.value = '';
   pendingRevocation.value = undefined;
+  historyLoading.value = false;
+  grants.value = [];
   scopedModalApi.setState({ title: `${scopedRoleModal.title} · ${user.userName}` });
   scopedModalApi.open(user);
 }
 
+async function loadOlderGrants() {
+  const user = scopedModalApi.getData();
+  if (!user || historyLoading.value) return;
+  const current = grants.value;
+  historyLoading.value = true;
+  scopedError.value = '';
+  try {
+    const result = await getAssignmentHistory(user.id, historyPage + 1);
+    if (grants.value !== current) return;
+    const previous = new Set(current.map(grant => grant.id));
+    current.push(...result.items.filter(grant => !previous.has(grant.id)));
+    historyPage++;
+    historyTotal.value = result.items.length ? result.total : current.length;
+  } catch (error) {
+    if (grants.value === current) scopedError.value = (error as Error).message;
+  } finally {
+    if (grants.value === current) historyLoading.value = false;
+  }
+}
+
 function describeGrant(grant: ScopedRole) {
   const role = scopedOptions.value.find(item => item.id === grant.roleId);
-  const node = scopedNodes.value.find(item => item.id === grant.organizationId);
+  const node = historyNodes.value.find(item => item.id === grant.organizationId);
   return `${node?.name ?? grant.organizationId} · ${role?.name ?? grant.roleId}`;
 }
 
@@ -476,16 +505,34 @@ async function handleRoleSave(scope: ModalScope<User>) {
       <p v-if="!scopedReady && !scopedError">正在读取组织角色…</p>
       <div v-show="scopedReady">
         <Alert v-if="pendingRevocation" type="warning"
-          :message="`确认撤销「${describeGrant(pendingRevocation)}」？其他分配将保留。`" />
+          :message="`确认撤销「${describeGrant(pendingRevocation)} · ${pendingRevocation.reason}」？其他分配将保留。`" />
         <div v-show="!pendingRevocation">
+          <h3 class="mb-2 font-medium">分配历史</h3>
+          <p v-if="!grants.length">尚未分配组织角色。</p>
+          <div v-else class="max-h-56 overflow-y-auto">
+            <div v-for="grant in grants" :key="grant.id" class="mb-3 break-words border-b pb-2">
+              <div class="flex items-center justify-between">
+                <strong>{{ describeGrant(grant) }}</strong>
+                <Button v-if="!grant.revokedAt && grantState(grant) !== '已到期'"
+                  danger type="link" @click="pendingRevocation = grant">撤销分配</Button>
+              </div>
+              <Tag>{{ grant.source === 'Temporary' ? '临时代理' : '永久分配' }} · {{ grantState(grant) }}</Tag>
+              {{ grant.reason }}
+              <p v-if="grant.startsAt && grant.endsAt">
+                {{ localTime(grant.startsAt) }} 至 {{ localTime(grant.endsAt) }}（不含）
+              </p>
+              <p class="text-xs">授权人 {{ grant.grantedBy }} · {{ localTime(grant.grantedAt) }}</p>
+              <p v-if="grant.revokedAt" class="text-xs">
+                撤销人 {{ grant.revokedBy }} · {{ localTime(grant.revokedAt) }}
+              </p>
+            </div>
+            <Button v-if="grants.length < historyTotal" :loading="historyLoading"
+              type="link" @click="loadOlderGrants">加载更早记录</Button>
+          </div>
           <p v-if="!scopedNodes.length">请先设置组织任职。</p>
           <div v-show="scopedNodes.length">
-            <p v-if="!grants.length">尚未分配组织角色。</p>
-            <div v-for="grant in grants" :key="grant.id" class="mb-2 flex items-center justify-between">
-              <span>{{ describeGrant(grant) }}（{{ grant.reason }}）</span>
-              <Button danger type="link" @click="pendingRevocation = grant">撤销分配</Button>
-            </div>
             <h3 class="my-3 font-medium">新增分配</h3>
+            <p>默认永久有效。临时代理请设置本地起止时间。</p>
             <ScopedRoleForm />
           </div>
         </div>

@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Pagination;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Permissions;
 using Volo.Abp.Application.Services;
@@ -8,6 +9,9 @@ public interface IScopedRoleAppService : IApplicationService
 {
     [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Organizations)]
     Task<List<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, int? page, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Organizations)]
+    Task<PageResultDto<ScopedRoleDto>> GetHistoryAsync(Guid userId, PageInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Organizations)]
     Task GrantAsync(Guid userId, GrantScopedRoleInput input, CancellationToken ct = default);

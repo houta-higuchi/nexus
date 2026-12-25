@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 用户 | [未软删除用户的用户名、邮箱与手机号唯一](Configurations/Users/IdentityUserConfiguration.cs) | [查询用户、串行化登录和管理员变更](Repositories/Users/EfCoreUserDirectoryRepository.cs) |
 | 组织与人员 | [单父关系和版本](Configurations/Organizations/OrganizationConfiguration.cs) | [事务内串行校验组织变更](Repositories/Organizations/EfCoreOrganizationRepository.cs) |
-| 组织角色 | [未撤销分配的唯一约束](Configurations/Roles/ScopedRoleAssignmentConfiguration.cs) | [按任职读取及撤销角色](Repositories/Roles/EfCoreScopedRoleRepository.cs) |
+| 组织角色 | [永久分配唯一约束和有效区间约束](Configurations/Roles/ScopedRoleAssignmentConfiguration.cs) | [按任职读取及撤销角色](Repositories/Roles/EfCoreScopedRoleRepository.cs) |
 | 全局角色 | ABP Identity 默认映射 | [查询与更新角色授权](Repositories/Roles/EfCoreRoleRepository.cs) |
 | 业务应用 | [应用代码主键和名称、主页、图标、启用状态并发标记](Configurations/Applications/BusinessApplicationConfiguration.cs) | [读写业务应用](Repositories/Applications/EfCoreApplicationRepository.cs) |
 | 权限清单 | [应用目录版本与模块发布版本唯一](Configurations/Manifests/PermissionManifestConfiguration.cs) | [锁定应用、读取与追加清单](Repositories/Manifests/EfCoreManifestRepository.cs) |
@@ -52,6 +52,8 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 [FeatureGrants](Migrations/20261225065054_FeatureGrants.cs) 新增按角色和应用隔离的 RoleFeatures 表，单独保存清单功能数组和授权版本。变更在同一事务内更新角色版本及待发布事件。升级不会给既有角色增加权限。回退前备份，降级会删除该表；回退时须继续关闭此前受清单门槛保护的入口。
 
 [PositionTransfer](Migrations/20261225071011_PositionTransfer.cs) 增加组织岗位表及人员任职的岗位 ID 集合。存量成员初始为空集合。岗位角色和启停变更在事务内推进 PositionChanged，人员调整复用 UserAuthorizationChanged。回退前停止维护并导出岗位与人员关联，回退会删除该表和关联列。
+
+[TemporaryGrants](Migrations/20261225071211_TemporaryGrants.cs) 给组织分配增加可空的起止时间。现有记录保持永久，未撤销的永久分配按用户、组织、角色唯一。同一角色的各份临时授权独立生效，查询复用领域时间规则。升级时停止旧版本读取和授权写入，备份后执行迁移，再启用新服务。旧版忽略期限，直接回退会使临时授权永久生效。有任何临时记录时迁移阻止回退。优先向前修复，必要时先在受控窗口导出并移出临时记录，复核有效权限后回退。
 
 检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 
