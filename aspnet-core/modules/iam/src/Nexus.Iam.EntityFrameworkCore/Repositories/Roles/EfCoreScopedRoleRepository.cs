@@ -104,7 +104,7 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
                          app.Enabled && g.Name.StartsWith(app.Code + "."))
                      select new RoleScope(g.Name, source.OrganizationId, "", "", "", null);
         var result = await grants.ToListAsync(ct);
-        var published = from source in global.Concat(scoped)
+        var published = from source in sources
                         join role in db.Set<IdentityRole>() on source.RoleId equals role.Id
                         join state in db.RoleFeatures on role.Id equals state.RoleId
                         join app in db.Applications on state.Application equals app.Code
