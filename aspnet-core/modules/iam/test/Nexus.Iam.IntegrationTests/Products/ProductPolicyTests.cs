@@ -84,8 +84,8 @@ public sealed class ProductPolicyTests
         var initial = new { type = "or", children = new[] { Assignment, Personal } };
         (await SaveAsync(shop, initial)).EnsureSuccessStatusCode();
         await shop.GrantAsync("员工", new() { [ListUse] = Scope }, "Browse");
-        const string export = "Browse/IAM.Product.Export/Product/Export/Download";
-        await shop.GrantAsync("Reader", new() { [export] = "self" }, "Browse");
+        const string export = "Export/IAM.Product.Export/Product/Export/Download";
+        await shop.GrantAsync("Reader", new() { [export] = "self" }, "Export");
         async Task<string?> RevisionAsync(string role) =>
             (await shop.Admin.GetFromJsonAsync<JsonElement>(shop.Features(role))).GetProperty("revision").GetString();
         var independent = await RevisionAsync("Reader");
@@ -94,7 +94,8 @@ public sealed class ProductPolicyTests
         var narrowed = new { type = "and", children = new[] { Assignment, Personal } };
         (await SaveAsync(shop, narrowed, 1)).EnsureSuccessStatusCode();
         Assert.Equal(["C", "D"], await ItemsAsync(replica));
-        Assert.Equal(["C", "D"], (await replica.GetFromJsonAsync<string[]>("/api/iam/products/export"))!);
+        var result = await replica.GetFromJsonAsync<JsonElement>("/api/iam/products/export");
+        Assert.Equal(["C", "D"], result.GetProperty("items").EnumerateArray().Select(p => p.GetProperty("name").GetString()));
         Assert.Equal(HttpStatusCode.Conflict, (await SaveAsync(shop, initial, 1)).StatusCode);
         Assert.NotEqual(linked, await RevisionAsync("员工"));
         Assert.Equal(independent, await RevisionAsync("Reader"));

@@ -97,6 +97,7 @@ public sealed class ProjectMembershipTests
         var path = shop.Features("主管");
         var revision = (await shop.Admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("revision").GetString();
         const string cards = "Browse/IAM.Product.Cards/Product/Read/List";
+        const string download = "Export/IAM.Product.Export/Product/Export/Download";
         const string detail = "Browse/IAM.Product.Card/Product/Read/Detail";
         const string scope = "policy:参与";
         var member = new { type = "relation", name = "projectMember" };
@@ -104,17 +105,22 @@ public sealed class ProjectMembershipTests
         var condition = new { type = "or", children = new object[] { member, personal } };
         (await shop.Admin.PutAsJsonAsync(path, new
         {
-            revision, features = new[] { "Browse" }, policy = new { name = "参与", version = 0, condition },
-            scopes = new Dictionary<string, string> { [List] = scope, [cards] = scope, [detail] = scope },
+            revision, features = new[] { "Browse", "Export" }, policy = new { name = "参与", version = 0, condition },
+            scopes = new Dictionary<string, string> { [List] = scope, [cards] = scope, [detail] = scope, [download] = scope },
+            exports = new[] { download + "/costAmount" },
             reads = new Dictionary<string, string>
             {
-                [cards + "/costAmount"] = "plain", [detail + "/costAmount"] = "plain"
+                [cards + "/costAmount"] = "plain", [detail + "/costAmount"] = "plain",
+                [download + "/costAmount"] = "plain"
             }
         })).EnsureSuccessStatusCode();
         var client = shop.Gateway;
         Assert.Equal(["D"], await ItemsAsync(client));
         await shop.ChangeProjectsAsync("生产一", additional: 2000);
         Assert.Equal(["A", "D"], await ItemsAsync(client));
+        const string export = "/api/iam/products/export?field=name&field=costAmount";
+        var file = await client.GetFromJsonAsync<JsonElement>(export);
+        Assert.Equal(3000m, file.GetProperty("items")[0].GetProperty("costAmount").GetDecimal());
         const string url = "/api/iam/products/cards";
         var page = await client.GetFromJsonAsync<JsonElement>(url);
         Assert.Equal(3000m, page.GetProperty("items")[0].GetProperty("costAmount").GetDecimal());
@@ -128,7 +134,10 @@ public sealed class ProjectMembershipTests
             .EnumerateArray().Select(i => i.GetProperty("name").GetString()));
         await shop.ChangeProjectsAsync(null);
         Assert.Equal(["D"], await ItemsAsync(client));
+        var updated = await client.GetFromJsonAsync<JsonElement>(export);
+        Assert.Equal("D", Assert.Single(updated.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
         shop.StopMembershipProvider();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(export)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/iam/products")).StatusCode);
     }
 

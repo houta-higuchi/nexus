@@ -12,7 +12,7 @@ export const featureModal = {
 
 export function featureForm(available: Record<string, string>, keys: string[],
   readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = [], writeOptions: string[] = [],
-  options: RoleFeatures['businessOptions'] = {}, target?: FeatureTarget): FormConfig {
+  options: RoleFeatures['businessOptions'] = {}, target?: FeatureTarget, exportOptions: string[] = []): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
@@ -41,6 +41,16 @@ export function featureForm(available: Record<string, string>, keys: string[],
     fieldName: `read${index}`,
     label: `读取 · ${key.split('/').map(decodeURIComponent).join(' · ')}`,
   }));
+  const permissions = (fieldName: 'writes' | 'exports', label: string, choices: string[]): FormSchema[] =>
+    choices.length ? [{
+      component: 'CheckboxGroup',
+      fieldName, label, defaultValue: [],
+      componentProps: {
+        options: choices.map(value => ({
+          label: value.split('/').map(decodeURIComponent).join(' · '), value,
+        })),
+      },
+    }] : [];
   return {
     layout: 'vertical',
     schema: [{
@@ -69,17 +79,9 @@ export function featureForm(available: Record<string, string>, keys: string[],
       componentProps: { policies, options, target },
       fieldName: 'policy',
       label: '共享条件组',
-    } satisfies FormSchema] : []), ...ranges, ...fields, ...(writeOptions.length ? [{
-      component: 'CheckboxGroup',
-      fieldName: 'writes',
-      label: '允许写入',
-      defaultValue: [],
-      componentProps: {
-        options: writeOptions.map(value => ({
-          label: value.split('/').map(decodeURIComponent).join(' · '), value,
-        })),
-      },
-    } satisfies FormSchema] : [])],
+    } satisfies FormSchema] : []), ...ranges, ...fields,
+    ...permissions('writes', '允许写入', writeOptions),
+    ...permissions('exports', '允许导出（仍受读取级别限制）', exportOptions)],
   };
 }
 

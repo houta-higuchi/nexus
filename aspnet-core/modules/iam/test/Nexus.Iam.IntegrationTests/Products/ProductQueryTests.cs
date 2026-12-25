@@ -45,7 +45,7 @@ public sealed class ProductQueryTests
         const string detail = "Browse/IAM.Product.Detail/Product/Read/Detail";
         const string edit = "Browse/IAM.Product.Edit/Product/Edit/Load";
         const string visible = "Browse/IAM.Product.Edit/Product/Read/Visibility";
-        const string export = "Browse/IAM.Product.Export/Product/Export/Download";
+        const string export = "Export/IAM.Product.Export/Product/Export/Download";
         await shop.GrantAsync("主管", new()
         {
             [detail] = "organization", [edit] = "self", [visible] = "organization"
@@ -53,7 +53,7 @@ public sealed class ProductQueryTests
         await shop.GrantAsync("员工", new()
         {
             [detail] = "self", [visible] = "self", [export] = "self"
-        }, "Browse");
+        }, "Browse", "Export");
         foreach (var name in new[] { "A", "C", "D" })
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Products + "/detail/" + name)).StatusCode);
         foreach (var name in new[] { "B", "missing" })
@@ -64,7 +64,8 @@ public sealed class ProductQueryTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Products + "/edit/A?purpose=Detail")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Products + "/edit/C")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Products + "/edit/D")).StatusCode);
-        Assert.Equal(["C"], (await client.GetFromJsonAsync<string[]>(Products + "/export"))!);
+        var result = await client.GetFromJsonAsync<JsonElement>(Products + "/export");
+        Assert.Equal("C", Assert.Single(result.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
     }
 
     [Fact]

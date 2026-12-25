@@ -16,6 +16,13 @@ public sealed class ResourceUseAttribute : Attribute
         set { _previews = value; }
     }
 
+    private string[] _exportFields = Array.Empty<string>();
+    public string[] ExportFields
+    {
+        get { return _exportFields; }
+        set { _exportFields = value; }
+    }
+
     private string[] _writeFields = Array.Empty<string>();
 
     public string[] WriteFields

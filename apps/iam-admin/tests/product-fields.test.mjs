@@ -37,3 +37,43 @@ test('商品列、空值与行操作随每条记录变化，详情按独立请�
   await page.getByText('成本金额', { exact: true }).waitFor({ state: 'hidden' });
   assert.match(await row('B').innerText(), /139\*{4}6789/);
 });
+
+test('商品导出只展示本次用途可选列，提交重新鉴权且文件只含所选结果', async (t) => {
+  const page = await openPage(t);
+  await page.route('**/api/iam/products/cards?*', route => route.fulfill({ json: {
+    total: 2, items: [{ name: 'A', costAmount: 3000, allowedActions: [] }, { name: 'B', allowedActions: [] }],
+  } }));
+  /** @satisfies {import('./products/api').ProductExport} */
+  const file = { fields: ['name', 'customerPhone'], total: 1, items: [{ name: 'A', customerPhone: '138****5678' }] };
+  let revoked = true;
+  const requests = [];
+  await page.route('**/api/iam/products/export?*', route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('options') === 'true') {
+      return route.fulfill({ json: { fields: file.fields, total: 0, items: [] } });
+    }
+    requests.push(query.getAll('field'));
+    return route.fulfill(revoked ? { status: 403 } : { json: file });
+  });
+  await page.goto('/tests/products.html', { waitUntil: 'domcontentloaded' });
+  await page.getByText('3000', { exact: true }).waitFor({ timeout: 120_000 });
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await page.getByRole('button', { name: '导出商品' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: '商品名称' }).check();
+  await dialog.getByRole('checkbox', { name: '联系手机' }).check();
+  assert.equal(await dialog.getByRole('checkbox', { name: '成本金额' }).count(), 0);
+  const submit = dialog.getByRole('button', { name: '下载文件' });
+  await submit.click();
+  await dialog.getByText('无权执行该操作').waitFor();
+  assert.equal(downloads.length, 0);
+  revoked = false;
+  const pending = page.waitForEvent('download');
+  await submit.click();
+  const download = await pending;
+  assert.equal(download.suggestedFilename(), 'products.json');
+  const { json } = await import('node:stream/consumers');
+  assert.deepEqual(await json(await download.createReadStream()), file);
+  assert.deepEqual(requests, [file.fields, file.fields]);
+});

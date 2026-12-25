@@ -51,6 +51,16 @@
 - 只在字符串字段声明掩码。Phone 保留 11 位号码的前 3 后 4 位。Email 保留首个英文字母或数字及域名。IdCard 保留 18 位证件号前 3 后 4 位。BankCard 保留 12 至 19 位数字的末 4 位。Name 保留首个字符，其余替换为星号。Fixed 和格式不符或过短的输入统一返回 `****`。可见空值保持 null，数值字段不能使用字符串掩码。
 - [隔离商品接口](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)的 `GET /api/iam/products/cards`、`GET /api/iam/products/cards/{name}` 分别使用列表和详情用途。行提示仅包含同一快照下允许的操作标识。详情和编辑加载均发出独立请求。商品接口只装配在隔离测试宿主。
 
+## 独立导出
+
+在「角色管理 → 业务功能」分别选择查看和导出。以隔离商品为例，查看使用 `Browse`，导出使用 `Export`。给一厂主管和二厂员工都授予列表的「授权组织」范围，只给主管授予导出及其「授权组织」范围。此时列表可见两厂，文件只含一厂记录。
+
+1. 在 `Export/IAM.Product.Export/Product/Export/Download` 下按字段选择读取级别。再在「允许导出」中勾选相应的受控或敏感字段。例如 `customerPhone` 选择脱敏并勾选导出，`costAmount` 只选明文而不勾选导出，文件可以包含脱敏电话，不能包含成本。普通商品名称继承用途许可。
+2. 角色功能 GET 的 `exportOptions` 和 `exports` 分别返回允许选择和已选的字段键。PUT 时同步提交 `exports`，省略等同清除显式导出许可。键由用途键和 URI 编码的字段标识组成。重复、跨用途、未选范围及超出清单上限的配置不能保存。管理员不能为自己直接或间接持有的角色增加导出许可。
+3. [商品接口](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)只在隔离宿主发布。`GET /api/iam/products/export?options=true` 返回本次至少一行可导出的字段 `fields`，`items` 为空，`total` 为 0。实际请求 `GET /api/iam/products/export?field=name&field=customerPhone` 独立鉴权，返回所选 `fields`、实际行数 `total` 与 `items`，未传列时只选名称。无导出功能、重复列、未知列或没有任何行准许的列返回 403。逐行省略隐藏字段，保留可见空值，未命中任何所选列的行不写入文件。测试页将响应保存为 `products.json`。
+
+模块在 `ResourceUse` 的 `Export` 用途中同时声明读取列和 `ExportFields`，后者须是前者的子集。发布清单的 `fieldCeiling` 还须允许 `export`。以实际项目关系、组织和强制条件过滤后，`RowAuthorization.Project` 对导出用途分别合并命中当前记录的读取和导出许可。导出派生列时，受信任的投影用 `derived` 声明全部原始来源，任一来源不能明文导出、依赖为空或仍含派生列时省略该结果。来源映射由模块负责，不能通过前端传入。
+
 ## 用户资料试点
 
 只在隔离环境使用[试点清单](user-profiles.json)。在空目录中通过受限发布者向 `PUT /authorization/v1/applications/IAM/modules/UserProfiles/manifest` 发布完整示例。已有应用目录先按[清单升级说明](registration.md)核对版本及冲突。离线比对清单使用独立编码，避免提前启用。试点前，原列表和更新仍按内置权限执行，新增详情关闭。一旦登记任一试点 API 编码，另外两个缺失时拒绝，退役和撤销授权不恢复旧路径。

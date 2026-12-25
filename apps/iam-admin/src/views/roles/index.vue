@@ -85,11 +85,17 @@ const optionTarget = ref<FeatureTarget>();
 const featureError = ref('');
 const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
 const fieldKeys = computed(() => Object.keys(catalog.value?.readOptions ?? {}));
-type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[]; writes: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
+type FeatureValues = {
+  policy?: RowPolicy;
+  features: string[];
+  machineSubjects: string[];
+  writes: string[];
+  exports: string[];
+} & Partial<Record<`scope${number}` | `read${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
   computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value,
     catalog.value?.readOptions, catalog.value?.policies, catalog.value?.writeOptions,
-    catalog.value?.businessOptions, optionTarget.value)),
+    catalog.value?.businessOptions, optionTarget.value, catalog.value?.exportOptions)),
 );
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
@@ -104,7 +110,8 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       await nextTick();
       if (!scope.isCurrent()) return;
       const values: FeatureValues = {
-        features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])], writes: [...(state.writes ?? [])],
+        features: [...state.features], machineSubjects: [...(state.machineSubjects ?? [])],
+        writes: [...(state.writes ?? [])], exports: [...(state.exports ?? [])],
       };
       contributionKeys.value.forEach((key, i) => {
         values[`scope${i}`] = state.scopes?.[key];
@@ -166,11 +173,12 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         const value = values[`read${i}`];
         if (value && scopes[key.slice(0, key.lastIndexOf('/'))]) reads[key] = value;
       });
-      const writes = state.writeOptions?.filter(key =>
-        values.writes?.includes(key) && scopes[key.slice(0, key.lastIndexOf('/'))]);
+      const allowed = (choices?: string[], selected?: string[]) => choices?.filter(key =>
+        selected?.includes(key) && scopes[key.slice(0, key.lastIndexOf('/'))]);
       await updateRoleFeatures(target, state.revision, values.features,
         state.contributions ? scopes : undefined, values.machineSubjects, state.readOptions ? reads : undefined,
-        policy && { name: name!, version: policy.version, condition: policy.condition }, writes);
+        policy && { name: name!, version: policy.version, condition: policy.condition },
+        allowed(state.writeOptions, values.writes), allowed(state.exportOptions, values.exports));
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       return;

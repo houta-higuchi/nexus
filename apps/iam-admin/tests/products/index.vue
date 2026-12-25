@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { Product } from './api';
 
-import { ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { Alert, Button, Space } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import { useForm, useModal } from '#/hooks';
 
-import { getProduct, getProducts, loadForEdit } from './api';
+import { exportProducts, getExportOptions, getProduct, getProducts, loadForEdit } from './api';
 import { columns, display, fields } from './config/columns';
+import { exportForm, exportModal } from './config/export';
 
 const error = ref('');
 const detail = ref<Product>();
@@ -62,12 +64,57 @@ async function select(name: string, edit: boolean) {
     if (id === selection) error.value = (e as Error).message;
   }
 }
+
+const exportError = ref('');
+const available = ref<string[]>([]);
+const [ExportForm, form] = useForm<{ columns: string[] }>(computed(() => exportForm(available.value)));
+const [ExportModal, modal] = useModal(exportModal, {
+  async onOpened(scope) {
+    available.value = [];
+    exportError.value = '';
+    try {
+      await form.resetForm();
+      if (!scope.isCurrent()) return;
+      const result = await getExportOptions();
+      if (!scope.isCurrent()) return;
+      available.value = result.fields;
+      if (!result.fields.length) throw new Error('当前没有可导出字段');
+      await nextTick();
+      if (scope.isCurrent()) await form.setValues({ columns: [] });
+    } catch (e) {
+      if (scope.isCurrent()) exportError.value = (e as Error).message;
+      throw e;
+    }
+  },
+  async onConfirm(scope) {
+    const values = await form.validateAndGetValues();
+    if (!scope.isCurrent() || !values?.columns?.length) return;
+    exportError.value = '';
+    try {
+      const file = await exportProducts(values.columns);
+      if (!scope.isCurrent()) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
+      link.download = 'products.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 0);
+      await scope.close();
+    } catch (e) {
+      if (scope.isCurrent()) exportError.value = (e as Error).message;
+    }
+  },
+});
 </script>
 
 <template>
   <main class="p-6">
     <h1 class="mb-4 text-xl font-semibold">商品</h1>
     <Button @click="api.query()">重读列表</Button>
+    <Button @click="modal.open()">导出商品</Button>
+    <ExportModal>
+      <Alert v-if="exportError" type="error" :message="exportError" />
+      <ExportForm />
+    </ExportModal>
     <Alert v-if="error" type="error" :message="error" />
     <Grid>
       <template #actions="{ row }">

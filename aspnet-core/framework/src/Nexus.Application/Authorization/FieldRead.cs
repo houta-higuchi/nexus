@@ -39,6 +39,7 @@ public readonly struct FieldRead
         return mask == other.mask ? this : default;
     }
 
+    internal bool IsPlain { get { return level == Level.Plain; } }
     internal bool IsMasked { get { return level == Level.Masked; } }
 
     internal bool TryRead(object? raw, out object? value)

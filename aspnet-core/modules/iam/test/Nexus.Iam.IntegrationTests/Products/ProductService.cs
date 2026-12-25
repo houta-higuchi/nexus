@@ -40,8 +40,8 @@ public class ProductService : ApplicationService, IProductAppService
 
     public virtual Task<string?> EditAsync(string name, CancellationToken ct) => products.FindNameAsync(name, ct);
 
-    public virtual Task<string[]> ExportAsync(CancellationToken ct) =>
-        products.Query().OrderBy(p => p.Name).Select(p => p.Name).ToArrayAsync(ct);
+    public virtual Task<ProductExport> ExportAsync(string[]? field, bool options, CancellationToken ct) =>
+        products.ExportAsync(field, options, ct);
 
     public virtual Task CreateAsync(ProductInput input, CancellationToken ct) => products.CreateAsync(input, ct);
 

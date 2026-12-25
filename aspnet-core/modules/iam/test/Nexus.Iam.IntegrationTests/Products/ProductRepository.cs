@@ -110,6 +110,43 @@ public sealed class ProductRepository
         }).ToArray();
     }
 
+    internal async Task<ProductExport> ExportAsync(string[]? field, bool options, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        string[] columns = ["name", "costAmount", "customerPhone"];
+        string[] selected = options ? columns : field is { Length: > 0 } ? field : ["name"];
+        if (selected.Length > columns.Length || selected.Intersect(columns).Count() != selected.Length)
+            throw new AbpAuthorizationException();
+
+        // Selector requests need only the facts that determine access, never the column values.
+        var name = !options && selected.Contains("name");
+        var cost = !options && selected.Contains("costAmount");
+        var phone = !options && selected.Contains("customerPhone");
+        var projects = ProjectIds();
+        var query = Query("Download").OrderBy(p => p.Name).Select(p => new
+        {
+            p.OrganizationId, p.OwnerId, p.Level, p.ProjectId, Member = projects.Contains(p.ProjectId),
+            Name = name ? p.Name : null, Cost = cost ? p.CostAmount : null, Phone = phone ? p.CustomerPhone : null
+        });
+        var available = new HashSet<string>(StringComparer.Ordinal);
+        var items = new List<ProductFields>();
+        await foreach (var item in query.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            var (fields, _) = rows.Project(actor.Id, tenant.Id, ("Product", "Export", "Download"),
+                item.OrganizationId, item.OwnerId, new()
+                {
+                    ["name"] = item.Name, ["costAmount"] = item.Cost, ["customerPhone"] = item.Phone
+                }, (item.OrganizationId, item.Level), (item.ProjectId, item.Member));
+            available.UnionWith(fields.Keys);
+            if (options) continue;
+            var values = fields.Where(pair => selected.Contains(pair.Key)).ToDictionary();
+            if (values.Count != 0) items.Add(new ProductFields(values));
+        }
+        if (options) return new ProductExport(columns.Where(available.Contains).ToArray(), []);
+        if (!available.IsSupersetOf(selected)) throw new AbpAuthorizationException();
+        return new ProductExport(selected, items.ToArray());
+    }
+
     internal IQueryable<Product> Search(string? term, string[]? command)
     {
         var source = Query("List");
