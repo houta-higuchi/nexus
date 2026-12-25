@@ -72,19 +72,50 @@ function key({ name, version }: ToolRef) {
   return JSON.stringify([name, version]);
 }
 
-export function createToolCatalog() {
+function isHealthy(check: () => boolean) {
+  try {
+    return check() === true;
+  } catch {
+    return false;
+  }
+}
+
+function eligible(grant: Grant, definition: ToolDefinition) {
+  return grant.tenantId && grant.subjectId && grant.assistantId &&
+    grant.maxRisk >= definition.risk && grant.maxRisk <= 2;
+}
+
+export function createToolCatalog(now = Date.now) {
   const ajv = new Ajv({ ownProperties: true });
-  const tools = new Map<string, LocalTool & { validate: ValidateFunction }>();
+  const tools = new Map<string, LocalTool & { validate: ValidateFunction; registeredAt: string; healthy(): boolean }>();
   const policies = new Map<string, Grant[]>();
   return {
-    deploy({ definition, check, execute }: LocalTool) {
+    deploy({ definition, check, execute }: LocalTool, healthy = () => true) {
       const existing = tools.get(key(definition));
       if (existing && !isDeepStrictEqual(existing.definition, definition)) throw new Error('工具版本冲突');
       const snapshot = structuredClone(definition);
       const validate = existing?.validate ?? ajv.compile(snapshot.parameters);
-      tools.set(key(definition), { definition: snapshot, validate, check, execute });
+      const registeredAt = new Date(now()).toISOString();
+      tools.set(key(definition), { definition: snapshot, validate, check, execute, registeredAt, healthy });
     },
     list: () => structuredClone([...tools.values()].map(tool => tool.definition)),
+    directory(reader: { sub: string; permissions: readonly string[] }) {
+      if (!reader.sub || !reader.permissions.includes('AiAdmin.Tools.Read')) return null;
+      return [...tools.values()].map(({ definition, registeredAt, healthy }) => {
+        const { name, version, source, displayName, risk } = definition;
+        const grants = policies.get(key(definition));
+        const assistants = new Set(grants?.filter(grant => eligible(grant, definition)).map(grant => grant.assistantId));
+        const enabled = assistants.size > 0;
+        const healthyInstances = isHealthy(healthy) ? 1 : 0;
+        return {
+          name, version, source, displayName, risk, registeredAt, healthyInstances,
+          enabled, assistants: [...assistants],
+          availability: enabled
+            ? healthyInstances ? 'available' : 'offline'
+            : grants ? 'disabled' : 'pending',
+        };
+      });
+    },
     configure(ref: ToolRef, grants: Grant[]) {
       if (!tools.has(key(ref))) throw new Error('工具未登记');
       if (grants.length) {
@@ -101,7 +132,7 @@ export function createToolCatalog() {
       function authorized({ definition }: LocalTool) {
         const allowed = policies.get(key(definition))?.some(grant =>
           grant.tenantId === tenantId && grant.subjectId === subjectId && grant.assistantId === assistantId &&
-          grant.maxRisk >= definition.risk && grant.maxRisk <= 2);
+          eligible(grant, definition));
         if (!allowed || !tenantId || !subjectId || !assistantId) return null;
         try {
           const current = scope();
@@ -113,7 +144,7 @@ export function createToolCatalog() {
       }
       async function invoke(ref: ToolRef, input: unknown, callId: string, signal?: AbortSignal): Promise<ToolResult> {
         const tool = tools.get(key(ref));
-        if (!tool) return { status: 'failed', code: 'unavailable' };
+        if (!tool || !isHealthy(tool.healthy)) return { status: 'failed', code: 'unavailable' };
         const resources = authorized(tool);
         if (!resources) return { status: 'failed', code: 'denied' };
         if (!tool.validate(input)) return { status: 'failed', code: 'invalid_input' };
@@ -149,7 +180,7 @@ export function createToolCatalog() {
         invoke,
         discover(): RuntimeTool[] {
           if (!hasBudget()) return [];
-          return [...tools.values()].filter(authorized)
+          return [...tools.values()].filter(tool => isHealthy(tool.healthy) && authorized(tool))
             .map(({ definition }) => ({
               name: definition.name, description: definition.description,
               parameters: structuredClone(definition.parameters),

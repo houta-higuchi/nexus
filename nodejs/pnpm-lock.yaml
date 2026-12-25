@@ -89,6 +89,9 @@ importers:
       '@nexus/probe-core':
         specifier: workspace:*
         version: link:../../modules/probe/core
+      '@nexus/tool-core':
+        specifier: workspace:*
+        version: link:../../modules/tool/core
       fastify:
         specifier: 5.12.10
         version: 5.12.10

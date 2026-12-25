@@ -1,0 +1,46 @@
+openapi: 3.0.3
+info:
+  title: Nexus AI Admin 工具目录
+  version: 0.1.0
+  description: 隔离合成环境。BFF 从独立管理会话取得访问令牌，浏览器仅持有同源 HttpOnly Cookie。
+security:
+  - accessToken: []
+paths:
+  /api/ai-admin/tools:
+    get:
+      operationId: getToolDirectory
+      summary: 读取平台已登记的 Local 工具版本
+      description: 需要 AiAdmin.Access 和 AiAdmin.Tools.Read。可调用表示平台有已授权助手和健康实例，具体用户仍需业务授权。
+      responses:
+        '200':
+          description: 已登记版本的完整快照
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ToolEntry' }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理入口或目录读取权限 }
+        '503': { description: 无法确认身份 }
+components:
+  securitySchemes:
+    accessToken: { type: http, scheme: bearer }
+  schemas:
+    ToolEntry:
+      type: object
+      additionalProperties: false
+      required: [name, displayName, version, source, risk, registeredAt, healthyInstances, assistants, enabled, availability]
+      properties:
+        name: { type: string }
+        displayName: { type: string }
+        version: { type: string }
+        source: { type: string }
+        risk: { type: integer, enum: [0, 1, 2] }
+        registeredAt: { type: string, format: date-time, description: 最近成功登记的 UTC 时间 }
+        healthyInstances: { type: integer, minimum: 0 }
+        assistants: { type: array, items: { type: string }, uniqueItems: true }
+        enabled: { type: boolean }
+        availability:
+          type: string
+          enum: [pending, disabled, offline, available]
+          description: 依次表示待启用、已停用、已开放但实例失联、可调用
