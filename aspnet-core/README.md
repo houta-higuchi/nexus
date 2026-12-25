@@ -138,7 +138,7 @@ dotnet run --project services/src/Nexus.DbMigrator
 | PUT /{id} | 用 permissions 替换授权。角色名是 ABP 授权键，创建后固定。 |
 | DELETE /{id} | 删除角色及对应授权。 |
 
-PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组），空数组清空，重复项合并。未知角色或权限码返回 400。内置系统管理员角色不能删除或改写授权，并发撤销成员时必须保留有效管理员，否则返回 409。成功写入返回 204，变更写入 Identity 安全日志。角色授权取并集，OAuth Scope 不授予用户权限。每次请求通过 PostgreSQL 确认当前授权，无需 Redis 持有权限副本。
+PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组），空数组清空，重复项合并。未知角色或权限码返回 400。内置系统管理员角色不能删除或改写授权，移除角色、停用或删除用户时共用 PostgreSQL 事务锁。必须保留一名直接、全局、永久分配的有效管理员，否则返回 409。停用、已删除、处于锁定期或没有密码的成员不能接任。成功写入返回 204，变更写入 Identity 安全日志。角色授权取并集，OAuth Scope 不授予用户权限。每次请求通过 PostgreSQL 确认当前授权，无需 Redis 持有权限副本。
 
 ## 业务应用与 Web BFF 客户端
 

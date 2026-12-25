@@ -85,10 +85,11 @@ public sealed class AdminFixture : IAsyncDisposable
         });
 
     public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null,
-        string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")
+        string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback",
+        string? newPassword = null)
     {
         using var client = Auth();
-        var path = await LoginSessionAsync(client, userName, secret, clientId, callback);
+        var path = await LoginSessionAsync(client, userName, secret, clientId, callback, newPassword);
         var code = QueryHelpers.ParseQuery((await client.GetAsync(path)).Headers.Location!.Query)["code"].Single()!;
         var tokens = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -104,7 +105,8 @@ public sealed class AdminFixture : IAsyncDisposable
     }
 
     public async Task<string> LoginSessionAsync(HttpClient client, string userName, string? secret = null,
-        string clientId = "iam-web", string callback = "https://iam.example.org/bff/callback")
+        string clientId = "iam-web", string callback = "https://iam.example.org/bff/callback",
+        string? newPassword = null)
     {
         var path = $"/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id={clientId}&redirect_uri={callback}";
         var context = await client.GetAsync("/auth/context?returnUrl=" + Uri.EscapeDataString(path));
@@ -112,7 +114,7 @@ public sealed class AdminFixture : IAsyncDisposable
         var csrf = context.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
         client.DefaultRequestHeaders.Add("Cookie", csrf);
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
-        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, returnUrl = path });
+        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, newPassword, returnUrl = path });
         login.EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Remove("Cookie");
         client.DefaultRequestHeaders.Add("Cookie", csrf + "; " + login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);

@@ -67,7 +67,7 @@ PostgreSQL 的 `nexus_iam` 保存身份、授权、客户端及持久化认证�
 1. IAM 管理员注册业务应用，建立 Web BFF 客户端，登记可信回调、登出回调及最小 Scope，向目标角色授予应用访问权与功能权限。
 2. 运维配置域名、TLS、网关路由和密钥，确保客户端不能指定任意代理目标。新应用对接同源 BFF，接入用户信息、权限码及应用切换。
 3. 验证深链、跨域单点登录、无权访问、密钥轮换、客户端停用和统一登出。注册完成无需重新编译 AuthServer。
-4. 首次部署幂等创建 admin、系统管理员、IAM 和 File、`iam-web` 与 `file-web`，授予管理员首期全部权限。初始密码、证书、密钥与地址从部署配置注入，重复初始化不得覆盖已轮换的凭据。
+4. 首次部署幂等创建 admin、系统管理员、IAM 和 File、`iam-web` 与 `file-web`，[种子](../../../aspnet-core/services/src/Nexus.DbMigrator/Seeding/InitialSeed.cs)明确授予系统管理员首期九项权限。新功能和新增业务应用的访问权另行分配。初始密码、证书、密钥与地址从部署配置注入，重复初始化不得覆盖已轮换的凭据。受保护角色仍在时，重复初始化不会重建已交接并删除的初始账号。
 
 开发期用 Docker Compose 启动 PostgreSQL 和 Redis，.NET 宿主通过 CLI 或 IDE 启动，Vue 应用分别用 pnpm 启动。首期不依赖 RabbitMQ。
 
