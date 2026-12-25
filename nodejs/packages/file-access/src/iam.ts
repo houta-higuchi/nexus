@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { id, proof } from './validation.js';
 
 export type TaskRecord = Readonly<{ actor: string; taskId: string; proof: string }>;
@@ -122,6 +123,65 @@ export function machineToken(config: Readonly<{
       if (typeof token.token_type !== 'string' || token.token_type.toLowerCase() !== 'bearer' ||
           !proof(token.access_token) || 'error' in token) throw Error('IAM unavailable');
       return token.access_token;
+    } catch {
+      throw Error('IAM unavailable');
+    }
+  };
+}
+
+// IAM 33 源端。证明只适用于登记的单条记录。目标仍须复核调用链、实际归属、字段和版本许可。
+export function delegatedRead(config: Executor & Readonly<{
+  resource: string; purpose: string; field: string;
+}>, send: Transport = fetch) {
+  const { origin, credential, application, api, operation, revision, resource, purpose, field } = config;
+  const url = endpoint(origin, '/authorization/v1/decisions');
+  if (![credential, application, api, operation, revision, resource, purpose, field].every(proof) ||
+      credential.length < 32) throw Error('invalid configuration');
+  return async ({ actor, record, userToken, machineToken }: Readonly<{
+    actor: string; record: string; userToken: string; machineToken: string;
+  }>, signal = AbortSignal.timeout(5000)) => {
+    if (!id(actor) || !id(record) || !proof(userToken) || !proof(machineToken)) return null;
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+    try {
+      timeout.throwIfAborted();
+      const response = await send(new Request(url, {
+        method: 'POST', redirect: 'error', credentials: 'omit', signal: timeout,
+        headers: {
+          'Content-Type': 'application/json', Authorization: 'Bearer ' + credential,
+          'X-Nexus-Subject-Proof': machineToken, 'X-Nexus-Upstream-Proof': userToken,
+          'X-Nexus-Record-Id': record.toLowerCase(),
+        },
+        body: JSON.stringify({
+          schemaVersion: '1.0', application, api, operation, revision,
+          stage: 'service', mode: 'delegated', capabilities: ['comparison'],
+        }),
+      }));
+      if ([401, 403, 409].includes(response.status)) {
+        await response.body?.cancel();
+        return null;
+      }
+      const decision = await json(response);
+      timeout.throwIfAborted();
+      const token = response.headers.get('X-Nexus-Delegation-Proof');
+      const { snapshot, decisionId } = decision;
+      if (!proof(token) || token.includes(',') || !proof(snapshot) || !proof(decisionId)) throw Error();
+      const conditions = [
+        { type: 'all' }, { type: 'comparison', field: 'owner', operator: 'eq', binding: 'actor' },
+      ];
+      const matches = conditions.some(condition => isDeepStrictEqual(decision, {
+        schemaVersion: '1.0', decisionId, snapshot, api, operation, revision, stage: 'service',
+        plans: [{
+          resource, action: 'Read', purpose,
+          mandatory: { type: 'comparison', field: 'id', operator: 'eq', binding: 'record' },
+          bindings: {
+            record: { type: 'id', values: [record.toLowerCase()] },
+            actor: { type: 'id', values: [actor.toLowerCase()] },
+          },
+          branches: [{ id: 'read', condition, fields: { [field]: { read: 'plain', permissions: [] } } }],
+        }],
+      }));
+      if (!matches) throw Error();
+      return { actor, proof: token };
     } catch {
       throw Error('IAM unavailable');
     }

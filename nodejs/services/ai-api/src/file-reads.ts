@@ -45,13 +45,16 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
     const expected = plan(task);
     const denied = { allowed: false, subject: '', remaining: 0 };
     if (!expected || !isDeepStrictEqual(expected, task.calls)) return denied;
-    if (task.scope.mode === 'selectedOnly') {
-      try { launches.resolve(task.userId, task.scope.files); }
-      catch { return denied; }
-    }
+    const visible = () => {
+      if (task.scope.mode === 'knowledgeBases') return isDeepStrictEqual(plan(task), expected);
+      if (task.scope.mode !== 'selectedOnly') return false;
+      try { launches.resolve(task.userId, task.scope.files); return true; }
+      catch { return false; }
+    };
+    if (task.scope.mode === 'selectedOnly' && !visible()) return denied;
     const result = await options.check(task, signal);
-    // 授权等待期间也可能出现新版。重新读取水位和成员再允许出站或交付。
-    if (task.scope.mode === 'knowledgeBases' && !isDeepStrictEqual(plan(task), expected)) return denied;
+    // 等待任务准入期间可能出现新版或撤权，出站及交付不能复用等待前的版本许可。
+    if (!visible()) return denied;
     return result;
   };
 
