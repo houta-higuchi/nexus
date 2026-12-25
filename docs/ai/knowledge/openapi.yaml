@@ -1,0 +1,52 @@
+openapi: 3.0.3
+info:
+  title: 合成知识库成员管理
+  version: 0.1.0
+paths:
+  /api/ai-admin/knowledge-bases/{id}/members:
+    get:
+      operationId: listKnowledgeMembers
+      summary: 查看受控配置中的当前文件版本和有效来源
+      description: 仅隔离宿主启用。要求 AiAdmin.Access 和 AiAdmin.Knowledge.Manage。
+      security:
+        - accessToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 每个成员只返回一次。无符合项时返回空数组。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [fileId, versionId, sources]
+                  properties:
+                    fileId: { type: string }
+                    versionId: { type: string }
+                    sources:
+                      type: array
+                      minItems: 1
+                      items:
+                        oneOf:
+                          - type: object
+                            required: [ruleId, revision]
+                            properties:
+                              ruleId: { type: string }
+                              revision: { type: integer }
+                          - type: object
+                            required: [explicit]
+                            properties:
+                              explicit: { type: boolean, enum: [true] }
+        '401': { description: 身份无效 }
+        '403': { description: 未启用、库不存在或无管理权限 }
+        '503': { description: 身份服务不可用 }
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer

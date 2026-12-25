@@ -123,3 +123,7 @@ const assistant = await createAssistantApp({ session, send, tools });
 在此目录构建后执行 `node --test modules/tool/core/test/summary.test.mjs services/ai-api/test/multi-turn.test.mjs`。显式的回环 BFF 演示见[助手说明](../apps/ai-assistant/README.md)。[合成工具设计](../docs/ai/tool/design.md)说明样本和范围。
 
 `createAssistantApp` 在每个 Run 通过受信的 `tools` 选项装配工具，接受固定列表或每轮重新发现的函数。`syntheticChatTools` 限制演示账号和助手，只允许目录内已核验的合成摘要进入回答。真实站点默认不启用。共享的 `ledger` 按主体、Run、轮次和尝试记账，可在宿主注入额度。合成模型以 UTF-8 字节模拟 Token，不代表供应商计量。
+
+## 知识库范围
+
+在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/ai-api build`，再运行 `node --test modules/knowledge/core/test/membership.test.mjs services/ai-api/test/knowledge-scope.test.mjs`。受信宿主将 `createKnowledgeDirectory(snapshot, access)` 作为 knowledge 传入管理或助手宿主，见[合成配置](services/ai-api/test/knowledge-demo.mjs)与[访问限制](../docs/ai/knowledge/design.md)。默认宿主无知识库。

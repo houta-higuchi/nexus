@@ -12,6 +12,8 @@ export interface ContextSnapshot {
 }
 
 export type Scope = { mode: 'auto' } | {
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+} | {
   mode: 'selectedOnly';
   files: Version[];
 };
@@ -24,6 +26,8 @@ export type Question = {
   model: ModelSelection;
   text: string;
   scope: Scope;
+  knowledgeMembers?: Version[];
+  verifyKnowledge?(): void;
   launchFiles?: LaunchFile[];
   verifyLaunch?(): void;
   history: Turn[];
@@ -68,8 +72,9 @@ export class Run {
     readonly model: ModelSelection,
     readonly scope: Scope,
     readonly parentMessageId?: string,
+    readonly knowledgeMembers?: Version[],
   ) {
-    this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : []);
+    this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : knowledgeMembers ?? []);
   }
 
   locate(id: string) {
@@ -125,6 +130,7 @@ export class Run {
       const executing = execute(question, approved => {
         signal.throwIfAborted();
         question.verifyLaunch?.();
+        question.verifyKnowledge?.();
         if (this.pending.length) return;
         const segment = typeof approved === 'string' ? { text: approved, evidenceIds: [] } : approved;
         if (!segment.text || this.segments.length >= 512 || segment.text.length > 1024) throw new Error('回答超过限制');
