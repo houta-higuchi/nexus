@@ -92,6 +92,17 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
   await second.getByRole('button', { name: '发送' }).click();
   await second.locator('.reply').filter({ hasText: '可验证' }).waitFor();
   assert.equal(await second.getByLabel('临时会话').isChecked(), true);
+  await second.getByLabel('输入问题').fill('E001 近期上报是否异常？');
+  await second.getByRole('button', { name: '发送' }).click();
+  const measurements = second.locator('.reply:not(.running)').nth(1);
+  await measurements.waitFor();
+  assert.match(await measurements.textContent(), /76℃（超限）[\s\S]*缺失 2 条/);
+  assert.doesNotMatch(await measurements.textContent(), /手册/);
+  await second.getByLabel('输入问题').fill('请对照手册');
+  await second.getByRole('button', { name: '发送' }).click();
+  const comparison = second.locator('.reply:not(.running)').nth(2);
+  await comparison.waitFor();
+  assert.match(await comparison.textContent(), /设备固定规则[\s\S]*手册 V3 第 32 页/);
   await second.getByLabel('输入问题').fill('长'.repeat(7000));
   await second.getByRole('button', { name: '发送' }).click();
   await second.getByRole('alert').filter({ hasText: '缩小问题范围' }).waitFor();
