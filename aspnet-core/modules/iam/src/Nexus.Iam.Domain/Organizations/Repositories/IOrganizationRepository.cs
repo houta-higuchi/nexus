@@ -2,7 +2,7 @@ namespace Nexus.Iam.Organizations;
 
 public interface IOrganizationRepository
 {
-    Task<List<Organization>> ListAsync(int page, int size, CancellationToken ct);
+    Task<List<Organization>> ListAsync(int page, int size, CancellationToken ct, Guid[]? allowed = null);
     Task<OrganizationTree> LockBranchAsync(Guid? id, Guid? parentId, CancellationToken ct);
     Task AddAsync(Organization node);
     Task<UserMembership> GetMembershipAsync(Guid userId, CancellationToken ct);

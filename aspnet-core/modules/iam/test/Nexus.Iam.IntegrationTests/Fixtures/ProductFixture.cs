@@ -29,6 +29,8 @@ internal sealed class ProductFixture : IAsyncDisposable
     {
     }
 
+    public async Task<HttpClient> LoginAsync(string userName, string password) => (await iam.LoginAsync(userName, password)).Api;
+
     public HttpClient Admin { get { return admin; } }
     public string Features(string role) => $"/api/iam/roles/{roles[role]}/features/IAM";
     public HttpClient Gateway { get { return gateway; } }

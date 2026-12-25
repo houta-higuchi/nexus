@@ -37,7 +37,8 @@ function path(userId: string) {
   return `organizations/members/${userId}/roles`;
 }
 
-export const getRoleChoices = () => listAll<RoleChoice>('roles');
+export const getRoleChoices = (delegated = false) =>
+  listAll<RoleChoice>(delegated ? 'roles/assignable' : 'roles');
 
 export function getAssignmentHistory(userId: string, page = 1) {
   return adminApi<{ items: ScopedRole[]; total: number }>(

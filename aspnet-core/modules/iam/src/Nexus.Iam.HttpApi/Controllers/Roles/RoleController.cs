@@ -29,6 +29,10 @@ public class RoleController : AbpControllerBase, IRoleAppService
     public Task UpdateFeaturesAsync(Guid id, string application, [FromBody] UpdateFeaturesInput input, CancellationToken ct) =>
         service.UpdateFeaturesAsync(id, application, input, ct);
 
+    [HttpGet("roles/assignable")]
+    public Task<List<RoleDetailDto>> GetAssignableAsync(int? page, CancellationToken ct) =>
+        service.GetAssignableAsync(page, ct);
+
     [HttpGet("roles")]
     public Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct) =>
         service.GetListAsync(page, ct);

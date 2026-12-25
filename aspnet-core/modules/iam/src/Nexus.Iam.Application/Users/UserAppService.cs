@@ -12,6 +12,8 @@ namespace Nexus.Iam.Users;
 
 public class UserAppService : ApplicationService, IUserAppService
 {
+    private readonly AdministratorGuard guard;
+    private readonly DelegationAccess delegation;
     private readonly UserAccountManager users;
     private readonly RoleManager roles;
     private readonly IAdminOperationAccess authorization;
@@ -20,6 +22,8 @@ public class UserAppService : ApplicationService, IUserAppService
     private readonly IdentitySecurityLogManager audit;
 
     public UserAppService(
+        AdministratorGuard guard,
+        DelegationAccess delegation,
         UserAccountManager users,
         RoleManager roles,
         IAdminOperationAccess authorization,
@@ -27,6 +31,8 @@ public class UserAppService : ApplicationService, IUserAppService
         TimeProvider time,
         IdentitySecurityLogManager audit)
     {
+        this.guard = guard;
+        this.delegation = delegation;
         this.users = users;
         this.roles = roles;
         this.authorization = authorization;
@@ -47,48 +53,63 @@ public class UserAppService : ApplicationService, IUserAppService
     public virtual async Task CreateAsync(CreateUserInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await delegation.RequireUnrestrictedAsync(ct);
         await CompleteAsync(await users.SaveAsync(null, input.UserName, input.Name, input.Email, input.PhoneNumber, input.Password, ct));
     }
 
     public virtual async Task UpdateAsync(Guid id, UpdateUserInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await guard.LockAsync(ct);
+        await delegation.UserAsync(id, ct);
         await CompleteAsync(await users.SaveAsync(id, input.UserName, input.Name, input.Email, input.PhoneNumber, null, ct));
     }
 
     public virtual async Task SetActiveAsync(Guid id, SetUserActiveInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await guard.LockAsync(ct);
+        await delegation.UserAsync(id, ct);
         await CompleteAsync(await users.ChangeStatusAsync(id, input.IsActive, ct));
     }
 
     public virtual async Task UnlockAsync(Guid id, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await guard.LockAsync(ct);
+        await delegation.UserAsync(id, ct);
         await CompleteAsync(await users.UnlockAsync(id, ct));
     }
 
     public virtual async Task ResetPasswordAsync(Guid id, ResetUserPasswordInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await guard.LockAsync(ct);
+        await delegation.UserAsync(id, ct);
         await CompleteAsync(await users.ResetPasswordAsync(id, input.Password, ct));
     }
 
     public virtual async Task DeleteAsync(Guid id, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await guard.LockAsync(ct);
+        await delegation.UserAsync(id, ct);
         await CompleteAsync(await users.DeleteAsync(id, ct));
     }
 
     public virtual async Task ForceLogoutAsync(Guid id, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct, id);
+        await guard.LockAsync(ct);
+        await delegation.UserAsync(id, ct);
         await CompleteAsync(await users.ForceLogoutAsync(id, ct));
     }
 
     public virtual async Task AssignRolesAsync(Guid id, AssignUserRolesInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
+        await guard.LockAsync(ct);
+        await delegation.RequireGlobalAssignmentAsync(id, input.Roles, ct);
         var change = await roles.AssignAsync(id, input.Roles, ct);
         change.Result.ThrowIfFailed();
         if (change.Action != null)
@@ -111,11 +132,14 @@ public class UserAppService : ApplicationService, IUserAppService
 
     private async Task<PageResultDto<UserSummaryDto>> ListAsync(string? userName, int page, int pageSize, CancellationToken ct)
     {
-        var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct);
+        var scope = await delegation.CurrentAsync(ct);
+        var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct, scope?.UserIds);
+        var platform = scope == null && await delegation.IsPlatformAsync(ct);
         var items = rows.Select(u => new UserSummaryDto(u.Id, u.UserName, u.Name,
             UserEmail.EmailOrNull(u.Id, u.Email), u.PhoneNumber, u.IsActive, u.CreationTime,
             u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(), u.LastModificationTime,
-            LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), u.Roles)).ToArray();
+            LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), scope == null ? u.Roles : [],
+            platform && !u.Roles.Contains(AdministratorGuard.Role), scope != null)).ToArray();
         return new(total, items);
     }
 
