@@ -44,3 +44,15 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/evaluat
 ```
 
 Evaluation 和 AI API 构建、类型和依赖检查通过。上述组合 89 项通过，未设置临时数据库和分析镜像时跳过 21 项。本票反馈与回归全部通过。检查 Markdown 相对链接、目录、OpenAPI YAML 引用与操作标识唯一性。
+
+### 合并集成分支后复验
+
+同步到 `a105fad`。使用仅绑定本机回环的临时 PostgreSQL 16 设置 `ASSISTANT_TEST_DB`，已构建的开发 Runner 镜像提供 `ANALYSIS_TEST_IMAGE`。复验后销毁临时数据库。
+
+```sh
+node_modules/.bin/tsc -b services/ai-api
+export ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)
+OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/evaluation/core/test/*.test.mjs services/ai-api/test/{assistant-releases,file-reads,latest,library,tasks,temperature-analysis,feedback,evidence}.test.mjs
+```
+
+构建通过，44 项测试通过，无跳过，覆盖前次缺少环境的 21 项及本票反馈、证据与回归。四份 Markdown 的 81 条相对链接、会话 OpenAPI 的 93 个本地引用均有效，17 个操作标识无重复。
