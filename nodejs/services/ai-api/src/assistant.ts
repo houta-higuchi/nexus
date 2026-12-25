@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ChatError, memoryChatStore, personalChat, type Principal } from '@nexus/assistant-core';
+import { ChatError, memoryChatStore, personalChat, type Principal, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { Session } from './session.js';
@@ -98,7 +98,7 @@ class AssistantController {
 @Module({})
 class AssistantModule {}
 
-export function createAssistantApp(options: { session: Session; send?: ChatSend; tools?: ChatTools; https?: { key: Buffer; cert: Buffer } }) {
+export function createAssistantApp(options: { session: Session; launches?: ReturnType<typeof syntheticLaunches>; send?: ChatSend; tools?: ChatTools; https?: { key: Buffer; cert: Buffer } }) {
   const store = memoryChatStore();
   const adapter = new FastifyAdapter({ bodyLimit: 65_536, ...options.https && { https: options.https } });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
@@ -111,7 +111,7 @@ export function createAssistantApp(options: { session: Session; send?: ChatSend;
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
-        useFactory: () => personalChat(chatExecutor(options.send, options.tools), store),
+        useFactory: () => personalChat(chatExecutor(options.send, options.tools), store, options.launches),
       },
     ],
   }, adapter, { logger: false, abortOnError: false });

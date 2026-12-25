@@ -1,3 +1,4 @@
+import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
 import type { ModelSelection } from '@nexus/model-contracts';
 
@@ -11,7 +12,7 @@ export interface ContextSnapshot {
 
 export type Scope = { mode: 'auto' } | {
   mode: 'selectedOnly';
-  files: { fileId: 'A' | 'B'; versionId: 'v1' }[];
+  files: Version[];
 };
 export type Turn = { runId: string; text: string; answer: string };
 export type Question = {
@@ -21,6 +22,8 @@ export type Question = {
   model: ModelSelection;
   text: string;
   scope: Scope;
+  launchFiles?: LaunchFile[];
+  verifyLaunch?(): void;
   history: Turn[];
   filtered: number;
   recordContext(snapshot: ContextSnapshot): void;
@@ -112,6 +115,7 @@ export class Run {
     try {
       const executing = execute(question, text => {
         signal.throwIfAborted();
+        question.verifyLaunch?.();
         if (this.pending.length) return;
         if (!text || this.segments.length >= 512 || text.length > 1024) throw new Error('回答超过限制');
         const segment = { text, evidenceIds: [] };

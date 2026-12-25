@@ -8,7 +8,8 @@ export type Turn = {
   model: Model; scope: Scope; text: string; state: 'Running' | 'Completed' | 'Failed' | 'Cancelled'; additions?: string[];
   sequence: string; segments: { text: string; evidenceIds: string[] }[];
 };
-export type Conversation = { conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
+export type LaunchFile = { fileId: string; versionId: string; title: string };
+export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
 export class HttpError extends Error {
   constructor(readonly status: number) {

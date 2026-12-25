@@ -24,3 +24,9 @@ Phase 2 · 规格用户故事 1、2、3、4、7 · 验收 T11
 实施前登记变更，跨模块仅依赖公开契约。同步更新受影响文档，验证相关构建、静态检查及自动化测试。
 
 ## Comments
+
+基线 `c04e87d`。见[变更记录](../../../docs/ai/assistant/changes/0022-18-file-launch.md)和[回环演示](../../../apps/ai-assistant/README.md)。在 nodejs 和 apps/ai-assistant 分别执行 `pnpm install --frozen-lockfile`，在 nodejs 执行 `pnpm --filter @nexus/ai-api build`、`node --test services/ai-api/test/launch.test.mjs`，在 apps/ai-assistant 执行 `node --test test/launch.test.mjs`。
+
+T11 真实联调 **BLOCKED**。尚无双方确认的 File Admin 受信启动契约，T10 未通过，未启用生产入口。隔离来源和合成登录只能验证 AI 侧行为，真实联调验收项保留未勾选。
+
+三项 API 和四项 Chrome 集成测试通过。桌面与 375 像素小屏均显示手册 v3、记录 v1，刷新和提交时保留版本。错用户、来源或目标、过期、失效或授权故障、缺少版本和伪造选择均未扩大提问范围。

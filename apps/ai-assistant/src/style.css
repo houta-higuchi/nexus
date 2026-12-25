@@ -80,3 +80,6 @@ header select { width: auto; max-width: 50%; margin: 0 0 0 12px; padding: 4px; f
 .actions button { color: var(--accent); padding: 5px 10px }
 
 .addition { display: block; text-align: right; margin: 6px 0 }
+
+.selection { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; margin-bottom: 10px }
+.selection span { background: var(--soft); border-radius: 8px; padding: 4px 8px; overflow-wrap: anywhere }

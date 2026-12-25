@@ -1,11 +1,21 @@
 // 显式启动的回环 BFF 测试替身。独立进程、合成账号，不连接真实 IAM。
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { syntheticLaunches } from '@nexus/assistant-core';
 import { createAssistantApp } from '@nexus/ai-api';
 
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
+const samples = [
+  { fileId: 'manual', versionId: 'v3', title: '设备手册' },
+  { fileId: 'log', versionId: 'v1', title: '维修记录' },
+];
+const launches = process.argv[3] === 'files' ? syntheticLaunches((sub, file) => {
+  if (sub !== 'lin') return;
+  return samples.find(s => s.fileId === file.fileId && s.versionId === file.versionId)?.title;
+}) : undefined;
 const app = await createAssistantApp({
+  launches,
   // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。
   send: process.argv[3] === 'controlled' ? async (request, signal) => {
     const { text } = JSON.parse(request.parts.at(-1).content);
@@ -38,6 +48,37 @@ server.addHook('onRequest', async (req, res) => {
   const token = /(?:^|; )assistantDemo=([\w-]+)/.exec(cookie ?? '')?.[1];
   req.headers.authorization = token ? 'Bearer ' + token : undefined;
 });
+// 隔离的来源替身以固定合成身份操作。浏览器只提交选择序号，不决定身份、应用或目标地址。
+if (launches) {
+  server.get('/bff/file-demo', async (_req, res) => {
+    const nonce = randomUUID();
+    res.type('text/html; charset=utf-8').header('Content-Security-Policy',
+      "default-src 'none'; connect-src 'self'; frame-ancestors 'none'; script-src 'nonce-" + nonce + "'");
+    return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>合成来源</title>
+      <h1>File Admin 合成演示 · 林舟</h1>
+      ${samples.map((file, i) => '<label><input type="checkbox" value="' + i + '">' +
+        file.title + ' ' + file.versionId + '</label>').join('')}
+      <button>询问 AI</button><p role="alert"></p>
+      <script nonce="${nonce}">
+        document.querySelector('button').onclick = async () => {
+          const indices = Array.from(document.querySelectorAll('input:checked'), el => Number(el.value));
+          const result = await fetch('/bff/file-demo', { method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Nexus-CSRF': '1' }, body: JSON.stringify(indices) });
+          if (!result.ok) document.querySelector('p').textContent = '请重新选择资料';
+          else location.assign('/?launch=' + (await result.json()).launchId);
+        };
+      </script></html>`;
+  });
+  server.post('/bff/file-demo', async (req, res) => {
+    const indices = req.body;
+    if (!Array.isArray(indices) || !indices.length || indices.length > samples.length ||
+        new Set(indices).size !== indices.length || indices.some(i => !Number.isInteger(i) || !samples[i])) {
+      return res.code(400).send();
+    }
+    const files = indices.map(i => ({ fileId: samples[i].fileId, versionId: samples[i].versionId }));
+    return { launchId: launches.issue({ sub: 'lin', source: 'File', target: 'Assistant', files }) };
+  });
+}
 server.get('/bff/login', async (_req, res) => {
   res.type('text/html; charset=utf-8').header('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'");
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>合成登录</title>

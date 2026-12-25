@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
-import { HttpError, observe, request, signOut, type Assistant, type Conversation, type Model, type Scope, type Turn } from './api';
+import { HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const username = ref('');
 const assistants = ref<Assistant[]>([]);
@@ -10,6 +10,12 @@ const assistantId = ref('');
 const assistant = computed(() => assistants.value.find(item => item.assistantId === assistantId.value));
 const model = ref<Model>('auto');
 const scope = ref<Scope>({ mode: 'auto' });
+const launchFiles = ref<LaunchFile[]>();
+const blocked = ref(false);
+const pinned = computed<Scope | undefined>(() => launchFiles.value && ({
+  mode: 'selectedOnly',
+  files: launchFiles.value.map(({ fileId, versionId }) => ({ fileId, versionId })),
+}));
 const selections = [['A'], ['B'], ['A', 'B']].map(ids => ({
   label: '仅 ' + ids.join('、'),
   scope: { mode: 'selectedOnly', files: ids.map(fileId => ({ fileId, versionId: 'v1' })) },
@@ -22,7 +28,7 @@ const activeId = computed(() => current.value?.state === 'Running' ? current.val
 const { selected, editing, leaves, visible, select } = useBranches(turns);
 const question = ref('');
 const connection = ref('');
-const busy = ref(false);
+const busy = ref(true);
 const error = ref('');
 const feed = ref<HTMLElement>();
 const input = ref<HTMLTextAreaElement>();
@@ -36,7 +42,21 @@ function label(choice: Model) {
   return typeof choice === 'object' ? choice.model : { auto: '自动', fast: '快速', deep: '深度' }[choice];
 }
 
+function reselect() {
+  closeStream?.();
+  blocked.value = true;
+  editing.value = undefined;
+  launchFiles.value = undefined;
+  turns.value = [];
+  error.value = '无法确认所选文件或版本，请返回 File Admin 重新选择。';
+  busy.value = false;
+}
+
 function fail(reason: unknown) {
+  if (launchFiles.value && reason instanceof HttpError && [400, 401, 403, 404].includes(reason.status)) {
+    reselect();
+    return;
+  }
   if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) turns.value = [];
   error.value = reason instanceof HttpError ? reason.message : '连接中断，请刷新页面查看最新进度。';
   busy.value = false;
@@ -112,7 +132,7 @@ function selectBranch(turn?: Turn) {
   select(turn);
   question.value = '';
   error.value = '';
-  scope.value = turn?.scope ?? { mode: 'auto' };
+  scope.value = pinned.value ?? turn?.scope ?? { mode: 'auto' };
   model.value = turn?.model ?? 'auto';
   nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
 }
@@ -126,6 +146,8 @@ function edit(turn: Turn) {
 }
 
 function newChat() {
+  launchFiles.value = undefined;
+  blocked.value = false;
   select();
   scope.value = { mode: 'auto' };
   closeStream?.();
@@ -141,15 +163,37 @@ function newChat() {
 }
 
 async function load() {
+  const params = new URLSearchParams(location.search);
+  const launchId = params.get('launch');
+  const opening = launchId !== null;
+  if (['fileId', 'versionId', 'files', 'launchId'].some(key => params.has(key)) ||
+      (opening && (params.size !== 1 || location.hash || !/^[a-f0-9-]{36}$/.test(launchId)))) {
+    reselect();
+    return;
+  }
   try {
     const user = await request<{ username: string }>('/bff/user');
     username.value = user.username;
     assistants.value = await request('/api/ai/assistants');
     assistantId.value = assistants.value[0]?.assistantId ?? '';
-    const id = new URLSearchParams(location.search).get('conversation');
+    let id = params.get('conversation');
+    if (opening) {
+      const created = await request<{ conversationId: string }>('/api/ai/conversations', {
+        requestId: creating, assistantId: assistantId.value, launchId,
+      });
+      id = created.conversationId;
+      if (!id) return reselect();
+    }
     if (id) {
-      busy.value = true;
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
+      if (opening || view.launchFiles !== undefined) {
+        const files = view.launchFiles;
+        if (!Array.isArray(files) || !files.length || !files.every(f => f.title && f.fileId && f.versionId)) {
+          return reselect();
+        }
+        launchFiles.value = files;
+        if (opening) history.replaceState(null, '', '?conversation=' + encodeURIComponent(id));
+      }
       conversationId.value = view.conversationId;
       assistantId.value = view.assistantId;
       temporary.value = view.temporary;
@@ -159,18 +203,23 @@ async function load() {
         leaves.value.find(turn => turn.runId === branch) ?? leaves.value.at(-1));
       if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
-    }
+    } else busy.value = false;
   } catch (reason) {
     if (!username.value && reason instanceof HttpError && reason.status === 401) {
       const path = location.pathname + location.search + location.hash;
       location.replace('/bff/login?returnUrl=' + encodeURIComponent(path));
-    } else fail(reason);
+    } else if (opening || (params.has('conversation') && reason instanceof HttpError && reason.status === 403)) {
+      reselect();
+    } else {
+      blocked.value = true;
+      fail(reason);
+    }
   }
 }
 
 async function send() {
   const text = question.value.trim();
-  if (!text || !assistant.value || busy.value) return;
+  if (!text || !assistant.value || busy.value || blocked.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -185,7 +234,7 @@ async function send() {
       visible.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
     const data = {
       text, model: model.value, parentMessageId, editMessageId: editing.value?.inputMessageId,
-      intent: 'ask', scope: scope.value,
+      intent: 'ask', scope: pinned.value ?? scope.value,
     };
     const key = JSON.stringify(data);
     if (pending?.key !== key) pending = { key, id: crypto.randomUUID() };
@@ -227,7 +276,7 @@ onUnmounted(() => closeStream?.());
         </svg>
         Nexus <small>AI 助手</small>
       </div>
-      <button class="new" :disabled="busy" @click="newChat">＋ 新建会话</button>
+      <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
       <section>
         <label>选择助手
           <select v-model="assistantId" :disabled="!!conversationId || busy" @change="model = 'auto'">
@@ -242,7 +291,7 @@ onUnmounted(() => closeStream?.());
         <label class="temp">
           <input v-model="temporary" type="checkbox" :disabled="!!conversationId || busy">临时会话
         </label>
-        <label class="scope">合成资料范围
+        <label v-if="!blocked && !launchFiles" class="scope">合成资料范围
           <select v-model="scope" :disabled="busy">
             <option :value="{ mode: 'auto' }">自动</option>
             <option v-for="item in selections" :key="item.label" :value="item.scope">{{ item.label }}</option>
@@ -279,7 +328,7 @@ onUnmounted(() => closeStream?.());
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>
         </article>
-        <div v-else class="welcome">
+        <div v-else-if="!blocked" class="welcome">
           <svg viewBox="0 0 158 88" width="158" aria-hidden="true" fill="none">
             <path d="M3 76C33 82 67 65 53 57C35 49 39 85 89 49" stroke="#71b5a1" stroke-width="2" stroke-dasharray="4 4"/>
             <path d="m65 36 74-30-22 65-17-21-10 14-2-18Z" fill="#3aa487"/>
@@ -296,12 +345,16 @@ onUnmounted(() => closeStream?.());
       <form @submit.prevent="send">
         <div v-if="error" role="alert">{{ error }} <a href="">刷新</a></div>
         <small v-if="connection">{{ connection }}</small>
-        <RunControls v-if="conversationId" :key="conversationId" :run-id="activeId" :text="question"
+        <div v-if="launchFiles" class="selection" role="region" aria-label="仅选中资料">
+          <strong>仅选中资料</strong>
+          <span v-for="file in launchFiles" :key="file.fileId">{{ file.title }} · {{ file.versionId }}</span>
+        </div>
+        <RunControls v-if="!blocked && conversationId" :key="conversationId" :run-id="activeId" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
-        <div class="composer">
+        <div v-if="!blocked" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
           <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || !assistant || !question.trim()">↑</button>
