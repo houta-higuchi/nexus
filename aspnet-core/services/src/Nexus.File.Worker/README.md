@@ -72,3 +72,7 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 先执行 BlobThumbnails 迁移。新上传或追加图片版本时，同一 Blob 只登记一项 Thumbnail 任务。至少在一个 Worker 启用该组，默认并发 2。SkiaSharp 解码单帧，原件上限 32 MiB，像素上限 2400 万。按实例并发预留内存及原生库运行环境。无需安装 kkFileView。
 
 失败后原件仍然可用。修复存储或运行环境后，可在任务保留期内按[任务契约](../../../../docs/file/organization/openapi.yaml)筛选失败的 Thumbnail 任务并执行 retry。成功后刷新文件列表。两档 PNG 与任务完成在同一短事务提交，随 Blob 级联清理。该迁移不扫描或转换升级前的文件。
+
+## 批量任务授权
+
+启用[批量授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)后，Worker 使用每个动作独立的执行凭据。领取任务后先核验发起关系，再向受信任的 File 适配器取得该动作的明确文件许可。本次执行各页复用许可，重启和重试重新判定。没有适用的授权来源时任务失败。配置及切换边界见[实施记录](../../../../docs/iam/authorization/changes/0141-file-batch.md)。

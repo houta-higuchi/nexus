@@ -23,7 +23,7 @@ internal sealed class ApiForwarderFactory : ForwarderHttpClientFactory, IDisposa
         this.tls = tls;
         var site = configuration.GetSection(configuration["Site"] ?? "IAM");
         origin = new Uri(site["Api"]!);
-        authority = site["MachineAuthority"] is { } address ? new Uri(address) : origin;
+        authority = (site["MachineAuthority"] ?? site["Authorization:Authority"]) is { } address ? new Uri(address) : origin;
         if (site["ApiClientCertificate"] is { } path)
             certificate = X509CertificateLoader.LoadPkcs12FromFile(path, site["ApiClientCertificatePassword"]);
     }

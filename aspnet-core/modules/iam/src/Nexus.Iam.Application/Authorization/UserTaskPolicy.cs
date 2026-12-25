@@ -26,7 +26,7 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
         this.audit = audit;
     }
 
-    public async Task<string?> EvaluateAsync(Guid actor, Guid taskId, string source, string worker, string application,
+    public async Task<string?> EvaluateAsync(Guid actor, Guid? taskId, string source, string worker, string application,
         string api, string operation, string stage, string revision, string decisionId, CancellationToken ct)
     {
         var active = await manifests.CurrentAsync(application, ct);
@@ -35,14 +35,17 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
         var entry = active.SelectMany(m => m.Effective().GetProperty("apis").EnumerateArray())
             .SingleOrDefault(e => e.GetProperty("code").GetString() == api);
         string? snapshot = null;
-        if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("entryKind", out var kind) &&
-            kind.GetString() == "task" && entry.GetProperty("uses").GetArrayLength() == 0 &&
+        var task = taskId.HasValue;
+        if (entry.ValueKind == JsonValueKind.Object &&
+            (entry.TryGetProperty("entryKind", out var kind) ? kind.GetString() : "http") == (task ? "task" : "http") &&
+            entry.GetProperty("uses").GetArrayLength() == 0 &&
             await roles.IsActiveAsync(actor, ct))
         {
             var prefix = application + ":";
-            var features = RoleScope.Features(await scoped.SourcesAsync(actor, ct), null).Keys
-                .Where(key => key.StartsWith(prefix, StringComparison.Ordinal))
-                .Select(key => key[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
+            var features = RoleScope.Features(await scoped.SourcesAsync(actor, ct), null)
+                .Where(p => p.Key.StartsWith(prefix, StringComparison.Ordinal) &&
+                    (application != "File" || p.Value.Contains(null)))
+                .Select(p => p.Key[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
             if (FeatureRule.Allows(entry, operation, features))
                 snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -52,9 +55,11 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
         }
         await audit.SaveAsync(new AdminSecurityLogContext(denied: snapshot == null)
         {
-            Action = snapshot == null ? "TaskAllowed" : "TaskDenied", ClientId = application,
+            Action = task ? (snapshot == null ? "TaskAllowed" : "TaskDenied")
+                : (snapshot == null ? "ApiAllowed" : "ApiDenied"),
+            ClientId = application,
             UserName = actor.ToString("D"),
-            ExtraProperties = { ["TargetId"] = taskId.ToString("D"),
+            ExtraProperties = { ["TargetId"] = taskId?.ToString("D") ?? api,
                 ["After"] = $"{stage} {source} {worker} {api} {operation} {decisionId} {revision} {snapshot}" }
         });
         return snapshot;

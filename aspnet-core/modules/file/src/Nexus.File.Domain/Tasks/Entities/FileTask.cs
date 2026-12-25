@@ -1,5 +1,6 @@
 using Nexus.File.Errors;
 using Volo.Abp;
+using Volo.Abp.Data;
 using System.Text.Json;
 using Nexus.File.Archives;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -144,6 +145,15 @@ public class FileTask : CreationAuditedAggregateRoot<Guid>
             Payload = payload,
             Progress = JsonSerializer.Serialize(new BatchProgress(null, 0, 0, false))
         };
+
+    public void BindInitiator(string proof)
+    {
+        if (Type != "BatchFiles" || Payload == null || Status != "Pending" || InitiatorProof() != null ||
+            string.IsNullOrWhiteSpace(proof)) throw new BusinessException(FileTaskErrorCodes.Invalid);
+        this.SetProperty("BatchInitiator", proof);
+    }
+
+    public string? InitiatorProof() => this.GetProperty<string>("BatchInitiator");
 
     public bool CanCancel() => Type == "BatchFiles" && Payload != null &&
         Status is "Pending" or "Running" or "Paused";

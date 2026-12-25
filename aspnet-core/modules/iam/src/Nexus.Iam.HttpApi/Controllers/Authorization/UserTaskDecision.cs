@@ -30,6 +30,19 @@ internal sealed class UserTaskDecision
         this.correlations = correlations;
     }
 
+    public async Task<IResult> DecideHttpAsync(HttpContext http, string caller, string application, string api,
+        string operation, string stage, string revision)
+    {
+        var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
+        var status = proof.Count == 1 && !string.IsNullOrWhiteSpace(proof[0])
+            ? await session.AuthenticateAsync(http, "Bearer " + proof[0], application) : 401;
+        if (status != 200)
+            return Results.Json(new { code = "Subject", correlationId = correlations.Get() ?? http.TraceIdentifier },
+                statusCode: status);
+        var actor = Guid.Parse(http.User.FindFirst(AbpClaimTypes.UserId)!.Value);
+        return await EvaluateAsync(http, actor, null, caller, "", application, api, operation, stage, revision, null);
+    }
+
     public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, string application,
         string api, string operation, string stage, string mode, string revision)
     {
@@ -67,6 +80,16 @@ internal sealed class UserTaskDecision
                 return Failure(401, "Subject");
             }
         }
+        return await EvaluateAsync(http, actor, id, source, worker, application, api, operation, stage, revision,
+            submit ? protector : null);
+    }
+
+    private async Task<IResult> EvaluateAsync(HttpContext http, Guid actor, Guid? taskId, string source, string worker,
+        string application, string api, string operation, string stage, string revision, IDataProtector? submit)
+    {
+        IResult Failure(int status, string code) =>
+            Results.Json(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }, statusCode: status);
+
         var ct = http.RequestAborted;
         var decisionId = Guid.NewGuid().ToString("N");
         try
@@ -75,13 +98,16 @@ internal sealed class UserTaskDecision
             {
                 IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
             });
-            var snapshot = await policy.EvaluateAsync(actor, id, source, worker, application, api, operation, stage,
+            var snapshot = await policy.EvaluateAsync(actor, taskId, source, worker, application, api, operation, stage,
                 revision, decisionId, ct);
             await unit.CompleteAsync(ct);
             if (snapshot == null) return Failure(403, "Operation");
-            if (submit) http.Response.Headers["X-Nexus-Task-Proof"] = protector.Protect(actor.ToString("D"));
-            http.Response.Headers["X-Nexus-Task-Actor"] = actor.ToString("D");
-            http.Response.Headers["X-Nexus-Task-Id"] = id.ToString("D");
+            if (taskId is Guid id)
+            {
+                if (submit != null) http.Response.Headers["X-Nexus-Task-Proof"] = submit.Protect(actor.ToString("D"));
+                http.Response.Headers["X-Nexus-Task-Actor"] = actor.ToString("D");
+                http.Response.Headers["X-Nexus-Task-Id"] = id.ToString("D");
+            }
             return Results.Ok(new
             {
                 schemaVersion = "1.0", decisionId, revision, snapshot, stage, api, operation, plans = Array.Empty<object>()

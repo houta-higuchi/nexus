@@ -28,6 +28,8 @@ public class NexusFileHttpApiModule : AbpModule
             options.Map(StorageErrorCodes.Invalid, HttpStatusCode.BadRequest);
             options.Map(StorageErrorCodes.Conflict, HttpStatusCode.Conflict);
             options.Map(StorageErrorCodes.Missing, HttpStatusCode.NotFound);
+            options.Map(UploadErrorCodes.SessionUnavailable, HttpStatusCode.ServiceUnavailable);
+            options.Map(FileTaskErrorCodes.Denied, HttpStatusCode.Forbidden);
             options.Map(FileTaskErrorCodes.Missing, HttpStatusCode.NotFound);
             options.Map(FileTaskErrorCodes.Conflict, HttpStatusCode.Conflict);
             options.Map(FileTaskErrorCodes.Invalid, HttpStatusCode.BadRequest);
@@ -57,6 +59,7 @@ public class NexusFileHttpApiModule : AbpModule
             options.Map(UploadErrorCodes.DefaultStorageUnavailable, HttpStatusCode.ServiceUnavailable);
             options.Map(UploadErrorCodes.UploadUnavailable, HttpStatusCode.ServiceUnavailable);
         });
+        context.Services.AddScoped<Nexus.File.Tasks.IFileBatchRequest, FileBatchRequest>();
         context.Services.AddNexusControllers<NexusFileHttpApiModule>();
     }
 }
