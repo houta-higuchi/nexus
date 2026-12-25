@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ChatError, memoryChatStore, personalChat, type KnowledgeDirectory, type Principal, type syntheticLaunches } from '@nexus/assistant-core';
+import { ChatError, memoryChatStore, personalChat, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
@@ -47,6 +47,18 @@ class ChatErrors implements ExceptionFilter {
 class AssistantController {
   constructor(@Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>) {}
 
+  @Get('tasks')
+  tasks(@Req() request: Request) {
+    return this.chat.list(request.principal);
+  }
+
+  @Post('tasks/:id/ack')
+  @HttpCode(204)
+  async ack(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
+    await this.chat.ack(request.principal, id);
+  }
+
   @Get('assistants')
   assistants(@Req() request: Request) {
     return this.chat.assistants(request.principal);
@@ -59,18 +71,21 @@ class AssistantController {
 
   @Post('conversations/:id/messages')
   @HttpCode(202)
-  submit(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+  async submit(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    await this.chat.sync(request.principal, id);
     return this.chat.submit(request.principal, id, body);
   }
 
   @Post('runs/:id/commands')
   @HttpCode(202)
-  command(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+  async command(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    await this.chat.sync(request.principal, id);
     return this.chat.command(request.principal, id, body, request.renew);
   }
 
   @Get('runs/:id')
-  snapshot(@Req() request: Request, @Param('id') id: string) {
+  async snapshot(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
     return this.chat.snapshot(request.principal, id);
   }
 
@@ -80,8 +95,9 @@ class AssistantController {
   }
 
   @Get('runs/:id/events')
-  events(@Req() request: Request, @Param('id') id: string,
+  async events(@Req() request: Request, @Param('id') id: string,
     @Headers('last-event-id') cursor = '0', @Res() reply: FastifyReply) {
+    await this.chat.sync(request.principal, id);
     const events = this.chat.observe(request.principal, id, cursor);
     reply.hijack();
     const stream = reply.raw;
@@ -96,7 +112,8 @@ class AssistantController {
   }
 
   @Get('conversations/:id')
-  read(@Req() request: Request, @Param('id') id: string) {
+  async read(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
     return this.chat.read(request.principal, id);
   }
 }
@@ -110,6 +127,7 @@ export function createAssistantApp(options: {
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
+  readTasks?: ReadTasks;
   ledger?: Metering['ledger'];
   https?: { key: Buffer; cert: Buffer };
 }) {
@@ -126,7 +144,7 @@ export function createAssistantApp(options: {
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
-        useFactory: () => personalChat(chatExecutor(ledger, options.send, options.tools), store, options.launches, options.knowledge),
+        useFactory: () => personalChat(chatExecutor(ledger, options.send, options.tools), store, options.launches, options.knowledge, options.readTasks),
       },
     ],
   }, adapter, { logger: false, abortOnError: false });

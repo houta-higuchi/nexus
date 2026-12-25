@@ -1,3 +1,7 @@
+import { ChatError } from './error.js';
+import type { ReadTasks } from './tasks.js';
+export { ChatError };
+
 import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
 export { EvidenceBook, alarmInference, type VerifiedClaim } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
@@ -16,12 +20,6 @@ export interface KnowledgeDirectory {
 export interface Principal {
   sub: string;
   permissions: string[];
-}
-
-export class ChatError extends Error {
-  constructor(readonly status: 400 | 403 | 404 | 409 | 410 | 503) {
-    super('无法处理会话请求');
-  }
 }
 
 const assistants: { assistantId: string; name: string; models: ModelSelection[] }[] = [
@@ -122,7 +120,7 @@ export function memoryChatStore() {
 
 export function personalChat(
   execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>,
-  knowledge?: KnowledgeDirectory,
+  knowledge?: KnowledgeDirectory, tasks?: ReadTasks,
 ) {
   const { runs, conversations, created } = store;
 
@@ -138,6 +136,31 @@ export function personalChat(
     const current = resolveKnowledge(row, run.scope);
     if (!current || !run.knowledgeMembers.every(old => current.some(file =>
       old.fileId === file.fileId && old.versionId === file.versionId))) throw new ChatError(403);
+  }
+
+  async function sync(user: Principal, id: string) {
+    if (!tasks) return;
+    const entries = await tasks.store.restore(user.sub, id);
+    for (const { data } of entries) {
+      granted(user, data.assistantId);
+      if (!await tasks.visible(data)) throw new ChatError(403);
+    }
+    for (const { data, revision } of entries) {
+      const { userId, conversationId, assistantId, temporary, requestId, runId } = data;
+      let row = conversations.get(conversationId);
+      if (!row) {
+        row = { owner: userId, conversationId, assistantId, temporary, runs: new Map(), queue: [], rejected: 0 };
+        conversations.set(conversationId, row);
+      }
+      let run = runs.get(runId);
+      if (!run) {
+        run = new Run(conversationId, data.fingerprint ?? '', data.text, data.model, data.scope, data.parentMessageId);
+        Object.assign(run.ref, { runId, inputMessageId: data.inputMessageId });
+        row.runs.set(requestId, run);
+        runs.set(runId, run);
+      }
+      run.restore(data, revision);
+    }
   }
 
   function owned(user: Principal, id: string) {
@@ -165,7 +188,7 @@ export function personalChat(
       try {
         const current = await entry.renew();
         if (!current || current.sub !== row.owner) throw new ChatError(403);
-        submit(current, row.conversationId, {
+        await submit(current, row.conversationId, {
           requestId: randomUUID(), text: entry.text, model: entry.model, intent: 'ask',
           parentMessageId: run.outputMessageId ?? run.parentMessageId, scope: entry.scope,
         }, entry);
@@ -199,10 +222,10 @@ export function personalChat(
       typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
     if (existing) {
       verifyKnowledge(row, existing);
-      return existing.ref;
+      return existing.accepted ?? existing.ref;
     }
     const previous = [...row.runs.values()];
-    if (previous.at(-1)?.state === 'Running' || row.queue[0] !== queued) throw new ChatError(409);
+    if (previous.at(-1)?.active || row.queue[0] !== queued) throw new ChatError(409);
     if (editMessageId) {
       const original = previous.find(turn => turn.ref.inputMessageId === editMessageId);
       if (!original || original.parentMessageId !== parentMessageId) throw new ChatError(409);
@@ -225,10 +248,22 @@ export function personalChat(
     if (parent) throw new ChatError(409);
     if (!execute || runs.size >= 5000 || previous.length >= 200) throw new ChatError(503);
 
+    const question = { userId: user.sub, assistantId: row.assistantId, temporary: row.temporary, text, model, scope };
+    const calls = scope.mode === 'knowledgeBases' ? undefined : tasks?.plan(question);
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
     const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers);
     row.runs.set(requestId, run);
     runs.set(run.ref.runId, run);
+    if (calls && tasks) {
+      run.accepted = tasks.store.submit({
+        ...question, ...run.ref, requestId, conversationId: id, parentMessageId, calls, fingerprint,
+      }).then(() => run.ref).catch(error => {
+        row.runs.delete(requestId);
+        runs.delete(run.ref.runId);
+        throw error instanceof ChatError ? error : new ChatError(503);
+      });
+      return run.accepted;
+    }
     const history = ancestors.reverse().map(turn => ({
       runId: turn.ref.runId, text: turn.effectiveText, answer: turn.snapshot().segments.map(segment => segment.text).join(''),
     }));
@@ -245,6 +280,18 @@ export function personalChat(
   }
 
   return {
+    sync,
+    list(user: Principal) {
+      const permitted = available(user);
+      if (!tasks) return [];
+      return tasks.store.list(user.sub, async task =>
+        permitted.some(a => a.assistantId === task.assistantId) && tasks.visible(task));
+    },
+    ack(user: Principal, id: string) {
+      available(user);
+      if (!tasks) throw new ChatError(404);
+      return tasks.store.ack(user.sub, id);
+    },
     assistants: (user: Principal) => structuredClone(available(user)).map(item => knowledge
       ? { ...item, knowledgeBases: knowledge.list(user.sub, item.assistantId) } : item),
     create(user: Principal, body: unknown) {
@@ -284,6 +331,10 @@ export function personalChat(
       const { requestId, action, text } = body;
       if (action === 'cancel' ? text !== undefined :
         typeof text !== 'string' || !text.trim() || text.length > 8000) throw new ChatError(400);
+      if (run.durable && tasks) {
+        if (action === 'followUp') throw new ChatError(409);
+        return tasks.store.command(user.sub, id, requestId, action, typeof text === 'string' ? text : undefined);
+      }
       const fingerprint = JSON.stringify([action, text]);
       const existing = run.commands.get(requestId);
       if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
@@ -313,6 +364,15 @@ export function personalChat(
       const run = authorizedRun(user, id);
       const after = Number(cursor);
       if (!/^\d+$/.test(cursor) || after > run.sequence) throw new ChatError(400);
+      if (run.durable) {
+        return {
+          subscribe(send: Parameters<Run['subscribe']>[1]) {
+            if (after < run.sequence) send({ type: 'resync', sequence: String(run.sequence), data: { state: run.state } });
+            return () => {};
+          },
+          finished: () => true,
+        };
+      }
       if (after < run.oldestCursor) throw new ChatError(410);
       return {
         subscribe: (send: Parameters<Run['subscribe']>[1]) => run.subscribe(after, send),
@@ -330,3 +390,4 @@ export function personalChat(
     },
   };
 }
+export { openReadTasks, type ReadTask, type ReadTasks, type ReadWorker, type ReadCall } from './tasks.js';

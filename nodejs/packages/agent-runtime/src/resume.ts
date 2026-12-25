@@ -126,30 +126,51 @@ export function openReadProbe(path: string, ports: ReadProbePorts) {
       return { state: 'WaitingForTask', pending: missing.map(call => call.id) };
     }
 
-    const agent = createProbeAgent({
-      model: ports.model,
-      context: () => ({ instructions: ports.context().instructions, tools: [] }),
-    });
-    agent.state.messages = [
-      { role: 'user', content: [{ type: 'text', text: batch.prompt }], timestamp: Date.now() },
-      fauxAssistantMessage(batch.calls.map(call => fauxToolCall(call.name, call.args, { id: call.id })),
-        { stopReason: 'toolUse' }),
-      ...batch.calls.map((call): ToolResultMessage => {
-        const result = batch.results.find(item => item.id === call.id)!;
-        return {
-          role: 'toolResult', toolCallId: call.id, toolName: call.name, isError: result.failed ?? false,
-          timestamp: Date.now(), content: [{ type: 'text', text: result.text }],
-        };
-      }),
-    ];
-    agent.finishTurn = () => ({ action: 'end' });
-    await agent.continue();
-    const last = agent.state.messages.at(-1);
-    if (last?.role !== 'assistant' || last.stopReason !== 'stop') throw new Error('合成查询未完成');
-    const answer = contentText(last.content);
+    const answer = await continueRead(batch, ports.context().instructions, ports.model);
     save(run, batch, revision, 'done', answer);
     return { state: 'Completed', answer };
   }
 
   return { start, notify, reconcile, close() { if (db.isOpen) db.close(); } };
+}
+
+// 将已提交的完整批次还原为 Pi 历史。等待占位和私有模型状态不会进入下一轮。
+export async function continueRead(
+  batch: Batch & { additions?: string[] }, instructions: string, model: AgentPorts['model'], signal?: AbortSignal,
+) {
+  if (!batch.calls.length || pending(batch).length) throw new Error('读取尚未完成');
+  const agent = createProbeAgent({
+    model,
+    context: () => ({ instructions, tools: [] }),
+  });
+  agent.state.messages = [
+    { role: 'user', content: [{ type: 'text', text: batch.prompt }], timestamp: Date.now() },
+    fauxAssistantMessage(batch.calls.map(call => fauxToolCall(call.name, call.args, { id: call.id })),
+      { stopReason: 'toolUse' }),
+    ...batch.calls.map((call): ToolResultMessage => {
+      const result = batch.results.find(item => item.id === call.id)!;
+      return {
+        role: 'toolResult', toolCallId: call.id, toolName: call.name, isError: result.failed ?? false,
+        timestamp: Date.now(), content: [{ type: 'text', text: result.text }],
+      };
+    }),
+  ];
+  agent.finishTurn = () => ({ action: 'end' });
+  if (batch.additions?.length) {
+    agent.state.messages.push({
+      role: 'user', content: [{ type: 'text', text: batch.additions.join('\n') }], timestamp: Date.now(),
+    });
+  }
+  const abort = () => agent.abort();
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    await agent.continue();
+  } finally {
+    signal?.removeEventListener('abort', abort);
+  }
+  signal?.throwIfAborted();
+  const last = agent.state.messages.at(-1);
+  if (last?.role !== 'assistant' || last.stopReason !== 'stop') throw new Error('合成查询未完成');
+  return contentText(last.content);
 }
