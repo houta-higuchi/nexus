@@ -204,3 +204,9 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 ## 技能发布与会话调用
 
 冻结安装后单独执行 `pnpm --filter @nexus/skill-core build` 与 `pnpm --filter @nexus/ai-api build`。部署需保留技能模块的 builtins 目录。运行 `node services/ai-api/test/demo.mjs 3001 managed 3002` 启动两个回环应用，共享进程中的技能、助手与工具发布目录。见[技能包限制](../docs/ai/skill/design.md)与[后台操作](../apps/ai-admin/README.md)。运行 `pnpm --filter @nexus/skill-core test` 和 `node --test services/ai-api/test/skills.test.mjs` 覆盖导入、发布、会话调用与撤权。
+
+## 复核隔离计算结果与图表
+
+构建 Knowledge、Assistant 和 AI API 后，执行 `node --test --test-isolation=none modules/knowledge/core/test/daily.test.mjs services/ai-api/test/temperature-analysis.test.mjs`。按[独立开发 Runner](../fast-api/runner-probe/README.md)预构建专用镜像后，可在同一命令前设置 `ANALYSIS_TEST_IMAGE=$(docker image inspect -f '{{.Id}}' nexus-analysis:dev)` 验证实际隔离计算。未设置时跳过 Docker 用例。
+
+[集成测试](services/ai-api/test/temperature-analysis.test.mjs)给 `createAssistantApp` 同时注入 `statistics` 和 `analysisRunner`。仅用于合成数据，默认关闭。见[日均值复核口径](../docs/ai/sandbox/design.md)和[接口](../docs/ai/sandbox/openapi.yaml)。
