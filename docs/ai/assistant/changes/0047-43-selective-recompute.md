@@ -45,3 +45,7 @@ for pkg in modules/assistant/core modules/tool/core modules/knowledge/core servi
   node_modules/.bin/tsc -p "$pkg" --noEmit
 done
 ```
+
+### 合入集成后的复验
+
+合入 `ddbf675`，重新冻结安装并执行 `node_modules/.bin/tsc -b modules/tool/core services/ai-api`、`node scripts/check-deps.mjs`，均通过。使用上述开发镜像 ID 和遥测设置，执行 `node --test --test-isolation=none modules/assistant/core/test/analysis.test.mjs modules/knowledge/core/test/daily.test.mjs modules/tool/core/test/analysis.test.mjs services/ai-api/test/temperature-analysis.test.mjs services/ai-api/test/http-tools.test.mjs`，25 项通过，无跳过。
