@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FeatureTarget, RoleFeatures } from '#/api/role-features';
+import type { FeatureTarget, RoleFeatures, RowPolicy } from '#/api/role-features';
 
 import { computed, nextTick, onMounted, ref } from 'vue';
 
@@ -10,6 +10,7 @@ import { adminApi, listAll } from '#/api/admin';
 import { getRoleFeatures, updateRoleFeatures } from '#/api/role-features';
 import { useForm, useModal } from '#/hooks';
 
+import { validGroup } from './config/conditions';
 import { describeRule, featureForm, featureModal } from './config/features';
 
 interface Role {
@@ -79,9 +80,10 @@ const catalog = ref<RoleFeatures>();
 const featureError = ref('');
 const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
 const fieldKeys = computed(() => Object.keys(catalog.value?.readOptions ?? {}));
-type FeatureValues = { features: string[]; machineSubjects: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
+type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
-  computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value, catalog.value?.readOptions)),
+  computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value,
+    catalog.value?.readOptions, catalog.value?.policies)),
 );
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
@@ -121,6 +123,32 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         const value = values[`scope${i}`];
         if (value && values.features.includes(state.contributions![key]!)) scopes[key] = value;
       });
+      const policy = values.policy;
+      const name = policy?.name.trim();
+      if (policy && (!name || !validGroup(policy.condition))) {
+        featureError.value = '请填写名称、日期和所有条件组，节点总数最多 64 个。';
+        return;
+      }
+      if (policy?.version === 0 && state.policies?.some(item => item.name === name)) {
+        featureError.value = '策略名称已存在，请选择其他名称或明确修改已有策略。';
+        return;
+      }
+      for (const key of Object.keys(scopes)) {
+        if (scopes[key] !== 'new-policy') continue;
+        if (policy?.version !== 0) {
+          featureError.value = '请先新建共享策略，或重新选择用途范围。';
+          return;
+        }
+        scopes[key] = 'policy:' + name;
+      }
+      if (policy && !Object.values(scopes).includes('policy:' + name)) {
+        featureError.value = '请在已勾选功能的用途范围引用当前编辑的共享策略。';
+        return;
+      }
+      if (values.machineSubjects.length && Object.values(scopes).some(s => s.startsWith('policy:'))) {
+        featureError.value = '机器角色不能使用共享条件组。';
+        return;
+      }
       if (values.machineSubjects.length && Object.values(scopes).includes('self')) {
         featureError.value = '机器角色不能使用「本人」范围，请更换范围或清空机器种类。';
         return;
@@ -131,7 +159,8 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         if (value && scopes[key.slice(0, key.lastIndexOf('/'))]) reads[key] = value;
       });
       await updateRoleFeatures(target, state.revision, values.features,
-        state.contributions ? scopes : undefined, values.machineSubjects, state.readOptions ? reads : undefined);
+        state.contributions ? scopes : undefined, values.machineSubjects, state.readOptions ? reads : undefined,
+        policy && { name: name!, version: policy.version, condition: policy.condition });
     } catch (e) {
       if (scope.isCurrent()) featureError.value = (e as Error).message;
       return;

@@ -11,6 +11,7 @@ namespace Nexus.Iam.Authorization;
 [ExposeServices(typeof(IAdminDecision))]
 public sealed class AdminDecision : IAdminDecision, ITransientDependency
 {
+    private readonly TimeProvider clock;
     private readonly IScopedRoleRepository scoped;
     private readonly IOrganizationRepository organizations;
     private readonly ICurrentTenant tenant;
@@ -19,8 +20,9 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
     private readonly IManifestRepository manifests;
 
     public AdminDecision(ApplicationAccess access, IRoleRepository roles, IManifestRepository manifests,
-        IScopedRoleRepository scoped, ICurrentTenant tenant, IOrganizationRepository organizations)
+        IScopedRoleRepository scoped, ICurrentTenant tenant, IOrganizationRepository organizations, TimeProvider clock)
     {
+        this.clock = clock;
         this.scoped = scoped;
         this.organizations = organizations;
         this.tenant = tenant;
@@ -49,11 +51,15 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             if (organization.HasValue && !(await scoped.OrganizationsAsync(userId, ct)).ContainsKey(organization.Value))
                 return null;
             if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined) return null;
-            var defaultOrganization = organization;
-            if (organization == null && uses.Any(use => use.Action == "Create"))
-                defaultOrganization = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
+            var primary = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
+            var context = new RowContext(userId, primary, await scoped.HierarchyAsync(ct), clock);
+            var sources = await scoped.SourcesAsync(userId, ct);
+            var names = RoleScope.PolicyNames(sources, "IAM");
+            var policies = (await roles.PoliciesAsync("IAM", ct, names))
+                .ToDictionary(p => p.Scope, p => new RowCondition(p.Read()));
+            if (policies.Count != names.Length) return null;
             return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
-                await scoped.SourcesAsync(userId, ct), await scoped.ChildrenAsync(ct), defaultOrganization);
+                sources, context, policies);
         }
         // Only the pre-existing assignment contract works before first publication.
         if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&

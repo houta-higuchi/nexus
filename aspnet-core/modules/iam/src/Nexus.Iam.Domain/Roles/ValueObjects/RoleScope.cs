@@ -27,6 +27,12 @@ public sealed class RoleScope
 
     public Guid? Organization { get { return _organization; } }
 
+    public static string[] PolicyNames(IEnumerable<RoleScope> sources, string application) =>
+        sources.Where(s => s._settings != null && s._feature.StartsWith(application + ":", StringComparison.Ordinal))
+            .SelectMany(s => s._settings!.Values)
+            .Where(scope => scope.StartsWith("policy:", StringComparison.Ordinal))
+            .Select(scope => scope["policy:".Length..]).Distinct(StringComparer.Ordinal).ToArray();
+
     public string? Range(string feature, string key) =>
         feature == _feature ? _settings?.GetValueOrDefault(key) : null;
 

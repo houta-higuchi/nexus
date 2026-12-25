@@ -102,25 +102,32 @@ public sealed class RoleFeatures
         }
     }
 
-    public string Revision(List<PermissionManifest> manifests) =>
-        $"{PermissionManifest.CatalogRevision(manifests)}.{Version}";
+    public string Revision(List<PermissionManifest> manifests, IReadOnlyList<RowPolicy> policies)
+    {
+        var current = $"{PermissionManifest.CatalogRevision(manifests)}.{Version}";
+        var referenced = ReadScopes().Values.ToHashSet(StringComparer.Ordinal);
+        var policyVersion = policies.Where(p => referenced.Contains(p.Scope)).Sum(p => p.Version);
+        return policyVersion == 0 ? current : $"{current}.{policyVersion}";
+    }
 
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
-        Dictionary<string, string> scopes, string[]? machineSubjects = null,
-        Dictionary<string, string>? reads = null)
+        Dictionary<string, string> scopes, string[]? machineSubjects, Dictionary<string, string>? reads,
+        IReadOnlyList<RowPolicy> policies)
     {
         if (RoleName == AdministratorGuard.Role) throw new BusinessException(RoleErrorCodes.ProtectedRole);
-        if (revision != Revision(manifests)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
+        if (revision != Revision(manifests, policies)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var available = manifests.SelectMany(x => x.Read().GetProperty("features").EnumerateArray())
             .Select(x => x.GetProperty("code").GetString()!).ToHashSet(StringComparer.Ordinal);
         if (features == null || !available.IsSupersetOf(features))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         var contributions = Contributions(manifests);
+        var shared = policies.Where(p => p.Application == Application).Select(p => p.Scope).ToHashSet();
         if (scopes.Any(pair => !contributions.TryGetValue(pair.Key, out var feature) || !features.Contains(feature) ||
-            pair.Value is not ("self" or "organization" or "subtree" or "all")))
+            pair.Value is not ("self" or "organization" or "subtree" or "all") && !shared.Contains(pair.Value)))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         if (machineSubjects is { Length: > 0 } &&
-            (machineSubjects.Any(kind => !SupportsMachine(kind)) || scopes.ContainsValue("self")))
+            (machineSubjects.Any(kind => !SupportsMachine(kind)) || scopes.ContainsValue("self") ||
+                scopes.Values.Any(shared.Contains)))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         _machineSubjects = machineSubjects?.Distinct().Order(StringComparer.Ordinal).ToArray();
         var settings = new Dictionary<string, string>(scopes);

@@ -124,7 +124,7 @@ internal sealed class ProductFixture : IAsyncDisposable
 
     public async Task GrantAsync(string role, Dictionary<string, string> scopes, params string[] features)
     {
-        var path = $"/api/iam/roles/{roles[role]}/features/IAM";
+        var path = Features(role);
         var state = await admin.GetFromJsonAsync<JsonElement>(path);
         var revision = state.GetProperty("revision").GetString();
         (await admin.PutAsJsonAsync(path, new { revision, features, scopes })).EnsureSuccessStatusCode();
