@@ -150,7 +150,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
         if (boundary != null)
             await delegation.RequireAsync(WithinPolicies(input.Scopes.Values, policies) && input.MachineSubjects.Length == 0 &&
                 state.MachineSubjects is not { Length: > 0 });
-        state.Replace(await manifests.CurrentAsync(application, ct), input.Revision, input.Features, input.Scopes,
+        var active = await manifests.CurrentAsync(application, ct);
+        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads))
+            await delegation.RequireAsync(!(await delegation.BeneficiaryRolesAsync(ct)).Contains(id));
+        if (policy is { Version: > 0 })
+            await delegation.RequirePolicyEditAsync(policy, boundary, ct);
+        state.Replace(active, input.Revision, input.Features, input.Scopes,
             input.MachineSubjects, input.Reads, policies);
         if (policy != null)
         {
@@ -201,13 +206,15 @@ public class RoleAppService : ApplicationService, IRoleAppService
     {
         await authorization.RequireOperationAsync<IRoleAppService>(ct);
         await guard.LockAsync(ct);
+        var previous = await repository.PermissionsAsync(id, ct);
         if (await delegation.CurrentAsync(ct) is { } scope)
         {
             await delegation.RequireAsync(scope.RoleIds.Contains(id));
             var allowed = scope.Applications.Select(a => a + ApplicationGrants.AccessSuffix).ToHashSet();
-            var previous = await repository.PermissionsAsync(id, ct);
             await delegation.RequireAsync(input.Permissions != null && !previous.Concat(input.Permissions).Except(allowed).Any());
         }
+        if (input.Permissions != null && input.Permissions.Except(previous).Any())
+            await delegation.RequireAsync(!(await delegation.BeneficiaryRolesAsync(ct)).Contains(id));
         await SaveAsync(id, null, input.Permissions, false, ct);
     }
 

@@ -32,7 +32,7 @@ internal static class ManifestUpgrade
         foreach (var (code, api) in apis)
         {
             if (overrides[code]?["linkedFeatures"] is { } rule &&
-                Leaves(JsonSerializer.SerializeToElement(rule)).Any(feature => !features.ContainsKey(feature)))
+                FeatureRule.Leaves(JsonSerializer.SerializeToElement(rule)).Any(feature => !features.ContainsKey(feature)))
                 throw new BusinessException(ManifestErrorCodes.Override);
             if (overrides[code]?["subjects"] is JsonArray subjects &&
                 subjects.Any(x => !Subjects(api).Contains(x!.GetValue<string>())))
@@ -43,7 +43,7 @@ internal static class ManifestUpgrade
                 // A new API may start enabled only behind entirely new features.
                 if (api.GetProperty("enabled").GetBoolean() &&
                     (api.GetProperty("mode").GetString() != "feature" ||
-                    Leaves(api.GetProperty("linkedFeatures")).Any(oldFeatures.ContainsKey)))
+                    FeatureRule.Leaves(api.GetProperty("linkedFeatures")).Any(oldFeatures.ContainsKey)))
                     throw new BusinessException(ManifestErrorCodes.Expansion);
                 continue;
             }
@@ -83,9 +83,6 @@ internal static class ManifestUpgrade
         before.TryGetProperty(key, out var left)
             ? after.TryGetProperty(key, out var right) && JsonElement.DeepEquals(left, right)
             : !after.TryGetProperty(key, out _));
-
-    private static IEnumerable<string> Leaves(JsonElement rule) => rule.ValueKind == JsonValueKind.String
-        ? [rule.GetString()!] : rule.GetProperty("children").EnumerateArray().SelectMany(Leaves);
 
     private static IEnumerable<string> Keys(JsonElement manifest) =>
         Groups.SelectMany(group => Named(manifest, group).Keys.Select(code => group + ":" + code));

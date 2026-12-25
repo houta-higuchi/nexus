@@ -3,6 +3,7 @@ using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Manifests;
+using Nexus.Iam.Users;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Guids;
@@ -13,6 +14,7 @@ namespace Nexus.Iam.Roles;
 
 public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyAppService
 {
+    private readonly AdministratorGuard guard;
     private readonly IAdminOperationAccess access;
     private readonly DelegationAccess delegation;
     private readonly IRoleRepository roles;
@@ -21,9 +23,10 @@ public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyApp
     private readonly IdentitySecurityLogManager audit;
     private readonly IGuidGenerator ids;
 
-    public MandatoryPolicyAppService(IAdminOperationAccess access, IRoleRepository roles, IManifestRepository manifests,
+    public MandatoryPolicyAppService(AdministratorGuard guard, IAdminOperationAccess access, IRoleRepository roles, IManifestRepository manifests,
         MandatoryPlans plans, IdentitySecurityLogManager audit, IGuidGenerator ids, DelegationAccess delegation)
     {
+        this.guard = guard;
         this.access = access;
         this.delegation = delegation;
         this.roles = roles;
@@ -48,12 +51,20 @@ public class MandatoryPolicyAppService : ApplicationService, IMandatoryPolicyApp
         UpdateMandatoryPolicyInput input, CancellationToken ct)
     {
         await access.RequireOperationAsync<IMandatoryPolicyAppService>(ct);
+        await guard.LockAsync(ct);
         await delegation.RequireUnrestrictedAsync(ct);
         if (!await manifests.LockApplicationAsync(application, ct)) throw new BusinessException(IamErrorCodes.Missing);
         var (manifest, current) = await ReadAsync(application, module, resource, ct);
         if (!input.Version.HasValue || !input.MaximumLevel.HasValue || string.IsNullOrWhiteSpace(input.Executor) ||
             !plans.Available(application, module, resource, manifest).ContainsKey(input.Executor))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
+        if (current != null && current.Version == input.Version &&
+            (current.Executor != input.Executor || current.CompanyId != input.CompanyId ||
+                input.MaximumLevel > current.MaximumLevel))
+        {
+            var held = await delegation.BeneficiaryFeaturesAsync(application, ct);
+            await delegation.RequireAsync(!held.Any(role => role.UsesResource(manifest, resource)));
+        }
         var policy = current ?? new MandatoryPolicy(ids.Create(), application, module, resource);
         var before = Describe(policy);
         policy.Replace(input.Version.Value, input.Executor, input.CompanyId, input.MaximumLevel.Value);

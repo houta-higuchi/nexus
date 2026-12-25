@@ -55,6 +55,45 @@ public sealed class EfCoreDelegationRepository : IDelegationRepository, ITransie
         return !await ManagementRoles(db).ContainsAsync(roleId, ct);
     }
 
+    public async Task<List<RoleFeatures>> FeaturesAsync(string application, Guid[] roles, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.RoleFeatures.AsNoTracking()
+            .Where(r => r.Application == application && roles.Contains(r.RoleId)).ToListAsync(ct);
+    }
+
+    public async Task<bool> HasOtherRolesAsync(string application, string[] features, Guid[] allowed, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.RoleFeatures.AnyAsync(r => r.Application == application && !allowed.Contains(r.RoleId) &&
+            r.Features.Any(feature => features.Contains(feature)), ct);
+    }
+
+    public async Task<Guid[]> PolicyRolesAsync(string application, string scope, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.RoleFeatures.FromSqlInterpolated($"""
+            SELECT r.* FROM "RoleFeatures" r
+            WHERE r."Application" = {application}
+            AND EXISTS (SELECT FROM jsonb_each_text(r."Ranges") p WHERE p.value = {scope})
+            """).Select(r => r.RoleId).ToArrayAsync(ct);
+    }
+
+    public async Task<Guid[]> BeneficiaryRolesAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var direct = db.Set<IdentityUserRole>().Where(m => m.UserId == userId).Select(m => m.RoleId);
+        // Include scheduled grants. Editing a role before its start must not bypass the guard.
+        var scoped = db.ScopedRoleAssignments.Where(a => a.UserId == userId && a.RevokedAt == null &&
+            (a.EndsAt == null || now < a.EndsAt)).Select(a => a.RoleId);
+        var inherited = from member in db.UserMemberships
+                        from position in db.Positions.Where(p => member.PositionIds.Contains(p.Id))
+                        from roleId in position.RoleIds
+                        where member.UserId == userId && position.Enabled
+                        select roleId;
+        return await direct.Union(scoped).Union(inherited).ToArrayAsync(ct);
+    }
+
     public async Task<bool> HasRolesAsync(Guid userId, string[] roles, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();

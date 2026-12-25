@@ -36,6 +36,21 @@ public sealed class RowContext
         return null;
     }
 
+    public bool AffectsMembership(Guid moved, Guid? parent, Guid[] memberships)
+    {
+        // Moving an ancestor can change a dynamic factory binding. Attaching a branch
+        // anywhere below a membership can enlarge its subtree.
+        if (memberships.Length == 0) return false;
+        if (Subtree(moved).Intersect(memberships).Any()) return true;
+        var seen = new HashSet<Guid>();
+        while (parent is Guid id)
+        {
+            if (memberships.Contains(id) || !seen.Add(id) || !nodes.TryGetValue(id, out var node)) return true;
+            parent = node.ParentId;
+        }
+        return false;
+    }
+
     public Guid[] Subtree(Guid? root)
     {
         if (root == null || !nodes.ContainsKey(root.Value)) return [];

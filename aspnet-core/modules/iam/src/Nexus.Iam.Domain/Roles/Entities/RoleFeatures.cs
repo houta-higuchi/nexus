@@ -102,6 +102,32 @@ public sealed class RoleFeatures
         }
     }
 
+    // A changed predicate can be incomparable with its predecessor. Require an independent
+    // editor unless the candidate only removes grants or reduces a known read level.
+    public bool MayExpand(string[] features, Dictionary<string, string> scopes, Dictionary<string, string> reads)
+    {
+        var current = ReadScopes();
+        return features.Except(_features).Any() ||
+            scopes.Any(pair => current.GetValueOrDefault(pair.Key) != pair.Value) ||
+            reads.Any(pair => pair.Value != "hidden" && current.GetValueOrDefault(pair.Key) != pair.Value &&
+                !(pair.Value == "masked" && current.GetValueOrDefault(pair.Key) == "plain"));
+    }
+
+    public bool UsesResource(JsonElement manifest, string resource)
+    {
+        var settings = ReadScopes();
+        foreach (var api in manifest.GetProperty("apis").EnumerateArray())
+        foreach (var use in api.GetProperty("uses").EnumerateArray())
+        {
+            if (use.GetProperty("resource").GetString() != resource ||
+                !use.TryGetProperty("contributingFeatures", out var contributors)) continue;
+            var operation = api.GetProperty("operation").GetString()!;
+            if (contributors.EnumerateArray().Any(feature => settings.ContainsKey(
+                ScopeKey(feature.GetString()!, operation, use)))) return true;
+        }
+        return false;
+    }
+
     public string Revision(List<PermissionManifest> manifests, IReadOnlyList<RowPolicy> policies)
     {
         var current = $"{PermissionManifest.CatalogRevision(manifests)}.{Version}";

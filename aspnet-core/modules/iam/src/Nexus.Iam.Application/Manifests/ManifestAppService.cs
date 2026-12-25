@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Roles;
+using Nexus.Iam.Users;
 using Nexus.Iam.Auditing;
 using Volo.Abp.Identity;
 using Nexus.Iam.Errors;
@@ -17,6 +18,7 @@ namespace Nexus.Iam.Manifests;
 
 public class ManifestAppService : ApplicationService, IManifestAppService
 {
+    private readonly AdministratorGuard guard;
     private readonly DelegationAccess delegation;
     private readonly IManifestRepository _repository;
     private readonly IRoleRepository _roles;
@@ -24,9 +26,10 @@ public class ManifestAppService : ApplicationService, IManifestAppService
     private readonly IConfiguration _configuration;
     private readonly IdentitySecurityLogManager _audit;
 
-    public ManifestAppService(DelegationAccess delegation, IManifestRepository repository, IAdminOperationAccess access, IConfiguration configuration,
+    public ManifestAppService(AdministratorGuard guard, DelegationAccess delegation, IManifestRepository repository, IAdminOperationAccess access, IConfiguration configuration,
         IdentitySecurityLogManager audit, IRoleRepository roles)
     {
+        this.guard = guard;
         this.delegation = delegation;
         _repository = repository;
         _access = access;
@@ -167,7 +170,6 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         OverrideManifestInput input, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
-        await delegation.ApplicationAsync(application, ct);
         return await ApplyAsync(application, module, new BatchOverrideInput(input.Revision, [code], input.Subjects,
             input.Disabled, input.LinkedFeatures), false, ct);
     }
@@ -177,13 +179,14 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         BatchOverrideInput input, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
-        await delegation.ApplicationAsync(application, ct);
         return await ApplyAsync(application, module, input, true, ct);
     }
 
     private async Task<RevisionDto> ApplyAsync(string application, string module,
         BatchOverrideInput input, bool batch, CancellationToken ct)
     {
+        await guard.LockAsync(ct);
+        var boundary = await delegation.ApplicationAsync(application, ct);
         if (!await _repository.LockApplicationAsync(application, ct))
             throw new BusinessException(IamErrorCodes.Missing);
         var active = await _repository.CurrentAsync(application, ct);
@@ -193,6 +196,7 @@ public class ManifestAppService : ApplicationService, IManifestAppService
             throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var next = current.Override(input.Codes, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1),
             input.LinkedFeatures, resetSubjects: !batch);
+        await delegation.RequireApiChangeAsync(current, next, input.Codes, boundary, ct);
         await _repository.AddAsync(next);
         await _audit.SaveAsync(new AdminSecurityLogContext
         {

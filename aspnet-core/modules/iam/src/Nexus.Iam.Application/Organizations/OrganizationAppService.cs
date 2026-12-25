@@ -4,7 +4,6 @@ using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
 using Nexus.Iam.Roles;
 using Nexus.Iam.Users;
-using Volo.Abp.Authorization;
 using Volo.Abp.Users;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Guids;
@@ -74,6 +73,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
     public virtual async Task MoveAsync(Guid id, MoveOrganizationInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
+        await guard.LockAsync(ct);
         var tree = await repository.LockBranchAsync(id, input.ParentId, ct);
         var node = tree.Require(id);
         var scope = await delegation.CurrentAsync(ct);
@@ -84,6 +84,17 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         var before = Describe(node);
         if (scope != null)
             await delegation.RequireAsync(input.ParentId is { } parent && scope.OrganizationIds.Contains(parent));
+        if (node.ParentId != input.ParentId)
+        {
+            var member = await repository.GetMembershipAsync(actor.GetId(), ct);
+            if (scope != null || member.OrganizationIds.Length != 0)
+            {
+                var context = new RowContext(actor.GetId(), member.PrimaryId, await roles.HierarchyAsync(ct), time);
+                var branch = context.Subtree(id);
+                await delegation.RequireAsync((scope == null || !branch.Except(scope.OrganizationIds).Any()) &&
+                    !context.AffectsMembership(id, input.ParentId, member.OrganizationIds));
+            }
+        }
         tree.Move(id, input.ParentId);
         await RecordAsync("OrganizationMoved", id, before, Describe(node));
     }
@@ -128,6 +139,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
 
     private async Task ChangeMembershipAsync(Guid userId, SetMembershipInput input, Guid[]? positionIds, CancellationToken ct)
     {
+        await guard.LockAsync(ct);
         var scope = await delegation.UserAsync(userId, ct);
         var tree = await repository.LockAssignmentsAsync(input.OrganizationIds, ct);
         var member = await repository.GetMembershipAsync(userId, ct);
@@ -141,8 +153,10 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         var positions = await repository.PositionsAsync(positionIds ?? member.PositionIds, ct);
         if (positionIds == null)
             positions = positions.Where(p => p.Enabled && input.OrganizationIds.Contains(p.OrganizationId)).ToArray();
-        if (userId == actor.GetId() && positions.Any(p => !member.PositionIds.Contains(p.Id)))
-            throw new AbpAuthorizationException();
+        if (userId == actor.GetId())
+            await delegation.RequireAsync(!input.OrganizationIds.Except(member.OrganizationIds).Any() &&
+                (input.PrimaryId == null || input.PrimaryId == member.PrimaryId) &&
+                positions.All(p => member.PositionIds.Contains(p.Id)));
         member.Transfer(tree, input.OrganizationIds, input.PrimaryId, positions);
         if (input.Version == 0) await repository.AddMembershipAsync(member);
         else
@@ -187,8 +201,7 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         await repository.LockAssignmentsAsync([], ct);
         var position = (await repository.PositionsAsync([id], ct)).Single();
         var holder = await repository.GetMembershipAsync(actor.GetId(), ct);
-        if (holder.PositionIds.Contains(id) && input.RoleIds.Except(position.RoleIds).Any())
-            throw new AbpAuthorizationException();
+        await delegation.RequireAsync(!holder.PositionIds.Contains(id) || !input.RoleIds.Except(position.RoleIds).Any());
         await RequireRolesAsync(input.RoleIds, ct);
         var before = Describe(position);
         position.SetRoles(input.RoleIds, input.Version);
