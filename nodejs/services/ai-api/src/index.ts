@@ -78,3 +78,4 @@ export function createApp(probe: Probe = syntheticProbe, setup: SetupAgent | nul
 }
 
 export { createAgentModel } from './model.js';
+export { createAdminApp } from './admin.js';

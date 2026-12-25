@@ -1,0 +1,67 @@
+import {
+  Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
+  ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
+} from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { createToolCatalog } from '@nexus/tool-core';
+import type { FastifyRequest } from 'fastify';
+
+type Principal = { sub: string; permissions: readonly string[] };
+type AdminSession = (token: string) => Promise<Principal | null>;
+type Catalog = ReturnType<typeof createToolCatalog>;
+type Request = FastifyRequest & { principal: Principal };
+
+@Injectable()
+class AdminGuard {
+  constructor(@Inject('AdminSession') private readonly session: AdminSession) {}
+
+  async canActivate(context: ExecutionContext) {
+    const request = context.switchToHttp().getRequest<Request>();
+    const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
+    if (!token) throw new UnauthorizedException();
+    const user = await this.session(token).catch(error => {
+      if (error instanceof ForbiddenException) throw error;
+      throw new ServiceUnavailableException();
+    });
+    if (!user?.sub) throw new UnauthorizedException();
+    if (!Array.isArray(user.permissions) || !user.permissions.includes('AiAdmin.Access')) {
+      throw new ForbiddenException();
+    }
+    request.principal = user;
+    return true;
+  }
+}
+
+@Controller('api/ai-admin')
+@UseGuards(AdminGuard)
+class AdminController {
+  constructor(@Inject('ToolCatalog') private readonly catalog: Catalog) {}
+
+  @Get('tools')
+  tools(@Req() request: Request) {
+    const result = this.catalog.directory(request.principal);
+    if (!result) throw new ForbiddenException();
+    return result;
+  }
+}
+
+@Module({})
+class AdminModule {}
+
+export function createAdminApp({ session, catalog = createToolCatalog() }: {
+  session: AdminSession; catalog?: Catalog;
+}) {
+  const adapter = new FastifyAdapter({ bodyLimit: 1024 });
+  adapter.getInstance().addHook('onRequest', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+  return NestFactory.create<NestFastifyApplication>({
+    module: AdminModule,
+    controllers: [AdminController],
+    providers: [
+      { provide: 'AdminSession', useValue: session },
+      { provide: 'ToolCatalog', useValue: catalog },
+    ],
+  }, adapter, { logger: false, abortOnError: false });
+}

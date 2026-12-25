@@ -86,3 +86,7 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 - `POST /probe/runs/{id}/commands` 接受 `{"requestId":"s","action":"steer","text":"仅限白班"}`。换为 `followUp` 排队追问，启动后以返回的 `commandId` 查询独立 Run。取消使用 `{"requestId":"stop","action":"cancel"}`，以终态事件或快照确认。各命令独立使用请求标识。
 
 本地单进程仅保留每次执行最近四帧。详见[实验结果和限制](../docs/ai/assistant/changes/0008-04-stream.md)。
+
+## AI Admin 只读能力目录
+
+构建后执行 `node --test services/ai-api/test/admin.test.mjs` 验证 [NestJS 管理入口](services/ai-api/src/admin.ts)。`createAdminApp({ session, catalog })` 接受独立管理会话校验器和当前 Local 目录，逐次检查入口与读取权限。仅 `node services/ai-api/test/admin-demo.mjs` 显式提供本地合成登录，见[运行说明](../apps/ai-admin/README.md)和[工具契约](../docs/ai/tool/openapi.yaml)。默认宿主不开放管理操作。

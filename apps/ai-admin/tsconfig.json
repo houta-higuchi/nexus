@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "@vben-core/shared/constants": ["./vendor/vben/globals.ts"],
+      "@vben-core/shared/utils": ["./vendor/vben/cn.ts"]
+    }
+  },
+  "include": ["vite.config.ts", "src/**/*.ts", "src/**/*.vue", "vendor/**/*.vue", "vendor/**/*.ts"]
+}
