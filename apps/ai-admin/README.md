@@ -65,8 +65,10 @@ corepack pnpm build
 
 使用上文 managed 双入口和管理账号，打开“模型管理”。演示账号具有 `AiAdmin.Models.Manage`。页面使用私有 Vben Page 和 Ant Design Vue，当前 Vben 子集未导出表单钩子。
 
-1. 自动推理的主用选择 sample-pro，备用选择 sample-fast。部署选项按提供方、模型、部署排列。shared 的并发改为 1，把 sample-pro 输入单价改为 3。会话每次预留 32,000 Token。
+1. 自动推理的主用选择 sample-pro，备用选择 sample-fast。部署选项按提供方、模型、部署排列。shared 的并发改为 1，把 sample-pro 输入单价改为 3。合成会话预留至少 32,000，较长输入按实际字节加最大输出预留。
 2. 保存草稿、测试能力、发布配置。在个人会话选择通用助手，使用自动模式问“如何准备会议”。刷新管理页，按 Run 核对 sample-pro 的计价修订、Token、费用来源和耗时。
 3. 回滚至版本 1 再发问，比较两次记录。紧急停用 sample-fast 后，刷新个人会话目录，通用助手的快速选项不可用。恢复需单独操作。
 
 部署与价格仅使用隔离样本，重启即清空。见[接口](../../docs/ai/model/openapi.yaml)与[生效规则](../../docs/ai/model/design.md)。本目录单独执行 `node --test test/models.test.mjs` 可在 Chrome 验证双入口。
+
+助手、技能和模型编辑控件分别隔离在各页同级的 Editor.vue。表单字段与校验沿用各自 config 目录。技能目录重试期间禁止重复提交，退出后丢弃在途响应。

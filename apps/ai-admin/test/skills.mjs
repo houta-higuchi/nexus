@@ -3,7 +3,21 @@ import assert from 'node:assert/strict';
 export async function publishSkill(page) {
   const link = page.getByRole('link', { name: '技能管理' });
   assert.equal(await link.count(), 1);
+  const retry = page.getByRole('button', { name: /^重\s*试$/ });
+  const received = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let attempts = 0;
+  await page.route('**/api/ai-admin/skills', async route => {
+    if (++attempts === 1) return route.fulfill({ status: 503 });
+    received.resolve();
+    await release.promise;
+    await route.continue();
+  }, { times: 2 });
   await link.click();
+  await retry.click();
+  await received.promise;
+  try { assert.equal(await retry.isDisabled(), true); }
+  finally { release.resolve(); }
   const click = name => page.getByRole('button', { name, exact: true }).click();
   await click('复制 fault-check');
   await page.getByLabel('绑定 repair').check();

@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import Editor from './Editor.vue';
 import { computed, onMounted, ref } from 'vue';
-import { Alert, Button, Input, Result, Spin, Textarea } from 'ant-design-vue';
+import { Alert, Button, Result, Spin } from 'ant-design-vue';
 import { Page } from '../../../vendor/vben/page';
 import { signOut } from '../../api';
-import { changeAssistant, getAssistants, type Action, type AssistantRelease, type Draft, type Mode } from '../../assistants';
+import { changeAssistant, getAssistants, type Action, type AssistantRelease } from '../../assistants';
+import { draft, fields, valid } from './config/form';
 import { audiences, labels, modes } from './config/options';
 
 const rows = ref<AssistantRelease[]>([]);
@@ -11,32 +13,18 @@ const busy = ref(false);
 const error = ref('');
 const notice = ref('');
 const selected = ref<AssistantRelease>();
-const id = ref('');
-const name = ref('');
-const prompt = ref('');
-const audience = ref<Draft['audience']>('all');
-const choices = ref<Mode[]>([]);
-const draft = computed<Draft>(() => ({
-  name: name.value, prompt: prompt.value, audience: audience.value,
-  models: choices.value.map(mode => mode === 'sample-pro' ? { model: mode } : mode),
-}));
-const valid = computed(() => /^[a-z][a-z0-9-]{0,31}$/.test(id.value) && name.value.trim() && prompt.value.trim()
-  && (selected.value || !rows.value.some(row => row.assistantId === id.value)));
+const form = ref(fields());
 const saved = computed(() => {
   const last = selected.value?.draft;
-  return last && last.name === name.value && last.prompt === prompt.value && last.audience === audience.value
-    && JSON.stringify(last.models) === JSON.stringify(draft.value.models);
+  const value = draft(form.value);
+  return last && last.name === value.name && last.prompt === value.prompt && last.audience === value.audience
+    && JSON.stringify(last.models) === JSON.stringify(value.models);
 });
 
 function edit(row?: AssistantRelease) {
   notice.value = '';
   selected.value = row;
-  const data = row?.draft ?? (row?.active ? row.versions[row.active - 1] : row?.versions.at(-1));
-  id.value = row?.assistantId ?? '';
-  name.value = data?.name ?? '';
-  prompt.value = data?.prompt ?? '';
-  audience.value = data?.audience ?? 'all';
-  choices.value = data?.models.map(mode => typeof mode === 'string' ? mode : mode.model) ?? ['auto', 'fast'];
+  form.value = fields(row);
 }
 
 function denied() {
@@ -67,12 +55,12 @@ async function change(action: Action, version?: number) {
   notice.value = '';
   try {
     const status = await changeAssistant({
-      assistantId: id.value, revision: selected.value?.revision ?? 0, action, version,
-      draft: action === 'save' ? draft.value : undefined,
+      assistantId: form.value.id, revision: selected.value?.revision ?? 0, action, version,
+      draft: action === 'save' ? draft(form.value) : undefined,
     });
     if (status === 401) return location.replace('/bff/login');
     if (status === 403) return denied();
-    if (status === 200) return await load(id.value);
+    if (status === 200) return await load(form.value.id);
     notice.value = status === 409 ? '版本已变化或测试未通过，请刷新核对' : '请核对输入、准入范围与请求大小';
   } catch {
     notice.value = '操作结果未知，请刷新核对';
@@ -122,26 +110,10 @@ onMounted(() => load());
           <h2 v-else>{{ selected?.versions.length ? '已停用' : '尚未发布' }}</h2>
           <Button v-if="selected?.active" danger :disabled="busy" @click="change('disable')">紧急停用</Button>
         </div>
-        <div class="fields">
-          <label>助手标识<Input v-model:value="id" :disabled="busy || !!selected" :maxlength="32"
-            placeholder="小写字母开头，可含数字和连字符" /></label>
-          <label>助手名称<Input v-model:value="name" :disabled="busy" :maxlength="32" /></label>
-          <label class="wide">提示词<Textarea v-model:value="prompt" :disabled="busy" :rows="3" :maxlength="200"
-            placeholder="请输入合成提示词，最多 200 字" /></label>
-          <label>准入范围
-            <select v-model="audience" :disabled="busy || id === 'repair'">
-              <option v-for="(label, key) in audiences" :key="key" :value="key">{{ label }}</option>
-            </select>
-          </label>
-          <fieldset><legend>允许模型</legend>
-            <label v-for="(label, mode) in modes" :key="mode">
-              <input v-model="choices" type="checkbox" :value="mode" :disabled="busy || mode === 'auto'" />{{ label }}
-            </label>
-          </fieldset>
-        </div>
+        <Editor v-model="form" :busy :selected />
         <Alert v-if="notice" type="warning" :message="notice" />
         <div class="actions">
-          <Button :disabled="busy || !valid || !!saved" @click="change('save')">保存草稿</Button>
+          <Button :disabled="busy || !valid(form, selected, rows) || !!saved" @click="change('save')">保存草稿</Button>
           <Button :disabled="busy || !saved" @click="change('test')">测试草稿</Button>
           <Button type="primary" :disabled="busy || !saved || !selected?.preview" @click="change('publish')">发布草稿</Button>
         </div>
@@ -172,12 +144,6 @@ onMounted(() => load());
 </template>
 
 <style scoped>
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 18px 0; }
-.wide { grid-column: 1 / -1; }
-select { display: block; width: 100%; border: 1px solid hsl(var(--border)); border-radius: 6px; padding: 6px; }
-fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
-fieldset label { display: inline-block; margin-right: 10px; }
 section { margin-top: 12px; padding-top: 12px; border-top: 1px solid hsl(var(--border)); }
 .actions { margin-top: 12px; }
-@media (max-width: 620px) { .fields { grid-template-columns: minmax(0, 1fr); } }
 </style>
