@@ -1,6 +1,6 @@
 # Nexus 企业 AI 助手 · NestJS 后端
 
-这里是 Nexus 的 Node.js 工作区。使用 TypeScript、NestJS 和 Fastify 承载 AI 服务，计划以 Pi Agent Core 驱动主 Agent。首个正式里程碑是从 File Admin 选择文件提问，并通过回答中的引用打开对应版本的原文。
+这里是 Nexus 的 Node.js 工作区。使用 TypeScript、NestJS 和 Fastify 承载 AI 服务，在合成环境以 Pi Agent Core 驱动主 Agent。首个正式里程碑是从 File Admin 选择文件提问，并通过回答中的引用打开对应版本的原文。
 
 **当前状态**　Phase 0 的合成查询由 `services/ai-api` 装配 `modules/probe`。仅监听本地回环地址，未接入真实 IAM、File、模型或数据库。
 
@@ -28,7 +28,7 @@
 
 ## 本地开发与验证
 
-在本目录使用 Node.js 24.19.0 和 pnpm 10.33.4。使用 nvm 时运行 `nvm use`，使用 Corepack 时运行 `corepack enable`。工作区锁定 TypeScript 5.9.3、NestJS 12.7.6、Fastify 5.12.10。Pi Agent Core 和 Pi AI 使用 `@earendil-works` 下的 1.11.0，当前仅作为根开发依赖锁定，使用时由适配包直接声明。
+在本目录使用 Node.js 24.19.0 和 pnpm 10.33.4。使用 nvm 时运行 `nvm use`，使用 Corepack 时运行 `corepack enable`。工作区锁定 TypeScript 5.9.3、NestJS 12.7.6、Fastify 5.12.10。Pi Agent Core 和 Pi AI 使用 `@earendil-works` 下的 1.11.0，由 `packages/agent-runtime` 直接声明。
 
 干净检出后执行以下命令。类型检查和测试依赖构建生成的声明及 JS 文件。
 
@@ -36,6 +36,7 @@
 pnpm install --frozen-lockfile
 pnpm --filter @nexus/probe-contracts build
 pnpm --filter @nexus/probe-core build
+pnpm --filter @nexus/agent-runtime build
 pnpm --filter @nexus/ai-api build
 pnpm build
 pnpm typecheck
@@ -53,3 +54,9 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 - `pnpm build` 先执行依赖检查，再按包关系构建。单包 `build` 使用 `tsc -b`，会按工程引用补建依赖。
 - `pnpm test` 运行所有包和依赖规则样例。单独运行契约或实现的单元测试可使用 `pnpm --filter @nexus/probe-core test` 等命令。宿主 HTTP 装配测试用 `pnpm --filter @nexus/ai-api test`，需要能绑定本地随机端口。
 - 新包使用独立 `package.json`、`tsconfig.json` 和 `src/`，通过 `exports` 的根入口公开编译产物。沿用示例包的 `build`、`typecheck`、`test` 脚本，内部依赖同时登记 `workspace:*` 与 `references`。静态检查按上表目录发现包，结合 dependency-cruiser 的编译前依赖图检查源码与清单。
+
+## Pi 动态工具原型
+
+按上面的步骤构建后，运行 `pnpm --filter @nexus/agent-runtime test` 和 `pnpm --filter @nexus/ai-api test`。前者捕获同一 Run 每轮送往受控模型的指令、工具 Schema 和历史，后者从本地 HTTP 入口验证实际设备查询、拒绝调用及 Pi 的流式事件。
+
+`createApp(probe, setup)` 在每个请求中向 `setup` 提供设备工具。测试注入本地模型、逐轮上下文和事件接收器后，`POST /probe/agent` 接受与 `/probe` 相同的编号，返回完整合成答案。默认启动不提供受控模型，该路径返回 404。此处只观察进程内事件，未对外推送模型文本。见[原型记录](../docs/ai/assistant/changes/0006-02-pi.md)。

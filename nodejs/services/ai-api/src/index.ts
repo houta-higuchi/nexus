@@ -1,13 +1,44 @@
 import 'reflect-metadata';
-import { BadRequestException, Body, Controller, HttpCode, Inject, Module, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, HttpCode, Inject, Module, Post, NotFoundException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PROBE, isProbeQuery, type Probe } from '@nexus/probe-contracts';
+import { runAgent, type AgentPorts, type RuntimeTool } from '@nexus/agent-runtime';
 import { syntheticProbe } from '@nexus/probe-core';
+
+type SetupAgent = (device: RuntimeTool) => AgentPorts;
+const SETUP_AGENT = Symbol('SetupAgent');
+
+function deviceTool(probe: Probe): RuntimeTool {
+  return {
+    name: 'device_limit',
+    description: '查询合成设备温度上限（摄氏度）',
+    parameters: {
+      type: 'object', properties: { code: { type: 'string', pattern: '^E[0-9]{3}$' } },
+      required: ['code'], additionalProperties: false,
+    },
+    async execute(input) {
+      if (!isProbeQuery(input)) throw new Error('设备编号无效');
+      return JSON.stringify(await probe.query(input));
+    },
+  };
+}
 
 @Controller('probe')
 class ProbeController {
-  constructor(@Inject(PROBE) private readonly probe: Probe) {}
+  constructor(
+    @Inject(PROBE) private readonly probe: Probe,
+    @Inject(SETUP_AGENT) private readonly setup: SetupAgent | null,
+  ) {}
+
+  @Post('agent')
+  @HttpCode(200)
+  async agent(@Body() input: unknown) {
+    if (!this.setup) throw new NotFoundException();
+    if (!isProbeQuery(input)) throw new BadRequestException();
+    const ports = this.setup(deviceTool(this.probe));
+    return { answer: await runAgent(input.code, ports) };
+  }
 
   @Post()
   @HttpCode(200)
@@ -20,9 +51,9 @@ class ProbeController {
 @Module({ controllers: [ProbeController] })
 class ApiModule {}
 
-export function createApp(probe: Probe = syntheticProbe) {
+export function createApp(probe: Probe = syntheticProbe, setup: SetupAgent | null = null) {
   return NestFactory.create<NestFastifyApplication>(
-    { module: ApiModule, providers: [{ provide: PROBE, useValue: probe }] },
+    { module: ApiModule, providers: [{ provide: PROBE, useValue: probe }, { provide: SETUP_AGENT, useValue: setup }] },
     new FastifyAdapter({ bodyLimit: 1024 }),
     { logger: false, abortOnError: false },
   );
