@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Manifests;
+using Nexus.Iam.Machines;
 using Nexus.Iam.Organizations;
 using Nexus.Iam.Roles;
 using Nexus.Iam.Sessions;
@@ -13,6 +14,11 @@ public class IamDbContext : AbpDbContext<IamDbContext>
 {
     public IamDbContext(DbContextOptions<IamDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<MachineIdentity> Machines
+    {
+        get { return Set<MachineIdentity>(); }
     }
 
     public DbSet<RoleFeatures> RoleFeatures

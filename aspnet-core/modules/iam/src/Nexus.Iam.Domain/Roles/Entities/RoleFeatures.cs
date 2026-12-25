@@ -14,6 +14,7 @@ public sealed class RoleFeatures
     private string[] _features;
     private long _version;
     private string? _ranges;
+    private string[]? _machineSubjects;
 
     public RoleFeatures(Guid roleId, string roleName, string application)
     {
@@ -27,6 +28,7 @@ public sealed class RoleFeatures
     public string RoleName { get { return _roleName; } }
     public string Application { get { return _application; } }
     public string[] Features { get { return _features.ToArray(); } }
+    public string[]? MachineSubjects { get { return _machineSubjects?.ToArray(); } }
     public long Version { get { return _version; } }
 
     public string? Ranges { get { return _ranges; } }
@@ -55,11 +57,14 @@ public sealed class RoleFeatures
         return contributions;
     }
 
+    public static bool SupportsMachine(string kind) =>
+        kind is "service" or "external" or "factoryGateway" or "device";
+
     public string Revision(List<PermissionManifest> manifests) =>
         $"{PermissionManifest.CatalogRevision(manifests)}.{Version}";
 
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
-        Dictionary<string, string> scopes)
+        Dictionary<string, string> scopes, string[]? machineSubjects = null)
     {
         if (RoleName == AdministratorGuard.Role) throw new BusinessException(RoleErrorCodes.ProtectedRole);
         if (revision != Revision(manifests)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -71,6 +76,10 @@ public sealed class RoleFeatures
         if (scopes.Any(pair => !contributions.TryGetValue(pair.Key, out var feature) || !features.Contains(feature) ||
             pair.Value is not ("self" or "organization" or "subtree" or "all")))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
+        if (machineSubjects is { Length: > 0 } &&
+            (machineSubjects.Any(kind => !SupportsMachine(kind)) || scopes.ContainsValue("self")))
+            throw new BusinessException(IamErrorCodes.InvalidRequest);
+        _machineSubjects = machineSubjects?.Distinct().Order(StringComparer.Ordinal).ToArray();
         _ranges = scopes.Count == 0 ? null : JsonSerializer.Serialize(scopes);
         _features = features.Distinct().Order(StringComparer.Ordinal).ToArray();
         _version = checked(_version + 1);
