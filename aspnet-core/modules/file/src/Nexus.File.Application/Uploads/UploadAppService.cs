@@ -1,3 +1,4 @@
+using Nexus.File.Permissions;
 using Nexus.File.Tags;
 using Nexus.File.Directories;
 using Nexus.File.Tasks;
@@ -12,7 +13,6 @@ using Nexus.File.Files;
 using Nexus.File.Storage;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
-using Volo.Abp.Authorization;
 using Volo.Abp.Content;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Guids;
@@ -80,16 +80,16 @@ public class UploadAppService : ApplicationService, IUploadAppService
     public virtual async Task<UploadLookupDto> CreateAsync(CreateUploadInput input, CancellationToken ct)
     {
         AuthorizeUpload();
-        if (string.IsNullOrWhiteSpace(input.OriginalFileName) || input.FileSize == null ||
-            input.Sha256 != null && (input.Sha256.Length != 64 || !input.Sha256.All(char.IsAsciiHexDigit)))
-            throw new BusinessException(UploadErrorCodes.InvalidUpload);
+        var size = input.RequireFileSize();
         var metadata = input.Metadata ?? new UploadMetadataInput(null, null, null);
-        UploadPublication.ValidateMetadata(metadata);
+        UploadMetadataInput.ValidateMetadata(metadata);
         var key = RequestKey(metadata.RequestId);
-        var snapshot = JsonSerializer.Serialize(new
+        var request = JsonSerializer.SerializeToNode(new
         {
             input.OriginalFileName, input.FileSize, Sha256 = input.Sha256?.ToLowerInvariant(), Metadata = metadata
-        }, JsonSerializerOptions.Web);
+        }, JsonSerializerOptions.Web)!;
+        if (input.ContentType != null) request["contentType"] = input.ContentType;
+        var snapshot = request.ToJsonString();
         StorageInstance storage;
         using (var read = _units.Begin(requiresNew: true, isTransactional: true))
         {
@@ -100,7 +100,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             await read.CompleteAsync(ct);
         }
         var session = UploadSession.Multipart(_ids.Create(), storage.Id, input.OriginalFileName,
-            input.FileSize.Value, JsonSerializer.Serialize(metadata, JsonSerializerOptions.Web), input.Sha256);
+            size, JsonSerializer.Serialize(metadata, JsonSerializerOptions.Web), input.Sha256, input.ContentType);
         await _multipart.InitiateAsync(storage, session, ct);
         var committing = false;
         try
@@ -167,7 +167,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
                 }
             }.WithTags(input.Tags ?? current.Tags);
         }
-        UploadPublication.ValidateMetadata(updated);
+        UploadMetadataInput.ValidateMetadata(updated);
         await ValidateTargetAsync(updated, ct);
         session.CorrectMetadata(JsonSerializer.Serialize(updated, JsonSerializerOptions.Web), _clock.Now, _retention);
         var parts = await OrderedPartsAsync(uploadId, ct);
@@ -207,7 +207,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             try
             {
                 var session = await LockOwnedAsync(request.Id, ct);
-                result = Describe(session, await OrderedPartsAsync(session.Id, ct));
+                result = await DescribeProgressAsync(session, ct);
             }
             catch (BusinessException error) when (error.Code == UploadErrorCodes.UploadMissing)
             {
@@ -228,10 +228,22 @@ public class UploadAppService : ApplicationService, IUploadAppService
         AuthorizeUpload();
         using var unit = _units.Begin(requiresNew: true, isTransactional: true);
         var session = await LockOwnedAsync(uploadId, ct);
-        var parts = await OrderedPartsAsync(uploadId, ct);
+        var result = await DescribeProgressAsync(session, ct);
         await unit.CompleteAsync(ct);
-        return Describe(session, parts);
+        return result;
     }
+
+    private async Task<UploadLookupDto> DescribeProgressAsync(UploadSession session, CancellationToken ct)
+    {
+        var parts = await OrderedPartsAsync(session.Id, ct);
+        var interrupted = session.StatusAt(_clock.Now, _retention) == "Merging" &&
+            !session.HasMergeLease(_clock.Now) && !await HasMergeTaskAsync(session.Id, ct);
+        return Describe(session, parts, interrupted: interrupted);
+    }
+
+    private Task<bool> HasMergeTaskAsync(Guid uploadId, CancellationToken ct) =>
+        _tasks.AnyAsync(t => t.Type == nameof(FileTaskGroup.UploadMerge) && t.TargetId == uploadId &&
+            (t.Status == "Pending" || t.Status == "Running"), ct);
 
     public virtual async Task UploadPartAsync(Guid uploadId, int partNumber, IRemoteStreamContent content,
         CancellationToken ct)
@@ -326,6 +338,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
         UploadSession session;
         UploadPart[] parts;
         bool recovering;
+        Guid? lease = null;
         using (var unit = _units.Begin(requiresNew: true, isTransactional: true))
         {
             session = await LockOwnedAsync(uploadId, ct);
@@ -335,10 +348,10 @@ public class UploadAppService : ApplicationService, IUploadAppService
             storage = await _instances.RequireWritableAsync(session.StorageId, ct);
             parts = await OrderedPartsAsync(uploadId, ct);
             if (session.MultipartSize != null && session.Status is "Merging" or "Merged" &&
-                await _tasks.AnyAsync(t => t.Type == nameof(FileTaskGroup.UploadMerge) && t.FileId == uploadId &&
-                    (t.Status == "Pending" || t.Status == "Running"), ct))
+                await HasMergeTaskAsync(uploadId, ct))
                 return Describe(session, parts, "Merging");
 
+            if (session.HasMergeLease(_clock.Now)) return Describe(session, parts);
             if (!recovering) session.BeginMerge(parts, _clock.Now, _retention);
             if (_options.AsyncCompletion && session.MultipartSize != null && session.Status == "Merging")
             {
@@ -347,65 +360,82 @@ public class UploadAppService : ApplicationService, IUploadAppService
                 await unit.CompleteAsync(ct);
                 return Describe(session, parts);
             }
+            if (session.Status == "Merging")
+            {
+                lease = _ids.Create();
+                session.ClaimMerge(lease.Value, _clock.Now);
+            }
             await unit.CompleteAsync(ct);
         }
 
-        string digest;
-        if (recovering)
+        try
         {
-            var verified = await _provider.GetVerifiedDigestAsync(storage, session, parts, ct);
-            if (verified == null && ordinary != null && session.Status == "Uploading")
+            string digest;
+            if (lease.HasValue)
             {
-                try
+                var verified = recovering ? await _provider.GetVerifiedDigestAsync(storage, session, parts, ct) : null;
+                digest = verified ?? await _multipart.CompleteAsync(storage, session, parts, ct);
+            }
+            else
+            {
+                var verified = await _provider.GetVerifiedDigestAsync(storage, session, parts, ct);
+                if (verified == null && ordinary != null && session.Status == "Uploading")
                 {
-                    verified = await _provider.WriteAsync(storage, session.ObjectKey, ordinary, session.FileSize, ct);
+                    try
+                    {
+                        verified = await _provider.WriteAsync(storage, session.ObjectKey, ordinary, session.FileSize, ct);
+                    }
+                    catch (BusinessException error) when (error.Code == UploadErrorCodes.DefaultStorageUnavailable &&
+                        session.ExpectedSha256 != null)
+                    {
+                        // 并发重放可能已经原子写入相同目标。只有内容核实通过才能继续。
+                        verified = await _provider.GetVerifiedDigestAsync(storage, session, parts, ct);
+                        if (verified == null) throw;
+                    }
                 }
-                catch (BusinessException error) when (error.Code == UploadErrorCodes.DefaultStorageUnavailable &&
-                    session.ExpectedSha256 != null)
-                {
-                    // 并发重放可能已经原子写入相同目标。只有内容核实通过才能继续。
-                    verified = await _provider.GetVerifiedDigestAsync(storage, session, parts, ct);
-                    if (verified == null) throw;
-                }
+                digest = verified ?? throw new BusinessException(UploadErrorCodes.InvalidUpload);
             }
-            if (verified == null)
-            {
-                if (session.Status == "Merging") return Describe(session, parts);
-                throw new BusinessException(UploadErrorCodes.InvalidUpload);
-            }
-            digest = verified;
-        }
-        else
-        {
-            try
-            {
-                digest = await _multipart.CompleteAsync(storage, session, parts, ct);
-            }
-            catch (Exception error) when (error is BusinessException or OperationCanceledException)
-            {
-                // 传输中断时仍需撤销合并状态，不能沿用已取消的请求令牌。
-                using var recovery = _units.Begin(requiresNew: true, isTransactional: true);
-                var failed = await LockOwnedAsync(uploadId, CancellationToken.None);
-                failed.AbortMerge();
-                await recovery.CompleteAsync(CancellationToken.None);
-                throw;
-            }
-        }
 
-        using (var unit = _units.Begin(requiresNew: true, isTransactional: true))
-        {
+            using var unit = _units.Begin(requiresNew: true, isTransactional: true);
             session = await LockOwnedAsync(uploadId, ct);
             RequireCurrent(session);
             if (session.Status == "Completed") return Describe(session, []);
+            if (lease.HasValue && !session.ReleaseMerge(lease.Value, _clock.Now))
+                throw new BusinessException(UploadErrorCodes.UploadConflict);
             await _instances.RequireWritableAsync(session.StorageId, ct);
-            session.Refresh(_clock.Now, _retention);
+            if (session.Status != "Merged") session.Refresh(_clock.Now, _retention);
             if (session.Status == "Uploading")
                 await _parts.InsertAsync(session.RecordContent(digest), cancellationToken: ct);
             else if (session.Status == "Merging")
                 session.FinishMerge(digest);
             await unit.CompleteAsync(ct);
         }
-        return await PublishAsync(storage, uploadId, ct);
+        catch (Exception error) when (lease.HasValue)
+        {
+            // 登记提交中断保留 Merging，下一执行者先核实完整对象。失租者不能撤销新租约。
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var recovery = _units.Begin(requiresNew: true, isTransactional: true);
+            var failed = await LockOwnedAsync(uploadId, timeout.Token);
+            if (failed.ReleaseMerge(lease.Value, _clock.Now) && !recovering &&
+                error is BusinessException or OperationCanceledException)
+                failed.AbortMerge();
+            await recovery.CompleteAsync(timeout.Token);
+            throw;
+        }
+        try
+        {
+            return await PublishAsync(storage, uploadId, ct);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested && error.GetBaseException() is DbException { IsTransient: true })
+        {
+            // 发布事务回滚后才单独续期。版本、目录等业务冲突不延长已合并会话的寿命。
+            using var recovery = _units.Begin(requiresNew: true, isTransactional: true);
+            var failed = await LockOwnedAsync(uploadId, ct);
+            if (failed.Status == "Merged" && failed.StatusAt(_clock.Now, _retention) == "Merged")
+                failed.Refresh(_clock.Now, _retention);
+            await recovery.CompleteAsync(ct);
+            throw;
+        }
     }
 
     private async Task<UploadPart[]> OrderedPartsAsync(Guid uploadId, CancellationToken ct)
@@ -414,7 +444,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
         return parts.OrderBy(p => p.PartNumber).ToArray();
     }
 
-    private UploadLookupDto Describe(UploadSession session, UploadPart[] parts, string? processing = null)
+    private UploadLookupDto Describe(UploadSession session, UploadPart[] parts, string? processing = null, bool interrupted = false)
     {
         var status = session.StatusAt(_clock.Now, _retention);
         if (session.Result != null)
@@ -428,7 +458,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             ranges.Add(new PartRangeDto(start, parts[i].PartNumber));
         }
         return new UploadSessionDto(session.Id, processing ?? status, session.PartSize, ranges.ToArray(),
-            session.ExpiresAt ?? session.CreationTime.AddHours(_retention.IdleHours), session.GetCompletionError());
+            session.ExpiresAt ?? session.CreationTime.AddHours(_retention.IdleHours), interrupted ? UploadErrorCodes.UploadUnavailable : session.GetCompletionError());
     }
 
     private async Task<UploadSession> LockOwnedAsync(Guid uploadId, CancellationToken ct)
@@ -451,7 +481,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
 
     private void AuthorizeUpload()
     {
-        if (!_options.AllowAnonymous && !_user.IsAuthenticated) throw new AbpAuthorizationException();
+        if (_user.IsAuthenticated || !_options.AllowAnonymous) _user.RequireFileAccess();
     }
 
     private async Task ValidateTargetAsync(UploadMetadataInput input, CancellationToken ct)
@@ -470,7 +500,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
             if (file == null || string.IsNullOrWhiteSpace(file.FileName) || file.ContentLength is null or < 0 or > UploadLimits.MaxFileSize)
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
             var input = JsonSerializer.Deserialize<UploadMetadataInput>(metadata ?? "{}", JsonSerializerOptions.Web);
-            UploadPublication.ValidateMetadata(input);
+            UploadMetadataInput.ValidateMetadata(input);
             return await SaveAsync(file, input!, ct);
         }
         catch (JsonException error)
@@ -546,9 +576,10 @@ public class UploadAppService : ApplicationService, IUploadAppService
     {
         try
         {
-            await _provider.DeleteAsync(storage, key);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _provider.DeleteAsync(storage, key, timeout.Token);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             _log.LogWarning("未能清理重复上传的对象，上传会话 {UploadId}", uploadId);
         }

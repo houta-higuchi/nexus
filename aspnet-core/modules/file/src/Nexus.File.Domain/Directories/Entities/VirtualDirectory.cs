@@ -6,6 +6,14 @@ namespace Nexus.File.Directories;
 
 public class VirtualDirectory : CreationAuditedEntity<Guid>
 {
+    private bool _manuallyConfigured;
+
+    public bool ManuallyConfigured
+    {
+        get { return _manuallyConfigured; }
+        private set { _manuallyConfigured = value; }
+    }
+
     private Guid? _parentId;
     private string _name = null!;
     private string _creationSource = null!;
@@ -44,6 +52,7 @@ public class VirtualDirectory : CreationAuditedEntity<Guid>
     {
         ValidateName(name);
         if (parentPath.Contains(Id)) throw new BusinessException(DirectoryErrorCodes.Cycle);
+        _manuallyConfigured = true;
         _parentId = parentPath.Count == 0 ? null : parentPath[^1];
         _name = name;
     }

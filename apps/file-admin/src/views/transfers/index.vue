@@ -9,6 +9,7 @@ import { group, groups, progress } from './config/display';
 import { sizeText } from '../explorer/config/display';
 import { useRoute } from 'vue-router';
 import { getFile, getPath, resolvePath } from '#/api/file';
+import { readTags } from '#/utils/file-tags';
 import { useForm, useModal } from '#/hooks';
 import { cancel, correct, pause, personalList, reselect, run, storageError } from './queue';
 import { correctionForm, correctionModal, uploadForm, uploadModal, versionForm, versionModal } from './config/form';
@@ -25,20 +26,13 @@ const failed = computed(() => transfers.filter(item => item.phase === '上传失
 const version = ref<FileItem>();
 const target = ref('');
 const error = ref('');
-function readTags(text: string) {
-  return (text || '').split(/\r?\n/).filter(line => line.trim()).map(line => {
-    const split = line.indexOf(':');
-    return split < 0 ? { name: line.trim() } : { name: line.slice(0, split).trim(), value: line.slice(split + 1) };
-  });
-}
-
-const [UploadForm, form] = useForm<{ tags: string; description: string; mode: string }>(computed(() => append.value ? versionForm : uploadForm));
-const [UploadModal, modal] = useModal<{ files: File[]; directoryId?: string; append?: string }>(uploadModal, {
+const [UploadForm, uploadFormApi] = useForm<{ tags: string; description: string; mode: string }>(computed(() => append.value ? versionForm : uploadForm));
+const [UploadModal, uploadModalApi] = useModal<{ files: File[]; directoryId?: string; append?: string }>(uploadModal, {
   async onOpened(scope) {
     target.value = '';
     error.value = '';
     version.value = undefined;
-    await form.resetForm();
+    await uploadFormApi.resetForm();
     const id = scope.getData()?.directoryId;
     try {
       if (scope.getData()?.append) {
@@ -56,7 +50,7 @@ const [UploadModal, modal] = useModal<{ files: File[]; directoryId?: string; app
     }
   },
   async onConfirm(scope) {
-    const values = await form.validateAndGetValues();
+    const values = await uploadFormApi.validateAndGetValues();
     if (!values || !scope.isCurrent()) return;
     const { files, directoryId } = scope.getData()!;
     const tags = readTags(values.tags);
@@ -75,10 +69,10 @@ const [UploadModal, modal] = useModal<{ files: File[]; directoryId?: string; app
 
 function select(files: File[]) {
   const id = route.query.directoryId;
-  modal.open({ files, append: append.value, directoryId: typeof id === 'string' ? id : undefined });
+  uploadModalApi.open({ files, append: append.value, directoryId: typeof id === 'string' ? id : undefined });
 }
 const confirmation = ref('');
-const [VersionModal, versionApi] = useModal<Transfer>(versionModal, {
+const [VersionModal, versionModalApi] = useModal<Transfer>(versionModal, {
   async onOpened(scope) {
     confirmation.value = '';
     error.value = '';
@@ -104,13 +98,13 @@ const [VersionModal, versionApi] = useModal<Transfer>(versionModal, {
   },
 });
 
-const [CorrectionForm, correction] = useForm<{ path: string; tags: string }>(correctionForm);
+const [CorrectionForm, correctionFormApi] = useForm<{ path: string; tags: string }>(correctionForm);
 const ready = ref(false);
-const [CorrectionModal, correctionApi] = useModal<Transfer>(correctionModal, {
+const [CorrectionModal, correctionModalApi] = useModal<Transfer>(correctionModal, {
   async onOpened(scope) {
     ready.value = false;
     error.value = '';
-    await correction.resetForm();
+    await correctionFormApi.resetForm();
     const { destination } = scope.getData()!;
     if (!('tags' in destination)) throw new Error('仅支持新文件');
     let path = '';
@@ -123,11 +117,11 @@ const [CorrectionModal, correctionApi] = useModal<Transfer>(correctionModal, {
     }
     if (!scope.isCurrent()) return;
     const tags = destination.tags.map(t => t.value === undefined ? t.name : t.name + ':' + t.value).join('\n');
-    await correction.setValues({ path, tags });
+    await correctionFormApi.setValues({ path, tags });
     if (scope.isCurrent()) ready.value = true;
   },
   async onConfirm(scope) {
-    const values = await correction.validateAndGetValues();
+    const values = await correctionFormApi.validateAndGetValues();
     if (!values || !scope.isCurrent()) return;
     try {
       const path = values.path ? await resolvePath(values.path) : [];
@@ -157,7 +151,7 @@ const [CorrectionModal, correctionApi] = useModal<Transfer>(correctionModal, {
       <p v-if="error" role="alert">{{ error }}</p>
     </VersionModal>
     <UploadModal>
-      <p class="mb-3">上传到 {{ target }} · {{ modal.getData()?.files.length }} 个文件</p>
+      <p class="mb-3">上传到 {{ target }} · {{ uploadModalApi.getData()?.files.length }} 个文件</p>
       <UploadForm v-show="target" />
       <p class="text-muted-foreground text-xs">普通上传一次发送整个文件，受网关请求大小限制。大文件请使用分片续传。</p>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -201,8 +195,8 @@ const [CorrectionModal, correctionApi] = useModal<Transfer>(correctionModal, {
             <strong v-if="item.result">V{{ item.result.version }}</strong>
           </div>
           <div class="controls">
-            <button v-if="item.phase === '上传失败' && 'tags' in item.destination" @click="correctionApi.open(item)">修正元数据</button>
-            <button v-if="conflict(item)" @click="versionApi.open(item)">确认基础版本</button>
+            <button v-if="item.phase === '上传失败' && 'tags' in item.destination" @click="correctionModalApi.open(item)">修正元数据</button>
+            <button v-if="conflict(item)" @click="versionModalApi.open(item)">确认基础版本</button>
             <button v-if="item.phase === '正在上传'" @click="pause(item)">暂停</button>
             <button v-if="item.phase === '已暂停'" @click="run([item])">继续</button>
             <FilePicker v-if="!item.file && !conflict(item) && ['待选原件', '上传失败'].includes(item.phase)" reselect @select="files => reselect(item, files[0]!)" />

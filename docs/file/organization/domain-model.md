@@ -102,7 +102,7 @@ erDiagram
 
 ### 持久化实现
 
-[目录变更](changes/0006-directories.md) 在 PostgreSQL 16 上用 C 排序规则及 NULLS NOT DISTINCT 唯一索引覆盖根级同名和手动来源。结构变更使用独立事务级咨询锁，移动前递归读取目标父链。关联增删按文件行加锁，在同一事务内维护来源及唯一关联行。[归档迁移](changes/0008-archive.md) 增加规则外键、(RuleId, FileId) 游标索引和自动来源维护的目录 ID 数组 Path。ArchiveRuleDirectories 的 Uses 为该规则通过该节点的有效来源数。来源变化由触发器维护计数，归零时解除维护。业务 API 只能操作手动来源。
+[目录变更](changes/0006-directories.md) 在 PostgreSQL 16 上用 C 排序规则及 NULLS NOT DISTINCT 唯一索引覆盖根级同名和手动来源。结构变更使用独立事务级咨询锁，移动前递归读取目标父链。关联增删按文件行加锁，在同一事务内维护来源及唯一关联行。[归档迁移](changes/0008-archive.md) 增加规则外键、(RuleId, FileId) 游标索引和自动来源维护的目录 ID 数组 Path。ArchiveRuleDirectories 的 Uses 为该规则通过该节点的有效来源数。来源变化由触发器维护计数，归零时解除维护。ManuallyConfigured 标记人工调整，清理时保护目录，详见[目录维护与恢复](design.md#目录维护与恢复)。业务 API 只能操作手动来源。
 
 ### 示例：三种来源如何解除
 
@@ -131,15 +131,15 @@ erDiagram
 
 ### 归档执行和恢复
 
-Recalculate 任务的 FileId 保存规则 ID，Progress 保存 Revision、Cursor、游标处的 TagRevision 和已处理候选数量 Processed。按文件 ID 升序分别从首标签、旧来源和归档异常读取有限候选，合并去重。Archive 组处理一个文件和全部启用规则，有计算计划时在 Progress 记录 TagRevision 和规则 ID 对应的修订号。两组均由领域策略计算路径，数据库在文件行排他锁和规则行共享锁内复核修订号和状态，失租回滚当前文件。操作目录时取得与手动结构变更互斥的共享事务锁。每页计划一次送到 PostgreSQL。为避免每个新节点单独往返数据库，过程中新增目录、关联和来源的 ID 使用 PostgreSQL gen_random_uuid()。按文件提交，完成整页后保存游标。已提交但未保存进度的文件允许幂等重放。
+任务的 TargetId 映射到原有 FileTasks.FileId 列，按任务组指向文件、会话、Blob、目录、规则、标签或本任务。Recalculate 任务的 TargetId 保存规则 ID，Progress 保存 Revision、Cursor、游标处的 TagRevision 和已处理候选数量 Processed。按文件 ID 升序分别从首标签、旧来源和归档异常读取有限候选，合并去重。Archive 组处理一个文件和全部启用规则，有计算计划时在 Progress 记录 TagRevision 和规则 ID 对应的修订号。两组均由领域策略计算路径，数据库在文件行排他锁和规则行共享锁内复核修订号和状态，失租回滚当前文件。操作目录时取得与手动结构变更互斥的共享事务锁。每页计划一次送到 PostgreSQL。为避免每个新节点单独往返数据库，过程中新增目录、关联和来源的 ID 使用 PostgreSQL gen_random_uuid()。按文件提交，完成整页后保存游标。已提交但未保存进度的文件允许幂等重放。
 
 删除时先标记 Deleting 并递增修订号。Worker 从剩余来源和异常中分批处理，删除本身就是进度，直到清空。最后与任务完结一起移除规则和规则项。ArchiveExceptions 以规则 ID 和文件 ID 为键，保留当前错误、计算依据和任务 ID，重新归档后清除已解决异常。
 
 ### 标签合并与批量任务的恢复位置
 
-[工单 10](changes/0009-merge-batch.md) 在 Tags 增加 MergeTaskId 和 MergeSource。受理时按 ID 锁住源和目标，按规则 ID 锁定仍引用源的配置，复核当前规则项后再修改。只替换原位置的 TagId。任务与规则变更同事务提交。MergeTags 的 FileId 是源标签，Progress 保存目标和计数。新关联受到限制，未处理的源关联就是剩余工作。每页先锁文件，再读取当前关联，只对实际删除源关联的文件补目标、修订并登记归档。工作单元以任务租约校验为提交条件。
+[工单 10](changes/0009-merge-batch.md) 在 Tags 增加 MergeTaskId 和 MergeSource。受理时按 ID 锁住源和目标，按规则 ID 锁定仍引用源的配置，复核当前规则项后再修改。只替换原位置的 TagId。任务与规则变更同事务提交。MergeTags 的 TargetId 是源标签，Progress 保存目标和计数。新关联受到限制，未处理的源关联就是剩余工作。每页先锁文件，再读取当前关联，只对实际删除源关联的文件补目标、修订并登记归档。工作单元以任务租约校验为提交条件。
 
-BatchFiles 的文件操作在 Payload 保存输入，FileId 复用任务 ID。Progress 记录文件 ID 游标、处理数、失败数和是否只在重试明细。文件变更与游标一起提交。业务失败先回滚该文件，再以 (TaskId, FileId) 为键记录 TaskFailures 并更新游标。重试只扫描尚未解决的明细，成功时移除对应项。大型目录删除仍用目录 ID，兼容原 DeleteDirectory 标识，提交后以 DeleteDirectory 加冒号和累计处理数量保存进度。
+BatchFiles 的文件操作在 Payload 保存输入，TargetId 复用任务 ID。Progress 记录文件 ID 游标、处理数、失败数和是否只在重试明细。文件变更与游标一起提交。业务失败先回滚该文件，再以 (TaskId, FileId) 为键记录 TaskFailures 并更新游标。重试只扫描尚未解决的明细，成功时移除对应项。大型目录删除仍用目录 ID，兼容原 DeleteDirectory 标识，提交后以 DeleteDirectory 加冒号和累计处理数量保存进度。
 
 FileTasks 增加 StartedAt、FinishedAt 和 ManualRetries。控制请求排他锁定任务行并清空旧租约。暂停、失败待重试的目录删除仍保护目标子树。管理端只返回进度摘要和单独分页的失败项，不返回租约或原始批量参数。
 

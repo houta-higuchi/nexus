@@ -24,4 +24,10 @@ public sealed class ReplaceFileTagsInput
     {
         get { return _tags; }
     }
+
+    public void ValidateTags()
+    {
+        if (Tags == null || TagRevision is null or < 0) throw new Volo.Abp.BusinessException(Errors.TagErrorCodes.Invalid);
+        TagInput.ValidateItems(Tags);
+    }
 }

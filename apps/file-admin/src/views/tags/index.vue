@@ -12,16 +12,16 @@ import { children, columns, mergeForm, mergeModal, tagForm, tagModal, valueForm,
 const { Grid, read, busy, error, act, refresh } = useFileGrid(columns, listTags);
 const editing = ref(false);
 const ready = ref(false);
-const [TagForm, form] = useForm<Pick<TagItem, 'name' | 'type'>>(computed(() => tagForm(editing.value)));
-const [TagModal, editor] = useModal<TagItem>(tagModal, {
+const [TagForm, tagFormApi] = useForm<Pick<TagItem, 'name' | 'type'>>(computed(() => tagForm(editing.value)));
+const [TagModal, tagModalApi] = useModal<TagItem>(tagModal, {
   async onOpened(scope) {
-    await form.resetForm();
+    await tagFormApi.resetForm();
     const row = scope.getData();
-    if (scope.isCurrent() && row) await form.setValues({ name: row.name, type: row.type });
+    if (scope.isCurrent() && row) await tagFormApi.setValues({ name: row.name, type: row.type });
     if (scope.isCurrent()) ready.value = true;
   },
   async onConfirm(scope) {
-    const input = await form.validateAndGetValues();
+    const input = await tagFormApi.validateAndGetValues();
     if (!input || !scope.isCurrent()) return;
     const row = scope.getData();
     try {
@@ -38,22 +38,22 @@ const [TagModal, editor] = useModal<TagItem>(tagModal, {
 function edit(row?: TagItem) {
   ready.value = false;
   editing.value = !!row;
-  editor.setState({ title: row ? '编辑标签' : tagModal.title });
-  editor.open(row);
+  tagModalApi.setState({ title: row ? '编辑标签' : tagModal.title });
+  tagModalApi.open(row);
 }
 
 const parent = ref<TagItem>();
 const { Grid: ValueGrid, read: readValues, busy: valueBusy, error: valueError, act: changeValue, refresh: refreshValues }
   = useFileGrid(children, paging => listValues(parent.value!.id, paging));
 const valueReady = ref(false);
-const [ValueForm, valueApi] = useForm<{ value: string }>(valueForm);
-const [ValueModal, valueEditor] = useModal<TagItem>(valueModal, {
+const [ValueForm, valueFormApi] = useForm<{ value: string }>(valueForm);
+const [ValueModal, valueModalApi] = useModal<TagItem>(valueModal, {
   async onOpened(scope) {
-    await valueApi.resetForm();
+    await valueFormApi.resetForm();
     if (scope.isCurrent()) valueReady.value = true;
   },
   async onConfirm(scope) {
-    const input = await valueApi.validateAndGetValues();
+    const input = await valueFormApi.validateAndGetValues();
     if (!input || !scope.isCurrent()) return;
     try {
       await createValue(scope.getData()!.id, input.value);
@@ -70,12 +70,12 @@ const [ValueModal, valueEditor] = useModal<TagItem>(valueModal, {
 const targets = ref<TagItem[]>([]);
 const conflicts = ref<Conflict[]>([]);
 const problem = ref('');
-const [MergeForm, mergeApi] = useForm<{ target: string }>(computed(() => mergeForm(targets.value)));
-const [MergeModal, merge] = useModal<TagItem>(mergeModal, {
+const [MergeForm, mergeFormApi] = useForm<{ target: string }>(computed(() => mergeForm(targets.value)));
+const [MergeModal, mergeModalApi] = useModal<TagItem>(mergeModal, {
   async onOpened(scope) {
     const source = scope.getData()!;
     scope.setState({ title: '合并「' + source.name + '」' });
-    await mergeApi.resetForm();
+    await mergeFormApi.resetForm();
     if (!scope.isCurrent()) return;
     try {
       const list = await tagOptions();
@@ -88,7 +88,7 @@ const [MergeModal, merge] = useModal<TagItem>(mergeModal, {
     }
   },
   async onConfirm(scope) {
-    const input = await mergeApi.validateAndGetValues();
+    const input = await mergeFormApi.validateAndGetValues();
     if (!input || !scope.isCurrent()) return;
     problem.value = '';
     conflicts.value = [];
@@ -112,7 +112,7 @@ function startMerge(row: TagItem) {
   targets.value = [];
   problem.value = '';
   conflicts.value = [];
-  merge.open(row);
+  mergeModalApi.open(row);
 }
 </script>
 
@@ -138,7 +138,7 @@ function startMerge(row: TagItem) {
       :error="valueError" :busy="valueBusy" @read="readValues">
       <template #actions>
         <Button @click="parent = undefined">返回标签</Button>
-        <Button type="primary" :disabled="valueBusy || !parent.isEnabled" @click="valueReady = false; valueEditor.open(parent)">新增子标签</Button>
+        <Button type="primary" :disabled="valueBusy || !parent.isEnabled" @click="valueReady = false; valueModalApi.open(parent)">新增子标签</Button>
       </template>
       <ValueGrid>
         <template #status="{ row }"><Tag :color="row.isEnabled ? 'success' : 'default'">{{ row.isEnabled ? '已启用' : '已停用' }}</Tag></template>

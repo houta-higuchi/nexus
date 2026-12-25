@@ -126,7 +126,7 @@ public sealed class EfCoreDirectoryRepository : IDirectoryRepository, ITransient
             """).ToArrayAsync(ct);
         if (!path.Contains(id)) throw new BusinessException(DirectoryErrorCodes.Missing);
         if (await db.FileTasks.AnyAsync(t => t.Type == "BatchFiles" && t.Progress != null && t.Progress.StartsWith("DeleteDirectory")
-            && (t.Status == "Pending" || t.Status == "Running" || t.Status == "Paused" || t.Status == "Failed") && path.Contains(t.FileId), ct))
+            && (t.Status == "Pending" || t.Status == "Running" || t.Status == "Paused" || t.Status == "Failed") && path.Contains(t.TargetId), ct))
             throw new BusinessException(DirectoryErrorCodes.Deleting);
     }
 }

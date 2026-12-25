@@ -1,3 +1,5 @@
+using Nexus.File.Errors;
+using Volo.Abp;
 using Nexus.Application.Contracts.Pagination;
 
 namespace Nexus.File.Files;
@@ -5,6 +7,22 @@ namespace Nexus.File.Files;
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed class FileListInput : PageInput
 {
+    public void ValidateFilters()
+    {
+        if (MinSize < 0 || MaxSize < 0 || MinSize > MaxSize ||
+            CreatedFrom >= CreatedTo || ModifiedFrom >= ModifiedTo ||
+            Archive is not (null or "filed" or "unfiled") || TagMode is not (null or "AND" or "OR") ||
+            Extensions?.Any(string.IsNullOrWhiteSpace) == true || Tag?.Any(string.IsNullOrWhiteSpace) == true)
+            throw new BusinessException(FileSearchErrorCodes.Invalid);
+    }
+
+    public bool IsEmpty() =>
+        DirectoryId == null && !IncludeDescendants && !Unfiled && Archive == null &&
+        Q == null && Tag == null && TagMode == null && FileName == null && !ExactName &&
+        Source == null && CreatorId == null && CreatedFrom == null && CreatedTo == null &&
+        ModifiedFrom == null && ModifiedTo == null && ContentType == null &&
+        Extensions == null && MinSize == null && MaxSize == null;
+
     private Guid? _directoryId;
     private bool _unfiled;
     private string? _sort;

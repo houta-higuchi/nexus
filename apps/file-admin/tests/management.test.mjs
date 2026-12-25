@@ -65,7 +65,7 @@ test('任务按类型、状态和创建时间查询，失败明细与重试、�
         startedAt: i === 4 ? undefined : new Date(Date.UTC(2026, 11, 24, 0, 56 - i * 7)).toISOString(),
       }))];
     }
-    if (path.endsWith('/failures')) return [{ fileId: id(5), error: 'ManualSourceMissing' }];
+    if (path.endsWith('/failures')) return [{ fileId: id(5), error: 'Nexus.File:ManualSourceRequired' }];
     assert.equal(method, 'POST');
     const action = path.split('/').at(-1);
     actions.push(action);
@@ -87,7 +87,7 @@ test('任务按类型、状态和创建时间查询，失败明细与重试、�
   assert.deepEqual(requests.at(-1), { page: '1', pageSize: '20', type: 'BatchFiles', status: 'Failed',
     from: new Date('2026-12-24T00:00').toISOString(), to: new Date('2026-12-25T00:00').toISOString() });
   await button(current, '详情').click();
-  await text(page, 'ManualSourceMissing').waitFor();
+  await text(page, '需要先建立手动关联。').waitFor();
   await button(page, '关闭详情').click();
   await button(page, '重置').click();
   await text(page, '全部状态').waitFor();

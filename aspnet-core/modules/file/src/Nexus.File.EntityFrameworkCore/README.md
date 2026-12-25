@@ -23,3 +23,5 @@ TagMerge、TaskControl、BatchFiles 迁移增加合并占用、任务时间、�
 StorageLocations 为 StorageInstances 增加名称和唯一物理位置，保留原有种子及其配置键。StorageCredentials 新增可空的 ProtectedCredentials 密文列。[实例仓储](Repositories/Storage/EfCoreStorageRepository.cs) 以共享行锁协调新会话与配置切换。实际写入使用独立非事务工作单元及 PostgreSQL 会话级锁，需直连或会话级连接池，禁止事务级连接池。读写矩阵见[上传设计](../../../../../docs/file/upload/design.md)。
 
 BlobThumbnails 迁移只新增图片衍生表，主键同时引用 Blobs.Id。两档 PNG 在 Worker 完成任务前为空。Blob 清理时级联删除。见[预览变更](../../../../../docs/file/explorer/changes/0007-preview.md)。
+
+[评审修复](../../../../../docs/file/organization/changes/0012-review.md) 新增 DeferBlockedArchive 和 CleanupInventory 迁移。前者为重算受阻的文件保留原来源、记录异常并安排单独重试。后者新增 StorageInstances.InventoryCursor 和 Directories.ManuallyConfigured。旧库已解除维护的自动目录保守标记为人工配置。任务 TargetId 映射到 FileId 原列。先停止旧写入者、备份库和存储，按顺序升级迁移再启动 API 与 Worker。回滚需停写，配套恢复数据库和存储，单独降级会遗失标记和扫描进度。

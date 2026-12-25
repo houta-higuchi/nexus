@@ -19,11 +19,11 @@ public class DirectoryController : ControllerBase, IDirectoryAppService
     }
 
     [HttpPost]
-    public Task<DirectoryDto> CreateAsync([FromBody] DirectoryInput input, CancellationToken ct) =>
+    public Task<DirectoryDto> CreateAsync([FromBody] CreateDirectoryInput input, CancellationToken ct) =>
         _directories.CreateAsync(input, ct);
 
     [HttpPut("{id:guid}")]
-    public Task<DirectoryDto> UpdateAsync(Guid id, [FromBody] DirectoryInput input, CancellationToken ct) =>
+    public Task<DirectoryDto> UpdateAsync(Guid id, [FromBody] UpdateDirectoryInput input, CancellationToken ct) =>
         _directories.UpdateAsync(id, input, ct);
 
     [HttpGet]

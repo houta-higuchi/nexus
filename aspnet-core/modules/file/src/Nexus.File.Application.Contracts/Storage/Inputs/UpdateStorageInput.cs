@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Nexus.File.Storage;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed class StorageInput
+public sealed class UpdateStorageInput
 {
     private string? _name;
     private string? _provider;
@@ -11,7 +11,7 @@ public sealed class StorageInput
     private string? _accessKey;
     private string? _secretKey;
 
-    public StorageInput()
+    public UpdateStorageInput()
     {
     }
 
@@ -21,6 +21,7 @@ public sealed class StorageInput
         set { _name = value; }
     }
 
+    // 兼容既有调用者回传原配置，更新时仅核对、不修改提供程序与位置。
     public string? Provider
     {
         get { return _provider; }

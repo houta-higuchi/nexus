@@ -1,6 +1,6 @@
+using Nexus.File.Permissions;
 using Nexus.Application.Contracts.Pagination;
 using Volo.Abp.Application.Services;
-using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Uow;
 using Volo.Abp.Users;
@@ -27,23 +27,23 @@ public class DirectoryAppService : ApplicationService, IDirectoryAppService
     }
 
     [UnitOfWork(isTransactional: true)]
-    public virtual async Task<DirectoryDto> CreateAsync(DirectoryInput input, CancellationToken ct)
+    public virtual async Task<DirectoryDto> CreateAsync(CreateDirectoryInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var directory = await _manager.CreateAsync(input.ParentId, input.Name, ct);
         return new DirectoryDto(directory.Id, directory.ParentId, directory.Name, directory.CreationSource, false, false);
     }
 
     [UnitOfWork(isTransactional: true)]
-    public virtual async Task<DirectoryDto> UpdateAsync(Guid id, DirectoryInput input, CancellationToken ct)
+    public virtual async Task<DirectoryDto> UpdateAsync(Guid id, UpdateDirectoryInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         return (await DescribeAsync([await _manager.UpdateAsync(id, input.ParentId, input.Name, ct)], ct))[0];
     }
 
     public virtual async Task<PageResultDto<DirectoryDto>> GetListAsync(DirectoryListInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var offset = input.GetOffset();
         if (input.ParentId.HasValue) await _manager.RequireAsync(input.ParentId.Value, ct);
         var query = (await _directories.GetQueryableAsync()).Where(d => d.ParentId == input.ParentId);
@@ -56,7 +56,7 @@ public class DirectoryAppService : ApplicationService, IDirectoryAppService
 
     public virtual async Task<DirectoryDto[]> GetPathAsync(Guid id, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         return await DescribeAsync(await _tree.GetPathAsync(id, ct), ct);
     }
 
@@ -70,7 +70,7 @@ public class DirectoryAppService : ApplicationService, IDirectoryAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task<DirectoryDeletionDto> DeleteAsync(Guid id, bool confirm, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         await _operations.SetAsync(_user.Id, ct);
         var taskId = await _manager.DeleteAsync(id, confirm, ct);
         return new DirectoryDeletionDto(taskId.HasValue ? "Pending" : "Completed", taskId);

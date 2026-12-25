@@ -1,7 +1,5 @@
 using Nexus.File.Directories;
 using Nexus.File.Tags;
-using Nexus.File.Errors;
-using Volo.Abp;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
 
@@ -37,25 +35,9 @@ public sealed class FileSelection : ITransientDependency
         _fileTags = fileTags;
     }
 
-    public static void Validate(FileListInput input)
-    {
-        if (input.MinSize < 0 || input.MaxSize < 0 || input.MinSize > input.MaxSize ||
-            input.CreatedFrom >= input.CreatedTo || input.ModifiedFrom >= input.ModifiedTo ||
-            input.Archive is not (null or "filed" or "unfiled") || input.TagMode is not (null or "AND" or "OR") ||
-            input.Extensions?.Any(string.IsNullOrWhiteSpace) == true || input.Tag?.Any(string.IsNullOrWhiteSpace) == true)
-            throw new BusinessException(FileSearchErrorCodes.Invalid);
-    }
-
-    public static bool IsEmpty(FileListInput input) =>
-        input.DirectoryId == null && !input.IncludeDescendants && !input.Unfiled && input.Archive == null &&
-        input.Q == null && input.Tag == null && input.TagMode == null && input.FileName == null && !input.ExactName &&
-        input.Source == null && input.CreatorId == null && input.CreatedFrom == null && input.CreatedTo == null &&
-        input.ModifiedFrom == null && input.ModifiedTo == null && input.ContentType == null &&
-        input.Extensions == null && input.MinSize == null && input.MaxSize == null;
-
     public async Task<(IQueryable<StoredFile> Files, IQueryable<Guid> Exact)> MatchAsync(FileListInput input, CancellationToken ct)
     {
-        Validate(input);
+        input.ValidateFilters();
         var files = await _files.GetQueryableAsync();
         var exact = files.Where(f => false).Select(f => f.Id);
         var links = await _links.GetQueryableAsync();

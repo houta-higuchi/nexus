@@ -6,6 +6,14 @@ namespace Nexus.File.Storage;
 
 public class StorageInstance : BasicAggregateRoot<Guid>
 {
+    private string? _inventoryCursor;
+
+    public string? InventoryCursor
+    {
+        get { return _inventoryCursor; }
+        private set { _inventoryCursor = value; }
+    }
+
     private string? _protectedCredentials;
     private string? _boundLocation;
     private string? _name;
@@ -93,6 +101,11 @@ public class StorageInstance : BasicAggregateRoot<Guid>
             status == "ReadOnly" && (Status != "Draining" || busy))
             throw new BusinessException(StorageErrorCodes.Conflict);
         _status = status;
+    }
+
+    public void RequireReadable()
+    {
+        if (Status == "Disabled") throw new BusinessException(UploadErrorCodes.UploadUnavailable);
     }
 
     public void RequireWritable()

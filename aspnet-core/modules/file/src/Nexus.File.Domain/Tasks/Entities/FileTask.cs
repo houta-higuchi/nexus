@@ -8,7 +8,7 @@ namespace Nexus.File.Tasks;
 
 public class FileTask : CreationAuditedAggregateRoot<Guid>
 {
-    private Guid _fileId;
+    private Guid _targetId;
     private string _type = null!;
     private string _status = null!;
 
@@ -52,9 +52,9 @@ public class FileTask : CreationAuditedAggregateRoot<Guid>
     {
     }
 
-    public FileTask(Guid id, Guid fileId, FileTaskGroup group = FileTaskGroup.Archive) : base(id)
+    public FileTask(Guid id, Guid targetId, FileTaskGroup group = FileTaskGroup.Archive) : base(id)
     {
-        _fileId = fileId;
+        _targetId = targetId;
         _type = group.ToString();
         _status = "Pending";
     }
@@ -114,10 +114,10 @@ public class FileTask : CreationAuditedAggregateRoot<Guid>
         private set { _lastError = value; }
     }
 
-    public Guid FileId
+    public Guid TargetId
     {
-        get { return _fileId; }
-        private set { _fileId = value; }
+        get { return _targetId; }
+        private set { _targetId = value; }
     }
 
     public string Type

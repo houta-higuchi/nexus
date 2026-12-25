@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
     <ProjectReference Include="../Nexus.File.Domain/Nexus.File.Domain.csproj" />
     <ProjectReference Include="../Nexus.File.Application.Contracts/Nexus.File.Application.Contracts.csproj" />
     <ProjectReference Include="../../../../framework/src/Nexus.Application/Nexus.Application.csproj" />

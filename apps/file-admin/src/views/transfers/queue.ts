@@ -1,3 +1,4 @@
+import { fileFailure } from '#/api/file/errors';
 import type { Destination, Lookup, Metadata, Result } from '#/api/file/uploads';
 
 import { reactive, ref } from 'vue';
@@ -165,7 +166,7 @@ async function restore(item: Transfer, polling = false) {
     if (!state) item.phase = '待选原件';
     else if (!terminal(item, state) && state.status !== 'Completed') {
       if (state.completionError) {
-        fail(item, new FileError(state.completionError, 409, state.completionError));
+        fail(item, new FileError(fileFailure(state.completionError), 409, state.completionError));
       } else if (state.status === 'Merging' || (polling && state.status === 'Merged')) {
         processing(item);
       } else if (state.status === 'Uploading' && !item.ordinary) item.phase = '待选原件';
@@ -256,7 +257,7 @@ async function send(item: Transfer, signal: AbortSignal) {
   const { uploadId, partSize } = state;
   item.uploadId = uploadId;
   persist(item);
-  if (state.status === 'Merging') return processing(item);
+  if (state.status === 'Merging' && !state.completionError) return processing(item);
   if (state.status === 'Uploading' && !item.ordinary) {
     if (!item.file) {
       item.phase = '待选原件';

@@ -21,6 +21,35 @@ public sealed class SearchTests : FileApiTestBase
     }
 
     [Fact]
+    public async Task Pdf_search_matches_form_multipart_and_appended_current_versions()
+    {
+        Login("alice");
+        using var form = new MultipartFormDataContent();
+        using var pdf = new ByteArrayContent("%PDF"u8.ToArray());
+        pdf.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+        form.Add(pdf, "file", "form.pdf");
+        await ReadAsync(await _client.PostAsync(Files, form));
+
+        async Task UploadPdfAsync(object metadata)
+        {
+            var session = await ReadAsync(await _client.PostAsJsonAsync("/api/file/uploads", new
+            {
+                originalFileName = "parts.pdf", fileSize = 4, contentType = "application/pdf", metadata
+            }));
+            var path = PathOf(session);
+            using var part = new ByteArrayContent("%PDF"u8.ToArray());
+            part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+            Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(path + "/parts/1", part)).StatusCode);
+            await ReadAsync(await _client.PostAsync(path + "/complete", null));
+        }
+
+        await UploadPdfAsync(new { });
+        var text = await UploadAsync("text", new { });
+        await UploadPdfAsync(new { fileId = text.GetProperty("fileId").GetGuid(), baseVersion = 1 });
+        Assert.Equal(["form.pdf", "parts.pdf", "report.txt"], (await ResultsAsync("contentType=application/pdf", 3)).Order());
+    }
+
+    [Fact]
     public async Task Scan_prioritizes_exact_value_before_paging_and_preserves_category_value_case()
     {
         Login("alice");

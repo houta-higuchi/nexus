@@ -13,5 +13,7 @@ public interface IFileStorageProvider
 
     Task CleanSessionAsync(StorageInstance storage, UploadSession session, bool keepObject, CancellationToken ct);
 
-    Task DeleteAsync(StorageInstance storage, string objectKey);
+    Task<(string[] Keys, string? Next)> InventoryAsync(StorageInstance storage, CancellationToken ct);
+
+    Task DeleteAsync(StorageInstance storage, string objectKey, CancellationToken ct);
 }

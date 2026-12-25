@@ -1,3 +1,6 @@
+using Nexus.File.Errors;
+using Volo.Abp;
+
 namespace Nexus.File.Tasks;
 
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
@@ -12,6 +15,28 @@ public sealed class BatchFilesInput
 
     public BatchFilesInput()
     {
+    }
+
+    public void ValidateRequest()
+    {
+        Matching?.ValidateFilters();
+        Nexus.File.Tags.TagInput.ValidateItems(Tags);
+        var valid = Operation switch
+        {
+            "AddTags" or "RemoveTags" => Tags is { Length: > 0 } && !DirectoryId.HasValue &&
+                !FromDirectoryId.HasValue,
+            "Link" or "Unlink" => Tags == null && DirectoryId.HasValue && !FromDirectoryId.HasValue,
+            "Delete" or "Restore" => Tags == null && DirectoryId == null && FromDirectoryId == null &&
+                (Operation != "Restore" || Matching == null ||
+                 Matching.IsEmpty()),
+            "Move" => Tags == null && DirectoryId.HasValue && FromDirectoryId.HasValue &&
+                DirectoryId != FromDirectoryId,
+            _ => false
+        };
+        if (!valid || DirectoryId == Guid.Empty || FromDirectoryId == Guid.Empty ||
+            (FileIds == null) == (Matching == null) ||
+            FileIds is { Length: 0 or > 1000 } || FileIds?.Contains(Guid.Empty) == true)
+            throw new BusinessException(FileTaskErrorCodes.Invalid);
     }
 
     public string Operation

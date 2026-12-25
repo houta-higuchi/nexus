@@ -75,9 +75,20 @@ public sealed class VersionTests : FileApiTestBase
         var loser = Array.IndexOf(commits, Assert.Single(commits, response => response.StatusCode == HttpStatusCode.Conflict));
         var error = await ReadAsync(commits[loser], HttpStatusCode.Conflict);
         Assert.Equal("Nexus.File:VersionConflict", error.GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal("基础版本已变更，请确认最新版本后重试。", error.GetProperty("error").GetProperty("message").GetString());
         var path = paths[loser];
         var merged = await _client.GetFromJsonAsync<JsonElement>(path);
         Assert.Equal("Merged", merged.GetProperty("status").GetString());
+        await using var db = new Npgsql.NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
+        await db.OpenAsync();
+        await using var shift = new Npgsql.NpgsqlCommand("""
+            UPDATE "UploadSessions" SET "ExpiresAt" = "ExpiresAt" - interval '2 hours' WHERE "Status" = 'Merged'
+            """, db);
+        Assert.Equal(1, await shift.ExecuteNonQueryAsync());
+        var before = await _client.GetFromJsonAsync<JsonElement>(path);
+        await ReadAsync(await _client.PostAsync(path + "/complete", null), HttpStatusCode.Conflict);
+        var after = await _client.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(before.GetProperty("expiresAt").GetDateTime(), after.GetProperty("expiresAt").GetDateTime());
         await ReadAsync(await _client.PatchAsJsonAsync(path + "/metadata", new { fileName = "wrong" }), HttpStatusCode.BadRequest);
         await ReadAsync(await _client.PatchAsJsonAsync(path + "/metadata", new { baseVersion = 4 }));
         Assert.Equal(path, PathOf(await CreateAsync(inputs[loser], fileSize: loser + 1)));

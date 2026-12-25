@@ -46,14 +46,14 @@ function closeDetails() {
 
 const previewPane = ref(false);
 const preview = ref<PreviewTarget>();
-const [PreviewModal, previewApi] = useModal({
+const [PreviewModal, previewModalApi] = useModal({
   class: 'w-[86vw] h-[80vh]', contentClass: 'p-0', footer: false, fullscreenButton: true,
 }, { onClosed() { preview.value = undefined; } });
 
 function openPreview(target: PreviewTarget) {
   preview.value = target;
-  previewApi.setState({ title: target.fileName + ' · V' + target.version, fullscreen: false });
-  previewApi.open();
+  previewModalApi.setState({ title: target.fileName + ' · V' + target.version, fullscreen: false });
+  previewModalApi.open();
 }
 
 function togglePreview() {
@@ -204,15 +204,15 @@ function select(item: Entry, event: MouseEvent) {
 
 // 新建文件夹、重命名
 const editorError = ref('');
-const [NameForm, formApi] = useForm<{ name: string }>(nameForm);
-const [NameModal, modalApi] = useModal<Entry>(nameModal, {
+const [NameForm, nameFormApi] = useForm<{ name: string }>(nameForm);
+const [NameModal, nameModalApi] = useModal<Entry>(nameModal, {
   async onOpened(scope) {
-    await formApi.resetForm();
+    await nameFormApi.resetForm();
     const item = scope.getData();
-    if (item && scope.isCurrent()) await formApi.setValues({ name: item.name });
+    if (item && scope.isCurrent()) await nameFormApi.setValues({ name: item.name });
   },
   async onConfirm(scope) {
-    const values = await formApi.validateAndGetValues();
+    const values = await nameFormApi.validateAndGetValues();
     if (!values || !scope.isCurrent()) return;
     const item = scope.getData();
     try {
@@ -231,8 +231,8 @@ const [NameModal, modalApi] = useModal<Entry>(nameModal, {
 
 function edit(item?: Entry) {
   editorError.value = '';
-  modalApi.setState({ title: item ? '重命名' : parentId.value ? '新建文件夹' : '新建根级文件夹' });
-  modalApi.open(item);
+  nameModalApi.setState({ title: item ? '重命名' : parentId.value ? '新建文件夹' : '新建根级文件夹' });
+  nameModalApi.open(item);
 }
 
 // 右键、拖拽和剪贴板共用一次操作的来源快照。

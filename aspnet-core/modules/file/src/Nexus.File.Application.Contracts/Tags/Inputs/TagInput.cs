@@ -14,6 +14,13 @@ public sealed class TagInput
         _name = name;
     }
 
+    public static void ValidateItems(TagInput[]? tags)
+    {
+        if (tags?.Any(t => t == null || string.IsNullOrWhiteSpace(t.Name) || t.Name.Contains('\0') ||
+            t.Value == "" || t.Value?.Contains('\0') == true) == true)
+            throw new Volo.Abp.BusinessException(Errors.TagErrorCodes.Invalid);
+    }
+
     public string Name
     {
         get { return _name; }

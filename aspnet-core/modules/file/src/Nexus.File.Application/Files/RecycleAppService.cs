@@ -1,6 +1,6 @@
+using Nexus.File.Permissions;
 using Nexus.Application.Contracts.Pagination;
 using Volo.Abp.Application.Services;
-using Volo.Abp.Authorization;
 using Volo.Abp.Timing;
 using Volo.Abp.Uow;
 using Volo.Abp.Users;
@@ -24,7 +24,7 @@ public class RecycleAppService : ApplicationService, IRecycleAppService
 
     public virtual async Task<PageResultDto<RecycledFileDto>> GetListAsync(PageInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var offset = input.GetOffset();
         var files = await _bin.DeletedAsync();
         var total = await AsyncExecuter.LongCountAsync(files, ct);
@@ -37,7 +37,7 @@ public class RecycleAppService : ApplicationService, IRecycleAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task DeleteAsync(Guid fileId, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         await _operations.SetAsync(_user.Id, ct);
         await _bin.DeleteAsync(fileId, _user.Id, _clock.Now, ct);
     }
@@ -45,7 +45,7 @@ public class RecycleAppService : ApplicationService, IRecycleAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task RestoreAsync(Guid fileId, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         await _operations.SetAsync(_user.Id, ct);
         await _bin.RestoreAsync(fileId, ct);
     }
@@ -53,7 +53,7 @@ public class RecycleAppService : ApplicationService, IRecycleAppService
     [UnitOfWork(isTransactional: true)]
     public virtual async Task PurgeAsync(Guid fileId, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         await _operations.SetAsync(_user.Id, ct);
         await _bin.PurgeAsync(fileId, null, ct);
     }

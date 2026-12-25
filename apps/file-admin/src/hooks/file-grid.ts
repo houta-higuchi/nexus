@@ -2,7 +2,7 @@ import type { VxeTableGridColumns, VxeTableGridOptions } from '#/adapter/vxe-tab
 import type { Page } from '#/api/file';
 import type { FormConfig } from './form';
 
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { message } from 'ant-design-vue';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 
@@ -14,9 +14,11 @@ export function useFileGrid<T extends object>(
   load: (paging: Paging, filters: Record<string, string>) => Promise<Page<T>>,
   formOptions?: FormConfig,
   keyField = 'id',
+  totalSlot?: string,
 ) {
   const error = ref('');
   const saving = ref(false);
+  const currentPage = shallowRef<Page<T>>();
   let sequence = 0;
   const results = new WeakMap<object, Page<T>>();
   const [Grid, api] = useVbenVxeGrid<T>({
@@ -25,7 +27,7 @@ export function useFileGrid<T extends object>(
     gridOptions: {
       columns, align: 'left', size: 'medium',
       rowConfig: { keyField },
-      pagerConfig: { pageSize: 20, layouts: ['Total', 'PrevPage', 'Number', 'NextPage'] },
+      pagerConfig: { pageSize: 20, slots: totalSlot ? { total: totalSlot } : undefined, layouts: ['Total', 'PrevPage', 'Number', 'NextPage'] },
       proxyConfig: {
         ajax: {
           // 在 beforeQuery 等待网络，让新查询可抢先完成。
@@ -46,12 +48,14 @@ export function useFileGrid<T extends object>(
                   await api.grid.setCurrentPage(page);
                   continue;
                 }
+                currentPage.value = result;
                 results.set(params, result);
                 return true;
               }
               return false;
             } catch (e) {
               if (current !== sequence) return false;
+              currentPage.value = undefined;
               api.grid.loadData([]);
               error.value = options?.refresh ? '操作已成功，列表刷新失败。' : (e as Error).message;
               return false;
@@ -81,5 +85,5 @@ export function useFileGrid<T extends object>(
       saving.value = false;
     }
   }
-  return { Grid, busy, error, act, refresh, read: () => api.query() };
+  return { Grid, busy, error, act, refresh, currentPage, read: () => api.query() };
 }

@@ -42,9 +42,10 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
         _status = "Uploading";
     }
 
-    public static UploadSession Multipart(Guid id, Guid storageId, string name, long size, string metadata, string? sha256)
+    public static UploadSession Multipart(Guid id, Guid storageId, string name, long size, string metadata, string? sha256,
+        string? contentType = null)
     {
-        return new UploadSession(id, storageId, name, "application/octet-stream", size, metadata)
+        return new UploadSession(id, storageId, name, contentType ?? "application/octet-stream", size, metadata)
         {
             _multipartSize = 8 * 1024 * 1024,
             _expectedSha256 = sha256?.ToLowerInvariant(),
@@ -208,6 +209,25 @@ public class UploadSession : CreationAuditedAggregateRoot<Guid>
         ExtraProperties.Remove("CompletionError");
         _status = "Merging";
         Refresh(now, policy);
+    }
+
+    public bool HasMergeLease(DateTime now) =>
+        _status == "Merging" && this.GetProperty<long>("MergeDeadline") > now.Ticks;
+
+    public void ClaimMerge(Guid lease, DateTime now)
+    {
+        if (_status != "Merging" || HasMergeLease(now))
+            throw new BusinessException(UploadErrorCodes.UploadConflict);
+        this.SetProperty("MergeExecutor", lease.ToString());
+        this.SetProperty("MergeDeadline", now.AddMinutes(15).Ticks);
+    }
+
+    public bool ReleaseMerge(Guid lease, DateTime now)
+    {
+        if (!HasMergeLease(now) || this.GetProperty<string>("MergeExecutor") != lease.ToString()) return false;
+        ExtraProperties.Remove("MergeExecutor");
+        ExtraProperties.Remove("MergeDeadline");
+        return true;
     }
 
     public string? GetCompletionError() => this.GetProperty<string>("CompletionError");

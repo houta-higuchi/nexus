@@ -364,12 +364,12 @@ test('批量操作区分当前页和全部匹配，关联、移动、标签及�
   assert.equal(matching.page, undefined);
   assert.deepEqual(writes.at(-1)[0], { operation: 'Move', fromDirectoryId: root, directoryId: destination, matching });
   for (const [label, operation] of [['添加标签', 'AddTags'], ['移除标签', 'RemoveTags']]) {
-    await run(label, '全部匹配', () => dialog.getByPlaceholder('每行一个标签或分类:原值').fill('生产文件\n工单:A/B'));
-    assert.deepEqual(writes.at(-1)[0], { operation, matching, tags: [{ name: '生产文件' }, { name: '工单', value: 'A/B' }] });
+    await run(label, '全部匹配', () => dialog.getByPlaceholder('每行一个标签或分类:原值').fill(' 生产文件 \n 工单 : A/B:C '));
+    assert.deepEqual(writes.at(-1)[0], { operation, matching, tags: [{ name: '生产文件' }, { name: '工单', value: ' A/B:C ' }] });
   }
   await run('删除文件', '全部匹配');
   assert.deepEqual(writes.at(-1)[0], { operation: 'Delete', matching });
-  await page.getByText(/Nexus.File:FileMissing/).waitFor();
+  await page.getByText(/文件或版本已不存在/).waitFor();
   assert.equal(writes.length, 5);
 });
 

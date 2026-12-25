@@ -1,3 +1,5 @@
+using Nexus.File.Permissions;
+using Nexus.Domain.Shared.Localization;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
@@ -15,20 +17,38 @@ using Volo.Abp.Security.Claims;
 
 namespace Nexus.File.HttpApi;
 
-public sealed class FileSessionFilter : IAsyncAuthorizationFilter
+public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunResultFilter
 {
+    private readonly ErrorMessages<NexusFileDomainSharedModule> _messages;
     private readonly IExceptionToErrorInfoConverter _errors;
     private readonly IHttpClientFactory _clients;
     private readonly UploadOptions _uploads;
     private readonly IConfiguration _configuration;
 
     public FileSessionFilter(IHttpClientFactory clients, IOptions<UploadOptions> uploads, IConfiguration configuration,
-        IExceptionToErrorInfoConverter errors)
+        IExceptionToErrorInfoConverter errors, ErrorMessages<NexusFileDomainSharedModule> messages)
     {
+        _messages = messages;
         _errors = errors;
         _clients = clients;
         _uploads = uploads.Value;
         _configuration = configuration;
+    }
+
+    public void OnResultExecuting(ResultExecutingContext context)
+    {
+        var response = context.Result switch
+        {
+            ObjectResult { Value: RemoteServiceErrorResponse result } => result,
+            JsonResult { Value: RemoteServiceErrorResponse result } => result,
+            _ => null
+        };
+        if (response?.Error?.Code is string code && code.StartsWith("Nexus.File:", StringComparison.Ordinal))
+            response.Error.Message = _messages.Get(code);
+    }
+
+    public void OnResultExecuted(ResultExecutedContext context)
+    {
     }
 
     private JsonResult Unavailable()
@@ -79,7 +99,7 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter
                 context.Result = new UnauthorizedResult();
                 return;
             }
-            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString())], "Bearer"));
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString()), FileAccessGrant.Verified(id)], "Bearer"));
         }
         catch (Exception error) when (!ct.IsCancellationRequested &&
             error is HttpRequestException or JsonException or OperationCanceledException)

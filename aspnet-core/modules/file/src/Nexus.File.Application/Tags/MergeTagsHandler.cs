@@ -24,7 +24,7 @@ public sealed class MergeTagsHandler : IFileTaskHandler
         {
             if (!await _queue.CommitBatchAsync(task, async token =>
             {
-                count = await _manager.TransferAsync(task.FileId, progress.TargetId, token);
+                count = await _manager.TransferAsync(task.TargetId, progress.TargetId, token);
                 progress = new MergeProgress(progress.TargetId, progress.Processed + count.GetValueOrDefault());
                 return JsonSerializer.Serialize(progress);
             }, ct)) throw new InvalidOperationException("标签合并已失去租约。");
@@ -32,5 +32,5 @@ public sealed class MergeTagsHandler : IFileTaskHandler
     }
 
     public Task CommitAsync(FileTask task, CancellationToken ct) =>
-        _manager.FinishAsync(task.Id, task.FileId, JsonSerializer.Deserialize<MergeProgress>(task.Progress!)!.TargetId, ct);
+        _manager.FinishAsync(task.Id, task.TargetId, JsonSerializer.Deserialize<MergeProgress>(task.Progress!)!.TargetId, ct);
 }

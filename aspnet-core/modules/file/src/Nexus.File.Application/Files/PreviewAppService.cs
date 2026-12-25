@@ -1,9 +1,9 @@
+using Nexus.File.Permissions;
 using Nexus.File.Errors;
 using Nexus.File.Storage;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
-using Volo.Abp.Authorization;
 using Volo.Abp.Content;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Uow;
@@ -47,14 +47,14 @@ public class PreviewAppService : ApplicationService, IPreviewAppService
     private async Task<StorageInstance> ReadableAsync(Blob blob, CancellationToken ct)
     {
         var storage = await _storage.GetAsync(blob.StorageId, cancellationToken: ct);
-        if (storage.Status == "Disabled") throw new BusinessException(UploadErrorCodes.UploadUnavailable);
+        storage.RequireReadable();
         return storage;
     }
 
     [UnitOfWork(isTransactional: false)]
     public virtual async Task<IRemoteStreamContent> PreviewAsync(Guid fileId, Guid versionId, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var (version, blob) = await ResolveAsync(fileId, versionId, ct);
         await ReadableAsync(blob, ct);
         return await _renderer.RenderAsync(version, blob.FileSize, ct);
@@ -73,7 +73,7 @@ public class PreviewAppService : ApplicationService, IPreviewAppService
 
     public virtual async Task<IRemoteStreamContent> ThumbnailAsync(Guid fileId, Guid versionId, string size, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var (version, blob) = await ResolveAsync(fileId, versionId, ct);
         if (!BlobThumbnail.Supports(version.Extension)) throw new BusinessException(PreviewErrorCodes.Unsupported);
         await ReadableAsync(blob, ct);

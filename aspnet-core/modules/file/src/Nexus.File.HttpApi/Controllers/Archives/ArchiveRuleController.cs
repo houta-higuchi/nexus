@@ -34,10 +34,10 @@ public class ArchiveRuleController : ControllerBase, IArchiveRuleAppService
     }
 
     [HttpPost]
-    public Task<ArchiveRuleDto> CreateAsync([FromBody] ArchiveRuleInput input, CancellationToken ct) =>
+    public Task<ArchiveRuleDto> CreateAsync([FromBody] CreateArchiveRuleInput input, CancellationToken ct) =>
         _rules.CreateAsync(input, ct);
 
     [HttpPut("{id:guid}")]
-    public Task<ArchiveRuleDto> UpdateAsync(Guid id, [FromBody] ArchiveRuleInput input, CancellationToken ct) =>
+    public Task<ArchiveRuleDto> UpdateAsync(Guid id, [FromBody] UpdateArchiveRuleInput input, CancellationToken ct) =>
         _rules.UpdateAsync(id, input, ct);
 }

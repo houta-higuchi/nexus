@@ -38,28 +38,18 @@ public sealed class UploadPublication : ITransientDependency
         _log = log;
     }
 
-    public static void ValidateMetadata(UploadMetadataInput? input)
-    {
-        if (input == null || input.FileName != null && string.IsNullOrWhiteSpace(input.FileName) ||
-            input.Properties is { ValueKind: not JsonValueKind.Object } ||
-            (input.FileId.HasValue
-                ? input.FileId == Guid.Empty || input.BaseVersion is null or < 1 ||
-                  input.Tags != null || input.DirectoryId.HasValue || input.FileName != null || input.Description != null || input.Properties != null
-                : input.BaseVersion.HasValue || input.VersionDescription != null))
-            throw new BusinessException(UploadErrorCodes.InvalidUpload);
-    }
-
     public async Task<UploadResultDto> PublishAsync(StorageInstance storage, UploadSession session, CancellationToken ct)
     {
         var uploadId = session.Id;
         if (session.Result != null)
             return JsonSerializer.Deserialize<UploadResultDto>(session.Result, JsonSerializerOptions.Web)!;
         var input = JsonSerializer.Deserialize<UploadMetadataInput>(session.Metadata, JsonSerializerOptions.Web)!;
-        ValidateMetadata(input);
+        UploadMetadataInput.ValidateMetadata(input);
         await _operations.SetAsync(session.CreatorId, ct);
-        var (fileRecord, task, blob) = await _publisher.PublishAsync(session, TagSelection.Map(input.Tags),
-            input.DirectoryId, input.FileId, input.BaseVersion, input.VersionDescription,
-            input.FileName ?? session.OriginalFileName, input.Description, input.Properties?.GetRawText() ?? "{}", ct);
+        var (fileRecord, task, blob) = input.FileId is Guid fileId && input.BaseVersion is int version
+            ? await _publisher.AppendVersionAsync(session, fileId, version, input.VersionDescription, ct)
+            : await _publisher.CreateFileAsync(session, TagSelection.Map(input.Tags), input.DirectoryId,
+                input.FileName ?? session.OriginalFileName, input.Description, input.Properties?.GetRawText() ?? "{}", ct);
         var duplicate = blob.ObjectKey != session.ObjectKey;
         var result = new UploadResultDto(fileRecord.Id, fileRecord.CurrentVersionId, fileRecord.Name,
             fileRecord.CurrentVersionNumber, session.FileSize, task?.Status, task == null ? _clock.Now : fileRecord.CreationTime);
@@ -73,9 +63,10 @@ public sealed class UploadPublication : ITransientDependency
             {
                 try
                 {
-                    await _provider.DeleteAsync(storage, session.ObjectKey);
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await _provider.DeleteAsync(storage, session.ObjectKey, timeout.Token);
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
                 {
                     _log.LogWarning("未能清理重复上传的对象，上传会话 {UploadId}", uploadId);
                 }

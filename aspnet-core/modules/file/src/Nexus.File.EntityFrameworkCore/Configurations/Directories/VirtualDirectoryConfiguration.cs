@@ -17,6 +17,7 @@ internal sealed class VirtualDirectoryConfiguration : IEntityTypeConfiguration<V
     {
         builder.ToTable("Directories");
         builder.ConfigureByConvention();
+        builder.Property(d => d.ManuallyConfigured).HasDefaultValue(false);
         builder.Property(d => d.Name).UseCollation("C").HasMaxLength(512);
         builder.HasOne<VirtualDirectory>().WithMany().HasForeignKey(d => d.ParentId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(d => new { d.ParentId, d.Name }).IsUnique().AreNullsDistinct(false);

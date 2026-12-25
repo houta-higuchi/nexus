@@ -194,6 +194,11 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<bool>("ManuallyConfigured")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -440,6 +445,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<string>("BoundLocation")
                         .HasColumnType("text");
 
+                    b.Property<string>("InventoryCursor")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("boolean");
 
@@ -619,9 +627,6 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ExtraProperties");
 
-                    b.Property<Guid>("FileId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -650,6 +655,10 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("FileId");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text");
@@ -661,11 +670,11 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.HasIndex("CreationTime", "Id");
 
-                    b.HasIndex("Type", "FileId")
+                    b.HasIndex("Type", "Status");
+
+                    b.HasIndex("Type", "TargetId")
                         .IsUnique()
                         .HasFilter("\"Type\" = 'UploadMerge' AND \"Status\" IN ('Pending', 'Running')");
-
-                    b.HasIndex("Type", "Status");
 
                     b.HasIndex("Type", "AvailableAt", "CreationTime", "Id")
                         .HasFilter("\"Status\" IN ('Pending', 'Running')");

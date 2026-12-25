@@ -1,3 +1,5 @@
+using Nexus.Domain.Shared.Localization;
+using Microsoft.Extensions.DependencyInjection;
 using Volo.Abp.Domain;
 using Volo.Abp.Modularity;
 
@@ -8,5 +10,10 @@ public class NexusFileDomainSharedModule : AbpModule
 {
     public NexusFileDomainSharedModule()
     {
+    }
+
+    public override void ConfigureServices(ServiceConfigurationContext context)
+    {
+        context.Services.AddSingleton(new ErrorMessages<NexusFileDomainSharedModule>("Localization.FileMessages"));
     }
 }

@@ -44,6 +44,61 @@ public sealed class MergeBatchTests : FileApiTestBase
     }
 
     [Fact]
+    public async Task Accepted_batch_operations_execute_against_the_selected_file()
+    {
+        Login("alice");
+        var file = await UploadTaggedAsync();
+        var fileIds = new[] { file };
+        var a = await FolderAsync("A");
+        var b = await FolderAsync("B");
+        await TagAsync("报告");
+        var tags = new[] { new { name = "报告" } };
+        object[] operations =
+        [
+            new { operation = "AddTags", fileIds, tags },
+            new { operation = "RemoveTags", fileIds, tags },
+            new { operation = "Link", fileIds, directoryId = a },
+            new { operation = "Move", fileIds, fromDirectoryId = a, directoryId = b },
+            new { operation = "Unlink", fileIds, directoryId = b },
+            new { operation = "Delete", fileIds },
+            new { operation = "Restore", fileIds }
+        ];
+        _environment.Settings["File:Worker:PollMilliseconds"] = "100";
+        _environment.Settings["File:Worker:Groups:BatchFiles"] = "1";
+        using var worker = await FileWorker.CreateAsync([], _environment.Settings);
+        await worker.StartAsync();
+        try
+        {
+            foreach (var operation in operations)
+            {
+                var task = await BatchAsync(operation);
+                await WaitStatusAsync(task, "Completed");
+                Assert.Equal(1, (await TaskAsync(task)).GetProperty("processed").GetInt32());
+            }
+        }
+        finally
+        {
+            await worker.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Batch_rejects_invalid_nested_values_before_registration()
+    {
+        Login("alice");
+        foreach (var operation in new[] { "AddTags", "RemoveTags" })
+        foreach (var tags in new object?[][] { [null], [new { name = " " }], [new { name = "分类", value = "" }] })
+        {
+            var error = await ReadAsync(await _client.PostAsJsonAsync($"{Jobs}/batch",
+                new { operation, matching = new { }, tags }), HttpStatusCode.BadRequest);
+            Assert.Equal("Nexus.File:InvalidTag", error.GetProperty("error").GetProperty("code").GetString());
+        }
+        await ReadAsync(await _client.PostAsJsonAsync($"{Jobs}/batch",
+            new { operation = "Delete", matching = new { minSize = 3, maxSize = 2 } }), HttpStatusCode.BadRequest);
+        Assert.Empty(await TasksAsync());
+    }
+
+    [Fact]
     public async Task Merge_conflicts_list_both_enabled_and_disabled_rules_before_any_change()
     {
         Login("alice");
@@ -106,7 +161,7 @@ public sealed class MergeBatchTests : FileApiTestBase
             merge = (await ReadAsync(await _client.PostAsync($"{Tags}/{old}/merge/{target}", null),
                 HttpStatusCode.Accepted)).GetProperty("taskId").GetGuid();
             await archive.ApplyAsync(task, plan, default);
-            Assert.Empty(await ListAsync($"{Files}/{task.FileId}/sources"));
+            Assert.Empty(await ListAsync($"{Files}/{task.TargetId}/sources"));
         }
         Assert.True(await queue.CommitAsync(task, _ => Task.CompletedTask, default));
         await ReadAsync(await _client.PostAsJsonAsync(Rules, new
@@ -129,7 +184,7 @@ public sealed class MergeBatchTests : FileApiTestBase
         }
         var tasks = await TasksAsync();
         Assert.Equal("MergeTags", tasks.Single(t => t.Id == merge).Type);
-        Assert.Equal(2, tasks.Count(t => t.Type == "Recalculate" && t.FileId == rule));
+        Assert.Equal(2, tasks.Count(t => t.Type == "Recalculate" && t.TargetId == rule));
         Assert.False((await ListAsync(Tags)).Single(t => Id(t) == old).GetProperty("isEnabled").GetBoolean());
         var rules = await ListAsync(Rules);
         Assert.All(rules, r => Assert.Equal(2, r.GetProperty("revision").GetInt64()));

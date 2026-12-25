@@ -1,6 +1,6 @@
+using Nexus.File.Permissions;
 using Nexus.Application.Contracts.Pagination;
 using Volo.Abp.Application.Services;
-using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Uow;
 using Volo.Abp.Users;
@@ -27,7 +27,7 @@ public class ArchiveRuleAppService : ApplicationService, IArchiveRuleAppService
 
     public virtual async Task<PageResultDto<ArchiveExceptionDto>> GetExceptionsAsync(PageInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var offset = input.GetOffset();
         var query = await _exceptions.GetQueryableAsync();
         return new PageResultDto<ArchiveExceptionDto>(await AsyncExecuter.LongCountAsync(query, ct),
@@ -38,7 +38,7 @@ public class ArchiveRuleAppService : ApplicationService, IArchiveRuleAppService
 
     public virtual async Task<PageResultDto<ArchiveRuleDto>> GetListAsync(PageInput input, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         var offset = input.GetOffset();
         var rules = (await _rules.GetQueryableAsync()).Where(r => !r.Deleting);
         var items = await _items.GetQueryableAsync();
@@ -50,25 +50,25 @@ public class ArchiveRuleAppService : ApplicationService, IArchiveRuleAppService
     }
 
     [UnitOfWork(isTransactional: true)]
-    public virtual Task<ArchiveRuleDto> CreateAsync(ArchiveRuleInput input, CancellationToken ct) =>
-        SaveAsync(null, input, ct);
+    public virtual Task<ArchiveRuleDto> CreateAsync(CreateArchiveRuleInput input, CancellationToken ct) =>
+        SaveAsync(null, input.Name, input.RootDirectoryId, input.TagIds, input.IsEnabled, null, ct);
 
     [UnitOfWork(isTransactional: true)]
-    public virtual Task<ArchiveRuleDto> UpdateAsync(Guid id, ArchiveRuleInput input, CancellationToken ct) =>
-        SaveAsync(id, input, ct);
+    public virtual Task<ArchiveRuleDto> UpdateAsync(Guid id, UpdateArchiveRuleInput input, CancellationToken ct) =>
+        SaveAsync(id, input.Name, input.RootDirectoryId, input.TagIds, input.IsEnabled, input.Revision, ct);
 
     [UnitOfWork(isTransactional: true)]
     public virtual Task DeleteAsync(Guid id, long revision, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
+        _user.RequireFileAccess();
         return _manager.DeleteAsync(id, revision, ct);
     }
 
-    private async Task<ArchiveRuleDto> SaveAsync(Guid? id, ArchiveRuleInput input, CancellationToken ct)
+    private async Task<ArchiveRuleDto> SaveAsync(Guid? id, string name, Guid root, Guid[] tagIds, bool? enabled,
+        long? revision, CancellationToken ct)
     {
-        if (!_user.IsAuthenticated) throw new AbpAuthorizationException();
-        var rule = await _manager.SaveAsync(id, input.Name, input.RootDirectoryId, input.TagIds,
-            input.IsEnabled, input.Revision, ct);
-        return new ArchiveRuleDto(rule.Id, rule.Name, rule.RootDirectoryId, input.TagIds, rule.IsEnabled, rule.Revision);
+        _user.RequireFileAccess();
+        var rule = await _manager.SaveAsync(id, name, root, tagIds, enabled, revision, ct);
+        return new ArchiveRuleDto(rule.Id, rule.Name, rule.RootDirectoryId, tagIds, rule.IsEnabled, rule.Revision);
     }
 }

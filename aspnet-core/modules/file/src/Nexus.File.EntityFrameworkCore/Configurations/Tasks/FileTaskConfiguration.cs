@@ -17,12 +17,13 @@ internal sealed class FileTaskConfiguration : IEntityTypeConfiguration<FileTask>
     {
         builder.ToTable("FileTasks");
         builder.ConfigureByConvention();
+        builder.Property(t => t.TargetId).HasColumnName("FileId");
         builder.HasIndex(t => t.FinishedAt).HasFilter("\"FinishedAt\" IS NOT NULL");
         builder.HasIndex(t => new { t.CreationTime, t.Id });
         builder.HasIndex(t => new { t.Type, t.Status });
         builder.HasIndex(t => new { t.Type, t.AvailableAt, t.CreationTime, t.Id })
             .HasFilter("\"Status\" IN ('Pending', 'Running')");
-        builder.HasIndex(t => new { t.Type, t.FileId }).IsUnique()
+        builder.HasIndex(t => new { t.Type, t.TargetId }).IsUnique()
             .HasFilter("\"Type\" = 'UploadMerge' AND \"Status\" IN ('Pending', 'Running')");
     }
 }

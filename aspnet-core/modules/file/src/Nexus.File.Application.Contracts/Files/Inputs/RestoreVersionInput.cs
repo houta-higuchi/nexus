@@ -16,4 +16,9 @@ public sealed class RestoreVersionInput
     {
         get { return _baseVersion; }
     }
+
+    public void ValidateVersion()
+    {
+        if (BaseVersion < 1) throw new Volo.Abp.BusinessException(Errors.UploadErrorCodes.InvalidUpload);
+    }
 }
