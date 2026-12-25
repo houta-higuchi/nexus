@@ -69,6 +69,16 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 
 受信配置提供选择、路由、部署与修订。宿主逐次提供授权判断、资料等级、通知接收器和受控发送端。详见[模型边界](../docs/ai/model/design.md)。执行 `pnpm --filter @nexus/model-core test` 验证选择、出站捕获及索引空间，执行 `pnpm --filter @nexus/ai-api test` 验证工具返回后切换与停止。默认启动未启用模型。
 
+## 模型限额与用量
+
+同一进程内的执行共享 `@nexus/model-core` 的 `createModelLedger` 返回值。宿主为 `createAgentModel` 或 `createModelSession` 传入 `metering: { ledger, userId, runId, reserveTokens }`，从可信上下文取得标识与本次 Token 上界。示例见[限额与核对测试](modules/model/core/test/usage.test.mjs)和[工具执行后的流式中断](services/ai-api/test/model-usage.test.mjs)。
+
+部署设置 `pool` 和 `price`，适配器在 `send(request, signal, call)` 中于展示任何内容前调用 `call.firstToken()`，用 `call.report({ inputTokens, outputTokens })` 报告本次实际总数。仅对确认安全的暂时故障抛出 `ModelTransientError`。具体口径与本地存储限制见[模型设计](../docs/ai/model/design.md)。构建后在关闭追踪采样的环境执行以下检查。
+
+```sh
+OTEL_TRACES_SAMPLER=always_off node --test --test-concurrency=1 modules/model/core/test/*.test.mjs services/ai-api/test/model*.test.mjs
+```
+
 ## Pi 动态工具原型
 
 按上面的步骤构建后，运行 `pnpm --filter @nexus/agent-runtime test` 和 `pnpm --filter @nexus/ai-api test`。前者捕获同一 Run 每轮送往受控模型的指令、工具 Schema 和历史，后者从本地 HTTP 入口验证实际设备查询、拒绝调用及 Pi 的流式事件。
