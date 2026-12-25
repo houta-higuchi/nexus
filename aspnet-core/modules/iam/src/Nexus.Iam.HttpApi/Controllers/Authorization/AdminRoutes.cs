@@ -44,9 +44,9 @@ internal sealed class AdminRoutes
     public static string Code(ControllerActionDescriptor action) =>
         $"IAM.{action.ControllerName}.{action.ActionName}";
 
-    public IResult Directory() => Results.Ok(new { revision, apis });
+    public IResult Directory(long catalog) => Results.Ok(new { revision = Version(catalog), apis });
 
-    public bool Current(string? value) => value == revision;
+    public string Version(long catalog) => $"{revision}.{catalog}";
 
     public MethodInfo? Find(string code) => actions.GetValueOrDefault(code);
 }
