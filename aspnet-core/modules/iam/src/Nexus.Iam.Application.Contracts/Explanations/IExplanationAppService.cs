@@ -11,4 +11,13 @@ public interface IExplanationAppService : IApplicationService
 
     [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Audit)]
     Task<ExplanationDto> InspectAsync(ExplainPermissionInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Audit)]
+    Task<SimulationDto> SimulateAsync(SimulationInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Audit)]
+    Task<SimulationDto> PreviewAsync(SimulationInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Users, IamPermissions.Roles, IamPermissions.Audit)]
+    Task CommitAsync(CommitSimulationInput input, CancellationToken ct = default);
 }

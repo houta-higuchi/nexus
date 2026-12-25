@@ -157,54 +157,37 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [subject, application, api, operation]
-              properties:
-                subject: { type: string, format: uuid }
-                application: { type: string }
-                api: { type: string }
-                operation: { type: string }
-                organization: { type: string, format: uuid }
-                resource: { type: string }
-                record: { type: string, maxLength: 256 }
-                candidateRevision: { type: string, description: 保留给候选模拟，本阶段省略 }
-                at: { type: string, format: date-time, description: 仅支持当前时点，本阶段省略 }
+            schema: { $ref: '#/components/schemas/ExplanationInput' }
       responses:
         '200':
           description: 经管理范围裁剪的解释，不能用作执行许可
           content:
             application/json:
-              schema:
-                type: object
-                required: [outcome, reasons, revision, fields, writableFields]
-                properties:
-                  outcome: { type: string, enum: [allow, deny, indeterminate] }
-                  revision: { type: string }
-                  fields:
-                    description: 本行字段读取级别，不含原值
-                    type: object
-                    additionalProperties: { type: string, enum: [plain, masked, hidden] }
-                  writableFields:
-                    type: array
-                    items: { type: string }
-                  reasons:
-                    type: array
-                    items:
-                      type: object
-                      required: [stage, code]
-                      properties:
-                        stage: { type: string }
-                        code: { type: string }
-                        assignment: { type: string, nullable: true, description: 可查看的角色名 }
-                        source: { type: string, nullable: true, enum: [global, assignment, position, null] }
-                        organization: { type: string, format: uuid, nullable: true }
-                        feature: { type: string, nullable: true }
-                        rule: { type: string, nullable: true, description: 预置范围或可查看的具名策略引用 }
+              schema: { $ref: '#/components/schemas/Explanation' }
         '400': { description: 输入错误或不支持的候选版本与时点 }
         '403': { description: 缺少解释资格或超出管理委派 }
         '404': { description: 记录或主体不可见或不存在 }
+        default: { $ref: '#/components/responses/Error' }
+  /authorization/v1/simulations:
+    post:
+      operationId: simulatePermissionChange
+      summary: 在角色功能和共享策略保存前比较授权影响
+      description: 校验操作、委派、角色与主体的可见性。样本与结果顺序一致，仅分析，不能用于实际访问。总请求不超过 64 KiB。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SimulationInput' }
+      responses:
+        '200':
+          description: 预览基线、受影响角色和可见成员，以及逐条样本的前后解释
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Simulation' }
+        '400': { description: 请求、候选配置或样本无效 }
+        '403': { description: 缺少权限、超出委派或触发防自我提权 }
+        '404': { description: 不可见或不存在 }
+        '409': { $ref: '#/components/responses/Conflict' }
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
@@ -245,6 +228,119 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Failure' }
   schemas:
+    ExplanationInput:
+      type: object
+      additionalProperties: false
+      required: [subject, application, api, operation]
+      properties:
+        subject: { type: string, format: uuid }
+        application: { type: string }
+        api: { type: string }
+        operation: { type: string }
+        organization: { type: string, format: uuid }
+        resource: { type: string }
+        record: { type: string, maxLength: 256 }
+        candidateRevision: { type: string, description: 保留字段，模拟请使用 simulations 入口并省略本字段 }
+        at: { type: string, format: date-time, description: 仅支持当前时点，本阶段省略 }
+    Explanation:
+      type: object
+      required: [outcome, reasons, revision, fields, writableFields]
+      properties:
+        outcome: { type: string, enum: [allow, deny, indeterminate] }
+        revision: { type: string }
+        fields:
+          description: 本行字段读取级别，不含原值
+          type: object
+          additionalProperties: { type: string, enum: [plain, masked, hidden] }
+        writableFields:
+          type: array
+          items: { type: string }
+        reasons:
+          type: array
+          items:
+            type: object
+            required: [stage, code]
+            properties:
+              stage: { type: string }
+              code: { type: string }
+              assignment: { type: string, nullable: true, description: 可查看的角色名 }
+              source: { type: string, nullable: true, enum: [global, assignment, position, null] }
+              organization: { type: string, format: uuid, nullable: true }
+              feature: { type: string, nullable: true }
+              rule: { type: string, nullable: true, description: 预置范围或可查看的具名策略引用 }
+    SimulationInput:
+      type: object
+      additionalProperties: false
+      required: [role, application, change, samples]
+      properties:
+        role: { type: string, format: uuid }
+        application: { type: string, minLength: 1 }
+        samples:
+          description: 与候选相同的应用，空数组只查看引用和成员
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ExplanationInput' }
+        change:
+          type: object
+          required: [revision, features]
+          additionalProperties: false
+          properties:
+            revision: { type: string, description: 角色功能编辑版本 }
+            features: { type: array, items: { type: string } }
+            scopes: { type: object, additionalProperties: { type: string } }
+            reads: { type: object, additionalProperties: { type: string, enum: [hidden, masked, plain] } }
+            writes: { type: array, items: { type: string } }
+            exports: { type: array, items: { type: string } }
+            machineSubjects: { type: array, items: { type: string } }
+            policy:
+              type: object
+              nullable: true
+              additionalProperties: false
+              required: [name, version, condition]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                version: { type: integer, format: int64, minimum: 0 }
+                condition:
+                  type: object
+                  description: IAM 角色编辑器的共享条件组，最多 6 层、64 个节点，按现有用途和业务选项校验。
+                  required: [type, children]
+                  additionalProperties: false
+                  properties:
+                    type: { type: string, enum: [and, or] }
+                    children: { type: array, minItems: 1, items: { type: object } }
+    Simulation:
+      type: object
+      required: [baseline, incomplete, roles, members, records]
+      properties:
+        baseline: { type: string, description: 供管理端重新比较的基线摘要，不是访问凭据 }
+        incomplete: { type: boolean, description: 存在未覆盖的成员或范围，样本不能代表所有记录 }
+        roles:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        members:
+          type: array
+          items:
+            type: object
+            required: [subject, role, source]
+            properties:
+              subject: { type: string, format: uuid }
+              role: { type: string, format: uuid }
+              organization: { type: string, format: uuid, nullable: true }
+              source: { type: string, enum: [global, assignment, position] }
+        records:
+          type: array
+          items:
+            type: object
+            required: [change, before, after]
+            properties:
+              change: { type: string, enum: [added, removed, changed, unchanged, indeterminate] }
+              before: { $ref: '#/components/schemas/Explanation' }
+              after: { $ref: '#/components/schemas/Explanation' }
     Failure:
       type: object
       required: [code, correlationId]

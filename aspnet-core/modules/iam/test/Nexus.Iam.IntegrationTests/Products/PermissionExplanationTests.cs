@@ -43,6 +43,96 @@ public sealed class PermissionExplanationTests
         return await shop.LoginAsync("expert", password);
     }
 
+    private static Task<HttpResponseMessage> CommitAsync(HttpClient client, CommitSimulationInput input) =>
+        client.PostAsJsonAsync("/api/iam/simulations/commit", input);
+
+    private static async Task<SimulationDto> ReadSimulationAsync(HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+        Assert.DoesNotContain("projectMember", await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<SimulationDto>())!;
+    }
+
+    [Fact]
+    public async Task Simulation_compares_one_shared_policy_for_both_assignments_without_changing_live_access()
+    {
+        await using var shop = new ProductFixture();
+        await shop.StartAsync();
+        using var analyst = await AnalystAsync(shop);
+        var subject = await ReaderAsync(shop);
+        var path = shop.Features("主管");
+        var role = Guid.Parse(path.Split('/')[4]);
+        var scopes = new Dictionary<string, string> { [Cards] = "policy:负责商品" };
+        var features = new[] { "Browse" };
+        async Task<string> RevisionAsync() =>
+            (await shop.Admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("revision").GetString()!;
+        async Task<string[]> CardsAsync() =>
+            (await shop.Gateway.GetFromJsonAsync<JsonElement>("/api/iam/products/cards")).GetProperty("items")
+                .EnumerateArray().Select(i => i.GetProperty("name").GetString()!).ToArray();
+        var owner = new { type = "comparison", field = "owner", @operator = "eq", binding = "currentUser" };
+        (await shop.Admin.PutAsJsonAsync(path, new
+        {
+            revision = await RevisionAsync(), features, scopes,
+            policy = new { name = "负责商品", version = 0, condition = new { type = "and", children = new[] { owner } } }
+        })).EnsureSuccessStatusCode();
+        await shop.GrantAsync("员工", scopes, "Browse");
+        await shop.ChangeProjectsAsync("生产一");
+        Assert.Equal(["C", "D"], await CardsAsync());
+        var revision = await RevisionAsync();
+        var condition = new { type = "and", children = new[] { new { type = "relation", name = "projectMember" } } };
+        var change = new { revision, features, scopes, policy = new { name = "负责商品", version = 1, condition } };
+        const string code = "IAM.Product.Cards";
+        var samples = new[] { "A", "B", "C", "D" }.Select(record =>
+            new ExplainPermissionInput(subject, "IAM", code, code, null, "Product", record))
+            .Append(new ExplainPermissionInput(subject, "IAM", "Unknown", "Unknown", null, "Product", "A")).ToArray();
+        var request = new { role, application = "IAM", change, samples };
+        var response = await analyst.PostAsJsonAsync("/authorization/v1/simulations", request);
+        var result = await ReadSimulationAsync(response);
+        Assert.Equal(["主管", "员工"], result.Roles.Select(r => r.Name).Order(StringComparer.Ordinal));
+        Assert.All(result.Members, member => Assert.Equal(subject, member.Subject));
+        Assert.Equal(new[] { shop.First, shop.Second }.Order(), result.Members.Select(m => m.Organization!.Value).Order());
+        Assert.Equal(["added", "added", "removed", "removed", "indeterminate"], result.Records.Select(r => r.Change));
+        Assert.Contains(result.Records[1].After.Reasons, reason => reason.Assignment == "员工");
+        Assert.Equal(revision, await RevisionAsync());
+        Assert.Equal(["C", "D"], await CardsAsync());
+
+        var input = JsonSerializer.SerializeToElement(request, JsonSerializerOptions.Web)
+            .Deserialize<SimulationInput>(JsonSerializerOptions.Web)!;
+        var stale = new CommitSimulationInput(input, result.Baseline);
+        // A concurrent editor changed a different role referencing the same policy.
+        await shop.GrantAsync("员工", scopes, "Browse", "Inspect");
+        Assert.Equal(revision, await RevisionAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await CommitAsync(analyst, stale)).StatusCode);
+        Assert.Equal(["C", "D"], await CardsAsync());
+
+        var refreshed = await ReadSimulationAsync(await analyst.PostAsJsonAsync("/api/iam/simulations", input));
+        Assert.NotEqual(result.Baseline, refreshed.Baseline);
+        var approved = new CommitSimulationInput(input, refreshed.Baseline);
+        (await CommitAsync(analyst, approved)).EnsureSuccessStatusCode();
+        Assert.Equal(["A", "B"], await CardsAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await CommitAsync(analyst, approved)).StatusCode);
+        var live = (await (await analyst.PostAsJsonAsync(Endpoint, samples[0])).Content.ReadFromJsonAsync<ExplanationDto>())!;
+        Assert.Equal(refreshed.Records[0].After.Outcome, live.Outcome);
+        Assert.Equal(refreshed.Records[0].After.Revision, live.Revision);
+
+        var manager = (await shop.Admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=expert"))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        var policyId = (await shop.Admin.GetFromJsonAsync<JsonElement[]>("/api/iam/delegations/policies"))!
+            .Single().GetProperty("id").GetGuid();
+        var scope = new SetDelegationInput([subject], [shop.First], [role], [], ["IAM"], [policyId], null, null, 0);
+        (await shop.Admin.PutAsJsonAsync($"/api/iam/delegations/{manager}", scope)).EnsureSuccessStatusCode();
+        var forbidden = await analyst.PostAsJsonAsync("/api/iam/simulations", request);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.DoesNotContain("员工", await forbidden.Content.ReadAsStringAsync());
+        var onlyRole = new { revision = await RevisionAsync(), features, scopes };
+        var hidden = new ExplainPermissionInput(subject, "IAM", code, code, shop.First, "Product", "B");
+        var missing = await analyst.PostAsJsonAsync("/api/iam/simulations", new
+            { role, application = "IAM", change = onlyRole, samples = new[] { hidden } });
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(string.Empty, await missing.Content.ReadAsStringAsync());
+        Assert.Equal(["A", "B"], await CardsAsync());
+    }
+
     [Fact]
     public async Task Explanations_match_gateway_fields_and_edit_without_issuing_authority()
     {

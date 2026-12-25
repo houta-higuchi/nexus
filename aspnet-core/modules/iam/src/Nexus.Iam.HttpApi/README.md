@@ -30,3 +30,5 @@ dotnet test Nexus.slnx --filter FullyQualifiedName~ArchitectureTests
 ```
 
 [ExplanationController](Controllers/Explanations/ExplanationController.cs) 使用 AdminFilter 校验用户会话和管理权限。协议与浏览器入口共用[有效权限解释](../../../../../docs/iam/authorization/effective-permissions.md)逻辑。
+
+[角色与共享策略模拟](../../../../../docs/iam/authorization/effective-permissions.md#保存前模拟角色和共享策略)复用解释资格。公开协议和管理端均可模拟，按基线提交仅在管理端开放。请求不生成目标主体凭据。

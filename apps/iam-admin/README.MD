@@ -109,3 +109,7 @@ corepack pnpm dev  # http://localhost:5666
 ## 有效权限解释
 
 需要 `IAM.Users`、`IAM.Roles` 和 `IAM.Audit`。细分操作接管后还需用户列表、角色列表与审计查询权限。可在 `#/explanations` 检索用户，填写组织和具体记录，选择资料列表、详情或编辑，核对命中来源、字段与版本。参见[查询与适配范围](../../docs/iam/authorization/effective-permissions.md)。独立页面测试执行 `corepack pnpm exec node --test tests/explanations.test.mjs`。
+
+### 角色变更影响模拟
+
+具备有效权限解释资格时，在「角色管理 → 业务功能」点击「模拟影响」，核对角色、组织和成员。填写样本可查看记录增减与字段差异。输入变化后重新模拟，确认后按预览基线提交。参见[模拟与并发提交](../../docs/iam/authorization/effective-permissions.md#保存前模拟角色和共享策略)。专项测试执行 `corepack pnpm exec node --test "$PWD"/tests/role-simulation.test.mjs`。

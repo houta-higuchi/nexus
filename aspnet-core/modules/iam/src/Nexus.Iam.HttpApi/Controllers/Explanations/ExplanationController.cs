@@ -27,4 +27,19 @@ public class ExplanationController : AbpControllerBase, IExplanationAppService
     [HttpPost("api/iam/explanations")]
     public Task<ExplanationDto> InspectAsync([FromBody] ExplainPermissionInput input, CancellationToken ct) =>
         service.InspectAsync(input, ct);
+
+    [HttpPost("authorization/v1/simulations")]
+    [RequestSizeLimit(65536)]
+    public Task<SimulationDto> SimulateAsync([FromBody] SimulationInput input, CancellationToken ct) =>
+        service.SimulateAsync(input, ct);
+
+    [HttpPost("api/iam/simulations")]
+    [RequestSizeLimit(65536)]
+    public Task<SimulationDto> PreviewAsync([FromBody] SimulationInput input, CancellationToken ct) =>
+        service.PreviewAsync(input, ct);
+
+    [HttpPost("api/iam/simulations/commit")]
+    [RequestSizeLimit(65536)]
+    public Task CommitAsync([FromBody] CommitSimulationInput input, CancellationToken ct) =>
+        service.CommitAsync(input, ct);
 }

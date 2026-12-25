@@ -44,10 +44,12 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         DecideAsync(userId, requirement, contract, ct, organization, null);
 
     internal async Task<IReadOnlySet<string>?> DecideAsync(Guid userId, OperationPermissionAttribute requirement,
-        MethodInfo? contract, CancellationToken ct, Guid? organization, ExplanationTrace? trace)
+        MethodInfo? contract, CancellationToken ct, Guid? organization, ExplanationTrace? trace, SimulationCandidate? candidate = null)
     {
         if (!await roles.IsActiveAsync(userId, ct)) return null;
-        var grants = await access.PermissionsAsync(userId, "IAM", ct);
+        // Explanations and both sides of a simulation observe the same database snapshot.
+        var grants = trace == null ? await access.PermissionsAsync(userId, "IAM", ct) :
+            ApplicationAccess.ForApplication("IAM", await roles.GrantsAsync(userId, "IAM", ct, cacheable: false));
         trace?.Admission(grants);
         var uses = contract?.GetCustomAttributes<ResourceUseAttribute>().ToArray() ?? [];
         var profile = contract?.DeclaringType == typeof(IUserAppService) && uses.Length > 0;
@@ -96,8 +98,14 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             var hierarchy = await scoped.HierarchyAsync(ct);
             var context = new RowContext(userId, primary, hierarchy, clock);
             var sources = await scoped.SourcesAsync(userId, ct);
+            candidate?.Apply(userId, sources);
             var names = RoleScope.PolicyNames(sources, "IAM");
             var rules = await roles.PoliciesAsync("IAM", ct, names);
+            if (candidate?.Policy is { } draft && names.Contains(draft.Name))
+            {
+                rules.RemoveAll(p => p.Name == draft.Name);
+                rules.Add(draft);
+            }
             var policies = rules
                 .ToDictionary(p => p.Scope, p => new RowCondition(p.Read()));
             var manifest = active.Single(m => m.Module == moduleName);

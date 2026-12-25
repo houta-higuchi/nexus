@@ -105,6 +105,9 @@ public sealed class UserFieldTests
         const string endpoint = "/api/iam/explanations";
         ExplainPermissionInput Input(string code) => new ExplainPermissionInput(subject, "IAM", code, code, null, "User", id.ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync(endpoint, Input("IAM.User.Get"))).StatusCode);
+        const string simulate = "/api/iam/simulations";
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync(simulate, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync(simulate + "/commit", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync("/api/iam/audit")).StatusCode);
         Assert.Equal(0, target.BusinessRequests);
         await fixture.GrantAsync("IAM.Audit");
@@ -128,6 +131,24 @@ public sealed class UserFieldTests
             scopes = before.GetProperty("scopes"), reads = before.GetProperty("reads"),
             writes = new[] { edit + "/phoneNumber" }
         };
+        var samples = new[] { Input("IAM.User.Get") };
+        var reduced = new
+        {
+            role = reader, application = "IAM", samples,
+            change = new { escalation.revision, escalation.features, escalation.scopes }
+        };
+        var preview = await gateway.PostAsJsonAsync(simulate, reduced);
+        preview.EnsureSuccessStatusCode();
+        Assert.DoesNotContain(Phone, await preview.Content.ReadAsStringAsync());
+        var simulated = (await preview.Content.ReadFromJsonAsync<SimulationDto>())!;
+        var delta = Assert.Single(simulated.Records);
+        Assert.Equal("changed", delta.Change);
+        Assert.Equal("masked", delta.Before.Fields["phoneNumber"]);
+        Assert.Equal("hidden", delta.After.Fields["phoneNumber"]);
+        var simulation = new { role = reader, application = "IAM", samples, change = escalation };
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync(simulate, simulation)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync(simulate + "/commit",
+            new { simulation, simulated.Baseline })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PutAsJsonAsync(role, escalation)).StatusCode);
         Assert.Equal(before.GetProperty("revision").GetString(),
             (await admin.GetFromJsonAsync<JsonElement>(role)).GetProperty("revision").GetString());

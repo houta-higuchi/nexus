@@ -9,7 +9,6 @@ using Nexus.Iam.Pagination;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
 using Volo.Abp.Users;
-using Volo.Abp.Guids;
 using static Nexus.Iam.Errors.RoleErrorCodes;
 
 namespace Nexus.Iam.Roles;
@@ -18,7 +17,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
 {
     private readonly BusinessOptions business;
     private readonly DelegationAccess delegation;
-    private readonly IGuidGenerator ids;
+    private readonly RoleFeatureEditor editor;
     private readonly IScopedRoleRepository scoped;
     private readonly IManifestRepository manifests;
     private readonly AdministratorGuard guard;
@@ -31,7 +30,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     public RoleAppService(
         BusinessOptions business,
         DelegationAccess delegation,
-        IGuidGenerator ids,
+        RoleFeatureEditor editor,
         IScopedRoleRepository scoped,
         IManifestRepository manifests,
         AdministratorGuard guard,
@@ -43,7 +42,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     {
         this.business = business;
         this.delegation = delegation;
-        this.ids = ids;
+        this.editor = editor;
         this.scoped = scoped;
         this.manifests = manifests;
         this.guard = guard;
@@ -70,32 +69,12 @@ public class RoleAppService : ApplicationService, IRoleAppService
         return new RoleDetailDto(id, await scoped.RoleNameAsync(id, ct));
     }
 
-    private async Task<List<RowPolicy>> VisiblePoliciesAsync(RoleFeatures state, AdminDelegation? boundary, CancellationToken ct)
-    {
-        var policies = await repository.PoliciesAsync(state.Application, ct);
-        if (boundary == null) return policies;
-        var ids = boundary.PolicyIds.ToHashSet();
-        policies.RemoveAll(p => !ids.Contains(p.Id));
-        await delegation.RequireAsync(WithinPolicies(state.ReadScopes().Values, policies));
-        return policies;
-    }
-
-    private static bool WithinPolicies(IEnumerable<string> scopes, List<RowPolicy> policies) =>
-        !scopes.Where(s => s?.StartsWith("policy:", StringComparison.Ordinal) == true)
-            .Except(policies.Select(p => p.Scope)).Any();
-
-    private async Task<RoleFeatures> FeaturesAsync(Guid id, string application, CancellationToken ct)
-    {
-        var name = await scoped.RoleNameAsync(id, ct);
-        return await repository.FeaturesAsync(id, application, ct) ?? new RoleFeatures(id, name, application);
-    }
-
     public virtual async Task<RoleFeaturesDto> GetFeaturesAsync(Guid id, string application, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IRoleAppService>(ct);
         var boundary = await delegation.ApplicationAsync(application, ct);
         await delegation.RequireAsync(boundary == null || boundary.RoleIds.Contains(id));
-        var state = await FeaturesAsync(id, application, ct);
+        var state = await editor.FeaturesAsync(id, application, ct);
         var active = await manifests.CurrentAsync(application, ct);
         var modules = active.Select(x => x.Effective()).ToArray();
         var available = modules.SelectMany(m => m.GetProperty("features").EnumerateArray())
@@ -122,7 +101,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         var writes = writeOptions.Where(key => settings.GetValueOrDefault(key + "/write") == "write").ToArray();
         var reads = settings.Where(pair => options.ContainsKey(pair.Key)).ToDictionary();
         var scopes = settings.Where(pair => contributions.ContainsKey(pair.Key)).ToDictionary();
-        var policies = await VisiblePoliciesAsync(state, boundary, ct);
+        var policies = await editor.VisiblePoliciesAsync(state, boundary, ct);
         return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
             available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options,
             policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray(), writes, writeOptions,
@@ -135,64 +114,14 @@ public class RoleAppService : ApplicationService, IRoleAppService
         await authorization.RequireOperationAsync<IRoleAppService>(ct);
         var boundary = await delegation.ApplicationAsync(application, ct);
         await delegation.RequireAsync(boundary == null || boundary.RoleIds.Contains(id));
-        await VisiblePoliciesAsync(await FeaturesAsync(id, application, ct), boundary, ct);
+        await editor.VisiblePoliciesAsync(await editor.FeaturesAsync(id, application, ct), boundary, ct);
         return await business.SearchAsync(await manifests.CurrentAsync(application, ct), boundary, input, ct);
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IRoleAppService>(ct);
-        await guard.LockAsync(ct);
-        if (!await manifests.LockApplicationAsync(application, ct)) throw new BusinessException(IamErrorCodes.Missing);
-        var boundary = await delegation.ApplicationAsync(application, ct);
-        await delegation.RequireAsync(boundary == null || boundary.RoleIds.Contains(id));
-        var state = await FeaturesAsync(id, application, ct);
-        static string Describe(RoleFeatures role) => string.Join(", ", role.Features
-            .Concat((role.MachineSubjects ?? []).Select(kind => $"subject={kind}")).Concat(
-            role.ReadScopes().OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")));
-        var before = Describe(state);
-        var policies = await VisiblePoliciesAsync(state, boundary, ct);
-        RowPolicy? policy = null;
-        if (input.Policy is { } edit)
-        {
-            policy = policies.SingleOrDefault(p => p.Name == edit.Name);
-            await delegation.RequireAsync(policy != null || boundary == null);
-            if (policy == null)
-            {
-                policy = new RowPolicy(ids.Create(), application, edit.Name);
-                policies.Add(policy);
-            }
-            if (!input.Scopes.ContainsValue(policy.Scope)) throw new BusinessException(IamErrorCodes.InvalidRequest);
-        }
-        if (boundary != null)
-            await delegation.RequireAsync(WithinPolicies(input.Scopes.Values, policies) && input.MachineSubjects.Length == 0 &&
-                state.MachineSubjects is not { Length: > 0 });
-        var active = await manifests.CurrentAsync(application, ct);
-        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads, input.Writes, input.Exports))
-            await delegation.RequireAsync(!(await delegation.BeneficiaryRolesAsync(ct)).Contains(id));
-        if (policy is { Version: > 0 })
-            await delegation.RequirePolicyEditAsync(policy, boundary, ct);
-        state.Replace(active, input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects, input.Reads, policies, input.Writes, input.Exports);
-        policy?.Replace(input.Policy!.Version, input.Policy.Condition);
-        await business.ValidateAsync(active, boundary, input.Scopes, policies, ct);
-        if (policy != null)
-        {
-            if (policy.Version == 1) await repository.AddAsync(policy);
-            await audit.SaveAsync(new AdminSecurityLogContext
-            {
-                ClientId = application, Action = "DataPolicyChanged",
-                ExtraProperties = { ["TargetId"] = policy.Id, ["Before"] = input.Policy!.Version.ToString(),
-                    ["After"] = policy.Version.ToString() }
-            });
-        }
-        if (state.Version == 1) await repository.AddAsync(state);
-        await audit.SaveAsync(new AdminSecurityLogContext
-        {
-            ClientId = application, Action = "RoleFeaturesChanged",
-            ExtraProperties = { ["TargetId"] = id, ["Role"] = state.RoleName,
-                ["Before"] = before, ["After"] = Describe(state) }
-        });
+        await editor.SaveAsync(id, application, input, ct);
     }
 
     public virtual async Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct)

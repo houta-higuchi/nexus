@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import type { FeatureTarget, RoleFeatures, RowPolicy } from '#/api/role-features';
+import type { FeatureTarget, RoleFeatures, RowPolicy, Simulation, SimulationRequest } from '#/api/role-features';
 
-import { computed, nextTick, onMounted, ref } from 'vue';
+import type { SimulationValues } from './config/simulation';
+
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue';
 
 import { useAccessStore } from '@vben/stores';
 import { canOperate } from '#/utils/iam-operations';
@@ -9,9 +11,11 @@ import { Page } from '@vben/common-ui';
 import { Alert, Button, Card, CheckboxGroup, Input, Modal, Popconfirm, Select, Table, Tag } from 'ant-design-vue';
 
 import { adminApi, listAll } from '#/api/admin';
-import { getRoleFeatures, updateRoleFeatures } from '#/api/role-features';
+import { commitRoleFeatures, getRoleFeatures, simulateRoleFeatures, updateRoleFeatures } from '#/api/role-features';
 import { useForm, useModal } from '#/hooks';
 
+import SimulationResult from './components/SimulationResult.vue';
+import { simulationForm } from './config/simulation';
 import { validGroup } from './config/conditions';
 import { describeRule, featureForm, featureModal } from './config/features';
 
@@ -97,12 +101,18 @@ const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
     catalog.value?.readOptions, catalog.value?.policies, catalog.value?.writeOptions,
     catalog.value?.businessOptions, optionTarget.value, catalog.value?.exportOptions)),
 );
+const canSimulate = computed(() => ['IAM.Users', 'IAM.Roles', 'IAM.Audit'].every(code => session.accessCodes.includes(code))
+  && ['User.List', 'Role.List', 'Audit.List'].every(op => canOperate(session.accessCodes, op)));
+const [SimulationForm, simulationApi] = useForm<SimulationValues>(simulationForm);
+const preview = shallowRef<{ input: SimulationRequest; result: Simulation; changed: boolean }>();
+
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
     const target = scope.getData();
     if (!target) return;
     try {
       await featureFormApi.resetForm();
+      if (canSimulate.value && scope.isCurrent()) await simulationApi.resetForm();
       if (!scope.isCurrent()) return;
       const state = await getRoleFeatures(target);
       if (!scope.isCurrent()) return;
@@ -175,12 +185,52 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       });
       const allowed = (choices?: string[], selected?: string[]) => choices?.filter(key =>
         selected?.includes(key) && scopes[key.slice(0, key.lastIndexOf('/'))]);
-      await updateRoleFeatures(target, state.revision, values.features,
-        state.contributions ? scopes : undefined, values.machineSubjects, state.readOptions ? reads : undefined,
-        policy && { name: name!, version: policy.version, condition: policy.condition },
-        allowed(state.writeOptions, values.writes), allowed(state.exportOptions, values.exports));
+      const change = {
+        revision: state.revision, features: values.features, machineSubjects: values.machineSubjects,
+        scopes: state.contributions ? scopes : undefined, reads: state.readOptions ? reads : undefined,
+        policy: policy && { name: name!, version: policy.version, condition: policy.condition },
+        writes: allowed(state.writeOptions, values.writes), exports: allowed(state.exportOptions, values.exports),
+      };
+      if (canSimulate.value) {
+        const sample = await simulationApi.validateAndGetValues();
+        if (!scope.isCurrent() || !sample) return;
+        const records = sample.records?.split(/[,，]/).map(r => r.trim()).filter(Boolean) ?? [];
+        const subject = sample.subject?.trim();
+        const api = sample.api?.trim();
+        const resource = sample.resource?.trim();
+        if (Object.values(sample).some(v => v?.trim()) &&
+            (!records.length || records.length > 20 || !subject || !api || !resource)) {
+          featureError.value = '按记录模拟需提供主体、API、资源和 1 至 20 条记录。';
+          return;
+        }
+        const application = target.application;
+        const input: SimulationRequest = {
+          application, role: target.id, change,
+          samples: records.map(record => ({
+            application, api: api!, operation: sample.operation?.trim() || api!, resource: resource!,
+            subject: subject!, organization: sample.organization || undefined, record,
+          })),
+        };
+        const previous = preview.value;
+        if (!previous || JSON.stringify(previous.input) !== JSON.stringify(input)) {
+          const snapshot: SimulationRequest = JSON.parse(JSON.stringify(input));
+          const result = await simulateRoleFeatures(snapshot);
+          if (!scope.isCurrent()) return;
+          preview.value = { input: snapshot, result, changed: !!previous };
+          scope.setState({ confirmText: '确认提交' });
+          return;
+        }
+        await commitRoleFeatures(previous.input, previous.result.baseline);
+      } else {
+        await updateRoleFeatures(target, change.revision, change.features, change.scopes,
+          change.machineSubjects, change.reads, change.policy, change.writes, change.exports);
+      }
     } catch (e) {
-      if (scope.isCurrent()) featureError.value = (e as Error).message;
+      if (scope.isCurrent()) {
+        featureError.value = (e as Error).message;
+        preview.value = undefined;
+        if (canSimulate.value) scope.setState({ confirmText: '模拟影响' });
+      }
       return;
     }
     await scope.close();
@@ -192,7 +242,8 @@ function showFeatures(role: Role | FeatureTarget) {
   optionTarget.value = target;
   catalog.value = undefined;
   featureError.value = '';
-  featureModalApi.setState({ title: `业务功能 · ${role.name} · ${application.value}` });
+  preview.value = undefined;
+  featureModalApi.setState({ confirmText: canSimulate.value ? '模拟影响' : '保存', title: `业务功能 · ${role.name} · ${application.value}` });
   featureModalApi.open(target);
 }
 
@@ -240,6 +291,13 @@ onMounted(load);
         按功能、操作、资源、动作和用途设置范围。仅保存勾选功能的范围，留空时不授予数据。字段读取仅在对应范围内生效，留空时默认隐藏。
       </p>
       <FeatureForm />
+      <template v-if="canSimulate">
+        <h3 class="font-medium">授权变更影响</h3>
+        <p>留空可先查看受影响的角色与成员。填写样本后可对比具体记录，编辑内容变化后需要重新模拟。</p>
+        <SimulationForm />
+        <Alert v-if="preview?.changed" type="info" message="配置或样本有变化，已重新模拟，请再次核对。" />
+        <SimulationResult v-if="preview" :input="preview.input" :result="preview.result" />
+      </template>
       <template v-if="catalog">
         <p v-if="!Object.keys(catalog.available).length">此应用尚未发布业务功能。</p>
         <h3 class="font-medium">关联入口（只读）</h3>

@@ -10,5 +10,7 @@ public interface IScopedRoleRepository
     Task<List<ScopedRoleAssignment>> DepartingAsync(Guid userId, Guid[] remaining, CancellationToken ct);
     Task<Dictionary<Guid, string>> OrganizationsAsync(Guid userId, CancellationToken ct);
     Task<List<Nexus.Iam.Organizations.Organization>> HierarchyAsync(CancellationToken ct);
+    Task<List<(Guid Role, Guid User, Guid? Organization, string Source, Guid Primary)>> MembersAsync(
+        Guid[] roles, CancellationToken ct);
     Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct);
 }

@@ -1,3 +1,5 @@
+import type { Explanation, ExplanationInput } from './explanations';
+
 import { adminApi } from './admin';
 
 export type FeatureRule = string | {
@@ -80,4 +82,40 @@ export function searchBusinessOptions(target: FeatureTarget, scope: string,
   return adminApi<{ items: BusinessOption[]; nextCursor?: string }>(
     path(target) + '/options', 'POST', { scope, field, search, cursor, limit: 20 },
   );
+}
+
+export interface SimulationRequest {
+  application: string;
+  role: string;
+  change: {
+    features: string[];
+    machineSubjects: string[];
+    policy?: RowPolicy;
+    reads?: Record<string, string>;
+    revision: string;
+    scopes?: Record<string, string>;
+    writes?: string[];
+    exports?: string[];
+  };
+  samples: ExplanationInput[];
+}
+
+export interface Simulation {
+  baseline: string;
+  incomplete: boolean;
+  roles: { id: string; name: string }[];
+  members: { subject: string; role: string; organization?: string; source: string }[];
+  records: {
+    change: 'added' | 'removed' | 'changed' | 'unchanged' | 'indeterminate';
+    before: Explanation;
+    after: Explanation;
+  }[];
+}
+
+export function simulateRoleFeatures(input: SimulationRequest) {
+  return adminApi<Simulation>('simulations', 'POST', input);
+}
+
+export function commitRoleFeatures(simulation: SimulationRequest, baseline: string) {
+  return adminApi('simulations/commit', 'POST', { simulation, baseline });
 }

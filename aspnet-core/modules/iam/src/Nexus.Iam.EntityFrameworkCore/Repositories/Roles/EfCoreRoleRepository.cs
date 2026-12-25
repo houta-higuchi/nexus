@@ -156,13 +156,14 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         return current.Select(g => g.Name).ToArray();
     }
 
-    public async Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct)
+    public async Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct, bool cacheable = true)
     {
         var db = await databases.GetDbContextAsync();
-        return await cache.GetAsync(db, userId, code, () => Grants(db, userId).Where(n => n.StartsWith(code + ".")
+        Task<List<string>> LoadAsync() => Grants(db, userId).Where(n => n.StartsWith(code + ".")
             && db.Applications.Any(app => app.Code == code && app.Enabled)
             && db.Set<IdentityUser>().Any(user => user.Id == userId && user.IsActive && !user.IsDeleted))
-            .Distinct().ToListAsync(ct), ct);
+            .Distinct().ToListAsync(ct);
+        return cacheable ? await cache.GetAsync(db, userId, code, LoadAsync, ct) : await LoadAsync();
     }
 
     public async Task<List<BusinessApplication>> AccessibleAsync(Guid userId, int page, CancellationToken ct)
