@@ -1,6 +1,6 @@
-import { createSkillReleases, SkillError, type SkillReleases } from '@nexus/skill-core';
+import { skillTargets, createSkillReleases, SkillError, type SkillReleases } from '@nexus/skill-core';
 import {
-  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, Req,
+  Catch, UseFilters, type ArgumentsHost, type ExceptionFilter, BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -12,7 +12,7 @@ import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand, createHttpTools, HttpToolError, type TrustedHttpService } from '@nexus/tool-core';
 import type { createKnowledgeDirectory } from '@nexus/knowledge-core';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 type Knowledge = ReturnType<typeof createKnowledgeDirectory>;
 type Principal = { sub: string; permissions: readonly string[] };
@@ -41,7 +41,17 @@ class AdminGuard {
   }
 }
 
+@Catch(ChatError, SkillError, ModelConfigError, HttpToolError)
+class AdminErrors implements ExceptionFilter {
+  catch(error: ChatError | SkillError | ModelConfigError | HttpToolError, host: ArgumentsHost) {
+    const statusCode = [400, 403, 409].includes(error.status) ? error.status :
+      error instanceof HttpToolError ? 503 : 409;
+    host.switchToHttp().getResponse<FastifyReply>().status(statusCode).send({ statusCode });
+  }
+}
+
 @Controller('api/ai-admin')
+@UseFilters(AdminErrors)
 @UseGuards(AdminGuard)
 class AdminController {
   constructor(
@@ -56,14 +66,7 @@ class AdminController {
 
   private async modelAction(user: Principal, command?: { body: unknown }) {
     if (!this.models) throw new NotFoundException();
-    try {
-      return command ? await this.models.change(user, command.body) : this.models.directory(user);
-    } catch (error) {
-      if (!(error instanceof ModelConfigError)) throw error;
-      if (error.status === 400) throw new BadRequestException();
-      if (error.status === 403) throw new ForbiddenException();
-      throw new ConflictException();
-    }
+    return command ? this.models.change(user, command.body) : this.models.directory(user);
   }
 
   @Get('models')
@@ -78,22 +81,9 @@ class AdminController {
   }
 
   private skillAction(user: Principal, command?: { body: unknown }) {
-    try {
-      const tools = this.catalog.directory(user);
-      if (!tools) throw new ForbiddenException();
-      const targets = this.assistants.directory(user).filter(row => row.active).map(({ assistantId }) => ({
-        assistantId,
-        tools: tools.filter(t => t.availability === 'available' && t.assistants.includes(assistantId))
-          .map(({ name, version }) => ({ name, version })),
-      }));
-      if (command) return this.skills.change(user, command.body, targets);
-      return { ...this.skills.directory(user), targets };
-    } catch (error) {
-      if (!(error instanceof SkillError || error instanceof ChatError)) throw error;
-      if (error.status === 400) throw new BadRequestException();
-      if (error.status === 403) throw new ForbiddenException();
-      throw new ConflictException();
-    }
+    const targets = skillTargets(() => this.assistants.directory(user), () => this.catalog.directory(user));
+    if (command) return this.skills.change(user, command.body, targets);
+    return { ...this.skills.directory(user), targets };
   }
 
   @Get('skills')
@@ -119,14 +109,7 @@ class AdminController {
   @Post('assistants')
   @HttpCode(200)
   async changeAssistant(@Req() request: Request, @Body() body: unknown) {
-    try {
-      return await this.assistants.change(request.principal, body, chatExecutor(createModelLedger()));
-    } catch (error) {
-      if (!(error instanceof ChatError)) throw error;
-      if (error.status === 400) throw new BadRequestException();
-      if (error.status === 403) throw new ForbiddenException();
-      throw new ConflictException();
-    }
+    return this.assistants.change(request.principal, body, chatExecutor({ ledger: createModelLedger() }));
   }
 
   @Post('feedback/:id/samples')
@@ -174,31 +157,20 @@ class AdminController {
     return members;
   }
 
-  private async httpAction<T>(action: () => T) {
-    try { return await action(); }
-    catch (error) {
-      if (!(error instanceof HttpToolError)) throw error;
-      if (error.status === 400) throw new BadRequestException();
-      if (error.status === 403) throw new ForbiddenException();
-      if (error.status === 409) throw new ConflictException();
-      throw new ServiceUnavailableException();
-    }
-  }
-
   @Get('tools/http')
   services(@Req() request: Request) {
-    return this.httpAction(() => this.httpTools.list(request.principal));
+    return this.httpTools.list(request.principal);
   }
 
   @Get('tools/http/:service')
   operations(@Req() request: Request, @Param('service') id: string) {
-    return this.httpAction(() => this.httpTools.preview(request.principal, id));
+    return this.httpTools.preview(request.principal, id);
   }
 
   @Post('tools/http/:service')
   @HttpCode(200)
   importOperation(@Req() request: Request, @Param('service') id: string, @Body() body: unknown) {
-    return this.httpAction(() => this.httpTools.register(request.principal, id, body));
+    return this.httpTools.register(request.principal, id, body);
   }
 
   @Get('tools/releases')

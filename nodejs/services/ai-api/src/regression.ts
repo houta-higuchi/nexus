@@ -44,7 +44,7 @@ export async function replayManual(sample: RegressionSample, model: RegressionOb
     }
   }(runId, sample.allowed);
   const start = performance.now();
-  await chatExecutor(ledger, undefined, undefined, undefined, undefined, models)({
+  await chatExecutor({ ledger, models })({
     runId, evidence, model, userId: 'evaluation', assistantId: 'general', prompt: '请回答通用问题。',
     scope: { mode: 'selectedOnly', files: sample.allowed }, text: sample.question,
     temporary: true, history: [], filtered: 0,

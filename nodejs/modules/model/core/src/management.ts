@@ -1,4 +1,4 @@
-import { isModelSelection, type ModelSelection, type ModelPurpose } from '@nexus/model-contracts';
+import { ModelUnavailable, isModelSelection, type ModelSelection, type ModelPurpose } from '@nexus/model-contracts';
 import { createModelLedger, createModelSession, matches, permits, type Deployment, type Route, type ModelAttempt } from './session.js';
 import type { Priority } from './schedule.js';
 
@@ -128,16 +128,18 @@ export function createModelReleases(catalog: Deployment[], seed: ModelConfig, pr
       return !!route?.deployments.some(id => !disabled.has(id) && permits(targets.find(t => t.id === id)!,
         { kind: 'user', content: '', level: 'Restricted' }));
     },
-    bind(purpose: ModelPurpose, selection: ModelSelection) {
-      const config = versions[active - 1]!;
+    bind(purpose: ModelPurpose, selection: ModelSelection, revision = 'models-' + active) {
+      const version = Number(revision.slice(7));
+      const config = versions[version - 1];
+      if (!config || revision !== 'models-' + version) throw new ModelUnavailable();
       const route = config.routes.find(r => r.purpose === purpose && matches(r.selection, selection));
       const deployments = route?.deployments.map(id => {
         const target = targets.find(t => t.id === id)!;
         const { pool, inputMicros, outputMicros } = config.deployments.find(t => t.id === id)!;
-        return { ...target, pool, price: { revision: 'price-' + active, inputMicros, outputMicros } };
+        return { ...target, pool, price: { revision: 'price-' + version, inputMicros, outputMicros } };
       }) ?? [];
       return {
-        revision: 'models-' + active, routes: structuredClone(route ? [route] : []),
+        revision, routes: structuredClone(route ? [route] : []),
         deployments: structuredClone(deployments), priority: route?.priority,
         authorized: (id: string) => !disabled.has(id) && deployments.some(t => t.id === id),
       };

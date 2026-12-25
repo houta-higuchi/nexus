@@ -19,7 +19,7 @@ async function fixture(t, options) {
   const { conversationId } = await (await api('conversations', { requestId: 'c', assistantId: 'general' })).json();
   const chat = 'conversations/' + conversationId;
   const { runId } = await (await api(chat + '/messages', {
-    requestId: 'q', intent: 'ask', scope: { mode: 'auto' }, text: '准备会议',
+    requestId: 'q', intent: 'ask', scope: { mode: 'auto' }, text: options.text ?? '准备会议',
   })).json();
   const run = 'runs/' + runId;
   const command = (action, requestId, text) => api(run + '/commands', { action, requestId, text });
@@ -184,4 +184,34 @@ test('同一轮的多条补充一同生效，后续追问保留这些条件', as
   assert.equal(attempts.length, 3);
   assert.match(attempts[1], /要求一[\s\S]*要求二/);
   assert.match(attempts[2], /要求一[\s\S]*要求二[\s\S]*下一问/);
+});
+
+test('工具迟到后按更正的编号重新规划，SSE 与快照不含旧结果', async t => {
+  const entered = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const { api, run, command } = await fixture(t, {
+    text: 'E001 上限',
+    tools: ({ text }, record) => [{
+      name: 'query', description: '查上限', parameters: { type: 'object', properties: {} },
+      async execute() {
+        entered.resolve();
+        await gate.promise;
+        const answer = text.includes('E002') ? 'E002 85℃' : 'E001 75℃';
+        record(answer);
+        return answer;
+      },
+    }],
+    async send({ parts }) {
+      if (parts.some(part => part.kind === 'result')) return meeting;
+      return [{ name: 'query', id: 'lookup', args: {} }];
+    },
+  });
+  await entered.promise;
+  await command('steer', 'fix', '改为 E002');
+  const events = await api(run + '/events', undefined, 'alice', { 'Last-Event-ID': '1' });
+  gate.resolve();
+  for (const answer of [await events.text(), JSON.stringify((await (await api(run)).json()).segments)]) {
+    assert.match(answer, /E002 85℃/);
+    assert.doesNotMatch(answer, /E001|75℃/);
+  }
 });

@@ -68,5 +68,6 @@ export function catalogSkills({ skills, catalog, context }: SkillCatalog, fallba
       },
     }));
   };
+  tools.begin = question => run(question.userId, question.assistantId, question.runId);
   return { directory, tools };
 }

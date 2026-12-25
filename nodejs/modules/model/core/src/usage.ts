@@ -34,6 +34,7 @@ export interface Metering {
   runId: string;
   userId: string;
   reserveTokens: number;
+  maxOutputBytes?: number;
   priority?: Priority;
 }
 export interface ModelCall {

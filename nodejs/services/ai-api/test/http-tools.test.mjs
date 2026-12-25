@@ -119,7 +119,10 @@ test('选择单个操作并锁定默认参数、凭据引用和投影，测试�
     requestId: 'query', text: '设备 E001 最新读数', intent: 'ask', scope: { mode: 'auto' },
   })).json();
   await (await chat('runs/' + runId + '/events')).text();
-  assert.equal((await (await chat('runs/' + runId)).json()).state, 'Completed');
+  const snapshot = await (await chat('runs/' + runId)).json();
+  assert.equal(snapshot.state, 'Completed');
+  assert.match(JSON.stringify(snapshot.segments), /factory.*readings.*E001.*temperature.*73/);
+  assert.doesNotMatch(JSON.stringify(snapshot.segments), /会议|PRIVATE|unit|reader|127\.0|Bearer|deviceId/);
   assert.deepEqual(device.credentials[1], {
     ...subject, resource: 'E001', operationId: 'readings', credential: 'reader', permission: 'device.read',
   });

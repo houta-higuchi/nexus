@@ -28,7 +28,7 @@ const app = await createAssistantApp({
   knowledge: scenario?.knowledge ?? knowledge,
   ...mode === 'comparison' && (await (await import('./comparison-demo.mjs')).comparisonDemo()).options,
   launches,
-  tools: syntheticChatTools([...users.keys()]),
+  ...mode !== 'comparison' && { tools: syntheticChatTools([...users.keys()]) },
   // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。
   send: process.argv[3] === 'controlled' ? async (request, signal) => {
     const { text } = JSON.parse(request.parts.at(-1).content);

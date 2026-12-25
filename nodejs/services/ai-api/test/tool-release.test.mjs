@@ -164,6 +164,10 @@ test('同一维修会话下一问经 Pi 调用新版本，未绑定助手和无�
       await (await api('runs/' + runId + '/events')).text();
       const result = await (await api('runs/' + runId)).json();
       assert.equal(result.state, 'Completed');
+      if (discovered.at(-1).length) {
+        assert.match(result.segments[0].text, /E001.*实测[\s\S]*75℃/);
+        assert.doesNotMatch(result.segments[0].text, /会议/);
+      }
       parentMessageId = result.outputMessageId;
     };
   }
@@ -182,4 +186,39 @@ test('同一维修会话下一问经 Pi 调用新版本，未绑定助手和无�
   await ask();
   assert.deepEqual(discovered, [[], ['device_query'], ['device_query'], [], [], []]);
   assert.deepEqual(calls, [['technician', '1'], ['technician', '2']]);
+});
+
+test('目录查询完成到下一轮发送之间撤销具体设备时隐藏结果，即使仍能发现工具', async t => {
+  const { catalogToolChat, createAssistantApp } = await import('@nexus/ai-api');
+  let resources = ['E001', 'E002'];
+  const catalog = createToolCatalog();
+  catalog.deploy(deviceQuery(async (...args) => {
+    const result = await syntheticDevices(...args);
+    resources = ['E002'];
+    return result;
+  }));
+  catalog.configure(ref, [grant]);
+  const sent = [];
+  const app = await createAssistantApp({
+    session: async sub => ({ sub, permissions: ['Assistant.Access', 'Assistant.Repair'] }),
+    tools: catalogToolChat(catalog, () => ({ ...context, scope: () => ({ ...scope(), resources }) })),
+    async send(request) {
+      sent.push(request.parts);
+      if (sent.length === 1) return [{ id: 'read', name: ref.name, args: query }];
+      return '[]';
+    },
+  });
+  t.after(() => app.close());
+  await app.listen(0, '127.0.0.1');
+  const api = async (path, body) => fetch(await app.getUrl() + '/api/ai/' + path, {
+    headers: { authorization: 'Bearer technician', ...body && { 'content-type': 'application/json' } },
+    method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+  });
+  const { conversationId } = await (await api('conversations', { requestId: 'c', assistantId: 'repair' })).json();
+  const { runId } = await (await api('conversations/' + conversationId + '/messages', {
+    requestId: 'q', text: '查询 E001', intent: 'ask', scope: { mode: 'auto' },
+  })).json();
+  const events = await (await api('runs/' + runId + '/events')).text();
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(events, /75℃/);
 });

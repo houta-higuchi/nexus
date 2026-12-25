@@ -2,6 +2,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import { vector } from '@electric-sql/pglite-pgvector';
 import { createRetrievalIndex, createSourceSync, migrateRetrieval, parseText } from '@nexus/knowledge-core';
+import { catalogToolChat } from '@nexus/ai-api';
+import { createToolCatalog, deviceQuery } from '@nexus/tool-core';
 import { createModelSession } from '@nexus/model-core';
 
 export async function comparisonDemo(narrowUser) {
@@ -46,8 +48,15 @@ export async function comparisonDemo(narrowUser) {
     const document = parseText({ fileId, versionId, title: '合成设备手册' }, text);
     await index.add(document, document.lines.map(() => 'E001'), createModelSession(embedding));
   }
+  const catalog = createToolCatalog();
+  const device = deviceQuery();
+  catalog.deploy(device);
+  catalog.configure(device.definition, [{ tenantId: tenant, subjectId: 'lin', assistantId: 'general', maxRisk: 1 }]);
   return {
     options: {
+      tools: catalogToolChat(catalog, () => ({ tenantId: tenant, maxCalls: 1,
+        scope: () => ({ permissions: ['device.read'], resources: blocked.has('E001') ? [] : ['E001'] }),
+      })),
       knowledge: source.directory, retrieval: () => ({ index, embedding }),
       allowsSyntheticDevice: (user, assistant, code) => user === 'lin' && assistant === 'general' &&
         code === 'E001' && !blocked.has(code),

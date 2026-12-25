@@ -1,7 +1,7 @@
 import type { PersonalMemory } from '@nexus/memory-core';
 import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
 import { sampleManual, findAlarmLimit } from '@nexus/knowledge-core';
-import { alarmInference, versionConflict, measurementInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
+import { allowedTools, turnLimit, preferenceContext, alarmInference, versionConflict, measurementInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
 import { ModelLimit, ModelUnavailable } from '@nexus/model-contracts';
 import type { ModelAttempt, Deployment, ModelCall, Metering, ModelReleases } from '@nexus/model-core';
 import { measurementTool } from './measurement.js';
@@ -18,7 +18,9 @@ const replies = {
 
 export type ChatSend = (request: ModelAttempt, signal: AbortSignal | undefined, call: ModelCall) => Promise<string | Call[]>;
 type ChatTool = RuntimeTool & { version?: string; readOnly?: boolean };
-export type ChatTools = (question: Question, record: (summary: string, evidenceId?: string) => void) => ChatTool[] | (() => ChatTool[]);
+export type ChatTools = ((question: Question, record: (summary: string, evidenceId?: string) => void) => ChatTool[] | (() => ChatTool[])) & {
+  begin?: (question: Question) => ReturnType<ReturnType<typeof import('@nexus/tool-core').createToolCatalog>['beginRun']>;
+};
 
 const failureCodes = new Set(['invalid_input', 'invalid_output', 'denied', 'unavailable',
   'duplicate', 'budget_exceeded', 'unknown', 'timeout', 'cancelled']);
@@ -123,7 +125,7 @@ function synthetic(request: ModelAttempt, call: ModelCall, reused?: Question['re
   // 合成模型按 UTF-8 字节计数，保持与输入窗口一致。
   call.report({
     inputTokens: Buffer.byteLength(JSON.stringify(request.parts)),
-    outputTokens: Buffer.byteLength(JSON.stringify(answer)),
+    outputTokens: Buffer.byteLength(typeof answer === 'string' ? answer : JSON.stringify(answer)),
   });
   return answer;
 }
@@ -146,7 +148,16 @@ export const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provideTools?: ChatTools, retrieval?: ChatRetrieval, memory?: PersonalMemory, models?: ModelReleases): Execute {
+interface ChatOptions {
+  ledger: Metering['ledger'];
+  send?: ChatSend;
+  tools?: ChatTools;
+  retrieval?: ChatRetrieval;
+  memory?: PersonalMemory;
+  models?: ModelReleases;
+}
+
+export function chatExecutor({ ledger, send, tools: provideTools, retrieval, memory, models }: ChatOptions): Execute {
   return async (question, emit, signal, drainSteering) => {
     if (question.skill?.clarification) return emit(question.skill.clarification);
     const { model: selection, text } = question;
@@ -178,7 +189,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
     const usedPreferences = new Set<number>();
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
-      metering: { ledger, priority: managed?.priority, userId: question.userId, runId: question.runId, reserveTokens: 32_000 },
+      metering: { ledger, priority: managed?.priority, userId: question.userId, runId: question.runId, reserveTokens: 32_000, maxOutputBytes: 24_576 },
       routes: [
         { purpose: 'inference', selection: 'auto', deployments: ['sample-fast', 'sample-pro'] },
         { purpose: 'inference', selection: 'fast', deployments: ['sample-fast'] },
@@ -218,10 +229,11 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
           if (!answer.length || answer.length > 8 || Buffer.byteLength(JSON.stringify(answer)) > 2048 ||
             answer.some(call => typeof call?.id !== 'string' || !call.id || !call.args ||
               typeof call.args !== 'object' || Array.isArray(call.args) || !tools.some(t => t.name === call.name))) {
-            return progress.stop('工具不可用或调用参数超过限制');
+            return progress.stop('invalid_call');
           }
           return progress.accept(answer) ? answer : '已停止。';
         }
+        if (typeof answer !== 'string' || answer.length > 8192) throw new Error('模型响应无效');
         if (progress.projected) return '已核对。';
         if (grounded) return typeof answer === 'string' && answer.length <= 8192 ? answer : '[]';
         // 合成环境只投影预先批准的示例，真实企业陈述必须另走证据核验。
@@ -242,7 +254,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
       selected.push({ role: 'user', text: JSON.stringify(question.reused) });
     } else if (search) {
       tools.push({ ...search, version: '1' });
-      const device = measurementTool(question);
+      const device = measurementTool(question, provideTools?.begin?.(question));
       if (device) tools.push(device);
     } else if (manual) {
       tools.push({
@@ -276,7 +288,7 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
         question.verifyAssistant?.();
         question.skill?.verify(question.evidence.devices());
         if (typeof provider === 'function') tools = provider();
-        if (provider && question.reanalyze) tools = tools.filter(tool => tool.readOnly === true);
+        if (provider) tools = allowedTools(tools, question.reanalyze);
         return {
           instructions: question.reused
             ? question.prompt + '\n仅根据本轮复核的摘录重新组织回答，返回引用所附标识的 JSON 陈述数组。'
@@ -286,20 +298,19 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
       },
       async model(request, abort) {
         if (progress.stopped) return '已停止。';
-        if (++rounds > 32) return progress.stop('已达到模型轮次上限');
+        if (++rounds > turnLimit) return progress.stop('turn_limit');
         const current = [...selected, ...request.messages];
         const fixed = modelParts({ ...request, messages: current });
         const bytes = Buffer.byteLength(JSON.stringify(fixed));
         const limit = target.maxInputBytes - 2048;
-        if (progress.projected && bytes > limit) return progress.stop('已达到模型输入上限');
+        if (progress.projected && bytes > limit) return progress.stop('input_limit');
         let used = bytes;
         const revisions: number[] = [];
         if (memory && !question.temporary) {
           const instruction = request.messages.flatMap(m => m.role === 'user' ? [m.text] : []).join('\n');
           const preferences = await memory.recall(scope, instruction);
           if (preferences.length) {
-            const text = '个人显示偏好，仅在本轮未指定时采用，不授予权限或提供证据。' +
-              JSON.stringify(Object.fromEntries(preferences.map(p => [p.key, p.value])));
+            const text = preferenceContext(preferences);
             const cost = measure({ text });
             if (used + cost <= limit) {
               current.unshift({ role: 'user', text });
@@ -313,8 +324,8 @@ export function chatExecutor(ledger: Metering['ledger'], send?: ChatSend, provid
         try {
           return await model({ ...request, messages: [...history.flatMap(messages), ...current] }, abort);
         } catch (error) {
-          if (error instanceof ModelUnavailable) return progress.stop('当前没有获准且兼容的模型部署');
-          if (error instanceof ModelLimit) return progress.stop('已达到模型调用限额');
+          if (error instanceof ModelUnavailable) return progress.stop('model_unavailable');
+          if (error instanceof ModelLimit) return progress.stop('model_limit');
           throw error;
         }
       },

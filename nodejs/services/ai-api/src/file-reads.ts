@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
+import { revisedQuestion } from '@nexus/assistant-core';
 import { continueRead } from '@nexus/agent-runtime';
 import type {
   ReadTask, ReadTasks, ReadWorker, TextSource, syntheticLaunches,
 } from '@nexus/assistant-core';
 import type { createSourceSync, FileInput, openFileProcessing, ParsedFile } from '@nexus/knowledge-core';
-import { createModelLedger } from '@nexus/model-core';
+import type { ModelReleases } from '@nexus/model-core';
+import { createManagedModels } from './managed-models.js';
 import type { ChatSend } from './chat-model.js';
 import { createAgentModel } from './model.js';
 
@@ -18,13 +20,14 @@ interface FileReads<T extends ParsedFile> {
   read(task: ReadTask, file: { fileId: string; versionId: string }, signal: AbortSignal): Promise<FileInput | undefined>;
   find(document: T, question: string): TextSource | undefined;
   preview?(document: T, page: number): string | undefined;
+  models?: ModelReleases;
   send: ChatSend;
 }
 
 // 显式装配的隔离读取。身份、共享策略和授权读取都由可信适配器提供。
 export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
   const { store, processing, share, launches } = options;
-  const ledger = createModelLedger({ perRun: { requestsPerMinute: 2 } });
+  const models = options.models ?? createManagedModels();
 
   const plan: ReadTasks['plan'] = task => {
     const { scope } = task;
@@ -58,8 +61,9 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
     return result;
   };
 
-  const readTasks: ReadTasks = {
-    store, plan,
+  const readTasks: ReadTasks & { models: ModelReleases } = {
+    store, plan, models,
+    bindModel: selection => models.bind('inference', selection).revision,
     async preview(file, parseId, page) {
       const document = await processing.get({ ...file, share });
       if (document?.parseId !== parseId || document.fileId !== file.fileId ||
@@ -78,11 +82,13 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
     check,
     lookup(call, task, signal) {
       const { fileId, versionId } = call;
-      return processing.process(call, () => options.read(task, { fileId, versionId }, signal), signal);
+      // 用户读取可取消。已取到版本后，解析由共享任务自己的截止时间控制。
+      return processing.process(call, () => options.read(task, { fileId, versionId }, signal), AbortSignal.timeout(25_000));
     },
     async resume(task, signal, evidence) {
       const results = [];
-      const question = [task.text, ...task.additions].join('\n');
+      const text = revisedQuestion(task.text, task.additions);
+      const question = task.priorCode && !/\bE\d{3}\b/i.test(text) ? task.priorCode + ' ' + text : text;
       for (const call of task.results) {
         const document = await processing.get(call);
         if (!document || document.parseId !== call.text || document.versionId !== call.versionId ||
@@ -94,30 +100,29 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
         results.push({ id: call.id, text: JSON.stringify(item) });
       }
       if (results.every(r => r.text === 'null')) return { reason: 'noMatch' };
+      if (!task.modelRevision) return { reason: 'version' };
+      const binding = models.bind('inference', task.model, task.modelRevision);
       const model = createAgentModel({
-        revision: processing.revision, selection: task.model, classify: () => 'Restricted',
-        metering: { ledger, userId: task.userId, runId: task.runId, reserveTokens: 32000 },
-        deployments: [{
-          id: 'sample', provider: 'synthetic', model: 'sample-fast', zone: 'dedicated',
-          levels: ['Restricted'], capabilities: ['text','tools'], maxInputBytes: 32000, toolProtocol: 'nexus-v1',
-        }],
-        routes: [{ purpose: 'inference', selection: task.model, deployments: ['sample'] }],
-        authorized: id => id === 'sample', notify() {},
+        ...binding, selection: task.model, classify: () => 'Restricted', notify() {},
+        metering: { ledger: models.ledger, priority: binding.priority, userId: task.userId, runId: task.runId,
+          reserveTokens: 32_000, maxOutputBytes: 24_576 },
         async send(request, abort, call) {
           const auth = await check(task, signal);
           signal.throwIfAborted();
           if (auth.subject !== task.userId || auth.allowed !== true || !Number.isFinite(auth.remaining) || auth.remaining <= 0 || auth.needsInput) {
             throw new Error('无法继续读取');
           }
+          await task.verifyLease();
           task.verifyAssistant?.(auth.permissions);
+          if (!binding.authorized(request.deployment)) throw new Error('模型部署已停用');
           const response = await options.send(request, abort, call);
           call.firstToken();
-          if (typeof response !== 'string') throw new Error('续答只接受陈述');
+          if (typeof response !== 'string' || response.length > 8192) throw new Error('续答只接受陈述');
           return response;
         },
       });
       const draft = await continueRead({
-        prompt: task.text, additions: task.additions, results,
+        prompt: question, additions: [], results,
         calls: task.calls.map(({ id, fileId, versionId }) => ({ id, name: 'read', args: { fileId, versionId } })),
       }, [task.prompt, '仅根据版本读取结果返回带证据的陈述。'].filter(Boolean).join('\n'), model, signal);
       return { draft };

@@ -25,6 +25,8 @@ export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'tem
   updatedAt?: number;
   launched?: boolean;
   assistantBinding?: AssistantBinding;
+  modelRevision?: string;
+  priorCode?: string;
   calls: ReadCall[];
 }
 
@@ -41,11 +43,13 @@ export interface ReadWorker {
     additions: string[];
     assistantVersion?: number;
     prompt?: string;
+    verifyLease(): Promise<void>;
     verifyAssistant?(permissions?: readonly string[]): void;
   }, signal: AbortSignal, evidence: EvidenceBook): Promise<string | { draft: string } | { reason: 'noMatch' | 'version' | 'revoked' }>;
 }
 
 export interface ReadTasks {
+  bindModel?(selection: ReadTask['model']): string;
   store: ReturnType<typeof openReadTasks>;
   plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'|'launched'>): ReadCall[] | undefined;
   preview?(source: { fileId: string; versionId: string }, parseId: string, page: number): Promise<string | undefined>;
@@ -169,7 +173,31 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
     if (!row) return;
     const { data } = row;
     let revision = row.revision;
-    const signal = AbortSignal.timeout(25_000);
+    const cancelled = new AbortController();
+    const signal = AbortSignal.any([cancelled.signal, AbortSignal.timeout(25_000)]);
+    // 不在调用外部端口时持锁。跨实例的命令会改变修订，过期租约同样禁止出站。
+    async function verifyLease() {
+      signal.throwIfAborted();
+      const expected = revision;
+      const live = await sql`SELECT 1 FROM assistant.read_tasks
+        WHERE id=${id} AND revision=${expected} AND expires>clock_timestamp() AND data->>'state'='WaitingForTask'`;
+      if (!live.count && expected === revision) cancelled.abort();
+      signal.throwIfAborted();
+    }
+    // 只在外部操作期间检查，避免与本实例提交新修订竞争。
+    async function guarded<T>(operation: () => Promise<T>) {
+      await verifyLease();
+      let watching = true;
+      let timer: ReturnType<typeof setTimeout>;
+      async function poll() {
+        try { await verifyLease(); }
+        catch { cancelled.abort(); }
+        if (watching && !signal.aborted) timer = setTimeout(poll, 100);
+      }
+      timer = setTimeout(poll, 100);
+      try { return await operation(); }
+      finally { watching = false; clearTimeout(timer); }
+    }
     async function save(release: boolean) {
       const updated = await sql`UPDATE assistant.read_tasks SET data=${json(data)},revision=revision+1,
         expires=CASE WHEN ${release} THEN '-infinity' ELSE expires END
@@ -208,7 +236,7 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
       for (const call of data.calls) {
         if (data.results.some(result => result.id === call.id)) continue;
         if (!await check()) return;
-        const result = await worker.lookup(call, data, signal);
+        const result = await guarded(() => worker.lookup(call, data, signal));
         if (result.status === 'pending') continue;
         if (result.status !== 'ready') {
           return fail(['noMatch', 'processing', 'unsupported', 'version'].includes(result.status) ? result.status : 'unavailable');
@@ -229,7 +257,7 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
             throw new ChatError(403);
           }
         } : undefined;
-        const answer = await worker.resume({ ...data, ...version, verifyAssistant }, signal, book);
+        const answer = await guarded(() => worker.resume({ ...data, ...version, verifyAssistant, verifyLease }, signal, book));
         if (!await check()) return;
         let result: string;
         let publication: TaskProgress['publication'];

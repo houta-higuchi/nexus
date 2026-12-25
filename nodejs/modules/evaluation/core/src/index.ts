@@ -129,3 +129,17 @@ export function createFeedbackStore(now = Date.now) {
     },
   };
 }
+
+export async function citedManual(
+  target: Pick<AnswerTrace, 'evidence'>,
+  sample: { fileId: string; versionId: string; lines: readonly string[] },
+  read: (id: string) => Promise<{ locator: { kind: string; line?: number }; excerpt: string }>,
+): Promise<ManualFact | undefined> {
+  const cited = target.evidence.find(e => 'fileId' in e && e.fileId === sample.fileId && e.versionId === sample.versionId);
+  if (!cited || !('fileId' in cited)) return;
+  const { locator, excerpt } = await read(cited.evidenceId);
+  const match = /^(E\d{3}) 上限为 (\d{1,4})℃。$/.exec(excerpt);
+  if (locator.kind === 'lines' && locator.line && match && sample.lines[locator.line - 1] === excerpt) {
+    return { ...cited, line: locator.line, code: match[1]!, celsius: Number(match[2]) };
+  }
+}
