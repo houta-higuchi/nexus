@@ -1,9 +1,10 @@
 import {
-  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Param, Req,
+  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
 import type { createKnowledgeDirectory } from '@nexus/knowledge-core';
 import type { FastifyRequest } from 'fastify';
@@ -41,7 +42,16 @@ class AdminController {
   constructor(
     @Inject('ToolCatalog') private readonly catalog: Catalog,
     @Inject('Knowledge') private readonly knowledge: Knowledge | null,
+    @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
   ) {}
+
+  @Get('feedback/:id')
+  diagnose(@Req() request: Request, @Param('id') id: string) {
+    const result = this.feedback.diagnose(request.principal, id);
+    if (result === 'forbidden') throw new ForbiddenException();
+    if (!result) throw new NotFoundException();
+    return result;
+  }
 
   @Get('knowledge-bases/:id/members')
   members(@Req() request: Request, @Param('id') id: string) {
@@ -78,7 +88,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, knowledge, catalog = createToolCatalog() }: {
+export function createAdminApp({ session, knowledge, feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  feedback?: ReturnType<typeof createFeedbackStore>;
   session: AdminSession; catalog?: Catalog; knowledge?: Knowledge;
 }) {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 });
@@ -89,6 +100,7 @@ export function createAdminApp({ session, knowledge, catalog = createToolCatalog
     module: AdminModule,
     controllers: [AdminController],
     providers: [
+      { provide: 'Feedback', useValue: feedback },
       { provide: 'AdminSession', useValue: session },
       { provide: 'ToolCatalog', useValue: catalog },
       { provide: 'Knowledge', useValue: knowledge ?? null },

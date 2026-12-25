@@ -156,7 +156,8 @@ export function createModelLedger(config: Limits = {}) {
       save(updated);
       return true;
     },
-    records: () => structuredClone([...records.values()]),
+    records: (runId?: string) => structuredClone([...records.values()].filter(entry =>
+      runId === undefined || entry.runId === runId)),
     async execute<T>(scope: Metering, turn: number, target: Deployment, request: ModelAttempt,
                      authorize: () => void, send: (call: ModelCall) => Promise<T>, signal?: AbortSignal): Promise<T> {
       const { runId, userId, reserveTokens } = scope;

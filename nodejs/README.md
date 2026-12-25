@@ -155,3 +155,18 @@ const assistant = await createAssistantApp({ session, send, tools });
 ## 知识库范围
 
 在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/ai-api build`，再运行 `node --test modules/knowledge/core/test/membership.test.mjs services/ai-api/test/knowledge-scope.test.mjs`。受信宿主将 `createKnowledgeDirectory(snapshot, access)` 作为 knowledge 传入管理或助手宿主，见[合成配置](services/ai-api/test/knowledge-demo.mjs)与[访问限制](../docs/ai/knowledge/design.md)。默认宿主无知识库。
+
+## 合成反馈与诊断
+
+按[反馈契约](../docs/ai/assistant/openapi.yaml)使用 Vue 提交反馈，从独立管理入口 `GET /api/ai-admin/feedback/{feedbackId}` 查看诊断。需要在同一进程显式共享存储，双方传入各自受信会话校验器。默认回环演示仅提供提交。管理权限和保留范围见[评测设计](../docs/ai/evaluation/design.md)。
+
+```ts
+import { createFeedbackStore } from '@nexus/evaluation-core';
+import { createAssistantApp, createAdminApp } from '@nexus/ai-api';
+
+const feedback = createFeedbackStore();
+const assistant = await createAssistantApp({ session: assistantSession, feedback });
+const admin = await createAdminApp({ session: adminSession, feedback });
+```
+
+构建后执行 `OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/evaluation/core/test/*.test.mjs services/ai-api/test/feedback.test.mjs scripts/check-telemetry.test.mjs` 检查按轮追踪、敏感标记隔离、授权和遥测声明。演示不对接生产身份、资料或遥测平台。

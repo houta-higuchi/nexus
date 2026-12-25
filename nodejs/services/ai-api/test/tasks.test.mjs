@@ -61,7 +61,11 @@ test('从个人会话进入等待，重启 API 后补充和返回，完成通知
   assert.equal((await api('tasks/' + runId + '/ack', {}, 'guest')).status, 404);
   assert.equal((await api('tasks/' + runId + '/ack', {})).status, 204);
   assert.equal((await read('tasks'))[0].unread, false);
+  const feedback = { requestId: 'report', category: 'other' };
+  const target = 'runs/' + runId + '/feedback';
+  assert.equal((await api(target, feedback)).status, 201);
   visible = false;
+  assert.equal((await api(target, feedback)).status, 403);
   assert.equal((await api(path)).status, 403);
   assert.deepEqual(await read('tasks'), []);
 });

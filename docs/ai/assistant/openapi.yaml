@@ -233,6 +233,60 @@ paths:
         '403': { description: 无应用或操作权限 }
         '404': { description: 资源不存在或不可见 }
         '503': { description: 授权或必要依赖不可用 }
+  /api/ai/runs/{runId}/feedback:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    post:
+      operationId: submitAnswerFeedback
+      summary: 对本人的已完成回答提交问题线索
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, category]
+              properties:
+                requestId: { type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$' }
+                category: { $ref: '#/components/schemas/FeedbackCategory' }
+                correction: { type: string, minLength: 1, maxLength: 1000, description: 不允许全空白 }
+      responses:
+        '201':
+          description: 已登记。同一回答和请求标识重试返回原编号。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedbackId]
+                properties:
+                  feedbackId: { $ref: '#/components/schemas/Id' }
+        '400': { description: 分类、修正或字段无效 }
+        '401': { description: 身份无效 }
+        '403': { description: 无操作权限 }
+        '404': { description: 执行不存在或不可见 }
+        '409': { description: 尚无已完成回答或同请求内容冲突 }
+        '503': { description: 服务或容量不可用 }
+  /api/ai-admin/feedback/{feedbackId}:
+    get:
+      operationId: diagnoseAnswerFeedback
+      summary: 通过独立管理会话核查已提交的反馈
+      description: 仅限同时具有 AiAdmin.Access 与 AiAdmin.Feedback.Read 的受信管理身份。
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: 仅含用户提交的线索和受控执行摘要，无会话原文与工具载荷。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackDiagnosis' }
+        '401': { description: 管理身份无效 }
+        '403': { description: 无诊断权限 }
+        '404': { description: 找不到反馈 }
+        '503': { description: 授权不可用 }
   /api/ai/runs/{runId}/commands:
     parameters:
       - { $ref: '#/components/parameters/RunId' }
@@ -498,3 +552,66 @@ components:
         title: 合成设备手册
         locator: { kind: lines, label: 第 3 行, line: 3 }
         excerpt: E001 上限为 75℃。
+    FeedbackCategory:
+      type: string
+      enum: [citation, factual, incomplete, other]
+    FeedbackDiagnosis:
+      type: object
+      required: [feedbackId, category, conversationId, assistantId, runId, inputMessageId, outputMessageId, contexts, models, tools, evidence]
+      properties:
+        feedbackId: { $ref: '#/components/schemas/Id' }
+        category: { $ref: '#/components/schemas/FeedbackCategory' }
+        correction: { type: string }
+        conversationId: { $ref: '#/components/schemas/Id' }
+        assistantId: { $ref: '#/components/schemas/Id' }
+        runId: { $ref: '#/components/schemas/Id' }
+        inputMessageId: { $ref: '#/components/schemas/Id' }
+        outputMessageId: { $ref: '#/components/schemas/Id' }
+        stopReason: { type: string, enum: [invalid_call, duplicate_call, turn_limit, input_limit, model_limit] }
+        contexts:
+          type: array
+          description: 按轮排列，不包含问题或历史文本。
+          items:
+            type: object
+            properties:
+              inputBytes: { type: integer }
+              retained: { type: array, items: { type: string } }
+              excerpted: { type: array, items: { type: string } }
+              omitted: { type: integer }
+              filtered: { type: integer }
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              turn: { type: integer }
+              attempt: { type: integer }
+              purpose: { type: string }
+              deployment: { type: string }
+              model: { type: string }
+              revision: { type: string }
+              outcome: { type: string }
+              durationMs: { type: number }
+              priceRevision: { type: string }
+              costSource: { type: string, enum: [actual, estimated, unknown] }
+              costMicros: { type: integer }
+              usage: { type: object, additionalProperties: { type: integer } }
+        tools:
+          type: array
+          items:
+            type: object
+            properties:
+              turn: { type: integer }
+              name: { type: string }
+              version: { type: string }
+              outcome: { type: string }
+              durationMs: { type: number }
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceId: { type: string }
+              fileId: { type: string }
+              versionId: { type: string }
