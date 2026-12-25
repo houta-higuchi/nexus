@@ -27,7 +27,11 @@ importers:
         specifier: 3.4.7
         version: 3.4.7
 
-  modules/knowledge/core: {}
+  modules/knowledge/core:
+    dependencies:
+      postgres:
+        specifier: 3.4.7
+        version: 3.4.7
 
   modules/model/contracts: {}
 

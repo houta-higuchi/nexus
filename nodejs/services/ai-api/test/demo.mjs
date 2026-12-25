@@ -2,21 +2,16 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
-import { syntheticLaunches } from '@nexus/assistant-core';
+import { samples, sampleLaunches, openFileDemo } from './file-wait.mjs';
 import { createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
 
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
-const samples = [
-  { fileId: 'manual', versionId: 'v3', title: '设备手册' },
-  { fileId: 'log', versionId: 'v1', title: '维修记录' },
-];
-const launches = process.argv[3] === 'files' ? syntheticLaunches((sub, file) => {
-  if (sub !== 'lin') return;
-  return samples.find(s => s.fileId === file.fileId && s.versionId === file.versionId)?.title;
-}) : undefined;
+const mode = process.argv[3];
+const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : undefined;
 const app = await createAssistantApp({
-  readTasks: process.argv[3] === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
+  readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :
+    mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
   knowledge,
   launches,
   tools: syntheticChatTools([...users.keys()]),

@@ -90,7 +90,8 @@ class AssistantController {
   }
 
   @Get('runs/:id/evidence/:evidenceId')
-  evidence(@Req() request: Request, @Param('id') id: string, @Param('evidenceId') evidenceId: string) {
+  async evidence(@Req() request: Request, @Param('id') id: string, @Param('evidenceId') evidenceId: string) {
+    await this.chat.sync(request.principal, id);
     return this.chat.evidence(request.principal, id, evidenceId);
   }
 

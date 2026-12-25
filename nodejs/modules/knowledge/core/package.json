@@ -13,5 +13,5 @@
     "typecheck": "tsc -p . --noEmit",
     "test": "node --test test/*.test.mjs"
   },
-  "dependencies": {}
+  "dependencies": { "postgres": "3.4.7" }
 }

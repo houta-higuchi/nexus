@@ -44,6 +44,7 @@ export interface TaskProgress {
   outputMessageId?: string;
   additions: string[];
   result?: string;
+  publication?: ReturnType<EvidenceBook['publish']>;
 }
 
 type State = 'Running' | TaskProgress['state'];
@@ -55,7 +56,6 @@ export interface Frame {
 }
 
 export class Run {
-  readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
   readonly evidence: EvidenceBook;
   readonly contexts: ContextSnapshot[] = [];
   private readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
@@ -82,6 +82,7 @@ export class Run {
     readonly scope: Scope,
     readonly parentMessageId?: string,
     readonly knowledgeMembers?: Version[],
+    readonly ref: { runId: string; inputMessageId: string } = { runId: randomUUID(), inputMessageId: randomUUID() },
   ) {
     this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : knowledgeMembers ?? []);
   }
@@ -109,7 +110,10 @@ export class Run {
     this.outputMessageId = data.outputMessageId;
     this.additions.splice(0, this.additions.length, ...data.additions);
     this.segments.length = 0;
-    if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
+    if (data.publication) {
+      this.evidence.restore(data.publication.sources);
+      this.segments.push(...data.publication.claims);
+    } else if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
   }
 
   get effectiveText() {
