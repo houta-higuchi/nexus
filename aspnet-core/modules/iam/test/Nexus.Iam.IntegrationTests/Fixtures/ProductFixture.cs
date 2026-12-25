@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.HttpApi.Authorization;
 using Nexus.Application.Authorization;
@@ -15,6 +16,8 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed class ProductFixture : IAsyncDisposable
 {
+    private readonly MemoryCache cardCache = new MemoryCache(new MemoryCacheOptions { TrackStatistics = true, SizeLimit = 128 });
+    private Product? preloaded;
     private readonly SavePause pause = new SavePause();
     private readonly TestEnvironment database = new TestEnvironment();
     private readonly TestEnvironment hosts = new TestEnvironment();
@@ -42,7 +45,14 @@ internal sealed class ProductFixture : IAsyncDisposable
     private void Configure(IServiceCollection services)
     {
         services.AddControllers().AddApplicationPart(typeof(ProductController).Assembly);
-        services.AddDbContext<ProductDatabase>(options => options.UseNpgsql(connection).AddInterceptors(pause));
+        services.AddSingleton(cardCache);
+        services.AddScoped(_ =>
+        {
+            var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>()
+                .UseNpgsql(connection).AddInterceptors(pause).Options);
+            if (preloaded != null) db.Attach(preloaded);
+            return db;
+        });
         services.AddScoped<ProductRepository>();
         services.AddScoped<ProductService>();
         services.AddSingleton(new MandatoryExecutor("IAM", "Goods", "Product", "Clearance",
@@ -108,6 +118,32 @@ internal sealed class ProductFixture : IAsyncDisposable
         using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", published))
             .EnsureSuccessStatusCode();
+    }
+
+    public long CardCacheHits { get { return cardCache.GetCurrentStatistics()!.TotalHits; } }
+
+    public async Task PreloadAsync(string name)
+    {
+        await using var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>().UseNpgsql(connection).Options);
+        preloaded = await db.Set<Product>().SingleAsync(p => p.Name == name);
+    }
+
+    public async Task<string> AnalystTicketAsync()
+    {
+        const string userName = "analyst";
+        const string role = "分析员";
+        var password = "New!" + Guid.NewGuid();
+        (await admin.PostAsJsonAsync("/api/iam/users", new { userName, name = role, password })).EnsureSuccessStatusCode();
+        var id = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=" + userName))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        (await admin.PostAsJsonAsync("/api/iam/roles", new { name = role, permissions = new[] { "IAM.Access" } }))
+            .EnsureSuccessStatusCode();
+        roles.Add(role, (await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/roles"))!
+            .Single(r => r.GetProperty("name").GetString() == role).GetProperty("id").GetGuid());
+        (await admin.PutAsJsonAsync($"/api/iam/users/{id}/roles", new { roles = new[] { role } })).EnsureSuccessStatusCode();
+        using var auth = iam.Auth();
+        await iam.LoginSessionAsync(auth, userName, password);
+        return await GatewayLogin.SignInAsync(gateway, auth, "iam-web");
     }
 
     public async Task<HttpClient> PolicyOperatorAsync()
@@ -180,5 +216,6 @@ internal sealed class ProductFixture : IAsyncDisposable
         await hosts.DisposeAsync();
         await iam.DisposeAsync();
         await database.DisposeAsync();
+        cardCache.Dispose();
     }
 }
