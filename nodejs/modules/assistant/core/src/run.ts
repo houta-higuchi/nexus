@@ -99,6 +99,31 @@ export class Run {
     this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : knowledgeMembers ?? []);
   }
 
+  save() {
+    const { ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
+      state, outputMessageId, segments, additions, evidence, commands, tools, contexts, stopReason } = this;
+    return { ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
+      state, outputMessageId, segments, additions, evidence: evidence.save(segments.flatMap(segment => segment.evidenceIds)), commands: [...commands],
+      tools, contexts, stopReason, sequence: this.sequence + 1 };
+  }
+
+  static load(saved: ReturnType<Run['save']>) {
+    const run = new Run(saved.conversationId, saved.fingerprint, saved.text, saved.model,
+      saved.scope, saved.parentMessageId, saved.knowledgeMembers, saved.ref);
+    run.evidence.restore(saved.evidence);
+    run.segments.push(...saved.segments);
+    run.additions.push(...saved.additions);
+    run.tools.push(...saved.tools);
+    run.contexts.push(...saved.contexts);
+    run.stopReason = saved.stopReason;
+    for (const [key, value] of saved.commands) run.commands.set(key, value);
+    run.sequence = saved.sequence;
+    run.frames.length = 0;
+    run.state = saved.state;
+    run.outputMessageId = saved.outputMessageId;
+    return run;
+  }
+
   locate(id: string) {
     if (this.segments.some(segment => segment.evidenceIds.includes(id))) return this.evidence.locate(id);
   }
@@ -116,8 +141,10 @@ export class Run {
   private reason?: TaskProgress['reason'];
   private stage?: 'parse' | 'index';
 
+  private saving = false;
+
   get active() {
-    return this.state === 'Running' || this.state === 'WaitingForUser' || this.state === 'WaitingForTask';
+    return this.saving || this.state === 'Running' || this.state === 'WaitingForUser' || this.state === 'WaitingForTask';
   }
 
   restore(data: TaskProgress, revision: number) {
@@ -176,7 +203,7 @@ export class Run {
     for (const listener of this.subscribers) listener(frame);
   }
 
-  async start(question: Question, execute: Execute) {
+  async start(question: Question, execute: Execute, save?: () => Promise<void>) {
     const signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(30_000)]);
     // 不依赖外部调用及时返回。发布终态后，迟到结果仍受信号保护。
     let interrupt!: () => void;
@@ -202,6 +229,18 @@ export class Run {
       this.state = this.stop.signal.aborted ? 'Cancelled' : 'Failed';
     } finally {
       signal.removeEventListener('abort', interrupt);
+    }
+    if (save) {
+      this.saving = true;
+      try {
+        await save();
+      } catch {
+        this.state = 'Failed';
+        this.outputMessageId = undefined;
+        this.segments.length = 0;
+      } finally {
+        this.saving = false;
+      }
     }
     this.publish('terminal');
     this.subscribers.clear();

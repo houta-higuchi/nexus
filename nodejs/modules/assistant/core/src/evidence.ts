@@ -34,6 +34,11 @@ export class EvidenceBook {
 
   constructor(private readonly runId: string, private readonly files: FileRef[]) {}
 
+  save(evidenceIds: string[]) {
+    const ids = new Set(evidenceIds);
+    return [...this.entries].filter(([id]) => ids.has(id));
+  }
+
   // 仅供受信工具适配器登记。给模型的投影不含跳转地址、来源元数据或调用身份。
   register(toolCallId: string, source: TextSource) {
     if (!toolCallId || toolCallId.length > 128 ||

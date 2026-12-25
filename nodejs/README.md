@@ -99,6 +99,8 @@ node services/ai-api/test/task-worker.mjs
 
 启动后见[浏览器步骤](../apps/ai-assistant/README.md)。默认回环演示和真实站点均不启用任务存储。`openReadTasks(url)` 由 Assistant Core 导出，显式调用 `migrate()` 建表，关闭时调用 `close()`。宿主用 `createAssistantApp({ session, readTasks: { store, plan, visible } })` 装配。Worker 调用 `store.notify(worker, call)` 处理共享需求的通知，省略 call 可扫描未决记录，`store.reconcile(worker, runId)` 处理单项。宿主提供 `check`、`lookup`、`resume` 端口，分别核验最新身份、范围、预算与补充条件，按原版本查询就绪结果，以及返回已核验的答复。见[合成装配](services/ai-api/test/task-demo.mjs)。
 
+同一 `tasks` 演示还会把个人会话和普通轮次终态写入 `assistant.conversations` 与 `assistant.answers`。单个 API 进程首次按用户载入，执行中不支持横向扩容。测试时在本目录执行 `node --test services/ai-api/test/library.test.mjs`，设置上述变量可覆盖重启和清除。默认内存演示不跨进程保存。详见[会话管理](../docs/ai/assistant/design.md)。
+
 ## 指定文件版本的持久读取
 
 只用隔离合成 PostgreSQL 16 和本地回环演示。沿用上节的 `ASSISTANT_TEST_DB`。按本目录步骤构建后执行以下命令，浏览器操作见[助手说明](../apps/ai-assistant/README.md)。
