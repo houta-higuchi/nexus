@@ -15,6 +15,8 @@ internal sealed class GatewayAuthorizationMiddleware
     private readonly IConfiguration configuration;
     private readonly HttpMessageInvoker client;
     private volatile DirectorySnapshot? directory;
+    private readonly string? fileBatch;
+    private readonly string? fileRevision;
 
     private sealed class DirectorySnapshot
     {
@@ -36,6 +38,11 @@ internal sealed class GatewayAuthorizationMiddleware
         this.application = application;
         this.machine = machine;
         this.configuration = configuration;
+        if (application == "File" && !machine)
+        {
+            fileBatch = configuration["File:Authorization:Migration"];
+            fileRevision = configuration["File:Authorization:Revision"];
+        }
         client = factory.CreateClient(new ForwarderHttpClientContext { ClusterId = "authorization", NewConfig = new() });
         lifetime.ApplicationStopped.Register(client.Dispose);
     }
@@ -43,7 +50,10 @@ internal sealed class GatewayAuthorizationMiddleware
     public async Task InvokeAsync(HttpContext http)
     {
         var request = http.Request;
-        if (!request.Path.StartsWithSegments("/api"))
+        var path = request.Path.Value?.TrimEnd('/');
+        var profile = fileBatch != null && string.Equals(path, "/bff/user", StringComparison.OrdinalIgnoreCase);
+        var workbench = fileBatch != null && string.Equals(path, "/bff/user/workbench", StringComparison.OrdinalIgnoreCase);
+        if (!profile && !workbench && !request.Path.StartsWithSegments("/api"))
         {
             await next(http);
             return;
@@ -70,7 +80,20 @@ internal sealed class GatewayAuthorizationMiddleware
         int status;
         try
         {
-            status = await CheckAsync(request, deadline.Token);
+            if (profile || workbench)
+            {
+                status = configuration["File:GatewayCredential"] is { Length: >= 32 } credential &&
+                    !string.IsNullOrWhiteSpace(fileRevision)
+                    ? await DecideOperationAsync(request, new AuthenticationHeaderValue("Bearer", credential),
+                        fileRevision, "File.Workbench", "File.Workbench", deadline.Token) : 503;
+                if (status == 409) status = 503;
+                if (profile && status is 200 or 403)
+                {
+                    http.Items["File.Workbench"] = status == 200;
+                    status = 200;
+                }
+            }
+            else status = await CheckAsync(request, deadline.Token);
         }
         catch (Exception error) when (error is KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -115,10 +138,18 @@ internal sealed class GatewayAuthorizationMiddleware
         DirectorySnapshot snapshot, CancellationToken ct)
     {
         var revision = snapshot.Revision;
+        if (fileBatch != null && revision != fileRevision) return 503;
         var (status, entry) = await OperationRoutes.MatchAsync(request, snapshot.Apis, ct);
         if (status != 200) return status;
         var api = entry.GetProperty("code").GetString();
         var operation = entry.GetProperty("operation").GetString();
+        if (fileBatch == "Workbench" && !request.Path.StartsWithSegments("/api/file/tasks/batch")) return 403;
+        return await DecideOperationAsync(request, caller, revision, api, operation, ct);
+    }
+
+    private async Task<int> DecideOperationAsync(HttpRequest request, AuthenticationHeaderValue caller,
+        string revision, string? api, string? operation, CancellationToken ct)
+    {
         using var decision = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "authorization/v1/decisions"));
         decision.Headers.Authorization = caller;
         decision.Headers.Add("X-Nexus-Subject-Proof", AuthenticationHeaderValue.Parse(request.Headers.Authorization!).Parameter);
@@ -148,6 +179,8 @@ internal sealed class GatewayAuthorizationMiddleware
             || string.IsNullOrWhiteSpace(result.GetProperty("decisionId").GetString())
             || string.IsNullOrWhiteSpace(result.GetProperty("snapshot").GetString())
             || result.GetProperty("plans").GetArrayLength() != 0) return 503;
+        if (operation == "File.Workbench" && fileBatch != null)
+            request.HttpContext.Items["File.Workbench"] = true;
         request.Headers["X-Nexus-Operation"] = operation;
         return 200;
     }

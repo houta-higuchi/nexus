@@ -114,6 +114,8 @@ DELETE `/api/file/files/{fileId}` 将文件移入回收站。GET `/api/file/recy
 
 [工单 10](changes/0009-merge-batch.md) 的[管理契约](openapi.yaml)沿用 File 应用准入。调用 `POST /api/file/tags/{id}/merge/{targetId}`，源和目标必须是不同的普通标签，目标必须启用。若规则同时引用两者，返回 HTTP 409、Nexus.File:TagMergeConflict 和 `error.data.conflicts`，每项包含 id、name 和 isEnabled。成功返回 202 和 taskId。受理时在同一事务替换有序规则项、更新修订并登记启用规则重算。合并期间两标签不能改名、启停、删除或参与另一合并，源标签禁止新增文件和规则引用。已有关联允许保留或移除。Worker 按文件 ID 锁定后只替换仍存在的源关联，为实际变动的每份文件更新修订并登记归档。最后一批完成并提交任务终态时停用源标签。失败时保留占用，可人工重试。
 
+在[统一授权迁移演练](../../iam/authorization/file-migration.md)中，Transfer 批次只接管有明确范围的列表、详情、下载和批量任务状态。任务状态还要求当前发起人、批量任务类型和发起证明。目录、标签和跨目录写入没有已确认的范围，保持关闭。
+
 启用 [IAM 批量授权](../../iam/authorization/task-identity.md#file-批量任务)后，每次提交都校验实际操作，Worker 重新核验发起人并取得该动作的文件许可。条件匹配只纳入许可内的文件。显式 ID 逐项处理，越权和缺失都记为失败，不影响其他文件。受控任务的控制和失败明细仅供发起人访问。失败列表保留每项及总数，统一返回全零 UUID 和 Nexus.File:BatchFailures，不披露文件属性或具体失败原因。重试及恢复均重新授权，已提交项不重放。缺少可信适配器时拒绝执行，不推断目录或标签权限。
 
 `POST /api/file/tasks/batch` 提交后台任务，返回 202 和 taskId。一次传 fileIds（1～1000 个，去重）或 matching，不可同时指定。matching 复用[文件检索](../explorer/design.md#搜索)的范围和过滤条件，空对象选择全部。排序和页码不限制操作范围。恢复只允许传回收站 ID 或空条件，带检索条件时拒绝整个请求。按文件 ID 升序逐页读取当时匹配的文件，仅纳入创建时间不晚于任务的文件，不保存所有匹配 ID 的快照。操作会改变后续列表的成员数量，游标不受页码偏移影响。

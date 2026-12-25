@@ -101,3 +101,5 @@ DOTNET_ENVIRONMENT=Testing dotnet run --project services/src/Nexus.DbMigrator --
 在隔离副本使用 [GrantReport.CanSwitch](../../../aspnet-core/modules/iam/src/Nexus.Iam.Domain/Authorization/Results/GrantReport.cs) 检查一个主体的一项旧操作。调用方必须按外部评审清单传入主体、应用、模块、模块修订号、操作和目标 API。逐一回放全部受影响主体及操作，缺少报告、对象不齐或任一检查失败都应暂停该批。清单修订、成员或授权发生变化时重新生成并核对，回退同样处理。
 
 应用准入必须等效。操作允许等效或有依据的治理收紧。对 UnresolvedScope，先由已接入的业务适配器单独验证范围，再提供绑定同一主体、应用、模块、修订号、操作的范围评审记录 `GrantReview`。这份记录必须指向独立的范围验证依据。它不会重写原始报告，也无法覆盖扩大、未知操作、版本不可用或未解释的拒绝。新增操作须另行评审。离线核对不签发运行时许可，也不代替线上每次执行的授权。
+
+File 在[隔离迁移演练](file-migration.md)中分别核对工作台、上传、文件读取和批量任务。

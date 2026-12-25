@@ -39,13 +39,23 @@ public static class BffEndpoints
         app.MapGet("/bff/user", (HttpContext ctx) =>
         {
             var user = (JsonElement)ctx.Items["user"]!;
+            var permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString());
+            if (ctx.Items["File.Workbench"] is bool allowed)
+            {
+                permissions = permissions.Where(p => p != "File.Workbench");
+                if (allowed) permissions = permissions.Append("File.Workbench");
+            }
             return Results.Ok(new
             {
                 userId = user.GetProperty("sub"), username = user.GetProperty("userName"),
-                realName = user.GetProperty("realName"), permissions = user.GetProperty("permissions"),
+                realName = user.GetProperty("realName"), permissions,
                 roles = Array.Empty<string>(), homePath = "/workspace"
             });
         });
+        var migration = code == "File" ? app.Configuration["File:Authorization:Migration"] : null;
+        if (migration != null && (!app.Environment.IsEnvironment("Testing") ||
+            migration is not ("Workbench" or "Transfer") || app.Configuration["File:Api"] == null))
+            throw new InvalidOperationException("File migration requires an isolated Testing deployment");
         if (app.Configuration[code + ":Api"] is { } target)
         {
             var api = new Uri(target);
@@ -58,7 +68,9 @@ public static class BffEndpoints
                 if (authority.Scheme != "https" || authority.AbsolutePath != "/" ||
                     authority.UserInfo + authority.Query + authority.Fragment != "")
                     throw new InvalidOperationException("File authorization requires a trusted HTTPS origin");
-                app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api/file/tasks/batch"),
+                app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api/file/tasks/batch") ||
+                    migration != null && (ctx.Request.Path.StartsWithSegments("/bff/user") ||
+                        ctx.Request.Path.StartsWithSegments("/api")),
                     branch => branch.UseMiddleware<GatewayAuthorizationMiddleware>(authority, code, false));
             }
             app.MapForwarder("/api/{**path}", api.AbsoluteUri);
