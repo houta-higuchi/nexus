@@ -104,3 +104,7 @@ pnpm test
 2. 取消勾选“旧机组手册”，问“核对 E001 故障上报与手册”。点击引用核对 v3 和带时间的原始合成读数。2026 年 1 月 4、5 日的零点记录缺失，读数只支持受限推断。
 
 这是[隔离演示](../../docs/ai/assistant/evidence.md)，权限、设备和资料均为合成样本。本应用执行 `node --test test/comparison.test.mjs` 可用 Chrome 自动复现。
+
+## 使用故障技能
+
+按[管理应用说明](../ai-admin/README.md)在同一 managed 进程发布技能。刷新助手应用，以林舟登录，选择“维修助手”和自动范围，在“本轮技能”选择 fault-check，提问“核对 E001 故障”。点击 [1] 查看合成上报时段、对应读数和缺测提示。后续提问若要再用该方法需重新指定。陈晨没有维修权限。运行 `node --test test/skills.test.mjs` 可用 Chrome 重现发布与核验。

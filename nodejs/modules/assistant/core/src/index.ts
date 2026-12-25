@@ -10,10 +10,15 @@ export { EvidenceBook, alarmInference, versionConflict, measurementInference, ty
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
-import { Run, type Execute, type Scope } from './run.js';
+import { Run, type Execute, type LoadedSkill, type Scope } from './run.js';
 export { fitHistory, type HistoryItem } from './context.js';
 export type { Execute, Question, Frame, Scope } from './run.js';
 import { isModelSelection, type ModelSelection } from '@nexus/model-contracts';
+
+export interface SkillDirectory {
+  list(sub: string, assistantId: string): { name: string; description: string; version: number }[];
+  load(sub: string, assistantId: string, name: string): LoadedSkill;
+}
 
 export interface KnowledgeDirectory {
   latest?(sub: string, assistantId: string, ids: string[], fileId: string): Version | undefined;
@@ -113,6 +118,7 @@ export function personalChat(
   execute?: Execute, store = memoryChatStore(), launches?: ReturnType<typeof syntheticLaunches>,
   knowledge?: KnowledgeDirectory, tasks?: ReadTasks, managed?: AssistantReleases,
   allowsDevice?: (userId: string, assistantId: string, deviceId: string) => boolean,
+  skills?: SkillDirectory,
 ) {
   const { runs, conversations, created } = store;
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
@@ -131,7 +137,8 @@ export function personalChat(
   }
 
   function verifyKnowledge(row: Conversation, run: Run) {
-    for (const id of run.evidence.devices()) {
+    if (run.verifyTools) run.verifyTools();
+    else for (const id of run.evidence.devices()) {
       if (allowsDevice?.(row.owner, row.assistantId, id) !== true) throw new ChatError(403);
     }
     if (!run.knowledgeMembers) return;
@@ -253,7 +260,7 @@ export function personalChat(
 
   function submit(user: Principal, id: string, body: unknown, queued?: Queued) {
     const row = owned(user, id);
-    if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent']) ||
+    if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent', 'skill']) ||
       !identifier(body.requestId) || body.intent !== 'ask' || typeof body.text !== 'string' ||
       !body.text.trim() || body.text.length > 8000 ||
       (body.editMessageId !== undefined && !identifier(body.editMessageId)) ||
@@ -261,10 +268,11 @@ export function personalChat(
       throw new ChatError(400);
     }
     const { requestId, text, parentMessageId, editMessageId, model = 'auto' } = body;
+    if (body.skill !== undefined && !identifier(body.skill)) throw new ChatError(400);
     if (!isModelSelection(model)) throw new ChatError(400);
     const scope = parseScope(body.scope, row.launchFiles);
     const knowledgeMembers = resolveKnowledge(row, scope);
-    const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope]);
+    const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope, ...body.skill ? [body.skill] : []]);
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
     const { models: options, prompt, verifyAssistant, binding } = granted(user, row.assistantId);
@@ -274,6 +282,8 @@ export function personalChat(
       verifyKnowledge(row, existing);
       return existing.accepted ?? existing.ref;
     }
+    if (body.skill && (!skills || scope.mode !== 'auto' || tasks)) throw new ChatError(403);
+    const skill = body.skill ? skills!.load(user.sub, row.assistantId, body.skill) : undefined;
     const previous = [...row.runs.values()];
     if (previous.at(-1)?.active || row.queue[0] !== queued) throw new ChatError(409);
     if (editMessageId) {
@@ -306,6 +316,10 @@ export function personalChat(
         calls[0]!.versionId !== knowledgeMembers?.[0]?.versionId)) throw new ChatError(403);
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
     const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers);
+    if (skill) {
+      run.skills.push({ name: skill.name, version: skill.version });
+      run.verifyTools = () => skill.verify(run.evidence.devices());
+    }
     row.updatedAt = Date.now();
     row.runs.set(requestId, run);
     runs.set(run.ref.runId, run);
@@ -326,7 +340,7 @@ export function personalChat(
     }));
     void run.start({
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
-      temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant,
+      temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant, skill,
       knowledgeMembers: structuredClone(knowledgeMembers),
       allowsDevice: device => allowsDevice?.(row.owner, row.assistantId, device) === true,
       verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
@@ -334,7 +348,7 @@ export function personalChat(
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordStop: code => { run.stopReason = code; },
       recordTool: attempt => run.tools.push(attempt),
-      recordContext: snapshot => run.contexts.push(snapshot),
+      recordContext: snapshot => run.contexts.push(skill ? { ...snapshot, skills: run.skills } : snapshot),
     }, execute, tasks ? () => tasks.store.history.complete(requestId, run) : undefined).then(() => advance(row, run));
     return run.ref;
   }
@@ -419,8 +433,11 @@ export function personalChat(
       if (!tasks) throw new ChatError(404);
       return tasks.store.ack(user.sub, id);
     },
-    assistants: (user: Principal) => available(user).map(item => knowledge
-      ? { ...item, knowledgeBases: knowledge.list(user.sub, item.assistantId) } : item),
+    assistants: (user: Principal) => available(user).map(item => ({
+      ...item,
+      ...knowledge && { knowledgeBases: knowledge.list(user.sub, item.assistantId) },
+      ...skills && !tasks && { skills: skills.list(user.sub, item.assistantId) },
+    })),
     create(user: Principal, body: unknown) {
       if (!fields(body, ['requestId', 'assistantId', 'temporary', 'launchId']) ||
         !identifier(body.requestId) || !identifier(body.assistantId) ||

@@ -49,7 +49,7 @@ paths:
   /api/ai/assistants:
     get:
       operationId: listAssistants
-      summary: 当前用户获准的助手、模型与知识库
+      summary: 当前用户获准的助手、模型、技能与知识库
       responses:
         '200':
           description: 按配置顺序返回
@@ -63,6 +63,16 @@ paths:
                   properties:
                     assistantId: { $ref: '#/components/schemas/Id' }
                     name: { type: string }
+                    skills:
+                      type: array
+                      description: 仅列出已发布、已绑定且当前用户具备全部必需工具权限的摘要。
+                      items:
+                        allOf:
+                          - { $ref: '#/components/schemas/SkillRef' }
+                          - type: object
+                            required: [description]
+                            properties:
+                              description: { type: string }
                     knowledgeBases:
                       description: 装配知识库时返回当前用户与助手均获准的范围。
                       type: array
@@ -502,6 +512,12 @@ components:
           required: [model]
           properties:
             model: { $ref: '#/components/schemas/Id' }
+    SkillRef:
+      type: object
+      required: [name, version]
+      properties:
+        name: { type: string }
+        version: { type: integer, minimum: 1 }
     SubmitMessage:
       type: object
       additionalProperties: false
@@ -511,6 +527,7 @@ components:
         parentMessageId: { $ref: '#/components/schemas/Id' }
         editMessageId: { $ref: '#/components/schemas/Id' }
         model: { $ref: '#/components/schemas/ModelSelection' }
+        skill: { type: string, description: 仅在已装配技能的单进程 auto 范围 ask 时指定，本轮生效 }
         intent: { type: string, enum: [ask, regenerate, reanalyze] }
         text: { type: string, minLength: 1 }
         scope: { $ref: '#/components/schemas/Scope' }
@@ -580,6 +597,7 @@ components:
             state: { $ref: '#/components/schemas/RunState' }
             sequence: { type: string, pattern: '^[0-9]+$' }
             outputMessageId: { $ref: '#/components/schemas/Id' }
+            skills: { type: array, items: { $ref: '#/components/schemas/SkillRef' } }
             statusText: { type: string }
             additions:
               type: array
@@ -693,6 +711,7 @@ components:
           items:
             type: object
             properties:
+              skills: { type: array, items: { $ref: '#/components/schemas/SkillRef' } }
               inputBytes: { type: integer }
               retained: { type: array, items: { type: string } }
               excerpted: { type: array, items: { type: string } }

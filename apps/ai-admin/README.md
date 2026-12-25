@@ -46,3 +46,9 @@ corepack pnpm test
 corepack pnpm typecheck
 corepack pnpm build
 ```
+
+## 发布故障技能
+
+在上文的 managed 模式中，管理账号另有 `AiAdmin.Skills.Manage`，绑定时还需助手管理与工具目录读取权限。进入“技能管理”，点击“复制 fault-check”，勾选“绑定 repair”，必需工具填写 `device_query`。依次保存草稿、测试草稿、发布草稿。若依赖检查失败，先在能力目录核对工具已开放并且可调用。发布后在[个人会话](../ai-assistant/README.md)验证。
+
+外部包选择“新建或导入”，粘贴目录名和 SKILL.md，静态资源填入 JSON 文件表，例如 `{"references/check.md":"先核对设备编号"}`。保存前检查[包限制](../../docs/ai/skill/design.md)。当前 Vben 子集只有 Page，技能页沿用助手页的 Ant Design Vue 控件。所有技能变更随宿主退出清空。

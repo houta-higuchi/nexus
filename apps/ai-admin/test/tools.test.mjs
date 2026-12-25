@@ -95,6 +95,8 @@ test('AI Admin 独立登录，普通用户被拒绝，管理员可测试、审�
   await click(current, /审核绑定.*维修助手/);
   await click(current, '回滚启用');
   await current.getByText('可调用').waitFor();
+  await page.setViewportSize({ width: 375, height: 760 });
+  await (await import('./skills.mjs')).publishSkill(page);
   await click(current, '紧急停用');
   await current.getByText(/已停用，无有效授权/).waitFor();
   await page.reload();
