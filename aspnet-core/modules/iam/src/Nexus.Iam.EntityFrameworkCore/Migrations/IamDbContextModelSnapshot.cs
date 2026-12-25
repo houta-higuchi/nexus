@@ -80,6 +80,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.PrimitiveCollection<Guid[]>("RoleIds")
                         .IsRequired()
                         .HasColumnType("uuid[]");
@@ -94,6 +97,8 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
 
                     b.HasIndex("ClientId")
                         .IsUnique();
+
+                    b.HasIndex("OrganizationId");
 
                     b.ToTable("Machines");
                 });
@@ -2077,6 +2082,11 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .HasForeignKey("Application")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Nexus.Iam.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Nexus.Iam.Manifests.PermissionManifest", b =>

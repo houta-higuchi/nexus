@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Nexus.Iam.Machines;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Authentication;
@@ -14,6 +16,24 @@ public class ApplicationContractsTests
 {
     public ApplicationContractsTests()
     {
+    }
+
+    [Fact]
+    public void Factory_organization_is_accepted_only_during_machine_registration()
+    {
+        var factory = Guid.NewGuid();
+        var create = JsonSerializer.Serialize(new
+        {
+            name = "一厂网关", kind = "factoryGateway", clientId = "gateway", application = "IAM",
+            enabled = true, roleIds = Array.Empty<Guid>(), organizationId = factory
+        });
+        var update = JsonSerializer.Serialize(new
+        {
+            version = 1, enabled = true, roleIds = Array.Empty<Guid>(), organizationId = factory
+        });
+        var registration = JsonSerializer.Deserialize<CreateMachineInput>(create, JsonSerializerOptions.Web);
+        Assert.Equal(factory, registration!.OrganizationId);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UpdateMachineInput>(update, JsonSerializerOptions.Web));
     }
 
     [Fact]

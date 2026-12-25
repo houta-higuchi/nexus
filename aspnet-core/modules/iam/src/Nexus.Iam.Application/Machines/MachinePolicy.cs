@@ -35,7 +35,8 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
     }
 
     public async Task<string?> EvaluateAsync(Guid machineId, string clientId, string application, string api,
-        string operation, string stage, string revision, string decisionId, CancellationToken ct, Guid? taskId = null)
+        string operation, string stage, string revision, string decisionId, CancellationToken ct, Guid? taskId = null,
+        (Guid Organization, string Device)? report = null)
     {
         var (current, entries) = await EntriesAsync(application, stage == "task" ? "task" : "http", ct);
         if (current != revision) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -43,6 +44,9 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
         var resolved = await manager.ResolveAsync(clientId, application, ct);
         string? snapshot = null;
         if (resolved is { } actor && actor.Identity.Id == machineId &&
+            (report is { } source
+                ? stage == "service" && actor.Identity.AllowsReport(source.Organization, source.Device)
+                : stage == "gateway" || !actor.Identity.RequiresFactory()) &&
             (stage != "task" || taskId.HasValue && actor.Identity.Kind == "service" &&
                 entry.ValueKind == JsonValueKind.Object && entry.GetProperty("mode").GetString() == "service") &&
             FeatureRule.Allows(entry, operation, actor.Roles.SelectMany(r => r.Features).ToHashSet(StringComparer.Ordinal),
@@ -51,15 +55,18 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
             snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
                 application, api, operation, machineId, clientId, stage, revision, taskId, actor.Identity.Version,
+                organization = report?.Organization, sourceDevice = report?.Device,
                 roles = actor.Roles.OrderBy(r => r.RoleId).Select(r => new { r.RoleId, r.Version })
             })));
         }
+        var sourceDetail = report is { } data
+            ? $" factory={data.Organization:D} device={JsonSerializer.Serialize(data.Device)}" : "";
         await audit.SaveAsync(new AdminSecurityLogContext(denied: snapshot == null)
         {
             Action = snapshot == null ? "MachineDenied" : "MachineAllowed", ClientId = application,
             UserName = $"machine:{machineId:D}",
             ExtraProperties = { ["TargetId"] = entry.ValueKind == JsonValueKind.Object ? api : "unknown",
-                ["After"] = $"{stage} {clientId} {decisionId} {revision} {snapshot}" + (taskId == null ? "" : $" {taskId:D}") }
+                ["After"] = $"{stage} {clientId} {decisionId} {revision} {snapshot}" + (taskId == null ? "" : $" {taskId:D}") + sourceDetail }
         });
         return snapshot;
     }

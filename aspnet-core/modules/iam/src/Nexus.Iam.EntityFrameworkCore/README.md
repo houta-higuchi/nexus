@@ -87,3 +87,7 @@ dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualif
 ### 强制策略
 
 [MandatoryPolicies 增量迁移](Migrations/20261225095214_MandatoryPolicies.cs)按应用、模块和资源设置唯一索引，版本列防止静默覆盖。策略写入使用现有 DataPolicyChanged 事务通知。回退前备份该表，关闭受影响的资源入口，避免使用缺失强制策略的旧版本放行访问。
+
+### 工厂组织绑定
+
+在 `MandatoryPolicies` 后应用 `20261225174804_MachineFactory`，为 `Machines` 增加可空的 `OrganizationId`、索引及限制删除的组织外键。保留现有服务与外部应用，存量未绑定的工厂网关和独立设备需要以新客户端重新登记。回退前停用这些机器并备份绑定，回退会删除绑定列，旧版本不能校验工厂范围。

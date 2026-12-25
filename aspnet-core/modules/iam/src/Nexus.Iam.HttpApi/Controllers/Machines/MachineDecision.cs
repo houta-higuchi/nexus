@@ -78,6 +78,7 @@ internal sealed class MachineDecision
         if (!http.Request.HasJsonContentType()) return Failure(http, 400, "Request");
         string? api, revision, operation, application, stage;
         Guid? taskId = null;
+        (Guid Organization, string Device)? report = null;
         var delegated = executor["Delegation"] != null;
         try
         {
@@ -87,10 +88,19 @@ internal sealed class MachineDecision
             operation = body.GetProperty("operation").GetString();
             application = body.GetProperty("application").GetString();
             stage = body.GetProperty("stage").GetString();
+            if (body.TryGetProperty("sourceDevice", out var source))
+            {
+                if (stage != "service" || body.GetProperty("mode").GetString() != "machine" ||
+                    delegated || executor["TaskApi"] != null || executor["UserHttp"] == "true" ||
+                    source.GetString() is not { Length: > 0 and <= 100 } device ||
+                    !body.GetProperty("organization").TryGetGuid(out var organization) || organization == Guid.Empty)
+                    return Failure(http, 400, "Request");
+                report = (organization, device);
+            }
             if (body.GetProperty("schemaVersion").GetString() != "1.0" || string.IsNullOrWhiteSpace(api)
                 || string.IsNullOrWhiteSpace(operation) || string.IsNullOrWhiteSpace(application)
                 || string.IsNullOrWhiteSpace(revision) || body.GetProperty("capabilities").GetArrayLength() != (delegated ? 1 : 0)
-                || body.EnumerateObject().Count() != 8) return Failure(http, 400, "Request");
+                || body.EnumerateObject().Count() != (report.HasValue ? 10 : 8)) return Failure(http, 400, "Request");
             var mode = body.GetProperty("mode").GetString();
             if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
                 return Failure(http, 403, "Operation");
@@ -152,9 +162,15 @@ internal sealed class MachineDecision
                 IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
             });
             var snapshot = await policy.EvaluateAsync(machineId, clientId, application, api, operation,
-                stage, revision, decisionId, ct, taskId);
+                stage, revision, decisionId, ct, taskId, report);
             await unit.CompleteAsync(ct);
             if (snapshot == null) return Failure(http, 403, "Operation");
+            if (report is { } accepted)
+                return Results.Ok(new
+                {
+                    schemaVersion = "1.0", decisionId, revision, snapshot, stage, api, operation,
+                    organization = accepted.Organization, sourceDevice = accepted.Device, plans = Array.Empty<object>()
+                });
             if (taskId is Guid task)
             {
                 http.Response.Headers["X-Nexus-Task-Actor"] = machineId.ToString("D");

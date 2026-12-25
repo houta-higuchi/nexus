@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Kind, Machine, MachineInput } from '#/api/machines';
+import type { Organization } from '#/api/organization';
 
 import { computed, nextTick, onDeactivated, ref } from 'vue';
 import { Page } from '@vben/common-ui';
@@ -8,6 +9,7 @@ import { useAccessStore } from '@vben/stores';
 import { Alert, Button, Card, Space, Tag } from 'ant-design-vue';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { createMachine, getMachineRoles, getMachines, kinds, updateMachine } from '#/api/machines';
+import { getOrganizations } from '#/api/organization';
 import { useForm, useModal } from '#/hooks';
 
 import { columns, machineForm } from './config/editor';
@@ -58,7 +60,9 @@ const ready = ref(false);
 const error = ref('');
 const warning = ref('');
 const roles = ref<{ label: string; value: string }[]>([]);
-const [MachineForm, form] = useForm<MachineInput>(computed(() => machineForm(editing.value, roles.value)));
+const factories = ref<Organization[]>();
+const [MachineForm, form] = useForm<MachineInput>(computed(() =>
+  machineForm(editing.value, roles.value, factories.value)));
 const [MachineModal, modal] = useModal<{ kind: Kind; machine?: Machine }>({ confirmText: '保存' }, {
   async onOpened(scope) {
     const target = scope.getData();
@@ -66,8 +70,12 @@ const [MachineModal, modal] = useModal<{ kind: Kind; machine?: Machine }>({ conf
     try {
       await form.resetForm();
       if (!scope.isCurrent()) return;
-      const options = await getMachineRoles(target.kind);
+      const factory = !target.machine && (target.kind === 'factoryGateway' || target.kind === 'device');
+      const [options, nodes] = await Promise.all([
+        getMachineRoles(target.kind), factory ? getOrganizations() : undefined,
+      ]);
       if (!scope.isCurrent()) return;
+      factories.value = nodes;
       roles.value = options;
       await nextTick();
       if (!scope.isCurrent()) return;
@@ -108,6 +116,7 @@ function open(kind: Kind, machine?: Machine) {
   error.value = warning.value = '';
   ready.value = false;
   editing.value = !!machine;
+  factories.value = undefined;
   roles.value = [];
   modal.setState({ title: machine ? `调整授权 · ${machine.name}` : `新增${kinds[kind]}` });
   modal.open({ kind, machine });

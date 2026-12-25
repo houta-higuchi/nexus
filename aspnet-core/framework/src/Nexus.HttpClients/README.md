@@ -51,3 +51,7 @@ Web 宿主启用指标后，同步与异步发送按一次调用记录一次请�
 专用机密客户端、目标受众、角色适用主体及服务端接入见[机器身份独立调用](../../../../docs/iam/authorization/machine-identities.md)。
 
 [OperationRoutes.MatchAsync](Authorization/OperationRoutes.cs) 按实际 HTTP 请求与可信 apis 目录识别唯一入口，校验转发操作头。返回 200 后取 Api 中的 code、operation，按对应主体和版本独立鉴权。兼容路由及判别值限制见[API 准入](../../../../docs/iam/authorization/api-permission.md#兼容入口的选择器)。
+
+## 工厂上报
+
+目标服务使用 [MachineAuthorization.AuthorizeReportAsync](Authorization/MachineAuthorization.cs) 复核设备登记工厂、请求归属与本次机器授权。提供受信设备台账的异步查询，设备缺失或停用时返回 null。仅状态码 200 允许写入，依赖异常时中止。详见[机器接入](../../../../docs/iam/authorization/machine-identities.md)。
