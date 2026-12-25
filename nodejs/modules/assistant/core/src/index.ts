@@ -10,7 +10,7 @@ export interface Principal {
 }
 
 export class ChatError extends Error {
-  constructor(readonly status: 400 | 403 | 404 | 409 | 503) {
+  constructor(readonly status: 400 | 403 | 404 | 409 | 410 | 503) {
     super('无法处理会话请求');
   }
 }
@@ -59,7 +59,17 @@ function compatible(previous: Scope, current: Scope) {
     old.fileId === file.fileId && old.versionId === file.versionId));
 }
 
+type Renew = () => Promise<Principal | null>;
+interface Queued {
+  scope: Scope;
+  text: string;
+  renew: Renew;
+  model: ModelSelection;
+}
+
 interface Conversation {
+  queue: Queued[];
+  rejected: number;
   runs: Map<string, Run>;
   owner: string;
   conversationId: string;
@@ -92,6 +102,81 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
     return run;
   }
 
+  async function advance(row: Conversation, run: Run) {
+    while (row.queue.length) {
+      const entry = row.queue[0]!;
+      try {
+        const current = await entry.renew();
+        if (!current || current.sub !== row.owner) throw new ChatError(403);
+        submit(current, row.conversationId, {
+          requestId: randomUUID(), text: entry.text, model: entry.model, intent: 'ask',
+          parentMessageId: run.outputMessageId ?? run.parentMessageId, scope: entry.scope,
+        }, entry);
+        row.queue.shift();
+        return;
+      } catch {
+        row.queue.shift();
+        row.rejected++;
+      }
+    }
+  }
+
+  function submit(user: Principal, id: string, body: unknown, queued?: Queued) {
+    const row = owned(user, id);
+    if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent']) ||
+      !identifier(body.requestId) || body.intent !== 'ask' || typeof body.text !== 'string' ||
+      !body.text.trim() || body.text.length > 8000 ||
+      (body.editMessageId !== undefined && !identifier(body.editMessageId)) ||
+      (body.parentMessageId !== undefined && !identifier(body.parentMessageId))) {
+      throw new ChatError(400);
+    }
+    const { requestId, text, parentMessageId, editMessageId, model = 'auto' } = body;
+    if (!isModelSelection(model)) throw new ChatError(400);
+    const scope = parseScope(body.scope);
+    const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope]);
+    const existing = row.runs.get(requestId);
+    if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
+    const options = granted(user, row.assistantId).models;
+    if (!options.some(item => typeof model === 'string' ? model === item :
+      typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
+    if (existing) return existing.ref;
+    const previous = [...row.runs.values()];
+    if (previous.at(-1)?.state === 'Running' || row.queue[0] !== queued) throw new ChatError(409);
+    if (editMessageId) {
+      const original = previous.find(turn => turn.ref.inputMessageId === editMessageId);
+      if (!original || original.parentMessageId !== parentMessageId) throw new ChatError(409);
+    } else if (!queued && !parentMessageId && previous.some(turn => turn.state === 'Completed')) {
+      throw new ChatError(409);
+    }
+    // 父回答必须属于本会话且先于本次提交，倒序只追溯该分支。
+    const ancestors: Run[] = [];
+    let parent = parentMessageId;
+    let filtered = 0;
+    for (const turn of previous.reverse()) {
+      if (!parent) break;
+      if (turn.state !== 'Completed' || turn.outputMessageId !== parent) continue;
+      if (compatible(turn.scope, scope)) ancestors.push(turn);
+      else filtered++;
+      parent = turn.parentMessageId;
+    }
+    if (parent) throw new ChatError(409);
+    if (!execute || runs.size >= 5000 || previous.length >= 200) throw new ChatError(503);
+
+    // 单进程同步占用会话并登记幂等映射，再启动异步模型。
+    const run = new Run(id, fingerprint, text, model, scope, parentMessageId);
+    row.runs.set(requestId, run);
+    runs.set(run.ref.runId, run);
+    const history = ancestors.reverse().map(turn => ({
+      runId: turn.ref.runId, text: turn.effectiveText, answer: turn.snapshot().segments.map(segment => segment.text).join(''),
+    }));
+    void run.start({
+      userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
+      temporary: row.temporary, text, model, scope, history, filtered,
+      recordContext: snapshot => run.contexts.push(snapshot),
+    }, execute).then(() => advance(row, run));
+    return run.ref;
+  }
+
   return {
     assistants: (user: Principal) => structuredClone(available(user)),
     create(user: Principal, body: unknown) {
@@ -108,65 +193,35 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
       if (existing) return { conversationId: existing.conversationId };
       if (created.size >= 1000) throw new ChatError(503);
       const conversationId = randomUUID();
-      const row = { runs: new Map<string, Run>(), owner: user.sub, conversationId, assistantId, temporary };
+      const row: Conversation = { queue: [], rejected: 0, runs: new Map<string, Run>(), owner: user.sub, conversationId, assistantId, temporary };
       conversations.set(conversationId, row);
       created.set(key, row);
       return { conversationId };
     },
-    submit(user: Principal, id: string, body: unknown) {
-      const row = owned(user, id);
-      if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent']) ||
-        !identifier(body.requestId) || body.intent !== 'ask' || typeof body.text !== 'string' ||
-        !body.text.trim() || body.text.length > 8000 ||
-        (body.editMessageId !== undefined && !identifier(body.editMessageId)) ||
-        (body.parentMessageId !== undefined && !identifier(body.parentMessageId))) {
-        throw new ChatError(400);
-      }
-      const { requestId, text, parentMessageId, editMessageId, model = 'auto' } = body;
-      if (!isModelSelection(model)) throw new ChatError(400);
-      const scope = parseScope(body.scope);
-      const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope]);
-      const existing = row.runs.get(requestId);
+    submit: (user: Principal, id: string, body: unknown) => submit(user, id, body),
+    command(user: Principal, id: string, body: unknown, renew: Renew) {
+      const run = authorizedRun(user, id);
+      if (!fields(body, ['requestId', 'action', 'text']) || !identifier(body.requestId) ||
+        (body.action !== 'steer' && body.action !== 'followUp' && body.action !== 'cancel')) throw new ChatError(400);
+      const { requestId, action, text } = body;
+      if (action === 'cancel' ? text !== undefined :
+        typeof text !== 'string' || !text.trim() || text.length > 8000) throw new ChatError(400);
+      const fingerprint = JSON.stringify([action, text]);
+      const existing = run.commands.get(requestId);
       if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
-      const options = granted(user, row.assistantId).models;
-      if (!options.some(item => typeof model === 'string' ? model === item :
-        typeof item === 'object' && item.model === model.model)) throw new ChatError(403);
-      if (existing) return existing.ref;
-      const previous = [...row.runs.values()];
-      if (previous.at(-1)?.state === 'Running') throw new ChatError(409);
-      if (editMessageId) {
-        const original = previous.find(turn => turn.ref.inputMessageId === editMessageId);
-        if (!original || original.parentMessageId !== parentMessageId) throw new ChatError(409);
-      } else if (!parentMessageId && previous.some(turn => turn.state === 'Completed')) {
-        throw new ChatError(409);
+      if (existing) return { commandId: existing.commandId };
+      if (run.state !== 'Running') throw new ChatError(409);
+      if (run.commands.size >= 32) throw new ChatError(503);
+      const commandId = randomUUID();
+      if (action === 'followUp' && typeof text === 'string') {
+        const row = owned(user, run.conversationId);
+        if (row.queue.length >= 16 || row.runs.size + row.queue.length >= 200) throw new ChatError(503);
+        row.queue.push({ text, model: run.model, scope: run.scope, renew });
       }
-      // 父回答必须属于本会话且先于本次提交，倒序只追溯该分支。
-      const ancestors: Run[] = [];
-      let parent = parentMessageId;
-      let filtered = 0;
-      for (const turn of previous.reverse()) {
-        if (!parent) break;
-        if (turn.state !== 'Completed' || turn.outputMessageId !== parent) continue;
-        if (compatible(turn.scope, scope)) ancestors.push(turn);
-        else filtered++;
-        parent = turn.parentMessageId;
-      }
-      if (parent) throw new ChatError(409);
-      if (!execute || runs.size >= 5000 || previous.length >= 200) throw new ChatError(503);
-
-      // 单进程同步占用会话并登记幂等映射，再启动异步模型。
-      const run = new Run(id, fingerprint, text, model, scope, parentMessageId);
-      row.runs.set(requestId, run);
-      runs.set(run.ref.runId, run);
-      const history = ancestors.reverse().map(turn => ({
-        runId: turn.ref.runId, text: turn.text, answer: turn.snapshot().segments.map(segment => segment.text).join(''),
-      }));
-      void run.start({
-        userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
-        temporary: row.temporary, text, model, scope, history, filtered,
-        recordContext: snapshot => run.contexts.push(snapshot),
-      }, execute);
-      return run.ref;
+      if (action === 'steer' && typeof text === 'string') run.steer(text);
+      if (action === 'cancel') run.cancel();
+      run.commands.set(requestId, { fingerprint, commandId });
+      return { commandId };
     },
     snapshot(user: Principal, id: string) {
       return authorizedRun(user, id).snapshot();
@@ -174,18 +229,19 @@ export function personalChat(execute?: Execute, store = memoryChatStore()) {
     observe(user: Principal, id: string, cursor: string) {
       const run = authorizedRun(user, id);
       const after = Number(cursor);
-      if (!/^\d+$/.test(cursor) || after > run.frames.length) throw new ChatError(400);
+      if (!/^\d+$/.test(cursor) || after > run.sequence) throw new ChatError(400);
+      if (after < run.oldestCursor) throw new ChatError(410);
       return {
         subscribe: (send: Parameters<Run['subscribe']>[1]) => run.subscribe(after, send),
         finished: () => run.state !== 'Running',
       };
     },
     read(user: Principal, id: string) {
-      const { conversationId, assistantId, temporary, runs } = owned(user, id);
+      const { conversationId, assistantId, temporary, runs, queue, rejected } = owned(user, id);
       const turns = [...runs.values()].map(run => ({
         ...run.snapshot(), parentMessageId: run.parentMessageId, text: run.text, model: run.model, scope: structuredClone(run.scope),
       }));
-      return { conversationId, assistantId, temporary, turns };
+      return { conversationId, assistantId, temporary, turns, queued: queue.length, rejected };
     },
   };
 }

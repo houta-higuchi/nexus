@@ -1,5 +1,5 @@
 import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
-import { fitHistory, type Execute, type HistoryItem } from '@nexus/assistant-core';
+import { fitHistory, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
 import type { ModelAttempt, Deployment } from '@nexus/model-core';
 import { createAgentModel, modelParts } from './model.js';
 
@@ -11,6 +11,8 @@ const replies = {
 };
 
 export type ChatSend = (request: ModelAttempt, signal?: AbortSignal) => Promise<string | Call[]>;
+
+export type ChatTools = (question: Question) => RuntimeTool[];
 
 const synthetic: ChatSend = async request => {
   const { text } = JSON.parse(request.parts.at(-1)!.content);
@@ -38,10 +40,10 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(send: ChatSend = synthetic): Execute {
-  return async (question, emit, signal) => {
+export function chatExecutor(send: ChatSend = synthetic, provideTools?: ChatTools): Execute {
+  return async (question, emit, signal, drainSteering) => {
     const { model: selection, assistantId, text } = question;
-    const tools: RuntimeTool[] = [];
+    const tools = provideTools?.(question) ?? [];
     let rounds = 0;
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
@@ -96,6 +98,6 @@ export function chatExecutor(send: ChatSend = synthetic): Execute {
       onEvent(event) {
         if (event.type === 'text' && event.text) emit(event.text);
       },
-    }, { signal, drainSteering: () => [] });
+    }, { signal, drainSteering });
   };
 }

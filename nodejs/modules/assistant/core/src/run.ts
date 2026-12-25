@@ -26,22 +26,32 @@ export type Question = {
   recordContext(snapshot: ContextSnapshot): void;
   temporary: boolean;
 };
-export type Execute = (question: Question, emit: (approved: string) => void, signal: AbortSignal) => Promise<void>;
+export type Execute = (question: Question, emit: (approved: string) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
-type State = 'Running' | 'Completed' | 'Failed';
+type State = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
 export interface Segment { text: string; evidenceIds: string[] }
 export interface Frame {
   sequence: string;
-  type: 'state' | 'answer' | 'terminal';
+  type: 'state' | 'answer' | 'resync' | 'terminal';
   data: { state: State; segment?: Segment; outputMessageId?: string };
 }
 
 export class Run {
   readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
   readonly contexts: ContextSnapshot[] = [];
-  readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
+  private readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
   private readonly subscribers = new Set<(frame: Frame) => void>();
   private readonly segments: Segment[] = [];
+  private readonly stop = new AbortController();
+  readonly commands = new Map<string, { fingerprint: string; commandId: string }>();
+  private readonly pending: string[] = [];
+  private readonly additions: string[] = [];
+  sequence = 1;
+
+  get oldestCursor() {
+    return this.sequence - this.frames.length;
+  }
+
   state: State = 'Running';
   outputMessageId?: string;
 
@@ -54,44 +64,69 @@ export class Run {
     readonly parentMessageId?: string,
   ) {}
 
+  get effectiveText() {
+    return [this.text, ...this.additions].join('\n');
+  }
+
+  cancel() {
+    this.stop.abort();
+  }
+
+  steer(text: string) {
+    this.pending.push(text);
+    this.additions.push(text);
+    this.segments.length = 0;
+    this.frames.length = 0;
+    this.publish('resync');
+  }
+
   snapshot() {
     return structuredClone({
-      ...this.ref, state: this.state, sequence: String(this.frames.length),
-      segments: this.segments, outputMessageId: this.outputMessageId,
+      ...this.ref, state: this.state, sequence: String(this.sequence),
+      segments: this.segments, additions: this.additions, outputMessageId: this.outputMessageId,
     });
   }
 
   subscribe(after: number, send: (frame: Frame) => void) {
-    for (const frame of this.frames.slice(after)) send(frame);
+    for (const frame of this.frames.slice(after - this.oldestCursor)) send(frame);
     if (this.state === 'Running') this.subscribers.add(send);
     return () => this.subscribers.delete(send);
   }
 
   private publish(type: Frame['type'], segment?: Segment) {
     const frame = {
-      sequence: String(this.frames.length + 1), type,
+      sequence: String(++this.sequence), type,
       data: { state: this.state, segment, outputMessageId: this.outputMessageId },
     };
     this.frames.push(frame);
+    if (this.frames.length > 64) this.frames.shift();
     for (const listener of this.subscribers) listener(frame);
   }
 
   async start(question: Question, execute: Execute) {
-    const signal = AbortSignal.timeout(30_000);
+    const signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(30_000)]);
+    // 不依赖外部调用及时返回。发布终态后，迟到结果仍受信号保护。
+    let interrupt!: () => void;
+    const stopped = new Promise<never>((_, reject) => { interrupt = () => reject(signal.reason); });
+    signal.addEventListener('abort', interrupt, { once: true });
     try {
-      await execute(question, text => {
+      const executing = execute(question, text => {
         signal.throwIfAborted();
+        if (this.pending.length) return;
         if (!text || this.segments.length >= 512 || text.length > 1024) throw new Error('回答超过限制');
         const segment = { text, evidenceIds: [] };
         this.segments.push(segment);
         this.publish('answer', segment);
-      }, signal);
+      }, signal, () => this.pending.length ? [this.pending.splice(0).join('\n')] : []);
+      await Promise.race([executing, stopped]);
       signal.throwIfAborted();
       if (!this.segments.length) throw new Error('回答为空');
       this.outputMessageId = randomUUID();
       this.state = 'Completed';
     } catch {
-      this.state = 'Failed';
+      this.state = this.stop.signal.aborted ? 'Cancelled' : 'Failed';
+    } finally {
+      signal.removeEventListener('abort', interrupt);
     }
     this.publish('terminal');
     this.subscribers.clear();

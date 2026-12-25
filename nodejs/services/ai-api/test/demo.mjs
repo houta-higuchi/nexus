@@ -1,10 +1,28 @@
 // 显式启动的回环 BFF 测试替身。独立进程、合成账号，不连接真实 IAM。
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { createAssistantApp } from '@nexus/ai-api';
 
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
 const app = await createAssistantApp({
+  // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。
+  send: process.argv[3] === 'controlled' ? async (request, signal) => {
+    const { text } = JSON.parse(request.parts.at(-1).content);
+    if (text.startsWith('等待')) {
+      if (process.send) {
+        await new Promise(resolve => {
+          process.once('message', resolve);
+          process.send(text);
+        });
+      } else {
+        await delay(15_000, undefined, { signal });
+      }
+    }
+    return text.includes('计划')
+      ? '把目标写成一句可验证的结果。\n按依赖顺序列出步骤，再确定本周可以完成的第一步。'
+      : '先明确会议目标。\n列出待决定的问题，给每项分配时间。\n散会前确认负责人和截止日期。';
+  } : undefined,
   session: async token => {
     const row = sessions.get(token);
     return row && row.until > Date.now() ? row : null;

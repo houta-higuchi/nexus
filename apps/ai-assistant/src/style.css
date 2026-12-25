@@ -78,3 +78,5 @@ form p { text-align: center; color: var(--muted); font-size: 12px; margin: 12px 
 header select { width: auto; max-width: 50%; margin: 0 0 0 12px; padding: 4px; font-size: 13px }
 .actions { text-align: right; color: var(--muted); font-size: 13px }
 .actions button { color: var(--accent); padding: 5px 10px }
+
+.addition { display: block; text-align: right; margin: 6px 0 }
