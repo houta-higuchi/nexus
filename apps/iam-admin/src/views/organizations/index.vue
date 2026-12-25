@@ -4,14 +4,20 @@ import type { TreeRow } from './config/tree';
 
 import { computed, onMounted, ref } from 'vue';
 
+import { useAccessStore } from '@vben/stores';
 import { Page } from '@vben/common-ui';
-import { Alert, Button, Card, Popconfirm, Space, Table, Tag } from 'ant-design-vue';
+import { Alert, Button, Card, Popconfirm, Space, Table, TabPane, Tabs, Tag } from 'ant-design-vue';
 
 import { createOrganization, disableOrganization, getOrganizations, moveOrganization } from '#/api/organization';
 import { useForm, useModal } from '#/hooks';
 
 import { columns, organizationForm, organizationModal } from './config/tree';
 
+import Positions from './positions.vue';
+
+const access = useAccessStore();
+const canManagePositions = computed(() =>
+  ['IAM.Organizations', 'IAM.Users', 'IAM.Roles'].every(code => access.accessCodes.includes(code)));
 const organizations = ref<Organization[]>([]);
 const loading = ref(false);
 const loadError = ref('');
@@ -102,30 +108,37 @@ onMounted(() => load());
 
 <template>
   <Page>
-    <Card title="组织管理">
-      <template #extra>
-        <Button type="primary" :disabled="loading || disabling || !!loadError" @click="open()">新增组织</Button>
-      </template>
-      <Alert v-if="loadError" type="error" :message="loadError">
-        <template #action><Button size="small" @click="load()">重试读取</Button></template>
-      </Alert>
-      <Alert v-if="actionError" type="error" :message="actionError" />
-      <Table v-if="!loading" :data-source="rows" :columns="columns" :pagination="false"
-        default-expand-all-rows row-key="id">
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'status'">
-            <Tag :color="record.enabled ? 'green' : 'default'">{{ record.enabled ? '启用' : '已停用' }}</Tag>
+    <Tabs>
+      <TabPane key="tree" tab="组织树">
+        <Card title="组织管理">
+          <template #extra>
+            <Button type="primary" :disabled="loading || disabling || !!loadError" @click="open()">新增组织</Button>
           </template>
-          <Space v-if="column.key === 'actions' && record.enabled">
-            <Button type="link" size="small" :disabled="disabling" @click="open(record as TreeRow)">移动组织</Button>
-            <Popconfirm :title="`确认停用「${record.name}」？请先转移子组织及成员。`" @confirm="disable(record as TreeRow)">
-              <Button type="link" size="small" danger :disabled="disabling">停用组织</Button>
-            </Popconfirm>
-          </Space>
-        </template>
-      </Table>
-      <p v-else role="status">正在读取组织…</p>
-    </Card>
+          <Alert v-if="loadError" type="error" :message="loadError">
+            <template #action><Button size="small" @click="load()">重试读取</Button></template>
+          </Alert>
+          <Alert v-if="actionError" type="error" :message="actionError" />
+          <Table v-if="!loading" :data-source="rows" :columns="columns" :pagination="false"
+            default-expand-all-rows row-key="id">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'status'">
+                <Tag :color="record.enabled ? 'green' : 'default'">{{ record.enabled ? '启用' : '已停用' }}</Tag>
+              </template>
+              <Space v-if="column.key === 'actions' && record.enabled">
+                <Button type="link" size="small" :disabled="disabling" @click="open(record as TreeRow)">移动组织</Button>
+                <Popconfirm :title="`确认停用「${record.name}」？请先转移子组织及成员。`" @confirm="disable(record as TreeRow)">
+                  <Button type="link" size="small" danger :disabled="disabling">停用组织</Button>
+                </Popconfirm>
+              </Space>
+            </template>
+          </Table>
+          <p v-else role="status">正在读取组织…</p>
+        </Card>
+      </TabPane>
+      <TabPane v-if="canManagePositions" key="positions" tab="岗位管理" :disabled="loading || !!loadError">
+        <Positions :nodes="organizations" />
+      </TabPane>
+    </Tabs>
     <NodeModal>
       <Alert v-if="formError" type="error" :message="formError" />
       <div v-show="formReady"><NodeForm /></div>

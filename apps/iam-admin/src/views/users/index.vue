@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Organization } from '#/api/organization';
+import type { Position } from '#/api/position';
 import type { RoleChoice, RoleGrant, ScopedRole } from '#/api/scoped-role';
 import type { UpdateUserInput, User } from '#/api/user';
 import type { ModalScope } from '#/hooks';
@@ -14,6 +15,7 @@ import {
 } from 'ant-design-vue';
 
 import { getMembership, getOrganizations, setMembership } from '#/api/organization';
+import { getPositions, transferMember } from '#/api/position';
 import { getAssignmentHistory, getRoleChoices, grantRole, revokeRole } from '#/api/scoped-role';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
@@ -217,11 +219,12 @@ async function handlePasswordSave(scope: ModalScope<User>) {
 
 // 组织任职
 const membershipNodes = ref<Organization[]>([]);
+const membershipPositions = ref<Position[]>();
 const membershipError = ref('');
 const membershipReady = ref(false);
 let membershipVersion = 0;
-const [MembershipForm, membership] = useForm<{ primaryId?: string; secondaryIds?: string[] }>(
-  computed(() => membershipForm(membershipNodes.value)),
+const [MembershipForm, membership] = useForm<{ positionIds?: string[]; primaryId?: string; secondaryIds?: string[] }>(
+  computed(() => membershipForm(membershipNodes.value, membershipPositions.value)),
 );
 const [MembershipModal, assignments] = useModal<User>(membershipModal, {
   async onOpened(scope) {
@@ -229,11 +232,17 @@ const [MembershipModal, assignments] = useModal<User>(membershipModal, {
       await membership.resetForm();
       const user = scope.getData();
       if (!user || !scope.isCurrent()) return;
-      const [nodes, value] = await Promise.all([getOrganizations(), getMembership(user.id)]);
+      const [nodes, value, posts] = await Promise.all([
+        getOrganizations(), getMembership(user.id),
+        access.accessCodes.includes('IAM.Roles') ? getPositions() : undefined,
+      ]);
       if (!scope.isCurrent()) return;
       membershipNodes.value = nodes;
+      membershipPositions.value = posts?.filter(post =>
+        post.enabled && nodes.some(node => node.enabled && node.id === post.organizationId));
       membershipVersion = value.version;
       await membership.setValues({
+        positionIds: membershipPositions.value?.filter(post => value.positionIds.includes(post.id)).map(post => post.id),
         primaryId: value.primaryId ?? undefined,
         secondaryIds: value.organizationIds.filter(id => id !== value.primaryId),
       });
@@ -253,12 +262,18 @@ const [MembershipModal, assignments] = useModal<User>(membershipModal, {
       membershipError.value = '有兼职时请选择主组织，主组织不能同时作为兼职组织。';
       return;
     }
+    const organizationIds = primaryId ? [primaryId, ...secondary] : [];
+    const positionIds = values.positionIds ?? [];
+    const invalid = membershipPositions.value?.find(post =>
+      positionIds.includes(post.id) && !organizationIds.includes(post.organizationId));
+    if (invalid) {
+      membershipError.value = `请移除「${invalid.name}」或选择该岗位所属的组织。`;
+      return;
+    }
+    const change = { organizationIds, primaryId, version: membershipVersion };
     try {
-      await setMembership(user.id, {
-        organizationIds: primaryId ? [primaryId, ...secondary] : [],
-        primaryId,
-        version: membershipVersion,
-      });
+      if (membershipPositions.value) await transferMember(user.id, change, positionIds);
+      else await setMembership(user.id, change);
     } catch (error) {
       if (scope.isCurrent()) membershipError.value = (error as Error).message;
       return;

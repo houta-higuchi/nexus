@@ -90,14 +90,21 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
         var global = db.Set<IdentityUserRole>().Where(m => m.UserId == userId)
             .Select(m => new { m.RoleId, OrganizationId = (Guid?)null });
         var scoped = Active(db, userId).Select(a => new { a.RoleId, OrganizationId = (Guid?)a.OrganizationId });
-        var grants = from source in global.Concat(scoped)
+        var inherited = from member in db.UserMemberships
+                        from position in db.Positions.Where(p => member.PositionIds.Contains(p.Id))
+                        join org in db.Organizations on position.OrganizationId equals org.Id
+                        from roleId in position.RoleIds
+                        where member.UserId == userId && org.Enabled && position.Enabled && member.OrganizationIds.Contains(org.Id)
+                        select new { RoleId = roleId, OrganizationId = (Guid?)org.Id };
+        var sources = global.Concat(scoped).Concat(inherited);
+        var grants = from source in sources
                      join r in db.Set<IdentityRole>() on source.RoleId equals r.Id
                      join g in db.Set<PermissionGrant>() on r.Name equals g.ProviderKey
                      where g.ProviderName == "R" && db.Applications.Any(app =>
                          app.Enabled && g.Name.StartsWith(app.Code + "."))
                      select new RoleScope(g.Name, source.OrganizationId, "", "", "", null);
         var result = await grants.ToListAsync(ct);
-        var published = from source in global.Concat(scoped)
+        var published = from source in sources
                         join role in db.Set<IdentityRole>() on source.RoleId equals role.Id
                         join state in db.RoleFeatures on role.Id equals state.RoleId
                         join app in db.Applications on state.Application equals app.Code
