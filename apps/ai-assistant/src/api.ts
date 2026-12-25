@@ -2,10 +2,10 @@ export type Model = 'auto' | 'fast' | 'deep' | { model: string };
 export type Assistant = { assistantId: string; name: string; models: Model[] };
 export type Turn = {
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
-  model: Model; text: string; state: 'Running' | 'Completed' | 'Failed';
+  model: Model; text: string; state: 'Running' | 'Completed' | 'Failed' | 'Cancelled'; additions?: string[];
   sequence: string; segments: { text: string; evidenceIds: string[] }[];
 };
-export type Conversation = { conversationId: string; assistantId: string; temporary: boolean; turns: Turn[] };
+export type Conversation = { conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
 export class HttpError extends Error {
   constructor(readonly status: number) {
@@ -33,24 +33,41 @@ export async function signOut() {
   await call('/bff/logout', {});
 }
 
-export function observe(turn: Turn, changed: () => void, disconnected: () => void) {
-  const stream = new EventSource('/api/ai/runs/' + encodeURIComponent(turn.runId) + '/events');
-  function accept(event: MessageEvent) {
-    if (Number(event.lastEventId) <= Number(turn.sequence)) return;
-    const data = JSON.parse(event.data);
-    turn.sequence = event.lastEventId;
-    turn.state = data.state;
-    if (data.segment) turn.segments.push(data.segment);
-    if (event.type === 'terminal') {
-      turn.outputMessageId = data.outputMessageId;
-      stream.close();
+// 浏览器原生 EventSource 无法在新订阅时指定快照水位。服务端每帧只发送一行 JSON。
+export function observe(turn: Turn, changed: () => void, disconnected: (error?: unknown) => void) {
+  const controller = new AbortController();
+  async function listen() {
+    const response = await fetch('/api/ai/runs/' + encodeURIComponent(turn.runId) + '/events', {
+      signal: controller.signal,
+      headers: { Accept: 'text/event-stream', 'Last-Event-ID': turn.sequence },
+    });
+    if (!response.ok || !response.body) throw new HttpError(response.status);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    while (!controller.signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done || controller.signal.aborted) return;
+      const frames = (pending + value).split(/\r?\n\r?\n/);
+      pending = frames.pop()!;
+      for (const frame of frames) {
+        const id = /^id: *(\d+)$/m.exec(frame)?.[1];
+        const type = /^event: *(\w+)$/m.exec(frame)?.[1];
+        const payload = /^data: *(.*)$/m.exec(frame)?.[1];
+        if (type === 'resync') return;
+        if (!id || !payload || Number(id) <= Number(turn.sequence)) continue;
+        const data = JSON.parse(payload);
+        turn.sequence = id;
+        turn.state = data.state;
+        if (data.segment) turn.segments.push(data.segment);
+        if (type === 'terminal') turn.outputMessageId = data.outputMessageId;
+        changed();
+        if (type === 'terminal' || controller.signal.aborted) return;
+      }
     }
-    changed();
   }
-  for (const type of ['answer', 'terminal', 'state']) stream.addEventListener(type, accept as EventListener);
-  stream.onerror = () => {
-    stream.close();
-    disconnected();
-  };
-  return () => stream.close();
+  function reconnect(reason?: unknown) {
+    if (!controller.signal.aborted) disconnected(reason);
+  }
+  void listen().then(() => reconnect(), reconnect);
+  return () => controller.abort();
 }

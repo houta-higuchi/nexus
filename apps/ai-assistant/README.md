@@ -35,3 +35,9 @@ pnpm test
 参照[新站点指南](../../docs/iam/login/third-client.md)，应用代码为 `Assistant`，客户端例如 `assistant-web`，权限 `Assistant.Access`。登记独立 HTTPS 站点与回调，由 WebGateway 以 `Site=Assistant`、`Assistant__Home`、`Assistant__ClientId`、`Assistant__Secret` 和 `Assistant__Api` 等参数托管本应用的 dist。网关转发到部署指定的 HTTPS API。见[网关配置](../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)。
 
 通过受信配置为 API 提供 `ASSISTANT_ISSUER`（AuthServer HTTPS 根地址）、`ASSISTANT_CERT`、`ASSISTANT_KEY`（本地 API 的 PEM 证书和私钥路径）。在 `nodejs/` 执行 `node services/ai-api/dist/chat-main.js`，仅监听 127.0.0.1 的 3001 端口。网关、API 和 AuthServer 需使用互信证书。API 每次请求向固定的 `/auth/session?application=Assistant` 复核 Bearer，拒绝自动重定向、错误受众和缺失应用准入。此入口不含合成登录页，回答能力仍仅限合成模型。真实应用登记与联调未验证。
+
+## 执行中的操作
+
+回答期间可在输入框填写条件并按“立即补充”，助手会在本轮结束时接收条件，界面以新回答替换旧片段。用“完成后发送”连续排队，每次追问都会单独执行。“停止任务”只取消当前任务。看到“停止请求已受理”后，请以回答下的“任务已停止”为准。
+
+浏览器断开时保留服务端任务。连接恢复后以当前有权查看的会话覆盖旧内容，从快照水位继续接收事件，不重发问题。服务进程重启会丢失本地会话。运行 `node --test test/controls.test.mjs` 可用受控模型重现执行中操作与断线续接。

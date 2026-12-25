@@ -1,5 +1,5 @@
-import { runAgent, type Message } from '@nexus/agent-runtime';
-import type { Execute } from '@nexus/assistant-core';
+import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
+import type { Execute, Question } from '@nexus/assistant-core';
 import type { ModelAttempt, Deployment } from '@nexus/model-core';
 import { createAgentModel } from './model.js';
 
@@ -10,7 +10,8 @@ const replies = {
   help: '这里是合成演示环境。\n我可以示范如何准备会议、制定计划或整理写作提纲。',
 };
 
-export type ChatSend = (request: ModelAttempt, signal?: AbortSignal) => Promise<string>;
+export type ChatSend = (request: ModelAttempt, signal?: AbortSignal) => Promise<string | Call[]>;
+export type ChatTools = (question: Question) => RuntimeTool[];
 
 const synthetic: ChatSend = async request => {
   const { text } = JSON.parse(request.parts.at(-1)!.content);
@@ -22,12 +23,14 @@ const synthetic: ChatSend = async request => {
 
 const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   id: model, provider: 'synthetic', model, zone: 'dedicated', levels: ['Restricted'],
-  capabilities: ['text', 'stream'], maxInputBytes: 128_000,
+  capabilities: ['text', 'stream', 'tools'], toolProtocol: 'nexus-v1', maxInputBytes: 128_000,
 }));
 
-export function chatExecutor(send: ChatSend = synthetic): Execute {
-  return async (question, emit, signal) => {
+export function chatExecutor(send: ChatSend = synthetic, provideTools?: ChatTools): Execute {
+  return async (question, emit, signal, drainSteering) => {
     const { model: selection, assistantId, text } = question;
+    const tools = provideTools?.(question) ?? [];
+    let rounds = 0;
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
       routes: [
@@ -40,7 +43,14 @@ export function chatExecutor(send: ChatSend = synthetic): Execute {
       authorized: id => deployments.some(item => item.id === id),
       notify() {},
       async send(request, abort) {
+        if (++rounds > 32) throw new Error('超出轮次上限');
         const answer = await send(request, abort);
+        if (Array.isArray(answer)) {
+          if (!answer.length || answer.length > 8 || answer.some(call => !tools.some(t => t.name === call.name))) {
+            throw new Error('工具不可用');
+          }
+          return answer;
+        }
         // 合成环境只投影预先批准的示例，真实企业陈述必须另走证据核验。
         if (!Object.values(replies).includes(answer)) throw new Error('回答未核验');
         return answer;
@@ -51,11 +61,11 @@ export function chatExecutor(send: ChatSend = synthetic): Execute {
       { role: 'assistant', calls: [], text: turn.answer },
     ]);
     await runAgent(text, {
-      context: () => ({ instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。', tools: [] }),
+      context: () => ({ instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。', tools }),
       model: (request, abort) => model({ ...request, messages: [...history, ...request.messages] }, abort),
       onEvent(event) {
         if (event.type === 'text' && event.text) emit(event.text);
       },
-    }, { signal, drainSteering: () => [] });
+    }, { signal, drainSteering });
   };
 }

@@ -8,10 +8,10 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ChatError, memoryChatStore, personalChat, type Principal } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { chatExecutor, type ChatSend } from './chat-model.js';
+import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { Session } from './session.js';
 
-type Request = FastifyRequest & { principal: Principal };
+type Request = FastifyRequest & { principal: Principal; renew: () => Promise<Principal | null> };
 
 @Injectable()
 class SessionGuard {
@@ -28,6 +28,7 @@ class SessionGuard {
     if (!user?.sub) throw new UnauthorizedException();
     if (!user.permissions.includes('Assistant.Access')) throw new ForbiddenException();
     request.principal = user;
+    request.renew = this.session.bind(null, token);
     return true;
   }
 }
@@ -61,6 +62,12 @@ class AssistantController {
     return this.chat.submit(request.principal, id, body);
   }
 
+  @Post('runs/:id/commands')
+  @HttpCode(202)
+  command(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.chat.command(request.principal, id, body, request.renew);
+  }
+
   @Get('runs/:id')
   snapshot(@Req() request: Request, @Param('id') id: string) {
     return this.chat.snapshot(request.principal, id);
@@ -91,7 +98,7 @@ class AssistantController {
 @Module({})
 class AssistantModule {}
 
-export function createAssistantApp(options: { session: Session; send?: ChatSend; https?: { key: Buffer; cert: Buffer } }) {
+export function createAssistantApp(options: { session: Session; send?: ChatSend; tools?: ChatTools; https?: { key: Buffer; cert: Buffer } }) {
   const store = memoryChatStore();
   const adapter = new FastifyAdapter({ bodyLimit: 65_536, ...options.https && { https: options.https } });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
@@ -104,7 +111,7 @@ export function createAssistantApp(options: { session: Session; send?: ChatSend;
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
-        useFactory: () => personalChat(chatExecutor(options.send), store),
+        useFactory: () => personalChat(chatExecutor(options.send, options.tools), store),
       },
     ],
   }, adapter, { logger: false, abortOnError: false });
