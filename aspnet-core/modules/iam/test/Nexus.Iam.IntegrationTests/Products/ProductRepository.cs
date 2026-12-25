@@ -12,16 +12,18 @@ namespace Nexus.Iam.IntegrationTests.Products;
 public sealed class ProductRepository
 {
     private readonly MemoryCache costs;
+    private readonly ProductOptions options;
     private readonly ProductDatabase database;
     private readonly AuthorizationExecution<RowAuthorization> execution;
     private readonly ICurrentUser actor;
     private readonly ICurrentTenant tenant;
 
-    public ProductRepository(ProductDatabase database, AuthorizationExecution<RowAuthorization> execution,
+    public ProductRepository(ProductOptions options, ProductDatabase database, AuthorizationExecution<RowAuthorization> execution,
         ICurrentUser actor, ICurrentTenant tenant, MemoryCache costs)
     {
         this.costs = costs;
         this.database = database;
+        this.options = options;
         this.execution = execution;
         this.actor = actor;
         this.tenant = tenant;
@@ -39,9 +41,11 @@ public sealed class ProductRepository
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
         var query = Query("Detail").Where(p => p.Name == name);
+        var projects = ProjectIds();
         var item = await query.Select(p => new
         {
-            p.Name, p.OrganizationId, p.OwnerId, p.Level, p.CustomerPhone, Version = EF.Property<uint>(p, "Version")
+            p.Name, p.OrganizationId, p.OwnerId, p.Level, p.CustomerPhone, p.ProjectId,
+            Member = projects.Contains(p.ProjectId), Version = EF.Property<uint>(p, "Version")
         }).SingleOrDefaultAsync(ct);
         if (item == null) return null;
 
@@ -50,7 +54,7 @@ public sealed class ProductRepository
         {
             var (fields, actions) = rows.Project(actor.Id, tenant.Id, use, item.OrganizationId, item.OwnerId,
                 new() { ["name"] = item.Name, ["customerPhone"] = item.CustomerPhone, ["costAmount"] = cost },
-                (item.OrganizationId, item.Level));
+                (item.OrganizationId, item.Level), (item.ProjectId, item.Member));
             return new ProductCard(fields, actions);
         }
 
@@ -72,16 +76,24 @@ public sealed class ProductRepository
         return card;
     }
 
+    private IQueryable<Guid> ProjectIds() => options.Memberships(database, tenant.Id, actor.Id) ??
+        database.Set<ProjectMembership>().Where(_ => false).Select(m => m.ProjectId);
+
     private async Task<ProductCard[]> ProjectAsync(IQueryable<Product> query, string purpose, CancellationToken ct)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
-        var values = await query.Select(p => new { p.OrganizationId, p.OwnerId, p.Level, p.Name, p.CustomerPhone, p.CostAmount })
+        var projects = ProjectIds();
+        var values = await query.Select(p => new
+            {
+                p.OrganizationId, p.OwnerId, p.Level, p.Name, p.CustomerPhone, p.CostAmount, p.ProjectId,
+                Member = projects.Contains(p.ProjectId)
+            })
             .ToArrayAsync(ct);
         return values.Select(p =>
         {
             var (fields, actions) = rows.Project(actor.Id, tenant.Id, ("Product", "Read", purpose), p.OrganizationId,
                 p.OwnerId, new() { ["name"] = p.Name, ["costAmount"] = p.CostAmount, ["customerPhone"] = p.CustomerPhone },
-                (p.OrganizationId, p.Level));
+                (p.OrganizationId, p.Level), (p.ProjectId, p.Member));
             return new ProductCard(fields, actions);
         }).ToArray();
     }
@@ -101,9 +113,11 @@ public sealed class ProductRepository
     internal IQueryable<Product> Query(string? purpose = null)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var projects = options.Memberships(database, tenant.Id, actor.Id);
         return rows.Filter(database.Set<Product>().AsNoTracking(), actor.Id, tenant.Id,
             "Product", p => p.OrganizationId, p => p.OwnerId, purpose: purpose,
-            company: p => p.OrganizationId, level: p => p.Level);
+            company: p => p.OrganizationId, level: p => p.Level,
+            project: p => p.ProjectId, projectMember: projects == null ? null : p => projects.Contains(p.ProjectId));
     }
 
     internal async Task<string?> FindNameAsync(string name, CancellationToken ct)

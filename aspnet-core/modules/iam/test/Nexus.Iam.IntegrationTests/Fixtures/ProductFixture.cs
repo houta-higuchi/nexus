@@ -25,6 +25,9 @@ internal sealed class ProductFixture : IAsyncDisposable
     private HttpClient admin = null!;
     private HttpClient gateway = null!;
     private string connection = "";
+    private readonly ProductOptions options = new ProductOptions();
+    private readonly Guid production = Guid.NewGuid();
+    private readonly Guid supply = Guid.NewGuid();
     private Guid first;
     private Guid second;
     private Guid reader;
@@ -39,6 +42,18 @@ internal sealed class ProductFixture : IAsyncDisposable
     public HttpClient Admin { get { return admin; } }
     public string Features(string role) => $"/api/iam/roles/{roles[role]}/features/IAM";
     public HttpClient Gateway { get { return gateway; } }
+    public void StopMembershipProvider() => options.Stop();
+
+    public async Task ChangeProjectsAsync(string? name, int additional = 0)
+    {
+        await using var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>().UseNpgsql(connection).Options);
+        await db.Set<ProjectMembership>().Where(m => m.UserId == reader).ExecuteDeleteAsync();
+        if (name != null) db.Add(new ProjectMembership(reader, name == "生产一" ? production : supply));
+        for (var i = 0; i < additional; i++) db.Add(new ProjectMembership(reader, Guid.NewGuid()));
+        await db.SaveChangesAsync();
+    }
+
+    public void DisableProject(Guid project) => options.Retire(project);
     public Guid First { get { return first; } }
     public Guid Second { get { return second; } }
 
@@ -53,6 +68,8 @@ internal sealed class ProductFixture : IAsyncDisposable
             if (preloaded != null) db.Attach(preloaded);
             return db;
         });
+        services.AddSingleton(options);
+        services.AddSingleton<Nexus.Application.Contracts.Authorization.IPermissionOptionProvider>(options);
         services.AddScoped<ProductRepository>();
         services.AddScoped<ProductService>();
         services.AddSingleton(new MandatoryExecutor("IAM", "Goods", "Product", "Clearance",
@@ -98,11 +115,15 @@ internal sealed class ProductFixture : IAsyncDisposable
 
         await using var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>().UseNpgsql(connection).Options);
         await db.Database.EnsureCreatedAsync();
+        options.Add("organizationId", first, first, "一厂");
+        options.Add("organizationId", second, second, "二厂");
+        options.Add("projectId", first, production, "生产一");
+        options.Add("projectId", second, supply, "生产二");
         var other = Guid.NewGuid();
-        db.AddRange(new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678", level: 2),
-            new Product("B", second, other, 2, costAmount: 4200m, customerPhone: "13912346789"),
+        db.AddRange(new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678", level: 2, projectId: production),
+            new Product("B", second, other, 2, costAmount: 4200m, customerPhone: "13912346789", projectId: production),
             new Product("C", second, reader, 4), new Product("D", first, reader, 8),
-            new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32));
+            new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32, projectId: supply));
         db.AddRange(new ProductPart(1, "A", "螺母"), new ProductPart(2, "B", "螺栓"),
             new ProductPart(3, "missing", "孤立"), new ProductPart(4, "E", "外租户主项"),
             new ProductPart(5, "A", "外租户子项", Guid.NewGuid()));
@@ -114,6 +135,12 @@ internal sealed class ProductFixture : IAsyncDisposable
                 ["Create"] = "新增商品", ["Update"] = "修改商品", ["Delete"] = "删除商品", ["Transfer"] = "转移商品" },
             db.Model.GetEntityTypes().Select(e => (e.ClrType, e.GetProperties().Select(p => p.Name))));
         var published = JsonNode.Parse(manifest.GetRawText())!;
+        published["providers"] = new JsonArray("Projects", "Factories");
+        var product = published["resources"]!.AsArray().Single(r => r!["code"]!.ToString() == "Product")!;
+        product["relations"] = new JsonArray("projectMember");
+        var fields = product["fields"]!.AsArray();
+        fields.Single(f => f!["code"]!.ToString() == "projectId")!["provider"] = "Projects";
+        fields.Single(f => f!["code"]!.ToString() == "organizationId")!["provider"] = "Factories";
         published["executors"] = new JsonArray("Clearance");
         using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", published))

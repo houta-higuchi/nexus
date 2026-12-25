@@ -151,3 +151,57 @@ test('角色页新建嵌套共享条件组，第二个角色按名称复用，�
   assert.equal(writes[2].policy.version, 1);
   assert.equal(writes[2].policy.condition.children[1].type, 'and');
 });
+
+test('角色共享策略分页查找项目并只提交项目引用和成员条件', async t => {
+  const page = await openPage(t);
+  const key = 'Browse/IAM.Product.List/Product/Read/List';
+  const code = '93f7732e-8904-4235-ba04-6019728ff534';
+  const writes = [];
+  const requests = [];
+  await page.route('**/bff/user', route => route.fulfill({ json: {
+    id: '1', username: 'Tester', realName: 'Tester', roles: [], permissions: ['IAM.Access', 'IAM.Roles'],
+  } }));
+  await page.route('**/bff/activity', route => route.fulfill({ status: 204 }));
+  await page.route('**/api/iam/roles?*', route =>
+    route.fulfill({ json: [{ id: '1', name: '主管', permissions: [] }] }));
+  await page.route('**/api/iam/roles/permissions?*', route => route.fulfill({ json: ['IAM.Access'] }));
+  await page.route('**/api/iam/roles/*/features/IAM', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: {
+      revision: 'r1', available: { Browse: '查看商品' }, features: ['Browse'], apis: [],
+      contributions: { [key]: 'Browse' }, businessOptions: { [key]: ['projectMember', 'projectId', 'organizationId'] },
+    } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/iam/roles/*/features/IAM/options', route => {
+    const input = route.request().postDataJSON();
+    requests.push(input);
+    return route.fulfill({ json: input.cursor ? { items: [{ code, name: '生产二' }] } : {
+      items: [{ code: 'c54fa2fa-3985-4308-a425-4e995af54821', name: '生产一' }], nextCursor: 'page2',
+    } });
+  });
+  await page.goto('/#/roles', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('row').filter({ hasText: '主管' }).getByText('业务功能').click({ timeout: 120_000 });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('编辑共享策略').selectOption('new');
+  await dialog.getByLabel('策略名称').fill('生产');
+  await dialog.getByLabel('比较条件').first().selectOption({ label: '本人参与项目' });
+  await dialog.getByText('添加条件', { exact: true }).click();
+  await dialog.getByLabel('比较条件').last().selectOption({ label: '指定项目' });
+  await dialog.getByLabel('搜索项目').fill('生产');
+  await dialog.getByRole('button', { name: '查找' }).click();
+  await dialog.getByRole('button', { name: '加载更多' }).click();
+  await dialog.getByLabel('选择项目').selectOption({ label: '生产二' });
+  await dialog.locator('.ant-select').first().click();
+  await page.getByText('本次新建的策略', { exact: true }).last().click();
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(requests, [
+    { scope: key, field: 'projectId', search: '生产', limit: 20 },
+    { scope: key, field: 'projectId', search: '生产', limit: 20, cursor: 'page2' },
+  ]);
+  assert.deepEqual(writes[0].policy.condition, { type: 'and', children: [
+    { type: 'relation', name: 'projectMember' },
+    { type: 'comparison', field: 'projectId', operator: 'eq', value: code },
+  ] });
+});

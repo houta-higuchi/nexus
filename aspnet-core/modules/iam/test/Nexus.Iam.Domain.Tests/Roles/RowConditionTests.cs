@@ -13,6 +13,51 @@ public sealed class RowConditionTests
     }
 
     [Fact]
+    public void Saved_business_references_compare_the_exact_project_and_factory()
+    {
+        var factory = Guid.NewGuid();
+        var project = Guid.NewGuid();
+        var actor = Guid.NewGuid();
+        var context = new RowContext(actor, null, [], new TestClock());
+        var rule = new RowCondition(JsonSerializer.Deserialize<JsonElement>($$"""
+            {"type":"and","children":[
+                {"type":"comparison","field":"organizationId","operator":"eq","value":"{{factory}}"},
+                {"type":"comparison","field":"projectId","operator":"eq","value":"{{project}}"}
+            ]}
+            """));
+        var matches = rule.BindProject(context, null).Compile();
+        Assert.True(matches(factory, actor, project, false));
+        Assert.False(matches(factory, actor, Guid.NewGuid(), true));
+        Assert.False(matches(Guid.NewGuid(), actor, project, true));
+    }
+
+    [Fact]
+    public void Personal_or_current_project_member_is_still_limited_to_the_assignment_tree()
+    {
+        var tree = new OrganizationTree([]);
+        var first = tree.Add(Guid.NewGuid(), "一厂", "工厂", null);
+        var second = tree.Add(Guid.NewGuid(), "二厂", "工厂", null);
+        var actor = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var project = Guid.NewGuid();
+        var rule = new RowCondition(JsonSerializer.Deserialize<JsonElement>("""
+            {"type":"or","children":[
+                {"type":"comparison","field":"owner","operator":"eq","binding":"currentUser"},
+                {"type":"relation","name":"projectMember"}
+            ]}
+            """));
+        var context = new RowContext(actor, first.Id, [first, second], new TestClock());
+        var matches = rule.BindProject(context, first.Id).Compile();
+        Assert.True(matches(first.Id, actor, project, false));
+        Assert.True(matches(first.Id, other, project, true));
+        Assert.False(matches(first.Id, other, project, false));
+        Assert.False(matches(first.Id, other, Guid.Empty, true));
+        Assert.False(matches(second.Id, other, project, true));
+        Assert.False(matches(second.Id, actor, project, true));
+        Assert.Throws<Volo.Abp.BusinessException>(() => rule.Bind(context, first.Id));
+    }
+
+    [Fact]
     public void Nested_groups_bind_per_assignment_and_require_a_factory_even_for_personal_rows()
     {
         var tree = new OrganizationTree([]);

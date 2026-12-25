@@ -17,6 +17,10 @@ public interface IRoleAppService : IApplicationService
     Task<RoleFeaturesDto> GetFeaturesAsync(Guid id, string application, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
+    Task<PermissionOptionsDto> GetOptionsAsync(Guid id, string application, PermissionOptionInput input,
+        CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Roles)]
     Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles)]
