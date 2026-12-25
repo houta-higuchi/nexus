@@ -1,3 +1,4 @@
+import { compareVersions, validComparison } from './comparison.js';
 import { checkRegression, reviewManual, type RegressionObservation, type ManualFact, type RegressionSample } from './regression.js';
 export { checkRegression, type RegressionObservation, type RegressionSample } from './regression.js';
 import { randomUUID } from 'node:crypto';
@@ -81,6 +82,24 @@ export function createFeedbackStore(now = Date.now) {
       item.samples.push(sample);
       item.revision++;
       return structuredClone(sample);
+    },
+    async compare(reader: Reader, body: unknown,
+                  replay: (sample: RegressionSample, model: RegressionObservation['model']) => Promise<RegressionObservation>) {
+      if (!reader.sub || !reader.permissions.includes('AiAdmin.Access') ||
+          !reader.permissions.includes('AiAdmin.Feedback.Read') ||
+          !reader.permissions.includes('AiAdmin.Feedback.Review')) return 'forbidden' as const;
+      if (!validComparison(body)) return 'invalid' as const;
+      const samples: RegressionSample[] = [];
+      const time = now();
+      for (const { feedbackId, revision } of body.samples) {
+        const item = cases.get(feedbackId);
+        if (!item) return;
+        item.samples = item.samples.filter(s => s.expiresAt > time);
+        const sample = item.samples.find(s => s.revision === revision);
+        if (!sample) return;
+        samples.push(structuredClone(sample));
+      }
+      return compareVersions(samples, body.repetitions, replay, now);
     },
     async check(reader: Reader, feedbackId: string, body: unknown,
                 replay: (sample: RegressionSample, model: RegressionObservation['model']) => Promise<RegressionObservation>) {

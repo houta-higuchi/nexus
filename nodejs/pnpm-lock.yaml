@@ -165,6 +165,15 @@ importers:
         specifier: 3.4.7
         version: 3.4.7
 
+  services/model-probe:
+    dependencies:
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../../modules/model/contracts
+      '@nexus/model-core':
+        specifier: workspace:*
+        version: link:../../modules/model/core
+
 packages:
 
   '@anthropic-ai/sdk@0.129.0':
