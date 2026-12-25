@@ -19,7 +19,7 @@ async function fixture(t, options) {
   const { conversationId } = await (await api('conversations', { requestId: 'c', assistantId: 'general' })).json();
   const chat = 'conversations/' + conversationId;
   const { runId } = await (await api(chat + '/messages', {
-    requestId: 'q', intent: 'ask', scope: { mode: 'auto' }, text: options.text ?? '准备会议',
+    requestId: 'q', intent: 'ask', scope: options.scope ?? { mode: 'auto' }, text: options.text ?? '准备会议',
   })).json();
   const run = 'runs/' + runId;
   const command = (action, requestId, text) => api(run + '/commands', { action, requestId, text });
@@ -51,6 +51,31 @@ test('补充只在下一轮生效，旧答案失效，重复请求不重复执�
   const view = await (await api(run)).json();
   assert.equal(view.segments.map(s => s.text).join(''), plan);
   assert.equal((await command('cancel', 'too-late')).status, 409);
+});
+
+test('仅选中资料时补充作为独立最新输入，保留原问题并继续排队追问', async t => {
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  const prompts = [];
+  const { api, command, chat } = await fixture(t, {
+    scope: { mode: 'selectedOnly', files: [{ fileId: 'A', versionId: 'v1' }] },
+    text: '等待会议',
+    async send({ parts }) {
+      const users = parts.filter(p => p.kind === 'user').map(p => JSON.parse(p.content).text);
+      prompts.push(users);
+      await gate.promise;
+      return users.at(-1) === '改为计划' ? plan : meeting;
+    },
+  });
+  await waitFor(() => prompts.length === 1);
+  assert.equal((await command('steer', 's', '改为计划')).status, 202);
+  assert.equal((await command('followUp', 'f', '第二问')).status, 202);
+  gate.resolve();
+  const turns = async () => (await (await api(chat)).json()).turns;
+  await waitFor(async () => (await turns())[1]?.state === 'Completed');
+  assert.deepEqual(prompts.map(messages => messages.at(-1)), ['等待会议', '改为计划', '第二问']);
+  assert.deepEqual(prompts[1].slice(-2), ['等待会议', '改为计划']);
+  assert.equal((await turns())[0].segments.map(s => s.text).join(''), plan);
 });
 
 test('队列按序启动独立执行，启动时复核父消息、输入与当前授权', async t => {
@@ -187,6 +212,7 @@ test('同一轮的多条补充一同生效，后续追问保留这些条件', as
 });
 
 test('工具迟到后按更正的编号重新规划，SSE 与快照不含旧结果', async t => {
+  const prompts = [];
   const entered = Promise.withResolvers();
   const gate = Promise.withResolvers();
   const { api, run, command } = await fixture(t, {
@@ -203,6 +229,7 @@ test('工具迟到后按更正的编号重新规划，SSE 与快照不含旧结�
     }],
     async send({ parts }) {
       if (parts.some(part => part.kind === 'result')) return meeting;
+      prompts.push(parts.filter(p => p.kind === 'user').map(p => JSON.parse(p.content).text));
       return [{ name: 'query', id: 'lookup', args: {} }];
     },
   });
@@ -214,4 +241,7 @@ test('工具迟到后按更正的编号重新规划，SSE 与快照不含旧结�
     assert.match(answer, /E002 85℃/);
     assert.doesNotMatch(answer, /E001|75℃/);
   }
+  assert.equal(prompts[1].at(-1), '改为 E002');
+  assert.match(prompts[1].join(''), /上限/);
+  assert.doesNotMatch(prompts[1].join(''), /E001/);
 });

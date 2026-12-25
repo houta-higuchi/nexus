@@ -287,7 +287,11 @@ export function chatExecutor({ ledger, send, tools: provideTools, retrieval, mem
       });
       selected.push({ role: 'user', text: '仅使用以下合成资料 ' + JSON.stringify(resources) });
     }
-    const draft = await runAgent(text, {
+    const inputs = question.inputs ?? [text];
+    for (const prior of inputs.slice(0, -1)) {
+      if (prior.trim()) selected.push({ role: 'user', text: prior });
+    }
+    const draft = await runAgent(inputs.at(-1)!, {
       context() {
         question.verifyAssistant?.();
         question.skill?.verify(question.evidence.devices());
@@ -311,8 +315,7 @@ export function chatExecutor({ ledger, send, tools: provideTools, retrieval, mem
         let used = bytes;
         const revisions: number[] = [];
         if (memory && !question.temporary) {
-          const instruction = request.messages.flatMap(m => m.role === 'user' ? [m.text] : []).join('\n');
-          const preferences = await memory.recall(scope, instruction);
+          const preferences = await memory.recall(scope, question.text);
           if (preferences.length) {
             const text = preferenceContext(preferences);
             const cost = measure({ text });

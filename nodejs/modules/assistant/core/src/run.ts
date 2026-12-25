@@ -57,6 +57,8 @@ export type Question = {
   verifyAssistant?(): void;
   model: ModelSelection;
   text: string;
+  /** 重做计划时保留用户输入边界。检索和工具使用合并后的 text。 */
+  inputs?: readonly string[];
   scope: Scope;
   knowledgeMembers?: Version[];
   verifyKnowledge?(): void;
@@ -110,7 +112,7 @@ export class Run {
   private readonly segments: Segment[] = [];
   private readonly stop = new AbortController();
   readonly commands = new Map<string, { fingerprint: string; commandId: string }>();
-  private readonly pending: string[] = [];
+  private replan = false;
   private readonly additions: string[] = [];
   sequence = 1;
 
@@ -211,7 +213,7 @@ export class Run {
   }
 
   steer(text: string) {
-    this.pending.push(text);
+    this.replan = true;
     this.additions.push(text);
     this.segments.length = 0;
     this.frames.length = 0;
@@ -257,7 +259,7 @@ export class Run {
         else this.verifyTools?.();
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
-        if (this.pending.length) return;
+        if (this.replan) return;
         const segment = typeof approved === 'string' ? { text: approved, evidenceIds: [] } : approved;
         if (!segment.text || this.segments.length >= 512 || segment.text.length > 1024) throw new Error('回答超过限制');
         this.segments.push(segment);
@@ -268,20 +270,19 @@ export class Run {
         const stale = new AbortController();
         const current = AbortSignal.any([signal, stale.signal]);
         const executing = execute(question, emit, current, () => {
-          if (this.pending.length) stale.abort();
+          if (this.replan) stale.abort();
           return [];
         });
         try { await Promise.race([executing, stopped]); }
-        catch (error) { if (!this.pending.length || signal.aborted) throw error; }
-        if (!this.pending.length) break;
+        catch (error) { if (!this.replan || signal.aborted) throw error; }
+        if (!this.replan) break;
         signal.throwIfAborted();
-        const update = this.pending.splice(0).join('\n');
+        this.replan = false;
         this.evidence.restore([]);
         this.resultChecks.length = 0;
         this.stopReason = undefined;
-        question = { ...question, reused: undefined,
-          text: this.scope.mode === 'auto' && !question.history.length && !this.tools.length
-            ? update : this.effectiveText };
+        const inputs = revisedInputs(this.text, this.additions);
+        question = { ...question, reused: undefined, inputs, text: inputs.join('\n') };
       }
       signal.throwIfAborted();
       if (!this.segments.length) throw new Error('回答为空');
@@ -309,12 +310,13 @@ export class Run {
   }
 }
 
+function revisedInputs(text: string, additions: string[]) {
+  const inputs = [text, ...additions];
+  const correction = inputs.findLastIndex((part, index) =>
+    index > 0 && part.match(/\bE\d{3}\b/gi)?.length === 1);
+  return inputs.map((part, index) => index < correction ? part.replace(/\bE\d{3}\b/gi, '') : part);
+}
+
 export function revisedQuestion(text: string, additions: string[]) {
-  let result = text;
-  for (const addition of additions) {
-    const codes = addition.toUpperCase().match(/\bE\d{3}\b/g);
-    if (codes?.length === 1) result = result.replace(/\bE\d{3}\b/gi, '');
-    result += '\n' + addition;
-  }
-  return result;
+  return revisedInputs(text, additions).join('\n');
 }
