@@ -12,7 +12,7 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 [IScopedRoleAppService](Roles/IScopedRoleAppService.cs) 提供按成员关系授予和撤销永久或临时角色、分页查询分配历史和查看本人组织范围。参见[组织角色接口](../../../../README.md#按组织分配角色)。
 
-[IRoleAppService](Roles/IRoleAppService.cs) 的 GetFeaturesAsync 和 UpdateFeaturesAsync 按目标应用读取、替换角色的清单功能。GetAsync 是受清单控制的共享详情，只返回标识和名称。参见[角色功能与共享详情](../../../../../docs/iam/authorization/api-permission.md#角色功能与共享详情)。
+[IRoleAppService](Roles/IRoleAppService.cs) 的 GetFeaturesAsync 和 UpdateFeaturesAsync 按目标应用读取、替换角色的清单功能。GetOptionsAsync 依照当前委派分页检索[项目和工厂选项](../../../../../docs/iam/authorization/data-permission.md#业务选项与项目成员)。GetAsync 是受清单控制的共享详情，只返回标识和名称。参见[角色功能与共享详情](../../../../../docs/iam/authorization/api-permission.md#角色功能与共享详情)。
 
 [IMandatoryPolicyAppService](Roles/IMandatoryPolicyAppService.cs) 按应用、模块、资源查询及替换[强制策略](../../../../../docs/iam/authorization/policy-engine.md#资源强制策略)。两个操作都要求 IAM.MandatoryPolicies，普通角色管理员不能创建或代授带此权限的角色。
 

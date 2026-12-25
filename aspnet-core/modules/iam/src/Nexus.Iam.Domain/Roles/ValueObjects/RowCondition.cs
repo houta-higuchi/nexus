@@ -8,7 +8,13 @@ namespace Nexus.Iam.Roles;
 
 public sealed class RowCondition
 {
-    private delegate Expression Predicate(RowContext context, Guid? assignment, ParameterExpression org, ParameterExpression owner);
+    private delegate Expression Predicate(RowContext context, Guid? assignment, ParameterExpression org,
+        ParameterExpression owner, ParameterExpression project, ParameterExpression member);
+    private readonly HashSet<(string Field, Guid Code)> references = new HashSet<(string, Guid)>();
+    public IEnumerable<(string Field, Guid Code)> References { get { return references; } }
+    public bool RequiresProject { get { return RequiresMembership || references.Any(r => r.Field == "projectId"); } }
+    private bool requiresMembership;
+    public bool RequiresMembership { get { return requiresMembership; } }
     private readonly Predicate predicate;
 
     public RowCondition(JsonElement rule)
@@ -19,12 +25,21 @@ public sealed class RowCondition
 
     public Expression<Func<Guid, Guid, bool>> Bind(RowContext context, Guid? assignment)
     {
+        if (RequiresProject) throw Invalid();
+        var plan = BindProject(context, assignment);
+        return Expression.Lambda<Func<Guid, Guid, bool>>(plan.Body, plan.Parameters.Take(2));
+    }
+
+    public Expression<Func<Guid, Guid, Guid, bool, bool>> BindProject(RowContext context, Guid? assignment)
+    {
+        var project = Expression.Parameter(typeof(Guid), "project");
+        var member = Expression.Parameter(typeof(bool), "member");
         var org = Expression.Parameter(typeof(Guid), "organization");
         var owner = Expression.Parameter(typeof(Guid), "owner");
-        var result = predicate(context, assignment, org, owner);
+        var result = predicate(context, assignment, org, owner, project, member);
         if (assignment.HasValue)
             result = Expression.AndAlso(In(context.Subtree(assignment), org), result);
-        return Expression.Lambda<Func<Guid, Guid, bool>>(result, org, owner);
+        return Expression.Lambda<Func<Guid, Guid, Guid, bool, bool>>(result, org, owner, project, member);
     }
 
     private static Expression In(Guid[] values, ParameterExpression org)
@@ -33,7 +48,7 @@ public sealed class RowCondition
         return Expression.Invoke(matches, org);
     }
 
-    private static Predicate Read(JsonElement rule, int depth, ref int remaining)
+    private Predicate Read(JsonElement rule, int depth, ref int remaining)
     {
         if (depth > 6 || --remaining < 0 || rule.ValueKind != JsonValueKind.Object) throw Invalid();
         string Text(string key) => rule.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.String
@@ -45,17 +60,32 @@ public sealed class RowCondition
                 || children.ValueKind != JsonValueKind.Array || children.GetArrayLength() == 0) throw Invalid();
             var predicates = new List<Predicate>();
             foreach (var child in children.EnumerateArray()) predicates.Add(Read(child, depth + 1, ref remaining));
-            return (context, assignment, org, owner) => predicates.Select(p => p(context, assignment, org, owner))
+            return (context, assignment, org, owner, project, member) => predicates.Select(p => p(context, assignment, org, owner, project, member))
                 .Aggregate((a, b) => type == "and" ? Expression.AndAlso(a, b) : Expression.OrElse(a, b));
         }
-        if (depth == 1 || type != "comparison" || rule.EnumerateObject().Count() != 4) throw Invalid();
+        if (depth == 1) throw Invalid();
+        if (type == "relation" && rule.EnumerateObject().Count() == 2 && Text("name") == "projectMember")
+        {
+            requiresMembership = true;
+            return (_, _, _, _, project, member) => Expression.AndAlso(
+                Expression.NotEqual(project, Expression.Constant(Guid.Empty)), member);
+        }
+        if (type != "comparison" || rule.EnumerateObject().Count() != 4) throw Invalid();
         var field = Text("field");
         var op = Text("operator");
+        if (field is "organizationId" or "projectId")
+        {
+            if (op != "eq" || !Guid.TryParseExact(Text("value"), "D", out var code) || code == Guid.Empty)
+                throw Invalid();
+            references.Add((field, code));
+            return (_, _, org, _, project, _) =>
+                Expression.Equal(field == "organizationId" ? org : project, Expression.Constant(code));
+        }
         if (field == "businessDate")
         {
             if (!DateOnly.TryParseExact(Text("value"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var date) || op is not ("eq" or "le" or "ge")) throw Invalid();
-            return (context, _, _, _) => Expression.Constant(op switch
+            return (context, _, _, _, _, _) => Expression.Constant(op switch
             {
                 "le" => context.BusinessDate <= date,
                 "ge" => context.BusinessDate >= date,
@@ -64,10 +94,10 @@ public sealed class RowCondition
         }
         var binding = Text("binding");
         if (field == "owner" && op == "eq" && binding == "currentUser")
-            return (context, _, _, owner) => Expression.Equal(owner, Expression.Constant(context.Actor));
+            return (context, _, _, owner, _, _) => Expression.Equal(owner, Expression.Constant(context.Actor));
         if (field != "organization" || op is not ("eq" or "in") ||
             binding is not ("primary" or "assignment" or "factory")) throw Invalid();
-        return (context, assignment, org, _) =>
+        return (context, assignment, org, _, _, _) =>
         {
             var id = binding switch
             {

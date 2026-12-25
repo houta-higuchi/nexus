@@ -7,6 +7,7 @@ namespace Nexus.Application.Authorization;
 
 public sealed class RowAuthorization
 {
+    private readonly Dictionary<(string, string, string), Expression<Func<Guid, Guid, Guid, bool, bool>>> _projectPlans;
     private readonly Dictionary<(string, string, string, string), FieldPlan> _previewFields;
     private readonly Dictionary<string, Expression<Func<Guid, int, bool>>> _mandatory;
     private readonly Dictionary<string, Func<Guid, int, bool>> _checks;
@@ -32,8 +33,10 @@ public sealed class RowAuthorization
         Dictionary<(string, string, string), Dictionary<string, Func<Guid, Guid, bool>>>? previews = null,
         Dictionary<string, string>? parents = null,
         Dictionary<string, Expression<Func<Guid, int, bool>>>? mandatory = null,
-        Dictionary<(string, string, string, string), FieldPlan>? previewFields = null)
+        Dictionary<(string, string, string, string), FieldPlan>? previewFields = null,
+        Dictionary<(string, string, string), Expression<Func<Guid, Guid, Guid, bool, bool>>>? projectPlans = null)
     {
+        _projectPlans = projectPlans?.ToDictionary() ?? [];
         _previewFields = previewFields?.ToDictionary() ?? [];
         _mandatory = mandatory?.ToDictionary() ?? [];
         _checks = _mandatory.ToDictionary(p => p.Key, p => p.Value.Compile(preferInterpretation: true));
@@ -60,7 +63,8 @@ public sealed class RowAuthorization
 
     public (Dictionary<string, object?> Fields, string[] Actions) Project(Guid? actor, Guid? tenant,
         (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
-        Dictionary<string, object?> values, (Guid Company, int Level)? security = null)
+        Dictionary<string, object?> values, (Guid Company, int Level)? security = null,
+        (Guid Id, bool Member)? project = null)
     {
         if (_actor != actor || _tenant != tenant || !_fields.TryGetValue(use, out var plan))
             throw new AbpAuthorizationException();
@@ -71,7 +75,8 @@ public sealed class RowAuthorization
             if (!_parentRanges.TryGetValue(use, out var range) || !range(organization, owner))
                 throw new AbpAuthorizationException();
         }
-        var visible = plan.Project(organization, owner, values);
+        if (_projectPlans.ContainsKey(use) && project == null) throw new AbpAuthorizationException();
+        var visible = plan.Project(organization, owner, values, project.GetValueOrDefault());
         var actions = _previews.TryGetValue(use, out var previews)
             ? previews.Where(p => p.Value(organization, owner)).Select(p => p.Key).ToArray() : [];
         return (visible, actions);
@@ -82,7 +87,7 @@ public sealed class RowAuthorization
         (string Resource, string Action, string Purpose) use)
     {
         if (_actor != actor || _tenant != tenant || _parents.ContainsKey(use.Resource) ||
-            _mandatory.ContainsKey(use.Resource) || !_plans.TryGetValue(use, out var plan))
+            _mandatory.ContainsKey(use.Resource) || _projectPlans.ContainsKey(use) || !_plans.TryGetValue(use, out var plan))
             throw new AbpAuthorizationException();
         return plan;
     }
@@ -105,7 +110,8 @@ public sealed class RowAuthorization
     public IQueryable<T> Filter<T>(IQueryable<T> source, Guid? actor, Guid? tenant, string resource,
         Expression<Func<T, Guid>> organization, Expression<Func<T, Guid>> owner,
         string? action = null, string? purpose = null,
-        Expression<Func<T, Guid>>? company = null, Expression<Func<T, int>>? level = null)
+        Expression<Func<T, Guid>>? company = null, Expression<Func<T, int>>? level = null,
+        Expression<Func<T, Guid>>? project = null, Expression<Func<T, bool>>? projectMember = null)
     {
         if (_actor != actor || _tenant != tenant || _parents.ContainsKey(resource) ||
             typeof(T).GetCustomAttribute<PermissionResourceAttribute>() is { } mapping &&
@@ -114,7 +120,8 @@ public sealed class RowAuthorization
         var matches = _plans.Where(p => p.Key.Resource == resource && (action == null || p.Key.Action == action)
             && (purpose == null || p.Key.Purpose == purpose)).Take(2).ToArray();
         if (matches.Length != 1) throw new AbpAuthorizationException();
-        return Apply(source, matches[0].Value, organization, owner, _mandatory.GetValueOrDefault(resource), company, level);
+        return Apply(source, matches[0].Value, organization, owner, _mandatory.GetValueOrDefault(resource), company, level,
+            _projectPlans.GetValueOrDefault(matches[0].Key), project, projectMember);
     }
 
     public IQueryable<TResult> FilterInherited<TChild, TParent, TResult>(
@@ -148,10 +155,18 @@ public sealed class RowAuthorization
     private static IQueryable<T> Apply<T>(IQueryable<T> source, Expression<Func<Guid, Guid, bool>> plan,
         Expression<Func<T, Guid>> organization, Expression<Func<T, Guid>> owner,
         Expression<Func<Guid, int, bool>>? boundary = null, Expression<Func<T, Guid>>? company = null,
-        Expression<Func<T, int>>? level = null)
+        Expression<Func<T, int>>? level = null,
+        Expression<Func<Guid, Guid, Guid, bool, bool>>? related = null,
+        Expression<Func<T, Guid>>? project = null, Expression<Func<T, bool>>? projectMember = null)
     {
         var row = Expression.Parameter(typeof(T), "row");
         Expression predicate = Expression.Invoke(plan, Expression.Invoke(organization, row), Expression.Invoke(owner, row));
+        if (related != null)
+        {
+            if (project == null || projectMember == null) throw new AbpAuthorizationException();
+            predicate = Expression.Invoke(related, Expression.Invoke(organization, row), Expression.Invoke(owner, row),
+                Expression.Invoke(project, row), Expression.Invoke(projectMember, row));
+        }
         if (boundary != null)
         {
             if (company == null || level == null) throw new AbpAuthorizationException();

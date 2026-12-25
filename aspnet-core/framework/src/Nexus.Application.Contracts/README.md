@@ -60,3 +60,7 @@ Task AssignRolesAsync(Guid userId, AssignRolesInput input, CancellationToken ct 
 ## 权限清单声明
 
 在同一应用契约上用 [PermissionApi](Authorization/PermissionApiAttribute.cs) 声明独立于路由和方法名的 API 编码、显示名和业务操作。用 [ResourceUse](Authorization/ResourceUseAttribute.cs) 逐项声明资源、操作、用途、可读字段和参与行级范围的功能。示例见[隔离商品接口](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/GoodsController.cs)。同一操作要求的所有功能仍由 OperationPermission 指定。纯准入门槛不加入用途贡献功能。模块宿主负责提供功能名称并[发现清单](../Nexus.HttpApi/README.md#权限清单发现)。
+
+## 业务选项
+
+[IPermissionOptionProvider](Authorization/IPermissionOptionProvider.cs) 供业务模块实现受限搜索、可委派引用复核和执行时有效性检查。宿主按应用、模块、资源、字段、提供者编码匹配已注册实现。组织数组为空表示没有可委派组织，null 表示没有附加的组织委派限制。业务提供者仍需核验租户、主体和本模块的管理边界。参见[接入规则](../../../../docs/iam/authorization/data-permission.md#业务选项与项目成员)。

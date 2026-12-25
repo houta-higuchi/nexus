@@ -2,6 +2,8 @@ namespace Nexus.Iam.Roles;
 
 public sealed class RoleFeaturesDto
 {
+    private readonly Dictionary<string, string[]> _businessOptions;
+    public Dictionary<string, string[]> BusinessOptions { get { return _businessOptions; } }
     private readonly string[] _writes;
     public string[] Writes { get { return _writes; } }
     private readonly string[] _writeOptions;
@@ -23,8 +25,9 @@ public sealed class RoleFeaturesDto
     public RoleFeaturesDto(string revision, string[] features, Dictionary<string, string> available, FeatureApiDto[] apis,
         Dictionary<string, string> scopes, Dictionary<string, string> contributions, string[] machineSubjects,
         Dictionary<string, string> reads, Dictionary<string, string[]> readOptions, RowPolicyDto[] policies,
-        string[] writes, string[] writeOptions)
+        string[] writes, string[] writeOptions, Dictionary<string, string[]> businessOptions)
     {
+        _businessOptions = businessOptions;
         _writes = writes;
         _writeOptions = writeOptions;
         _reads = reads;

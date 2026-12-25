@@ -16,6 +16,7 @@ namespace Nexus.Iam.Roles;
 
 public class RoleAppService : ApplicationService, IRoleAppService
 {
+    private readonly BusinessOptions business;
     private readonly DelegationAccess delegation;
     private readonly IGuidGenerator ids;
     private readonly IScopedRoleRepository scoped;
@@ -28,6 +29,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     private readonly IdentitySecurityLogManager audit;
 
     public RoleAppService(
+        BusinessOptions business,
         DelegationAccess delegation,
         IGuidGenerator ids,
         IScopedRoleRepository scoped,
@@ -39,6 +41,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         IAdminOperationAccess authorization,
         IdentitySecurityLogManager audit)
     {
+        this.business = business;
         this.delegation = delegation;
         this.ids = ids;
         this.scoped = scoped;
@@ -122,7 +125,18 @@ public class RoleAppService : ApplicationService, IRoleAppService
         var policies = await VisiblePoliciesAsync(state, boundary, ct);
         return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
             available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options,
-            policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray(), writes, writeOptions);
+            policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray(), writes, writeOptions,
+            business.Available(active));
+    }
+
+    public virtual async Task<PermissionOptionsDto> GetOptionsAsync(Guid id, string application, PermissionOptionInput input,
+        CancellationToken ct)
+    {
+        await authorization.RequireOperationAsync<IRoleAppService>(ct);
+        var boundary = await delegation.ApplicationAsync(application, ct);
+        await delegation.RequireAsync(boundary == null || boundary.RoleIds.Contains(id));
+        await VisiblePoliciesAsync(await FeaturesAsync(id, application, ct), boundary, ct);
+        return await business.SearchAsync(await manifests.CurrentAsync(application, ct), boundary, input, ct);
     }
 
     public virtual async Task UpdateFeaturesAsync(Guid id, string application, UpdateFeaturesInput input, CancellationToken ct)
@@ -160,14 +174,15 @@ public class RoleAppService : ApplicationService, IRoleAppService
             await delegation.RequirePolicyEditAsync(policy, boundary, ct);
         state.Replace(active, input.Revision, input.Features, input.Scopes,
             input.MachineSubjects, input.Reads, policies, input.Writes);
+        policy?.Replace(input.Policy!.Version, input.Policy.Condition);
+        await business.ValidateAsync(active, boundary, input.Scopes, policies, ct);
         if (policy != null)
         {
-            policy.Replace(input.Policy!.Version, input.Policy.Condition);
             if (policy.Version == 1) await repository.AddAsync(policy);
             await audit.SaveAsync(new AdminSecurityLogContext
             {
                 ClientId = application, Action = "DataPolicyChanged",
-                ExtraProperties = { ["TargetId"] = policy.Id, ["Before"] = input.Policy.Version.ToString(),
+                ExtraProperties = { ["TargetId"] = policy.Id, ["Before"] = input.Policy!.Version.ToString(),
                     ["After"] = policy.Version.ToString() }
             });
         }

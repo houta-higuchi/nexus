@@ -88,9 +88,37 @@
 | --- | --- | --- |
 | owner | eq | binding 为 currentUser，取可信用户 |
 | organization | eq、in | binding 为 assignment、primary 或 factory，分别取授权组织、主组织、沿授权组织向上含自身最近的「工厂」。eq 只匹配本级，in 包括启用的后代 |
+| projectId、organizationId | eq | value 为受信提供者返回的项目或工厂 UUID，按标识精确比较 |
 | businessDate | eq、le、ge | value 为 YYYY-MM-DD，按 Asia/Shanghai 在决策时取当天，分别表示当天、不晚于、不早于 |
 
 [条件组](../../../aspnet-core/modules/iam/src/Nexus.Iam.Domain/Roles/ValueObjects/RowCondition.cs)只构造受限表达式。每次新决策读取权威策略，已建立的执行快照不重绑。修改影响同应用所有引用角色，取消一处引用不会删除共享策略。变更历史以 DataPolicyChanged 记录策略标识及版本。
+
+## 业务选项与项目成员
+
+角色详情的 `businessOptions` 按用途范围键列出可用能力。项目与工厂选择器仅适用于已登记且存在唯一受信提供者的受控读取或导出用途。通过 `POST /api/iam/roles/{id}/features/{application}/options` 发送以下内容。首次省略 `cursor`，翻页时带回上次的 `nextCursor`。单页 1 至 100 项，返回 `items`，每项只含 `code` 与 `name`。每次搜索都重新核验角色管理权、应用、角色和当前委派，先过滤后分页。
+
+```json
+{"scope":"Browse/IAM.Product.List/Product/Read/List","field":"projectId","search":"生产","limit":20}
+```
+
+共享策略可要求商品属于指定工厂且本人负责或参与项目。示例中的工厂标识需替换为当前选项返回的标识。
+
+```json
+{
+  "type":"and",
+  "children":[
+    {"type":"comparison","field":"organizationId","operator":"eq","value":"3d098c95-c4bd-43c6-a7ed-87d64a65a713"},
+    {"type":"or","children":[
+      {"type":"comparison","field":"owner","operator":"eq","binding":"currentUser"},
+      {"type":"relation","name":"projectMember"}
+    ]}
+  ]
+}
+```
+
+- IAM 保存条件中的标识或关系名。保存及复用已有策略时，按每个引用用途匹配当前资源、字段和提供者，按本次委派重新检查标识。停用、越界、类型错误、未登记的标识会使整次变更失败。已有策略仍受共享策略受益人与管理边界检查。
+- 清单在 `resources[].relations` 登记 `projectMember`。受控仓储给 `RowAuthorization.Filter` 提供项目和当前成员判断两个表达式。成员判断只读取业务模块自身按主体、租户限定的关系查询。项目为空或没有成员关系时该分支不命中。缺少适配器、无法确认关系或引用失效时停止访问。
+- 每次请求都按当前关系判断。成员 ID 不写入令牌或 IAM 策略。投影字段时使用同一行的项目和成员判断。现有仅支持组织、负责人的查询、写入及操作提示不能借用项目范围。
 
 ## 隔离商品服务的查询执行
 
