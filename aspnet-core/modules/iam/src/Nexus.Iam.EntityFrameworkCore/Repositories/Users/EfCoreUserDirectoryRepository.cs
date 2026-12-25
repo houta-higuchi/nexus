@@ -18,6 +18,15 @@ public sealed class EfCoreUserDirectoryRepository : IUserDirectoryRepository, IT
         this.databases = databases;
     }
 
+    // Null means missing. A visible account without a primary organization uses the same sentinel as the directory.
+    public async Task<Guid?> PrimaryOrganizationAsync(Guid id, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<IdentityUser>().Where(u => !u.IsDeleted && u.Id == id)
+            .Select(u => (Guid?)(db.Set<UserMembership>().Where(m => m.UserId == u.Id)
+                .Select(m => m.PrimaryId).FirstOrDefault() ?? Guid.Empty)).SingleOrDefaultAsync(ct);
+    }
+
     public async Task LockAdministratorsAsync(CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();

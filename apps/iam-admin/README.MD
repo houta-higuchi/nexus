@@ -103,3 +103,7 @@ corepack pnpm dev  # http://localhost:5666
 ## 机器身份
 
 需要 IAM.Clients 与 IAM.Roles。先在角色管理按应用设置访问权、功能和同时适用的机器种类。允许机器的角色不能使用本人范围或依赖用户分配的共享条件组。在机器身份页按种类新增，客户端编号全局唯一。密钥只在创建成功时展示，关闭前请保存到受保护配置。调整授权支持清空角色与停用身份。详见[机器身份独立调用](../../docs/iam/authorization/machine-identities.md)。
+
+## 有效权限解释
+
+需要 `IAM.Users`、`IAM.Roles` 和 `IAM.Audit`。细分操作接管后还需用户列表、角色列表与审计查询权限。可在 `#/explanations` 检索用户，填写组织和具体记录，选择资料列表、详情或编辑，核对命中来源、字段与版本。参见[查询与适配范围](../../docs/iam/authorization/effective-permissions.md)。独立页面测试执行 `corepack pnpm exec node --test tests/explanations.test.mjs`。

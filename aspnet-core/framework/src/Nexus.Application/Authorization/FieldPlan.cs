@@ -38,7 +38,8 @@ public sealed class FieldPlan
 
     public bool CanWrite(Guid organization, Guid owner, string field) => write(organization, owner, field);
 
-    public bool IsMasked(Guid organization, Guid owner, string field) => read(organization, owner, default, field).IsMasked;
+    public bool IsMasked(Guid organization, Guid owner, string field, (Guid Id, bool Member) project = default) =>
+        read(organization, owner, project, field).IsMasked;
 
     public Dictionary<string, object?> Project(Guid organization, Guid owner, Dictionary<string, object?> values,
         (Guid Id, bool Member) project = default)

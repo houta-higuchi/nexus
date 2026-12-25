@@ -64,3 +64,7 @@ Task AssignRolesAsync(Guid userId, AssignRolesInput input, CancellationToken ct 
 ## 业务选项
 
 [IPermissionOptionProvider](Authorization/IPermissionOptionProvider.cs) 供业务模块实现受限搜索、可委派引用复核和执行时有效性检查。宿主按应用、模块、资源、字段、提供者编码匹配已注册实现。组织数组为空表示没有可委派组织，null 表示没有附加的组织委派限制。业务提供者仍需核验租户、主体和本模块的管理边界。参见[接入规则](../../../../docs/iam/authorization/data-permission.md#业务选项与项目成员)。
+
+## 记录权限解释
+
+[IExplanationResource](Authorization/IExplanationResource.cs) 仅供宿主登记受信适配器。GetVisibility 指向管理员实际读取该资源的契约，GetOperations 限定可解释的契约。ResolveAsync 在租户内按记录标识读取[最小行属性](Authorization/ExplanationRow.cs)。不得从外部输入绑定方法、条件或成员资格，不存在时返回 null。参见[有效权限解释](../../../../docs/iam/authorization/effective-permissions.md)。

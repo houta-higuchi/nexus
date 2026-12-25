@@ -28,3 +28,5 @@
 dotnet build modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj
 dotnet test Nexus.slnx --filter FullyQualifiedName~ArchitectureTests
 ```
+
+[ExplanationController](Controllers/Explanations/ExplanationController.cs) 使用 AdminFilter 校验用户会话和管理权限。协议与浏览器入口共用[有效权限解释](../../../../../docs/iam/authorization/effective-permissions.md)逻辑。

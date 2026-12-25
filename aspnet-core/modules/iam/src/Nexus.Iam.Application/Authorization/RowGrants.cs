@@ -146,7 +146,7 @@ internal sealed class RowGrants : HashSet<string>
         }
     }
 
-    private static Expression<Func<Guid, Guid, Guid, bool, bool>> Range(Guid actor, Guid? selected, string feature, string key,
+    internal static Expression<Func<Guid, Guid, Guid, bool, bool>> Range(Guid actor, Guid? selected, string feature, string key,
         IEnumerable<RoleScope> sources, RowContext context, Dictionary<string, RowCondition> policies)
     {
         var conditions = new List<Expression<Func<Guid, Guid, Guid, bool, bool>>>();

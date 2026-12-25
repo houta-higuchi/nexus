@@ -135,6 +135,15 @@ public sealed class IamMigrationTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await gateway.GetAsync(Roles)).StatusCode);
         Assert.Equal(requests, target.BusinessRequests);
         target.FailDecision = false;
+        const string explain = "/authorization/v1/explanations";
+        var input = new { subject = adminId, application = "IAM", api = "Unknown", operation = "Unknown" };
+        Assert.Equal(HttpStatusCode.OK, (await direct.PostAsJsonAsync(explain, input)).StatusCode);
+        foreach (var remaining in new[] { "Role.List", "Audit.List" })
+        {
+            await GrantAsync(admin, reader, [remaining]);
+            Assert.Equal(HttpStatusCode.Forbidden, (await direct.PostAsJsonAsync(explain, input)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PostAsJsonAsync("/api/iam/explanations", input)).StatusCode);
+        }
         await GrantAsync(admin, reader, ["Role.Create"]);
         var limited = await SessionAsync(gateway);
         Assert.DoesNotContain("IAM.User.AssignRoles", limited);

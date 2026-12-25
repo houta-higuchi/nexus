@@ -10,6 +10,21 @@ public sealed class FieldReadTests
     }
 
     [Fact]
+    public void Mask_description_uses_the_same_project_membership_as_the_projection()
+    {
+        var project = Guid.NewGuid();
+        var org = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var plan = new FieldPlan((_, _, id, member) => id == project && member, new()
+        {
+            ["phone"] = FieldRead.For("sensitive", "plain", "masked", "Phone")
+        });
+        Assert.True(plan.IsMasked(org, owner, "phone", (project, true)));
+        Assert.False(plan.IsMasked(org, owner, "phone", (project, false)));
+        Assert.Equal("138****5678", plan.Project(org, owner, new() { ["phone"] = "13812345678" }, (project, true))["phone"]);
+    }
+
+    [Fact]
     public void Only_matching_assignments_contribute_and_only_ordinary_fields_inherit()
     {
         var first = Guid.NewGuid();
