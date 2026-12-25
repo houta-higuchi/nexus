@@ -1,6 +1,8 @@
 # Nexus 企业 AI 助手架构
 
-**目标架构已确认，[最小宿主](../../nodejs/README.md)处于原型阶段。** 第一里程碑是带文件版本引用的问答。用户在 File Admin 选择设备手册，询问报警含义。助手等待文件处理，按权限检索，返回能跳转到原始版本的答案。若证据不足，用户能看到缺少什么。**报告文件生成已暂缓。**
+**首个正式里程碑仍为 BLOCKED。** [Node.js 后端](../../nodejs/README.md)、[助手](../../apps/ai-assistant/README.md)和[管理后台](../../apps/ai-admin/README.md)已在隔离合成环境联合验证。选择设备手册 V3 后，断线、重启 Worker 并发布 V4，仍可从回答中的 75℃ 定位到 V3 第 32 页。用户可另开会话查询最新版，材料缺失时会收到缺证说明。
+
+真实 File Admin 启动、IAM 委派、逐版本授权与下载尚未贯通。企业资料须先通过 T10，再按 [T16 故事与分阶段验收](assistant/tasks.md)验证实际调用链。私有附件和生产动态计算保持关闭，报告文件生成暂缓。
 
 [需求与决策索引](assistant/requirements.md) · [阶段与自动化验收](assistant/tasks.md) · [术语](GLOSSARY.md) · [跨模块变更记录](assistant/changes/0001-architecture.md) · [可编辑架构图](../excalidraw/ai-platform.excalidraw)
 

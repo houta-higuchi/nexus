@@ -2,7 +2,27 @@
 
 [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
-**状态**　本文是分阶段验收计划。T01 已通过[最小宿主验证](changes/0005-01-host.md)。其他验收按各自实施记录核对，缺少必要工程或服务时记为 **BLOCKED**。原型不替代生产验收。
+**正式文件问答里程碑为 BLOCKED。** 在 `ai-assistant-integration` 的 `26215f2` 上，隔离自动化回归共执行 319 次，全部通过，零跳过。真实资料接入仍须通过 T10，首个正式里程碑还须通过 T16。见[集成与评审记录](changes/0054-integration.md)。
+
+[47 张工单](../../../.scratch/ai-assistant/issues/)中，38 张的验收项已全部勾选，9 张仍有外部依赖。143 项验收条件已勾选 125 项，剩余 18 项见下表。勾选范围以每张工单的 Comments 为准。工单条件、T01～T25 验收场景和测试执行次数分别统计。
+
+## 尚待真实联调的条件
+
+| 工单 | 已勾选 / 总数 | 仍需验证 |
+| --- | --- | --- |
+| [10 个人会话](../../../.scratch/ai-assistant/issues/10-personal-chat.md) | 2 / 3 | 注册助手应用并配置网关、凭据和证书。由两名真实 SSO 用户验证准入、流式回答及跨用户隔离 |
+| [17 文件授权](../../../.scratch/ai-assistant/issues/17-file-authorization.md) | 0 / 3 | 通过真实 IAM 和 File 比对委派、索引机器与后台任务对同一版本的权限，覆盖快照、撤权、缓存及授权故障 |
+| [18 从 File 启动](../../../.scratch/ai-assistant/issues/18-file-launch.md) | 0 / 3 | 双方确认可信启动契约，从 File Admin 经 SSO 带明确版本进入助手，复验过期、身份替换、失效和提问范围 |
+| [20 等待文件](../../../.scratch/ai-assistant/issues/20-file-wait.md) | 2 / 3 | 真实服务提供隔离文本版本，等待期间不回退、不重复调用模型，完成后打开同版原文 |
+| [30 私有附件](../../../.scratch/ai-assistant/issues/30-private-attachments.md) | 0 / 3 | 接通受控创建、私有读取、下载、到期和 IAM 映射，验证跨账号隔离、跨会话复核与搜索排除。实际入口保持关闭 |
+| [31 撤权](../../../.scratch/ai-assistant/issues/31-revocation.md) | 1 / 3 | 在真实链路验证缓存预热后逐环节撤权，并检查历史、派生回答、回放、引用与原版下载 |
+| [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
+| [33 能力目录](../../../.scratch/ai-assistant/issues/33-capability-directory.md) | 2 / 3 | 独立注册 AI Admin，验证管理登录与普通账号的页面、接口拒绝 |
+| [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
+
+**另需单独跟踪的外部条件**　[25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端。T12 的真实增量与对账联调仍为 **BLOCKED**，需要 File 提供可靠的来源修订通知和权威对账契约。工单 25 未计入上表 9 张。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
+
+**IAM 协作进度**　核对独立分支 `iam-authorization-integration` 的 `401a9af`。IAM 工单 33 已用受控报告附件验证单记录委派，43 已在 Testing 按明确文件 ID 演练入口迁移和下载。IAM 工单 42 的检索范围验收在该提交仍未勾选。上述证据尚未覆盖从 AI 到 File 的逐版本委派、任务恢复与下载。真实身份不可用时，索引账号、管理员和提交者标识均不能补足权限。
 
 ## 路径与并行依赖
 
@@ -15,7 +35,7 @@
 | Phase 4 | 可复核的全量分析和隔离计算 | T20～T22。清单不可靠时禁用全量结论，隔离失败时关闭动态执行 |
 | Phase 5 | 长期记忆、案例回归、持续优化 | T23～T25。先验证删除、权限和质量，再扩大使用范围 |
 
-从 Phase 0 起并行协调 IAM P7 和 P9（外部评审稿 `docs/iam/authorization/tasks.md`） 与 [File 契约](../knowledge/design.md)。先用替身验证协议，再用真实授权实现和隔离数据验证。未完成委派、执行身份或文件级授权时，保留开发环境，不用管理员、索引账号或提交者 ID 代替用户。私有附件依赖 File 受控业务附件能力，缺失时入口保持关闭。稳定清单是全量统计的前提，普通指定文件阅读无需等待清单功能。
+各阶段可用合成资料并行开发。真实服务接入按 [File 契约边界](../knowledge/design.md)复核。只有全量统计依赖稳定清单，普通指定版本阅读可单独验收。
 
 ## 测试矩阵
 
@@ -56,3 +76,104 @@
 3. 追问材料未记载的事故原因，返回证据不足。撤销 V3 访问权后再次打开历史或重连，受限正文、标题、片段和下载均不可取得。另测用户主动选择最新版本，此时必须等待 V4 就绪。
 
 **原型须给出结论的事项**　Pi Agent 能否接续未完成工具批次，流式事件与干预如何映射，运行时 Schema 如何与模型兼容，各格式解析质量与中文召回成本，隔离候选的兼容性及资源上限。若 Pi 接续失败，先对比同框架底层循环接口，再复审适配方案。不得据此直接增加第二套调度器。
+
+## 隔离全量回归
+
+| 范围 | 通过次数 | 覆盖内容 |
+| --- | ---: | --- |
+| Python | 19 | 页区解析 5、解析实验 5、离线 Runner 3、隔离分析 6 |
+| 独立检索实验 | 5 | 合成中文检索与候选边界 |
+| Node.js 工作区 | 267 | 模块与组件 101、AI API 156、模型替换宿主 2、依赖及遥测检查 8 |
+| 独立 PostgreSQL 检索复验 | 9 | 重跑 AI API 中默认用 PGlite 的检索与换代测试 |
+| Chrome | 19 | AI Admin 2、AI 助手 17，含补充后排队、跨重启和 V3 第 32 页核验 |
+| 合计 | 319 | 310 项不同用例，另有 9 次跨数据库复验 |
+
+### 环境与数据
+
+从仓库根目录在同一 Bash 会话执行。使用 [Node.js 24.19.0 与 pnpm 10.33.4](../../../nodejs/README.md)、Corepack、uv、Python 3.13、Chrome、OpenSSL、Tesseract 的 eng 和 chi_sim 数据。调整语言包路径。按[开发 Runner](../../../fast-api/runner-probe/README.md)准备基础镜像和独占的本地 Docker 引擎，支持 cgroup v2 与 seccomp。仅用合成资料。本次使用 PostgreSQL 16.14、pgvector 0.8.2。数据库绑定本机随机端口，退出该 Bash 会话时删除。不要指向已有数据库。
+
+```bash
+set -euo pipefail
+export npm_config_workspace_concurrency=1 OTEL_TRACES_SAMPLER=always_off
+export TESSDATA_PREFIX=/usr/local/share/tessdata
+export NEXUS_PAGE_READER="$PWD/fast-api/page-reader"
+unset NEXUS_R2_TEST_URL
+for project in page-reader probes/document-parsing; do
+  (
+    cd "fast-api/$project"
+    uv sync --frozen --python 3.13
+    uv run --frozen python -m compileall -q ./*.py
+    uv run --frozen python -m unittest -v
+  )
+done
+(
+  cd fast-api/runner-probe
+  DOCKER_BUILDKIT=0 docker build --network=none -t nexus-runner-probe:dev .
+  DOCKER_BUILDKIT=0 docker build --network=none -f Dockerfile.analysis -t nexus-analysis:dev .
+  python3 -m compileall -q ./*.py
+  python3 -m unittest -v test_runner
+  python3 -m unittest -v test_analysis
+)
+ANALYSIS_TEST_IMAGE=$(docker image inspect --format '{{.Id}}' nexus-analysis:dev)
+export ANALYSIS_TEST_IMAGE
+(
+  cd nodejs/probes/document-retrieval
+  pnpm --ignore-workspace install --frozen-lockfile
+  pnpm run build
+  node --test --test-reporter=tap --test-concurrency=1 dist/retrieval.test.js
+)
+```
+
+### 数据库与工作区
+
+```bash
+password=$(openssl rand -hex 18)
+cid=$(docker run --detach --rm --publish 127.0.0.1::5432 \
+  -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=assistant pgvector/pgvector:pg16)
+trap 'docker stop "$cid" >/dev/null' EXIT
+for ((i=0;i<90;i++)); do
+  if docker exec "$cid" pg_isready -h 127.0.0.1 -U postgres -d assistant >/dev/null; then break; fi
+  sleep 1
+done
+docker exec "$cid" pg_isready -h 127.0.0.1 -U postgres -d assistant
+docker exec "$cid" createdb -U postgres retrieval
+docker exec "$cid" psql -v ON_ERROR_STOP=1 -U postgres -d retrieval \
+  -c "CREATE EXTENSION vector" \
+  -c "SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector'"
+port=$(docker port "$cid" 5432/tcp | cut -d: -f2)
+export ASSISTANT_TEST_DB="postgres://postgres:$password@127.0.0.1:$port/assistant"
+(
+  cd nodejs
+  pnpm install --frozen-lockfile
+  pnpm build
+  pnpm typecheck
+  pnpm check:deps
+  NEXUS_R2_TEST_URL="postgres://postgres:$password@127.0.0.1:$port/retrieval" \
+    node --test --test-reporter=tap --test-concurrency=1 services/ai-api/test/retrieval.test.mjs
+  for manifest in modules/*/*/package.json packages/*/package.json services/*/package.json; do
+    (cd "${manifest%/package.json}" && node --test --test-reporter=tap --test-concurrency=1 test/*.test.mjs)
+  done
+  node --test --test-reporter=tap --test-concurrency=1 scripts/*.test.mjs
+)
+```
+
+### 两个前端
+
+在工作区构建后执行，保留同一组数据库、解析和镜像变量。测试自行启动回环站点和浏览器，详见[助手说明](../../../apps/ai-assistant/README.md)及[管理后台说明](../../../apps/ai-admin/README.md)。
+
+```bash
+for app in ai-admin ai-assistant; do
+  (
+    cd "apps/$app"
+    corepack pnpm install --frozen-lockfile
+    corepack pnpm typecheck
+    corepack pnpm build
+    node --test --test-reporter=tap --test-concurrency=1 test/*.test.mjs
+  )
+done
+docker stop "$cid" >/dev/null
+trap - EXIT
+unset ASSISTANT_TEST_DB password
+```
+
+核对各组实际运行数、错误和跳过项。Python 应输出 `OK`，各 TAP 汇总的 `fail`、`cancelled`、`skipped`、`todo` 均应为 0。缺少数据库、解析器、独立 Runner 或浏览器时，受影响的回归记为 **BLOCKED**，不能用命令退出码推断全部通过。

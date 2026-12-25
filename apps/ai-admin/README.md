@@ -1,6 +1,6 @@
 # Nexus AI Admin
 
-独立的 Vue 3、TypeScript、[Vben Admin v5.7.0](vendor/vben/VENDOR.md) 和 Ant Design Vue 应用。展示[工具目录和发布状态](../../docs/ai/tool/openapi.yaml)。目录返回完整快照。管理员可以测试、审核绑定、发布、回滚及停用 Local 工具。
+独立的 Vue 3、TypeScript、[Vben Admin v5.7.0](vendor/vben/VENDOR.md) 和 Ant Design Vue 应用。展示[工具目录和发布状态](../../docs/ai/tool/openapi.yaml)。目录返回完整快照。管理员可以在合成环境测试、绑定、发布、回滚和停用工具、技能、助手与模型配置。真实 IAM 登录与业务系统联调见[验收状态](../../docs/ai/assistant/tasks.md)。
 
 ## 本地启动
 

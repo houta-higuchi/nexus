@@ -13,7 +13,7 @@ Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组�
 ## 2. 仓库结构
 
 ```text
-apps/           # Vue 前端应用（iam-admin / file-admin / sso）
+apps/           # Vue 前端应用（iam-admin / file-admin / sso / ai-assistant / ai-admin）
 aspnet-core/    # .NET (ABP) 后端：framework / gateways / modules / services
 nodejs/         # 企业 AI 平台工作区
 fast-api/       # 按需接入的 Python 专业服务
@@ -82,7 +82,7 @@ docs/excalidraw/         # 工作流与架构图
 - **.NET（aspnet-core/）**：C# / .NET / ABP / EF Core / RabbitMQ。遵循 ABP 模块化约定，模块保持独立可测试。栈内具体规则以 `aspnet-core/AGENTS.md` 为准（该文件完善前，先遵循本文件）。
 - **Node.js（nodejs/）** 企业 AI 平台使用 TypeScript、NestJS、Fastify 和独立 pnpm workspace。遵循 [Node.js 规范](nodejs/AGENTS.md) 和 [AI 架构](docs/ai/architecture.md)。
 - **Python（fast-api/）** 专业文档解析、OCR 等按需依照 [Python 规范](fast-api/AGENTS.md) 接入。动态分析代码仅在隔离的 Sandbox 执行。
-- **前端（apps/）**：Vue 3 + TypeScript，应用按 `iam-admin`、`file-admin`、`sso` 划分。规划新增独立的 `ai-assistant` 和 `ai-admin`。各 admin 基于 Vben Admin v5（各自私有 `vendor/vben/`）并使用 Ant Design Vue。运行方式与目录约定以 [apps/README.md](apps/README.md) 与各应用 README 为准。
+- **前端（apps/）**：Vue 3 + TypeScript，独立应用包括 `iam-admin`、`file-admin`、`sso`、`ai-assistant` 和 `ai-admin`。各 admin 基于 Vben Admin v5（各自私有 `vendor/vben/`）并使用 Ant Design Vue。运行方式与目录约定以 [apps/README.md](apps/README.md) 与各应用 README 为准。
 
 ## 8. 构建、测试与验证
 

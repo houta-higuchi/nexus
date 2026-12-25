@@ -2,7 +2,9 @@
 
 这里是 Nexus 的 Node.js 工作区。使用 TypeScript、NestJS 和 Fastify 承载 AI 服务，在合成环境以 Pi Agent Core 驱动主 Agent。首个正式里程碑是从 File Admin 选择文件提问，并通过回答中的引用打开对应版本的原文。
 
-**当前状态**　Phase 0 的合成查询由 `services/ai-api` 装配 `modules/probe`。仅监听本地回环地址，未接入真实 IAM、File、模型或数据库。
+**当前状态**　`pnpm start` 只启动回环查询探针。个人会话、知识检索、工具与模型治理、记忆和评测由独立的演示或测试入口装配。持久任务、记忆与检索可在专用 PostgreSQL 16 和 pgvector 上复验。另有独立的 `services/model-probe` 用于验证模型适配器替换。
+
+[全量回归与外部阻塞](../docs/ai/assistant/tasks.md)列出数据库、页区解析、隔离 Runner 和两个前端的复验命令。默认工作区测试会跳过未配置环境的专项用例。仅使用合成资料，尚未完成与真实 IAM、File 和模型供应商的联调。
 
 ## 个人会话
 
@@ -20,14 +22,14 @@
 
 ## 代码放在哪里
 
-以下是工作区目录约定，随实际功能逐步创建。
+工作区按宿主、业务模块和可复用组件组织。
 
 | 目录 | 职责 |
 | --- | --- |
 | `services/` | 装配 API、Worker 和迁移宿主。API 使用 NestJS 与 Fastify |
 | `modules/<业务>/core/` | 按业务用例组织实现，管理模块自己的数据与规则 |
 | `modules/<业务>/contracts/` | 有跨模块消费者时提取公开接口、DTO、运行时 Schema 和业务错误 |
-| `packages/` | 存放 Agent Runtime、Tool SDK 等可复用技术组件 |
+| `packages/` | 存放 Agent Runtime、File 授权适配器等可复用技术组件 |
 
 例如，增加“按版本读取手册”时，Knowledge 负责读取用例。HTTP 控制器和 Agent 工具都调用该用例，宿主负责注入 File 客户端和当前执行所需的可信上下文。日后将 Knowledge 拆出部署时，调用方仍依赖同一公开契约。
 

@@ -2,7 +2,7 @@
 
 **Nexus 是一个面向企业应用场景的技术平台，采用模块化架构，旨在提供可复用、可扩展的企业级基础能力。**
 
-项目采用 Monorepo 组织方式，整合 .NET 业务后端、Vue 前端与原型阶段的 Node.js AI 平台，按需接入 Python 专业计算服务，探索企业应用的模块化设计、系统架构与 AI 工程实践。
+项目采用 Monorepo 组织方式，整合 .NET 业务后端、Vue 前端与可在隔离环境运行的 Node.js AI 平台，按需接入 Python 专业计算服务，探索企业应用的模块化设计、系统架构与 AI 工程实践。
 
 ## 1. 项目介绍
 
@@ -12,7 +12,7 @@ Nexus 致力于构建可复用的企业应用基础能力，降低不同业务�
 
 - **IAM（身份与访问管理）**：提供统一身份管理、认证、授权及应用权限管理能力。
 - **File（文件管理）**：提供统一文件存储、虚拟路径、文件管理及文档处理能力。
-- **[企业 AI 助手](docs/ai/architecture.md)（[最小宿主](nodejs/README.md)已建立）** 首个里程碑是从 File 选择文件、按权限提问并回到原始版本核验引用。后续接入业务工具和隔离数据分析。
+- **[企业 AI 助手](docs/ai/architecture.md)** 可用合成资料验证个人会话、文件问答、原版引用、受控工具与隔离计算。企业资料接入和正式文件问答里程碑仍受 [IAM 与 File 联调条件](docs/ai/assistant/tasks.md)约束。
 
 平台采用可扩展的模块化设计，未来可根据需要引入生产管理、质量管理等业务能力。
 
@@ -40,7 +40,7 @@ Nexus 采用 Monorepo 组织多个技术栈和业务能力，通过模块化设�
 | ------------ | ---------------- | ------ |
 | IAM          | 身份管理、认证与授权       | .NET   |
 | File         | 文件存储、文件管理与文档处理   | .NET   |
-| 企业 AI 平台（原型） | Agent 执行、知识检索、记忆、工具、技能、模型和评测 | Node.js / TypeScript |
+| 企业 AI 平台（隔离验证） | Agent 执行、知识检索、记忆、工具、技能、模型和评测 | Node.js / TypeScript |
 | 前端应用         | 管理后台与 AI 助手      | Vue    |
 
 以上模块代表业务能力划分，并不意味着每个模块都需要独立部署。
@@ -52,7 +52,9 @@ Nexus/
 ├── apps/                   # 前端应用
 │   ├── iam-admin/          # IAM 管理后台（Vben Admin v5 + Ant Design Vue）
 │   ├── file-admin/         # 文件管理后台（Vben Admin v5 + Ant Design Vue）
-│   └── sso/                # 通用 SSO 登录页
+│   ├── sso/                # 通用 SSO 登录页
+│   ├── ai-assistant/       # 企业 AI 助手
+│   └── ai-admin/           # AI 管理后台
 │
 ├── aspnet-core/            # .NET 后端
 │   ├── framework/          # 通用技术组件
@@ -63,7 +65,7 @@ Nexus/
 │   └── services/           # 部署宿主
 │
 ├── nodejs/                 # 企业 AI 平台工作区
-├── fast-api/               # Python 专业服务规范，按需接入
+├── fast-api/               # Python 文档解析与隔离计算实验
 │
 └── docs/                   # 使用指南与 Excalidraw 图纸
 ```
@@ -78,7 +80,7 @@ Nexus/
 - Entity Framework Core
 - RabbitMQ
 
-**AI 平台（原型）**
+**AI 平台（隔离验证）**
 
 - TypeScript / NestJS / Fastify / Pi Agent Core
 - Python 专业解析服务与隔离计算按需接入
@@ -103,7 +105,7 @@ Nexus/
 - 前端应用启动
 - 自动化测试
 
-前端三个应用已可运行，安装、启动与 mock SSO 说明参见 [前端应用说明](apps/README.md)。后端开发环境仍在建设中。
+五个 Vue 应用分别安装和启动，见[前端应用说明](apps/README.md)。本地验证 AI 时先构建 [Node.js 后端](nodejs/README.md)，再按[助手](apps/ai-assistant/README.md)或[管理后台](apps/ai-admin/README.md)说明启动对应的回环服务和前端。仅使用隔离合成资料。
 
 ## 7. 项目文档
 
