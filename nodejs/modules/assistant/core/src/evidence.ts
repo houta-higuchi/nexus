@@ -19,7 +19,11 @@ export interface TextSource extends FileRef {
   parseId: string;
   blockId: string;
   line: number;
-  locator?: PageLocator | { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
+  locator?: PageLocator |
+    { kind: 'section'; label: string; headings: string[]; paragraph: number; table?: number; row?: number; column?: number } |
+    { kind: 'slide'; label: string; page: number; objectId: number; objectName: string } |
+    { kind: 'lines'; label: string; line: number; headings: string[] } |
+    { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
   excerpt: string;
 }
 
@@ -107,6 +111,16 @@ export class EvidenceBook {
         (!['ocr', 'text'].includes(locator.method) || locator.parseId !== source.parseId ||
          (locator.kind === 'image' && locator.method !== 'ocr') ||
          !Number.isSafeInteger(locator.page) || locator.page < 1)) throw new Error('页面来源无效');
+    if (locator?.kind === 'section') {
+      const coordinates = [locator.table, locator.row, locator.column];
+      if ('page' in locator || locator.paragraph !== source.line ||
+          coordinates.some(n => n !== undefined) && !coordinates.every(n => Number.isSafeInteger(n) && n! > 0)) {
+        throw new Error('段落来源无效');
+      }
+    }
+    if (locator?.kind === 'slide' && (locator.page !== source.line ||
+        !Number.isSafeInteger(locator.objectId) || locator.objectId < 1)) throw new Error('对象来源无效');
+    if (locator?.kind === 'lines' && locator.line !== source.line) throw new Error('行号来源无效');
     return this.add(toolCallId, source);
   }
 

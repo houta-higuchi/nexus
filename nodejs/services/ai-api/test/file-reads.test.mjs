@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as api from '@nexus/ai-api';
 import { createAssistantReleases, openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
-import { openFileProcessing, textParser, findAlarmLimit, findPageLimit, pagePreview } from '@nexus/knowledge-core';
+import { openFileProcessing, structuredParser, textParser, findAlarmLimit, findPageLimit, pagePreview } from '@nexus/knowledge-core';
 
 const database = process.env.ASSISTANT_TEST_DB;
 const version = { fileId: 'manual', versionId: 'v3' };
@@ -213,5 +213,29 @@ for (const text of ['EOO1 上限为 75℃。', 'E001 上限为 7.5℃。', 'E001
     assert.equal(evidence.preview, preview);
     state.revoked.add(owner);
     await restarted.request(route, undefined, owner, 403);
+  });
+}
+
+for (const [type, reason] of [
+  ['application/msword', 'unsupported'],
+  ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'processing'],
+]) {
+  integration('损坏与不支持的 Word 分别返回稳定状态 ' + reason, async ({ state, start }) => {
+    state.available = true;
+    state.content.type = type;
+    state.content.bytes = Buffer.from('损坏文件');
+    state.parser = structuredParser;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { ask, wake, request } = await start();
+      const { path, runId } = await ask();
+      await wake(runId);
+      const result = await request(path);
+      assert.equal(result.state, 'Failed');
+      assert.equal(result.reason, reason);
+      assert.equal(result.retryable, false);
+      assert.deepEqual(result.segments, []);
+    }
+    assert.equal(state.reads.length, 1);
+    assert.deepEqual(state.model, []);
   });
 }

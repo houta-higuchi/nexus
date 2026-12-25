@@ -84,6 +84,8 @@ pnpm test
 
 按[后端文件等待说明](../../nodejs/README.md)设置独立数据库并启动 `file-wait` 模式。用本应用的 `pnpm dev` 打开 http://127.0.0.1:5669/bff/file-demo ，选择设备手册 v3，点击“询问 AI”，以林舟登录。看到“设备手册 · v3”后提问“E001 上限是多少？”。看到“正在解析资料”后运行一次后端 Worker。回答旁的 [1] 可核验 v3 第 3 行“E001 上限为 75℃。”。
 
+在同一入口分别选择温控 Word v4、温控 PPTX v6 和温控 Markdown v8，询问“E001 上限？”。每次提问后运行 Worker，点击 [1]，核对 Word 第 4 段、幻灯片第 2 页的阈值框和 Markdown 第 505 行。Word 追问“E002 上限？”可打开表 1 第 2 行第 2 列。运行 `node --test --test-name-pattern 结构化文档 test/tasks.test.mjs` 自动复现。
+
 同一演示可选择压力表 v2 和测量明细 v7，提问“E001 读数？”。运行 Worker 后，分别打开 [1] 和 [2]，核对压力工作表 A5:D5 的过期公式提示和 CSV 第 4 行。追问“E003 读数？”并再次运行 Worker，核对缺失缓存的提示。见[表格样本](../../docs/ai/knowledge/tables.md)。
 
 在本应用使用相同 `ASSISTANT_TEST_DB` 运行 `node --test test/tasks.test.mjs`，覆盖浏览器刷新与独立 Worker 重启。仅使用合成来源、合成登录与临时数据库，真实 File 和 IAM 联调仍为 BLOCKED。

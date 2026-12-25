@@ -585,7 +585,7 @@ components:
       type: object
       properties:
         stage: { type: string, enum: [parse, index] }
-        reason: { type: string, enum: [revoked, budget, version, noMatch, processing, unavailable] }
+        reason: { type: string, enum: [revoked, budget, version, noMatch, processing, unsupported, unavailable] }
         retryable: { type: boolean, description: 仅暂不可用提示用户稍后重试，需重新提交问题 }
     RunSnapshot:
       allOf:
@@ -671,7 +671,14 @@ components:
             kind: { type: string, enum: [page, section, cells, lines, slide, image, excerpt] }
             label: { type: string, minLength: 1 }
             line: { type: integer, minimum: 1, description: 原始起始行号，从 1 开始。CSV 按物理行计，XLSX 保留工作表行号 }
-            page: { type: integer, minimum: 1 }
+            headings: { type: array, items: { type: string }, description: Word 或 Markdown 从外到内的标题路径 }
+            paragraph: { type: integer, minimum: 1, description: Word 正文或表格单元格内的段落序号，包含空段 }
+            table: { type: integer, minimum: 1, description: Word 正文表格序号 }
+            row: { type: integer, minimum: 1, description: Word 表格行号 }
+            column: { type: integer, minimum: 1, description: Word 表格起始列号 }
+            page: { type: integer, minimum: 1, description: PDF 页码或演示文稿页序 }
+            objectId: { type: integer, minimum: 1, description: 幻灯片内的对象编号 }
+            objectName: { type: string, description: 幻灯片对象名称 }
             parseId: { type: string, description: 页区绑定的解析指纹 }
             precision: { type: string, enum: [region, page], description: 页区或仅整页 }
             method: { type: string, enum: [text, ocr], description: 文字层或待复核的 OCR 识别 }
