@@ -1,0 +1,115 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Yarp.ReverseProxy.Forwarder;
+
+namespace Nexus.Bff.Middleware;
+
+internal sealed class GatewayAuthorizationMiddleware
+{
+    private readonly RequestDelegate next;
+    private readonly Uri origin;
+    private readonly IConfiguration configuration;
+    private readonly HttpMessageInvoker client;
+
+    public GatewayAuthorizationMiddleware(RequestDelegate next, Uri origin, IConfiguration configuration,
+        IForwarderHttpClientFactory factory, IHostApplicationLifetime lifetime)
+    {
+        this.next = next;
+        this.origin = origin;
+        this.configuration = configuration;
+        client = factory.CreateClient(new ForwarderHttpClientContext { ClusterId = "authorization", NewConfig = new() });
+        lifetime.ApplicationStopped.Register(client.Dispose);
+    }
+
+    public async Task InvokeAsync(HttpContext http)
+    {
+        var request = http.Request;
+        if (!request.Path.StartsWithSegments("/api"))
+        {
+            await next(http);
+            return;
+        }
+        request.Headers.Remove("X-Nexus-Subject-Proof");
+        request.Headers.Remove("X-Nexus-Operation");
+        request.Headers.Remove("X-Nexus-Permissions");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        int status;
+        try
+        {
+            status = await CheckAsync(request, deadline.Token);
+        }
+        catch (Exception error) when (error is KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            status = 503;
+        }
+        if (status != 200)
+        {
+            http.Response.StatusCode = status;
+            return;
+        }
+        await next(http);
+    }
+
+    private async Task<int> CheckAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (configuration["IAM:GatewayCredential"] is not { Length: >= 32 } credential) return 503;
+        using var directory = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "authorization/v1/applications/IAM/routes"));
+        directory.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        using var catalog = await client.SendAsync(directory, ct);
+        if (catalog.StatusCode != HttpStatusCode.OK) return 503;
+        var body = await catalog.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var revision = body.GetProperty("revision").GetString();
+        var matches = body.GetProperty("apis").EnumerateArray().Where(api =>
+            api.GetProperty("routes").EnumerateArray().Any(route => Matches(route, request))).Take(2).ToArray();
+        if (matches.Length == 0) return 404;
+        if (matches.Length > 1 || string.IsNullOrWhiteSpace(revision)) return 503;
+        var entry = matches[0];
+        if (!entry.GetProperty("enabled").GetBoolean()) return 403;
+        var api = entry.GetProperty("code").GetString();
+        var operation = entry.GetProperty("operation").GetString();
+        using var decision = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "authorization/v1/decisions"));
+        decision.Headers.Authorization = directory.Headers.Authorization;
+        decision.Headers.Add("X-Nexus-Subject-Proof", AuthenticationHeaderValue.Parse(request.Headers.Authorization!).Parameter);
+        decision.Content = JsonContent.Create(new
+        {
+            schemaVersion = "1.0", application = "IAM", stage = "gateway", api, operation,
+            revision, mode = "user", capabilities = Array.Empty<string>()
+        });
+        using var response = await client.SendAsync(decision, ct);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (int)response.StatusCode;
+        if (response.StatusCode != HttpStatusCode.OK) return 503;
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        if (result.GetProperty("revision").GetString() != revision || result.GetProperty("api").GetString() != api
+            || result.GetProperty("operation").GetString() != operation) return 503;
+        request.Headers["X-Nexus-Operation"] = operation;
+        return 200;
+    }
+
+    private static bool Matches(JsonElement route, HttpRequest request)
+    {
+        if (route.GetProperty("method").GetString() != request.Method || route.TryGetProperty("selector", out _))
+            return false;
+        var template = route.GetProperty("path").GetString()!.Split('/');
+        var segments = request.Path.Value!.Split('/');
+        if (template.Length != segments.Length) return false;
+        for (var i = 0; i < template.Length; i++)
+        {
+            var part = template[i];
+            if (!part.StartsWith('{'))
+            {
+                if (!string.Equals(part, segments[i], StringComparison.OrdinalIgnoreCase)) return false;
+                continue;
+            }
+            var type = route.GetProperty("parameterTypes").GetProperty(part[1..^1]).GetString();
+            if (type switch
+            {
+                "uuid" => !Guid.TryParseExact(segments[i], "D", out _),
+                "segment" => segments[i].Length == 0 || segments[i].Contains('%'),
+                _ => true
+            }) return false;
+        }
+        return true;
+    }
+}
