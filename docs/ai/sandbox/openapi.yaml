@@ -1,0 +1,184 @@
+openapi: 3.0.3
+info:
+  title: 合成助手隔离分析
+  version: 0.1.0
+  description: 隔离开发入口。每次提交创建新计算，禁止自动重试。所有操作要求 Assistant.Access 和原资料范围的当前授权。
+security:
+  - accessToken: []
+paths:
+  /api/ai/knowledge-bases/{base}/temperature-analyses:
+    parameters:
+      - $ref: '#/components/parameters/Base'
+    post:
+      operationId: calculateTemperatureMean
+      summary: 以 analysis.execute 权限在清单内计算日温度均值
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question, start, endExclusive]
+              properties:
+                question: { type: string, pattern: '^E\d{3}\s*的平均温度[？?]?$', example: E001 的平均温度？ }
+                start: { type: string, format: date, description: 'UTC+08:00 起始自然日' }
+                endExclusive: { type: string, format: date, description: 'UTC+08:00 结束日，不含，区间限 1 至 366 天' }
+      responses:
+        '201':
+          description: 已核验并登记，仅在本进程可用
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        '400': { description: 问题或区间无效 }
+        '401': { description: 无效会话 }
+        '403': { description: 未启用或无权执行 }
+        '409': { description: 无有效样本、输入不可靠或复算失败 }
+        '410': { description: 登记前已过期 }
+        '503': { description: 授权或计算不可用 }
+  /api/ai/knowledge-bases/{base}/temperature-analyses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Base'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: reviewTemperatureMean
+      summary: 以 analysis.read 权限查看核验结果
+      responses:
+        '200':
+          description: 缺日只提供已收到数据的均值
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '401': { description: 无效会话 }
+        '403': { description: 未启用或无权读取 }
+        '404': { description: 本人无此登记 }
+        '410': { description: 清单已过期 }
+        '503': { description: 授权不可用 }
+  /api/ai/knowledge-bases/{base}/temperature-analyses/{id}/chart:
+    parameters:
+      - $ref: '#/components/parameters/Base'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: viewTemperatureChart
+      summary: 以 analysis.read、analysis.chart 和 analysis.inputs 权限查看受控 ECharts 折线图
+      responses:
+        '200':
+          description: 服务端生成。仅使用日历日期、摄氏温度及空值，缺日断线
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultDigest, option]
+                properties:
+                  resultDigest: { type: string }
+                  option:
+                    type: object
+                    additionalProperties: false
+                    required: [xAxis, yAxis, series]
+                    properties:
+                      xAxis:
+                        type: object
+                        additionalProperties: false
+                        required: [type, data]
+                        properties:
+                          type: { type: string, enum: [category] }
+                          data: { type: array, items: { type: string, format: date } }
+                      yAxis:
+                        type: object
+                        additionalProperties: false
+                        required: [type, name]
+                        properties:
+                          type: { type: string, enum: [value] }
+                          name: { type: string, enum: [℃] }
+                      series:
+                        type: array
+                        minItems: 1
+                        maxItems: 1
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [type, connectNulls, data]
+                          properties:
+                            type: { type: string, enum: [line] }
+                            connectNulls: { type: boolean, enum: [false] }
+                            data: { type: array, items: { type: number, nullable: true } }
+        '401': { description: 无效会话 }
+        '403': { description: 未启用或无权读取 }
+        '404': { description: 本人无此登记 }
+        '410': { description: 清单已过期 }
+        '503': { description: 授权不可用 }
+components:
+  securitySchemes:
+    accessToken: { type: http, scheme: bearer }
+  parameters:
+    Base: { in: path, name: base, required: true, schema: { type: string } }
+    Id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Review:
+      type: object
+      required: [status, conditions, cutoff, files, coverage, method, observedMean, codeDigest, image, resultDigest]
+      properties:
+        status: { type: string, enum: [complete, partial] }
+        method: { type: string }
+        conditions:
+          type: object
+          required: [device, start, endExclusive, offset, unit, dateFormat]
+          properties:
+            device: { type: string }
+            start: { type: string, format: date }
+            endExclusive: { type: string, format: date }
+            offset: { type: string, enum: ['+08:00'] }
+            unit: { type: string, enum: [℃] }
+            dateFormat: { type: string, enum: [YYYY-MM-DD] }
+        cutoff: { type: integer, format: int64, description: 截止点的 Unix 毫秒数 }
+        files: { type: object, description: 稳定清单的匹配、去重、成功、失败、排除及覆盖统计 }
+        coverage:
+          type: object
+          required: [expected, observed, missing, ratio]
+          properties:
+            expected: { type: integer }
+            observed: { type: integer }
+            missing: { type: array, items: { type: string, format: date } }
+            ratio: { type: number }
+        observedMean: { type: number }
+        overallMean: { type: number, description: 仅完整数据返回 }
+        codeDigest: { type: string, description: 代码 SHA-256 引用 }
+        image: { type: string, description: 预构建镜像 ID }
+        resultDigest: { type: string, description: 结果指纹 }
+        code: { type: string, description: 仅 analysis.code 可见 }
+        inputs:
+          type: array
+          description: 仅 analysis.inputs 可见
+          items:
+            type: object
+            required: [fileId, versionId, status]
+            properties:
+              fileId: { type: string }
+              versionId: { type: string }
+              status: { type: string, enum: [success, excluded] }
+        days:
+          type: array
+          description: 仅 analysis.inputs 可见。按日期升序，序号从 1 开始
+          items:
+            type: object
+            required: [date, hundredths]
+            properties:
+              date: { type: string, format: date }
+              hundredths: { type: integer, nullable: true }
+              source:
+                type: object
+                required: [fileId, versionId, parseId, line, range]
+                properties:
+                  fileId: { type: string }
+                  versionId: { type: string }
+                  parseId: { type: string }
+                  line: { type: integer }
+                  range: { type: string }
+                  sheet: { type: string }
+                  reliability: { type: string, enum: [verified, stale, missing, unverified] }
