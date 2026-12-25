@@ -153,6 +153,33 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Roles.RoleFeatures", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Application")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("Features")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("RoleName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RoleId", "Application");
+
+                    b.HasIndex("Application");
+
+                    b.ToTable("RoleFeatures");
+                });
+
             modelBuilder.Entity("Nexus.Iam.Roles.ScopedRoleAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1855,6 +1882,21 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Roles.RoleFeatures", b =>
+                {
+                    b.HasOne("Nexus.Iam.Applications.BusinessApplication", null)
+                        .WithMany()
+                        .HasForeignKey("Application")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Volo.Abp.Identity.IdentityRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
