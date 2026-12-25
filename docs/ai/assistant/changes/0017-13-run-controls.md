@@ -27,3 +27,5 @@
 - 在 `nodejs/` 运行 `pnpm check:deps`，使用 `pnpm -r --filter '...@nexus/assistant-core' --fail-if-no-match run` 分别执行 `build`、`typecheck` 和 `test`，覆盖 Assistant 与 ai-api。通过 [6 项控制测试](../../../../nodejs/services/ai-api/test/controls.test.mjs)。起初缺少命令路由，补充返回 404。随后验证补充生效于 Pi 下一轮，合并同轮条件消除多余调用，排队时保留条件，跨主体访问拒绝。追问启动前授权过期时未发起模型调用。取消已传至受控模型和工具，迟到结果未写入或重开任务，后续排队项继续执行。失效游标由返回 200 修正为 410，快照水位之后可继续订阅。
 - 在 `apps/ai-assistant/` 运行 `pnpm typecheck`、`pnpm build` 和 `pnpm test`。新增 [Chrome 集成测试](../../../../apps/ai-assistant/test/controls.test.mjs)以 375 像素宽操作真实页面，验证替换过期回答、排队两问和停止回执与终态。模拟重复 SSE 片段及 410 后，原生 EventSource 新建连接缺水位，改用 fetch 按协议读取单行 JSON，观察到两次按水位 1 续订，旧片段被快照清除。
 - 使用 openapi-spec-validator 检查 [OpenAPI](../openapi.yaml)，核对变更目录、Markdown 相对链接及空白。
+
+合入 `35f73cb` 后保留工单 12 的分支及资料范围复核，排队追问沿用所选范围并指向前一成功回答。因主机负载高，采用串行定向复测。在 `nodejs/` 执行 `pnpm install --frozen-lockfile`、`pnpm --filter @nexus/ai-api build`、`node --test --test-isolation=none --test-concurrency=1 modules/assistant/core/test/*.test.mjs services/ai-api/test/{assistant,controls,branches}.test.mjs`，16 项通过。在前端运行类型检查、构建及 `node --test --test-concurrency=1 test/controls.test.mjs`，2 项通过，含队列继承“仅 A”。OpenAPI 与 29 个本地链接复验通过。

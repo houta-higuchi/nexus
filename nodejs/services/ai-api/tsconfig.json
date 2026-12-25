@@ -26,6 +26,9 @@
     },
     {
       "path": "../../modules/assistant/core"
+    },
+    {
+      "path": "../../modules/tool/core"
     }
   ]
 }

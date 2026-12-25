@@ -63,9 +63,10 @@ paths:
                           allOf:
                             - { $ref: '#/components/schemas/RunSnapshot' }
                             - type: object
-                              required: [text, model]
+                              required: [text, model, scope]
                               properties:
                                 text: { type: string }
+                                scope: { $ref: '#/components/schemas/Scope' }
                                 model: { $ref: '#/components/schemas/ModelSelection' }
                                 parentMessageId: { $ref: '#/components/schemas/Id' }
         '401': { description: 身份无效 }
@@ -103,7 +104,10 @@ paths:
       operationId: submitMessage
       summary: 接受新问题或派生请求
       description: |
-        父消息必须属于本会话。省略父消息仅可用于首条提问。
+        ask 追问时，parentMessageId 必须为本会话中已完成的回答。
+        编辑时以 editMessageId 指定本会话的原提问，并沿用原 parentMessageId。
+        尚无成功回答或编辑根提问时可省略 parentMessageId。
+        当前合成环境仅支持无附件的 auto 或 selectedOnly（A、B 的 v1 版本）。
         重新生成与重新分析必须指定原回答，服务端从消息树解析分支和范围。
         重新生成只能复用经复核的原证据。已有活跃主 Run 时新请求返回 409，可显式排队。
       requestBody:
@@ -295,6 +299,7 @@ components:
       properties:
         requestId: { $ref: '#/components/schemas/Id' }
         parentMessageId: { $ref: '#/components/schemas/Id' }
+        editMessageId: { $ref: '#/components/schemas/Id' }
         model: { $ref: '#/components/schemas/ModelSelection' }
         intent: { type: string, enum: [ask, regenerate, reanalyze] }
         text: { type: string, minLength: 1 }
@@ -310,6 +315,7 @@ components:
             anyOf:
               - required: [text]
               - required: [scope]
+              - required: [editMessageId]
       example:
         requestId: req_01
         intent: ask

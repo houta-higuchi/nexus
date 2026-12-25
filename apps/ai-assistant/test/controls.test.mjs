@@ -38,6 +38,7 @@ async function open(t) {
 test('补充后只显示新的回答，两条追问按序启动，受理和停止状态分别可见', { timeout: 180000 }, async t => {
   const { page, submit, backend } = await open(t);
   const started = once(backend, 'message');
+  await page.getByLabel('合成资料范围').selectOption({ label: '仅 A' });
   await submit('发送', '等待会议');
   await started;
   await submit('立即补充', '改为计划');
@@ -47,6 +48,7 @@ test('补充后只显示新的回答，两条追问按序启动，受理和停�
   backend.send('继续');
   await page.getByText('等待第三问', { exact: true }).waitFor();
   await last;
+  assert.equal(await page.getByLabel('合成资料范围').locator('option:checked').innerText(), '仅 A');
   assert.deepEqual(await page.locator('.question').allTextContents(), ['等待会议', '第二问', '等待第三问']);
   assert.match(await page.locator('.reply').first().innerText(), /可验证/);
   assert.doesNotMatch(await page.locator('.reply').first().innerText(), /散会前/);

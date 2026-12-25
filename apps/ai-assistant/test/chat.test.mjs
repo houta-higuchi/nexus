@@ -38,6 +38,8 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
   const second = await login('陈晨', 375);
   await page.getByLabel('选择助手').selectOption({ label: '写作助手' });
   await page.getByLabel('模型模式').selectOption({ label: '深度' });
+  assert.equal(await page.getByLabel('合成资料范围').count(), 1);
+  await page.getByLabel('合成资料范围').selectOption({ label: '仅 A、B' });
   await page.getByLabel('输入问题').fill('准备会议');
   const next = page.waitForResponse(r => r.url().endsWith('/messages'));
   await page.getByRole('button', { name: '发送' }).click();
@@ -53,6 +55,7 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
     return [response.status, await response.json()];
   }, { path, data });
   const body = response.request().postDataJSON();
+  assert.deepEqual(body.scope.files.map(file => file.fileId), ['A', 'B']);
   assert.equal(body.model, 'deep');
   assert.deepEqual(await post(body), [202, ref]);
   assert.equal((await post({ ...body, text: '不同问题' }))[0], 409);
@@ -67,9 +70,29 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
   for (const url of [path.replace('/messages', ''), '/api/ai/runs/' + ref.runId + '/events']) {
     assert.equal(await second.evaluate(async path => (await fetch(path)).status, url), 404);
   }
+  assert.equal(await page.getByRole('button', { name: '编辑提问' }).count(), 1);
+  await page.getByRole('button', { name: '编辑提问' }).click();
+  assert.equal(await page.getByLabel('输入问题').inputValue(), '准备会议');
+  await page.getByLabel('合成资料范围').selectOption({ label: '仅 A' });
+  await page.getByLabel('输入问题').fill('修改计划');
+  await page.getByRole('button', { name: '发送' }).click();
+  await page.locator('.reply:not(.running)').filter({ hasText: '可验证' }).waitFor();
+  assert.equal(await page.locator('.reply').count(), 1);
+  await page.getByLabel('会话分支').selectOption({ index: 0 });
+  await page.reload();
+  await page.locator('.reply').filter({ hasText: '散会前确认' }).waitFor();
+  assert.equal(await page.locator('.question').textContent(), '准备会议');
+  assert.equal(await page.getByLabel('合成资料范围').locator('option:checked').textContent(), '仅 A、B');
+  await page.getByLabel('输入问题').fill('继续会议');
+  await page.getByRole('button', { name: '发送' }).click();
+  await page.locator('.reply:not(.running)').nth(1).waitFor();
+  assert.deepEqual(await page.locator('.question').allTextContents(), ['准备会议', '继续会议']);
   await second.getByLabel('临时会话').check();
   await second.getByLabel('输入问题').fill('制定计划');
   await second.getByRole('button', { name: '发送' }).click();
   await second.locator('.reply').filter({ hasText: '可验证' }).waitFor();
   assert.equal(await second.getByLabel('临时会话').isChecked(), true);
+  await second.getByLabel('输入问题').fill('长'.repeat(7000));
+  await second.getByRole('button', { name: '发送' }).click();
+  await second.getByRole('alert').filter({ hasText: '缩小问题范围' }).waitFor();
 });

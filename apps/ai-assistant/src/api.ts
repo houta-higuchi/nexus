@@ -1,8 +1,11 @@
 export type Model = 'auto' | 'fast' | 'deep' | { model: string };
 export type Assistant = { assistantId: string; name: string; models: Model[] };
+export type Scope = { mode: 'auto' } | {
+  mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
+};
 export type Turn = {
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
-  model: Model; text: string; state: 'Running' | 'Completed' | 'Failed' | 'Cancelled'; additions?: string[];
+  model: Model; scope: Scope; text: string; state: 'Running' | 'Completed' | 'Failed' | 'Cancelled'; additions?: string[];
   sequence: string; segments: { text: string; evidenceIds: string[] }[];
 };
 export type Conversation = { conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };

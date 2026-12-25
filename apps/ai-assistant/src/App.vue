@@ -1,18 +1,25 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import RunControls from './RunControls.vue';
-import { HttpError, observe, request, signOut, type Assistant, type Conversation, type Model, type Turn } from './api';
+import { useBranches } from './branches';
+import { HttpError, observe, request, signOut, type Assistant, type Conversation, type Model, type Scope, type Turn } from './api';
 
 const username = ref('');
 const assistants = ref<Assistant[]>([]);
 const assistantId = ref('');
 const assistant = computed(() => assistants.value.find(item => item.assistantId === assistantId.value));
 const model = ref<Model>('auto');
+const scope = ref<Scope>({ mode: 'auto' });
+const selections = [['A'], ['B'], ['A', 'B']].map(ids => ({
+  label: '仅 ' + ids.join('、'),
+  scope: { mode: 'selectedOnly', files: ids.map(fileId => ({ fileId, versionId: 'v1' })) },
+}));
 const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
 const current = computed(() => turns.value.at(-1));
 const activeId = computed(() => current.value?.state === 'Running' ? current.value.runId : undefined);
+const { selected, editing, leaves, visible, select } = useBranches(turns);
 const question = ref('');
 const connection = ref('');
 const busy = ref(false);
@@ -61,7 +68,13 @@ function refresh(delay = 0) {
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
       if (closed) return;
       connection.value = '';
+      const previous = current.value?.runId;
       turns.value = view.turns;
+      if (current.value && current.value.runId !== previous) {
+        const draft = question.value;
+        selectBranch(current.value);
+        question.value = draft;
+      }
       if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
     } catch (reason) {
@@ -95,7 +108,26 @@ function watchTurn(queued = 0) {
   }
 }
 
+function selectBranch(turn?: Turn) {
+  select(turn);
+  question.value = '';
+  error.value = '';
+  scope.value = turn?.scope ?? { mode: 'auto' };
+  model.value = turn?.model ?? 'auto';
+  nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
+}
+
+function edit(turn: Turn) {
+  editing.value = turn;
+  question.value = turn.text;
+  model.value = turn.model;
+  scope.value = turn.scope;
+  input.value?.focus();
+}
+
 function newChat() {
+  select();
+  scope.value = { mode: 'auto' };
   closeStream?.();
   creating = crypto.randomUUID();
   pending = undefined;
@@ -122,7 +154,10 @@ async function load() {
       assistantId.value = view.assistantId;
       temporary.value = view.temporary;
       turns.value = view.turns;
-      model.value = view.turns.at(-1)?.model ?? 'auto';
+      const branch = new URLSearchParams(location.search).get('branch');
+      selectBranch(activeId.value ? current.value :
+        leaves.value.find(turn => turn.runId === branch) ?? leaves.value.at(-1));
+      if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
     }
   } catch (reason) {
@@ -146,17 +181,24 @@ async function send() {
       conversationId.value = created.conversationId;
       history.replaceState(null, '', '?conversation=' + encodeURIComponent(created.conversationId));
     }
-    const parentMessageId = turns.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
-    const data = { text, model: model.value, parentMessageId, intent: 'ask', scope: { mode: 'auto' } };
+    const parentMessageId = editing.value ? editing.value.parentMessageId :
+      visible.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
+    const data = {
+      text, model: model.value, parentMessageId, editMessageId: editing.value?.inputMessageId,
+      intent: 'ask', scope: scope.value,
+    };
     const key = JSON.stringify(data);
     if (pending?.key !== key) pending = { key, id: crypto.randomUUID() };
     const ref = await request<Pick<Turn, 'runId' | 'inputMessageId'>>(
       '/api/ai/conversations/' + encodeURIComponent(conversationId.value) + '/messages',
       { requestId: pending.id, ...data },
     );
-    turns.value.push({ ...ref, text, model: model.value, state: 'Running', segments: [], sequence: '0' });
+    turns.value.push({
+      ...ref, text, parentMessageId, model: data.model, scope: data.scope,
+      state: 'Running', segments: [], sequence: '0',
+    });
     pending = undefined;
-    question.value = '';
+    selectBranch(turns.value.at(-1));
     watchTurn();
   } catch (reason) {
     fail(reason);
@@ -200,6 +242,12 @@ onUnmounted(() => closeStream?.());
         <label class="temp">
           <input v-model="temporary" type="checkbox" :disabled="!!conversationId || busy">临时会话
         </label>
+        <label class="scope">合成资料范围
+          <select v-model="scope" :disabled="busy">
+            <option :value="{ mode: 'auto' }">自动</option>
+            <option v-for="item in selections" :key="item.label" :value="item.scope">{{ item.label }}</option>
+          </select>
+        </label>
         <p>临时会话不读写长期记忆。</p>
       </section>
       <footer v-if="username">
@@ -210,14 +258,21 @@ onUnmounted(() => closeStream?.());
     <main>
       <header>
         {{ temporary ? '临时会话' : '个人会话' }}
-        <small>仅自己可见</small>
+        <select v-if="leaves.length > 1" aria-label="会话分支" :value="selected" :disabled="busy"
+          @change="selectBranch(leaves[($event.target as HTMLSelectElement).selectedIndex])">
+          <option v-for="(leaf, index) in leaves" :key="leaf.runId" :value="leaf.runId">
+            分支 {{ index + 1 }} · {{ leaf.text.slice(0, 18) }}
+          </option>
+        </select>
+        <small v-else>仅自己可见</small>
         <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
       </header>
       <div ref="feed" class="feed">
         <article v-if="turns.length">
-          <div v-for="turn in turns" :key="turn.runId">
+          <div v-for="turn in visible" :key="turn.runId">
             <div class="question">{{ turn.text }}</div>
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
+            <div class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
             <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small></strong>
             <div class="reply" :class="{ running: turn.state === 'Running' }"><span
               v-for="(segment, index) in turn.segments" :key="index" data-segment>{{ segment.text }}</span></div>
@@ -243,6 +298,9 @@ onUnmounted(() => closeStream?.());
         <small v-if="connection">{{ connection }}</small>
         <RunControls v-if="conversationId" :key="conversationId" :run-id="activeId" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
+        <div v-if="editing" class="actions">编辑后将新建分支
+          <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
+        </div>
         <div class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
