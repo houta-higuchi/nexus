@@ -40,3 +40,5 @@ for pkg in modules/knowledge/core modules/tool/core services/ai-api; do
 done
 OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/knowledge/core/test/*.test.mjs modules/tool/core/test/*.test.mjs services/ai-api/test/*.test.mjs
 ```
+
+合入 `c05d68e` 后，执行 `node_modules/.bin/tsc -b services/ai-api` 和 `node --test --test-isolation=none modules/tool/core/test/device.test.mjs services/ai-api/test/manifest.test.mjs`。构建与 14 项测试通过，复核 86 条本地链接和 OpenAPI 内部引用。
