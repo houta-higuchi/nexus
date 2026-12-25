@@ -31,3 +31,5 @@ Skill、Assistant、AI API、AI Admin 技能管理页及对应契约、文档和
 先验证旧入口拒绝新字段与回滚、浏览器没有可选工具入口，再逐项接入。回归发现撤权被误映射为 503，已在宿主统一映射为 403。[复现命令和范围](../../../../.scratch/ai-assistant/issues/39-skill-composition.md)覆盖 Skill、Assistant、AI API 独立构建、类型和依赖检查，40 项 Node 测试通过，AI Admin 类型检查、构建和 Chrome 场景通过。目录、链接、OpenAPI YAML 解析及引用通过。无新增依赖。
 
 真实 IAM 和业务服务 **BLOCKED**，仅验证单进程合成行为。无 ASSISTANT_TEST_DB，跳过一项持久助手恢复测试。未扩展持久任务。全工作区回归按实施说明由集成阶段执行。
+
+合入 `6ad8b4b` 后保留工单 37 的模型绑定与记忆准备顺序，技能冲突在模型调用前澄清，降级提示在记忆准备后发送。复跑上述范围，并在 Node 测试命令中加入 `services/ai-api/test/model-admin.test.mjs`。46 项通过，同一项 PostgreSQL 回归跳过。三个包构建、类型与依赖检查、AI Admin 的 Chrome 测试、类型检查和构建均通过。

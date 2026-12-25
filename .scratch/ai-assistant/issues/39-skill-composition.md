@@ -36,3 +36,5 @@ node --test --test-isolation=none --test-concurrency=1 modules/skill/core/test/*
 40 项通过。实际 Pi 发送端口显示指定方法在前，命中的同一清单只计一次，无关资源不外发。未解决冲突直接澄清，撤权终止调用。模型执行中回滚不改变已用版本，停用后立即恢复仍中止旧执行，Run 保留原版本。未配置 ASSISTANT_TEST_DB，跳过一项持久助手恢复回归。
 
 在 apps/ai-admin/ 冻结安装后执行 `node --test --test-isolation=none test/tools.test.mjs`、`node_modules/.bin/vue-tsc --noEmit`、`node_modules/.bin/vite build`。Chrome 覆盖两次发布、回滚与停用。静态依赖、文档链接、OpenAPI YAML 解析和本地引用检查通过。仅合成数据，真实 IAM 与业务系统联调 **BLOCKED**。
+
+合入 `6ad8b4b` 后保留工单 37 的模型绑定与记忆准备顺序，技能冲突在模型调用前澄清，降级提示在记忆准备后发送。复跑上述范围，并在 Node 测试命令中加入 `services/ai-api/test/model-admin.test.mjs`。46 项通过，同一项 PostgreSQL 回归跳过。三个包构建、类型与依赖检查、AI Admin 的 Chrome 测试、类型检查和构建均通过。
