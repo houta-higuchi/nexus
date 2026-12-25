@@ -24,3 +24,17 @@ Phase 2 · 规格用户故事 38、39、40 · 验收 T10
 实施前登记变更，跨模块仅依赖公开契约。同步更新受影响文档，验证相关构建、静态检查及自动化测试。
 
 ## Comments
+
+基线 `ba2d35c`。见[实施记录](../../../docs/ai/assistant/changes/0021-17-file-authorization.md)和[装配约束](../../../docs/ai/knowledge/design.md)。在 [nodejs/](../../../nodejs/README.md) 执行。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @nexus/file-access build
+pnpm build
+pnpm typecheck
+pnpm check:deps
+pnpm test
+pnpm --filter @nexus/file-access test
+```
+
+AI 侧 9 项隔离测试通过。验证三种入口、许可交集、快照固定、撤权和故障下不交付，以及 IAM 机器令牌与任务身份的请求和响应约束。T10 真实联调 BLOCKED。IAM 授权分支 3bedbc6 已有 31、34，尚缺 33 的实际委派和 43 的 File 资源范围接入，42 的检索契约验证也未完成。测试使用受控响应，三项真实验收均保留未勾选。
