@@ -389,6 +389,7 @@ export function personalChat(
       return run.accepted;
     }
     const history = reuse ? [] : ancestors.reverse().map(turn => ({
+      memoryRevisions: turn.contexts.flatMap(context => context.memoryRevisions ?? []),
       runId: turn.ref.runId, text: turn.effectiveText, answer: turn.snapshot().segments.map(segment => segment.text).join(''),
     }));
     void run.start({
@@ -408,6 +409,11 @@ export function personalChat(
 
   return {
     sync, load,
+    memoryScope(user: Principal, id: string) {
+      const { owner, assistantId, temporary, conversationId } = owned(user, id);
+      if (temporary || !user.permissions.includes('Assistant.Access')) throw new ChatError(403);
+      return { userId: owner, assistantId, temporary, conversationId };
+    },
     async remove(user: Principal, id: string) {
       const row = readable(user, id);
       if (row.queue.length || [...row.runs.values()].some(run => run.active)) throw new ChatError(409);
