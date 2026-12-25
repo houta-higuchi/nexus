@@ -44,12 +44,12 @@ class ServiceDashboards(unittest.TestCase):
 
         def edges():
             rows = query(api, board, "追踪样本 · HTTP 上下游", start, end)
-            return [row[1:] for row in rows if row[:3] == ["Testing", gateway, iam] and row[4] >= 5]
+            return [row[1:] for row in rows if row[:3] == ["Testing", gateway, iam] and row[4] >= 13]
 
         edge, = wait_for("网关到 IAM 的代理转发", edges)
-        self.assertEqual(edge[:4], [gateway, iam, "http.proxy", 5])
+        self.assertEqual(edge[:4], [gateway, iam, "http.proxy", 13])
         self.assertGreater(edge[4], 0)
-        self.assertAlmostEqual(edge[5], .2)
+        self.assertAlmostEqual(edge[5], 1 / 13)
         rows = query(api, board, "追踪样本 · HTTP 上下游", start, end)
         self.assertIn([iam, auth, "http.client"], [row[1:4] for row in rows])
         samples = query(api, board, "追踪样本 · 最慢入口（秒）", start, end)

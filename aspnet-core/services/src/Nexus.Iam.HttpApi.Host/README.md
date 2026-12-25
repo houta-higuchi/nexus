@@ -2,7 +2,7 @@
 
 ABP 模块入口为 [NexusIamHttpApiHostModule](NexusIamHttpApiHostModule.cs)。
 
-IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 调用。[Program.cs](Program.cs) 装配 ABP、控制器和审计清理任务，管理接口调用 [应用服务](../../../modules/iam/src/Nexus.Iam.Application/README.md)。
+IAM 管理 API 的 ASP.NET Core 宿主，供 IAM Admin 经 [WebGateway](../../../gateways/src/Nexus.WebGateway/README.md) 调用。[Program.cs](Program.cs) 装配 ABP、控制器和审计清理任务，管理接口调用 [应用服务](../../../modules/iam/src/Nexus.Iam.Application/README.md)。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
 
 宿主通过 [Nexus.BackgroundWorkers](../../../framework/src/Nexus.BackgroundWorkers/README.md) 注册 [AuditCleanupJob](BackgroundServices/AuditCleanupJob.cs)，在代码中固定启动即执行、每 24 小时执行和每轮独立事务。单个宿主串行执行，每轮创建新作用域。任务将当前 UTC 时间传给[本地安全历史服务](../../../modules/iam/src/Nexus.Iam.Application/Auditing/SecurityHistoryAppService.cs)。失败回滚并记录任务名和异常类型，下一次按原周期执行。多个实例各自调度。
 

@@ -1,3 +1,4 @@
+using Nexus.Iam.HttpApi.Authorization;
 using Nexus.HttpClients.Requests;
 using Nexus.BackgroundWorkers.Configuration;
 using Nexus.Configuration.Nacos.Extensions;
@@ -50,6 +51,7 @@ public static class IamHost
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         app.MapControllers();
+        app.MapGatewayDecisions();
         return app;
     }
 }

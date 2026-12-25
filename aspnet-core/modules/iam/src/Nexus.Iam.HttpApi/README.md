@@ -16,6 +16,10 @@
 
 [ManifestController](Controllers/Manifests/ManifestController.cs) 在 `/authorization/v1/` 下提供限定发布身份的 PUT 协议。管理端 GET 使用 AdminFilter 校验用户会话，见[清单注册说明](../../../../../docs/iam/authorization/registration.md)。
 
+## 管理路由与预判
+
+[独立协议入口](Controllers/Authorization/GatewayDecisionEndpoints.cs)只接受受信网关调用，限定 IAM 用户模式。目录按已声明的实际管理端点生成。预判及业务请求分别调用 [AdminSession](Controllers/Authorization/AdminSession.cs) 验证用户凭据，共用管理操作授权服务。凭据配置与协议范围见[管理入口接入](../../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
+
 ## 装配和验证
 
 模块入口为 [NexusIamHttpApiModule](NexusIamHttpApiModule.cs)。项目作为类库加载，通过 [Nexus.HttpApi](../../../../framework/src/Nexus.HttpApi/README.md) 的 AddNexusControllers 注册当前程序集。IAM 不启用约定式发布。在 `aspnet-core/` 下执行以下命令。涉及真实宿主的集成测试需按[测试说明](../../test/Nexus.Iam.IntegrationTests/README.md)准备环境。

@@ -6,7 +6,7 @@ namespace Nexus.Iam.Authorization;
 
 public interface IAdminOperationAccess : IAdminAccess
 {
-    Task RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct);
+    Task<IReadOnlySet<string>> RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct);
 
     Task RequireOperationAsync<TContract>(CancellationToken ct, Guid? target = null,
         [CallerMemberName] string operation = "") where TContract : IApplicationService;

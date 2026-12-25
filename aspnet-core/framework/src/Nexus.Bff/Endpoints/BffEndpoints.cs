@@ -38,6 +38,7 @@ public static class BffEndpoints
             var api = new Uri(target);
             if (api.Scheme != "https" || api.AbsolutePath != "/" || api.UserInfo + api.Query + api.Fragment != "")
                 throw new InvalidOperationException("API destination must be a trusted HTTPS origin");
+            if (code == "IAM") app.UseMiddleware<GatewayAuthorizationMiddleware>(api);
             app.MapForwarder("/api/{**path}", api.AbsoluteUri);
         }
     }

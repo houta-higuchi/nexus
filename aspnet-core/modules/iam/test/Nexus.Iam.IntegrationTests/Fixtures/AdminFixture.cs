@@ -76,6 +76,8 @@ public sealed class AdminFixture : IAsyncDisposable
     public IEnumerable<RouteEndpoint> ApiEndpoints() =>
         ((IEndpointRouteBuilder)_api).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
 
+    public HttpMessageHandler ApiHandler() => _api.GetTestServer().CreateHandler();
+
     public HttpClient Api() => _api.GetTestClient();
 
     public HttpMessageHandler IssuerHandler(X509Certificate2? peer = null) =>

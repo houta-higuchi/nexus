@@ -38,20 +38,23 @@ public sealed class AdminAccess : IAdminOperationAccess, ITransientDependency
     public Task RequireAsync(CancellationToken ct, params string[] operations) =>
         CheckAsync(new OperationPermissionAttribute(operations), null, ct);
 
-    public Task RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct) =>
+    public Task<IReadOnlySet<string>> RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct) =>
         CheckAsync(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action), target, ct);
 
     public Task RequireOperationAsync<TContract>(CancellationToken ct, Guid? target, string operation)
         where TContract : IApplicationService =>
         CheckAsync(OperationPermissionAttribute.Find<TContract>(operation), target, ct);
 
-    private async Task CheckAsync(OperationPermissionAttribute? requirement, Guid? target, CancellationToken ct)
+    private async Task<IReadOnlySet<string>> CheckAsync(OperationPermissionAttribute? requirement, Guid? target, CancellationToken ct)
     {
         var id = RequireActor();
         if (requirement == null) throw new AbpAuthorizationException();
 
-        if (await roles.IsActiveAsync(id, ct) && requirement.IsGranted(await PermissionsAsync(id, "IAM", ct)))
-            return;
+        if (await roles.IsActiveAsync(id, ct))
+        {
+            var grants = await PermissionsAsync(id, "IAM", ct);
+            if (requirement.IsGranted(grants)) return grants;
+        }
 
         if (requirement.DeniedAction is { } action)
             await RecordDenialAsync(action, target?.ToString() ?? actor.UserName);

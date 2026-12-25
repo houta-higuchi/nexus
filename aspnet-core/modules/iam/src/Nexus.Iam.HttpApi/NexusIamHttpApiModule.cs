@@ -1,3 +1,4 @@
+using Nexus.Iam.HttpApi.Authorization;
 using Nexus.HttpApi;
 using Nexus.HttpApi.Registration;
 using Volo.Abp.Modularity;
@@ -14,6 +15,9 @@ public class NexusIamHttpApiModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        context.Services.AddScoped<AdminSession>();
+        context.Services.AddSingleton<AdminRoutes>();
+        context.Services.AddScoped<GatewayDecision>();
         context.Services.AddScoped<AdminFilter>();
         context.Services.AddNexusControllers<NexusIamHttpApiModule>();
     }
