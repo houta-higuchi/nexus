@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { request, type Citation, type FileEvidence } from './api';
+
+const props = defineProps<{ runId: string; citation: Citation }>();
+const reader = ref<HTMLDialogElement>();
+const evidence = ref<FileEvidence>();
+const failed = ref(false);
+let revision = 0;
+
+async function open() {
+  const current = ++revision;
+  const id = props.citation.evidenceId;
+  evidence.value = undefined;
+  failed.value = false;
+  reader.value?.showModal();
+  try {
+    const source = await request<FileEvidence>(
+      '/api/ai/runs/' + encodeURIComponent(props.runId) + '/evidence/' + encodeURIComponent(id),
+    );
+    if (source.evidenceId !== id) throw new Error();
+    if (current === revision) evidence.value = source;
+  } catch {
+    if (current === revision) failed.value = true;
+  }
+}
+
+function clear() {
+  revision++;
+  evidence.value = undefined;
+}
+</script>
+
+<template>
+  <button class="citation" :aria-label="'核验引用 ' + citation.number" @click="open">[{{ citation.number }}]</button>
+  <dialog ref="reader" aria-label="核验原文" @close="clear">
+    <div><strong>核验原文</strong><button autofocus @click="reader?.close()">关闭</button></div>
+    <template v-if="evidence">
+      <small>{{ evidence.title }} · {{ evidence.source.versionId }} · {{ evidence.locator.label }}</small>
+      <p><mark>{{ evidence.excerpt }}</mark></p>
+    </template>
+    <p v-else role="status">{{ failed ? '暂时无法核验此引用。' : '正在读取原文…' }}</p>
+  </dialog>
+</template>
+
+<style scoped>
+.citation { margin-left: 5px; padding: 0 7px; font-size: 13px; background: var(--soft); color: var(--accent) }
+dialog { width: min(440px, 90%); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
+dialog::backdrop { background: #0e252862 }
+dialog div { display: flex; align-items: center; justify-content: space-between }
+mark { background: var(--soft); color: var(--ink); padding: 4px 0 }
+</style>

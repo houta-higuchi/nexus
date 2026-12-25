@@ -45,6 +45,7 @@ pnpm --filter @nexus/probe-contracts build
 pnpm --filter @nexus/probe-core build
 pnpm --filter @nexus/agent-runtime build
 pnpm --filter @nexus/tool-core build
+pnpm --filter @nexus/knowledge-core build
 pnpm --filter @nexus/ai-api build
 pnpm build
 pnpm typecheck

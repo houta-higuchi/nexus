@@ -74,6 +74,11 @@ class AssistantController {
     return this.chat.snapshot(request.principal, id);
   }
 
+  @Get('runs/:id/evidence/:evidenceId')
+  evidence(@Req() request: Request, @Param('id') id: string, @Param('evidenceId') evidenceId: string) {
+    return this.chat.evidence(request.principal, id, evidenceId);
+  }
+
   @Get('runs/:id/events')
   events(@Req() request: Request, @Param('id') id: string,
     @Headers('last-event-id') cursor = '0', @Res() reply: FastifyReply) {

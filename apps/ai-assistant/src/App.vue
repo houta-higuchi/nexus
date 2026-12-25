@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import CitationButton from './CitationButton.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
 import { HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
@@ -20,6 +21,11 @@ const selections = [['A'], ['B'], ['A', 'B']].map(ids => ({
   label: '仅 ' + ids.join('、'),
   scope: { mode: 'selectedOnly', files: ids.map(fileId => ({ fileId, versionId: 'v1' })) },
 }));
+selections.push({
+  label: '仅合成设备手册 V3',
+  scope: { mode: 'selectedOnly', files: [{ fileId: 'sample-manual', versionId: 'v3' }] },
+});
+const kinds = { fact: '事实', inference: '推断', gap: '缺证' };
 const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
@@ -323,8 +329,12 @@ onUnmounted(() => closeStream?.());
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
             <div class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
             <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small></strong>
-            <div class="reply" :class="{ running: turn.state === 'Running' }"><span
-              v-for="(segment, index) in turn.segments" :key="index" data-segment>{{ segment.text }}</span></div>
+            <div class="reply" :class="{ running: turn.state === 'Running' }">
+              <span v-for="(segment, index) in turn.segments" :key="index" data-segment :class="{ claim: segment.kind }">
+                <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<CitationButton
+                  v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" />
+              </span>
+            </div>
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>
         </article>

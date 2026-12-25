@@ -3,10 +3,19 @@ export type Assistant = { assistantId: string; name: string; models: Model[] };
 export type Scope = { mode: 'auto' } | {
   mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
 };
+export type Citation = { evidenceId: string; number: number };
+export type FileEvidence = {
+  evidenceId: string; title: string; source: { fileId: string; versionId: string };
+  locator: { kind: 'lines'; label: string; line: number }; excerpt: string;
+};
+type Segment = {
+  text: string; evidenceIds: string[];
+  kind?: 'fact' | 'inference' | 'gap'; citations?: Citation[];
+};
 export type Turn = {
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
   model: Model; scope: Scope; text: string; state: 'Running' | 'Completed' | 'Failed' | 'Cancelled'; additions?: string[];
-  sequence: string; segments: { text: string; evidenceIds: string[] }[];
+  sequence: string; segments: Segment[];
 };
 export type LaunchFile = { fileId: string; versionId: string; title: string };
 export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };

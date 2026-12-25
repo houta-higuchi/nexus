@@ -29,6 +29,9 @@
     },
     {
       "path": "../../modules/tool/core"
+    },
+    {
+      "path": "../../modules/knowledge/core"
     }
   ]
 }
