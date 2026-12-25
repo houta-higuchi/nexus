@@ -1,6 +1,7 @@
 import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
-import { fitHistory, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
-import type { ModelAttempt, Deployment } from '@nexus/model-core';
+import { fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
+import { ModelLimit } from '@nexus/model-contracts';
+import type { ModelAttempt, Deployment, ModelCall, Metering } from '@nexus/model-core';
 import { createAgentModel, modelParts } from './model.js';
 
 const replies = {
@@ -10,16 +11,43 @@ const replies = {
   help: '这里是合成演示环境。\n我可以示范如何准备会议、制定计划或整理写作提纲。',
 };
 
-export type ChatSend = (request: ModelAttempt, signal?: AbortSignal) => Promise<string | Call[]>;
+export type ChatSend = (request: ModelAttempt, signal: AbortSignal | undefined, call: ModelCall) => Promise<string | Call[]>;
+export type ChatTools = (question: Question, record: (summary: string) => void) => RuntimeTool[] | (() => RuntimeTool[]);
 
-export type ChatTools = (question: Question) => RuntimeTool[];
-
-const synthetic: ChatSend = async request => {
-  const { text } = JSON.parse(request.parts.at(-1)!.content);
+function sampleResponse({ parts }: ModelAttempt): string | Call[] {
+  const current = parts.findLastIndex(part => part.kind === 'user');
+  const text: string = JSON.parse(parts[current]!.content).text;
+  const declarations = parts.find(part => part.kind === 'tools');
+  const available: string[] = declarations ? JSON.parse(declarations.content).map((t: RuntimeTool) => t.name) : [];
+  const results = parts.slice(current + 1).filter(p => p.kind === 'result');
+  const previous = parts.slice(0, current).findLast(p => p.kind === 'assistant');
+  const followUp = available.includes('manual_query') && previous?.content.includes('合成设备 E001 实测');
+  if (available.includes('device_query') && (followUp || /E[0-9]{3}|设备/.test(text)) && !results.length) {
+    const code = text.match(/E[0-9]{3}/)?.[0] ?? 'E001';
+    return [{ name: 'device_query', id: 'measure', args: {
+      code, from: '2026-01-01T00:00:00Z', to: '2026-01-06T00:00:00Z',
+    } }];
+  }
+  if (available.includes('manual_query') && results.length === 1) {
+    const result = JSON.parse(results[0]!.content);
+    if (result.name === 'device_query' && !result.failed && JSON.parse(result.text).data?.code === 'E001') {
+      return [{ name: 'manual_query', id: 'compare', args: {} }];
+    }
+  }
   if (/会议|开会/.test(text)) return replies.meeting;
   if (/计划|目标/.test(text)) return replies.plan;
-  if (/写|提纲|总结/.test(text) || request.parts[0]?.content.includes('写作')) return replies.writing;
+  if (/写|提纲|总结/.test(text) || parts[0]?.content.includes('写作')) return replies.writing;
   return replies.help;
+}
+
+const synthetic: ChatSend = async (request, _signal, call) => {
+  const answer = sampleResponse(request);
+  // 合成模型按 UTF-8 字节计数，保持与输入窗口一致。
+  call.report({
+    inputTokens: Buffer.byteLength(JSON.stringify(request.parts)),
+    outputTokens: Buffer.byteLength(JSON.stringify(answer)),
+  });
+  return answer;
 };
 
 function messages({ text, answer }: HistoryItem): Message[] {
@@ -40,13 +68,16 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(send: ChatSend = synthetic, provideTools?: ChatTools): Execute {
+export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools): Execute {
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, assistantId, text } = question;
-    const tools = provideTools?.(question) ?? [];
+    const progress = queryProgress();
+    const provider = question.scope.mode === 'auto' ? provideTools?.(question, progress.record) : undefined;
+    let tools: RuntimeTool[] = Array.isArray(provider) ? provider : [];
     let rounds = 0;
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
+      metering: { ledger, userId: question.userId, runId: question.runId, reserveTokens: 32_000 },
       routes: [
         { purpose: 'inference', selection: 'auto', deployments: ['sample-fast', 'sample-pro'] },
         { purpose: 'inference', selection: 'fast', deployments: ['sample-fast'] },
@@ -56,15 +87,18 @@ export function chatExecutor(send: ChatSend = synthetic, provideTools?: ChatTool
       classify: () => 'Restricted',
       authorized: id => deployments.some(item => item.id === id),
       notify() {},
-      async send(request, abort) {
-        if (++rounds > 32) throw new Error('超出轮次上限');
-        const answer = await send(request, abort);
+      async send(request, abort, call) {
+        const answer = await send(request, abort, call);
+        call.firstToken();
         if (Array.isArray(answer)) {
-          if (!answer.length || answer.length > 8 || answer.some(call => !tools.some(t => t.name === call.name))) {
-            throw new Error('工具不可用');
+          if (!answer.length || answer.length > 8 || Buffer.byteLength(JSON.stringify(answer)) > 2048 ||
+            answer.some(call => typeof call?.id !== 'string' || !call.id || !call.args ||
+              typeof call.args !== 'object' || Array.isArray(call.args) || !tools.some(t => t.name === call.name))) {
+            return progress.stop('工具不可用或调用参数超过限制');
           }
-          return answer;
+          return progress.accept(answer) ? answer : '已停止。';
         }
+        if (progress.projected) return '已核对。';
         // 合成环境只投影预先批准的示例，真实企业陈述必须另走证据核验。
         if (!Object.values(replies).includes(answer)) throw new Error('回答未核验');
         return answer;
@@ -88,16 +122,30 @@ export function chatExecutor(send: ChatSend = synthetic, provideTools?: ChatTool
       selected.push({ role: 'user', text: '仅使用以下合成资料 ' + JSON.stringify(resources) });
     }
     await runAgent(text, {
-      context: () => ({ instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。', tools }),
-      model(request, abort) {
+      context() {
+        if (typeof provider === 'function') tools = provider();
+        return { instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。', tools };
+      },
+      async model(request, abort) {
+        if (progress.stopped) return '已停止。';
+        if (++rounds > 32) return progress.stop('已达到模型轮次上限');
         const current = [...selected, ...request.messages];
         const fixed = modelParts({ ...request, messages: current });
-        const history = fitHistory(question, target.maxInputBytes - 2048, Buffer.byteLength(JSON.stringify(fixed)), measure);
-        return model({ ...request, messages: [...history.flatMap(messages), ...current] }, abort);
+        const bytes = Buffer.byteLength(JSON.stringify(fixed));
+        const limit = target.maxInputBytes - 2048;
+        if (progress.projected && bytes > limit) return progress.stop('已达到模型输入上限');
+        const history = fitHistory(question, limit, bytes, measure);
+        try {
+          return await model({ ...request, messages: [...history.flatMap(messages), ...current] }, abort);
+        } catch (error) {
+          if (error instanceof ModelLimit) return progress.stop('已达到模型调用限额');
+          throw error;
+        }
       },
       onEvent(event) {
-        if (event.type === 'text' && event.text) emit(event.text);
+        if (!progress.projected && event.type === 'text' && event.text) emit(event.text);
       },
     }, { signal, drainSteering });
+    for (const summary of progress.segments()) emit(summary + '\n');
   };
 }

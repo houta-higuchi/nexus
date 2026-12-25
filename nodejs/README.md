@@ -104,3 +104,9 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-concurrency=1 modules/model/co
 ## AI Admin 只读能力目录
 
 构建后执行 `node --test services/ai-api/test/admin.test.mjs` 验证 [NestJS 管理入口](services/ai-api/src/admin.ts)。`createAdminApp({ session, catalog })` 接受独立管理会话校验器和当前 Local 目录，逐次检查入口与读取权限。仅 `node services/ai-api/test/admin-demo.mjs` 显式提供本地合成登录，见[运行说明](../apps/ai-admin/README.md)和[工具契约](../docs/ai/tool/openapi.yaml)。默认宿主不开放管理操作。
+
+## 受控多轮查询
+
+在此目录构建后执行 `node --test modules/tool/core/test/summary.test.mjs services/ai-api/test/multi-turn.test.mjs`。显式的回环 BFF 演示见[助手说明](../apps/ai-assistant/README.md)。[合成工具设计](../docs/ai/tool/design.md)说明样本和范围。
+
+`createAssistantApp` 在每个 Run 通过受信的 `tools` 选项装配工具，接受固定列表或每轮重新发现的函数。`syntheticChatTools` 限制演示账号和助手，只允许目录内已核验的合成摘要进入回答。真实站点默认不启用。共享的 `ledger` 按主体、Run、轮次和尝试记账，可在宿主注入额度。合成模型以 UTF-8 字节模拟 Token，不代表供应商计量。

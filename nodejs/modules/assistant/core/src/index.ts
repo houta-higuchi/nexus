@@ -1,3 +1,4 @@
+export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
 import { Run, type Execute, type Scope } from './run.js';
 export { fitHistory, type HistoryItem } from './context.js';

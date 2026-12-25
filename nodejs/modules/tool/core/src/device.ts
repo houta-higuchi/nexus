@@ -51,6 +51,24 @@ export async function syntheticDevices(query: Query, invocation: Invocation) {
   return { records, missing, rule: { ...rule } };
 }
 
+function describe(query: Query, response: Awaited<ReturnType<typeof syntheticDevices>>) {
+  const { records, missing, rule } = response;
+  const period = query.from + ' 至 ' + query.to + '（不含终点）';
+  const readings = records.slice(0, 5).map(r =>
+    r.at + ' ' + r.celsius + '℃（' + (r.exceeded ? '超限' : '未超限') + '）');
+  const failed = missing.length;
+  const lines = [
+    '合成设备 ' + query.code + ' 实测，' + period,
+    readings.join('、') || '没有可用测量。',
+    '设备固定规则 ' + rule.id + '，大于 ' + rule.limitCelsius + '℃ 判为超限。',
+    '预期 ' + (records.length + failed) + ' 条，成功 ' + records.length + ' 条，排除 0 条，失败 ' + failed + ' 条。',
+  ];
+  if (records.length > readings.length) lines.push('仅列前 5 条。');
+  if (failed) lines.push('缺失 ' + failed + ' 条，' + missing.slice(0, 5).join('、') + (failed > 5 ? ' 等。' : '。'),
+    '判断仅限已测数据，无法判断整个时段。可补齐记录后再查。');
+  return lines.join('\n');
+}
+
 export function deviceQuery(query = syntheticDevices): LocalTool {
   return {
     definition: {
@@ -78,7 +96,7 @@ export function deviceQuery(query = syntheticDevices): LocalTool {
       const failed = missing.length;
       return {
         status: failed ? 'partial' : 'success',
-        summary: failed ? '已读取 ' + succeeded + ' 条，缺失 ' + failed + ' 条' : '已读取 ' + succeeded + ' 条',
+        summary: describe({ code, from, to }, response),
         coverage: { expected: succeeded + failed, succeeded, failed, excluded: 0, missing },
         data: { code, from, to, records, rule },
       };
