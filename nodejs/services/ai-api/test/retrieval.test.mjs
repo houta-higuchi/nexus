@@ -56,9 +56,12 @@ let index, close;
 before(async () => {
   let db;
   if (process.env.NEXUS_R2_TEST_URL) {
-    const { Pool } = await import('pg');
-    db = new Pool({ connectionString: process.env.NEXUS_R2_TEST_URL, max: 3, statement_timeout: 5000 });
-    close = () => db.end();
+    const { default: postgres } = await import('postgres');
+    const sql = postgres(process.env.NEXUS_R2_TEST_URL, {
+      max: 3, connection: { statement_timeout: 5000 }, onnotice() {},
+    });
+    db = { query: async (text, params = []) => ({ rows: await sql.unsafe(text, params) }) };
+    close = () => sql.end();
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
     const { vector } = await import('@electric-sql/pglite-pgvector');

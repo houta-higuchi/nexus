@@ -1,3 +1,4 @@
+import type { StopReason } from './query.js';
 import { EvidenceBook, type VerifiedClaim } from './evidence.js';
 import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
@@ -18,6 +19,13 @@ export type Scope = { mode: 'auto' } | {
   files: Version[];
 };
 export type Turn = { runId: string; text: string; answer: string };
+export interface ToolAttempt {
+  turn: number;
+  name: string;
+  version: string;
+  durationMs: number;
+  outcome: string;
+}
 export type Question = {
   evidence: EvidenceBook;
   userId: string;
@@ -32,12 +40,23 @@ export type Question = {
   verifyLaunch?(): void;
   history: Turn[];
   filtered: number;
+  recordStop(code: StopReason): void;
+  recordTool(attempt: ToolAttempt): void;
   recordContext(snapshot: ContextSnapshot): void;
   temporary: boolean;
 };
 export type Execute = (question: Question, emit: (approved: string | VerifiedClaim) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
-type State = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
+export interface TaskProgress {
+  state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
+  reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'version' | 'noMatch';
+  stage?: 'parse' | 'index';
+  outputMessageId?: string;
+  additions: string[];
+  result?: string;
+}
+
+type State = 'Running' | TaskProgress['state'];
 export type Segment = { text: string; evidenceIds: string[] } | VerifiedClaim;
 export interface Frame {
   sequence: string;
@@ -48,6 +67,8 @@ export interface Frame {
 export class Run {
   readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
   readonly evidence: EvidenceBook;
+  stopReason?: StopReason;
+  readonly tools: ToolAttempt[] = [];
   readonly contexts: ContextSnapshot[] = [];
   private readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
   private readonly subscribers = new Set<(frame: Frame) => void>();
@@ -81,6 +102,36 @@ export class Run {
     if (this.segments.some(segment => segment.evidenceIds.includes(id))) return this.evidence.locate(id);
   }
 
+  citedSources() {
+    const ids = new Set(this.segments.flatMap(segment => segment.evidenceIds));
+    return [...ids].map(evidenceId => {
+      const { fileId, versionId } = this.evidence.locate(evidenceId)!.source;
+      return { evidenceId, fileId, versionId };
+    });
+  }
+
+  accepted?: Promise<Run['ref']>;
+  durable = false;
+  private reason?: TaskProgress['reason'];
+  private stage?: 'parse' | 'index';
+
+  get active() {
+    return this.state === 'Running' || this.state === 'WaitingForUser' || this.state === 'WaitingForTask';
+  }
+
+  restore(data: TaskProgress, revision: number) {
+    if (this.durable && this.sequence > revision + 1) return;
+    this.durable = true;
+    this.sequence = revision + 1;
+    this.state = data.state;
+    this.reason = data.reason;
+    this.stage = data.stage;
+    this.outputMessageId = data.outputMessageId;
+    this.additions.splice(0, this.additions.length, ...data.additions);
+    this.segments.length = 0;
+    if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
+  }
+
   get effectiveText() {
     return [this.text, ...this.additions].join('\n');
   }
@@ -99,6 +150,7 @@ export class Run {
 
   snapshot() {
     return structuredClone({
+      ...this.durable && { stage: this.stage, reason: this.reason, retryable: this.reason === 'unavailable' },
       ...this.ref, state: this.state, sequence: String(this.sequence),
       segments: this.segments, additions: this.additions, outputMessageId: this.outputMessageId,
     });

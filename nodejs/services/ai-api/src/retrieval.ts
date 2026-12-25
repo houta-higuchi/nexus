@@ -1,3 +1,4 @@
+import { observeAttempt } from './telemetry.js';
 import type { RuntimeTool } from '@nexus/agent-runtime';
 import type { Question } from '@nexus/assistant-core';
 import type { createRetrievalIndex } from '@nexus/knowledge-core';
@@ -18,16 +19,23 @@ export function retrievalTool(
   if (!verifyKnowledge || !knowledgeMembers) throw new Error('检索范围不可确认');
   const { index, embedding, rerank } = provide({ userId, assistantId, runId, scope });
 
-  function session(purpose: 'embedding' | 'rerank', options: Options) {
+  const session = (purpose: 'embedding' | 'rerank', options: Options) => {
     return createModelSession({
       ...options, purpose, metering: { userId, runId, ledger, reserveTokens: 32_000 },
-      send(request, signal, call) {
+      async send(request, signal, call) {
         // 排队和重试期间可能撤权。每次实际发送时都要重新确认。
-        question.verifyKnowledge!();
-        return options.send(request, signal, call);
+        verifyKnowledge();
+        const start = performance.now();
+        let result;
+        try {
+          result = await options.send(request, signal, call);
+          return result;
+        } finally {
+          observeAttempt('model', result !== undefined, performance.now() - start);
+        }
       },
     });
-  }
+  };
 
   return {
     name: 'searchKnowledge', description: '按用户原问题在本轮获准的知识库内检索，返回可引用的原文。',

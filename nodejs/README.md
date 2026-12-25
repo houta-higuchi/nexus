@@ -86,6 +86,19 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-concurrency=1 modules/model/co
 
 `createApp(probe, setup)` 在每个请求中向 `setup` 提供设备工具。测试注入本地模型、逐轮上下文和事件接收器后，`POST /probe/agent` 接受与 `/probe` 相同的编号，返回完整合成答案。默认启动不提供受控模型，该路径返回 404。此处只观察进程内事件，未对外推送模型文本。见[原型记录](../docs/ai/assistant/changes/0006-02-pi.md)。
 
+## 持久读取任务
+
+在 `nodejs/` 构建 ai-api 后，准备专用的临时 PostgreSQL 16 数据库，设置 `ASSISTANT_TEST_DB` 为连接 URL。迁移使用专属 `assistant` Schema，演示用户需要在隔离数据库中建 Schema 及读写本模块表的权限。仅使用合成数据库，测试会保留任务，测试后销毁该临时实例。未设置变量时需要数据库的测试会跳过。
+
+```sh
+node --test --test-concurrency=1 packages/agent-runtime/test/continue.test.mjs modules/assistant/core/test/tasks.test.mjs services/ai-api/test/tasks.test.mjs
+node services/ai-api/test/demo.mjs 3001 tasks
+# 另一个终端，使用相同的数据库
+node services/ai-api/test/task-worker.mjs
+```
+
+启动后见[浏览器步骤](../apps/ai-assistant/README.md)。默认回环演示和真实站点均不启用任务存储。`openReadTasks(url)` 由 Assistant Core 导出，显式调用 `migrate()` 建表，关闭时调用 `close()`。宿主用 `createAssistantApp({ session, readTasks: { store, plan, visible } })` 装配。Worker 调用 `store.notify(worker, call)` 处理共享需求的通知，省略 call 可扫描未决记录，`store.reconcile(worker, runId)` 处理单项。宿主提供 `check`、`lookup`、`resume` 端口，分别核验最新身份、范围、预算与补充条件，按原版本查询就绪结果，以及返回已核验的答复。见[合成装配](services/ai-api/test/task-demo.mjs)。
+
 ## Pi 断点恢复原型
 
 构建后执行 `node --test packages/agent-runtime/test/resume.test.mjs`。测试通过 [openReadProbe](packages/agent-runtime/src/resume.ts) 装配 Pi 和受控模型。仅在临时目录使用 Node.js 内置 SQLite，进程退出后新实例可以重新打开同一检查点。测试结束删除临时样本。默认 HTTP 宿主不启用该原型。
@@ -133,3 +146,18 @@ const assistant = await createAssistantApp({ session, send, tools });
 在本目录构建 Knowledge 与 AI API 后，运行 `node --test services/ai-api/test/retrieval.test.mjs`。默认通过 PGlite 在内存中运行 PostgreSQL 与 pgvector。复验独立数据库时，将 `NEXUS_R2_TEST_URL` 设为隔离的临时 PostgreSQL 连接串，使用已提供 vector 扩展的实例。测试会启用扩展、创建 knowledge 表和合成数据，使用新租户隔离每次运行。仅使用可在测试后整体回收的数据库。
 
 [受控装配与 R2 样本](services/ai-api/test/retrieval.test.mjs)演示如何用 `migrateRetrieval(db)` 建表，通过 `createRetrievalIndex` 绑定租户、代次、模型空间及维度，按解析行和所属条目写入指定版本。数据库客户端由宿主传入，应设置语句超时。正常检索只需读权限。向 `createAssistantApp` 同时传入 `knowledge` 与 `retrieval` 后，仅选库的请求启用 [Pi 检索工具](services/ai-api/src/retrieval.ts)。默认启动不配置数据库。见[查询和降级规则](../docs/ai/knowledge/retrieval.md)。
+
+## 合成反馈与诊断
+
+按[反馈契约](../docs/ai/assistant/openapi.yaml)使用 Vue 提交反馈，从独立管理入口 `GET /api/ai-admin/feedback/{feedbackId}` 查看诊断。需要在同一进程显式共享存储，双方传入各自受信会话校验器。默认回环演示仅提供提交。管理权限和保留范围见[评测设计](../docs/ai/evaluation/design.md)。
+
+```ts
+import { createFeedbackStore } from '@nexus/evaluation-core';
+import { createAssistantApp, createAdminApp } from '@nexus/ai-api';
+
+const feedback = createFeedbackStore();
+const assistant = await createAssistantApp({ session: assistantSession, feedback });
+const admin = await createAdminApp({ session: adminSession, feedback });
+```
+
+构建后执行 `OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/evaluation/core/test/*.test.mjs services/ai-api/test/feedback.test.mjs scripts/check-telemetry.test.mjs` 检查按轮追踪、敏感标记隔离、授权和遥测声明。演示不对接生产身份、资料或遥测平台。

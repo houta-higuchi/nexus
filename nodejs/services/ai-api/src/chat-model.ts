@@ -4,6 +4,7 @@ import { alarmInference, fitHistory, queryProgress, type Execute, type Question,
 import { ModelLimit } from '@nexus/model-contracts';
 import type { ModelAttempt, Deployment, ModelCall, Metering } from '@nexus/model-core';
 import { retrievalTool, type ChatRetrieval } from './retrieval.js';
+import { observeAttempt } from './telemetry.js';
 import { createAgentModel, modelParts } from './model.js';
 
 const replies = {
@@ -14,7 +15,38 @@ const replies = {
 };
 
 export type ChatSend = (request: ModelAttempt, signal: AbortSignal | undefined, call: ModelCall) => Promise<string | Call[]>;
-export type ChatTools = (question: Question, record: (summary: string) => void) => RuntimeTool[] | (() => RuntimeTool[]);
+type ChatTool = RuntimeTool & { version?: string };
+export type ChatTools = (question: Question, record: (summary: string) => void) => ChatTool[] | (() => ChatTool[]);
+
+const failureCodes = new Set(['invalid_input', 'invalid_output', 'denied', 'unavailable',
+  'duplicate', 'budget_exceeded', 'unknown', 'timeout', 'cancelled']);
+
+function traceTool(tool: ChatTool, question: Question, turn: number): RuntimeTool {
+  return {
+    ...tool,
+    async execute(input, id, signal) {
+      const start = performance.now();
+      let outcome = 'unknown';
+      try {
+        const text = await tool.execute(input, id, signal);
+        outcome = 'success';
+        if (tool.version) {
+          // 目录工具返回 ToolResult。仅接受已知结果码，不记录调用方提供的标识、参数或正文。
+          try {
+            const result = JSON.parse(text);
+            if (result?.status === 'failed') outcome = failureCodes.has(result.code) ? result.code : 'unknown';
+            else if (result?.status === 'partial') outcome = 'partial';
+          } catch { outcome = 'invalid_output'; }
+        }
+        return text;
+      } finally {
+        const durationMs = performance.now() - start;
+        observeAttempt('tool', outcome === 'success' || outcome === 'partial', durationMs);
+        question.recordTool({ name: tool.name, version: tool.version ?? 'unknown', turn, outcome, durationMs });
+      }
+    },
+  };
+}
 
 function sampleResponse({ parts }: ModelAttempt): string | Call[] {
   const current = parts.findLastIndex(part => part.kind === 'user');
@@ -92,7 +124,7 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
 export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools, retrieval?: ChatRetrieval): Execute {
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, assistantId, text } = question;
-    const progress = queryProgress();
+    const progress = queryProgress(question.recordStop);
     const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
     const manual = !question.launchFiles && files?.some(file =>
       file.fileId === sampleManual.fileId && file.versionId === sampleManual.versionId);
@@ -101,7 +133,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
       ? retrievalTool(retrieval, question, ledger, () => { degraded = true; }) : undefined;
     const grounded = !!search || manual;
     const provider = question.scope.mode === 'auto' ? provideTools?.(question, progress.record) : undefined;
-    let tools: RuntimeTool[] = Array.isArray(provider) ? provider : [];
+    let tools: ChatTool[] = Array.isArray(provider) ? provider : [];
     let rounds = 0;
     const model = createAgentModel({
       revision: 'demo-v1', deployments, selection,
@@ -118,7 +150,13 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
       async send(request, abort, call) {
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
-        const answer = await send(request, abort, call);
+        const start = performance.now();
+        let answer;
+        try {
+          answer = await send(request, abort, call);
+        } finally {
+          observeAttempt('model', answer !== undefined, performance.now() - start);
+        }
         call.firstToken();
         if (Array.isArray(answer)) {
           if (!answer.length || answer.length > 8 || Buffer.byteLength(JSON.stringify(answer)) > 2048 ||
@@ -141,10 +179,10 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
       selected.push({ role: 'user', text: '本轮获准的合成文件版本 ' + JSON.stringify(question.knowledgeMembers) });
     }
     if (search) {
-      tools.push(search);
+      tools.push({ ...search, version: '1' });
     } else if (manual) {
       tools.push({
-        name: 'readAlarmLimit', description: '在合成设备手册 V3 中按用户提问的报警编号查找温度上限',
+        name: 'readAlarmLimit', version: '1', description: '在合成设备手册 V3 中按用户提问的报警编号查找温度上限',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
         async execute(_input, id) {
           question.verifyKnowledge?.();
@@ -157,7 +195,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
         ...file, title: file.fileId === 'A' ? 'sample-alpha' : 'sample-bravo',
       }));
       tools.push({
-        name: 'readSelected', description: '读取本轮明确选中的合成样本',
+        name: 'readSelected', version: '1', description: '读取本轮明确选中的合成样本',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
         async execute() {
           question.verifyLaunch?.();
@@ -172,7 +210,10 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     const draft = await runAgent(text, {
       context() {
         if (typeof provider === 'function') tools = provider();
-        return { instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。', tools };
+        return {
+          instructions: assistantId === 'writer' ? '请提供写作提纲。' : '请回答通用问题。',
+          tools: tools.map(tool => traceTool(tool, question, rounds + 1)),
+        };
       },
       async model(request, abort) {
         if (progress.stopped) return '已停止。';

@@ -22,7 +22,7 @@ Knowledge 模块、AI API 受控装配和集成测试、受影响的现行文档
 
 ## 影响分析
 
-Knowledge 仅新增 `@nexus/model-contracts` 工作区依赖，数据库连接由外部装配。AI API 开发依赖引入 PGlite 及 pgvector 进行无服务回归、pg 用于独立 PostgreSQL 复验。默认宿主不启用检索，只处理隔离合成数据。
+Knowledge 仅新增 `@nexus/model-contracts` 工作区依赖，数据库连接由外部装配。AI API 开发依赖引入 PGlite 及 pgvector 进行无服务回归，合并集成分支后复用工作区已选的 postgres 3.4.7 连接独立 PostgreSQL。默认宿主不启用检索，只处理隔离合成数据。
 
 ## 最终实施结果
 
@@ -52,3 +52,5 @@ node --test --test-isolation=none services/ai-api/test/retrieval.test.mjs
 ```
 
 R2 采用五维合成语义特征和受控重排，无生产质量、吞吐量或时延结论。真实 IAM 委派和 File 逐版本授权仍为 **BLOCKED**。本票仅覆盖 T14 的混合检索部分，不覆盖换代与回退。
+
+合并 `6792f52` 后保留任务恢复与反馈诊断，检索工具及模型发送沿用安全遥测。独立数据库测试改用集成分支已有的 postgres 3.4.7，去除最初的 pg 开发依赖。驱动对已编码 JSON 自动序列化导致数组被识别为字符串，改以 text 接收绑定参数后显式转 jsonb。重新执行构建、类型和依赖检查，配置 `ASSISTANT_TEST_DB` 指向临时 PostgreSQL，在上述回归命令末尾加入 `scripts/check-telemetry.test.mjs`，63 项全部通过。独立 PostgreSQL 的 4 项复验全部通过。

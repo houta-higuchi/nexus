@@ -16,6 +16,7 @@ const launches = process.argv[3] === 'files' ? syntheticLaunches((sub, file) => 
   return samples.find(s => s.fileId === file.fileId && s.versionId === file.versionId)?.title;
 }) : undefined;
 const app = await createAssistantApp({
+  readTasks: process.argv[3] === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
   knowledge,
   launches,
   tools: syntheticChatTools([...users.keys()]),

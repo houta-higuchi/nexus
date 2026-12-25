@@ -116,13 +116,13 @@ export function createRetrievalIndex(db: Database, options: {
     signal?.throwIfAborted();
     await db.query(`INSERT INTO knowledge.chunks
       SELECT $1, $2, $3, line, section, source, codes, terms, embedding::vector
-      FROM jsonb_to_recordset($4::jsonb) AS t(
+      FROM jsonb_to_recordset($4::text::jsonb) AS t(
         line int, section text, source jsonb, codes text[], terms text[], embedding text)
       ON CONFLICT DO NOTHING`, [space, metadata.fileId, metadata.versionId, JSON.stringify(rows)]);
   }
 
   const scoped = `FROM knowledge.chunks c
-    JOIN jsonb_to_recordset($2::jsonb) AS v("fileId" text, "versionId" text)
+    JOIN jsonb_to_recordset($2::text::jsonb) AS v("fileId" text, "versionId" text)
       ON file_id = v."fileId" AND version_id = v."versionId"
     WHERE space = $1`;
 
@@ -130,7 +130,7 @@ export function createRetrievalIndex(db: Database, options: {
     const codes = identifiers(rewritten);
     const terms = lexical(rewritten);
     const scope = authorized(query);
-    const exactFilter = 'codes @> ARRAY(SELECT jsonb_array_elements_text($3::jsonb))';
+    const exactFilter = 'codes @> ARRAY(SELECT jsonb_array_elements_text($3::text::jsonb))';
     async function select(match: string[], condition: string, order: string, param?: string) {
       const args = [space, scope.json, JSON.stringify(match)];
       if (param !== undefined) args.push(param);
@@ -138,7 +138,7 @@ export function createRetrievalIndex(db: Database, options: {
         ORDER BY ${order}, file_id COLLATE "C", version_id COLLATE "C", line LIMIT 20`, args);
       return result.rows.map(row => row.source as Source);
     }
-    const wanted = 'ARRAY(SELECT jsonb_array_elements_text($4::jsonb))';
+    const wanted = 'ARRAY(SELECT jsonb_array_elements_text($4::text::jsonb))';
     const encoded = vector(query.embedding, 'user', rewritten, query.signal);
     function channels(match: string[]) {
       return Promise.all([

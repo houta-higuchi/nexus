@@ -91,6 +91,18 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
     assert.equal(await second.evaluate(async path => (await fetch(path)).status, url), 404);
   }
   assert.equal(await page.getByRole('button', { name: '编辑提问' }).count(), 1);
+  const feedback = page.getByRole('button', { name: '反馈问题' });
+  assert.equal(await feedback.count(), 1);
+  await feedback.click();
+  await page.getByLabel('错误类别').selectOption('incomplete');
+  await page.getByLabel('修正建议').fill('请说明主持人。');
+  const postedFeedback = page.waitForResponse(r => r.url().endsWith('/runs/' + ref.runId + '/feedback'));
+  await page.getByRole('button', { name: '提交反馈' }).click();
+  const receipt = await postedFeedback;
+  assert.equal(receipt.status(), 201);
+  assert.equal(receipt.request().postDataJSON().category, 'incomplete');
+  assert.equal(receipt.request().postDataJSON().correction, '请说明主持人。');
+  await page.getByRole('status').filter({ hasText: (await receipt.json()).feedbackId }).waitFor();
   await page.getByRole('button', { name: '编辑提问' }).click();
   assert.equal(await page.getByLabel('输入问题').inputValue(), '准备会议');
   await page.getByLabel('合成资料范围').selectOption({ label: '仅 A' });

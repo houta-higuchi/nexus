@@ -6,9 +6,10 @@ import {
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ChatError, memoryChatStore, personalChat, type KnowledgeDirectory, type Principal, type syntheticLaunches } from '@nexus/assistant-core';
+import { ChatError, memoryChatStore, personalChat, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
+import { createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { ChatRetrieval } from './retrieval.js';
 import type { Session } from './session.js';
@@ -46,7 +47,23 @@ class ChatErrors implements ExceptionFilter {
 @UseGuards(SessionGuard)
 @UseFilters(ChatErrors)
 class AssistantController {
-  constructor(@Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>) {}
+  constructor(
+    @Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>,
+    @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
+    @Inject('Ledger') private readonly ledger: Metering['ledger'],
+  ) {}
+
+  @Get('tasks')
+  tasks(@Req() request: Request) {
+    return this.chat.list(request.principal);
+  }
+
+  @Post('tasks/:id/ack')
+  @HttpCode(204)
+  async ack(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
+    await this.chat.ack(request.principal, id);
+  }
 
   @Get('assistants')
   assistants(@Req() request: Request) {
@@ -60,19 +77,39 @@ class AssistantController {
 
   @Post('conversations/:id/messages')
   @HttpCode(202)
-  submit(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+  async submit(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    await this.chat.sync(request.principal, id);
     return this.chat.submit(request.principal, id, body);
   }
 
   @Post('runs/:id/commands')
   @HttpCode(202)
-  command(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+  async command(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    await this.chat.sync(request.principal, id);
     return this.chat.command(request.principal, id, body, request.renew);
   }
 
   @Get('runs/:id')
-  snapshot(@Req() request: Request, @Param('id') id: string) {
+  async snapshot(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
     return this.chat.snapshot(request.principal, id);
+  }
+
+  @Post('runs/:id/feedback')
+  async report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    await this.chat.sync(request.principal, id);
+    const target = this.chat.feedbackTarget(request.principal, id);
+    const models = this.ledger.records(id).map(call => ({
+      id: call.id, turn: call.turn, attempt: call.attempt, purpose: call.purpose,
+      model: call.model, deployment: call.deployment, revision: call.revision, outcome: call.outcome,
+      durationMs: call.durationMs, priceRevision: call.price?.revision,
+      costSource: call.costSource, costMicros: call.costMicros, usage: call.usage,
+    }));
+    const result = this.feedback.submit({ ...target, models }, body);
+    if (result === 'invalid') throw new ChatError(400);
+    if (result === 'conflict') throw new ChatError(409);
+    if (result === 'full') throw new ChatError(503);
+    return result;
   }
 
   @Get('runs/:id/evidence/:evidenceId')
@@ -81,8 +118,9 @@ class AssistantController {
   }
 
   @Get('runs/:id/events')
-  events(@Req() request: Request, @Param('id') id: string,
+  async events(@Req() request: Request, @Param('id') id: string,
     @Headers('last-event-id') cursor = '0', @Res() reply: FastifyReply) {
+    await this.chat.sync(request.principal, id);
     const events = this.chat.observe(request.principal, id, cursor);
     reply.hijack();
     const stream = reply.raw;
@@ -97,7 +135,8 @@ class AssistantController {
   }
 
   @Get('conversations/:id')
-  read(@Req() request: Request, @Param('id') id: string) {
+  async read(@Req() request: Request, @Param('id') id: string) {
+    await this.chat.sync(request.principal, id);
     return this.chat.read(request.principal, id);
   }
 }
@@ -107,11 +146,13 @@ class AssistantModule {}
 
 export function createAssistantApp(options: {
   session: Session;
+  feedback?: ReturnType<typeof createFeedbackStore>;
   knowledge?: KnowledgeDirectory;
   retrieval?: ChatRetrieval;
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
+  readTasks?: ReadTasks;
   ledger?: Metering['ledger'];
   https?: { key: Buffer; cert: Buffer };
 }) {
@@ -125,10 +166,15 @@ export function createAssistantApp(options: {
     module: AssistantModule,
     controllers: [AssistantController],
     providers: [
+      { provide: 'Feedback', useValue: options.feedback ?? createFeedbackStore() },
+      { provide: 'Ledger', useValue: ledger },
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
-        useFactory: () => personalChat(chatExecutor(ledger, options.send, options.tools, options.retrieval), store, options.launches, options.knowledge),
+        useFactory: () => personalChat(
+          chatExecutor(ledger, options.send, options.tools, options.retrieval),
+          store, options.launches, options.knowledge, options.readTasks,
+        ),
       },
     ],
   }, adapter, { logger: false, abortOnError: false });
