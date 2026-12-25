@@ -1,3 +1,4 @@
+using Nexus.DataProtection.Configuration;
 using Nexus.Iam.HttpApi.Authorization;
 using Nexus.HttpClients.Requests;
 using Nexus.BackgroundWorkers.Configuration;
@@ -26,6 +27,9 @@ public static class IamHost
         var builder = WebApplication.CreateBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         await builder.Configuration.AddNacosAsync(cancellationToken);
+        if (builder.Configuration.GetSection("Authorization:MachineExecutors").GetChildren()
+            .Any(e => e["TaskApi"] != null && (e["Worker"] != null || e["Source"] != null)))
+            builder.AddNexusDataProtection("Nexus.Iam.UserTasks");
         builder.Host.UseAutofac();
         builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10), bufferResponse: true)
             .ConfigurePrimaryHttpMessageHandler(() =>

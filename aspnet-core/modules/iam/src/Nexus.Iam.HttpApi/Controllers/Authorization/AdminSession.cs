@@ -17,7 +17,7 @@ internal sealed class AdminSession
         this.clients = clients;
     }
 
-    public async Task<int> AuthenticateAsync(HttpContext http, string? authorization)
+    public async Task<int> AuthenticateAsync(HttpContext http, string? authorization, string application = "IAM")
     {
         var ct = http.RequestAborted;
         if (!AuthenticationHeaderValue.TryParse(authorization, out var token)
@@ -30,7 +30,7 @@ internal sealed class AdminSession
         try
         {
             using var client = clients.CreateClient("Issuer");
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "auth/session?application=IAM"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "auth/session?application=" + Uri.EscapeDataString(application)));
             request.Headers.Authorization = token;
             using var response = await client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)

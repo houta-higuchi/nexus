@@ -75,3 +75,7 @@ export Nacos__DataId=iam-api.json
 ```sh
 dotnet test Nexus.slnx --filter 'FullyQualifiedName~UserManagementTests|FullyQualifiedName~Auditing|FullyQualifiedName~Nacos'
 ```
+
+## 后台任务证明
+
+启用用户任务的提交或执行凭据时，宿主使用独立的 `Nexus.Iam.UserTasks` 密钥环。非 Testing 部署须提供受保护的共享密钥目录和证书，重启与副本切换时保持一致。详见[任务身份和重试](../../../../docs/iam/authorization/task-identity.md)。未配置用户任务时沿用既有宿主启动设置。
