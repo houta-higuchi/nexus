@@ -196,6 +196,9 @@ public sealed class MachineIdentityTests
         {
             requests++;
             Assert.False(context.Request.Headers.ContainsKey("X-Nexus-Subject-Proof"));
+            Assert.False(context.Request.Headers.ContainsKey("X-Nexus-Upstream-Proof"));
+            Assert.False(context.Request.Headers.ContainsKey("X-Nexus-Delegation-Proof"));
+            Assert.False(context.Request.Headers.ContainsKey("X-Nexus-Record-Id"));
             var proof = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(context.Request.Headers.Authorization!).Parameter!;
             var result = await Nexus.HttpClients.Authorization.MachineAuthorization.AuthorizeAsync(
                 authority, serviceCredential, proof, "File", "Sync.Start", "Sync.Start", "r1", context.RequestAborted);
@@ -216,6 +219,9 @@ public sealed class MachineIdentityTests
         using var gateway = app.GetTestClient();
         gateway.BaseAddress = new Uri(config["File:Home"]!);
         gateway.DefaultRequestHeaders.Add("X-Nexus-Subject-Proof", token);
+        gateway.DefaultRequestHeaders.Add("X-Nexus-Upstream-Proof", "forged-user");
+        gateway.DefaultRequestHeaders.Add("X-Nexus-Delegation-Proof", "forged-chain");
+        gateway.DefaultRequestHeaders.Add("X-Nexus-Record-Id", Guid.NewGuid().ToString("D"));
         Task<HttpResponseMessage> SyncAsync() => gateway.PostAsync("/api/sync", null);
         Assert.Equal(HttpStatusCode.Unauthorized, (await SyncAsync()).StatusCode);
         gateway.DefaultRequestHeaders.Authorization = new("Bearer", wrong);
