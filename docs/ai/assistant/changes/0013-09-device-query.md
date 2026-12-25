@@ -34,3 +34,5 @@
 - 初次设备端断线冒出异常，无响应时等待未终止。改为受控未知结果、超时与取消，未重试未知调用，同一执行重复 ID 被拒。使用受控时钟推进 5 秒，超时和用户取消均向设备传播信号。
 
 按[工单复现命令](../../../../.scratch/ai-assistant/issues/09-device-query.md)执行冻结安装、工具包与宿主单独构建、工作区构建、类型检查、依赖检查、全量测试和文档链接检查，均通过。pnpm 沿用已有策略跳过 protobufjs 安装脚本。当前仅覆盖 T07 的本工单范围。
+
+合入集成分支 `ca0c751` 的模型和流式控制后，重复冻结安装、工具与宿主独立构建、依赖检查和 `pnpm --filter @nexus/tool-core typecheck`。再用 `node --test modules/tool/core/test/*.test.mjs packages/agent-runtime/test/*.test.mjs services/ai-api/test/*.test.mjs` 执行受影响回归，23 项全部通过。
