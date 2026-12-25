@@ -21,6 +21,12 @@ public class IamDbContext : AbpDbContext<IamDbContext>
         get { return Set<MachineIdentity>(); }
     }
 
+    public DbSet<AdminDelegation> AdminDelegations
+    {
+        get { return Set<AdminDelegation>(); }
+    }
+
+
     public DbSet<RowPolicy> RowPolicies
     {
         get { return Set<RowPolicy>(); }

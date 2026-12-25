@@ -79,3 +79,7 @@ dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualif
 ## 共享行策略
 
 [RowPolicies](Migrations/20261225085434_RowPolicies.cs) 以应用与策略名称作为唯一键，保存 JSONB 条件组和并发版本。变更以策略 ID 推进 DataPolicyChanged 版本，沿用同事务待通知机制。现有角色不自动取得任何策略。回退前停止相关入口，备份策略及角色范围，并处理所有 policy: 引用。回退会删除新增表，旧版本不会解释共享策略。
+
+## 管理委派
+
+[AdminDelegations](Migrations/20261225094326_AdminDelegations.cs) 在 RowPolicies 之后增加按管理员标识唯一的委派记录。六组白名单以标识数组保存，起止时间用 UTC，版本防止覆盖并发修改。空表沿用存量管理权限。回退前停用管理入口、备份记录并收回受委派人员原有的管理操作权限，核对后再清理记录。存在记录时迁移拒绝删表，以免移除管理限制。参见[工单 28 实施记录](../../../../../docs/iam/authorization/changes/0128-delegated-admin.md)。
