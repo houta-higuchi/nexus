@@ -11,7 +11,11 @@ export type FileEvidence = {
   evidenceId: string; title: string; source: { fileId: string; versionId: string };
   preview?: string;
   excerpt: string;
-  locator: { kind: 'lines'; label: string; line: number } | {
+  locator: { kind: 'lines'; label: string; line: number; headings?: string[] } | {
+    kind: 'section'; label: string; headings: string[]; paragraph: number; table?: number; row?: number; column?: number;
+  } | {
+    kind: 'slide'; label: string; page: number; objectId: number; objectName: string;
+  } | {
     kind: 'page' | 'image'; label: string; page: number; method: 'ocr' | 'text';
     precision: 'page' | 'region'; rect?: [number, number, number, number];
   } | { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
@@ -115,6 +119,7 @@ export function observe(turn: Turn, changed: () => void, disconnected: (error?: 
 
 const reasons = {
   unavailable: '服务暂不可用，请稍后重试',
+  unsupported: '暂不支持此文件格式，请选择其他资料',
   processing: '资料处理失败，请检查资料后重新提问',
   noMatch: '没有匹配的资料，请调整条件',
   revoked: '无权继续读取',

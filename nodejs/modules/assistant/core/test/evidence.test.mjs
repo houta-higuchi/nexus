@@ -102,3 +102,15 @@ test('同一设备同一测量复用编号，错配、缺失或未超出手册�
   assert.deepEqual(valid.evidenceIds, [manual, reading]);
   for (const rejected of invalid) assert.equal(rejected.kind, 'gap');
 });
+
+test('Word 引用不登记推测页码或残缺表格位置，幻灯片必须有同页对象编号', () => {
+  const section = { kind: 'section', label: '第 3 段', headings: [], paragraph: 3 };
+  for (const locator of [
+    { ...section, page: 1 }, { ...section, table: 1, column: 2 },
+    { kind: 'slide', label: '第 3 张幻灯片', page: 3, objectId: 0, objectName: '' },
+    { kind: 'lines', label: '第 1 行', line: 1, headings: [] },
+  ]) {
+    const book = new EvidenceBook('r1', [file]);
+    assert.throws(() => book.register('read', { ...source, locator }));
+  }
+});

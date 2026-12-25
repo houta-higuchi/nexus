@@ -106,11 +106,13 @@ node services/ai-api/test/task-worker.mjs
 只用隔离合成 PostgreSQL 16 和本地回环演示。沿用上节的 `ASSISTANT_TEST_DB`。按本目录步骤构建后执行以下命令，浏览器操作见[助手说明](../apps/ai-assistant/README.md)。
 
 ```sh
-node --test --test-concurrency=1 modules/knowledge/core/test/{processing,table}.test.mjs services/ai-api/test/file-reads.test.mjs
+node --test --test-concurrency=1 modules/knowledge/core/test/{processing,structured,table}.test.mjs services/ai-api/test/file-reads.test.mjs
 node services/ai-api/test/demo.mjs 3001 file-wait
 # 另一个终端，使用相同数据库。提交问题后按需执行一次对账。
 node services/ai-api/test/file-wait.mjs
 ```
+
+同一个 `file-wait` 演示用 Knowledge 的 `structuredParser` 和 `findStructuredLimit` 核验 DOCX、PPTX、Markdown、TXT 的同版位置。见[格式范围及限制](../docs/ai/knowledge/processing.md)。结构化解析和表格共用本地 Office 读取器。切换解析修订后需重新提交任务，Worker 与 API 使用相同修订。
 
 [装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, parser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
 

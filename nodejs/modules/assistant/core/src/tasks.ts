@@ -30,7 +30,7 @@ export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'tem
 
 type Result = ReadCall & { text: string };
 type Reason = NonNullable<TaskProgress['reason']>;
-type Status = { status: 'processing' | 'noMatch' | 'unavailable' | 'version' } | { status: 'pending' } | { status: 'ready'; versionId: string; text: string };
+type Status = { status: 'processing' | 'unsupported' | 'noMatch' | 'unavailable' | 'version' } | { status: 'pending' } | { status: 'ready'; versionId: string; text: string };
 export interface ReadWorker {
   check(task: ReadTask & { additions: string[] }, signal: AbortSignal): Promise<{
     subject: string; allowed: boolean; remaining: number; needsInput?: boolean; permissions?: readonly string[];
@@ -211,7 +211,7 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
         const result = await worker.lookup(call, data, signal);
         if (result.status === 'pending') continue;
         if (result.status !== 'ready') {
-          return fail(['noMatch', 'processing', 'version'].includes(result.status) ? result.status : 'unavailable');
+          return fail(['noMatch', 'processing', 'unsupported', 'version'].includes(result.status) ? result.status : 'unavailable');
         }
         if (result.versionId !== call.versionId) return fail('version');
         if (typeof result.text !== 'string' || result.text.length > 16000) return fail('processing');
