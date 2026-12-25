@@ -33,3 +33,5 @@
 - [前端浏览器测试](../../../../apps/ai-assistant/test/chat.test.mjs)使用 Google Chrome 与独立回环宿主。Vite 的默认代理改写 Host，登录最初被 CSRF 检查拒绝，保留原始 Host 后可用两个合成账号分别登录。在 `apps/ai-assistant/` 执行 `pnpm typecheck`、`pnpm build`、`pnpm test` 通过。Chrome 在 1280 与 375 像素宽的独立上下文中选助手、模式、临时会话和提问，验证多段回答、双标签同参重试、异参冲突、刷新无 POST 及跨用户拒绝。
 - 使用 openapi-spec-validator 检查 [OpenAPI](../openapi.yaml)，并核对 Markdown 相对链接与变更目录。
 - **BLOCKED** 当前环境没有已登记的 Assistant 应用、网关站点及配套密钥与证书。未验证实际 AuthServer 登录、跨站点免登与撤权。隔离端口仅加载两名合成用户、固定样本和单进程存储，不能用于生产或证明长期保存与真实模型表现。操作步骤见[运行说明](../../../../apps/ai-assistant/README.md)。
+
+合入 `f79ec46` 后在 `nodejs/` 再次执行 `pnpm install --frozen-lockfile`、`node node_modules/typescript/bin/tsc -b services/ai-api` 和 `node --test --test-concurrency=1 modules/assistant/core/test/personal.test.mjs services/ai-api/test/assistant.test.mjs`，构建和 5 项定向测试通过。前端冻结安装、类型和生产构建复测通过。变更文档共检查 44 个本地链接。
