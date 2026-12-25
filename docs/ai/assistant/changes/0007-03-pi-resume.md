@@ -36,3 +36,5 @@
 本次仅覆盖一批合成只读调用和一轮文本回答。假定受控任务端可按原调用查询，重启后由宿主触发对账。未验证生产调度、任务身份、文件授权、外部模型和副作用恢复。
 
 T03 原型按计划验证通过。冻结安装、运行时和宿主独立构建、工作区构建、类型检查、依赖检查及 46 项测试通过。四份 Markdown 的本地链接、目录和空白检查通过。
+
+合并集成分支 `56a98ae` 后重新执行 `pnpm install --frozen-lockfile`、`pnpm --filter @nexus/tool-core build`、`pnpm check:deps` 和 `pnpm --filter @nexus/agent-runtime --filter @nexus/tool-core --filter @nexus/ai-api test`。构建、依赖检查和 30 项回归测试通过。
