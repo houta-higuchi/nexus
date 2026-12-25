@@ -1,11 +1,20 @@
 // 显式的隔离样本。无任何外部身份或文件连接。
+import { readFile } from 'node:fs/promises';
 import { createFileReads } from '@nexus/ai-api';
 import { openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
-import { findAlarmLimit, openFileProcessing, textParser } from '@nexus/knowledge-core';
+import { findAlarmLimit, findTableRow, openFileProcessing, tableParser, textParser } from '@nexus/knowledge-core';
 
+const parser = {
+  revision: textParser.revision + '+' + tableParser.revision,
+  parse(input, signal) {
+    return input.type === 'text/plain' ? textParser.parse(input) : tableParser.parse(input, signal);
+  },
+};
 export const samples = [
   { fileId: 'manual', versionId: 'v3', title: '设备手册' },
   { fileId: 'log', versionId: 'v1', title: '维修记录' },
+  { fileId: 'pressure', versionId: 'v2', title: '压力表' },
+  { fileId: 'readings', versionId: 'v7', title: '测量明细' },
 ];
 export const sampleLaunches = syntheticLaunches((sub, file) => {
   if (sub !== 'lin') return;
@@ -16,18 +25,27 @@ export async function openFileDemo() {
   const db = process.env.ASSISTANT_TEST_DB;
   if (!db) throw Error('请提供隔离合成数据库 ASSISTANT_TEST_DB');
   const store = openReadTasks(db);
-  const processing = openFileProcessing(db, textParser);
+  const processing = openFileProcessing(db, parser);
   await store.migrate();
   await processing.migrate();
   const reads = createFileReads({
     store, processing, launches: sampleLaunches, share: process.env.ASSISTANT_TASK_SCOPE ?? 'file-demo:v1',
-    find: findAlarmLimit,
+    find(document, question) {
+      return document.parser === tableParser.revision ? findTableRow(document, question) : findAlarmLimit(document, question);
+    },
     async check({ userId }) {
       return { subject: userId, allowed: userId === 'lin', remaining: 1 };
     },
     async read(task, file) {
       const [version] = sampleLaunches.resolve(task.userId, [file]);
       if (process.argv[2] === 'pending') return;
+      if (file.fileId === 'pressure') return {
+        ...version, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        bytes: await readFile(new URL('./pressure.xlsx', import.meta.url)),
+      };
+      if (file.fileId === 'readings') return {
+        ...version, type: 'text/csv', bytes: Buffer.from('编号,读数,单位\nE002,70,"跨\n行"\nE001,76.2,kPa'),
+      };
       const text = file.fileId === 'manual' ? '手册\nE002 上限为 85℃。\nE001 上限为 75℃。' : '合成维修记录';
       return { ...version, bytes: Buffer.from(text), type: 'text/plain' };
     },

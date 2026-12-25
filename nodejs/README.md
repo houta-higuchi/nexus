@@ -106,15 +106,15 @@ node services/ai-api/test/task-worker.mjs
 只用隔离合成 PostgreSQL 16 和本地回环演示。沿用上节的 `ASSISTANT_TEST_DB`。按本目录步骤构建后执行以下命令，浏览器操作见[助手说明](../apps/ai-assistant/README.md)。
 
 ```sh
-node --test --test-concurrency=1 modules/knowledge/core/test/processing.test.mjs services/ai-api/test/file-reads.test.mjs
+node --test --test-concurrency=1 modules/knowledge/core/test/{processing,table}.test.mjs services/ai-api/test/file-reads.test.mjs
 node services/ai-api/test/demo.mjs 3001 file-wait
 # 另一个终端，使用相同数据库。提交问题后按需执行一次对账。
 node services/ai-api/test/file-wait.mjs
 ```
 
-[装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, textParser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
+[装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, parser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
 
-[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。当前只装配纯文本行定位。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用，真实 IAM、File 与 T10 联调仍为 BLOCKED。
+[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。合成演示按内容类型处理纯文本和 [CSV、XLSX 表格](../docs/ai/knowledge/tables.md)，API 与 Worker 需要相同的解析修订。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用，真实 IAM、File 与 T10 联调仍为 BLOCKED。
 
 ## Pi 断点恢复原型
 

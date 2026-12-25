@@ -8,7 +8,9 @@ export type Scope = { mode: 'auto' } | {
 export type Citation = { evidenceId: string; number: number };
 export type FileEvidence = {
   evidenceId: string; title: string; source: { fileId: string; versionId: string };
-  locator: { kind: 'lines'; label: string; line: number }; excerpt: string;
+  locator: { kind: 'lines'; label: string; line: number } |
+    { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
+  excerpt: string;
 };
 type Segment = {
   text: string; evidenceIds: string[];
