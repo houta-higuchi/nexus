@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import AnswerFeedback from './AnswerFeedback.vue';
+import TaskList from './TaskList.vue';
 import CitationButton from './CitationButton.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
-import { HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
+import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const username = ref('');
 const assistants = ref<Assistant[]>([]);
@@ -12,6 +13,23 @@ const assistantId = ref('');
 const assistant = computed(() => assistants.value.find(item => item.assistantId === assistantId.value));
 const model = ref<Model>('auto');
 const scope = ref<Scope>({ mode: 'auto' });
+const bases = computed(() => assistant.value?.knowledgeBases ?? []);
+const selectedBases = computed({
+  get: () => scope.value.mode === 'knowledgeBases' ? scope.value.knowledgeBaseIds : [],
+  set: (ids: string[]) => { scope.value = { mode: 'knowledgeBases', knowledgeBaseIds: ids }; },
+});
+const emptyScope = computed(() => scope.value.mode === 'knowledgeBases' && !selectedBases.value.length);
+const scopeChoice = computed<Scope | 'all' | 'custom'>({
+  get() {
+    if (scope.value.mode !== 'knowledgeBases') return scope.value;
+    return selectedBases.value.length === bases.value.length ? 'all' : 'custom';
+  },
+  set(choice) {
+    if (choice === 'all') selectedBases.value = bases.value.map(item => item.id);
+    else if (choice === 'custom') selectedBases.value = [];
+    else scope.value = choice;
+  },
+});
 const launchFiles = ref<LaunchFile[]>();
 const blocked = ref(false);
 const pinned = computed<Scope | undefined>(() => launchFiles.value && ({
@@ -31,7 +49,8 @@ const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
 const current = computed(() => turns.value.at(-1));
-const activeId = computed(() => current.value?.state === 'Running' ? current.value.runId : undefined);
+const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
+const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
 const { selected, editing, leaves, visible, select } = useBranches(turns);
 const question = ref('');
 const connection = ref('');
@@ -71,9 +90,9 @@ function fail(reason: unknown) {
 
 function sync() {
   const turn = turns.value.at(-1);
-  busy.value = turn?.state === 'Running';
+  busy.value = !!activeId.value;
   nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
-  if (turn?.state === 'Failed') error.value = '回答未完成，请尝试缩小问题范围。';
+  if (turn?.state === 'Failed' && !turn.reason) error.value = '回答未完成，请尝试缩小问题范围。';
 }
 
 function commandError(reason: unknown) {
@@ -129,6 +148,8 @@ function watchTurn(queued = 0) {
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) commandError(reason);
       else refresh(250);
     });
+  } else if (waiting.value) {
+    refresh(1000);
   } else if (queued) {
     connection.value = '正在核验排队追问…';
     refresh(300);
@@ -226,7 +247,7 @@ async function load() {
 
 async function send() {
   const text = question.value.trim();
-  if (!text || !assistant.value || busy.value || blocked.value) return;
+  if (!text || emptyScope.value || !assistant.value || busy.value || blocked.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -286,7 +307,7 @@ onUnmounted(() => closeStream?.());
       <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
       <section>
         <label>选择助手
-          <select v-model="assistantId" :disabled="!!conversationId || busy" @change="model = 'auto'">
+          <select v-model="assistantId" :disabled="!!conversationId || busy" @change="model = 'auto'; scope = { mode: 'auto' }">
             <option v-for="item in assistants" :key="item.assistantId" :value="item.assistantId">{{ item.name }}</option>
           </select>
         </label>
@@ -299,11 +320,20 @@ onUnmounted(() => closeStream?.());
           <input v-model="temporary" type="checkbox" :disabled="!!conversationId || busy">临时会话
         </label>
         <label v-if="!blocked && !launchFiles" class="scope">合成资料范围
-          <select v-model="scope" :disabled="busy">
+          <select v-model="scopeChoice" :disabled="busy">
             <option :value="{ mode: 'auto' }">自动</option>
+            <option v-if="bases.length" value="all">全局（获准知识库）</option>
+            <option v-if="bases.length" value="custom">指定知识库</option>
             <option v-for="item in selections" :key="item.label" :value="item.scope">{{ item.label }}</option>
           </select>
         </label>
+        <div v-if="!blocked && !launchFiles && scope.mode === 'knowledgeBases'" role="group"
+          aria-label="获准知识库" class="bases">
+          <label v-for="base in bases" :key="base.id">
+            <input v-model="selectedBases" type="checkbox" :value="base.id" :disabled="busy">{{ base.name }}
+          </label>
+          <small v-if="emptyScope">请至少选择一个知识库。</small>
+        </div>
         <p>临时会话不读写长期记忆。</p>
       </section>
       <footer v-if="username">
@@ -321,6 +351,7 @@ onUnmounted(() => closeStream?.());
           </option>
         </select>
         <small v-else>仅自己可见</small>
+        <TaskList v-if="username" :state="current?.state" />
         <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
       </header>
       <div ref="feed" class="feed">
@@ -337,6 +368,7 @@ onUnmounted(() => closeStream?.());
               </span>
             </div>
             <AnswerFeedback v-if="turn.state === 'Completed' && turn.outputMessageId" :run-id="turn.runId" @denied="commandError" />
+            <small v-if="progress(turn)" role="status">{{ progress(turn) }}</small>
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>
         </article>
@@ -361,7 +393,7 @@ onUnmounted(() => closeStream?.());
           <strong>仅选中资料</strong>
           <span v-for="file in launchFiles" :key="file.fileId">{{ file.title }} · {{ file.versionId }}</span>
         </div>
-        <RunControls v-if="!blocked && conversationId" :key="conversationId" :run-id="activeId" :text="question"
+        <RunControls v-if="!blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
@@ -369,7 +401,7 @@ onUnmounted(() => closeStream?.());
         <div v-if="!blocked" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
-          <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || !assistant || !question.trim()">↑</button>
+          <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
         </div>
         <p>合成模型演示 · 请勿输入真实资料</p>
       </form>

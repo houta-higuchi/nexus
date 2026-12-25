@@ -41,3 +41,11 @@ OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/{assist
 ```
 
 以上 77 项均通过，无跳过。在助手应用执行 `pnpm typecheck`、`pnpm build`、`node --test test/chat.test.mjs` 和 `node --test --test-concurrency=1 test/controls.test.mjs test/launch.test.mjs`，类型、构建和 4 项 Chrome 测试通过。检查本次 Markdown 相对链接、变更记录目录和 OpenAPI YAML 本地引用。完整工作区留待最终集成复验。
+
+### 合并集成分支复验
+
+合入 `987ec06`，保留 24 的知识库权限复核与 14 的任务恢复入口。原先重试持久任务的反馈时只检查本地副本，撤权后仍返回 201。补充[集成用例](../../../../nodejs/services/ai-api/test/tasks.test.mjs)，提交前同步任务并重新确认可见性，撤权后返回 403。持久任务的独立 Worker 不使用本票个人会话的模型账本与工具适配器，未记录的尝试不补造。
+
+在 Node.js 工作区执行 `pnpm install --frozen-lockfile`、`tsc -b services/ai-api`、`node scripts/check-deps.mjs`、Assistant Core 与 API 的 `tsc -p <目录> --noEmit`。以回环临时 PostgreSQL 16 设置 `ASSISTANT_TEST_DB`，重跑上述 Node.js 组合用例，85 项通过，无跳过。
+
+在助手应用重跑 `pnpm typecheck`、`pnpm build` 和 `node --test --test-concurrency=1 test/*.test.mjs`。类型、构建和全部 5 项 Chrome 集成测试通过，无跳过。检查 5 份 Markdown 的 63 条相对链接与 OpenAPI YAML 的 73 条本地引用，均可解析。本票无阻塞。

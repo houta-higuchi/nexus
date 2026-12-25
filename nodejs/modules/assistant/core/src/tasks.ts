@@ -1,0 +1,233 @@
+import { randomUUID } from 'node:crypto';
+import { ChatError } from './error.js';
+import postgres from 'postgres';
+import type { Question, TaskProgress } from './run.js';
+
+export interface ReadCall {
+  id: string;
+  fileId: string;
+  versionId: string;
+  toolVersion: string;
+  share: string;
+  stage: 'parse' | 'index';
+}
+
+export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'temporary' | 'text' | 'scope' | 'model' | 'runId'> {
+  conversationId: string;
+  inputMessageId: string;
+  parentMessageId?: string;
+  requestId: string;
+  fingerprint?: string;
+  calls: ReadCall[];
+}
+
+type Result = ReadCall & { text: string };
+type Reason = NonNullable<TaskProgress['reason']>;
+type Status = { status: 'processing' | 'noMatch' | 'unavailable' } | { status: 'pending' } | { status: 'ready'; versionId: string; text: string };
+export interface ReadWorker {
+  check(task: ReadTask & { additions: string[] }, signal: AbortSignal): Promise<{
+    subject: string; allowed: boolean; remaining: number; needsInput?: boolean;
+  }>;
+  lookup(call: ReadCall, task: ReadTask, signal: AbortSignal): Promise<Status>;
+  resume(task: ReadTask & { results: Result[]; additions: string[] }, signal: AbortSignal): Promise<string>;
+}
+
+export interface ReadTasks {
+  store: ReturnType<typeof openReadTasks>;
+  plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'>): ReadCall[] | undefined;
+  visible(task: ReadTask): Promise<boolean>;
+}
+
+interface Checkpoint extends ReadTask, TaskProgress {
+  commands: { id: string; action: string; text?: string; commandId: string }[];
+  results: Result[];
+}
+interface Row { data: Checkpoint; revision: number }
+
+export function openReadTasks(url: string) {
+  const sql = postgres(url, { max: 4, onnotice() {}, connect_timeout: 5 });
+  const json = (value: unknown) => sql.json(JSON.parse(JSON.stringify(value)));
+
+  async function migrate() {
+    await sql.begin(async tx => {
+      await tx`SELECT pg_advisory_xact_lock(141401)`;
+      await tx`CREATE SCHEMA IF NOT EXISTS assistant`;
+      await tx`CREATE TABLE IF NOT EXISTS assistant.read_tasks (
+        id text PRIMARY KEY, owner text NOT NULL, acknowledged boolean NOT NULL DEFAULT false, conversation text NOT NULL,
+        request text NOT NULL, data jsonb NOT NULL, revision integer NOT NULL DEFAULT 0,
+        created timestamptz NOT NULL DEFAULT now(), expires timestamptz NOT NULL DEFAULT '-infinity',
+        UNIQUE(conversation, request)
+      )`;
+      await tx`CREATE UNIQUE INDEX IF NOT EXISTS read_active ON assistant.read_tasks(conversation)
+        WHERE data->>'state' IN ('WaitingForTask','WaitingForUser')`;
+      await tx`CREATE TABLE IF NOT EXISTS assistant.read_jobs (
+        resource jsonb PRIMARY KEY, created timestamptz NOT NULL DEFAULT now()
+      )`;
+    });
+  }
+
+  // share 由宿主按租户、策略和可共享范围划分。调用标识只属于等待者。
+  function resource({ fileId, versionId, share, stage, toolVersion }: ReadCall) {
+    return { fileId, versionId, share, stage, toolVersion };
+  }
+
+  async function jobs() {
+    const rows = await sql<{ resource: Omit<ReadCall,'id'>; created: Date }[]>`
+      SELECT resource, created FROM assistant.read_jobs`;
+    return rows.map(row => ({ ...row.resource, created: row.created }));
+  }
+
+  async function submit(task: ReadTask) {
+    const data: Checkpoint = { ...task, state: 'WaitingForTask', commands: [], additions: [], results: [] };
+    if (!task.calls.length || task.calls.length > 8 || new Set(task.calls.map(c => c.id)).size !== task.calls.length ||
+      task.calls.some(call => !['parse','index'].includes(call.stage) || !call.id || Object.values(resource(call))
+        .some(value => typeof value !== 'string' || !value || value.length > 256))) throw new ChatError(400);
+    await sql.begin(async tx => {
+      await tx`INSERT INTO assistant.read_tasks(id,owner,conversation,request,data)
+        VALUES (${task.runId},${task.userId},${task.conversationId},${task.requestId},${json(data)})`;
+      for (const call of task.calls) {
+        await tx`INSERT INTO assistant.read_jobs(resource) VALUES (${json(resource(call))}) ON CONFLICT DO NOTHING`;
+      }
+    });
+  }
+
+  async function restore(owner: string, id: string): Promise<Row[]> {
+    const rows = await sql<Row[]>`SELECT data,revision FROM assistant.read_tasks
+      WHERE owner=${owner} AND (conversation=${id} OR id=${id}) ORDER BY created`;
+    for (const { data } of rows) {
+      if (data.state === 'WaitingForTask') data.stage = pending(data)?.stage;
+    }
+    return rows;
+  }
+
+  async function list(owner: string, visible?: ReadTasks['visible']) {
+    const rows = await sql<(Row & { acknowledged: boolean })[]>`
+      SELECT data, acknowledged FROM assistant.read_tasks WHERE owner=${owner} ORDER BY created DESC`;
+    const allowed = [];
+    for (const row of rows) {
+      if (!visible || await visible(row.data)) allowed.push(row);
+    }
+    return allowed.map(({ data, acknowledged }) => ({
+      text: data.text,
+      unread: data.state === 'Completed' && !acknowledged,
+      runId: data.runId, conversationId: data.conversationId, state: data.state,
+      stage: data.state === 'WaitingForTask' ? pending(data)?.stage : undefined, result: data.result,
+      reason: data.reason, retryable: data.reason === 'unavailable',
+    }));
+  }
+
+  async function command(owner: string, id: string, requestId: string, action: 'steer' | 'cancel', text?: string) {
+    return sql.begin(async tx => {
+      const [row] = await tx<Row[]>`SELECT data FROM assistant.read_tasks
+        WHERE id=${id} AND owner=${owner} FOR UPDATE`;
+      if (!row) throw new ChatError(404);
+      const { data } = row;
+      const prior = data.commands.find(c => c.id === requestId);
+      if (prior) {
+        if (prior.action !== action || prior.text !== text) throw new ChatError(409);
+        return { commandId: prior.commandId };
+      }
+      if (data.state !== 'WaitingForTask' && data.state !== 'WaitingForUser') throw new ChatError(409);
+      if (action === 'steer') {
+        if (!text?.trim() || text.length > 8000 || data.additions.length >= 32) throw new ChatError(400);
+        data.additions.push(text);
+        data.state = 'WaitingForTask';
+      } else {
+        data.state = 'Cancelled';
+      }
+      const commandId = randomUUID();
+      data.commands.push({ id: requestId, action, text, commandId });
+      // 补充和取消均令旧租约失效，不改变其他等待同一资源的执行。
+      await tx`UPDATE assistant.read_tasks SET data=${json(data)},revision=revision+1,expires='-infinity'
+        WHERE id=${id}`;
+      return { commandId };
+    });
+  }
+
+  async function reconcile(worker: ReadWorker, id: string) {
+    const [row] = await sql<Row[]>`UPDATE assistant.read_tasks SET revision=revision+1,
+      expires=clock_timestamp()+interval '30 seconds'
+      WHERE id=${id} AND expires<=clock_timestamp() AND data->>'state'='WaitingForTask'
+      RETURNING revision,data`;
+    if (!row) return;
+    const { data } = row;
+    let revision = row.revision;
+    const signal = AbortSignal.timeout(25_000);
+    async function save(release: boolean) {
+      const updated = await sql`UPDATE assistant.read_tasks SET data=${json(data)},revision=revision+1,
+        expires=CASE WHEN ${release} THEN '-infinity' ELSE expires END
+        WHERE id=${id} AND revision=${revision} AND expires>clock_timestamp()`;
+      if (updated.count !== 1) return false;
+      revision++;
+      return true;
+    }
+
+    async function fail(reason: Reason) {
+      data.reason = reason;
+      data.state = 'Failed';
+      await save(true);
+    }
+    async function check() {
+      signal.throwIfAborted();
+      const permission = await worker.check(data, signal);
+      signal.throwIfAborted();
+      if (permission.subject !== data.userId || permission.allowed !== true) return fail('revoked');
+      if (!Number.isFinite(permission.remaining) || permission.remaining <= 0) return fail('budget');
+      if (permission.needsInput) {
+        data.state = 'WaitingForUser';
+        await save(true);
+        return;
+      }
+      return true;
+    }
+    try {
+      for (const call of data.calls) {
+        if (data.results.some(result => result.id === call.id)) continue;
+        if (!await check()) return;
+        const result = await worker.lookup(call, data, signal);
+        if (result.status === 'pending') continue;
+        if (result.status !== 'ready') {
+          return fail(result.status === 'processing' || result.status === 'noMatch' ? result.status : 'unavailable');
+        }
+        if (result.versionId !== call.versionId) return fail('version');
+        if (typeof result.text !== 'string' || result.text.length > 16000) return fail('processing');
+        data.results.push({ ...call, text: result.text });
+        if (!await save(false)) return;
+      }
+      if (!pending(data)) {
+        if (!await check() || !await save(false)) return;
+        data.results = data.calls.map(call => data.results.find(r => r.id === call.id)!);
+        const answer = await worker.resume(data, signal);
+        if (!await check()) return;
+        if (typeof answer !== 'string' || !answer || answer.length > 8000) return fail('processing');
+        data.result = answer;
+        data.outputMessageId = randomUUID();
+        data.state = 'Completed';
+      }
+    } catch {
+      return fail('unavailable');
+    }
+    await save(true);
+  }
+
+  async function ack(owner: string, id: string) {
+    const updated = await sql`UPDATE assistant.read_tasks SET acknowledged=true
+      WHERE owner=${owner} AND id=${id} AND data->>'state'='Completed'`;
+    if (!updated.count) throw new ChatError(404);
+  }
+
+  // 通知只用来唤醒对账。漏信和过期租约由 Worker 扫描补偿。
+  async function notify(worker: ReadWorker, call?: ReadCall) {
+    const match = call ? [resource(call)] : [];
+    const rows = await sql<{ id: string }[]>`SELECT id FROM assistant.read_tasks
+      WHERE expires<=clock_timestamp() AND data->>'state'='WaitingForTask'
+      AND data->'calls' @> ${json(match)} ORDER BY revision,created LIMIT 50`;
+    for (const { id } of rows) await reconcile(worker, id);
+  }
+
+  return { restore, command, jobs, ack, notify, submit, list, migrate, reconcile, close: () => sql.end() };
+}
+
+function pending(data: Checkpoint) {
+  return data.calls.find(call => !data.results.some(result => result.id === call.id));
+}

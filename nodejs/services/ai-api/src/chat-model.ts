@@ -117,9 +117,9 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, assistantId, text } = question;
     const progress = queryProgress(question.recordStop);
-    const manual = !question.launchFiles && question.scope.mode === 'selectedOnly' &&
-      question.scope.files.length === 1 && question.scope.files[0]?.fileId === sampleManual.fileId &&
-      question.scope.files[0].versionId === sampleManual.versionId;
+    const files = question.scope.mode === 'selectedOnly' ? question.scope.files : question.knowledgeMembers;
+    const manual = !question.launchFiles && files?.some(file =>
+      file.fileId === sampleManual.fileId && file.versionId === sampleManual.versionId);
     const provider = question.scope.mode === 'auto' ? provideTools?.(question, progress.record) : undefined;
     let tools: ChatTool[] = Array.isArray(provider) ? provider : [];
     let rounds = 0;
@@ -137,6 +137,7 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
       notify() {},
       async send(request, abort, call) {
         question.verifyLaunch?.();
+        question.verifyKnowledge?.();
         const start = performance.now();
         let answer;
         try {
@@ -162,11 +163,15 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
     });
     const target = deployments[selection === 'deep' || typeof selection === 'object' ? 1 : 0]!;
     const selected: Message[] = [];
+    if (question.knowledgeMembers) {
+      selected.push({ role: 'user', text: '本轮获准的合成文件版本 ' + JSON.stringify(question.knowledgeMembers) });
+    }
     if (manual) {
       tools.push({
         name: 'readAlarmLimit', version: '1', description: '在合成设备手册 V3 中按用户提问的报警编号查找温度上限',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
         async execute(_input, id) {
+          question.verifyKnowledge?.();
           const source = findAlarmLimit(sampleManual, text);
           return JSON.stringify(source ? question.evidence.register(id, source) : null);
         },

@@ -10,10 +10,46 @@ info:
 security:
   - accessToken: []
 paths:
+  /api/ai/tasks:
+    get:
+      operationId: listMyTasks
+      summary: 按当前身份获取有权查看的持久读取任务与未读完成通知
+      responses:
+        '200':
+          description: 按创建时间倒序，默认未装配持久任务时返回空列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - { $ref: '#/components/schemas/TaskProgress' }
+                    - type: object
+                      required: [runId, conversationId, text, state, unread, retryable]
+                      properties:
+                        runId: { $ref: '#/components/schemas/Id' }
+                        conversationId: { $ref: '#/components/schemas/Id' }
+                        text: { type: string, description: 原问题 }
+                        state: { $ref: '#/components/schemas/RunState' }
+                        result: { type: string, description: 已核验的合成回答 }
+                        unread: { type: boolean, description: 完成且尚未确认已读 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用权限 }
+  /api/ai/tasks/{runId}/ack:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    post:
+      operationId: acknowledgeTask
+      summary: 按 Run 幂等确认本人已完成任务的站内通知
+      responses:
+        '204': { description: 已读 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 任务不可用或尚无完成通知 }
   /api/ai/assistants:
     get:
       operationId: listAssistants
-      summary: 当前用户获准的助手与可选模型
+      summary: 当前用户获准的助手、模型与知识库
       responses:
         '200':
           description: 按配置顺序返回
@@ -27,6 +63,15 @@ paths:
                   properties:
                     assistantId: { $ref: '#/components/schemas/Id' }
                     name: { type: string }
+                    knowledgeBases:
+                      description: 装配知识库时返回当前用户与助手均获准的范围。
+                      type: array
+                      items:
+                        type: object
+                        required: [id, name]
+                        properties:
+                          id: { $ref: '#/components/schemas/Id' }
+                          name: { type: string }
                     models:
                       type: array
                       items: { $ref: '#/components/schemas/ModelSelection' }
@@ -249,6 +294,7 @@ paths:
       operationId: controlRun
       summary: 补充指令、排队追问或取消
       description: |
+        持久等待支持 steer 与 cancel，等待期间不接受 followUp。
         steer 在安全边界处理，也用于补全等待中的信息。followUp 在队尾创建待发送项，
         启动时创建独立 Run 并重新确认父消息、资料和权限。cancel 向当前 Run 传播取消。
         命令被接受不代表执行已经终止，最终状态以快照为准。
@@ -341,7 +387,9 @@ components:
           uniqueItems: true
           items: { $ref: '#/components/schemas/FileRef' }
         knowledgeBaseIds:
+          description: 全局选择提交本次助手目录列出的全部获准 ID。当前合成环境只接受选库，不接受同时附加文件。
           type: array
+          maxItems: 100
           minItems: 1
           uniqueItems: true
           items: { $ref: '#/components/schemas/Id' }
@@ -427,8 +475,15 @@ components:
           type: array
           uniqueItems: true
           items: { $ref: '#/components/schemas/Id' }
+    TaskProgress:
+      type: object
+      properties:
+        stage: { type: string, enum: [parse, index] }
+        reason: { type: string, enum: [revoked, budget, version, noMatch, processing, unavailable] }
+        retryable: { type: boolean, description: 仅暂不可用提示用户稍后重试，需重新提交问题 }
     RunSnapshot:
       allOf:
+        - { $ref: '#/components/schemas/TaskProgress' }
         - { $ref: '#/components/schemas/RunRef' }
         - type: object
           required: [state, sequence, segments]

@@ -36,6 +36,26 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
   }
   const page = await login('林舟', 1280);
   const second = await login('陈晨', 375);
+  const picker = page.getByLabel('合成资料范围');
+  assert.equal(await picker.locator('option', { hasText: '全局（获准知识库）' }).count(), 1);
+  await picker.selectOption({ label: '全局（获准知识库）' });
+  assert.equal(await page.getByRole('checkbox', { name: '设备手册' }).isChecked(), true);
+  await page.getByRole('checkbox', { name: '检修档案' }).uncheck();
+  assert.equal(await picker.locator('option:checked').textContent(), '指定知识库');
+  await page.getByLabel('输入问题').fill('会议');
+  const submitted = page.waitForRequest(req => req.url().endsWith('/messages'));
+  await page.getByRole('button', { name: '发送' }).click();
+  assert.deepEqual((await submitted).postDataJSON().scope, { mode: 'knowledgeBases', knowledgeBaseIds: ['manuals', 'notes'] });
+  await page.locator('.reply:not(.running)').waitFor();
+  await page.reload();
+  await page.getByRole('checkbox', { name: '设备手册' }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: '检修档案' }).isChecked(), false);
+  await page.getByRole('button', { name: '新建会话' }).click();
+  await second.getByLabel('合成资料范围').selectOption({ label: '全局（获准知识库）' });
+  assert.equal(await second.getByRole('checkbox', { name: '检修档案' }).count(), 0);
+  assert.equal(await second.getByRole('checkbox', { name: '设备手册' }).isChecked(), true);
+  assert.equal(await second.evaluate(() => document.documentElement.scrollWidth), 375);
+  await second.getByLabel('合成资料范围').selectOption({ label: '自动' });
   await page.getByLabel('选择助手').selectOption({ label: '写作助手' });
   await page.getByLabel('模型模式').selectOption({ label: '深度' });
   assert.equal(await page.getByLabel('合成资料范围').count(), 1);

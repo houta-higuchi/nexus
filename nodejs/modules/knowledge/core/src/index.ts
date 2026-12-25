@@ -32,3 +32,4 @@ export const sampleManual = parseText(
   { fileId: 'sample-manual', versionId: 'v3', title: '合成设备手册' },
   '温度报警阈值\nE002 上限为 85℃。\nE001 上限为 75℃。',
 );
+export * from './membership.js';

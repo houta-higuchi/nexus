@@ -1,10 +1,11 @@
 // 仅显式启动的本机回环测试 BFF，使用独立 Cookie 与合成身份。
+import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
 import { createAdminApp } from '@nexus/ai-api';
 import { createToolCatalog, deviceQuery, openLocalToolRegistry } from '@nexus/tool-core';
 
 const accounts = new Map([
-  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage']],
+  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage', 'AiAdmin.Knowledge.Manage']],
   ['user', ['Assistant.Access']],
 ]);
 const sessions = new Map();
@@ -33,6 +34,7 @@ catalog.deploy(backup, () => false);
 catalog.configure(backup.definition, [grant]);
 
 const app = await createAdminApp({
+  knowledge,
   catalog,
   async session(token) {
     const row = sessions.get(token);

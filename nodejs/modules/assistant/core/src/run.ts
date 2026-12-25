@@ -13,6 +13,8 @@ export interface ContextSnapshot {
 }
 
 export type Scope = { mode: 'auto' } | {
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+} | {
   mode: 'selectedOnly';
   files: Version[];
 };
@@ -32,6 +34,8 @@ export type Question = {
   model: ModelSelection;
   text: string;
   scope: Scope;
+  knowledgeMembers?: Version[];
+  verifyKnowledge?(): void;
   launchFiles?: LaunchFile[];
   verifyLaunch?(): void;
   history: Turn[];
@@ -43,7 +47,16 @@ export type Question = {
 };
 export type Execute = (question: Question, emit: (approved: string | VerifiedClaim) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
-type State = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
+export interface TaskProgress {
+  state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
+  reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'version' | 'noMatch';
+  stage?: 'parse' | 'index';
+  outputMessageId?: string;
+  additions: string[];
+  result?: string;
+}
+
+type State = 'Running' | TaskProgress['state'];
 export type Segment = { text: string; evidenceIds: string[] } | VerifiedClaim;
 export interface Frame {
   sequence: string;
@@ -80,8 +93,9 @@ export class Run {
     readonly model: ModelSelection,
     readonly scope: Scope,
     readonly parentMessageId?: string,
+    readonly knowledgeMembers?: Version[],
   ) {
-    this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : []);
+    this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : knowledgeMembers ?? []);
   }
 
   locate(id: string) {
@@ -94,6 +108,28 @@ export class Run {
       const { fileId, versionId } = this.evidence.locate(evidenceId)!.source;
       return { evidenceId, fileId, versionId };
     });
+  }
+
+  accepted?: Promise<Run['ref']>;
+  durable = false;
+  private reason?: TaskProgress['reason'];
+  private stage?: 'parse' | 'index';
+
+  get active() {
+    return this.state === 'Running' || this.state === 'WaitingForUser' || this.state === 'WaitingForTask';
+  }
+
+  restore(data: TaskProgress, revision: number) {
+    if (this.durable && this.sequence > revision + 1) return;
+    this.durable = true;
+    this.sequence = revision + 1;
+    this.state = data.state;
+    this.reason = data.reason;
+    this.stage = data.stage;
+    this.outputMessageId = data.outputMessageId;
+    this.additions.splice(0, this.additions.length, ...data.additions);
+    this.segments.length = 0;
+    if (data.result) this.segments.push({ text: data.result, evidenceIds: [] });
   }
 
   get effectiveText() {
@@ -114,6 +150,7 @@ export class Run {
 
   snapshot() {
     return structuredClone({
+      ...this.durable && { stage: this.stage, reason: this.reason, retryable: this.reason === 'unavailable' },
       ...this.ref, state: this.state, sequence: String(this.sequence),
       segments: this.segments, additions: this.additions, outputMessageId: this.outputMessageId,
     });
@@ -145,6 +182,7 @@ export class Run {
       const executing = execute(question, approved => {
         signal.throwIfAborted();
         question.verifyLaunch?.();
+        question.verifyKnowledge?.();
         if (this.pending.length) return;
         const segment = typeof approved === 'string' ? { text: approved, evidenceIds: [] } : approved;
         if (!segment.text || this.segments.length >= 512 || segment.text.length > 1024) throw new Error('回答超过限制');

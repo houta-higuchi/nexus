@@ -1,6 +1,8 @@
 export type Model = 'auto' | 'fast' | 'deep' | { model: string };
-export type Assistant = { assistantId: string; name: string; models: Model[] };
+export type Assistant = { assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
 export type Scope = { mode: 'auto' } | {
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+} | {
   mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
 };
 export type Citation = { evidenceId: string; number: number };
@@ -14,7 +16,7 @@ type Segment = {
 };
 export type Turn = {
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
-  model: Model; scope: Scope; text: string; state: 'Running' | 'Completed' | 'Failed' | 'Cancelled'; additions?: string[];
+  model: Model; scope: Scope; text: string; state: Task['state']; stage?: Task['stage']; reason?: Task['reason']; retryable?: boolean; additions?: string[];
   sequence: string; segments: Segment[];
 };
 export type LaunchFile = { fileId: string; versionId: string; title: string };
@@ -40,6 +42,10 @@ async function call(path: string, body?: object) {
 
 export async function request<T>(path: string, body?: object): Promise<T> {
   return (await call(path, body)).json();
+}
+
+export async function markRead(id: string) {
+  await call('/api/ai/tasks/' + encodeURIComponent(id) + '/ack', {});
 }
 
 export async function signOut() {
@@ -83,4 +89,35 @@ export function observe(turn: Turn, changed: () => void, disconnected: (error?: 
   }
   void listen().then(() => reconnect(), reconnect);
   return () => controller.abort();
+}
+
+const reasons = {
+  unavailable: '服务暂不可用，请稍后重试',
+  processing: '资料处理失败，请检查资料后重新提问',
+  noMatch: '没有匹配的资料，请调整条件',
+  revoked: '无权继续读取',
+  version: '资料版本已变化，请重新选择',
+  budget: '额度不足，任务已停止',
+};
+
+export interface Task {
+  runId: string;
+  conversationId: string;
+  text: string;
+  result?: string;
+  unread: boolean;
+  state: 'Running' | 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
+  stage?: 'parse' | 'index';
+  reason?: keyof typeof reasons;
+  retryable: boolean;
+}
+
+export function progress(task: Pick<Task, 'state' | 'stage' | 'reason'>) {
+  if (task.reason) return reasons[task.reason];
+  if (task.state === 'WaitingForUser') return '缺少参数，请输入条件并点击“立即补充”';
+  if (task.state === 'WaitingForTask') {
+    if (!task.stage) return '正在核对读取结果';
+    return task.stage === 'index' ? '正在建立索引，可关闭页面' : '正在解析资料，可关闭页面';
+  }
+  return '';
 }

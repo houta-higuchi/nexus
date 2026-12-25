@@ -1,13 +1,15 @@
 import {
-  NotFoundException, Param, BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
+  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
+import type { createKnowledgeDirectory } from '@nexus/knowledge-core';
 import type { FastifyRequest } from 'fastify';
 
+type Knowledge = ReturnType<typeof createKnowledgeDirectory>;
 type Principal = { sub: string; permissions: readonly string[] };
 type AdminSession = (token: string) => Promise<Principal | null>;
 type Catalog = ReturnType<typeof createToolCatalog>;
@@ -39,6 +41,7 @@ class AdminGuard {
 class AdminController {
   constructor(
     @Inject('ToolCatalog') private readonly catalog: Catalog,
+    @Inject('Knowledge') private readonly knowledge: Knowledge | null,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
   ) {}
 
@@ -48,6 +51,13 @@ class AdminController {
     if (result === 'forbidden') throw new ForbiddenException();
     if (!result) throw new NotFoundException();
     return result;
+  }
+
+  @Get('knowledge-bases/:id/members')
+  members(@Req() request: Request, @Param('id') id: string) {
+    const members = this.knowledge?.members(request.principal, id);
+    if (!members) throw new ForbiddenException();
+    return members;
   }
 
   @Get('tools/releases')
@@ -78,9 +88,9 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+export function createAdminApp({ session, knowledge, feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
   feedback?: ReturnType<typeof createFeedbackStore>;
-  session: AdminSession; catalog?: Catalog;
+  session: AdminSession; catalog?: Catalog; knowledge?: Knowledge;
 }) {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 });
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
@@ -93,6 +103,7 @@ export function createAdminApp({ session, feedback = createFeedbackStore(), cata
       { provide: 'Feedback', useValue: feedback },
       { provide: 'AdminSession', useValue: session },
       { provide: 'ToolCatalog', useValue: catalog },
+      { provide: 'Knowledge', useValue: knowledge ?? null },
     ],
   }, adapter, { logger: false, abortOnError: false });
 }
