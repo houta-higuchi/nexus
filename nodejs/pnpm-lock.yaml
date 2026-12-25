@@ -40,6 +40,15 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  modules/tool/core:
+    dependencies:
+      '@nexus/agent-runtime':
+        specifier: workspace:*
+        version: link:../../../packages/agent-runtime
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
   packages/agent-runtime:
     dependencies:
       '@earendil-works/pi-agent-core':

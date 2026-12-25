@@ -15,6 +15,7 @@
 | 了解模块职责、授权和依赖 | [总体架构](../docs/ai/architecture.md) · [架构取舍](../docs/ai/adr/0001-runtime.md) |
 | 新增 NestJS 模块、接口或工具 | [本目录开发规范](AGENTS.md) · [仓库规范](../AGENTS.md) |
 | 理解提问、等待和恢复 | [会话设计](../docs/ai/assistant/design.md) · [运行时](../docs/ai/agent-runtime/design.md) · [接口草案](../docs/ai/assistant/openapi.yaml) |
+| 装配 Local 工具与合成设备 | [工具目录与执行入口](../docs/ai/tool/design.md) · [Pi 查询和拒绝用例](modules/tool/core/test/device.test.mjs) |
 | 规划开发与验收 | [开发规格](../.scratch/ai-assistant/spec.md) · [分阶段验收](../docs/ai/assistant/tasks.md) |
 
 ## 代码放在哪里
@@ -43,6 +44,7 @@ pnpm --filter @nexus/model-core build
 pnpm --filter @nexus/probe-contracts build
 pnpm --filter @nexus/probe-core build
 pnpm --filter @nexus/agent-runtime build
+pnpm --filter @nexus/tool-core build
 pnpm --filter @nexus/ai-api build
 pnpm build
 pnpm typecheck
@@ -72,6 +74,12 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 按上面的步骤构建后，运行 `pnpm --filter @nexus/agent-runtime test` 和 `pnpm --filter @nexus/ai-api test`。前者捕获同一 Run 每轮送往受控模型的指令、工具 Schema 和历史，后者从本地 HTTP 入口验证实际设备查询、拒绝调用及 Pi 的流式事件。
 
 `createApp(probe, setup)` 在每个请求中向 `setup` 提供设备工具。测试注入本地模型、逐轮上下文和事件接收器后，`POST /probe/agent` 接受与 `/probe` 相同的编号，返回完整合成答案。默认启动不提供受控模型，该路径返回 404。此处只观察进程内事件，未对外推送模型文本。见[原型记录](../docs/ai/assistant/changes/0006-02-pi.md)。
+
+## Pi 断点恢复原型
+
+构建后执行 `node --test packages/agent-runtime/test/resume.test.mjs`。测试通过 [openReadProbe](packages/agent-runtime/src/resume.ts) 装配 Pi 和受控模型。仅在临时目录使用 Node.js 内置 SQLite，进程退出后新实例可以重新打开同一检查点。测试结束删除临时样本。默认 HTTP 宿主不启用该原型。
+
+`start(run, prompt)` 发起合成读取。工具返回字符串表示已完成，返回 `undefined` 表示任务尚未就绪。完成通知调用 `notify(run, callId)`，重启或漏信时调用 `reconcile(run)`。两个入口都通过 `lookup(run, call)` 查询真实的合成任务结果，等待期间不调用模型。见[复现记录](../docs/ai/assistant/changes/0007-03-pi-resume.md)。
 
 ## Pi 流式控制原型
 
