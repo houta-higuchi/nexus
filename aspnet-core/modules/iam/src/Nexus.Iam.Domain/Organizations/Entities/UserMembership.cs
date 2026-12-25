@@ -1,3 +1,4 @@
+using Nexus.Iam.Roles;
 using Nexus.Iam.Errors;
 using Volo.Abp;
 
@@ -7,6 +8,7 @@ public sealed class UserMembership
 {
     private readonly Guid _userId;
     private Guid[] _organizationIds = [];
+    private Guid[] _positionIds = [];
     private Guid? _primaryId;
     private int _version;
 
@@ -19,6 +21,23 @@ public sealed class UserMembership
     public Guid UserId { get { return _userId; } }
     public Guid[] OrganizationIds { get { return [.. _organizationIds]; } }
     public Guid? PrimaryId { get { return _primaryId; } }
+
+    public Guid[] PositionIds { get { return [.. _positionIds]; } }
+
+    public void Transfer(OrganizationTree tree, Guid[] organizations, Guid? primary, Position[] positions)
+    {
+        if (positions.Any(p => !p.Enabled || !organizations.Contains(p.OrganizationId)))
+            throw new BusinessException(OrganizationErrorCodes.InvalidMembership);
+        Assign(tree, organizations, primary);
+        _positionIds = positions.Select(p => p.Id).Distinct().ToArray();
+    }
+
+    public void EndDepartedRoles(IEnumerable<ScopedRoleAssignment> assignments, Guid actor, DateTimeOffset now)
+    {
+        foreach (var role in assignments)
+            if (role.UserId == _userId && role.RevokedAt == null && !_organizationIds.Contains(role.OrganizationId))
+                role.Revoke(actor, now);
+    }
 
     public void Assign(OrganizationTree tree, Guid[] organizationIds, Guid? primaryId)
     {

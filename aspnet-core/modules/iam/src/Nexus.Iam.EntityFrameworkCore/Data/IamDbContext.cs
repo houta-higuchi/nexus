@@ -30,6 +30,11 @@ public class IamDbContext : AbpDbContext<IamDbContext>
         get { return Set<UserMembership>(); }
     }
 
+    public DbSet<Position> Positions
+    {
+        get { return Set<Position>(); }
+    }
+
     public DbSet<Organization> Organizations
     {
         get { return Set<Organization>(); }
