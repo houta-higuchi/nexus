@@ -41,3 +41,7 @@ Web 宿主启用指标后，同步与异步发送按一次调用记录一次请�
 操作名默认 `http.client`，其他操作由宿主指定。IAM 会话和登出客户端选择 `bufferResponse: true`，由追踪处理器使用原配置时长限制发送和完整响应缓冲。外层 `HttpClient.Timeout` 设为无限，避免外层先取消。到期抛出的 `TaskCanceledException` 包含 `TimeoutException`，指标记为 `timeout`。调用方取消单列为 `cancelled`。网关 OIDC 后通道同样使用独立期限，缓冲上限 10 MiB。
 
 需要流式读取时保留默认 `bufferResponse: false`。此时保留原客户端超时及按响应头返回行为。代理转发同样不提前读取响应体。若外层只传来取消信号，处理器无法区分其来源，记为 `cancelled`。
+
+## 权限清单发布
+
+[ManifestPublisher.PublishAsync](Authorization/ManifestPublisher.cs) 接受专用 HTTPS 客户端、应用、模块、独立发布凭据和 JSON 清单，成功返回应用 revision 与模块版本。专用客户端使用受信 IAM 配置指定 BaseAddress，按上文为同一源配置 TrustOrigin，关闭重定向。凭据按单次请求传入，禁止复制登录用户的 Authorization。失败保留 HTTP 错误状态，调用方不得自动换用新基线重试。开发启动与部署发布共用[登记协议](../../../../docs/iam/authorization/registration.md)。

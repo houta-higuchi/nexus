@@ -17,3 +17,9 @@ context.Services.AddSingleton(new ErrorMessages<NexusIamDomainSharedModule>("Loc
 参数遵循 .NET 复合格式。例如模板 `{0} 最多允许 {1} 项` 配合 `messages.Get("Nexus:Limit", "清单", 12)`。键不存在、文案为空白或参数无法按模板格式化时返回错误码。资源路径配置错误会触发 .NET 资源加载异常。只有明确允许对外展示的数据可作为参数。协议入口负责选择 HTTP 状态和是否返回正文。参考 [IAM 注册](../../../modules/iam/src/Nexus.Iam.Domain.Shared/NexusIamDomainSharedModule.cs) 和 [管理过滤器](../../../modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs)。
 
 在 aspnet-core 下执行 `dotnet test framework/test/Nexus.Domain.Tests` 验证资源行为，执行 `dotnet test test/Nexus.Architecture.Tests` 检查错误码声明。领域类型选用见[约定示例](../../test/Nexus.Domain.Tests/README.md)。
+
+## 逻辑资源声明
+
+在模块实体上用 [PermissionResource](Authorization/PermissionResourceAttribute.cs) 标明稳定编码、名称、分类。分类使用 controlled、shared、internal 或 inherited。仅 inherited 还需传入直接父资源编码。对可参与权限的已映射实例属性用 [PermissionField](Authorization/PermissionFieldAttribute.cs) 声明逻辑编码和 ordinary、controlled、sensitive 或 protected 分类。未声明的属性不会进入权限清单。
+
+[宿主发现](../Nexus.HttpApi/README.md#权限清单发现)以 CLR 属性推导协议字段类型。支持 Guid、string、decimal、int、long、bool、DateOnly、DateTimeOffset 及可空形式，分别映射到 id、string、decimal、integer、integer、boolean、date、instant。缺失持久化映射、继承环或类型不支持会阻止生成。

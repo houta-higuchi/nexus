@@ -93,3 +93,28 @@ P1 工单 01 的发布端由 IAM API 宿主承载，部署前通过 DbMigrator �
 审计中的 actor 为配置中的身份名，application 和 target 分别标识目标应用与模块。ManifestPublished 表示激活，ManifestReplayed 表示幂等重放，ManifestDenied 表示发布凭据或归属不符，ManifestInvalid 和 ManifestConflict 分别记录声明校验失败与版本冲突。管理员按响应中的关联标识查询安全历史。不要将凭据写入清单或审计字段。
 
 首发请求上限为 1 MiB。当前按对象属性无序、数组有序的 JSON 值比较重放内容，租户沿用单租户宿主。首次创建应用目录时使用基线 `0`，已有目录中添加新模块时使用当前应用 revision。当前登记支持 Phone 掩码，强制条件与绑定待执行能力接入后开放，提交未支持的属性会拒绝整份清单。
+
+## .NET 模块发现与发布
+
+工单 04 提供[清单发现](../../../aspnet-core/framework/src/Nexus.HttpApi/README.md#权限清单发现)与[发布客户端](../../../aspnet-core/framework/src/Nexus.HttpClients/README.md#权限清单发布)。原隔离商品示例仍单独运行。接入方在模块的应用契约上声明操作，在实体上声明逻辑资源和字段。宿主提供独占的路由前缀和本模块完整的持久化映射。以商品列表为例，API 编码、业务操作和用途均来自契约，实际路径及方法来自 ASP.NET Core 的最终路由表。
+
+```csharp
+[OperationPermission("Product.View")]
+[PermissionApi("Product.GetList", "商品列表", "Product.List")]
+[ResourceUse("Product", "Read", "List", new[] { "name" }, "Product.View")]
+Task<string[]> ListAsync();
+```
+
+`PermissionManifest.Discover` 返回可直接按协议提交的 JSON 值。开发启动时在全部路由映射后、接收业务请求前显式调用发布客户端。生产部署可离线生成同一发布物并通过受限发布程序提交。普通运行副本不配置发布凭据，不参与发布。两条路径使用相同模块版本和基线。冲突时保留现有目录，核对发布物再处理。
+
+```csharp
+var receipt = await ManifestPublisher.PublishAsync(client, "Shop", "Goods", publisherToken, manifest, ct);
+```
+
+外部接入者可直接将[独立商品 JSON](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/TestData/product-manifest.json) 作为 PUT 请求体。请用本模块的凭据和归属地址。提交后通过管理员目录接口查询完整清单，核对功能、API、资源、用途和字段上限。
+
+### 当前发现范围
+
+- .NET 发现面向启用的用户功能入口。每个端点声明独立的稳定编码和操作。多个 OperationPermission 功能按 AND 处理，只有 ResourceUse 明确列出的贡献功能参与范围。受控前缀内缺声明、缺用途或引入未知字段时整份生成失败。
+- 参数仅支持单路径段。Guid 必须有 guid 约束，int 和 long 需要对应约束，string 使用无约束段。可选段、混合段、通配路径或绑定类型与路由不一致时停止发布。
+- [实体及字段分类](../../../aspnet-core/framework/src/Nexus.Domain.Shared/README.md#逻辑资源声明)来自模块元数据。ResourceUse 的必填读取列表决定可读原值的字段，WriteFields 单独声明可写字段。只写字段的 read 为 hidden。两个列表都为空时上限为空对象。其他用途能力、主体模式或选择器使用已支持的显式协议声明，不从命名猜测。实际数据访问和输出保护需配套执行组件。

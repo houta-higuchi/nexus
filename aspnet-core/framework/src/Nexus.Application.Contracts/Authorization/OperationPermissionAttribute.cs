@@ -19,6 +19,11 @@ public sealed class OperationPermissionAttribute : Attribute
         set { _deniedAction = value; }
     }
 
+    public IReadOnlyList<string> Permissions
+    {
+        get { return Array.AsReadOnly(_permissions); }
+    }
+
     public bool IsGranted(IEnumerable<string> granted) =>
         IsDefined() && _permissions.All(permission => granted.Contains(permission, StringComparer.Ordinal));
 
@@ -29,6 +34,12 @@ public sealed class OperationPermissionAttribute : Attribute
     }
 
     public static OperationPermissionAttribute? FindForImplementation<TService>(MethodInfo action)
+    {
+        var declaration = FindContract<TService>(action);
+        return declaration == null ? null : Read(declaration);
+    }
+
+    public static MethodInfo? FindContract<TService>(MethodInfo action)
     {
         if (action.DeclaringType is not { IsClass: true } type)
             return null;
@@ -42,7 +53,7 @@ public sealed class OperationPermissionAttribute : Attribute
             if (declaration != null) return null;
             declaration = map.InterfaceMethods[index];
         }
-        return declaration == null ? null : Read(declaration);
+        return declaration;
     }
 
     private bool IsDefined() => _permissions.Length > 0 && !_permissions.Any(string.IsNullOrWhiteSpace);
