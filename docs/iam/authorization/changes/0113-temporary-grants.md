@@ -35,3 +35,5 @@ IAM 数据表新增可空起止时间列，旧记录继续永久有效。调整�
 - T03 先以 HTTP 输入契约发放带时区的临时分配，缺少带起止时间的 GrantScopedRoleInput 构造函数。补齐输入、映射、数据库条件和迁移后，执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-restore -m:1 --filter FullyQualifiedName~TemporaryRoleApiTests`，通过 1/1。两台 IAM API 均热身并观测到隔离 Redis 命中，未在边界发送变更消息，开始点首次读取出现指定组织，结束点首次读取消失。缓存只承载既有全局入口许可，组织授权每次从 PostgreSQL 按当前时间读取。
 - 在工单 12 的 `912760b` 之后生成[增量迁移](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/20261225071211_TemporaryGrants.cs)，DbMigrator 构建通过。EF CLI 10.0.10 提示运行时为 10.0.11，未改变版本。回退保护拒绝在仍有临时分配时删列。升级、回退与历史保护见[迁移说明](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md)。
 - T08 按同一用例继续发放永久和临时来源。历史接口首次返回 405。加入分配历史和统一管理权限检查后，复跑同一测试 1/1 通过。个人读取他人管理历史返回 403，管理员可查来源、操作者、原因、期限和撤销人。提前撤销和按时到期均保留同组织同角色的永久来源。
+- IAM Admin 的 Vite 页面专项初次未找到「临时代理」开关。沿用用户管理弹窗，新增本地时间输入、分配历史与指定分配的提前撤销。历史以嵌入式记录展示，先读取五条，按需加载更早记录。以 `node --test --test-name-pattern=临时代理 tests/users.test.mjs` 复验通过 1/1，确认起止时间校验失败没有提交，修改后按 UTC 发出，撤销仅使用对应 ID。
+- 基于 `912760b`，从 `aspnet-core/` 以 `dotnet test <project> --no-restore -m:1` 串行执行架构检查 158/158、IAM EF 5/5、应用 20/20、领域 21/21，均通过。
