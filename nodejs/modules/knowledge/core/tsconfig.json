@@ -8,5 +8,5 @@
   "include": [
     "src/**/*.ts"
   ],
-  "references": []
+  "references": [{ "path": "../../model/contracts" }]
 }

@@ -29,7 +29,11 @@ importers:
 
   modules/evaluation/core: {}
 
-  modules/knowledge/core: {}
+  modules/knowledge/core:
+    dependencies:
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../../model/contracts
 
   modules/model/contracts: {}
 
@@ -114,6 +118,16 @@ importers:
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
+    devDependencies:
+      '@electric-sql/pglite':
+        specifier: 0.6.4
+        version: 0.6.4
+      '@electric-sql/pglite-pgvector':
+        specifier: 0.2.0
+        version: 0.2.0(@electric-sql/pglite@0.6.4)
+      postgres:
+        specifier: 3.4.7
+        version: 3.4.7
 
 packages:
 
@@ -229,6 +243,14 @@ packages:
   '@earendil-works/pi-telemetry@1.11.0':
     resolution: {integrity: sha512-vMX/Y+T+M55ei6l8P5VSteFDLsUHCiAV9CuBob3+H9vTXfDNbABao8qZxTtc+hPMqT+i90A/BuwH5B/DEfqDfg==}
     engines: {node: '>=22.19.0'}
+
+  '@electric-sql/pglite-pgvector@0.2.0':
+    resolution: {integrity: sha512-hxe3TALnZek72lDKIeCstM1PJ+/8Jv/rhRYwhO+P4hBJELJzBGqkbOipgZNxfGhEqu46uRHLl2dmVydl1xhLlQ==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.4
+
+  '@electric-sql/pglite@0.6.4':
+    resolution: {integrity: sha512-iRuBmkwJ0/vjJ9YQDJC1kk5s1eZI+hiNE9bvLXF7FaO0nvLyYc31l4sek+oDmBkBYz8rJp/XK6gg3SnTdNs0vQ==}
 
   '@fastify/ajv-compiler@4.0.9':
     resolution: {integrity: sha512-r7l+tGli5qCwRda9RUxpm97PweKFAQQtSNjqSPaArN6Jhz0iEm1K1Gd+e07WeccEqZtR3UpYS3sQ4kA4U0UBrQ==}
@@ -1189,6 +1211,12 @@ snapshots:
   '@earendil-works/pi-schema@1.11.0': {}
 
   '@earendil-works/pi-telemetry@1.11.0': {}
+
+  '@electric-sql/pglite-pgvector@0.2.0(@electric-sql/pglite@0.6.4)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.4
+
+  '@electric-sql/pglite@0.6.4': {}
 
   '@fastify/ajv-compiler@4.0.9':
     dependencies:

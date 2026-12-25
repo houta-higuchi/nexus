@@ -141,6 +141,12 @@ const assistant = await createAssistantApp({ session, send, tools });
 
 在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/ai-api build`，再运行 `node --test modules/knowledge/core/test/membership.test.mjs services/ai-api/test/knowledge-scope.test.mjs`。受信宿主将 `createKnowledgeDirectory(snapshot, access)` 作为 knowledge 传入管理或助手宿主，见[合成配置](services/ai-api/test/knowledge-demo.mjs)与[访问限制](../docs/ai/knowledge/design.md)。默认宿主无知识库。
 
+## 混合检索与合成问答
+
+在本目录构建 Knowledge 与 AI API 后，运行 `node --test services/ai-api/test/retrieval.test.mjs`。默认通过 PGlite 在内存中运行 PostgreSQL 与 pgvector。复验独立数据库时，将 `NEXUS_R2_TEST_URL` 设为隔离的临时 PostgreSQL 连接串，使用已提供 vector 扩展的实例。测试会启用扩展、创建 knowledge 表和合成数据，使用新租户隔离每次运行。仅使用可在测试后整体回收的数据库。
+
+[受控装配与 R2 样本](services/ai-api/test/retrieval.test.mjs)演示如何用 `migrateRetrieval(db)` 建表，通过 `createRetrievalIndex` 绑定租户、代次、模型空间及维度，按解析行和所属条目写入指定版本。数据库客户端由宿主传入，应设置语句超时。正常检索只需读权限。向 `createAssistantApp` 同时传入 `knowledge` 与 `retrieval` 后，仅选库的请求启用 [Pi 检索工具](services/ai-api/src/retrieval.ts)。默认启动不配置数据库。见[查询和降级规则](../docs/ai/knowledge/retrieval.md)。
+
 ## 合成反馈与诊断
 
 按[反馈契约](../docs/ai/assistant/openapi.yaml)使用 Vue 提交反馈，从独立管理入口 `GET /api/ai-admin/feedback/{feedbackId}` 查看诊断。需要在同一进程显式共享存储，双方传入各自受信会话校验器。默认回环演示仅提供提交。管理权限和保留范围见[评测设计](../docs/ai/evaluation/design.md)。
