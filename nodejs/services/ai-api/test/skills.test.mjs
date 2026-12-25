@@ -150,3 +150,103 @@ test('技能测量仅复用已核验证据，重新分析重新查询，原权�
   revoke();
   for (const run of runs) await api('runs/' + run.runId, undefined, 403);
 });
+
+async function publish(admin, name, body, options = {}, revision = 0) {
+  const files = { 'SKILL.md': '---\nname: ' + name + '\ndescription: 设备方法\n---\n' + body,
+    'references/check.md': '共用复核材料', 'assets/other.txt': '无关材料' };
+  const draft = { assistantIds: ['repair'], required: ['device_query'], files, ...options };
+  await admin({ action: 'save', name, revision, draft });
+  await admin({ action: 'test', name, revision: revision + 1 });
+  await admin({ action: 'publish', name, revision: revision + 2 });
+}
+
+async function ask(api, text, skill) {
+  const { conversationId } = await api('conversations', { requestId: crypto.randomUUID(), assistantId: 'repair' }, 201);
+  const { runId } = await api('conversations/' + conversationId + '/messages', {
+    intent: 'ask', text, skill, requestId: 'ask', scope: { mode: 'auto' },
+  }, 202);
+  return 'runs/' + runId;
+}
+
+const measure = [{ id: 'query', name: 'device_query', args: {
+  code: 'E001', from: '2026-01-01T00:00:00Z', to: '2026-01-06T00:00:00Z',
+} }];
+
+test('先加载指定方法再按原问题匹配，按需读取静态资料，实际模型请求按内容去重并披露降级', async t => {
+  const seen = [];
+  const { admin, api } = await start(t, async ({ parts }, _signal, call) => {
+    seen.push(JSON.stringify(parts));
+    call.report({ inputTokens: 1024, outputTokens: 80 });
+    return parts.some(p => p.kind === 'result') ? '已核对' : measure;
+  });
+  const links = '[清单](references/check.md) [附录](assets/other.txt)';
+  await publish(admin, 'compare', '追加对照' + links, { trigger: '复核' });
+  await publish(admin, name, '首选诊断' + links, { trigger: 'E001', optional: ['manual_query'] });
+  const path = await ask(api, 'E001 复核清单', name);
+  assert.match(await api(path + '/events'), /降级.*manual_query/);
+  assert.deepEqual((await api(path)).skills, [{ name, version: 1 }, { name: 'compare', version: 1 }]);
+  assert.equal(seen.length, 2);
+  for (const model of seen) {
+    assert.match(model, /首选诊断.*追加对照/);
+    assert.equal(model.split('共用复核材料').length, 2);
+    assert.equal(model.split('首选诊断').length, 2);
+    assert.doesNotMatch(model, /无关材料/);
+  }
+  const next = await ask(api, 'E001');
+  assert.match(await api(next + '/events'), /76℃/);
+  assert.match(seen[2], /首选诊断/);
+  assert.doesNotMatch(seen[2], /追加对照|共用复核材料|无关材料/);
+});
+
+test('回滚仅切换新执行，紧急停用后即使马上恢复也不得继续旧执行或回传迟到工具请求', async t => {
+  const seen = [];
+  let action;
+  const { admin, api } = await start(t, async ({ parts }, _signal, call) => {
+    seen.push(JSON.stringify(parts));
+    call.report({ inputTokens: 1024, outputTokens: 80 });
+    if (parts.some(p => p.kind === 'result')) return '已完成';
+    if (action) await action();
+    return measure;
+  });
+  await publish(admin, name, '一版方法', { trigger: 'E001' });
+  await publish(admin, name, '二版方法', { trigger: 'E001' }, 3);
+  const restore = revision => ({ name, action: 'rollback', revision, version: 1 });
+  await admin(restore(6), 403, 'reader');
+  await admin({ ...restore(6), version: 3 }, 409);
+  action = () => admin(restore(6));
+  const active = await ask(api, 'E001 设备');
+  assert.match(await api(active + '/events'), /76℃/);
+  assert.deepEqual((await api(active)).skills, [{ name, version: 2 }]);
+  assert.equal(seen.length, 2);
+  for (const model of seen) assert.match(model, /二版方法/);
+  action = undefined;
+  const next = await ask(api, '新 E001');
+  assert.match(await api(next + '/events'), /76℃/);
+  assert.deepEqual((await api(next)).skills, [{ name, version: 1 }]);
+  assert.match(seen[2], /一版方法/);
+  action = async () => {
+    await admin({ action: 'disable', revision: 7, name });
+    assert.doesNotMatch(JSON.stringify(await api('assistants')), /fault-check/);
+    await admin(restore(8));
+  };
+  const stopped = await ask(api, '停用 E001');
+  assert.match(await api(stopped + '/events'), /Failed/);
+  const snapshot = await api(stopped);
+  assert.deepEqual(snapshot.skills, [{ name, version: 1 }]);
+  assert.deepEqual(snapshot.segments, []);
+  assert.equal(seen.length, 5);
+  assert.deepEqual((await admin()).entries[0].history.slice(-3).map(e => [e.action, e.version]),
+    [['rollback', 1], ['disable', 1], ['rollback', 1]]);
+});
+
+test('命中互斥组返回澄清提示，方法和问题均不外发', async t => {
+  let sent = false;
+  const { admin, api } = await start(t, async () => { sent = true; });
+  const options = { trigger: '故障', group: 'diagnose' };
+  await publish(admin, 'first', '方法甲', options);
+  await publish(admin, 'second', '方法乙', options);
+  const path = await ask(api, 'E001 故障');
+  assert.match(await api(path + '/events'), /请.*选择 first 或 second/);
+  assert.equal(sent, false);
+  assert.equal((await api(path)).skills, undefined);
+});

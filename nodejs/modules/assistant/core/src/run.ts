@@ -5,10 +5,13 @@ import { randomUUID } from 'node:crypto';
 import type { ModelSelection } from '@nexus/model-contracts';
 
 export interface SkillRef { name: string; version: number }
-export interface LoadedSkill extends SkillRef {
+export interface LoadedSkill {
+  refs: SkillRef[];
+  notice: string;
+  clarification: string;
   instructions: string;
-  required: { name: string; version: string }[];
-  verify(devices: string[]): void;
+  tools: { name: string; version: string }[];
+  verify(devices: string[], accessOnly?: boolean): void;
 }
 
 export interface ContextSnapshot {
@@ -90,6 +93,7 @@ export interface Frame {
 export class Run {
   readonly evidence: EvidenceBook;
   readonly skills: SkillRef[] = [];
+  requestedSkill?: string;
   verifyTools?: () => void;
   stopReason?: StopReason;
   readonly tools: ToolAttempt[] = [];
@@ -238,7 +242,8 @@ export class Run {
       const executing = execute(question, approved => {
         signal.throwIfAborted();
         question.verifyAssistant?.();
-        this.verifyTools?.();
+        if (question.skill) question.skill.verify(this.evidence.devices());
+        else this.verifyTools?.();
         question.verifyLaunch?.();
         question.verifyKnowledge?.();
         if (this.pending.length) return;

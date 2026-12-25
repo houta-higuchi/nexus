@@ -18,34 +18,34 @@ export function catalogSkills({ skills, catalog, context }: SkillCatalog, fallba
     list(sub, id) {
       return skills.list(id, run(sub, id, 'directory').discover());
     },
-    load(sub, id, name) {
+    load(sub, id, text, name) {
       const current = () => run(sub, id, 'verify').discover();
-      try {
-        const { version, instructions, required } = skills.load(id, current(), name);
-        return {
-          name, version, instructions, required,
-          verify(devices) {
-            const tools = current();
-            const scope = context(sub, id).scope();
-            if (devices.some(device => !scope?.resources.includes(device))) throw new ChatError(403);
-            if (required.some(ref => !tools.some(t => t.name === ref.name && t.version === ref.version))) {
-              throw new ChatError(403);
-            }
-          },
-        };
-      } catch (error) {
-        if (error instanceof SkillError) throw new ChatError(403);
-        throw error;
+      function check<T>(load: () => T): T {
+        try { return load(); }
+        catch (error) {
+          if (error instanceof SkillError) throw new ChatError(403);
+          throw error;
+        }
       }
+      const selection = check(() => skills.compose(id, current(), text, name));
+      if (!selection) return;
+      return {
+        ...selection,
+        verify(devices, accessOnly) {
+          const scope = context(sub, id).scope();
+          if (devices.some(device => !scope?.resources.includes(device))) throw new ChatError(403);
+          check(() => selection.verify(current(), accessOnly));
+        },
+      };
     },
   };
 
   const tools: ChatTools = (question, record) => {
     if (!question.skill) return fallback?.(question, record) ?? [];
     const execution = run(question.userId, question.assistantId, question.runId);
-    const { required, verify } = question.skill;
+    const { tools, verify } = question.skill;
     return () => execution.discover().filter(tool =>
-      required.some(ref => ref.name === tool.name && ref.version === tool.version)
+      tools.some(ref => ref.name === tool.name && ref.version === tool.version)
     ).map(tool => ({
       ...tool,
       readOnly: tool.name === 'device_query' && tool.version === '1',
