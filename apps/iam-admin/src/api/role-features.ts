@@ -15,7 +15,9 @@ export interface RoleFeatures {
     requiredFeatures?: FeatureRule;
   }[];
   available: Record<string, string>;
+  contributions?: Record<string, string>;
   features: string[];
+  scopes?: Record<string, string>;
   revision: string;
 }
 
@@ -33,6 +35,7 @@ export function getRoleFeatures(target: FeatureTarget) {
   return adminApi<RoleFeatures>(path(target));
 }
 
-export function updateRoleFeatures(target: FeatureTarget, revision: string, features: string[]) {
-  return adminApi(path(target), 'PUT', { features, revision });
+export function updateRoleFeatures(target: FeatureTarget, revision: string,
+  features: string[], scopes?: Record<string, string>) {
+  return adminApi(path(target), 'PUT', { features, revision, scopes });
 }
