@@ -34,8 +34,8 @@ paths:
         '403': { description: 无管理权限 }
     post:
       operationId: changeSkill
-      summary: 受控导入或编辑独立草稿、依赖测试、发布
-      description: 与读取权限相同。初次保存修订为 0。每次修改后都要重新测试，发布时再次检查工具版本。最多 128 KiB。
+      summary: 受控导入或编辑独立草稿、依赖测试、发布、回滚与紧急停用
+      description: 与读取权限相同。初次保存修订为 0。每次修改后都要重新测试，发布时再次检查工具版本。rollback 指向已发布版本，复核全部绑定和必需版本。disable 立即阻止后续步骤，恢复须回滚或重新发布。最多 128 KiB。
       requestBody:
         required: true
         content:
@@ -47,13 +47,18 @@ paths:
               properties:
                 name: { $ref: '#/components/schemas/SkillName' }
                 revision: { type: integer, minimum: 0 }
-                action: { type: string, enum: [save, test, publish] }
+                action: { type: string, enum: [save, test, publish, rollback, disable] }
+                version: { type: integer, minimum: 1 }
                 draft: { $ref: '#/components/schemas/SkillDraft' }
               oneOf:
                 - required: [draft]
+                  not: { required: [version] }
                   properties: { action: { enum: [save] } }
-                - not: { required: [draft] }
-                  properties: { action: { enum: [test, publish] } }
+                - required: [version]
+                  not: { required: [draft] }
+                  properties: { action: { enum: [rollback] } }
+                - not: { anyOf: [{ required: [draft] }, { required: [version] }] }
+                  properties: { action: { enum: [test, publish, disable] } }
       responses:
         '200':
           description: 修改后的修订号
@@ -229,6 +234,14 @@ components:
           uniqueItems: true
           maxItems: 16
           items: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$' }
+        optional:
+          type: array
+          description: 不得与必需工具重复。缺失时降级提示。
+          uniqueItems: true
+          maxItems: 16
+          items: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$' }
+        trigger: { type: string, minLength: 1, maxLength: 64, description: 自动匹配原问题的非空关键词，星号表示助手默认，省略时仅手动 }
+        group: { $ref: '#/components/schemas/SkillName' }
     SkillEntry:
       type: object
       required: [name, revision, versions, history]
@@ -236,6 +249,7 @@ components:
         name: { $ref: '#/components/schemas/SkillName' }
         revision: { type: integer }
         active: { type: integer }
+        disabledAtRevision: { type: integer, description: 最近一次紧急停用的目录修订 }
         draft: { $ref: '#/components/schemas/SkillDraft' }
         tested: { $ref: '#/components/schemas/SkillTargets' }
         versions:
@@ -246,6 +260,10 @@ components:
             properties:
               version: { type: integer }
               description: { type: string }
+              instructions: { type: string }
+              optional: { type: array, items: { type: string } }
+              trigger: { type: string }
+              group: { $ref: '#/components/schemas/SkillName' }
               bindings: { $ref: '#/components/schemas/SkillTargets' }
               files: { $ref: '#/components/schemas/SkillFiles' }
               assistantIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
@@ -257,6 +275,7 @@ components:
             required: [actor, action, at, revision]
             properties:
               actor: { type: string }
-              action: { type: string, enum: [save, test, publish] }
+              action: { type: string, enum: [save, test, publish, rollback, disable] }
+              version: { type: integer, minimum: 1 }
               at: { type: string, format: date-time }
               revision: { type: integer }

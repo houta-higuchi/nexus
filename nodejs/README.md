@@ -207,7 +207,7 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 
 ## 技能发布与会话调用
 
-冻结安装后单独执行 `pnpm --filter @nexus/skill-core build` 与 `pnpm --filter @nexus/ai-api build`。部署需保留技能模块的 builtins 目录。运行 `node services/ai-api/test/demo.mjs 3001 managed 3002` 启动两个回环应用，共享进程中的技能、助手与工具发布目录。见[技能包限制](../docs/ai/skill/design.md)与[后台操作](../apps/ai-admin/README.md)。运行 `pnpm --filter @nexus/skill-core test` 和 `node --test services/ai-api/test/skills.test.mjs` 覆盖导入、发布、会话调用与撤权。
+冻结安装后单独执行 `pnpm --filter @nexus/skill-core build` 与 `pnpm --filter @nexus/ai-api build`。部署需保留技能模块的 builtins 目录。运行 `node services/ai-api/test/demo.mjs 3001 managed 3002` 启动两个回环应用，共享进程中的技能、助手与工具发布目录。见[技能包限制](../docs/ai/skill/design.md)与[后台操作](../apps/ai-admin/README.md)。运行 `pnpm --filter @nexus/skill-core test` 和 `node --test services/ai-api/test/skills.test.mjs` 覆盖导入、发布、会话组合、资源去重、撤权、回滚与紧急停用。
 
 ## 复核隔离计算结果与图表
 

@@ -695,7 +695,7 @@ components:
         parentMessageId: { $ref: '#/components/schemas/Id' }
         editMessageId: { $ref: '#/components/schemas/Id' }
         model: { $ref: '#/components/schemas/ModelSelection' }
-        skill: { type: string, description: 仅在已装配技能的单进程 auto 范围 ask 时指定，本轮生效 }
+        skill: { type: string, description: 仅在已装配技能的单进程 auto 范围 ask 时指定，本轮优先加载该方法，再按问题和助手绑定组合匹配方法 }
         intent: { type: string, enum: [ask, regenerate, reanalyze] }
         text: { type: string, minLength: 1 }
         scope: { $ref: '#/components/schemas/Scope' }
