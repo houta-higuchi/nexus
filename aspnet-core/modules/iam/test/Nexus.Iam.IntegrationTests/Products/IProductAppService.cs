@@ -66,4 +66,16 @@ public interface IProductAppService : IApplicationService
     [ResourceUse("Product", "Delete", "Original", new string[0], "Delete")]
     [ResourceUse("Product", "Read", "Visibility", new string[0], "Delete")]
     Task DeleteAsync(string name, CancellationToken ct);
+
+    [OperationPermission("Update")]
+    [PermissionApi("IAM.Product.BatchUpdate", "批量修改商品", "IAM.Product.BatchUpdate")]
+    [ResourceUse("Product", "Edit", "Save", new[] { "quantity" }, "Update", WriteFields = new[] { "quantity" })]
+    [ResourceUse("Product", "Read", "Visibility", new string[0], "Update")]
+    Task<int> BatchUpdateAsync(ProductBatchInput input, CancellationToken ct);
+
+    [OperationPermission("Delete")]
+    [PermissionApi("IAM.Product.BatchDelete", "批量删除商品", "IAM.Product.BatchDelete")]
+    [ResourceUse("Product", "Delete", "Original", new[] { "quantity" }, "Delete")]
+    [ResourceUse("Product", "Read", "Visibility", new string[0], "Delete")]
+    Task<int> BatchDeleteAsync(ProductBatchInput input, CancellationToken ct);
 }

@@ -89,6 +89,12 @@ public sealed class ProductRepository
     private async Task ChangeAsync(string name, string action, ProductInput input, Action<Product> change, CancellationToken ct)
     {
         var product = await OriginalAsync(name, action, ct);
+        Change(product, action, input, change);
+        await database.SaveChangesAsync(ct);
+    }
+
+    private void Change(Product product, string action, ProductInput input, Action<Product> change)
+    {
         var organization = product.OrganizationId;
         var owner = product.OwnerId;
         change(product);
@@ -98,18 +104,63 @@ public sealed class ProductRepository
             .Select(p => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Metadata.Name));
         rows.RequireChange(actor.Id, tenant.Id, "Product", action, organization, owner,
             product.OrganizationId, product.OwnerId, input.Fields.Keys.Union(modified));
-        await database.SaveChangesAsync(ct);
+    }
+
+    private IQueryable<Product> Originals(string action)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        return rows.Original(database.Set<Product>(), actor.Id, tenant.Id, "Product", action,
+            p => p.OrganizationId, p => p.OwnerId);
     }
 
     private async Task<Product> OriginalAsync(string name, string action, CancellationToken ct)
     {
-        var rows = execution.Current ?? throw new AbpAuthorizationException();
-        var source = rows.Original(database.Set<Product>(), actor.Id, tenant.Id, "Product", action,
-            p => p.OrganizationId, p => p.OwnerId);
-        var product = await source.SingleOrDefaultAsync(p => p.Name == name, ct);
+        var product = await Originals(action).SingleOrDefaultAsync(p => p.Name == name, ct);
         if (product != null) return product;
         if (await Query("Visibility").AnyAsync(p => p.Name == name, ct))
             throw new AbpAuthorizationException();
         throw new BusinessException(IamErrorCodes.Missing);
+    }
+
+    internal async Task<int> BatchUpdateAsync(ProductBatchInput input, CancellationToken ct)
+    {
+        var changes = input.Changes ?? throw new BusinessException(IamErrorCodes.InvalidRequest);
+        var quantity = changes.Quantity();
+        var selected = await SelectBatchAsync(input, "Edit", ct);
+        foreach (var product in selected)
+            Change(product, "Edit", changes, p => p.SetQuantity(quantity));
+        return await database.SaveChangesAsync(ct);
+    }
+
+    internal async Task<int> BatchDeleteAsync(ProductBatchInput input, CancellationToken ct)
+    {
+        if (input.Changes != null) throw new BusinessException(IamErrorCodes.InvalidRequest);
+        var selected = await SelectBatchAsync(input, "Delete", ct);
+        database.RemoveRange(selected);
+        return await database.SaveChangesAsync(ct);
+    }
+
+    private async Task<Product[]> SelectBatchAsync(ProductBatchInput input, string action, CancellationToken ct)
+    {
+        const int limit = 1000;
+        var source = Originals(action);
+        if (input.Ids == null)
+        {
+            var minimum = input.MinQuantity ?? throw new BusinessException(IamErrorCodes.InvalidRequest);
+            var selected = await source.Where(p => p.Quantity >= minimum).Take(limit + 1).ToArrayAsync(ct);
+            if (selected.Length > limit) throw new BusinessException(IamErrorCodes.InvalidRequest);
+            return selected;
+        }
+
+        if (input.MinQuantity.HasValue || input.Ids.Length is 0 or > limit || input.Ids.Any(string.IsNullOrWhiteSpace))
+            throw new BusinessException(IamErrorCodes.InvalidRequest);
+        var ids = input.Ids.Distinct(StringComparer.Ordinal).ToArray();
+        var products = await source.Where(p => ids.Contains(p.Name)).ToArrayAsync(ct);
+        if (products.Length == ids.Length) return products;
+
+        var missing = ids.Except(products.Select(p => p.Name)).ToArray();
+        if (await Query("Visibility").CountAsync(p => missing.Contains(p.Name), ct) != missing.Length)
+            throw new BusinessException(IamErrorCodes.Missing);
+        throw new AbpAuthorizationException();
     }
 }
