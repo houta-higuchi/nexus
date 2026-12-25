@@ -138,6 +138,9 @@ public static class PermissionManifest
             if (!purposes.Add((Text(use.Resource), Text(use.Action), Text(use.Purpose))) ||
                 !mapped.TryGetValue(use.Resource, out var fields) ||
                 !Subset(use.ReadFields, fields) || !Subset(use.WriteFields, fields) ||
+                !Subset(use.FilterFields, use.ReadFields) || !Subset(use.SortFields, use.ReadFields) ||
+                !Subset(use.AggregateFields, use.ReadFields) ||
+                use.Action != "Read" && (use.FilterFields.Length + use.SortFields.Length + use.AggregateFields.Length > 0) ||
                 !Subset(use.ExportFields, use.ReadFields) || use.ExportFields.Length > 0 && use.Action != "Export" ||
                 !Subset(use.ContributingFeatures, linked))
                 throw new InvalidOperationException($"用途或字段映射不符 {path} {use.Resource}.{use.Purpose}");
@@ -149,6 +152,9 @@ public static class PermissionManifest
                 {
                     read = use.ReadFields.Contains(field) ? "plain" : "hidden",
                     permissions = (use.WriteFields.Contains(field) ? new[] { "write" } : Array.Empty<string>())
+                        .Concat(use.FilterFields.Contains(field) ? ["filter"] : [])
+                        .Concat(use.SortFields.Contains(field) ? ["sort"] : [])
+                        .Concat(use.AggregateFields.Contains(field) ? ["aggregate"] : [])
                         .Concat(use.ExportFields.Contains(field) ? ["export"] : [])
                 })
             };

@@ -48,3 +48,5 @@ export const labels: Record<string, string> = {
   assignment: '组织分配', global: '全局分配', position: '岗位继承',
   self: '本人', organization: '组织', subtree: '组织及下级', all: '全部',
 };
+
+export const queryLabels: Record<string, string> = { filter: '筛选', sort: '排序', aggregate: '分组统计' };

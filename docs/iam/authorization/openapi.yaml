@@ -252,6 +252,12 @@ components:
           description: 本行字段读取级别，不含原值
           type: object
           additionalProperties: { type: string, enum: [plain, masked, hidden] }
+        queryFields:
+          description: 仅描述本行的查询能力，实际查询须满足整个可见范围
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string, enum: [filter, sort, aggregate] }
         writableFields:
           type: array
           items: { type: string }
@@ -291,6 +297,7 @@ components:
             reads: { type: object, additionalProperties: { type: string, enum: [hidden, masked, plain] } }
             writes: { type: array, items: { type: string } }
             exports: { type: array, items: { type: string } }
+            queries: { type: array, items: { type: string } }
             machineSubjects: { type: array, items: { type: string } }
             policy:
               type: object

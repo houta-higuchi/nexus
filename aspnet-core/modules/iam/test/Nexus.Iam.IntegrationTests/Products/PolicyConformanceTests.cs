@@ -20,8 +20,10 @@ public sealed class PolicyConformanceTests
     {
     }
 
-    [Fact]
-    public async Task Public_service_plan_matches_scoped_cards_and_fails_closed_on_unsupported_constraints()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Public_service_plan_matches_scoped_cards_and_fails_closed_on_unsupported_constraints(bool readOnlyCards)
     {
         await using var shop = new ProductFixture();
         var iam = shop.Authority;
@@ -33,7 +35,7 @@ public sealed class PolicyConformanceTests
         iam.Settings[prefix + "UserHttp"] = "true";
         iam.Settings[prefix + "ReadApi"] = Api;
         iam.Settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        await shop.StartAsync(gateway);
+        await shop.StartAsync(gateway, readOnlyCards: readOnlyCards);
         var path = shop.Features("主管");
         var state = await shop.Admin.GetFromJsonAsync<JsonElement>(path);
         var condition = JsonNode.Parse("""
@@ -68,6 +70,16 @@ public sealed class PolicyConformanceTests
         preflight.EnsureSuccessStatusCode();
         Assert.Empty((await preflight.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("plans").EnumerateArray());
         protocol.DefaultRequestHeaders.Authorization = new("Bearer", key);
+        if (!readOnlyCards)
+        {
+            await DeniedAsync(request, HttpStatusCode.Forbidden, "Operation");
+            var local = await shop.Gateway.GetFromJsonAsync<JsonElement>(Cards);
+            Assert.Equal(2, local.GetProperty("total").GetInt32());
+            Assert.Empty(local.GetProperty("costQueries").EnumerateArray());
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await shop.Gateway.GetAsync(Cards + "?aggregate=costAmount")).StatusCode);
+            return;
+        }
         var response = await protocol.PostAsJsonAsync(endpoint, request);
         response.EnsureSuccessStatusCode();
         var sample = new JsonObject

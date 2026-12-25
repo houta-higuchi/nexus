@@ -1,5 +1,4 @@
 using Nexus.Application.Contracts.Authorization;
-using Nexus.Iam.Pagination;
 using Volo.Abp.Application.Services;
 
 namespace Nexus.Iam.IntegrationTests.Products;
@@ -14,8 +13,11 @@ public interface IProductAppService : IApplicationService
     [OperationPermission("Browse")]
     [PermissionApi("IAM.Product.Cards", "商品字段列表", "IAM.Product.Cards")]
     [ResourceUse("Product", "Read", "List", new[] { "name", "costAmount", "customerPhone" }, "Browse",
+        FilterFields = new[] { "costAmount" }, SortFields = new[] { "costAmount" },
+        AggregateFields = new[] { "costAmount" },
         PreviewOperations = new[] { "IAM.Product.Card", "IAM.Product.Edit" })]
-    Task<PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct);
+    Task<ProductCardPage> CardsAsync(int skip, int take, decimal? minCost, string? sort,
+        string? aggregate, string? group, CancellationToken ct);
 
     [OperationPermission("Browse")]
     [PermissionApi("IAM.Product.Card", "商品字段详情", "IAM.Product.Card")]

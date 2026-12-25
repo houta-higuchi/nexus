@@ -149,6 +149,8 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 
 在 aspnet-core 下执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~IntegrationTests.Products`。测试先通过 IAM 管理接口设置任职和范围，再从真实 WebGateway 发起用户请求。[ProductFixture](Fixtures/ProductFixture.cs) 只在测试中装配商品控制器、应用服务和仓储。商品记录与 IAM 数据位于独立的 PostgreSQL 容器，使用同一站点的 IAM 认证和授权。清单从实际路由和商品数据库映射发现。原 Framework 示例无需启动 IAM。
 
+[查询能力测试](Products/ProductQueryPermissionTests.cs) 通过隔离商品列表验证筛选、排序和分组统计独立授权，跨组织时按全范围校验。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProductQueryPermissionTests`。
+
 [缓存和特殊查询测试](Products/ProtectedQueryTests.cs) 通过同一网关上的两名用户验证缓存预热、预加载对象、字段与行许可撤销。用相同参数对比普通查询和受控搜索，并验证拒绝未知命令。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProtectedQueryTests`。
 
 [检索权限测试](Products/RetrievalScopeTests.cs) 通过 AuthServer 和 IAM 决策启动独立合成索引，再由真实 WebGateway 的用户请求验证候选、重排、上下文、答案、缓存和引用。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~RetrievalScopeTests`。详见[隔离检索示例](../../../../../docs/iam/authorization/integration.md#隔离检索示例)。

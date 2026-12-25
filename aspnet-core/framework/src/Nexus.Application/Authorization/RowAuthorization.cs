@@ -64,7 +64,27 @@ public sealed class RowAuthorization
     public (Dictionary<string, object?> Fields, string[] Actions) Project(Guid? actor, Guid? tenant,
         (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
         Dictionary<string, object?> values, (Guid Company, int Level)? security = null,
-        (Guid Id, bool Member)? project = null, IReadOnlyDictionary<string, string[]>? derived = null)
+        (Guid Id, bool Member)? project = null, IReadOnlyDictionary<string, string[]>? derived = null,
+        IReadOnlyDictionary<string, string>? aliases = null)
+    {
+        var plan = Fields(actor, tenant, use, organization, owner, security, project);
+        var visible = use.Action == "Export"
+            ? plan.Export(organization, owner, values, project.GetValueOrDefault(), derived)
+            : plan.Project(organization, owner, values, project.GetValueOrDefault(), derived);
+        if (aliases != null) visible = Reshape(values, visible, aliases);
+        var actions = _previews.TryGetValue(use, out var previews)
+            ? previews.Where(p => p.Value(organization, owner)).Select(p => p.Key).ToArray() : [];
+        return (visible, actions);
+    }
+
+    public bool CanQuery(Guid? actor, Guid? tenant, (string Resource, string Action, string Purpose) use,
+        Guid organization, Guid owner, string field, string permission, (Guid Company, int Level)? security = null,
+        (Guid Id, bool Member)? project = null, IReadOnlyDictionary<string, string[]>? derived = null) =>
+        use.Action == "Read" && Fields(actor, tenant, use, organization, owner, security, project)
+            .CanQuery(organization, owner, field, permission, project.GetValueOrDefault(), derived);
+
+    private FieldPlan Fields(Guid? actor, Guid? tenant, (string Resource, string Action, string Purpose) use,
+        Guid organization, Guid owner, (Guid Company, int Level)? security, (Guid Id, bool Member)? project)
     {
         if (_actor != actor || _tenant != tenant || !_fields.TryGetValue(use, out var plan))
             throw new AbpAuthorizationException();
@@ -76,12 +96,30 @@ public sealed class RowAuthorization
                 throw new AbpAuthorizationException();
         }
         if (_projectPlans.ContainsKey(use) && project == null) throw new AbpAuthorizationException();
-        var visible = use.Action == "Export"
-            ? plan.Export(organization, owner, values, project.GetValueOrDefault(), derived)
-            : plan.Project(organization, owner, values, project.GetValueOrDefault());
-        var actions = _previews.TryGetValue(use, out var previews)
-            ? previews.Where(p => p.Value(organization, owner)).Select(p => p.Key).ToArray() : [];
-        return (visible, actions);
+        return plan;
+    }
+
+    // Paths belong to the trusted projection. Only copy already protected scalar values.
+    private static Dictionary<string, object?> Reshape(Dictionary<string, object?> inputs,
+        Dictionary<string, object?> visible, IReadOnlyDictionary<string, string> aliases)
+    {
+        var result = new Dictionary<string, object?>();
+        foreach (var (path, source) in aliases)
+        {
+            var parts = path.Split('.');
+            if (parts.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(source) || !inputs.ContainsKey(source))
+                throw new AbpAuthorizationException();
+            if (!visible.TryGetValue(source, out var value)) continue;
+            var target = result;
+            foreach (var part in parts[..^1])
+            {
+                if (!target.TryGetValue(part, out var nested))
+                    target.Add(part, nested = new Dictionary<string, object?>());
+                target = nested as Dictionary<string, object?> ?? throw new AbpAuthorizationException();
+            }
+            if (!target.TryAdd(parts[^1], value)) throw new AbpAuthorizationException();
+        }
+        return result;
     }
 
     // For repositories that project organizational ownership separately from the entity.

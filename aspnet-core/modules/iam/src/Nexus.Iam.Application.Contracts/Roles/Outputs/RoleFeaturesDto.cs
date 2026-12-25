@@ -4,6 +4,10 @@ public sealed class RoleFeaturesDto
 {
     private readonly Dictionary<string, string[]> _businessOptions;
     public Dictionary<string, string[]> BusinessOptions { get { return _businessOptions; } }
+    private readonly string[] _queries;
+    public string[] Queries { get { return _queries; } }
+    private readonly string[] _queryOptions;
+    public string[] QueryOptions { get { return _queryOptions; } }
     private readonly string[] _exports;
     public string[] Exports { get { return _exports; } }
     private readonly string[] _exportOptions;
@@ -30,8 +34,10 @@ public sealed class RoleFeaturesDto
         Dictionary<string, string> scopes, Dictionary<string, string> contributions, string[] machineSubjects,
         Dictionary<string, string> reads, Dictionary<string, string[]> readOptions, RowPolicyDto[] policies,
         string[] writes, string[] writeOptions, Dictionary<string, string[]> businessOptions,
-        string[] exports, string[] exportOptions)
+        string[] exports, string[] exportOptions, string[] queries, string[] queryOptions)
     {
+        _queries = queries;
+        _queryOptions = queryOptions;
         _exports = exports;
         _exportOptions = exportOptions;
         _businessOptions = businessOptions;

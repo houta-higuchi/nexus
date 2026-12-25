@@ -34,6 +34,8 @@ return await query.ToPageAsync(input,
 
 [FieldPlan](Authorization/FieldPlan.cs) 按实际组织、所有者求每行字段读取权限。先在仓储按 `RowAuthorization.Filter` 限定查询，分页后用同一快照的 `Project` 输出允许的字段和可预览操作。只序列化投影结果，归属键和原始行留在服务端。字段缺失表示隐藏，可见空值保留。参见[字段配置及掩码](../../../../docs/iam/authorization/field-permission.md)。
 
+在同一数据快照内，先对用途范围的所有记录执行 `RowAuthorization.CanQuery`，确认明文与对应能力后再按用户条件筛选、排序、分组和统计。通过 `Project` 的 `derived` 指定计算来源，用 `aliases` 构造嵌套输出。详见[查询与派生字段](../../../../docs/iam/authorization/field-permission.md#查询与派生字段)。
+
 普通操作复用 ABP 的 Audited、DisableAuditing 和 IAuditingManager。按用例启用审计范围，含凭据的操作或字段应禁用自动审计。安全事件的内容和事务归业务模块，例如 [IAM 管理操作](../../../modules/iam/src/Nexus.Iam.Application/README.md#操作审计与安全事件)。请求日志不作为安全记录的来源。
 
 [RowAuthorization](Authorization/RowAuthorization.cs) 保存一次执行中已解析的操作和资源用途。受控仓储从 `AuthorizationExecution<RowAuthorization>` 读取本次快照并传入可信用户、租户和实体的组织、所有者映射。Filter 在原有 IQueryable 上追加条件。缺少上下文、身份不符或无法唯一选出用途时必须拒绝访问。示例见[隔离商品仓储](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductRepository.cs)。

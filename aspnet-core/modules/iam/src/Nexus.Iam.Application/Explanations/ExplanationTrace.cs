@@ -89,9 +89,10 @@ internal sealed class ExplanationTrace
     }
 
     public ExplanationDto Result(string outcome, string stage, string code,
-        Dictionary<string, string>? fields = null, string[]? writableFields = null)
+        Dictionary<string, string>? fields = null, string[]? writableFields = null,
+        Dictionary<string, string[]>? queryFields = null)
     {
         reasons.Add(new ExplanationReasonDto(stage, code));
-        return new ExplanationDto(outcome, revision, reasons, fields ?? [], writableFields);
+        return new ExplanationDto(outcome, revision, reasons, fields ?? [], writableFields, queryFields);
     }
 }

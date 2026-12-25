@@ -69,6 +69,10 @@ public sealed class RoleFeatures
     public static string[] ExportOptions(IEnumerable<PermissionManifest> manifests) =>
         Options(manifests, "Export", "export");
 
+    public static string[] QueryOptions(IEnumerable<PermissionManifest> manifests) =>
+        new[] { "filter", "sort", "aggregate" }.SelectMany(permission =>
+            Options(manifests, "Read", permission).Select(key => key + "/" + permission)).ToArray();
+
     private static string[] Options(IEnumerable<PermissionManifest> manifests, string action, string permission)
     {
         var options = new List<string>();
@@ -81,7 +85,9 @@ public sealed class RoleFeatures
             foreach (var field in Fields(module, use))
             {
                 if (field.Classification is not ("controlled" or "sensitive") ||
-                    permission == "export" && field.Ceiling == "hidden" || !Allows(use, field.Code, permission)) continue;
+                    permission == "export" && field.Ceiling == "hidden" ||
+                    action == "Read" && field.Ceiling != "plain" ||
+                    !Allows(use, field.Code, permission)) continue;
                 foreach (var feature in features.EnumerateArray())
                     options.Add(FieldKey(ScopeKey(feature.GetString()!, api.GetProperty("operation").GetString()!, use), field.Code));
             }
@@ -135,10 +141,11 @@ public sealed class RoleFeatures
     // A changed predicate can be incomparable with its predecessor. Require an independent
     // editor unless the candidate only removes grants or reduces a known read level.
     public bool MayExpand(string[] features, Dictionary<string, string> scopes, Dictionary<string, string> reads,
-        string[] writes, string[] exports)
+        string[] writes, string[] exports, string[] queries)
     {
         var current = ReadScopes();
         return features.Except(_features).Any() ||
+            queries.Any(key => key == null || !current.ContainsKey(key)) ||
             exports.Any(key => current.GetValueOrDefault(key + "/export") != "export") ||
             writes.Any(key => current.GetValueOrDefault(key + "/write") != "write") ||
             scopes.Any(pair => current.GetValueOrDefault(pair.Key) != pair.Value) ||
@@ -173,7 +180,7 @@ public sealed class RoleFeatures
 
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
         Dictionary<string, string> scopes, string[]? machineSubjects, Dictionary<string, string>? reads,
-        IReadOnlyList<RowPolicy> policies, string[]? writes = null, string[]? exports = null)
+        IReadOnlyList<RowPolicy> policies, string[]? writes = null, string[]? exports = null, string[]? queries = null)
     {
         if (RoleName == AdministratorGuard.Role) throw new BusinessException(RoleErrorCodes.ProtectedRole);
         if (revision != Revision(manifests, policies)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -202,6 +209,15 @@ public sealed class RoleFeatures
         }
         AddPermissions(writes, WriteOptions(manifests), "write");
         AddPermissions(exports, ExportOptions(manifests), "export");
+
+        var permittedQueries = QueryOptions(manifests).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in queries ?? [])
+        {
+            if (!permittedQueries.Remove(key)) throw new BusinessException(IamErrorCodes.InvalidRequest);
+            var field = key[..key.LastIndexOf('/')];
+            if (!scopes.ContainsKey(field[..field.LastIndexOf('/')])) throw new BusinessException(IamErrorCodes.InvalidRequest);
+            settings.Add(key, key[(field.Length + 1)..]);
+        }
 
         void AddPermissions(string[]? selected, string[] availableKeys, string permission)
         {

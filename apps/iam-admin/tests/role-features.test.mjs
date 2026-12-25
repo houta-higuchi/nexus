@@ -12,6 +12,7 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await page.route('**/bff/activity', (route) => route.fulfill({ status: 204 }));
   await page.route('**/api/iam/roles?*', (route) => route.fulfill({ json: [role] }));
   await page.route('**/api/iam/roles/permissions?*', (route) => route.fulfill({ json: ['IAM.Access', 'IAM.Roles'] }));
+  const field = 'A/People/Staff/Read/List/phone';
   const edit = 'A/People/Staff/Edit/Save';
   const download = 'Download/People.Export/Staff/Export/Download';
   const writes = [];
@@ -22,6 +23,7 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
     contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B', [edit]: 'A', [download]: 'Download' },
     scopes: { 'A/People/Staff/Read/List': 'self', [edit]: 'organization', [download]: 'organization' },
     exports: [download + '/phone'], exportOptions: [download + '/phone', download + '/email'],
+    queries: [field + '/sort'], queryOptions: [field + '/filter', field + '/sort', field + '/aggregate'],
     writes: [edit + '/phone'], writeOptions: [edit + '/phone', edit + '/email'],
     reads: { 'A/People/Staff/Read/List/phone': 'masked' },
     readOptions: {
@@ -72,6 +74,12 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await dialog.getByRole('checkbox', { name: /Staff · Export · Download · email/ }).click();
   await dialog.locator('.ant-select').nth(5).click();
   await page.getByText('明文', { exact: true }).last().click();
+  const sorting = dialog.getByRole('checkbox', { name: /排序 · A · People · Staff · Read · List · phone/ });
+  assert.equal(await sorting.count(), 1);
+  assert.ok(await sorting.isChecked());
+  await sorting.click();
+  await dialog.getByRole('checkbox', { name: /筛选 · A · People · Staff · Read · List · phone/ }).click();
+  await dialog.getByRole('checkbox', { name: /分组统计 · A · People · Staff · Read · List · phone/ }).click();
   const save = dialog.getByRole('button', { name: /保\s*存/ });
   const service = dialog.getByRole('checkbox', { name: '内部服务' });
   assert.equal(await service.count(), 1);
@@ -88,6 +96,7 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await dialog.waitFor({ state: 'hidden' });
   const expected = { revision: 'r1.0', features: ['A', 'Download', 'B'],
     exports: [download + '/phone', download + '/email'],
+    queries: [field + '/filter', field + '/aggregate'],
     reads: { 'A/People/Staff/Read/List/phone': 'masked', 'B/Team/Staff/Read/Detail/cost': 'plain' },
     writes: [edit + '/phone', edit + '/email'],
     machineSubjects: ['service'], scopes: { [download]: 'organization', [edit]: 'organization', 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };

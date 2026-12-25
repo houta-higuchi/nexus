@@ -7,10 +7,26 @@ export interface Product {
   name: string;
 }
 
-export function getProducts(page: number, take: number) {
-  return adminApi<{ items: Product[]; total: number }>(
-    `products/cards?skip=${(page - 1) * take}&take=${take}`,
-  );
+export interface ProductCardPage {
+  items: Product[];
+  total: number;
+  costQueries: ('filter' | 'sort' | 'aggregate')[];
+  costTotal?: number;
+  costGroupCount?: number;
+}
+
+export interface ProductQuery {
+  minCost?: number;
+  actions?: string[];
+}
+
+export function getProducts(page: number, take: number, values: ProductQuery) {
+  const query = new URLSearchParams({ skip: String((page - 1) * take), take: String(take) });
+  if (values.minCost != null) query.set('minCost', String(values.minCost));
+  for (const action of ['sort', 'aggregate', 'group']) {
+    if (values.actions?.includes(action)) query.set(action, 'costAmount');
+  }
+  return adminApi<ProductCardPage>(`products/cards?${query}`);
 }
 
 export function getProduct(name: string) {

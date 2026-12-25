@@ -51,6 +51,19 @@
 - 只在字符串字段声明掩码。Phone 保留 11 位号码的前 3 后 4 位。Email 保留首个英文字母或数字及域名。IdCard 保留 18 位证件号前 3 后 4 位。BankCard 保留 12 至 19 位数字的末 4 位。Name 保留首个字符，其余替换为星号。Fixed 和格式不符或过短的输入统一返回 `****`。可见空值保持 null，数值字段不能使用字符串掩码。
 - [隔离商品接口](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)的 `GET /api/iam/products/cards`、`GET /api/iam/products/cards/{name}` 分别使用列表和详情用途。行提示仅包含同一快照下允许的操作标识。详情和编辑加载均发出独立请求。商品接口只装配在隔离测试宿主。
 
+## 查询与派生字段
+
+「角色管理 → 业务功能 → 原值查询」按用途分别选择筛选、排序和分组统计。隔离商品的列表用途为 `Browse/IAM.Product.Cards/Product/Read/List`。给主管选择「授权组织」、成本明文并勾选成本筛选后，可按最低成本过滤。还需单独勾选排序、分组统计才能使用相应查询。第二份授权可以补足同一记录的能力。若主管兼任二厂员工，且员工角色未授予成本查询，则跨厂列表仍显示一厂成本，但关闭全表成本查询。
+
+- 清单发布方在 `Read` 用途的 `ResourceUse` 上分别声明 `FilterFields`、`SortFields` 和 `AggregateFields`。三组字段均须包含在 `ReadFields` 中，分别对应 `fieldCeiling.permissions` 的 `filter`、`sort` 和 `aggregate`。分组与统计使用同一能力。服务端按声明和生效清单取交集。
+- 角色功能 GET 的 `queryOptions` 为可配置的受控或敏感字段选项，`queries` 为已选值。键为角色用途键追加字段标识与能力，例如 `Browse/IAM.Product.Cards/Product/Read/List/costAmount/filter`。PUT 随版本、功能、用途和读取级别提交 `queries`，省略即清空。拒绝重复、越界和无范围的选项。普通字段继承已声明的用途许可，系统保护字段不开放。
+- [隔离商品列表](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/IProductAppService.cs)在同一可重复读事务内，先按当前用途过滤行，再仅用决定授权的归属、项目和安全级别核对各行能力。逐行合并后，只有所有可见记录都允许明文读取与相应查询时，才会在 `costQueries` 提示该能力。空范围不提供查询能力。不能只检查当前页或符合用户筛选条件的行。
+- `GET /api/iam/products/cards?minCost=1000&sort=costAmount&aggregate=costAmount&group=costAmount` 依次表示最低成本、成本升序、成本合计和按成本分组计数。四个参数可分开使用。响应中的 `costTotal`、`costGroupCount` 仅在请求相应统计时返回，取筛选后、分页前的结果，空成本单列一组。未知列、重复参数和能力不足返回 403。前端据本次能力显示查询项，拒绝后清除已提交的条件和统计结果。重读列表以重新取得能力。
+
+[投影入口](../../../aspnet-core/framework/src/Nexus.Application/Authorization/RowAuthorization.cs)只接收按逻辑字段标识组织的标量。模块在 `derived` 中声明计算结果依赖的全部原始字段，例如 `["profit"] = ["sales", "cost"]`。结果本身也须符合用途读取限制。任一来源非明文、未知、仍为派生列或依赖为空时省略计算结果。按计算结果查询时，向 `CanQuery` 传入同一份 `derived`，结果和每个来源都必须具备对应查询能力。模块负责完整登记来源，框架不推断公式。导出另受[导出许可](#独立导出)限制。
+
+别名与嵌套对象用 `aliases` 从已保护的结果生成。传入时只保留显式列出的输出路径，例如 `["price"] = "cost"` 和 `["details.amount"] = "cost"` 同时引用成本。隐藏时两处都没有该值。缺少输入映射、路径冲突或试图将对象、集合直接放入标量字段时拒绝输出。集合逐行投影。两份映射均由业务模块提供，客户端不能指定。
+
 ## 独立导出
 
 在「角色管理 → 业务功能」分别选择查看和导出。以隔离商品为例，查看使用 `Browse`，导出使用 `Export`。给一厂主管和二厂员工都授予列表的「授权组织」范围，只给主管授予导出及其「授权组织」范围。此时列表可见两厂，文件只含一厂记录。

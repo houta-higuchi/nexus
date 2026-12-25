@@ -95,6 +95,8 @@ public class RoleAppService : ApplicationService, IRoleAppService
         var contributions = RoleFeatures.Contributions(active);
         var settings = state.ReadScopes();
         var options = RoleFeatures.ReadOptions(active);
+        var queryOptions = RoleFeatures.QueryOptions(active);
+        var queries = queryOptions.Where(settings.ContainsKey).ToArray();
         var exportOptions = RoleFeatures.ExportOptions(active);
         var exports = exportOptions.Where(key => settings.GetValueOrDefault(key + "/export") == "export").ToArray();
         var writeOptions = RoleFeatures.WriteOptions(active);
@@ -105,7 +107,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         return new RoleFeaturesDto(state.Revision(active, policies), state.Features.Where(available.ContainsKey).ToArray(),
             available, apis, scopes, contributions, state.MachineSubjects ?? [], reads, options,
             policies.Select(p => new RowPolicyDto(p.Name, p.Version, p.Read())).ToArray(), writes, writeOptions,
-            business.Available(active), exports, exportOptions);
+            business.Available(active), exports, exportOptions, queries, queryOptions);
     }
 
     public virtual async Task<PermissionOptionsDto> GetOptionsAsync(Guid id, string application, PermissionOptionInput input,

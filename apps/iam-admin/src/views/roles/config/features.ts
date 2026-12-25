@@ -3,6 +3,7 @@ import type { FormConfig, FormSchema, ModalConfig } from '#/hooks';
 
 import { markRaw } from 'vue';
 
+import { queryLabels } from '../../explanations/config/explanation';
 import PolicyEditor from '../components/PolicyEditor.vue';
 
 export const featureModal = {
@@ -12,7 +13,8 @@ export const featureModal = {
 
 export function featureForm(available: Record<string, string>, keys: string[],
   readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = [], writeOptions: string[] = [],
-  options: RoleFeatures['businessOptions'] = {}, target?: FeatureTarget, exportOptions: string[] = []): FormConfig {
+  options: RoleFeatures['businessOptions'] = {}, target?: FeatureTarget, exportOptions: string[] = [],
+  queryOptions: string[] = []): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
@@ -41,13 +43,21 @@ export function featureForm(available: Record<string, string>, keys: string[],
     fieldName: `read${index}`,
     label: `读取 · ${key.split('/').map(decodeURIComponent).join(' · ')}`,
   }));
-  const permissions = (fieldName: 'writes' | 'exports', label: string, choices: string[]): FormSchema[] =>
+  function labelFor(value: string, query: boolean) {
+    const parts = value.split('/').map(decodeURIComponent);
+    if (query) {
+      const permission = parts.pop()!;
+      parts.unshift(queryLabels[permission] ?? permission);
+    }
+    return parts.join(' · ');
+  }
+  const permissions = (fieldName: 'writes' | 'exports' | 'queries', label: string, choices: string[]): FormSchema[] =>
     choices.length ? [{
       component: 'CheckboxGroup',
       fieldName, label, defaultValue: [],
       componentProps: {
         options: choices.map(value => ({
-          label: value.split('/').map(decodeURIComponent).join(' · '), value,
+          label: labelFor(value, fieldName === 'queries'), value,
         })),
       },
     }] : [];
@@ -81,6 +91,7 @@ export function featureForm(available: Record<string, string>, keys: string[],
       label: '共享条件组',
     } satisfies FormSchema] : []), ...ranges, ...fields,
     ...permissions('writes', '允许写入', writeOptions),
+    ...permissions('queries', '原值查询（须对全部可见记录拥有明文读取权）', queryOptions),
     ...permissions('exports', '允许导出（仍受读取级别限制）', exportOptions)],
   };
 }

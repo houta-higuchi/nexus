@@ -89,12 +89,12 @@ public sealed class RoleFeatureEditor : ITransientDependency
             await delegation.RequireAsync(WithinPolicies(input.Scopes.Values, policies) && input.MachineSubjects.Length == 0 &&
                 state.MachineSubjects is not { Length: > 0 });
         var active = await manifests.CurrentAsync(application, ct);
-        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads, input.Writes, input.Exports))
+        if (input.Features != null && state.MayExpand(input.Features, input.Scopes, input.Reads, input.Writes, input.Exports, input.Queries))
             await delegation.RequireAsync(!(await delegation.BeneficiaryRolesAsync(ct)).Contains(id));
         if (policy is { Version: > 0 })
             await delegation.RequirePolicyEditAsync(policy, boundary, ct);
         state.Replace(active, input.Revision, input.Features, input.Scopes,
-            input.MachineSubjects, input.Reads, policies, input.Writes, input.Exports);
+            input.MachineSubjects, input.Reads, policies, input.Writes, input.Exports, input.Queries);
         policy?.Replace(input.Policy!.Version, input.Policy.Condition);
         await business.ValidateAsync(active, boundary, input.Scopes, policies, ct);
         return (state, policy, before);

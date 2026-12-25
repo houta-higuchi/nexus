@@ -41,12 +41,50 @@ public sealed class ProductRepository
         return index.Answer(tenant.Id, actor.Id, await ProjectAsync(query, purpose, ct));
     }
 
-    internal async Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct)
+    internal async Task<ProductCardPage> CardsAsync(int skip, int take, decimal? minCost, string? sort,
+        string? aggregate, string? group, CancellationToken ct)
     {
+        // Keep the proof and SQL operations on the same data snapshot, including project membership.
+        await using var transaction = await database.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, ct);
         var query = Query("List");
+        var capabilities = await CostQueriesAsync(query, ct);
+        if (minCost.HasValue && !capabilities.Contains("filter") ||
+            sort != null && (sort != "costAmount" || !capabilities.Contains("sort")) ||
+            aggregate != null && (aggregate != "costAmount" || !capabilities.Contains("aggregate")) ||
+            group != null && (group != "costAmount" || !capabilities.Contains("aggregate")))
+            throw new AbpAuthorizationException();
+
+        if (minCost.HasValue) query = query.Where(p => p.CostAmount >= minCost.Value);
         var count = await query.CountAsync(ct);
-        var page = query.OrderBy(p => p.Name).Skip(Math.Max(0, skip)).Take(take is > 0 and <= 100 ? take : 20);
-        return new Nexus.Iam.Pagination.PageResultDto<ProductCard>(count, await ProjectAsync(page, "List", ct));
+        decimal? sum = aggregate == null ? null : await query.SumAsync(p => p.CostAmount, ct);
+        int? groups = group == null ? null : await query.GroupBy(p => p.CostAmount).CountAsync(ct);
+        var ordered = sort == null ? query.OrderBy(p => p.Name) : query.OrderBy(p => p.CostAmount).ThenBy(p => p.Name);
+        var page = ordered.Skip(Math.Max(0, skip)).Take(take is > 0 and <= 100 ? take : 20);
+        var items = await ProjectAsync(page, "List", ct);
+        await transaction.CommitAsync(ct);
+        return new ProductCardPage(count, items, capabilities, sum, groups);
+    }
+
+    private async Task<string[]> CostQueriesAsync(IQueryable<Product> query, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var projects = ProjectIds();
+        var facts = query.Select(p => new
+        {
+            p.OrganizationId, p.OwnerId, p.Level, p.ProjectId, Member = projects.Contains(p.ProjectId)
+        }).Distinct();
+        var capabilities = new List<string> { "filter", "sort", "aggregate" };
+        var any = false;
+        await foreach (var item in facts.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            any = true;
+            capabilities.RemoveAll(permission => !rows.CanQuery(actor.Id, tenant.Id, ("Product", "Read", "List"),
+                item.OrganizationId, item.OwnerId, "costAmount", permission,
+                (item.OrganizationId, item.Level), (item.ProjectId, item.Member)));
+            if (capabilities.Count == 0) break;
+        }
+        return any ? capabilities.ToArray() : [];
     }
 
     internal async Task<ProductCard?> CardAsync(string name, CancellationToken ct)
