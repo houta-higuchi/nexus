@@ -6,7 +6,7 @@ import { createAssistantReleases, type AssistantReleases } from './releases.js';
 export { createAssistantReleases, type AssistantReleases } from './releases.js';
 
 import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
-export { EvidenceBook, alarmInference, type VerifiedClaim, type TextSource } from './evidence.js';
+export { EvidenceBook, alarmInference, type VerifiedClaim, type PageLocator, type TextSource } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
@@ -480,9 +480,15 @@ export function personalChat(
         tools: run.tools, stopReason: run.stopReason,
       });
     },
-    evidence(user: Principal, id: string, evidenceId: string) {
+    async evidence(user: Principal, id: string, evidenceId: string) {
       const result = authorizedRun(user, id).locate(evidenceId);
       if (!result) throw new ChatError(404);
+      const { locator } = result;
+      if (locator.kind === 'page' || locator.kind === 'image') {
+        const preview = await tasks?.preview?.(result.source, locator.parseId, locator.page);
+        if (!preview) throw new ChatError(404);
+        return { ...result, preview };
+      }
       return result;
     },
     snapshot(user: Principal, id: string) {

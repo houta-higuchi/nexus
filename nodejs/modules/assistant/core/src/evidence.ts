@@ -1,12 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 interface FileRef { fileId: string; versionId: string }
+export interface PageLocator {
+  kind: 'page' | 'image';
+  page: number;
+  line: number;
+  parseId: string;
+  label: string;
+  method: 'text' | 'ocr';
+  precision: 'region' | 'page';
+  rect?: [number, number, number, number];
+}
+
 export interface TextSource extends FileRef {
   title: string;
   parser: string;
   parseId: string;
   blockId: string;
   line: number;
+  locator?: PageLocator;
   excerpt: string;
 }
 
@@ -18,6 +30,12 @@ export interface VerifiedClaim {
 }
 
 export const alarmInference = '超过上限可能触发报警，实际原因仍需现场记录核实。';
+
+const review = 'OCR 识别结果需复核，请对照原图检查报警编号、小数点和单位，暂不能确定上限。';
+
+function needsReview(source: TextSource) {
+  return source.locator && 'method' in source.locator && source.locator.method === 'ocr';
+}
 
 function gap(hasSource: boolean): VerifiedClaim {
   return {
@@ -46,12 +64,17 @@ export class EvidenceBook {
         !Number.isSafeInteger(source.line) || source.line < 1 ||
         !source.parseId || !source.parser || !source.blockId ||
         !source.excerpt || source.excerpt.length > 1024) throw new Error('来源无效');
+    const { locator } = source;
+    if (locator && (locator.kind === 'page' || locator.kind === 'image') &&
+        (!['ocr', 'text'].includes(locator.method) || locator.parseId !== source.parseId ||
+         (locator.kind === 'image' && locator.method !== 'ocr') ||
+         !Number.isSafeInteger(locator.page) || locator.page < 1)) throw new Error('页面来源无效');
     const evidenceId = 'ev_' + randomUUID();
     this.entries.set(evidenceId, {
       runId: this.runId, toolCallId, source: structuredClone(source),
       fingerprint: createHash('sha256').update(source.excerpt).digest('hex'),
     });
-    return { evidenceId, excerpt: source.excerpt };
+    return { evidenceId, excerpt: needsReview(source) ? review : source.excerpt };
   }
 
   verifyForStorage(draft: string) {
@@ -77,7 +100,7 @@ export class EvidenceBook {
     const { fileId, versionId, title, line, excerpt } = entry.source;
     return {
       evidenceId, source: { fileId, versionId }, title, excerpt,
-      locator: { kind: 'lines' as const, line, label: '第 ' + line + ' 行' },
+      locator: entry.source.locator ?? { kind: 'lines' as const, line, label: '第 ' + line + ' 行' },
     };
   }
 
@@ -94,6 +117,11 @@ export class EvidenceBook {
       const [evidenceId] = claim.evidenceIds;
       const entry = this.entries.get(evidenceId);
       if (!entry || entry.runId !== this.runId) return rejected();
+      if (needsReview(entry.source)) {
+        const number = numbers.get(evidenceId) ?? numbers.size + 1;
+        numbers.set(evidenceId, number);
+        return { kind: 'gap', text: review, evidenceIds: [evidenceId], citations: [{ evidenceId, number }] };
+      }
       // 文本首版只接受整行原文和一条带限制的受控推断，不做自由释义匹配。
       const { excerpt } = entry.source;
       const { kind, text } = claim;

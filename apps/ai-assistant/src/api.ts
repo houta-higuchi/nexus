@@ -8,7 +8,12 @@ export type Scope = { mode: 'auto' } | {
 export type Citation = { evidenceId: string; number: number };
 export type FileEvidence = {
   evidenceId: string; title: string; source: { fileId: string; versionId: string };
-  locator: { kind: 'lines'; label: string; line: number }; excerpt: string;
+  preview?: string;
+  excerpt: string;
+  locator: { kind: 'lines'; label: string; line: number } | {
+    kind: 'page' | 'image'; label: string; page: number; method: 'ocr' | 'text';
+    precision: 'page' | 'region'; rect?: [number, number, number, number];
+  };
 };
 type Segment = {
   text: string; evidenceIds: string[];

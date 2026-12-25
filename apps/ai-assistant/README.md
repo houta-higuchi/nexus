@@ -89,3 +89,7 @@ pnpm test
 ## 反馈一条回答
 
 在已完成的回答下点击“反馈问题”，选择错误类别，按需填写修正建议后提交。页面给出反馈编号，供获准的维护者核查。仅使用合成内容，修正建议对获准人员可见。演示服务重启后记录清空，独立管理接口装配见[运行说明](../../nodejs/README.md)。
+
+## 从引用打开 PDF 与图片
+
+按[页区解析说明](../../fast-api/page-reader/README.md)设置 `NEXUS_PAGE_READER` 与 `TESSDATA_PREFIX`。API、Worker 和测试须继承相同环境。使用上文的合成 `file-wait` 模式，分别选择图文手册、扫描条 PNG 或扫描条 JPG 的 v3，询问“E001 上限是多少？”。在 Worker 处理后，打开 [1] 核对 PDF 第 32 页的 75℃ 或原图的识别区域。图片回答提示复核，点击后才可查看识别片段。在本目录运行 `node --test --test-name-pattern 从同版引用 test/tasks.test.mjs` 覆盖三种格式。

@@ -16,6 +16,7 @@ interface FileReads<T extends ParsedFile> {
   check: ReadWorker['check'];
   read(task: ReadTask, file: { fileId: string; versionId: string }, signal: AbortSignal): Promise<FileInput | undefined>;
   find(document: T, question: string): TextSource | undefined;
+  preview?(document: T, page: number): string | undefined;
   send: ChatSend;
 }
 
@@ -44,6 +45,12 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
 
   const readTasks: ReadTasks = {
     store, plan,
+    async preview(file, parseId, page) {
+      const document = await processing.get({ ...file, share });
+      if (document?.parseId !== parseId || document.fileId !== file.fileId ||
+          document.versionId !== file.versionId) return;
+      return options.preview?.(document, page);
+    },
     async visible(task) {
       try {
         const result = await check({ additions: [], ...task }, AbortSignal.timeout(5000));

@@ -1,0 +1,5 @@
+[project]
+name = "nexus-page-reader"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["pymupdf==1.26.5"]

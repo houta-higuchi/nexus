@@ -3,7 +3,20 @@ import { createFileReads } from '@nexus/ai-api';
 import { openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
 import { findAlarmLimit, openFileProcessing, textParser } from '@nexus/knowledge-core';
 
+import { findPageLimit, pagePreview } from '@nexus/knowledge-core';
+import { pageParser, pageSamples, readPageSample } from './page-demo.mjs';
+
+const parser = {
+  revision: textParser.revision + (pageParser ? '+' + pageParser.revision : ''),
+  parse(input, signal) {
+    if (pageParser && ['application/pdf', 'image/png', 'image/jpeg'].includes(input.type)) {
+      return pageParser.parse(input, signal);
+    }
+    return textParser.parse(input);
+  },
+};
 export const samples = [
+  ...pageSamples,
   { fileId: 'manual', versionId: 'v3', title: '设备手册' },
   { fileId: 'log', versionId: 'v1', title: '维修记录' },
 ];
@@ -16,18 +29,24 @@ export async function openFileDemo() {
   const db = process.env.ASSISTANT_TEST_DB;
   if (!db) throw Error('请提供隔离合成数据库 ASSISTANT_TEST_DB');
   const store = openReadTasks(db);
-  const processing = openFileProcessing(db, textParser);
+  const processing = openFileProcessing(db, parser);
   await store.migrate();
   await processing.migrate();
   const reads = createFileReads({
     store, processing, launches: sampleLaunches, share: process.env.ASSISTANT_TASK_SCOPE ?? 'file-demo:v1',
-    find: findAlarmLimit,
+    preview: pagePreview,
+    find(document, question) {
+      if (pageParser && document.parser === pageParser.revision) return findPageLimit(document, question);
+      return findAlarmLimit(document, question);
+    },
     async check({ userId }) {
       return { subject: userId, allowed: userId === 'lin', remaining: 1 };
     },
-    async read(task, file) {
+    async read(task, file, signal) {
       const [version] = sampleLaunches.resolve(task.userId, [file]);
       if (process.argv[2] === 'pending') return;
+      const sample = await readPageSample(version, signal);
+      if (sample) return sample;
       const text = file.fileId === 'manual' ? '手册\nE002 上限为 85℃。\nE001 上限为 75℃。' : '合成维修记录';
       return { ...version, bytes: Buffer.from(text), type: 'text/plain' };
     },

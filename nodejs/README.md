@@ -180,3 +180,9 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 ```
 
 构建后执行 `OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/evaluation/core/test/*.test.mjs services/ai-api/test/feedback.test.mjs scripts/check-telemetry.test.mjs` 检查按轮追踪、敏感标记隔离、授权和遥测声明。演示不对接生产身份、资料或遥测平台。
+
+## PDF、PNG 与 JPEG 的隔离读取
+
+先按[本地进程说明](../fast-api/page-reader/README.md)准备 Python 与两个环境变量。使用同一临时 PostgreSQL 16 和上文 `file-wait` 模式，API 和 Worker 保持一致配置。[格式装配](services/ai-api/test/page-demo.mjs)使用 Knowledge 的 `createPageParser({ python, script, tessdata })`、`findPageLimit` 和 `pagePreview`。不配置 `NEXUS_PAGE_READER` 时不开放这些演示样本。
+
+构建后在本目录运行 `node --test --test-concurrency=1 modules/knowledge/core/test/pages.test.mjs modules/assistant/core/test/evidence.test.mjs services/ai-api/test/file-reads.test.mjs`。另见[浏览器复验](../apps/ai-assistant/README.md)。
