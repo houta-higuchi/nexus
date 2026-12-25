@@ -18,6 +18,9 @@ public sealed class AdministratorGuard : Volo.Abp.Domain.Services.DomainService
 
     public Task LockAsync(CancellationToken ct) => directory.LockAdministratorsAsync(ct);
 
+    public async Task<bool> IsPlatformAsync(Guid userId, CancellationToken ct) =>
+        (await directory.AdministratorsAsync(userId, new DateTimeOffset(clock.Now), ct)).IsAdministrator;
+
     public async Task<bool> CanRemoveAsync(Guid userId, CancellationToken ct)
     {
         var status = await directory.AdministratorsAsync(userId, new DateTimeOffset(clock.Now), ct);

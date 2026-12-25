@@ -31,3 +31,29 @@
 `dotnet build services/src/Nexus.DbMigrator -m:1 --no-restore` 通过，0 错误、0 警告。设计时生成 [MandatoryPolicies](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/20261225095214_MandatoryPolicies.cs) 时 EF 工具 8.0.8 提示低于运行时 10.0.11。核对快照仅增加策略模型和应用外键，增量迁移含唯一索引与 DataPolicyChanged 事务触发器。
 
 运行 `dotnet test modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests -m:1 --no-restore` 通过 5/5，含模型与迁移一致性。
+
+### T14 行权限
+
+`dotnet test framework/test/Nexus.Application.Tests -m:1 --no-restore --filter FullyQualifiedName~MandatoryRowTests` 首次编译报告 CS1739 和 CS1501，行授权缺少强制策略和可信字段。增加按资源取交集的数据库谓词与拟写校验后 1/1 通过。对全部范围列表和详情只保留同公司且满足密级的记录，缺失安全字段、旧值超限、目标超限和跨公司修改均拒绝，空授权分支不产生记录。
+
+### T15 管理与执行
+
+`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore --filter FullyQualifiedName~Products.MandatoryPolicyTests` 初次在未获专门资格的请求得到 404，预期 403。补齐接口、强制策略和隔离商品映射后，读写限制、角色管理越权、旧版本冲突和下一请求生效的断言均已通过，审计查询仍返回操作者名称作为目标。将该事件加入受限详情允许列表后改用真实 IAM 管理接口为其他用户创建并授予独立角色，以专门管理员身份保存策略。
+
+引入 IAM.MandatoryPolicies 资格时同步限制平台角色的新分配，防止普通角色管理员经平台角色取得代授资格。保留旧测试中对不可用候补和并发移除最后管理员的断言。候补平台角色由已有平台管理员授予，普通管理者代授返回 403。间接提权的完整检查仍由工单 29 负责。
+
+同一 T15 命令重新构建后 1/1 通过。初始平台管理员、普通角色管理员不能直接修改，普通角色管理员无法新建含强制策略权限的角色。专门管理员通过 HTTP 创建、授予并登录，使用独立角色保存。实际网关列表先返回 A、B、C、D、F，配置后仅 D。超出密级的 A 与跨公司 B 均不能读取详情或更新。D 可编辑但不允许跨公司转移或跨公司新增。版本 2 放宽密级后下一次列表为 A、D。安全审计按身份、模块、资源和版本验证。
+
+### T14 受控执行器
+
+`dotnet test modules/iam/test/Nexus.Iam.Application.Tests -m:1 --no-restore --filter FullyQualifiedName~MandatoryPlanTests` 首轮因缺少参数的输入不可表达出现 CS1503。绑定入口改为显式拒绝空的公司、密级，管理端候选过滤未覆盖所属资源动作的执行器。复测 1/1 通过。模块附加偶数密级规则只能收窄结果，另一资源出现未知执行器、缺少参数或缺少 Edit 能力都会否决原本可执行的整份计划。
+
+### T15 强制策略管理页
+
+在 apps/iam-admin 使用 Node 24.19.0、pnpm 10.33.4。离线锁定安装后运行 `corepack pnpm exec node --test tests/mandatory-policies.test.mjs`，首次读取应用编码控件得到 0，预期 1。增加独立路由、表单与弹窗后 1/1 通过。浏览器使用拦截响应验证按资源读取、编辑回填、409 保留输入、放弃后重读与提交新版本。真实 HTTP 和隔离数据库由上面的管理与执行测试覆盖。
+
+### T21 回归
+
+`dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore` 过滤 Products.MandatoryPolicyTests、Concurrent_membership_removals、Unavailable_substitute、IntegrationTests.Architecture 和 Role_editor_can_share。11/11 通过，无跳过。包含不可用候补、并发撤销最后管理员、共享条件、模块装配及真实接口描述。PositionApiTests.cs 第 67 行仍有既存 CS8604 警告。
+
+在 1340c61 与 ccf929a 基础上运行 `dotnet test test/Nexus.Architecture.Tests -m:1 --no-restore`，159/159 通过。

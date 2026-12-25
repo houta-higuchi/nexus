@@ -99,6 +99,25 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         return await db.Applications.CountAsync(a => requested.Contains(a.Code + ApplicationGrants.AccessSuffix), ct) == requested.Length;
     }
 
+    public async Task<List<MandatoryPolicy>> MandatoryAsync(string application, string module, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.MandatoryPolicies.Where(p => p.Application == application && p.Module == module).ToListAsync(ct);
+    }
+
+    public async Task AddAsync(MandatoryPolicy policy)
+    {
+        var db = await databases.GetDbContextAsync();
+        db.MandatoryPolicies.Add(policy);
+    }
+
+    public async Task<bool> HasMandatoryRoleAsync(string[] names, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<PermissionGrant>().AnyAsync(g => g.ProviderName == "R" &&
+            names.Contains(g.ProviderKey) && g.Name == ApplicationGrants.MandatoryPolicies, ct);
+    }
+
     public async Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();

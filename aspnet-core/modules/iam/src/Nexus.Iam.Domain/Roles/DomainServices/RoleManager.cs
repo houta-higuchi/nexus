@@ -3,6 +3,7 @@ using Nexus.Iam.Users;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Guids;
 using Volo.Abp.Identity;
+using Volo.Abp.Authorization;
 
 namespace Nexus.Iam.Roles;
 
@@ -28,7 +29,7 @@ public class RoleManager : DomainService
         this.guard = guard;
     }
 
-    public async Task<RoleChange> AssignAsync(Guid id, string[]? names, CancellationToken ct)
+    public async Task<RoleChange> AssignAsync(Guid actor, Guid id, string[]? names, CancellationToken ct)
     {
         if (names == null) return new RoleChange(UserResult.Invalid);
         await guard.LockAsync(ct);
@@ -39,13 +40,17 @@ public class RoleManager : DomainService
             return new RoleChange(UserResult.Invalid);
         var previous = await users.GetRolesAsync(user);
         if (previous.ToHashSet().SetEquals(requested)) return new RoleChange(UserResult.Saved);
+        var added = requested.Except(previous).ToArray();
+        if ((added.Contains(AdministratorGuard.Role) || await repository.HasMandatoryRoleAsync(added, ct)) &&
+            (actor == id || !await guard.IsPlatformAsync(actor, ct)))
+            throw new AbpAuthorizationException();
         if (!requested.Contains(AdministratorGuard.Role) && !await guard.CanRemoveAsync(id, ct))
             return new RoleChange(UserResult.LastAdministrator);
         if (!(await users.SetRolesAsync(user, requested)).Succeeded) return new RoleChange(UserResult.Invalid);
         return new RoleChange(UserResult.Saved, "UserRolesChanged", id, null, previous.ToArray(), requested);
     }
 
-    public async Task<RoleChange> SaveAsync(Guid? id, string? roleName, string[]? permissions, bool delete, CancellationToken ct)
+    public async Task<RoleChange> SaveAsync(Guid actor, Guid? id, string? roleName, string[]? permissions, bool delete, CancellationToken ct)
     {
         await guard.LockAsync(ct);
         var name = roleName?.Trim();
@@ -56,6 +61,8 @@ public class RoleManager : DomainService
             if (!await repository.AllApplicationsExistAsync(requested, ct))
                 return new RoleChange(UserResult.Invalid);
         }
+        if (permissions?.Contains(ApplicationGrants.MandatoryPolicies) == true && !await guard.IsPlatformAsync(actor, ct))
+            throw new AbpAuthorizationException();
         IdentityRole role;
         if (id == null)
         {
@@ -69,6 +76,11 @@ public class RoleManager : DomainService
             var existing = await roles.FindByIdAsync(id.Value.ToString());
             if (existing == null) return new RoleChange(UserResult.Missing);
             if (existing.Name == AdministratorGuard.Role) return new RoleChange(UserResult.LastAdministrator);
+            if (await repository.HasMandatoryRoleAsync([existing.Name], ct) && !await guard.IsPlatformAsync(actor, ct))
+                throw new AbpAuthorizationException();
+            if (permissions?.Contains(ApplicationGrants.MandatoryPolicies) == true &&
+                await users.IsInRoleAsync(await users.FindByIdAsync(actor.ToString()) ?? throw new AbpAuthorizationException(), existing.Name))
+                throw new AbpAuthorizationException();
             role = existing;
         }
         var desired = permissions ?? [];

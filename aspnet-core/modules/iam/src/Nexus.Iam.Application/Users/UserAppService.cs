@@ -6,6 +6,7 @@ using Nexus.Iam.Roles;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
+using Volo.Abp.Users;
 using static Nexus.Iam.Errors.IamErrorCodes;
 
 namespace Nexus.Iam.Users;
@@ -13,6 +14,7 @@ namespace Nexus.Iam.Users;
 public class UserAppService : ApplicationService, IUserAppService
 {
     private readonly UserAccountManager users;
+    private readonly ICurrentUser actor;
     private readonly RoleManager roles;
     private readonly IAdminOperationAccess authorization;
     private readonly IUserDirectoryRepository directory;
@@ -21,6 +23,7 @@ public class UserAppService : ApplicationService, IUserAppService
 
     public UserAppService(
         UserAccountManager users,
+        ICurrentUser actor,
         RoleManager roles,
         IAdminOperationAccess authorization,
         IUserDirectoryRepository directory,
@@ -28,6 +31,7 @@ public class UserAppService : ApplicationService, IUserAppService
         IdentitySecurityLogManager audit)
     {
         this.users = users;
+        this.actor = actor;
         this.roles = roles;
         this.authorization = authorization;
         this.directory = directory;
@@ -89,7 +93,7 @@ public class UserAppService : ApplicationService, IUserAppService
     public virtual async Task AssignRolesAsync(Guid id, AssignUserRolesInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IUserAppService>(ct);
-        var change = await roles.AssignAsync(id, input.Roles, ct);
+        var change = await roles.AssignAsync(actor.GetId(), id, input.Roles, ct);
         change.Result.ThrowIfFailed();
         if (change.Action != null)
             await audit.SaveAsync(new AdminSecurityLogContext

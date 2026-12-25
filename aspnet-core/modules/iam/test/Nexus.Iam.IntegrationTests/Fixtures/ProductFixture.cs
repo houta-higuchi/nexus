@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.HttpApi.Authorization;
+using Nexus.Application.Authorization;
+using System.Text.Json.Nodes;
 using Nexus.Iam.IntegrationTests.Gateway;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Nexus.Iam.IntegrationTests.Products;
@@ -41,6 +43,8 @@ internal sealed class ProductFixture : IAsyncDisposable
         services.AddDbContext<ProductDatabase>(options => options.UseNpgsql(connection).AddInterceptors(pause));
         services.AddScoped<ProductRepository>();
         services.AddScoped<ProductService>();
+        services.AddSingleton(new MandatoryExecutor("IAM", "Goods", "Product", "Clearance",
+            ["Read", "Create", "Edit", "Transfer", "Delete", "Export"], (_, level) => level >= 0));
     }
 
     public async Task StartAsync()
@@ -83,7 +87,7 @@ internal sealed class ProductFixture : IAsyncDisposable
         await using var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>().UseNpgsql(connection).Options);
         await db.Database.EnsureCreatedAsync();
         var other = Guid.NewGuid();
-        db.AddRange(new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678"),
+        db.AddRange(new Product("A", first, other, 1, costAmount: 3000m, customerPhone: "13812345678", level: 2),
             new Product("B", second, other, 2, costAmount: 4200m, customerPhone: "13912346789"),
             new Product("C", second, reader, 4), new Product("D", first, reader, 8),
             new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32));
@@ -92,9 +96,27 @@ internal sealed class ProductFixture : IAsyncDisposable
             new Dictionary<string, string> { ["Browse"] = "查看商品", ["Inspect"] = "核对商品", ["Gate"] = "准入",
                 ["Create"] = "新增商品", ["Update"] = "修改商品", ["Delete"] = "删除商品", ["Transfer"] = "转移商品" },
             db.Model.GetEntityTypes().Select(e => (e.ClrType, e.GetProperties().Select(p => p.Name))));
+        var published = JsonNode.Parse(manifest.GetRawText())!;
+        published["executors"] = new JsonArray("Clearance");
         using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
-        (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", manifest))
+        (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", published))
             .EnsureSuccessStatusCode();
+    }
+
+    public async Task<HttpClient> PolicyOperatorAsync()
+    {
+        await iam.GrantAsync("IAM.Roles", "IAM.Applications", "IAM.Users");
+        const string userName = "policy-operator";
+        const string role = "强制策略管理";
+        var password = "New!" + Guid.NewGuid();
+        (await admin.PostAsJsonAsync("/api/iam/users", new { userName, name = "强制策略管理员", password }))
+            .EnsureSuccessStatusCode();
+        var id = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=" + userName))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        (await admin.PostAsJsonAsync("/api/iam/roles",
+            new { name = role, permissions = new[] { "IAM.Access", "IAM.MandatoryPolicies" } })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/iam/users/{id}/roles", new { roles = new[] { role } })).EnsureSuccessStatusCode();
+        return (await iam.LoginAsync(userName, password)).Api;
     }
 
     public void BeforeNextSave(Func<Task> action) => pause.Next = action;

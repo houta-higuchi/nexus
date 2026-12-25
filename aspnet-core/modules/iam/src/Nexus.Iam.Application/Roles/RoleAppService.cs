@@ -8,6 +8,7 @@ using Nexus.Iam.Errors;
 using Nexus.Iam.Pagination;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
+using Volo.Abp.Users;
 using Volo.Abp.Guids;
 using static Nexus.Iam.Errors.RoleErrorCodes;
 
@@ -19,6 +20,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     private readonly IScopedRoleRepository scoped;
     private readonly IManifestRepository manifests;
     private readonly AdministratorGuard guard;
+    private readonly ICurrentUser actor;
     private readonly RoleManager roles;
     private readonly IRoleRepository repository;
     private readonly IAdminOperationAccess authorization;
@@ -29,6 +31,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         IScopedRoleRepository scoped,
         IManifestRepository manifests,
         AdministratorGuard guard,
+        ICurrentUser actor,
         RoleManager roles,
         IRoleRepository repository,
         IAdminOperationAccess authorization,
@@ -38,6 +41,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
         this.scoped = scoped;
         this.manifests = manifests;
         this.guard = guard;
+        this.actor = actor;
         this.roles = roles;
         this.repository = repository;
         this.authorization = authorization;
@@ -168,7 +172,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
 
     private async Task SaveAsync(Guid? id, string? name, string[]? permissions, bool delete, CancellationToken ct)
     {
-        var change = await roles.SaveAsync(id, name, permissions, delete, ct);
+        var change = await roles.SaveAsync(actor.GetId(), id, name, permissions, delete, ct);
         change.Result.ThrowIfFailed(InvalidRole, DuplicateRole, ProtectedRole);
         await audit.SaveAsync(new AdminSecurityLogContext
         {

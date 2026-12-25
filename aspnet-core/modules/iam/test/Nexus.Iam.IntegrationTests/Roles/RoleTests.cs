@@ -184,7 +184,9 @@ public class RoleTests
                 Assert.True((await services.Users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddHours(1))).Succeeded);
             }
         });
-        (await api.PutAsJsonAsync($"{Users}/{backup}/roles", new { roles = new[] { "系统管理员" } }))
+        using var operatorApi = (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"],
+            newPassword: "New!" + Guid.NewGuid())).Api;
+        (await operatorApi.PutAsJsonAsync($"{Users}/{backup}/roles", new { roles = new[] { "系统管理员" } }))
             .EnsureSuccessStatusCode();
         if (reason == "disabled")
             (await api.PutAsJsonAsync($"{Users}/{backup}/active", new { isActive = false })).EnsureSuccessStatusCode();
@@ -248,21 +250,26 @@ public class RoleTests
         Task<HttpResponseMessage> Set(HttpClient client, Guid id, params string[] roles) =>
             client.PutAsJsonAsync($"{Users}/{id}/roles", new { roles });
         Assert.Equal(HttpStatusCode.BadRequest, (await Set(api, second, "Unknown")).StatusCode);
-        (await Set(api, second, "系统管理员")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Set(api, second, "系统管理员")).StatusCode);
+        var adminPassword = "New!" + Guid.NewGuid();
+        using var operatorApi = (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"],
+            newPassword: adminPassword)).Api;
+        (await Set(operatorApi, second, "系统管理员")).EnsureSuccessStatusCode();
         var outcomes = await Task.WhenAll(Set(api, first), Set(replica, second));
         Assert.Equal(new[] { 204, 409 }, outcomes.Select(r => (int)r.StatusCode).Order());
         var page = await api.GetFromJsonAsync<JsonElement>(Users);
         var survivor = Assert.Single(page.GetProperty("items").EnumerateArray(), item => item.GetProperty("isActive").GetBoolean()
             && item.GetProperty("roles").EnumerateArray().Any(role => role.GetString() == "系统管理员"));
         using var manager = survivor.GetProperty("id").GetGuid() == first
-            ? (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"], newPassword: "New!" + Guid.NewGuid())).Api
+            ? (await fixture.LoginAsync("admin", adminPassword)).Api
             : (await fixture.LoginAsync("backup", password)).Api;
         Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync(Users)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync(Roles)).StatusCode);
         await Inspection.RunAsync<AuditFixture>(fixture.Settings, async services =>
         {
             var logs = await services.Logs.GetListAsync();
-            Assert.Equal(2, logs.Count(x => x.Action == "UserRolesChanged" && x.UserName == "reader"));
+            Assert.Single(logs, x => x.Action == "UserRolesChanged" && x.UserName == "reader");
+            Assert.Single(logs, x => x.Action == "UserRolesChanged" && x.UserName == "admin");
         });
     }
 

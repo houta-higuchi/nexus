@@ -38,12 +38,13 @@ public sealed class ProductRepository
     private async Task<ProductCard[]> ProjectAsync(IQueryable<Product> query, string purpose, CancellationToken ct)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
-        var values = await query.Select(p => new { p.OrganizationId, p.OwnerId, p.Name, p.CustomerPhone, p.CostAmount })
+        var values = await query.Select(p => new { p.OrganizationId, p.OwnerId, p.Level, p.Name, p.CustomerPhone, p.CostAmount })
             .ToArrayAsync(ct);
         return values.Select(p =>
         {
             var (fields, actions) = rows.Project(actor.Id, tenant.Id, ("Product", "Read", purpose), p.OrganizationId,
-                p.OwnerId, new() { ["name"] = p.Name, ["costAmount"] = p.CostAmount, ["customerPhone"] = p.CustomerPhone });
+                p.OwnerId, new() { ["name"] = p.Name, ["costAmount"] = p.CostAmount, ["customerPhone"] = p.CustomerPhone },
+                (p.OrganizationId, p.Level));
             return new ProductCard(fields, actions);
         }).ToArray();
     }
@@ -52,7 +53,8 @@ public sealed class ProductRepository
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
         return rows.Filter(database.Set<Product>().AsNoTracking(), actor.Id, tenant.Id,
-            "Product", p => p.OrganizationId, p => p.OwnerId, purpose: purpose);
+            "Product", p => p.OrganizationId, p => p.OwnerId, purpose: purpose,
+            company: p => p.OrganizationId, level: p => p.Level);
     }
 
     internal async Task<string?> FindAsync(string name, CancellationToken ct)
@@ -68,7 +70,7 @@ public sealed class ProductRepository
     internal async Task CreateAsync(ProductInput input, CancellationToken ct)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
-        var target = rows.Create(actor.Id, tenant.Id, "Product", input.Fields.Keys);
+        var target = rows.Create(actor.Id, tenant.Id, "Product", input.Fields.Keys, org => (org, 0));
         database.Add(new Product(input.Name(), target.Organization, target.Owner, input.Quantity(), tenant.Id));
         await database.SaveChangesAsync(ct);
     }
@@ -97,20 +99,22 @@ public sealed class ProductRepository
     {
         var organization = product.OrganizationId;
         var owner = product.OwnerId;
+        var level = product.Level;
         change(product);
 
         var rows = execution.Current ?? throw new AbpAuthorizationException();
         var modified = database.Entry(product).Properties.Where(p => p.IsModified)
             .Select(p => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(p.Metadata.Name));
         rows.RequireChange(actor.Id, tenant.Id, "Product", action, organization, owner,
-            product.OrganizationId, product.OwnerId, input.Fields.Keys.Union(modified));
+            product.OrganizationId, product.OwnerId, input.Fields.Keys.Union(modified),
+            (organization, level), (product.OrganizationId, product.Level));
     }
 
     private IQueryable<Product> Originals(string action)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
         return rows.Original(database.Set<Product>(), actor.Id, tenant.Id, "Product", action,
-            p => p.OrganizationId, p => p.OwnerId);
+            p => p.OrganizationId, p => p.OwnerId, p => p.OrganizationId, p => p.Level);
     }
 
     private async Task<Product> OriginalAsync(string name, string action, CancellationToken ct)

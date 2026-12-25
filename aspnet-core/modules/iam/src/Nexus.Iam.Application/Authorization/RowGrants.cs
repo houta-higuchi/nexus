@@ -18,7 +18,8 @@ internal sealed class RowGrants : HashSet<string>
 
     public static RowGrants? Create(Guid actor, Guid? tenant, Guid? selected, HashSet<string> grants,
         JsonElement module, JsonElement api, string operation, ResourceUseAttribute[] uses, List<RoleScope> sources,
-        RowContext context, Dictionary<string, RowCondition> policies)
+        RowContext context, Dictionary<string, RowCondition> policies,
+        Dictionary<string, Expression<Func<Guid, int, bool>>> mandatory)
     {
         var features = RoleScope.Features(sources, selected).Keys
             .Where(key => key.StartsWith("IAM:", StringComparison.Ordinal))
@@ -61,7 +62,7 @@ internal sealed class RowGrants : HashSet<string>
             }
         }
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
-            selected ?? context.Primary, context.Organizations, fields, previews));
+            selected ?? context.Primary, context.Organizations, fields, previews, mandatory: mandatory));
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields) Compile(JsonElement target,
             JsonElement declared, string[] readFields)

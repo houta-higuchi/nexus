@@ -8,6 +8,9 @@ public interface IRoleRepository
     Task<RoleFeatures?> FeaturesAsync(Guid roleId, string application, CancellationToken ct);
     Task<List<RowPolicy>> PoliciesAsync(string application, CancellationToken ct, string[]? names = null);
     Task AddAsync(RowPolicy policy);
+    Task AddAsync(MandatoryPolicy policy);
+    Task<List<MandatoryPolicy>> MandatoryAsync(string application, string module, CancellationToken ct);
+    Task<bool> HasMandatoryRoleAsync(string[] names, CancellationToken ct);
     Task AddAsync(RoleFeatures features);
     Task<HashSet<string>> DirectFeaturesAsync(Guid userId, string application, CancellationToken ct);
     Task<bool> AllExistAsync(string[] requested, CancellationToken ct);
