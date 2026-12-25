@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Nexus.Iam.IntegrationTests.Fixtures;
+using Nexus.Iam.IntegrationTests.Gateway;
+using Nexus.Iam.IntegrationTests.Manifests;
 using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Organizations;
@@ -38,6 +41,13 @@ public sealed class PositionApiTests
         Guid Role(string name) => roles!.Single(r => r.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
         Task<HttpResponseMessage> AddAsync(string role) =>
             admin.PostAsJsonAsync(posts, new { organizationId = org, name = "部门主管", roleIds = new[] { Role(role) } });
+        using var publisher = ManifestTests.Publisher(fixture, "release", "Directory", "IAM");
+        (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Directory/manifest",
+            JsonNode.Parse(FeatureGrantTests.Manifest))).EnsureSuccessStatusCode();
+        var features = $"/api/iam/roles/{Role("主管")}/features/IAM";
+        var revision = (await admin.GetFromJsonAsync<JsonElement>(features)).GetProperty("revision").GetString();
+        (await admin.PutAsJsonAsync(features, new { revision, features = new[] { "Team.View" } })).EnsureSuccessStatusCode();
+
         Assert.Equal(HttpStatusCode.Conflict, (await AddAsync("系统管理员")).StatusCode);
         (await AddAsync("主管")).EnsureSuccessStatusCode();
         var post = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>(posts))!).GetProperty("id").GetGuid();
@@ -48,28 +58,35 @@ public sealed class PositionApiTests
         };
         (await admin.PutAsJsonAsync(member + "/transfer", transfer)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(member + "/transfer", transfer)).StatusCode);
-        async Task<bool> HasAuditAsync() =>
-            (await employee.GetFromJsonAsync<JsonElement>("/api/iam/role-scopes"))
-                .GetProperty("permissions").TryGetProperty("IAM.Audit", out _);
-        Assert.True(await HasAuditAsync());
+        async Task AssertScopeAsync(bool granted)
+        {
+            var permissions = (await employee.GetFromJsonAsync<JsonElement>("/api/iam/role-scopes"))
+                .GetProperty("permissions");
+            foreach (var feature in new[] { "IAM.Audit", "IAM:Team.View" })
+            {
+                if (granted) Assert.Equal([org], permissions.GetProperty(feature).Deserialize<Guid[]>());
+                else Assert.False(permissions.TryGetProperty(feature, out _));
+            }
+        }
+        await AssertScopeAsync(true);
         Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync("/api/iam/audit")).StatusCode);
         var change = $"{posts}/{post}/roles";
         (await admin.PutAsJsonAsync(change, new { version = 1, roleIds = Array.Empty<Guid>() })).EnsureSuccessStatusCode();
-        Assert.False(await HasAuditAsync());
+        await AssertScopeAsync(false);
         (await admin.PutAsJsonAsync(change, new { version = 2, roleIds = new[] { Role("主管") } })).EnsureSuccessStatusCode();
-        Assert.True(await HasAuditAsync());
+        await AssertScopeAsync(true);
         (await admin.PutAsJsonAsync(member, new { version = 1, organizationIds = Array.Empty<Guid>(), primaryId = (Guid?)null }))
             .EnsureSuccessStatusCode();
         (await admin.PutAsJsonAsync(member, new { version = 2, organizationIds = new[] { org }, primaryId = org }))
             .EnsureSuccessStatusCode();
-        Assert.False(await HasAuditAsync());
+        await AssertScopeAsync(false);
         (await admin.PutAsJsonAsync(member + "/transfer", transfer with
         {
             membership = transfer.membership with { version = 3 }
         })).EnsureSuccessStatusCode();
-        Assert.True(await HasAuditAsync());
+        await AssertScopeAsync(true);
         (await admin.PutAsJsonAsync($"{posts}/{post}/disable", new { version = 3 })).EnsureSuccessStatusCode();
-        Assert.False(await HasAuditAsync());
+        await AssertScopeAsync(false);
         var audit = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
         Assert.Contains(audit!, e => e.GetProperty("action").GetString() == "PositionDisabled" &&
             e.GetProperty("target").GetString() == post.ToString());

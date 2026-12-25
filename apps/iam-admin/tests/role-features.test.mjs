@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { openPage } from './browser.mjs';
+
+test('角色业务功能显示共享入口和强制条件，冲突时保留选择，保存只提交功能与版本', async (t) => {
+  const page = await openPage(t);
+  const role = { id: '00000000-0000-0000-0000-000000000042', name: 'Reader', permissions: ['IAM.Access'] };
+  await page.route('**/bff/user', (route) => route.fulfill({ json: {
+    id: '1', username: 'Tester', realName: 'Tester', roles: [], permissions: ['IAM.Access', 'IAM.Roles'],
+  } }));
+  await page.route('**/bff/activity', (route) => route.fulfill({ status: 204 }));
+  await page.route('**/api/iam/roles?*', (route) => route.fulfill({ json: [role] }));
+  await page.route('**/api/iam/roles/permissions?*', (route) => route.fulfill({ json: ['IAM.Access', 'IAM.Roles'] }));
+  const writes = [];
+  await page.route('**/api/iam/roles/*/features/IAM', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: {
+      revision: 'r1.0', features: ['A'], available: { A: '查看团队', B: '查看名录', C: '复核' },
+      apis: [
+        { code: 'IAM.Role.Get', name: '角色详情', enabled: true, permissions: [],
+          linkedFeatures: { operator: 'or', children: ['A', 'B'] } },
+        { code: 'IAM.User.AssignRoles', name: '分配用户角色', enabled: true,
+          linkedFeatures: 'B', requiredFeatures: 'C', permissions: ['IAM.Users', 'IAM.Roles'] },
+      ],
+    } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill(writes.length === 1 ? { status: 409, json: { message: '版本已过期' } } : { status: 204 });
+  });
+  await page.goto('/#/roles', { waitUntil: 'domcontentloaded' });
+  const row = page.getByRole('row').filter({ hasText: role.name });
+  await row.waitFor({ timeout: 120_000 });
+  const open = row.getByRole('button', { name: '业务功能' });
+  assert.equal(await open.count(), 1);
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  const checked = dialog.getByRole('checkbox', { name: /查看团队/ });
+  await checked.waitFor();
+  assert.ok(await checked.isChecked());
+  await dialog.getByText(/查看名录/).first().click();
+  await dialog.getByText(/角色详情/).waitFor();
+  const summary = await dialog.innerText();
+  assert.match(summary, /A 或 B/);
+  assert.match(summary, /强制.*C/);
+  assert.match(summary, /IAM.Users 且 IAM.Roles/);
+  const save = dialog.getByRole('button', { name: /保\s*存/ });
+  await save.click();
+  await dialog.getByText(/版本已过期/).waitFor();
+  assert.ok(await dialog.getByRole('checkbox', { name: /查看名录/ }).isChecked());
+  await save.click();
+  await dialog.waitFor({ state: 'hidden' });
+  const expected = { revision: 'r1.0', features: ['A', 'B'] };
+  assert.deepEqual(writes, [expected, expected]);
+});

@@ -91,6 +91,26 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
                      where g.ProviderName == "R" && db.Applications.Any(app =>
                          app.Enabled && g.Name.StartsWith(app.Code + "."))
                      select new RoleScope(g.Name, source.OrganizationId, "", "", "", null);
-        return await grants.ToListAsync(ct);
+        var result = await grants.ToListAsync(ct);
+        var published = from source in sources
+                        join role in db.Set<IdentityRole>() on source.RoleId equals role.Id
+                        join state in db.RoleFeatures on role.Id equals state.RoleId
+                        join app in db.Applications on state.Application equals app.Code
+                        where app.Enabled
+                        select new { source.OrganizationId, state.Application, state.Features };
+        var entries = await published.ToListAsync(ct);
+        if (entries.Count == 0) return result;
+        var applications = entries.Select(x => x.Application).Distinct().ToArray();
+        var catalogs = await db.PermissionManifests.AsNoTracking()
+            .Where(m => applications.Contains(m.Application))
+            .GroupBy(m => new { m.Application, m.Module })
+            .Select(group => group.OrderByDescending(m => m.Revision).First()).ToListAsync(ct);
+        var available = catalogs.SelectMany(m => m.Read().GetProperty("features").EnumerateArray()
+            .Select(f => (m.Application, f.GetProperty("code").GetString()!))).ToHashSet();
+        foreach (var entry in entries)
+            foreach (var feature in entry.Features)
+                if (available.Contains((entry.Application, feature)))
+                    result.Add(new RoleScope(entry.Application + ":" + feature, entry.OrganizationId, "", "", ""));
+        return result;
     }
 }

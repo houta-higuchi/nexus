@@ -32,5 +32,6 @@ public interface IUserAppService : IApplicationService
     Task ForceLogoutAsync(Guid id, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users, IamPermissions.Roles)]
+    [PermissionApi("IAM.User.AssignRoles", "分配用户角色", "IAM.User.AssignRoles")]
     Task AssignRolesAsync(Guid id, AssignUserRolesInput input, CancellationToken ct = default);
 }

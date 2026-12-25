@@ -144,7 +144,8 @@ public class ManifestAppService : ApplicationService, IManifestAppService
             ?? throw new BusinessException(IamErrorCodes.Missing);
         if (PermissionManifest.CatalogRevision(active) != input.Revision)
             throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
-        var next = current.Override(code, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1));
+        var next = current.Override(code, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1),
+            input.LinkedFeatures);
         await _repository.AddAsync(next);
         await _audit.SaveAsync(new AdminSecurityLogContext
         {

@@ -12,6 +12,8 @@ ABP 接口描述中的类型全名按业务划分，例如 `Nexus.Iam.Users.IUse
 
 [IScopedRoleAppService](Roles/IScopedRoleAppService.cs) 提供按成员关系授予和撤销角色、查看本人组织范围。参见[组织角色接口](../../../../README.md#按组织分配角色)。
 
+[IRoleAppService](Roles/IRoleAppService.cs) 的 GetFeaturesAsync 和 UpdateFeaturesAsync 按目标应用读取、替换角色的清单功能。GetAsync 是受清单控制的共享详情，只返回标识和名称。参见[角色功能与共享详情](../../../../../docs/iam/authorization/api-permission.md#角色功能与共享详情)。
+
 ## 内置权限
 
 [IamPermissions](Permissions/IamPermissions.cs) 发布 IAM、File 的两个应用访问权和八个功能权限。[组织管理](Organizations/IOrganizationAppService.cs) 等接口在方法上用 [OperationPermission](../../../../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明全部必需权限。分配角色同时要求 IAM.Users 与 IAM.Roles。强制下线和会话查询声明各自的拒绝事件名。[IAdminOperationAccess](Authorization/IAdminOperationAccess.cs) 为本地授权接口，ExecuteEndpointAsync 复核实际端点并为当前执行绑定快照。RequireOperationAsync 只复用相同主体、租户及契约方法的快照，独立调用自行鉴权。RequireEndpointAsync 通过时返回本次校验使用的有效权限集，供预判端生成授权快照指纹，不对外序列化该集合。[IamPermissionDefinitionProvider](Permissions/IamPermissionDefinitionProvider.cs) 将 `IamPermissions.Names` 中的全部权限（含 `IAM.Organizations`）注册到 ABP 的 Nexus 组。新增权限由角色管理员显式分配，初始化不自动授予。动态注册的应用访问权由角色管理按应用代码生成。
