@@ -28,6 +28,7 @@
     "@nexus/model-core": "workspace:*",
     "@nexus/assistant-core": "workspace:*",
     "@nexus/tool-core": "workspace:*",
-    "@nexus/knowledge-core": "workspace:*"
+    "@nexus/knowledge-core": "workspace:*",
+    "@nexus/evaluation-core": "workspace:*"
   }
 }

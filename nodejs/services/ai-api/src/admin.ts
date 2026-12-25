@@ -1,9 +1,10 @@
 import {
-  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
+  NotFoundException, Param, BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
 import type { FastifyRequest } from 'fastify';
 
@@ -36,7 +37,18 @@ class AdminGuard {
 @Controller('api/ai-admin')
 @UseGuards(AdminGuard)
 class AdminController {
-  constructor(@Inject('ToolCatalog') private readonly catalog: Catalog) {}
+  constructor(
+    @Inject('ToolCatalog') private readonly catalog: Catalog,
+    @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
+  ) {}
+
+  @Get('feedback/:id')
+  diagnose(@Req() request: Request, @Param('id') id: string) {
+    const result = this.feedback.diagnose(request.principal, id);
+    if (result === 'forbidden') throw new ForbiddenException();
+    if (!result) throw new NotFoundException();
+    return result;
+  }
 
   @Get('tools/releases')
   releases(@Req() request: Request) {
@@ -66,7 +78,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, catalog = createToolCatalog() }: {
+export function createAdminApp({ session, feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  feedback?: ReturnType<typeof createFeedbackStore>;
   session: AdminSession; catalog?: Catalog;
 }) {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 });
@@ -77,6 +90,7 @@ export function createAdminApp({ session, catalog = createToolCatalog() }: {
     module: AdminModule,
     controllers: [AdminController],
     providers: [
+      { provide: 'Feedback', useValue: feedback },
       { provide: 'AdminSession', useValue: session },
       { provide: 'ToolCatalog', useValue: catalog },
     ],

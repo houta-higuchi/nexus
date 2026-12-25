@@ -1,3 +1,4 @@
+import type { StopReason } from './query.js';
 import { EvidenceBook, type VerifiedClaim } from './evidence.js';
 import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +17,13 @@ export type Scope = { mode: 'auto' } | {
   files: Version[];
 };
 export type Turn = { runId: string; text: string; answer: string };
+export interface ToolAttempt {
+  turn: number;
+  name: string;
+  version: string;
+  durationMs: number;
+  outcome: string;
+}
 export type Question = {
   evidence: EvidenceBook;
   userId: string;
@@ -28,6 +36,8 @@ export type Question = {
   verifyLaunch?(): void;
   history: Turn[];
   filtered: number;
+  recordStop(code: StopReason): void;
+  recordTool(attempt: ToolAttempt): void;
   recordContext(snapshot: ContextSnapshot): void;
   temporary: boolean;
 };
@@ -44,6 +54,8 @@ export interface Frame {
 export class Run {
   readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
   readonly evidence: EvidenceBook;
+  stopReason?: StopReason;
+  readonly tools: ToolAttempt[] = [];
   readonly contexts: ContextSnapshot[] = [];
   private readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
   private readonly subscribers = new Set<(frame: Frame) => void>();
@@ -74,6 +86,14 @@ export class Run {
 
   locate(id: string) {
     if (this.segments.some(segment => segment.evidenceIds.includes(id))) return this.evidence.locate(id);
+  }
+
+  citedSources() {
+    const ids = new Set(this.segments.flatMap(segment => segment.evidenceIds));
+    return [...ids].map(evidenceId => {
+      const { fileId, versionId } = this.evidence.locate(evidenceId)!.source;
+      return { evidenceId, fileId, versionId };
+    });
   }
 
   get effectiveText() {

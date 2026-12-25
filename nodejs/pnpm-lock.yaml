@@ -24,6 +24,8 @@ importers:
         specifier: workspace:*
         version: link:../../model/contracts
 
+  modules/evaluation/core: {}
+
   modules/knowledge/core: {}
 
   modules/model/contracts: {}
@@ -79,6 +81,9 @@ importers:
       '@nexus/assistant-core':
         specifier: workspace:*
         version: link:../../modules/assistant/core
+      '@nexus/evaluation-core':
+        specifier: workspace:*
+        version: link:../../modules/evaluation/core
       '@nexus/knowledge-core':
         specifier: workspace:*
         version: link:../../modules/knowledge/core

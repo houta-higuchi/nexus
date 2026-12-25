@@ -9,6 +9,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { ChatError, memoryChatStore, personalChat, type Principal, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
+import { createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { Session } from './session.js';
 
@@ -45,7 +46,11 @@ class ChatErrors implements ExceptionFilter {
 @UseGuards(SessionGuard)
 @UseFilters(ChatErrors)
 class AssistantController {
-  constructor(@Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>) {}
+  constructor(
+    @Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>,
+    @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
+    @Inject('Ledger') private readonly ledger: Metering['ledger'],
+  ) {}
 
   @Get('assistants')
   assistants(@Req() request: Request) {
@@ -72,6 +77,22 @@ class AssistantController {
   @Get('runs/:id')
   snapshot(@Req() request: Request, @Param('id') id: string) {
     return this.chat.snapshot(request.principal, id);
+  }
+
+  @Post('runs/:id/feedback')
+  report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    const target = this.chat.feedbackTarget(request.principal, id);
+    const models = this.ledger.records(id).map(call => ({
+      id: call.id, turn: call.turn, attempt: call.attempt, purpose: call.purpose,
+      model: call.model, deployment: call.deployment, revision: call.revision, outcome: call.outcome,
+      durationMs: call.durationMs, priceRevision: call.price?.revision,
+      costSource: call.costSource, costMicros: call.costMicros, usage: call.usage,
+    }));
+    const result = this.feedback.submit({ ...target, models }, body);
+    if (result === 'invalid') throw new ChatError(400);
+    if (result === 'conflict') throw new ChatError(409);
+    if (result === 'full') throw new ChatError(503);
+    return result;
   }
 
   @Get('runs/:id/evidence/:evidenceId')
@@ -106,6 +127,7 @@ class AssistantModule {}
 
 export function createAssistantApp(options: {
   session: Session;
+  feedback?: ReturnType<typeof createFeedbackStore>;
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
@@ -122,6 +144,8 @@ export function createAssistantApp(options: {
     module: AssistantModule,
     controllers: [AssistantController],
     providers: [
+      { provide: 'Feedback', useValue: options.feedback ?? createFeedbackStore() },
+      { provide: 'Ledger', useValue: ledger },
       { provide: 'AssistantSession', useValue: options.session },
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,

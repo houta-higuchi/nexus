@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import AnswerFeedback from './AnswerFeedback.vue';
 import CitationButton from './CitationButton.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
@@ -335,6 +336,7 @@ onUnmounted(() => closeStream?.());
                   v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" />
               </span>
             </div>
+            <AnswerFeedback v-if="turn.state === 'Completed' && turn.outputMessageId" :run-id="turn.runId" @denied="commandError" />
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>
         </article>

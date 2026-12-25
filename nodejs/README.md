@@ -123,3 +123,18 @@ const assistant = await createAssistantApp({ session, send, tools });
 在此目录构建后执行 `node --test modules/tool/core/test/summary.test.mjs services/ai-api/test/multi-turn.test.mjs`。显式的回环 BFF 演示见[助手说明](../apps/ai-assistant/README.md)。[合成工具设计](../docs/ai/tool/design.md)说明样本和范围。
 
 `createAssistantApp` 在每个 Run 通过受信的 `tools` 选项装配工具，接受固定列表或每轮重新发现的函数。`syntheticChatTools` 限制演示账号和助手，只允许目录内已核验的合成摘要进入回答。真实站点默认不启用。共享的 `ledger` 按主体、Run、轮次和尝试记账，可在宿主注入额度。合成模型以 UTF-8 字节模拟 Token，不代表供应商计量。
+
+## 合成反馈与诊断
+
+按[反馈契约](../docs/ai/assistant/openapi.yaml)使用 Vue 提交反馈，从独立管理入口 `GET /api/ai-admin/feedback/{feedbackId}` 查看诊断。需要在同一进程显式共享存储，双方传入各自受信会话校验器。默认回环演示仅提供提交。管理权限和保留范围见[评测设计](../docs/ai/evaluation/design.md)。
+
+```ts
+import { createFeedbackStore } from '@nexus/evaluation-core';
+import { createAssistantApp, createAdminApp } from '@nexus/ai-api';
+
+const feedback = createFeedbackStore();
+const assistant = await createAssistantApp({ session: assistantSession, feedback });
+const admin = await createAdminApp({ session: adminSession, feedback });
+```
+
+构建后执行 `OTEL_TRACES_SAMPLER=always_off node --test --test-isolation=none modules/evaluation/core/test/*.test.mjs services/ai-api/test/feedback.test.mjs scripts/check-telemetry.test.mjs` 检查按轮追踪、敏感标记隔离、授权和遥测声明。演示不对接生产身份、资料或遥测平台。

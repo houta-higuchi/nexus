@@ -163,11 +163,11 @@ export function createToolCatalog(now = Date.now, options: { bindings?: Binding[
       }
       return {
         invoke,
-        discover(): RuntimeTool[] {
+        discover(): (RuntimeTool & ToolRef)[] {
           if (!hasBudget()) return [];
           return [...tools.values()].filter(tool => isHealthy(tool.healthy) && authorized(tool))
             .map(({ definition }) => ({
-              name: definition.name, description: definition.description,
+              name: definition.name, version: definition.version, description: definition.description,
               parameters: structuredClone(definition.parameters),
               execute: async (input, id, signal) => JSON.stringify(await invoke(definition, input, id, signal)),
             }));
