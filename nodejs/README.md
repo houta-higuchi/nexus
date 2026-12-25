@@ -60,3 +60,13 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 按上面的步骤构建后，运行 `pnpm --filter @nexus/agent-runtime test` 和 `pnpm --filter @nexus/ai-api test`。前者捕获同一 Run 每轮送往受控模型的指令、工具 Schema 和历史，后者从本地 HTTP 入口验证实际设备查询、拒绝调用及 Pi 的流式事件。
 
 `createApp(probe, setup)` 在每个请求中向 `setup` 提供设备工具。测试注入本地模型、逐轮上下文和事件接收器后，`POST /probe/agent` 接受与 `/probe` 相同的编号，返回完整合成答案。默认启动不提供受控模型，该路径返回 404。此处只观察进程内事件，未对外推送模型文本。见[原型记录](../docs/ai/assistant/changes/0006-02-pi.md)。
+
+## Pi 流式控制原型
+
+在本目录构建后运行 `node --test services/ai-api/test/stream.test.mjs`。测试通过 `createApp(probe, setup)` 注入受控模型，只在回环地址验证以下原型。默认启动不注册这些入口。
+
+- `POST /probe/runs` 提交 `{"requestId":"start","code":"E001"}`，返回 `runId`。同一请求标识重试复用结果，参数改变则返回 409。
+- `GET /probe/runs/{id}` 返回运行状态、进度摘要和水位 `sequence`。以此为 `Last-Event-ID` 订阅 `GET /probe/runs/{id}/events`。水位过期返回 410，刷新快照后重订。客户端按 Run 使用契约包的 `applyProbeEvent` 忽略重复帧。SSE 不含模型原文。
+- `POST /probe/runs/{id}/commands` 接受 `{"requestId":"s","action":"steer","text":"仅限白班"}`。换为 `followUp` 排队追问，启动后以返回的 `commandId` 查询独立 Run。取消使用 `{"requestId":"stop","action":"cancel"}`，以终态事件或快照确认。各命令独立使用请求标识。
+
+本地单进程仅保留每次执行最近四帧。详见[实验结果和限制](../docs/ai/assistant/changes/0008-04-stream.md)。

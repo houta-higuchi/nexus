@@ -4,7 +4,8 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PROBE, isProbeQuery, type Probe } from '@nexus/probe-contracts';
 import { runAgent, type AgentPorts, type RuntimeTool } from '@nexus/agent-runtime';
-import { syntheticProbe } from '@nexus/probe-core';
+import { RunController } from './stream.js';
+import { ProbeRuns, syntheticProbe } from '@nexus/probe-core';
 
 type SetupAgent = (device: RuntimeTool) => AgentPorts;
 const SETUP_AGENT = Symbol('SetupAgent');
@@ -17,9 +18,9 @@ function deviceTool(probe: Probe): RuntimeTool {
       type: 'object', properties: { code: { type: 'string', pattern: '^E[0-9]{3}$' } },
       required: ['code'], additionalProperties: false,
     },
-    async execute(input) {
+    async execute(input, _id, signal) {
       if (!isProbeQuery(input)) throw new Error('设备编号无效');
-      return JSON.stringify(await probe.query(input));
+      return JSON.stringify(await probe.query(input, signal));
     },
   };
 }
@@ -52,8 +53,25 @@ class ProbeController {
 class ApiModule {}
 
 export function createApp(probe: Probe = syntheticProbe, setup: SetupAgent | null = null) {
+  const runs = setup && new ProbeRuns((prompt, progress, controls) => {
+    const ports = setup(deviceTool(probe));
+    return runAgent(prompt, {
+      ...ports,
+      onEvent(event) {
+        ports.onEvent?.(event);
+        if (event.type !== 'text') progress(event.type === 'tool-start');
+      },
+    }, controls);
+  });
   return NestFactory.create<NestFastifyApplication>(
-    { module: ApiModule, providers: [{ provide: PROBE, useValue: probe }, { provide: SETUP_AGENT, useValue: setup }] },
+    {
+      module: ApiModule,
+      controllers: runs ? [RunController] : [],
+      providers: [
+        { provide: PROBE, useValue: probe }, { provide: SETUP_AGENT, useValue: setup },
+        { provide: ProbeRuns, useValue: runs },
+      ],
+    },
     new FastifyAdapter({ bodyLimit: 1024 }),
     { logger: false, abortOnError: false },
   );

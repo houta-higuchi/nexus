@@ -72,6 +72,7 @@ function adaptTool(tool: RuntimeTool): AgentTool {
   return {
     name: tool.name, label: tool.name, description: tool.description, parameters: tool.parameters,
     async execute(id, input, signal) {
+      signal?.throwIfAborted();
       if (tool.enabled && !tool.enabled()) throw new Error('工具已停用');
       const text = await tool.execute(input, id, signal);
       return { content: [{ type: 'text', text }], details: undefined };
@@ -80,7 +81,10 @@ function adaptTool(tool: RuntimeTool): AgentTool {
 }
 
 // 每次调用拥有独立的本地模型和 Agent。模型仅处理隔离合成数据。
-export async function runAgent(prompt: string, ports: AgentPorts): Promise<string> {
+export async function runAgent(prompt: string, ports: AgentPorts, control?: {
+  signal: AbortSignal;
+  drainSteering(): string[];
+}): Promise<string> {
   const model = createFauxCore({ tokenSize: { min: 1, max: 1 } });
   const agent = new Agent({
     initialState: { model: model.getModel() },
@@ -95,7 +99,9 @@ export async function runAgent(prompt: string, ports: AgentPorts): Promise<strin
     },
     streamFn(selected, context, options) {
       model.setResponses([async request => {
+        options?.signal?.throwIfAborted();
         const reply = await ports.model(toRequest(request), options?.signal);
+        options?.signal?.throwIfAborted();
         if (typeof reply === 'string') return fauxAssistantMessage(reply);
         return fauxAssistantMessage(reply.map(call => fauxToolCall(call.name, call.args, { id: call.id })),
           { stopReason: 'toolUse' });
@@ -104,6 +110,12 @@ export async function runAgent(prompt: string, ports: AgentPorts): Promise<strin
     },
   });
   agent.subscribe(event => {
+    if (control?.signal.aborted) return;
+    if (event.type === 'turn_end' && control) {
+      for (const text of control.drainSteering()) {
+        agent.steer({ role: 'user', content: [{ type: 'text', text }], timestamp: Date.now() });
+      }
+    }
     if (event.type === 'tool_execution_start') {
       ports.onEvent?.({ type: 'tool-start', id: event.toolCallId, name: event.toolName });
     }
@@ -114,7 +126,15 @@ export async function runAgent(prompt: string, ports: AgentPorts): Promise<strin
       ports.onEvent?.({ type: 'text', text: event.assistantMessageEvent.delta });
     }
   });
-  await agent.prompt(prompt);
+  const abort = () => agent.abort();
+  control?.signal.throwIfAborted();
+  control?.signal.addEventListener('abort', abort, { once: true });
+  try {
+    await agent.prompt(prompt);
+  } finally {
+    control?.signal.removeEventListener('abort', abort);
+  }
+  control?.signal.throwIfAborted();
   const last = agent.state.messages.at(-1);
   if (last?.role !== 'assistant' || last.stopReason !== 'stop') throw new Error('合成查询未完成');
   return contentText(last.content);

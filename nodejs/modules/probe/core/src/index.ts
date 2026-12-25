@@ -5,3 +5,5 @@ export const syntheticProbe: Probe = {
     return { code, limitCelsius: code === 'E001' ? 75 : null };
   },
 };
+
+export * from './runs.js';
