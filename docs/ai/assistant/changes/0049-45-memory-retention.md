@@ -50,3 +50,7 @@ node --test --test-isolation=none services/ai-api/test/memory.test.mjs
 三个包独立构建、类型及依赖检查通过。首轮 133 项通过，加入预热检索和回环分支用例后复测记忆接口 8 项通过。Vue 应用执行 `pnpm typecheck`、`pnpm build` 和 `node --test --test-isolation=none --test-concurrency=1 test/{chat,library}.test.mjs`。仓库根目录执行 `uvx --offline openapi-spec-validator docs/ai/assistant/openapi.yaml` 并检查文档路径和链接。
 
 Vue 类型和构建、4 项 Chrome 定向验证、OpenAPI 及 6 份文档的 113 条本地链接检查通过。
+
+### 合并复验
+
+同步集成 `75000a9`，保留索引换代与 HTTP 工具改动。重新执行离线锁定安装、`node_modules/.bin/tsc -b services/ai-api`、`node scripts/check-deps.mjs` 与 `node --test --test-isolation=none --test-concurrency=1 modules/memory/core/test/*.test.mjs services/ai-api/test/{memory,branches,comparison,knowledge-scope,retrieval}.test.mjs`，37 项通过。合并后 114 条本地链接有效。
