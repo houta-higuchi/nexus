@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Applications;
 using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.Permissions;
+using Nexus.Iam.Users;
 using OpenIddict.Abstractions;
 using Volo.Abp.Data;
 using Volo.Abp.DependencyInjection;
@@ -41,7 +42,7 @@ public sealed class InitialSeed : IDataSeedContributor, ITransientDependency
         this.clients = clients;
     }
 
-    private const string Administrator = "系统管理员";
+    private const string Administrator = AdministratorGuard.Role;
 
     private string Required(string key) => !string.IsNullOrWhiteSpace(configuration[key])
         ? configuration[key]! : throw new InvalidOperationException($"Required setting {key}");
@@ -49,10 +50,10 @@ public sealed class InitialSeed : IDataSeedContributor, ITransientDependency
     public async Task SeedAsync(DataSeedContext context)
     {
         var db = await provider.GetDbContextAsync();
-        if (await users.FindByNameAsync("admin") == null)
+        // The protected role survives handover, even if the bootstrap account was renamed or deleted.
+        if (await roles.FindByNameAsync(Administrator) == null && await users.FindByNameAsync("admin") == null)
         {
-            if (await roles.FindByNameAsync(Administrator) == null)
-                (await roles.CreateAsync(new IdentityRole(ids.Create(), Administrator))).CheckErrors();
+            (await roles.CreateAsync(new IdentityRole(ids.Create(), Administrator))).CheckErrors();
             var admin = new IdentityUser(ids.Create(), "admin", "admin@example.invalid")
                 { Name = "admin" };
             admin.SetShouldChangePasswordOnNextLogin(true);
@@ -61,7 +62,13 @@ public sealed class InitialSeed : IDataSeedContributor, ITransientDependency
                 throw new InvalidOperationException("Invalid AdminPassword length");
             (await users.CreateAsync(admin, password)).CheckErrors();
             (await users.AddToRoleAsync(admin, Administrator)).CheckErrors();
-            await grants.SeedAsync("R", Administrator, IamPermissions.Names.ToArray());
+            // Keep the original grants explicit. Publishing a new permission must never assign it.
+            await grants.SeedAsync("R", Administrator,
+            [
+                IamPermissions.IamAccess, IamPermissions.Users, IamPermissions.Roles,
+                IamPermissions.Applications, IamPermissions.Clients, IamPermissions.Sessions,
+                IamPermissions.Audit, IamPermissions.FileAccess, IamPermissions.FileWorkbench
+            ]);
         }
 
         foreach (var code in new[] { "IAM", "File" })

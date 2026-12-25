@@ -30,7 +30,8 @@ public sealed class EfCoreUserDirectoryRepository : IUserDirectoryRepository, IT
                              join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
                              where !u.IsDeleted && r.Name == AdministratorGuard.Role && u.IsActive select u;
         var member = await administrators.AnyAsync(u => u.Id == userId, ct);
-        var other = await administrators.AnyAsync(u => u.Id != userId &&
+        // Only direct global, permanent membership counts. Password login is the sole sign-in method.
+        var other = await administrators.AnyAsync(u => u.Id != userId && !string.IsNullOrEmpty(u.PasswordHash) &&
             (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now), ct);
         return (member, other);
     }
