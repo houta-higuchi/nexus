@@ -33,9 +33,13 @@ export async function dailyTemperatures(
   const days: Day[] = Array.from({ length: count }, (_, index) => ({
     date: new Date((first + index) * 86400000).toISOString().slice(0, 10), hundredths: null,
   }));
+  // 排除的文件也参与了筛选。按清单顺序保留全部解析指纹。
+  const parseIds: string[] = [];
   const manifest = await analyzeManifest(source, async (file, signal) => {
     const table = await source.read(file, signal);
     if (table.fileId !== file.fileId || table.versionId !== file.versionId) return 'failed';
+    if (!table.parseId) return 'failed';
+    parseIds.push(table.parseId);
     let included = false;
     let hasRows = false;
     for (const { cells, line, sheet, hidden } of tableRows(table)) {
@@ -65,5 +69,5 @@ export async function dailyTemperatures(
   }, signal, renew);
   if (!manifest) return;
   if (manifest.status !== 'complete') return null;
-  return { conditions: { ...query, offset: '+08:00', dateFormat: 'YYYY-MM-DD', unit: '℃' }, days, manifest };
+  return { conditions: { ...query, offset: '+08:00', dateFormat: 'YYYY-MM-DD', unit: '℃' }, days, manifest, parseIds };
 }

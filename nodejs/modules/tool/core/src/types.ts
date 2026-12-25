@@ -51,7 +51,7 @@ interface Coverage {
 export interface Failure {
   status: 'failed';
   code: 'invalid_input' | 'invalid_output' | 'denied' | 'unavailable' | 'duplicate'
-    | 'budget_exceeded' | 'unknown' | 'timeout' | 'cancelled';
+    | 'syntax_error' | 'type_error' | 'budget_exceeded' | 'unknown' | 'timeout' | 'cancelled';
 }
 export type ToolResult =
   | Failure

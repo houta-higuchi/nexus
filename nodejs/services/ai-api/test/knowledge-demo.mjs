@@ -10,9 +10,15 @@ const files = bases.map(({ include: [fileId] }) => ({
   fileId, origin: 'file', type: 'txt', directories: [], tags: [], current: 'v3', versions: ['v3'],
 }));
 
-export const knowledge = createKnowledgeDirectory(() => ({ bases, files }), {
+const directory = createKnowledgeDirectory(() => ({ bases, files }), {
   allowsBase: (sub, assistant, id) => assistant === 'general' &&
     (sub === 'lin' || (sub === 'chen' && id !== 'repair')),
   allowsVersion: (sub, assistant, fileId, versionId) => assistant === 'general' && versionId === 'v3' &&
     (sub === 'lin' || (sub === 'chen' && fileId !== 'sample-maintenance')),
 });
+
+export const knowledge = {
+  ...directory,
+  allowsPreferenceExtraction: (_sub, _assistant, members) =>
+    members.length === 1 && members[0].fileId === 'sample-notes' && members[0].versionId === 'v3',
+};

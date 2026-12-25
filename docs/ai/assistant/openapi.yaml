@@ -97,7 +97,7 @@ paths:
         schema: { $ref: '#/components/schemas/Id' }
     get:
       operationId: getPersonalMemory
-      summary: 查看个人开关和当前助手的显式偏好及来源
+      summary: 查看个人开关和当前助手的偏好、候选及可复核来源
       responses:
         '200': { $ref: '#/components/responses/PersonalMemory' }
         '401': { description: 身份无效 }
@@ -106,7 +106,7 @@ paths:
         '409': { description: 会话正在修改 }
     post:
       operationId: changePersonalMemory
-      summary: 保存或删除当前助手的偏好，或为本人全部助手启用、关闭或清空偏好
+      summary: 管理当前助手的偏好、确认候选，或管理本人全部助手的提取开关、记忆开关与清空操作
       requestBody:
         required: true
         content:
@@ -126,19 +126,19 @@ paths:
                   required: [version, action, key]
                   properties:
                     version: { type: integer, minimum: 0 }
-                    action: { type: string, enum: [delete] }
+                    action: { type: string, enum: [delete, confirm, invalidate] }
                     key: { $ref: '#/components/schemas/PreferenceKey' }
                 - type: object
                   additionalProperties: false
                   required: [version, action]
                   properties:
                     version: { type: integer, minimum: 0 }
-                    action: { type: string, enum: [enable, disable, clear] }
+                    action: { type: string, enum: [enable, disable, clear, startExtraction, stopExtraction] }
       responses:
         '200': { $ref: '#/components/responses/PersonalMemory' }
         '400': { description: 命令无效或偏好键值不匹配 }
         '401': { description: 身份无效 }
-        '403': { description: 临时会话、无权限或关闭时尝试保存 }
+        '403': { description: 临时会话、来源不可复核、状态不符或无权限 }
         '404': { description: 未装配或非本人会话 }
         '409': { description: 会话正在修改或设置版本冲突，重新读取核对 }
   /api/ai/conversations/{conversationId}:
@@ -576,24 +576,29 @@ components:
       schema: { $ref: '#/components/schemas/Id' }
   responses:
     PersonalMemory:
-      description: 本人全局版本、开关和当前助手的偏好。source 为本人手动保存时的会话 ID。
+      description: 本人全局版本、开关和当前助手的偏好。source 为手动保存或提取时的会话 ID。仅当前可复核的推断偏好可见。
       content:
         application/json:
           schema:
             type: object
-            required: [version, enabled, items]
+            required: [version, enabled, extraction, items]
             properties:
               version: { type: integer, minimum: 0 }
               enabled: { type: boolean }
+              extraction: { type: boolean, description: 自动提取开关默认关闭，个人记忆关闭时暂停提取 }
               items:
                 type: array
                 items:
                   type: object
-                  required: [key, value, revision, source, updatedAt]
+                  required: [key, value, revision, source, updatedAt, status]
                   properties:
                     key: { $ref: '#/components/schemas/PreferenceKey' }
                     value: { $ref: '#/components/schemas/PreferenceValue' }
                     revision: { type: integer, minimum: 1 }
+                    status: { type: string, enum: [pending, active, expired, invalidated] }
+                    candidateRevision: { type: integer, minimum: 1, description: 提取时的初始修订号，确认后保留 }
+                    sourceRunId: { $ref: '#/components/schemas/Id' }
+                    expiresAt: { type: string, format: date-time, description: 推断偏好从提取起 30 天到期 }
                     source: { $ref: '#/components/schemas/Id' }
                     updatedAt: { type: string, format: date-time }
   schemas:
