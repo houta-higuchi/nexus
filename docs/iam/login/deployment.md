@@ -27,8 +27,8 @@ docker compose exec redis redis-cli ping
 | --- | --- |
 | DbMigrator | ConnectionStrings__Default 指向 nexus_iam。首次提供 AdminPassword（15～128 字符）、IAM__Home、File__Home 与独立随机的 IAM__Secret、File__Secret。 |
 | AuthServer | 相同的 ConnectionStrings__Default、Issuer。SigningCertificate、EncryptionCertificate 为不同的 PFX 文件路径，密码分别配置为 SigningCertificatePassword、EncryptionCertificatePassword。 |
-| IAM API | ConnectionStrings__Default、Issuer。Audit__RetentionDays 默认 90 天。 |
-| IAM 网关 | Site=IAM、Issuer、ConnectionStrings__Redis、IAM__Home、IAM__Secret、IAM__Api（内部 HTTPS 根地址）。 |
+| IAM API | ConnectionStrings__Default、Issuer、Authorization__Gateway__Sha256。Audit__RetentionDays 默认 90 天。 |
+| IAM 网关 | Site=IAM、Issuer、ConnectionStrings__Redis、IAM__Home、IAM__Secret、IAM__Api（内部 HTTPS 根地址）、IAM__GatewayCredential。见[管理入口授权](../authorization/api-permission.md#iam-管理入口接入)。 |
 | File 网关 | Site=File、Issuer、ConnectionStrings__Redis、File__Home、File__Secret。内置工作台无需 File__Api。 |
 
 启用 [HTTP 跨服务追踪](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md#跨服务追踪)时，分别配置各站点、IAM API 和 AuthServer 的服务名。网关代理和认证中心会话校验使用各自的双向 TLS 配置。客户端证书、私钥密码和接收端指纹均由部署环境提供。未配置时，各宿主仍可独立运行并生成自己的追踪标识。

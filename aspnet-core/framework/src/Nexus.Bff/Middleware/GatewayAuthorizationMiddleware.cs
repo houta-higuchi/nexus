@@ -78,7 +78,17 @@ internal sealed class GatewayAuthorizationMiddleware
             revision, mode = "user", capabilities = Array.Empty<string>()
         });
         using var response = await client.SendAsync(decision, ct);
-        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (int)response.StatusCode;
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+        {
+            // A service credential failure must not invalidate the user's site ticket.
+            var failure = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            return (response.StatusCode, failure.GetProperty("code").GetString()) switch
+            {
+                (HttpStatusCode.Unauthorized, "Subject") => 401,
+                (HttpStatusCode.Forbidden, "Subject" or "Operation") => 403,
+                _ => 503
+            };
+        }
         if (response.StatusCode != HttpStatusCode.OK) return 503;
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         if (result.GetProperty("revision").GetString() != revision || result.GetProperty("api").GetString() != api

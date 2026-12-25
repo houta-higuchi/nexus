@@ -36,7 +36,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~SiteSessionTests|FullyQualifiedName~CorrelationTests'
 ```
 
-[GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，网关转发到 IAM 的测试使用 Kestrel 和临时证书。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
+[GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，双向 TLS 关联场景使用 Kestrel 和临时证书，用户列表场景通过 TestServer 连接 IAM 并统计业务请求数。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
 
 ## Nacos 配置与审计清理
 
@@ -78,6 +78,7 @@ NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/tes
 | 个人设备归属、直接强制下线拒绝与事务回滚 | [DevicesTests](Sessions/DevicesTests.cs)、[DirectLogoutTests](Sessions/DirectLogoutTests.cs) |
 | Redis 故障、并发续期和站点隔离 | [GatewayTests](Gateway/GatewayTests.cs)、[TicketRenewalTests](Gateway/TicketRenewalTests.cs) |
 | 旧登录 Cookie、跨实例票据和站点密钥隔离 | [DataProtectionTests](Gateway/DataProtectionTests.cs)，无需 Docker |
+| IAM 管理入口预判、业务请求数、协议故障、直连及应用契约校验 | [GatewayAuthorizationTests](Gateway/GatewayAuthorizationTests.cs) |
 | 网关到 IAM 的双向 TLS、TraceId 与 SpanId、按响应关联值精确查询拒绝审计 | [CorrelationTests](Gateway/CorrelationTests.cs) |
 | 同一登录分别经过 IAM 和 File 的 OIDC 回调、票据互换与代理隔离 | [SiteSessionTests](Gateway/SiteSessionTests.cs) |
 | 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
@@ -94,7 +95,7 @@ NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/tes
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~CorrelationTests|FullyQualifiedName~SiteSessionTests|FullyQualifiedName~Only_registered_callbacks'
 ```
 
-[关联测试](Gateway/CorrelationTests.cs)在网关到 IAM API 间使用 Kestrel 双向 TLS。认证中心由 TestServer 承载，在内部会话请求上通过测试连接提供已验证的客户端证书，浏览器请求没有证书。成功与 403 路径各检查网关、代理、IAM API、两次独立的会话请求及相应的认证中心操作。检查响应关联值、审计、父子标识、服务归属及 OTLP 原始字节。
+[关联测试](Gateway/CorrelationTests.cs)在网关到 IAM API 间使用 Kestrel 双向 TLS。认证中心由 TestServer 承载，在内部会话请求上通过测试连接提供已验证的客户端证书，浏览器请求没有证书。成功与 403 路径均检查网关、目录、决策及相应的认证中心操作。拒绝时仅网关和决策端校验会话，成功时管理入口还需独立复核。检查响应关联值、审计、父子标识、服务归属及 OTLP 原始字节。
 
 [双站点测试](Gateway/SiteSessionTests.cs)核对独立的网关资源名。[授权测试](Authentication/AuthorizationTests.cs)验证登出入口返回 204、通知目标返回 503、回调不传播追踪头且令牌不进入遥测。生产证书配置见[跨服务追踪](../../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
 

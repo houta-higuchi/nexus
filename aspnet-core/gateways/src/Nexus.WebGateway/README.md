@@ -2,7 +2,7 @@
 
 ABP 模块入口为 [NexusWebGatewayModule](NexusWebGatewayModule.cs)。
 
-IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。
+IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
 
 ## 构建与启动
 

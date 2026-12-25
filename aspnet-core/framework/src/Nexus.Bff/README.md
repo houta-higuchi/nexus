@@ -15,7 +15,7 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 ## 配置边界
 
-宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
+宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
 
 ## 续期和隔离
 

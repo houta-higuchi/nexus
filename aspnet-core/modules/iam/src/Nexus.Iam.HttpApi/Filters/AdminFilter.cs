@@ -83,6 +83,10 @@ internal sealed class AdminFilter : IAsyncActionFilter
             .Begin(isTransactional: !HttpMethods.IsGet(http.Request.Method));
         if (context.ActionDescriptor is not ControllerActionDescriptor action)
             return new StatusCodeResult(403);
+        // A gateway operation can only narrow the actual endpoint's authorization.
+        if (http.Request.Headers.TryGetValue("X-Nexus-Operation", out var operation)
+            && (operation.Count != 1 || operation[0] != AdminRoutes.Code(action)))
+            return new StatusCodeResult(403);
         Guid? target = Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id) ? id : null;
         await access.RequireEndpointAsync(action.MethodInfo, target, ct);
         if (!context.ModelState.IsValid) return new BadRequestResult();
