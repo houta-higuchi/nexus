@@ -84,6 +84,13 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
             .OrderBy(o => o.Name).ThenBy(o => o.Id).ToDictionaryAsync(o => o.Id, o => o.Name, ct);
     }
 
+    public async Task<ILookup<Guid?, Guid>> ChildrenAsync(CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var edges = await db.Organizations.Where(o => o.Enabled).Select(o => new { o.ParentId, o.Id }).ToListAsync(ct);
+        return edges.ToLookup(o => o.ParentId, o => o.Id);
+    }
+
     public async Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
@@ -102,14 +109,14 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
                      join g in db.Set<PermissionGrant>() on r.Name equals g.ProviderKey
                      where g.ProviderName == "R" && db.Applications.Any(app =>
                          app.Enabled && g.Name.StartsWith(app.Code + "."))
-                     select new RoleScope(g.Name, source.OrganizationId, "", "", "", null);
+                     select new RoleScope(g.Name, source.OrganizationId, "", "", "", null, null);
         var result = await grants.ToListAsync(ct);
         var published = from source in sources
                         join role in db.Set<IdentityRole>() on source.RoleId equals role.Id
                         join state in db.RoleFeatures on role.Id equals state.RoleId
                         join app in db.Applications on state.Application equals app.Code
                         where app.Enabled
-                        select new { source.OrganizationId, state.Application, state.Features };
+                        select new { source.OrganizationId, state.Application, State = state };
         var entries = await published.ToListAsync(ct);
         if (entries.Count == 0) return result;
         var applications = entries.Select(x => x.Application).Distinct().ToArray();
@@ -120,9 +127,9 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
         var available = catalogs.SelectMany(m => m.Read().GetProperty("features").EnumerateArray()
             .Select(f => (m.Application, f.GetProperty("code").GetString()!))).ToHashSet();
         foreach (var entry in entries)
-            foreach (var feature in entry.Features)
+            foreach (var feature in entry.State.Features)
                 if (available.Contains((entry.Application, feature)))
-                    result.Add(new RoleScope(entry.Application + ":" + feature, entry.OrganizationId, "", "", ""));
+                    result.Add(new RoleScope(entry.Application + ":" + feature, entry.OrganizationId, "", "", "", settings: entry.State));
         return result;
     }
 }

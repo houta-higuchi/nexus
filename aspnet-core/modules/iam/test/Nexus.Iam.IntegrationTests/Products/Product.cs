@@ -1,0 +1,30 @@
+using Nexus.Domain.Shared.Authorization;
+
+namespace Nexus.Iam.IntegrationTests.Products;
+
+[PermissionResource("Product", "商品", "controlled")]
+internal sealed class Product
+{
+    private readonly string _name;
+    private readonly Guid _organizationId;
+    private readonly Guid _ownerId;
+    private readonly int _quantity;
+    private readonly Guid? _tenantId;
+
+    public Product(string name, Guid organizationId, Guid ownerId, int quantity, Guid? tenantId = null)
+    {
+        _name = name;
+        _organizationId = organizationId;
+        _ownerId = ownerId;
+        _quantity = quantity;
+        _tenantId = tenantId;
+    }
+
+    [PermissionField("name", "ordinary")]
+    public string Name { get { return _name; } }
+    public Guid OrganizationId { get { return _organizationId; } }
+    public Guid OwnerId { get { return _ownerId; } }
+    public Guid? TenantId { get { return _tenantId; } }
+    [PermissionField("quantity", "ordinary")]
+    public int Quantity { get { return _quantity; } }
+}

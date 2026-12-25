@@ -35,11 +35,11 @@ public sealed class FeatureGrantTests
     {
     }
 
-    private static async Task<(HttpClient, GatewayAuthorizationTests.Target)> StartAsync(
-        AdminFixture fixture, TestEnvironment hosts)
+    internal static async Task<(HttpClient, GatewayAuthorizationTests.Target)> StartAsync(
+        AdminFixture fixture, TestEnvironment hosts, Action<IServiceCollection>? configureApi = null)
     {
         var credential = GatewayLogin.ConfigureCredential(fixture.Settings);
-        await fixture.StartAsync();
+        await fixture.StartAsync(configureApi: configureApi);
         using var auth = fixture.Auth();
         await fixture.LoginSessionAsync(auth, "reader");
         await hosts.StartRedisAsync();

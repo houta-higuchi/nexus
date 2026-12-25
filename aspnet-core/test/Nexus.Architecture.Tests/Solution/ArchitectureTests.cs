@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.Extensions.FileSystemGlobbing;
 using Nexus.Architecture.Tests.Rules;
 using Volo.Abp.Application.Services;
@@ -23,6 +25,18 @@ public sealed class ArchitectureTests
         root = directory.FullName;
         projects = XDocument.Load(Path.Combine(root, "Nexus.slnx")).Descendants("Project")
             .Select(p => p.Attribute("Path")!.Value).ToArray();
+    }
+
+    [Fact]
+    public void Product_business_methods_use_the_repository_without_authorization_or_tenant_overrides()
+    {
+        var path = Path.Combine(root, "modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductService.cs");
+        var syntax = CSharpSyntaxTree.ParseText(System.IO.File.ReadAllText(path)).GetCompilationUnitRoot();
+        Assert.DoesNotContain(syntax.Usings, u => u.Name?.ToString().StartsWith("Nexus.Iam.") == true);
+        var names = syntax.DescendantNodes().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText);
+        Assert.DoesNotContain(names, name => name is "IgnoreQueryFilters" or "Disable" or "CurrentTenant"
+            or "TenantId" or "OwnerId" or "OrganizationId" or "CurrentUser" or "HttpContext"
+            or "IAdminAccess" or "IAdminDecision" or "AuthorizationExecution" or "RowAuthorization");
     }
 
     [Fact]

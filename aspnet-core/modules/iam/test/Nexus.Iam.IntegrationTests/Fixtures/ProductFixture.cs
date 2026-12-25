@@ -1,0 +1,123 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Nexus.HttpApi.Authorization;
+using Nexus.Iam.IntegrationTests.Gateway;
+using Nexus.Iam.IntegrationTests.Manifests;
+using Nexus.Iam.IntegrationTests.Products;
+using Nexus.Integration.TestBase.Fixtures;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
+
+internal sealed class ProductFixture : IAsyncDisposable
+{
+    private readonly TestEnvironment database = new TestEnvironment();
+    private readonly TestEnvironment hosts = new TestEnvironment();
+    private readonly AdminFixture iam = new AdminFixture();
+    private HttpClient admin = null!;
+    private HttpClient gateway = null!;
+    private string connection = "";
+    private Guid first;
+    private Guid second;
+    private Guid reader;
+    private readonly Dictionary<string, Guid> roles = new Dictionary<string, Guid>();
+
+    public ProductFixture()
+    {
+    }
+
+    public HttpClient Gateway { get { return gateway; } }
+    public Guid Second { get { return second; } }
+
+    private void Configure(IServiceCollection services)
+    {
+        services.AddControllers().AddApplicationPart(typeof(ProductController).Assembly);
+        services.AddDbContext<ProductDatabase>(options => options.UseNpgsql(connection));
+        services.AddScoped<ProductRepository>();
+        services.AddScoped<ProductService>();
+    }
+
+    public async Task StartAsync()
+    {
+        await database.StartPostgreSqlAsync();
+        connection = database.Settings["ConnectionStrings:Default"]!;
+        var cache = await database.StartRedisAsync();
+        iam.Settings["ConnectionStrings:AuthorizationRedis"] = cache.GetConnectionString();
+        (gateway, _) = await FeatureGrantTests.StartAsync(iam, hosts, Configure);
+        await Inspection.RunAsync<IdentityFixture>(iam.Settings, services =>
+            services.Permissions.SeedAsync("R", "系统管理员", ["IAM.Organizations"]));
+        admin = (await iam.LoginAsync("admin", iam.Settings["AdminPassword"],
+            newPassword: "New!" + Guid.NewGuid())).Api;
+        reader = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=reader"))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        const string orgs = "/api/iam/organizations";
+        foreach (var name in new[] { "一厂", "二厂" })
+            (await admin.PostAsJsonAsync(orgs, new { name, kind = "工厂" })).EnsureSuccessStatusCode();
+        var nodes = (await admin.GetFromJsonAsync<JsonElement[]>(orgs))!;
+        Guid Org(string name) => nodes.Single(n => n.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
+        first = Org("一厂");
+        second = Org("二厂");
+        (await admin.PostAsJsonAsync(orgs, new { name = "一车间", kind = "车间", parentId = first }))
+            .EnsureSuccessStatusCode();
+        nodes = (await admin.GetFromJsonAsync<JsonElement[]>(orgs))!;
+        var workshop = Org("一车间");
+        var member = $"{orgs}/members/{reader}";
+        (await admin.PutAsJsonAsync(member, new { primaryId = first, organizationIds = new[] { first, second }, version = 0 }))
+            .EnsureSuccessStatusCode();
+        const string path = "/api/iam/roles";
+        foreach (var name in new[] { "主管", "员工" })
+            (await admin.PostAsJsonAsync(path, new { name, permissions = Array.Empty<string>() })).EnsureSuccessStatusCode();
+        foreach (var role in (await admin.GetFromJsonAsync<JsonElement[]>(path))!)
+            roles.Add(role.GetProperty("name").GetString()!, role.GetProperty("id").GetGuid());
+        foreach (var (organizationId, role) in new[] { (first, "主管"), (second, "员工") })
+            (await admin.PostAsJsonAsync(member + "/roles",
+                new { organizationId, roleId = roles[role], version = 1, reason = "工厂任职" })).EnsureSuccessStatusCode();
+
+        await using var db = new ProductDatabase(new DbContextOptionsBuilder<ProductDatabase>().UseNpgsql(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var other = Guid.NewGuid();
+        db.AddRange(new Product("A", first, other, 1), new Product("B", second, other, 2),
+            new Product("C", second, reader, 4), new Product("D", first, reader, 8),
+            new Product("E", second, reader, 16, Guid.NewGuid()), new Product("F", workshop, other, 32));
+        await db.SaveChangesAsync();
+        var manifest = PermissionManifest.Discover(iam.Routes(), "/api/iam/products", "1.0.0", "0",
+            new Dictionary<string, string> { ["Browse"] = "查看商品", ["Inspect"] = "核对商品", ["Gate"] = "准入" },
+            db.Model.GetEntityTypes().Select(e => (e.ClrType, e.GetProperties().Select(p => p.Name))));
+        using var publisher = ManifestTests.Publisher(iam, "release", "Goods", "IAM");
+        (await publisher.PutAsJsonAsync("/authorization/v1/applications/IAM/modules/Goods/manifest", manifest))
+            .EnsureSuccessStatusCode();
+    }
+
+    public async Task GrantAsync(string role, Dictionary<string, string> scopes, params string[] features)
+    {
+        var path = $"/api/iam/roles/{roles[role]}/features/IAM";
+        var state = await admin.GetFromJsonAsync<JsonElement>(path);
+        var revision = state.GetProperty("revision").GetString();
+        (await admin.PutAsJsonAsync(path, new { revision, features, scopes })).EnsureSuccessStatusCode();
+    }
+
+    public async Task<HttpClient> ReplicaAsync()
+    {
+        using var employee = (await iam.LoginAsync()).Api;
+        return await iam.ReplicaAsync(employee, Configure);
+    }
+
+    public async Task UseAnyFeatureAsync()
+    {
+        const string change = "/api/iam/applications/IAM/modules/Goods/manifest/overrides/IAM.Product.Combined";
+        var linkedFeatures = new { @operator = "or", children = new[] { "Browse", "Inspect", "Gate" } };
+        (await admin.PutAsJsonAsync(change, new { revision = "r1", disabled = false, linkedFeatures }))
+            .EnsureSuccessStatusCode();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        gateway?.Dispose();
+        admin?.Dispose();
+        await hosts.DisposeAsync();
+        await iam.DisposeAsync();
+        await database.DisposeAsync();
+    }
+}
