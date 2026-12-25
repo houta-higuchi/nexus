@@ -47,4 +47,4 @@ var manifest = PermissionManifest.Discover(app, "/api/app", "1.0.0", "0",
     new Dictionary<string, string> { ["Product.View"] = "查看商品" }, mappings);
 ```
 
-使用模块独占的路径段和完整模块模型。只传已标注的端点或实体会漏掉未登记项。显式控制器使用应用契约的方法声明，Minimal API 使用实际端点元数据。示例见[商品契约](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/GoodsController.cs)和[模型映射检查](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/MetadataDiscoveryTests.cs)。发现只生成声明，不启用访问权限。发布及身份限制见[注册说明](../../../../docs/iam/authorization/registration.md)。
+使用模块独占的路径段和完整模块模型。只传已标注的端点或实体会漏掉未登记项。显式控制器使用应用契约的方法声明，Minimal API 使用实际端点元数据。示例见[商品契约](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/GoodsController.cs)和[模型映射检查](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/MetadataDiscoveryTests.cs)。继承资源须按[逻辑资源声明](../Nexus.Domain.Shared/README.md#逻辑资源声明)指定关联键。发现时检查两侧属性都已映射且类型匹配，清单仅传递逻辑父资源编码。发现只生成声明，不启用访问权限。发布及身份限制见[注册说明](../../../../docs/iam/authorization/registration.md)。

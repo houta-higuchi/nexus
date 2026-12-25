@@ -78,4 +78,27 @@ public interface IProductAppService : IApplicationService
     [ResourceUse("Product", "Delete", "Original", new[] { "quantity" }, "Delete")]
     [ResourceUse("Product", "Read", "Visibility", new string[0], "Delete")]
     Task<int> BatchDeleteAsync(ProductBatchInput input, CancellationToken ct);
+
+    [OperationPermission("Browse")]
+    [PermissionApi("IAM.Product.Parts", "商品关联明细", "IAM.Product.Parts")]
+    [ResourceUse("Product", "Read", "Contents", new string[0], "Browse")]
+    [ResourceUse("ProductPart", "Read", "Contents", new[] { "label" }, "Browse")]
+    Task<ProductFields[]> PartsAsync(string name, CancellationToken ct);
+
+    [OperationPermission("Browse")]
+    [PermissionApi("IAM.Product.Part", "商品明细直查", "IAM.Product.Part")]
+    [ResourceUse("Product", "Read", "Contents", new string[0], "Browse")]
+    [ResourceUse("ProductPart", "Read", "Contents", new[] { "label" }, "Browse")]
+    Task<ProductFields?> PartAsync(int id, CancellationToken ct);
+
+    [OperationPermission("Browse")]
+    [PermissionApi("IAM.Product.Customer", "下单客户详情", "IAM.Product.Customer")]
+    [ResourceUse("OrderingCustomer", "Read", "Detail", new[] { "name", "address" }, "Browse")]
+    Task<ProductFields> CustomerAsync(int id, CancellationToken ct);
+
+    [OperationPermission("Create")]
+    [PermissionApi("IAM.Product.Order", "创建商品订单", "IAM.Product.Order")]
+    [ResourceUse("ProductOrder", "Create", "Target", new string[0], "Create", WriteFields = new[] { "number", "customerId" })]
+    [ResourceUse("OrderingCustomer", "Read", "Summary", new[] { "name" }, "Create")]
+    Task<ProductFields> OrderAsync(string number, int customerId, ProductFields customer, CancellationToken ct);
 }
