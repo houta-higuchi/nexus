@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import test from 'node:test';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const path = '/api/ai-admin/tools';
+
+test('AI Admin 独立登录，普通助手用户在页面和 API 均被拒绝', { timeout: 180_000 }, async t => {
+  const backend = spawn(process.execPath, ['services/ai-api/test/admin-demo.mjs', '0'], {
+    cwd: new URL('../../../nodejs/', import.meta.url), stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  t.after(() => backend.kill());
+  const api = await Promise.race([
+    once(backend.stdout, 'data').then(([data]) => data.toString().trim()),
+    once(backend, 'exit').then(() => { throw Error('管理宿主启动失败'); }),
+  ]);
+  process.env.AI_ADMIN_DEMO_PORT = new URL(api).port;
+  const server = await createServer({
+    server: { port: 0, strictPort: false },
+  });
+  await server.listen();
+  t.after(() => server.close());
+  const base = server.resolvedUrls.local[0];
+  const browser = await chromium.launch(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+  t.after(() => browser.close());
+
+  const page = await browser.newPage();
+  page.setDefaultTimeout(30_000);
+  await page.goto(base);
+  await page.getByRole('button', { name: '助手用户' }).click();
+  await page.getByText('无权访问 AI Admin').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /device_query|合成设备/);
+  assert.equal((await page.request.get(new URL(path, base).href, {
+    headers: { Authorization: 'Bearer admin', 'X-User': 'admin' },
+  })).status(), 403);
+  await page.getByRole('button', { name: '退出登录' }).click();
+  await page.getByRole('button', { name: '管理账号' }).waitFor();
+  assert.equal((await page.request.get(new URL(path, base).href)).status(), 401);
+  const snapshot = page.waitForResponse(res => res.url().endsWith(path));
+  await page.getByRole('button', { name: '管理账号' }).click();
+  await page.getByRole('heading', { name: '能力目录' }).waitFor();
+  const items = await (await snapshot).json();
+  assert.equal(items.length, 3);
+  assert.doesNotMatch(JSON.stringify(items), /PRIVATE|subjectId|permission|token/i);
+  assert.equal(await page.evaluate(() => document.cookie), '');
+  const rows = page.getByRole('article');
+  assert.equal(await rows.count(), 3);
+  const current = rows.filter({ hasText: 'device_query' }).filter({ hasText: '修订 1' });
+  const text = await current.innerText();
+  for (const label of ['合成设备温度查询', 'synthetic', 'L1', 'repair', '已开放', '可调用', '健康实例', '最近登记']) {
+    assert.ok(text.includes(label), text);
+  }
+  assert.equal(await current.locator('time').getAttribute('datetime'), items[0].registeredAt);
+  assert.match(await rows.filter({ hasText: '修订 2' }).innerText(), /待启用/);
+  const offline = await rows.filter({ hasText: 'device_backup' }).innerText();
+  assert.match(offline, /已开放/);
+  assert.match(offline, /实例失联/);
+  await page.getByRole('button', { name: /已开放/ }).click();
+  assert.equal(await rows.count(), 2);
+  await page.getByRole('button', { name: /可调用/ }).click();
+  assert.equal(await rows.count(), 1);
+  await page.setViewportSize({ width: 375, height: 760 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+  assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE/);
+});

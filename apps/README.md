@@ -1,6 +1,6 @@
 # 前端应用
 
-`apps/` 下包含四个相互独立的前端应用：
+`apps/` 下包含五个相互独立的前端应用：
 
 | 应用 | 目录 | 定位 | 技术栈 | 开发端口 | Mock 端口 |
 | --- | --- | --- | --- | --- | --- |
@@ -8,10 +8,11 @@
 | 文件管理后台 | `file-admin/` | 文件平台管理界面 | 同上 | 5667 | 无 |
 | 通用 SSO 登录页 | `sso/` | 统一登录入口，登录后回跳目标应用 | Vue3 + TypeScript + Vite（无 UI 库） | 5668 | 无 |
 | AI 助手 | [ai-assistant](ai-assistant/README.md) | 个人会话合成演示 | Vue3 + TypeScript + Vite | 5669 | 3001 |
+| AI 管理后台 | [ai-admin](ai-admin/README.md) | 能力目录合成演示 | Vue3 + TypeScript + Vben Admin v5 + Ant Design Vue | 5670 | 3002 |
 
-四个应用各自拥有独立的依赖、构建配置与启动命令，互不共享代码或 pnpm workspace。IAM、File 和 SSO 使用各自的同源 HTTPS 入口。
+五个应用各自拥有独立的依赖、构建配置与启动命令，互不共享代码或 pnpm workspace。IAM、File 和 SSO 使用各自的同源 HTTPS 入口。
 
-AI 助手的安装、启动、登录和浏览器测试见[独立说明](ai-assistant/README.md)。以下步骤面向 IAM、File 和 SSO。
+[AI 助手](ai-assistant/README.md)和 [AI 管理后台](ai-admin/README.md)的安装、启动、登录和浏览器测试见各自说明。以下步骤面向 IAM、File 和 SSO。
 
 ## 1. 环境要求
 
