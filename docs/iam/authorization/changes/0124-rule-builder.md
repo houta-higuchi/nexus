@@ -42,3 +42,7 @@
 首轮使用集成工程的 `dotnet build --no-dependencies --no-restore -m:1` 后 `dotnet vstest` 筛选 Shared_changes。另一实例无需通知即从 A、B、C、D 收窄至 C、D，旧策略版本返回 409。但未引用共享策略的 Reader 角色版本从 r1.1.1 变为 r1.1.2，导致独立编辑也会冲突。将角色版本改为只计算已引用策略，运行时按授权来源批量读取关联策略，缺失引用时拒绝。
 
 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-restore --filter FullyQualifiedName~Shared_changes` 重建并复测，1/1 通过，两个角色的收窄、独立导出、引用者版本及独立版本都符合预期。
+
+### T15 角色页
+
+在 apps/iam-admin 使用 Node 24.19.0 和 pnpm 10.33.4，`corepack pnpm install --frozen-lockfile --offline` 成功。用 `corepack pnpm exec node --test --test-name-pattern='共享条件组' tests/role-features.test.mjs` 验证页面。首次缺少「编辑共享策略」入口，实际 0，预期 1。把条件树作为独立的递归字段接入原有 useForm 及 useModal 后 1/1 通过。浏览器拦截管理请求验证同一结构的组合策略、另一角色仅引用与修改时提交策略版本。真实 API、数据库执行与第二实例由上述 HTTP 专项覆盖。

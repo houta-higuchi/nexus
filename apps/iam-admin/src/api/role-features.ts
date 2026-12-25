@@ -5,7 +5,24 @@ export type FeatureRule = string | {
   operator: 'and' | 'or';
 };
 
+export type Comparison =
+  | { type: 'comparison'; field: 'owner'; operator: 'eq'; binding: 'currentUser' }
+  | { type: 'comparison'; field: 'organization'; operator: 'eq' | 'in'; binding: 'assignment' | 'factory' | 'primary' }
+  | { type: 'comparison'; field: 'businessDate'; operator: 'eq' | 'ge' | 'le'; value: string };
+
+export interface ConditionGroup {
+  type: 'and' | 'or';
+  children: (Comparison | ConditionGroup)[];
+}
+
+export interface RowPolicy {
+  condition: ConditionGroup;
+  name: string;
+  version: number;
+}
+
 export interface RoleFeatures {
+  policies?: RowPolicy[];
   apis: {
     code: string;
     enabled: boolean;
@@ -37,6 +54,6 @@ export function getRoleFeatures(target: FeatureTarget) {
 }
 
 export function updateRoleFeatures(target: FeatureTarget, revision: string,
-  features: string[], scopes?: Record<string, string>, machineSubjects?: string[]) {
-  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects });
+  features: string[], scopes?: Record<string, string>, machineSubjects?: string[], policy?: RowPolicy) {
+  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects, policy });
 }

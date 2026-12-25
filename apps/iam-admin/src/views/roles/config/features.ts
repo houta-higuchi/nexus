@@ -1,18 +1,24 @@
-import type { FeatureRule } from '#/api/role-features';
+import type { FeatureRule, RowPolicy } from '#/api/role-features';
 import type { FormConfig, FormSchema, ModalConfig } from '#/hooks';
+
+import { markRaw } from 'vue';
+
+import PolicyEditor from '../components/PolicyEditor.vue';
 
 export const featureModal = {
   title: '业务功能',
   confirmText: '保存',
 } satisfies ModalConfig;
 
-export function featureForm(available: Record<string, string>, keys: string[]): FormConfig {
+export function featureForm(available: Record<string, string>, keys: string[], policies: RowPolicy[] = []): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
       allowClear: true,
       options: [
         { label: '本人', value: 'self' },
+        ...policies.map(p => ({ label: '共享 · ' + p.name, value: 'policy:' + p.name })),
+        { label: '本次新建的策略', value: 'new-policy' },
         { label: '授权组织', value: 'organization' },
         { label: '授权组织及子树', value: 'subtree' },
         { label: '全部（受分配边界限制）', value: 'all' },
@@ -45,7 +51,12 @@ export function featureForm(available: Record<string, string>, keys: string[]): 
         { label: '工厂网关', value: 'factoryGateway' },
         { label: '独立设备', value: 'device' },
       ] },
-    }, ...ranges],
+    }, ...(keys.length ? [{
+      component: markRaw(PolicyEditor),
+      componentProps: { policies },
+      fieldName: 'policy',
+      label: '共享条件组',
+    } satisfies FormSchema] : []), ...ranges],
   };
 }
 
