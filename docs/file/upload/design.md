@@ -1,6 +1,6 @@
 # 文件上传与下载接口设计
 
-**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联，[工单 11](changes/0015-s3.md) 接入 S3 兼容存储，[工单 12](changes/0016-storage.md) 接入多存储管理。其他能力按实施计划逐步交付。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
+**本期传输规则已确认，[工单 02](changes/0010-disk-upload.md) 接入磁盘普通上传和 V1，[工单 03](changes/0011-resumable.md) 接入磁盘分片续传，[工单 04](changes/0012-request-recovery.md) 接入请求找回、元数据修正和失败重试，[工单 05](changes/0013-versions-download.md) 接入两种追加版本方式、历史恢复和磁盘范围下载，[工单 07](../organization/changes/0006-directories.md) 接入手动目录来源，[工单 08](../organization/changes/0007-tags.md) 接入标签校验和文件关联，[工单 11](changes/0015-s3.md) 接入 S3 兼容存储，[工单 12](changes/0016-storage.md) 接入多存储管理。[工单 13](../organization/changes/0010-retention.md) 接入共享内容回收和保留策略。[工单 19](changes/0017-resilience.md) 回归以下 24 个联调场景。** 已确认[联调与网关边界](changes/0001-design.md)、[上传方式与内容去重](changes/0002-upload-contract.md)、[存储、重试与清理](changes/0003-storage-retry.md)及[会话找回与并发提交](changes/0004-session-recovery.md)。
 
 API 和 Worker 独立部署，项目边界、存储接口与任务分组见[模块技术架构](../architecture.md)和[第十二轮记录](changes/0005-api-worker-storage.md)。
 
@@ -30,7 +30,7 @@ Nexus 不可用时，工厂管理员应能在网关后台配置应急规则，�
 
 ## 已确认的文件业务约束
 
-- 管理后台和外部应用都需要上传文件，上传接口支持断点续传。规模设计基准包括单文件最大 10 GiB、100 个并发上传客户端，实际能力待验证。
+- 管理后台和外部应用都需要上传文件，上传接口支持断点续传。规模设计基准包括单文件最大 10 GiB、100 个并发上传客户端，[实测范围](../organization/changes/0011-capacity.md)含 100 客户端和 1 GiB 实传。10 GiB 仅测试长度及序号。
 - 同名文件可以共存。新文件从 V1 开始，追加版本必须明确指定文件 ID。文件名相同不能触发覆盖或自动追加版本。
 - 标签和目录关联属于文件。每个版本保留原始文件名和上传信息，通过引用文件内容（Blob）定位大小、内容摘要和存储位置。支持磁盘和 S3 兼容对象存储，切换默认存储后仍可定位历史版本。
 - 上传方可以只提交标签。一级标签由管理员维护，分类标签下的子标签允许动态创建。没有命中目录规则的文件保留为未归档文件。

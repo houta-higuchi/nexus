@@ -1,6 +1,6 @@
 # File 模块技术架构
 
-本文描述目标架构。模块工程、宿主装配与独立迁移见[实施记录](upload/changes/0008-foundation.md)。见[模块设计入口](README.md)、[工程边界](upload/changes/0005-api-worker-storage.md)、[调度与契约](upload/changes/0006-contract-review.md)、[领域模型](organization/domain-model.md)、[传输设计](upload/design.md)和[目录归档](organization/design.md)。
+本文描述 File 模块架构。模块工程、宿主装配与独立迁移见[实施记录](upload/changes/0008-foundation.md)。见[模块设计入口](README.md)、[工程边界](upload/changes/0005-api-worker-storage.md)、[调度与契约](upload/changes/0006-contract-review.md)、[领域模型](organization/domain-model.md)、[传输设计](upload/design.md)和[目录归档](organization/design.md)。
 
 ## 部署与数据流
 
@@ -64,7 +64,7 @@ Domain 定义两个传输接口及实例配置接口。[工单 11](upload/change
 
 首期以 `nexus_file` 中的持久化任务表作为任务来源，复用 [Nexus.BackgroundWorkers](../../aspnet-core/framework/src/Nexus.BackgroundWorkers/README.md) 周期调度。File 负责批量领取、执行租约、续期、超时恢复、失败重试和进度持久化。首期任务执行不依赖 RabbitMQ。
 
-各组独立配置和调度，并发上限按单个 Worker 实例计算。下表是初始建议值，未经过性能验证。例如三个实例均启用单文件自动归档且各配置为 4，该组总并发上限为 12。执行租约仍需确保同一任务只有一个有效执行者。
+各组独立配置和调度，并发上限按单个 Worker 实例计算。下表是各组默认值。[容量验证](organization/changes/0011-capacity.md)仅覆盖选定的负载与并发设置。例如三个实例均启用单文件自动归档且各配置为 4，该组总并发上限为 12。执行租约仍需确保同一任务只有一个有效执行者。
 
 | 任务组 | 初始并发数 |
 | --- | ---: |
