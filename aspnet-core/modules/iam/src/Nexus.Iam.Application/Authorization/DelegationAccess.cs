@@ -1,4 +1,5 @@
 using Nexus.Iam.Roles;
+using Nexus.Iam.Manifests;
 using Nexus.Iam.Users;
 using Volo.Abp.Authorization;
 using Volo.Abp.DependencyInjection;
@@ -39,6 +40,47 @@ public sealed class DelegationAccess : ITransientDependency
         // A time-limited manager cannot stand in for a permanent platform administrator.
         if (roles.Contains(AdministratorGuard.Role))
             await RequireAsync(await repository.FindAsync(userId, ct) == null);
+    }
+
+    public Task<Guid[]> BeneficiaryRolesAsync(CancellationToken ct) =>
+        repository.BeneficiaryRolesAsync(actor.GetId(), clock.GetUtcNow(), ct);
+
+    public async Task<List<RoleFeatures>> BeneficiaryFeaturesAsync(string application, CancellationToken ct) =>
+        await repository.FeaturesAsync(application, await BeneficiaryRolesAsync(ct), ct);
+
+    public async Task RequirePolicyEditAsync(RowPolicy policy, AdminDelegation? boundary, CancellationToken ct)
+    {
+        var references = await repository.PolicyRolesAsync(policy.Application, policy.Scope, ct);
+        var held = await BeneficiaryRolesAsync(ct);
+        await RequireAsync(!references.Intersect(held).Any() &&
+            (boundary == null || !references.Except(boundary.RoleIds).Any()));
+    }
+
+    public async Task RequireApiChangeAsync(PermissionManifest current, PermissionManifest next,
+        string[] codes, AdminDelegation? boundary, CancellationToken ct)
+    {
+        var grants = await BeneficiaryFeaturesAsync(current.Application, ct);
+        var held = grants.SelectMany(role => role.Features).ToHashSet(StringComparer.Ordinal);
+        var previous = current.Effective().GetProperty("apis").EnumerateArray()
+            .ToDictionary(api => api.GetProperty("code").GetString()!);
+        var changed = codes.ToHashSet(StringComparer.Ordinal);
+        var affected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var api in next.Effective().GetProperty("apis").EnumerateArray())
+        {
+            var code = api.GetProperty("code").GetString()!;
+            if (!changed.Contains(code)) continue;
+            var before = previous[code];
+            await RequireAsync(!FeatureRule.MayExpand(before, api, held));
+            if (boundary == null) continue;
+            await RequireAsync(api.GetProperty("mode").GetString() == "feature");
+            affected.UnionWith(FeatureRule.Leaves(before.GetProperty("linkedFeatures")));
+            affected.UnionWith(FeatureRule.Leaves(api.GetProperty("linkedFeatures")));
+            if (api.TryGetProperty("requiredFeatures", out var required))
+                affected.UnionWith(FeatureRule.Leaves(required));
+        }
+        if (boundary != null)
+            await RequireAsync(!await repository.HasOtherRolesAsync(current.Application, affected.ToArray(),
+                boundary.RoleIds, ct));
     }
 
     public async Task RequireBusinessRoleAsync(Guid roleId, CancellationToken ct) =>
