@@ -1,5 +1,6 @@
 import type { LaunchFile, syntheticLaunches } from './launch.js';
 export { syntheticLaunches } from './launch.js';
+export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
 import { Run, type Execute, type Scope } from './run.js';
 export { fitHistory, type HistoryItem } from './context.js';
@@ -19,12 +20,13 @@ export class ChatError extends Error {
 
 const assistants: { assistantId: string; name: string; models: ModelSelection[] }[] = [
   { assistantId: 'general', name: '通用助手', models: ['auto', 'fast'] },
+  { assistantId: 'repair', name: '维修助手', models: ['auto', 'fast'] },
   { assistantId: 'writer', name: '写作助手', models: ['auto', 'fast', 'deep', { model: 'sample-pro' }] },
 ];
 
 function available(user: Principal) {
   if (!user.sub || !user.permissions.includes('Assistant.Access')) throw new ChatError(403);
-  return assistants;
+  return assistants.filter(item => item.assistantId !== 'repair' || user.permissions.includes('Assistant.Repair'));
 }
 
 function granted(user: Principal, id: string) {

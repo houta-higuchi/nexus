@@ -30,3 +30,16 @@ Assistant 用例、个人会话 API 装配、回环演示与助手 Vue 应用、
 - T11 真实联调 **BLOCKED**。File Admin 和受信后端缺少双方确认的短期上下文服务，T10 和真实 SSO 联调尚未通过。按前置条件只在显式开启的回环演示模拟来源页面，未改生产 File Admin。待受信契约和授权就绪后在真实隔离部署重跑三项，合成演示不能替代。
 
 前端类型检查、生产构建和四项 Chrome 集成测试通过。手册 v3、记录 v1 在 1280 和 375 像素视口可见，刷新保留范围，消息与展示一致。直接传文件参数、空标识和换账号时提示重选。
+
+### 合并复验
+
+同步集成分支 `f6b481e`，保留多轮查询计量、维修助手权限和工具发布约束。仅自动范围加载设备和手册工具。按受影响依赖图筛选 Assistant Core 和 AI API，使用单进程串行测试控制内存。在 nodejs 执行以下命令，依赖检查、两个包的独立构建与类型检查、44 项测试均通过。
+
+```sh
+pnpm check:deps
+pnpm -r --workspace-concurrency=1 --filter '...@nexus/assistant-core' --fail-if-no-match run build
+pnpm -r --workspace-concurrency=1 --filter '...@nexus/assistant-core' --fail-if-no-match run typecheck
+node --test --test-isolation=none --test-concurrency=1 modules/assistant/core/test/*.test.mjs services/ai-api/test/*.test.mjs
+```
+
+在 apps/ai-assistant 复验 `node --test --test-concurrency=1 test/chat.test.mjs test/launch.test.mjs` 两项通过。检查 42 个 Markdown 相对链接、变更目录、OpenAPI 和 Git 空白通过。

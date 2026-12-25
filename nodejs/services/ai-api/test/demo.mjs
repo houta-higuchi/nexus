@@ -2,7 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { syntheticLaunches } from '@nexus/assistant-core';
-import { createAssistantApp } from '@nexus/ai-api';
+import { createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
 
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
@@ -16,6 +16,7 @@ const launches = process.argv[3] === 'files' ? syntheticLaunches((sub, file) => 
 }) : undefined;
 const app = await createAssistantApp({
   launches,
+  tools: syntheticChatTools([...users.keys()]),
   // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。
   send: process.argv[3] === 'controlled' ? async (request, signal) => {
     const { text } = JSON.parse(request.parts.at(-1).content);
