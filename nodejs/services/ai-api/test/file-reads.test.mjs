@@ -22,11 +22,12 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
     t.after(async () => { await store.close(); await processing.close(); });
     await store.migrate();
     await processing.migrate();
-    const launches = syntheticLaunches((sub, file) => !state.revoked.has(sub)
+    const launches = syntheticLaunches((sub, file) => !state.revoked.has(sub) && !state.launchDenied
       && file.fileId === 'manual' && file.versionId === 'v3' ? title : undefined);
     const { readTasks, worker, reconcile } = api.createFileReads({
       store, processing, share, launches, find: state.find ?? findAlarmLimit, preview: state.preview,
       async check(task) {
+        await state.beforeDecision?.(task);
         return { subject: task.userId, permissions: ['Assistant.Access'], allowed: !state.revoked.has(task.userId), remaining: 1 };
       },
       async read(task, file) {
@@ -270,4 +271,26 @@ integration('File 原答案重生成不唤醒 Worker，重启后引用仍可核�
   state.revoked.add(owner);
   await next.request(messages, derive('regenerate'), owner, 403);
   await next.request(copy + '/evidence/' + id, undefined, owner, 403);
+});
+
+integration('预热后换用户，任务授权等待期间丢失版本许可，缓存不能进入模型', async ({
+  ask, state, wake, start,
+}) => {
+  state.available = true;
+  await wake((await ask()).runId);
+  assert.equal(state.model.length, 1);
+  const narrow = randomUUID();
+  state.find = (...args) => {
+    // 合成资料已定位，下一项操作是发送给模型。任务准入仍然有效，单独撤销指定版本。
+    state.beforeDecision = async task => { if (task.userId === narrow) state.launchDenied = true; };
+    return findAlarmLimit(...args);
+  };
+  const next = await start();
+  const { runId, path } = await next.ask(narrow);
+  await next.wake(runId);
+  assert.equal(state.launchDenied, true);
+  assert.equal(state.reads.length, 1);
+  assert.equal(state.model.length, 1);
+  await next.request(path, undefined, narrow, 403);
+  assert.deepEqual(await next.request('tasks', undefined, narrow), []);
 });
