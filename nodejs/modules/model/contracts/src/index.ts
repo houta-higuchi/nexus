@@ -38,3 +38,18 @@ export class ModelUnavailable extends Error {
     super('当前没有获准且兼容的模型部署，调用已停止。');
   }
 }
+
+export class ModelLimit extends Error {
+  readonly code = 'MODEL_LIMIT';
+  constructor() {
+    super('已达到模型调用限额，请缩小范围或稍后重试。');
+  }
+}
+
+export interface ModelUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens?: number;
+  reasoningTokens?: number;
+  actualMicros?: number;
+}
