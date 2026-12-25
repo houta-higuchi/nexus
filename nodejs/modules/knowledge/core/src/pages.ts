@@ -1,3 +1,4 @@
+import { alarmCode } from './alarm.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { FileParser, ParsedFile } from './processing.js';
@@ -65,16 +66,16 @@ export function pagePreview(document: Pages, page: number) {
 }
 
 export function findPageLimit(document: Pages, question: string) {
-  const codes = question.toUpperCase().match(/\bE\d{3}\b/g);
-  if (codes?.length !== 1 || !(/上限|阈值|限值/.test(question) || /^E\d{3}[?？]?$/i.test(question.trim()))) return;
+  const requested = alarmCode(question);
+  if (!requested) return;
   const { pages, kind, ...file } = document;
   const matches = pages.flatMap(({ blocks }, index) => blocks.flatMap(({ method, text, rect }, i) => {
     if (method === 'text') {
-      if (!/^E\d{3} 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.test(text) || !text.startsWith(codes[0]!)) return [];
+      if (!/^E\d{3} 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.test(text) || !text.startsWith(requested)) return [];
     } else if (method === 'ocr') {
       // 常见编号混淆只用于找到待复核区域，禁止修正原始识别内容。
       const candidate = text.toUpperCase().match(/^E[0-9OIL]{3}(?![A-Z0-9])/)?.[0];
-      if (candidate?.replace(/O/g,'0').replace(/[IL]/g,'1') !== codes[0]) return [];
+      if (candidate?.replace(/O/g,'0').replace(/[IL]/g,'1') !== requested) return [];
     } else return [];
     const page = index + 1;
     const line = i + 1;

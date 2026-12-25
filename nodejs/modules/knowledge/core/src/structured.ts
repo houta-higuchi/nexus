@@ -1,3 +1,4 @@
+import { alarmCode } from './alarm.js';
 import { child, officeParts, type Element } from './office.js';
 import { createHash } from 'node:crypto';
 import { UnsupportedFormat, type FileInput } from './processing.js';
@@ -198,8 +199,8 @@ function locate(position: Position) {
 
 // 沿用演示的单一报警阈值句。只拼回同一原始位置，绝不跨行或对象拼接。
 export function findStructuredLimit(document: ReturnType<typeof structuredParser.parse>, question: string) {
-  const codes = question.toUpperCase().match(/\bE\d{3}\b/g);
-  if (codes?.length !== 1 || !/上限|阈值|限值/.test(question) && !/^E\d{3}[?？]?$/i.test(question.trim())) return;
+  const requested = alarmCode(question);
+  if (!requested) return;
   const { blocks, ...source } = document;
   let found;
   for (let i = 0; i < blocks.length;) {
@@ -209,7 +210,7 @@ export function findStructuredLimit(document: ReturnType<typeof structuredParser
     if (['code', 'heading', 'object'].includes(first.kind)) continue;
     const text = blocks.slice(start, i).map(b => b.text).join('');
     for (const match of text.matchAll(/(?<=^|[。！？\n])[ \t]*((E\d{3}) 上限为 \d{1,4}(?:\.\d{1,3})?℃。)/g)) {
-      if (match[2] !== codes[0]) continue;
+      if (match[2] !== requested) continue;
       if (found) return;
       const offset = match.index + match[0].length - match[1]!.length;
       const block = blocks.slice(start, i).findLast(b => b.offset <= offset)!;

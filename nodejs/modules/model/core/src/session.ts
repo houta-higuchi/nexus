@@ -74,15 +74,17 @@ export function createModelSession<T>(options: ModelOptions<T>): ModelSession<T>
           ...(purpose === 'embedding' ? { indexSpace } : {}),
           parts: parts.map(({ kind, content }) => ({ kind, content })),
         };
-        if (!Number.isSafeInteger(target.maxInputBytes) ||
-            Buffer.byteLength(JSON.stringify(request.parts)) > target.maxInputBytes) continue;
+        const inputBytes = Buffer.byteLength(JSON.stringify(request.parts));
+        if (!Number.isSafeInteger(target.maxInputBytes) || inputBytes > target.maxInputBytes) continue;
         if (current && current.id !== target.id) {
           options.notify({ type: 'model-switched', message: '原部署不再适用，已切换到获准的兼容部署。' });
         }
         signal?.throwIfAborted();
         current = target;
         if (scope) {
-          return scope.ledger.execute(scope, turn, target, request, () => {
+          const reserveTokens = scope.maxOutputBytes === undefined ? scope.reserveTokens :
+            Math.max(scope.reserveTokens, inputBytes + scope.maxOutputBytes);
+          return scope.ledger.execute({ ...scope, reserveTokens }, turn, target, request, () => {
             if (options.authorized(target.id) !== true) throw new ModelUnavailable();
             signal?.throwIfAborted();
           }, call => options.send(structuredClone(request), signal, call), signal);

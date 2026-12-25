@@ -129,7 +129,7 @@ pnpm test
 node --test --test-concurrency=1 --test-name-pattern 'T16|从同版引用' test/tasks.test.mjs
 ```
 
-Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker，发布 v4，重复唤醒处理，再从同一会话核验第 32 页。追问事故原因时显示缺证提示。显式查最新版使用独立会话的 `latestFileId` 消息契约。测试通过父进程控制版本、通知和撤权，未提供 HTTP 控制入口。缺少数据库或解析器时测试会跳过。真实 File Admin、IAM 和下载依赖仍见[验收记录](../../docs/ai/assistant/changes/0036-32-file-qa-milestone.md)。
+Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker，发布 v4，重复唤醒处理，再从同一会话核验第 32 页。追问事故原因时显示缺证提示。点击资料旁的“新会话询问最新版”，确认知识库范围并提问。新会话提交 `latestFileId`，等 v4 就绪后按新版本核验。原会话仍固定 v3。测试通过父进程控制版本、通知和撤权，未提供 HTTP 控制入口。缺少数据库或解析器时测试会跳过。真实 File Admin、IAM 和下载依赖仍见[验收记录](../../docs/ai/assistant/changes/0036-32-file-qa-milestone.md)。
 
 ## 管理个人记忆
 

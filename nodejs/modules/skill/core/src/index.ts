@@ -254,3 +254,16 @@ export function createSkillReleases() {
 }
 
 export type SkillReleases = ReturnType<typeof createSkillReleases>;
+
+export function skillTargets(
+  assistants: () => { assistantId: string; active: number | null }[],
+  tools: () => (Tool & { availability: string; assistants: string[] })[] | null,
+): Target[] {
+  const available = tools();
+  if (!available) throw new SkillError(403);
+  return assistants().filter(row => row.active).map(({ assistantId }) => ({
+    assistantId,
+    tools: available.filter(t => t.availability === 'available' && t.assistants.includes(assistantId))
+      .map(({ name, version }) => ({ name, version })),
+  }));
+}

@@ -8,10 +8,11 @@ export { createAssistantReleases, type AssistantReleases } from './releases.js';
 import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
 export { EvidenceBook, alarmInference, versionConflict, measurementInference, type VerifiedClaim, type PageLocator, type TextSource, type Measurements } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
-export { queryProgress } from './query.js';
+export { queryProgress, allowedTools, turnLimit, preferenceContext } from './query.js';
 import { randomUUID } from 'node:crypto';
 import { Run, type Execute, type LoadedSkill, type Scope } from './run.js';
 export { fitHistory, type HistoryItem } from './context.js';
+export { revisedQuestion } from './run.js';
 export type { Execute, Question, Frame, Scope } from './run.js';
 import { isModelSelection, type ModelSelection } from '@nexus/model-contracts';
 
@@ -85,6 +86,15 @@ function compatible(previous: Scope, current: Scope) {
     old.fileId === file.fileId && old.versionId === file.versionId));
 }
 
+function branchCode(ancestors: Run[], scope: Scope, members?: Version[]) {
+  for (const turn of ancestors) {
+    if (scope.mode === 'knowledgeBases' && !turn.knowledgeMembers?.every(old =>
+      members?.some(file => old.fileId === file.fileId && old.versionId === file.versionId))) continue;
+    const codes = turn.effectiveText.toUpperCase().match(/\bE\d{3}\b/g);
+    if (codes) return codes.length === 1 ? codes[0] : undefined;
+  }
+}
+
 type Renew = () => Promise<Principal | null>;
 interface Queued {
   scope: Scope;
@@ -126,48 +136,8 @@ export function personalChat(
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
   const { available, bind: granted } = managed ?? createAssistantReleases();
 
-  function access<T>(check: () => T): T {
-    try { return check(); }
-    catch (error) {
-      if (error instanceof ChatError) throw error;
-      throw new ChatError(503);
-    }
-  }
-
-  function resolveKnowledge(row: Conversation, scope: Scope) {
-    if (scope.mode !== 'knowledgeBases') return;
-    if (scope.latestFileId) {
-      const fileId = scope.latestFileId;
-      const file = access(() => knowledge?.latest?.(row.owner, row.assistantId, scope.knowledgeBaseIds, fileId));
-      if (!file) throw new ChatError(403);
-      return [file];
-    }
-    const versions = access(() => knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds));
-    if (!versions) throw new ChatError(403);
-    return versions;
-  }
-
-  function verifyKnowledge(row: Conversation, run: Run, reanalyze = false, checked = new Set<Run>()) {
-    if (checked.has(run)) return;
-    checked.add(run);
-    // 已送模型的完整历史与早期摘录都可能影响结论。只复核实际依赖，不牵连独立分支。
-    for (const context of run.contexts) {
-      for (const id of [...context.retained, ...context.excerpted]) {
-        const source = runs.get(id);
-        if (!source || source.conversationId !== row.conversationId) throw new ChatError(403);
-        verifyKnowledge(row, source, false, checked);
-      }
-    }
-    if (run.verifyTools) access(run.verifyTools);
-    else for (const id of run.evidence.devices()) {
-      if (access(() => allowsDevice?.(row.owner, row.assistantId, id)) !== true) throw new ChatError(403);
-    }
-    if (!run.knowledgeMembers) return;
-    const current = resolveKnowledge(row, run.scope);
-    // 只有重新分析允许原文件在同一获准范围内更换版本。此路径不接收原证据或原回答。
-    if (!current || !run.knowledgeMembers.every(old => current.some(file =>
-      old.fileId === file.fileId && (reanalyze || old.versionId === file.versionId)))) throw new ChatError(403);
-  }
+  const { access, resolveKnowledge, verifyKnowledge } = sourceAuthorization(store, knowledge, allowsDevice);
+  const refreshTasks = taskRestorer(store, tasks, launches, granted);
 
   // 合成宿主单进程写入。只在该主体首次访问时载入已提交会话。
   function load(user: Principal) {
@@ -202,37 +172,6 @@ export function personalChat(
     if (!tasks) return;
     await load(user);
     await refreshTasks(user, await tasks.store.restore(user.sub, runs.get(id)?.conversationId ?? id));
-  }
-
-  type Entries = Awaited<ReturnType<ReadTasks['store']['restore']>>;
-
-  async function refreshTasks(user: Principal, entries: Entries) {
-    if (!tasks) return;
-    for (const { data } of entries) {
-      granted(user, data.assistantId);
-      if (!await tasks.visible(data)) throw new ChatError(403);
-    }
-    for (const { data, revision } of entries) {
-      const { conversationId, requestId, runId } = data;
-      const row = conversations.get(conversationId);
-      if (!row) throw new ChatError(404);
-      if (data.launched) {
-        if (!launches || data.scope.mode !== 'selectedOnly') throw new ChatError(403);
-        try { row.launchFiles = launches.resolve(user.sub, data.scope.files); }
-        catch { throw new ChatError(403); }
-      }
-      let run = runs.get(runId);
-      if (!run) {
-        run = new Run(conversationId, data.fingerprint ?? '', data.text, data.model, data.scope,
-          data.parentMessageId, data.knowledgeMembers, { runId, inputMessageId: data.inputMessageId });
-        const turns = [...row.runs];
-        turns.splice(data.position ?? turns.length, 0, [requestId, run]);
-        row.runs = new Map(turns);
-        row.updatedAt = Math.max(row.updatedAt, data.updatedAt ?? 0);
-        runs.set(runId, run);
-      }
-      run.restore(data, revision);
-    }
   }
 
   function owned(user: Principal, id: string) {
@@ -380,8 +319,7 @@ export function personalChat(
 
     const question = { userId: user.sub, assistantId: row.assistantId, temporary: row.temporary, text, model, scope };
     const latest = scope.mode === 'knowledgeBases' && scope.latestFileId;
-    const calls = reuse || (scope.mode === 'knowledgeBases' && !latest) ? undefined :
-      tasks?.plan({ ...question, launched: !!row.launchFiles });
+    const calls = reuse ? undefined : tasks?.plan({ ...question, knowledgeMembers, launched: !!row.launchFiles });
     if (!reuse && latest && (!calls || calls.length !== 1 || calls[0]!.fileId !== latest ||
         calls[0]!.versionId !== knowledgeMembers?.[0]?.versionId)) throw new ChatError(403);
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
@@ -397,6 +335,7 @@ export function personalChat(
     if (reuse) {
       // 技能证据沿用原资源授权检查，不再次加载方法或调用工具。
       run.verifyTools = reuse.verifyTools;
+      run.resultChecks.push(...reuse.resultChecks);
       try {
         reused = run.evidence.rebind(reuse.evidence, reuse.snapshot().segments.flatMap(s => s.evidenceIds));
       } catch { throw new ChatError(409, 'reanalyze'); }
@@ -408,7 +347,9 @@ export function personalChat(
     if (calls && tasks) {
       run.accepted = tasks.store.submit({
         ...question, ...run.ref, knowledgeMembers, launched: !!row.launchFiles, requestId, conversationId: id, parentMessageId, calls, fingerprint,
-        assistantBinding: managed ? binding : undefined,
+        // 只保留当前分支、同一获准来源的最近明确编号。恢复时复核整个版本集合。
+        priorCode: branchCode(ancestors, scope, knowledgeMembers),
+        assistantBinding: managed ? binding : undefined, modelRevision: tasks.bindModel?.(model),
         position: previous.length, updatedAt: row.updatedAt,
       }).then(() => run.ref).catch(error => {
         row.runs.delete(requestId);
@@ -434,7 +375,8 @@ export function personalChat(
       temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant, skill,
       knowledgeMembers: structuredClone(knowledgeMembers),
       allowsDevice: device => allowsDevice?.(row.owner, row.assistantId, device) === true,
-      verifyKnowledge: knowledgeMembers || reuse?.verifyTools || history.length ? () => verifyKnowledge(row, run) : undefined,
+      protectResult: check => run.resultChecks.push(check),
+      verifyKnowledge: () => verifyKnowledge(row, run),
       reanalyze: intent === 'reanalyze', reused, evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordStop: code => { run.stopReason = code; },
@@ -618,7 +560,7 @@ export function personalChat(
       return structuredClone({
         ...run.ref, conversationId: run.conversationId, assistantId: conversations.get(run.conversationId)!.assistantId,
         outputMessageId: run.outputMessageId, contexts: run.contexts, evidence: run.citedSources(),
-        tools: run.tools, stopReason: run.stopReason,
+        tools: run.tools, stopReason: run.stopReason, attempts: run.attempts,
       });
     },
     async evidence(user: Principal, id: string, evidenceId: string) {
@@ -666,3 +608,97 @@ export function personalChat(
 }
 export { openReadTasks, type ReadTask, type ReadTasks, type ReadWorker, type ReadCall } from './tasks.js';
 export { createTemperatureAnalyses, AnalysisLimitError, type AnalysisOptions, type Calculation, type CalculationOutput } from './analysis.js';
+
+type Entries = Awaited<ReturnType<ReadTasks['store']['restore']>>;
+type Store = ReturnType<typeof memoryChatStore>;
+
+function sourceAuthorization(
+  { runs }: Store, knowledge?: KnowledgeDirectory,
+  allowsDevice?: (user: string, assistant: string, device: string) => boolean,
+) {
+  function access<T>(check: () => T): T {
+    try { return check(); }
+    catch (error) {
+      if (error instanceof ChatError) throw error;
+      throw new ChatError(503);
+    }
+  }
+
+  function resolveKnowledge(row: Conversation, scope: Scope) {
+    if (scope.mode !== 'knowledgeBases') return;
+    if (scope.latestFileId) {
+      const fileId = scope.latestFileId;
+      const file = access(() => knowledge?.latest?.(row.owner, row.assistantId, scope.knowledgeBaseIds, fileId));
+      if (!file) throw new ChatError(403);
+      return [file];
+    }
+    const versions = access(() => knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds));
+    if (!versions) throw new ChatError(403);
+    return versions;
+  }
+
+  function verifyKnowledge(row: Conversation, run: Run, reanalyze = false, checked = new Set<Run>()) {
+    if (checked.has(run)) return;
+    checked.add(run);
+    // 已送模型的完整历史与早期摘录都可能影响结论。只复核实际依赖，不牵连独立分支。
+    for (const context of run.contexts) {
+      for (const id of [...context.retained, ...context.excerpted]) {
+        const source = runs.get(id);
+        if (!source || source.conversationId !== row.conversationId) throw new ChatError(403);
+        verifyKnowledge(row, source, false, checked);
+      }
+    }
+    for (const check of run.resultChecks) {
+      if (access(() => check(run.active)) !== true) throw new ChatError(403);
+    }
+    if (run.verifyTools) access(run.verifyTools);
+    else for (const id of run.evidence.devices()) {
+      if (access(() => allowsDevice?.(row.owner, row.assistantId, id)) !== true) throw new ChatError(403);
+    }
+    if (!run.knowledgeMembers) return;
+    const current = resolveKnowledge(row, run.scope);
+    // 只有重新分析允许原文件在同一获准范围内更换版本。此路径不接收原证据或原回答。
+    if (!current || !run.knowledgeMembers.every(old => current.some(file =>
+      old.fileId === file.fileId && (reanalyze || old.versionId === file.versionId)))) throw new ChatError(403);
+  }
+
+  return { access, resolveKnowledge, verifyKnowledge };
+}
+
+function taskRestorer(
+  { conversations, runs }: Store, tasks: ReadTasks | undefined,
+  launches: ReturnType<typeof syntheticLaunches> | undefined, granted: AssistantReleases['bind'],
+) {
+
+
+  async function refreshTasks(user: Principal, entries: Entries) {
+    if (!tasks) return;
+    for (const { data } of entries) {
+      granted(user, data.assistantId);
+      if (!await tasks.visible(data)) throw new ChatError(403);
+    }
+    for (const { data, revision } of entries) {
+      const { conversationId, requestId, runId } = data;
+      const row = conversations.get(conversationId);
+      if (!row) throw new ChatError(404);
+      if (data.launched) {
+        if (!launches || data.scope.mode !== 'selectedOnly') throw new ChatError(403);
+        try { row.launchFiles = launches.resolve(user.sub, data.scope.files); }
+        catch { throw new ChatError(403); }
+      }
+      let run = runs.get(runId);
+      if (!run) {
+        run = new Run(conversationId, data.fingerprint ?? '', data.text, data.model, data.scope,
+          data.parentMessageId, data.knowledgeMembers, { runId, inputMessageId: data.inputMessageId });
+        const turns = [...row.runs];
+        turns.splice(data.position ?? turns.length, 0, [requestId, run]);
+        row.runs = new Map(turns);
+        row.updatedAt = Math.max(row.updatedAt, data.updatedAt ?? 0);
+        runs.set(runId, run);
+      }
+      run.restore(data, revision);
+    }
+  }
+
+  return refreshTasks;
+}

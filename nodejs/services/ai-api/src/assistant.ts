@@ -1,3 +1,4 @@
+import { modelAttempts } from './attempts.js';
 import { catalogSkills, type SkillCatalog } from './skills.js';
 import {
   Body, Catch, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Module, Param, Post, Query, Req,
@@ -14,7 +15,7 @@ import { sampleManual, temperatureStatistics, type TemperatureSource } from '@ne
 import { temperatureAnalysis } from './temperature-analysis.js';
 import { syntheticTemperature, type AnalysisRunner } from '@nexus/tool-core';
 import { MemoryError, type PersonalMemory } from '@nexus/memory-core';
-import { createFeedbackStore } from '@nexus/evaluation-core';
+import { citedManual, createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { ChatRetrieval } from './retrieval.js';
 import type { Session } from './session.js';
@@ -176,24 +177,11 @@ class AssistantController {
   @Post('runs/:id/feedback')
   async report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     await this.chat.sync(request.principal, id);
-    const target = this.chat.feedbackTarget(request.principal, id);
-    const models = this.ledger.records(id).map(call => ({
-      id: call.id, turn: call.turn, attempt: call.attempt, purpose: call.purpose,
-      model: call.model, deployment: call.deployment, revision: call.revision, outcome: call.outcome,
-      durationMs: call.durationMs, priceRevision: call.price?.revision,
-      costSource: call.costSource, costMicros: call.costMicros, usage: call.usage,
-    }));
-    // 仅从本次已发布的合成手册定位提取结构化事实，不转存问题、摘录或用户修正。
-    const cited = target.evidence.find(e => 'fileId' in e &&
-      e.fileId === sampleManual.fileId && e.versionId === sampleManual.versionId);
-    let manual;
-    if (cited && 'fileId' in cited) {
-      const { locator, excerpt } = await this.chat.evidence(request.principal, id, cited.evidenceId);
-      const match = /^(E\d{3}) 上限为 (\d{1,4})℃。$/.exec(excerpt);
-      if (locator.kind === 'lines' && match && sampleManual.lines[locator.line - 1] === excerpt) {
-        manual = { ...cited, line: locator.line, code: match[1]!, celsius: Number(match[2]) };
-      }
-    }
+    const { attempts, ...target } = this.chat.feedbackTarget(request.principal, id);
+    const live = modelAttempts(this.ledger, id);
+    const models = live.length ? live : attempts ?? [];
+    const manual = await citedManual(target, sampleManual, evidenceId =>
+      this.chat.evidence(request.principal, id, evidenceId));
     const result = this.feedback.submit({ ...target, models }, body, manual);
     if (result === 'invalid') throw new ChatError(400);
     if (result === 'conflict') throw new ChatError(409);
@@ -250,13 +238,20 @@ export function createAssistantApp(options: {
   send?: ChatSend;
   tools?: ChatTools;
   skillCatalog?: SkillCatalog;
-  readTasks?: ReadTasks;
+  readTasks?: ReadTasks & {
+    models?: ModelReleases;
+    connectSearch?(search: ChatRetrieval, directory: KnowledgeDirectory): void;
+  };
   ledger?: Metering['ledger'];
   https?: { key: Buffer; cert: Buffer };
 }) {
   const store = memoryChatStore();
   const skills = options.skillCatalog && catalogSkills(options.skillCatalog, options.tools);
-  const ledger = options.models?.ledger ?? options.ledger ?? createModelLedger({ perRun: { requestsPerMinute: 32 } });
+  if (options.retrieval && options.knowledge) options.readTasks?.connectSearch?.(options.retrieval, options.knowledge);
+  const models = options.models ?? options.readTasks?.models;
+  if (options.readTasks?.models && (models !== options.readTasks.models ||
+      options.ledger && models?.ledger !== options.ledger)) throw new Error('读取任务必须共用模型目录与账本');
+  const ledger = models?.ledger ?? options.ledger ?? createModelLedger({ perRun: { requestsPerMinute: 32 } });
   const adapter = new FastifyAdapter({ bodyLimit: 65_536, ...options.https && { https: options.https } });
   const analyses = createTemperatureAnalyses(options.analysisOptions);
   adapter.getInstance().addHook('onClose', async () => analyses.close());
@@ -276,8 +271,8 @@ export function createAssistantApp(options: {
       {
         provide: 'PersonalChat', scope: Scope.REQUEST,
         useFactory: () => personalChat(
-          chatExecutor(ledger, options.send, skills?.tools ?? options.tools, options.retrieval, options.memory, options.models),
-          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice, skills?.directory, options.models?.allows,
+          chatExecutor({ ...options, models, ledger, tools: skills?.tools ?? options.tools }),
+          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice, skills?.directory, models?.allows,
         ),
       },
     ],

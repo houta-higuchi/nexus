@@ -248,12 +248,20 @@ function httpRead(service: TrustedHttpService, read: ReadOperation, selection: S
         }
         const items = result.items.map(item => project(item, projection, token));
         const data = { source: { ...source, code }, items };
+        const lines = [
+          [service.id, operationId, 'v' + version, code].join(' · '),
+          ...items.map(item => Object.entries(item).map(([field, value]) => field + ' = ' + value).join('，')),
+        ];
+        if (!items.length) lines.push('指定范围没有记录。');
         if (response.status === 206) {
           const coverage = partialCoverage(result.coverage, items.length, count);
-          return { status: 'partial', summary: description + '（记录不完整）', data, coverage };
+          const { expected, succeeded, failed, excluded, missing } = coverage;
+          lines.push('预期 ' + expected + ' 条，成功 ' + succeeded + ' 条，失败 ' + failed +
+            ' 条，排除 ' + excluded + ' 条，缺失 ' + missing.join('、') + '。');
+          return { status: 'partial', summary: lines.join('\n'), data, coverage };
         }
         if (result.coverage !== undefined) return { status: 'failed', code: 'invalid_output' };
-        return { status: 'success', summary: description, data };
+        return { status: 'success', summary: lines.join('\n'), data };
       } catch {
         return { status: 'failed', code: 'invalid_output' };
       }

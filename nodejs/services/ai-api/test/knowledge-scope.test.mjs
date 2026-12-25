@@ -26,6 +26,8 @@ function fixture() {
   ];
   const allowed = ['line', 'valid', 'old'];
   const knowledge = createKnowledgeDirectory(() => ({ files, bases }), {
+    managesBase: (sub, id) => sub === 'admin' && allowed.includes(id),
+    readsMetadata: (sub, file) => sub === 'admin' && ['manual', 'extra'].includes(file),
     allowsBase: (sub, assistantId, id) => sub === 'lin' && assistantId === 'general' && allowed.includes(id),
     allowsVersion: (_sub, _assistantId, fileId) => fileId !== 'extra',
   });
@@ -51,6 +53,7 @@ test('管理入口复核权限并按受控配置展示有效来源、版本与�
   }));
   const path = 'ai-admin/knowledge-bases/line/members';
   assert.equal((await request(path)).status, 403);
+  assert.equal((await request(path.replace('line', 'restricted'), 'admin')).status, 403);
   const read = async () => (await request(path, 'admin')).json();
   const members = await read();
   assert.deepEqual(members.map(m => m.fileId), ['manual', 'extra']);

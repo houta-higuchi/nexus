@@ -4,7 +4,7 @@ import { createPersonalMemory, openPersonalMemory } from '@nexus/memory-core';
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
 import { samples as fileSamples, sampleLaunches, openFileDemo } from './file-wait.mjs';
-import { createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
+import { catalogToolChat, createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
 
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
@@ -28,7 +28,9 @@ const app = await createAssistantApp({
   knowledge: scenario?.knowledge ?? knowledge,
   ...mode === 'comparison' && (await (await import('./comparison-demo.mjs')).comparisonDemo()).options,
   launches,
-  tools: syntheticChatTools([...users.keys()]),
+  ...mode !== 'comparison' && { tools: managed
+    ? catalogToolChat(managed.skillCatalog.catalog, managed.skillCatalog.context)
+    : syntheticChatTools([...users.keys()]) },
   // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。
   send: process.argv[3] === 'controlled' ? async (request, signal) => {
     const { text } = JSON.parse(request.parts.at(-1).content);

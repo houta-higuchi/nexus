@@ -163,6 +163,14 @@ export function createToolCatalog(now = Date.now, options: { bindings?: Binding[
       }
       return {
         invoke,
+        permitsResult(ref: ToolRef, input: unknown, active: boolean) {
+          const tool = tools.get(key(ref));
+          if (!tool || !tool.validate(input)) return false;
+          const current = scope();
+          const resources = active ? authorized(tool) :
+            current?.permissions.includes(tool.definition.permission) ? current.resources : null;
+          return !!resources?.length && !tool.check(input, resources);
+        },
         discover(): (RuntimeTool & ToolRef)[] {
           if (!hasBudget()) return [];
           return [...tools.values()].filter(tool => isHealthy(tool.healthy) && authorized(tool))

@@ -258,3 +258,17 @@ test('紧急停用优先于能力测试和配置回滚，重新启用须单独�
   await manage(enable);
   assert.deepEqual(await general(), ['auto', 'fast']);
 });
+
+test('深度模型按 UTF-8 输入和可接受的最大输出预留，超额不出站', async t => {
+  let calls = 0;
+  const { manage, api } = await setup(t, { async send() { calls++; return reply; } });
+  const { config } = await manage();
+  config.pools[0].tokens = 32000;
+  await publish(manage, config, 0);
+  const { conversationId } = await api('conversations', { requestId: 'c', assistantId: 'writer' }, 201);
+  const { runId } = await api('conversations/' + conversationId + '/messages', {
+    intent: 'ask', text: '会'.repeat(7900), scope: { mode: 'auto' }, requestId: 'q', model: 'deep',
+  }, 202);
+  assert.match(await api('runs/' + runId + '/events'), /已达到模型调用限额/);
+  assert.equal(calls, 0);
+});

@@ -20,7 +20,7 @@ function fixture() {
   const host = { allowed: true, read: async () => structuredClone(state) };
   const sync = knowledge.createSourceSync({
     tenant: state.tenant, revision: () => state.revision, read: signal => host.read(signal),
-    bases: () => [base], access: { allowsBase: () => true, allowsVersion: () => host.allowed },
+    bases: () => [base], access: { managesBase: sub => sub === admin.sub, readsMetadata: () => host.allowed, allowsBase: () => true, allowsVersion: () => host.allowed },
   });
   return { sync, manual, state, host, base, members: () => sync.directory.members(admin, 'line'),
     versions: () => sync.directory.resolve('lin', 'general', ['line']) };
@@ -74,7 +74,7 @@ test('漏发删除时不提供过时检索，对账后退出；还原只应用�
   assert.deepEqual(members(), []);
   host.allowed = false;
   base.exclude = [];
-  assert.equal(members().length, 1);
+  assert.deepEqual(members(), []);
   assert.deepEqual(versions(), []);
   host.allowed = true;
   assert.deepEqual(versions(), [{ fileId: 'manual', versionId: 'v1' }]);

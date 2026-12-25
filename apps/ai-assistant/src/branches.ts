@@ -8,16 +8,20 @@ export function useBranches(turns: Ref<Turn[]>) {
     const parents = new Set(turns.value.map(turn => turn.parentMessageId));
     return turns.value.filter(turn => !turn.outputMessageId || !parents.has(turn.outputMessageId));
   });
-  const visible = computed(() => {
+  function pathTo(turn?: Turn) {
     const path: Turn[] = [];
-    let turn = leaves.value.find(item => item.runId === selected.value) ?? leaves.value.at(-1);
     while (turn) {
       path.unshift(turn);
       const id = turn.parentMessageId;
       turn = id ? turns.value.find(item => item.outputMessageId === id) : undefined;
     }
     return path;
-  });
+  }
+  function branchFor(runId: string | null) {
+    return leaves.value.findLast(leaf => pathTo(leaf).some(item => item.runId === runId));
+  }
+  const visible = computed(() =>
+    pathTo(leaves.value.find(item => item.runId === selected.value) ?? leaves.value.at(-1)));
   function select(turn?: Turn) {
     editing.value = undefined;
     selected.value = turn?.runId ?? '';
@@ -26,5 +30,5 @@ export function useBranches(turns: Ref<Turn[]>) {
     else url.searchParams.delete('branch');
     history.replaceState(null, '', url);
   }
-  return { selected, editing, leaves, visible, select };
+  return { selected, editing, leaves, visible, branchFor, select };
 }

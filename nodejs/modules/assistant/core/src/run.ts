@@ -2,7 +2,7 @@ import type { StopReason } from './query.js';
 import { EvidenceBook, type VerifiedClaim } from './evidence.js';
 import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
-import type { ModelSelection } from '@nexus/model-contracts';
+import type { ModelUsage, ModelSelection } from '@nexus/model-contracts';
 
 export interface SkillRef { name: string; version: number }
 export interface LoadedSkill {
@@ -60,6 +60,7 @@ export type Question = {
   scope: Scope;
   knowledgeMembers?: Version[];
   verifyKnowledge?(): void;
+  protectResult?(check: (active: boolean) => boolean): void;
   allowsDevice?(deviceId: string): boolean;
   launchFiles?: LaunchFile[];
   verifyLaunch?(): void;
@@ -73,6 +74,11 @@ export type Question = {
 export type Execute = (question: Question, emit: (approved: string | VerifiedClaim) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
 export interface TaskProgress {
+  attempts?: {
+    id: string; turn: number; attempt: number; purpose: string; model: string; deployment: string;
+    revision: string; outcome: string; durationMs?: number; priceRevision?: string;
+    costSource: string; costMicros?: number; usage?: ModelUsage;
+  }[];
   state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
   reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'unsupported' | 'version' | 'noMatch';
   stage?: 'parse' | 'index';
@@ -95,6 +101,7 @@ export class Run {
   readonly skills: SkillRef[] = [];
   requestedSkill?: string;
   verifyTools?: () => void;
+  readonly resultChecks: ((active: boolean) => boolean)[] = [];
   stopReason?: StopReason;
   readonly tools: ToolAttempt[] = [];
   readonly contexts: ContextSnapshot[] = [];
@@ -130,7 +137,7 @@ export class Run {
   save() {
     const { ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
       state, outputMessageId, segments, additions, evidence, commands, tools, contexts, stopReason } = this;
-    return { ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
+    return { protectedResults: !!this.resultChecks.length, ref, conversationId, fingerprint, text, model, scope, parentMessageId, knowledgeMembers,
       state, outputMessageId, segments, additions, evidence: evidence.save(segments.flatMap(segment => segment.evidenceIds)), commands: [...commands],
       tools, contexts, stopReason, sequence: this.sequence + 1 };
   }
@@ -138,6 +145,8 @@ export class Run {
   static load(saved: ReturnType<Run['save']>) {
     const run = new Run(saved.conversationId, saved.fingerprint, saved.text, saved.model,
       saved.scope, saved.parentMessageId, saved.knowledgeMembers, saved.ref);
+    // 仅合成目录支持进程内复核。重启后没有原资源检查器时禁止回放。
+    if (saved.protectedResults) run.resultChecks.push(() => false);
     run.evidence.restore(saved.evidence);
     run.segments.push(...saved.segments);
     run.additions.push(...saved.additions);
@@ -166,6 +175,7 @@ export class Run {
 
   accepted?: Promise<Run['ref']>;
   durable = false;
+  attempts?: TaskProgress['attempts'];
   private reason?: TaskProgress['reason'];
   private stage?: 'parse' | 'index';
 
@@ -181,6 +191,7 @@ export class Run {
     this.sequence = revision + 1;
     this.state = data.state;
     this.reason = data.reason;
+    this.attempts = data.attempts;
     this.stage = data.stage;
     this.outputMessageId = data.outputMessageId;
     this.additions.splice(0, this.additions.length, ...data.additions);
@@ -192,7 +203,7 @@ export class Run {
   }
 
   get effectiveText() {
-    return [this.text, ...this.additions].join('\n');
+    return revisedQuestion(this.text, this.additions);
   }
 
   cancel() {
@@ -239,7 +250,7 @@ export class Run {
     const stopped = new Promise<never>((_, reject) => { interrupt = () => reject(signal.reason); });
     signal.addEventListener('abort', interrupt, { once: true });
     try {
-      const executing = execute(question, approved => {
+      const emit = (approved: string | VerifiedClaim) => {
         signal.throwIfAborted();
         question.verifyAssistant?.();
         if (question.skill) question.skill.verify(this.evidence.devices());
@@ -251,8 +262,27 @@ export class Run {
         if (!segment.text || this.segments.length >= 512 || segment.text.length > 1024) throw new Error('回答超过限制');
         this.segments.push(segment);
         this.publish('answer', segment);
-      }, signal, () => this.pending.length ? [this.pending.splice(0).join('\n')] : []);
-      await Promise.race([executing, stopped]);
+      };
+      // 每轮结束后应用补充，丢弃整次旧计划的上下文、工具结果与待发布陈述。
+      for (;;) {
+        const stale = new AbortController();
+        const current = AbortSignal.any([signal, stale.signal]);
+        const executing = execute(question, emit, current, () => {
+          if (this.pending.length) stale.abort();
+          return [];
+        });
+        try { await Promise.race([executing, stopped]); }
+        catch (error) { if (!this.pending.length || signal.aborted) throw error; }
+        if (!this.pending.length) break;
+        signal.throwIfAborted();
+        const update = this.pending.splice(0).join('\n');
+        this.evidence.restore([]);
+        this.resultChecks.length = 0;
+        this.stopReason = undefined;
+        question = { ...question, reused: undefined,
+          text: this.scope.mode === 'auto' && !question.history.length && !this.tools.length
+            ? update : this.effectiveText };
+      }
       signal.throwIfAborted();
       if (!this.segments.length) throw new Error('回答为空');
       this.outputMessageId = randomUUID();
@@ -277,4 +307,14 @@ export class Run {
     this.publish('terminal');
     this.subscribers.clear();
   }
+}
+
+export function revisedQuestion(text: string, additions: string[]) {
+  let result = text;
+  for (const addition of additions) {
+    const codes = addition.toUpperCase().match(/\bE\d{3}\b/g);
+    if (codes?.length === 1) result = result.replace(/\bE\d{3}\b/gi, '');
+    result += '\n' + addition;
+  }
+  return result;
 }

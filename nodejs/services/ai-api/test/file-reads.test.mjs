@@ -25,7 +25,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
     const launches = syntheticLaunches((sub, file) => !state.revoked.has(sub) && !state.launchDenied
       && file.fileId === 'manual' && file.versionId === 'v3' ? title : undefined);
     const { readTasks, worker, reconcile } = api.createFileReads({
-      store, processing, share, launches, find: state.find ?? findAlarmLimit, preview: state.preview,
+      models: state.models, store, processing, share, launches, find: state.find ?? findAlarmLimit, preview: state.preview,
       async check(task) {
         await state.beforeDecision?.(task);
         return { subject: task.userId, permissions: ['Assistant.Access'], allowed: !state.revoked.has(task.userId), remaining: 1 };
@@ -37,6 +37,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
       },
       async send(request, _abort, call) {
         state.model.push(request.parts);
+        if (state.send) return state.send(_abort);
         const result = JSON.parse(request.parts.find(part => part.kind === 'result').content);
         const evidence = JSON.parse(result.text);
         call.report({ inputTokens: 300, outputTokens: 32 });
@@ -44,7 +45,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
       },
     });
     const app = await api.createAssistantApp({
-      assistants: state.assistants, launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
+      feedback: state.feedback, models: state.models, assistants: state.assistants, launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
     });
     await app.listen(0, '127.0.0.1');
     const url = await app.getUrl();
@@ -61,9 +62,9 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
     async function ask(sub = owner, text = 'E001 上限？') {
       const launchId = launches.issue({ sub, source: 'File', target: 'Assistant', files });
       const { conversationId } = await request('conversations',
-        { assistantId: 'general', requestId: randomUUID(), launchId }, sub, 201);
+        { assistantId: state.selection ? 'writer' : 'general', requestId: randomUUID(), launchId }, sub, 201);
       const { runId } = await request('conversations/' + conversationId + '/messages',
-        { requestId: 'q', text, intent: 'ask', scope: { mode: 'selectedOnly', files } }, sub);
+        { requestId: 'q', text, model: state.selection, intent: 'ask', scope: { mode: 'selectedOnly', files } }, sub);
       return { runId, conversationId, path: 'runs/' + runId };
     }
     return { ask, request, store, worker, reconcile, wake: id => store.reconcile(worker, id) };
@@ -293,4 +294,103 @@ integration('预热后换用户，任务授权等待期间丢失版本许可，�
   assert.equal(state.model.length, 1);
   await next.request(path, undefined, narrow, 403);
   assert.deepEqual(await next.request('tasks', undefined, narrow), []);
+});
+
+integration('持久续答绑定指定模型和原发布修订，通过共享账本计量，等待期间停用则禁止发送', async ({ state, start }) => {
+  const models = state.models = api.createManagedModels();
+  const admin = { sub: 'operator', permissions: ['AiAdmin.Access', 'AiAdmin.Models.Manage'] };
+  const { ask, request, wake } = await start();
+  state.selection = { model: 'sample-pro' };
+  const first = await ask();
+  const { config } = models.directory(admin);
+  await models.change(admin, { revision: 0, action: 'save', config });
+  await models.change(admin, { revision: 1, action: 'test' });
+  await models.change(admin, { revision: 2, action: 'publish' });
+  state.available = true;
+  await wake(first.runId);
+  assert.equal((await request(first.path)).state, 'Completed');
+  const [attempt] = models.ledger.records(first.runId);
+  assert.equal(attempt?.model, 'sample-pro');
+  assert.equal(attempt.revision, 'models-1');
+  const second = await ask();
+  await models.change(admin, { revision: 3, action: 'disable', deployment: 'sample-pro' });
+  await wake(second.runId);
+  assert.equal((await request(second.path)).state, 'Failed');
+  assert.equal(state.model.length, 1);
+});
+
+integration('模型返回超长续答时拒绝交付', async ({ state, ask, request, wake }) => {
+  state.send = () => '字'.repeat(8193);
+  state.available = true;
+  const { runId, path } = await ask();
+  await wake(runId);
+  assert.equal((await request(path)).state, 'Failed');
+});
+
+integration('其他实例取消后旧 Worker 不得再发出续答请求', async ({ state, ask, wake, start }) => {
+  const other = await start();
+  const { runId, path } = await ask();
+  state.available = true;
+  state.beforeDecision = async task => {
+    if (!task.results?.length || !('verifyAssistant' in task)) return;
+    state.beforeDecision = undefined;
+    await other.request(path + '/commands', { requestId: 'cancel', action: 'cancel' });
+  };
+  await wake(runId);
+  assert.equal((await other.request(path)).state, 'Cancelled');
+  assert.deepEqual(state.model, []);
+});
+
+integration('跨实例取消中断在途模型信号', async ({ state, ask, wake, start }) => {
+  const other = await start();
+  const { runId, path } = await ask();
+  state.available = true;
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  state.send = signal => {
+    entered.resolve(signal);
+    return release.promise;
+  };
+  const running = wake(runId);
+  const signal = await entered.promise;
+  try {
+    await other.request(path + '/commands', { requestId: 'cancel', action: 'cancel' });
+    if (!signal.aborted) await Promise.race([
+      new Promise(resolve => signal.addEventListener('abort', resolve, { once: true })),
+      new Promise(resolve => setTimeout(resolve, 1500)),
+    ]);
+    assert.equal(signal.aborted, true);
+  } finally { release.resolve('[]'); await running; }
+  assert.equal((await other.request(path)).state, 'Cancelled');
+});
+
+integration('重启后按父消息追溯文件编号，不读取另一分支', async ({ ask, wake, request, state, start }) => {
+  state.available = true;
+  const first = await ask();
+  await wake(first.runId);
+  const parentMessageId = (await request(first.path)).outputMessageId;
+  const messages = 'conversations/' + first.conversationId + '/messages';
+  const submit = text => request(messages, {
+    requestId: randomUUID(), text, parentMessageId, intent: 'ask', scope: { mode: 'selectedOnly', files },
+  });
+  await wake((await submit('E002 上限？')).runId);
+  const { runId } = await submit('它的阈值呢？');
+  const restarted = await start();
+  await restarted.wake(runId);
+  const turn = await restarted.request('runs/' + runId);
+  assert.equal(turn.segments[0]?.text, 'E001 上限为 75℃。');
+  assert.doesNotMatch(JSON.stringify(state.model.at(-1)), /E002/);
+});
+
+integration('重启后反馈仍含独立 Worker 的模型尝试，不保存模型正文', async ({ state, ask, wake, start, owner }) => {
+  const { createFeedbackStore } = await import('@nexus/evaluation-core');
+  state.available = true;
+  const { runId, path } = await ask();
+  await wake(runId);
+  state.feedback = createFeedbackStore();
+  const { request } = await start();
+  const { feedbackId } = await request(path + '/feedback', { requestId: 'feedback', category: 'other' }, owner, 201);
+  const trace = state.feedback.diagnose({ sub: 'admin', permissions: ['AiAdmin.Access', 'AiAdmin.Feedback.Read'] }, feedbackId);
+  assert.equal(trace.models[0]?.deployment, 'sample-fast');
+  assert.doesNotMatch(JSON.stringify(trace.models), /75℃|E001/);
 });

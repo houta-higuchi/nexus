@@ -1,3 +1,4 @@
+import { alarmCode } from './alarm.js';
 import type { FileInput } from './processing.js';
 import { createHash } from 'node:crypto';
 
@@ -18,13 +19,12 @@ export function parseText(file: TextFile, text: string) {
 }
 
 export function findAlarmLimit(document: ReturnType<typeof parseText>, question: string) {
-  const codes = question.toUpperCase().match(/\bE\d{3}\b/g);
-  if (codes?.length !== 1) return;
-  if (!/上限|阈值|限值/.test(question) && !/^E\d{3}[?？]?$/i.test(question.trim())) return;
+  const requested = alarmCode(question);
+  if (!requested) return;
   const { lines, ...file } = document;
   const matches = lines.flatMap((excerpt, index) => {
     const code = /^(E\d{3}) 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.exec(excerpt)?.[1];
-    return code === codes[0] ? [{ ...file, line: index + 1, blockId: 'line-' + (index + 1), excerpt }] : [];
+    return code === requested ? [{ ...file, line: index + 1, blockId: 'line-' + (index + 1), excerpt }] : [];
   });
   if (matches.length === 1) return matches[0];
 }

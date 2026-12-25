@@ -270,3 +270,23 @@ test('宽用户预热后窄用户只能检索当前版，在重排及推理前�
       stage === 'embedding' ? ['inference', 'embedding'] : ['inference', 'embedding', 'rerank']);
   }
 });
+
+test('停用发布目录中的设备查询后，手册对照只提供手册依据', async t => {
+  const { createToolCatalog, deviceQuery } = await import('@nexus/tool-core');
+  const { catalogToolChat } = await import('@nexus/ai-api');
+  const catalog = createToolCatalog();
+  let calls = 0;
+  const device = deviceQuery(async () => { calls++; throw Error(); });
+  catalog.deploy(device);
+  catalog.configure(device.definition, [{ tenantId: 'synthetic', subjectId: 'lin', assistantId: 'general', maxRisk: 1 }]);
+  assert.equal(await catalog.release({ sub: 'admin', permissions: ['AiAdmin.Access', 'AiAdmin.Tools.Manage', 'AiAdmin.Tools.Read'] },
+    { name: 'device_query', version: '1', action: 'disable', revision: 0 }), 'ok');
+  const { segments } = await ask(t, '对照 E001 实测与上限', ['current'], {
+    tools: catalogToolChat(catalog, () => ({ tenantId: 'synthetic', maxCalls: 1,
+      scope: () => ({ permissions: ['device.read'], resources: ['E001'] }),
+    })),
+  });
+  assert.equal(calls, 0);
+  assert.match(JSON.stringify(segments), /新机组/);
+  assert.doesNotMatch(JSON.stringify(segments), /实测|76℃/);
+});

@@ -104,3 +104,7 @@ const run = catalog.beginRun({
 - HTTP 200 支持空数组。合成服务约定 206 同时提供 `coverage`，含 expected、failed、excluded 和从 1 开始的缺失位置 missing。成功数取实际行数，核对总量及范围后返回 partial。401/403 返回 denied，超时为 timeout，禁止重放。管理端测试仅接受完整成功。
 
 [回环服务](../../../nodejs/services/ai-api/test/http-device.mjs)和[管理到会话的集成测试](../../../nodejs/services/ai-api/test/http-tools.test.mjs)使用合成凭据与受控模型。未接入真实委派授权或生产业务服务。
+
+## 目录结果的交付
+
+会话只投影 Local 已校验摘要和 HTTP 受控字段，附工具或服务、操作、版本、资源和部分覆盖口径。每次实际模型发送及重试重新检查绑定工具与原输入的资源授权，交付和历史读取仍核对资源。进程内复核器丢失时禁止回放相关结果。手册与实测对照从相同目录发现设备工具，停用后无法继续调用。

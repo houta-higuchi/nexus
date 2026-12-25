@@ -191,12 +191,12 @@ test('助手问答按授权成员检索，重排失败时提示降级，原文�
   assert.equal((await request(evidence)).status, 403);
 });
 
-async function ask(t, index, options, knowledgeBaseIds = ['line', 'backup']) {
+async function ask(t, index, options, knowledgeBaseIds = ['line', 'backup'], readTasks) {
   const { createAssistantApp } = await import('@nexus/ai-api');
   attempts.length = 0;
   const app = await createAssistantApp({
     session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
-    knowledge,
+    knowledge, readTasks,
     retrieval: () => ({
       index, embedding: options,
       rerank: config('rerank', () => { throw new Error('断开'); }),
@@ -219,7 +219,7 @@ async function ask(t, index, options, knowledgeBaseIds = ['line', 'backup']) {
     headers: { authorization: 'Bearer lin', 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const conversation = await request('conversations', { requestId: 'create', assistantId: 'general' });
+  const conversation = await request('conversations', { requestId: randomUUID(), assistantId: 'general' });
   const submitted = await request('conversations/' + (await conversation.json()).conversationId + '/messages', {
     requestId: 'ask', intent: 'ask', text: 'BS-9 E301 冷却管堵塞',
     scope: { mode: 'knowledgeBases', knowledgeBaseIds },
@@ -390,4 +390,42 @@ test('换代拒绝跳过评测、已被替代的任务和跨库读指针', async
   await assert.rejects(manager.activate('second'), /未验证/);
   state.baseId = 'other';
   await assert.rejects(reopen().search({ text: '齿轮箱', versions, embedding: session }), /未就绪/);
+});
+
+test('知识库查询等待尚未发布的索引，激活后由原任务交付获准来源', {
+  skip: !process.env.ASSISTANT_TEST_DB && '需要隔离 PostgreSQL',
+}, async t => {
+  const { createFileReads } = await import('@nexus/ai-api');
+  const { createIndexRotation, openFileProcessing, textParser } = await import('@nexus/knowledge-core');
+  const { openReadTasks, syntheticLaunches } = await import('@nexus/assistant-core');
+  const { state, options, session } = await rotation();
+  const share = randomUUID();
+  const manager = createIndexRotation(db, { ...state, tenantId: share });
+  const store = openReadTasks(process.env.ASSISTANT_TEST_DB);
+  const processing = openFileProcessing(process.env.ASSISTANT_TEST_DB, textParser);
+  t.after(async () => { await store.close(); await processing.close(); });
+  await store.migrate();
+  const { readTasks, reconcile } = createFileReads({
+    store, processing, share, launches: syntheticLaunches(() => undefined),
+    check: async task => ({ allowed: true, subject: task.userId, remaining: 3 }),
+    read: () => assert.fail('语义检索不触发即时解析'), find: () => undefined,
+    async send(request) {
+      const part = request.parts.find(p => p.kind === 'result');
+      const { sources } = JSON.parse(JSON.parse(part.content).text);
+      const { evidenceId, excerpt } = sources[0];
+      return JSON.stringify([{ kind: 'fact', evidenceIds: [evidenceId], text: excerpt }]);
+    },
+  });
+  const { path, request } = await ask(t, manager, options, ['line'], readTasks);
+  const view = async () => (await request(path)).json();
+  assert.equal((await view()).stage, 'index');
+  await reconcile();
+  assert.equal((await view()).state, 'WaitingForTask');
+  await manager.refresh(first, session);
+  await manager.activate('first');
+  await reconcile();
+  const answer = await view();
+  assert.equal(answer.state, 'Completed');
+  assert.match(answer.segments[0].text, /冷却管堵塞/);
+  assert.equal((await request(path + '/evidence/' + answer.segments[0].evidenceIds[0])).status, 200);
 });

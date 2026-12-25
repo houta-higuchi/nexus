@@ -21,6 +21,8 @@ function key({ fileId, versionId }: Version) {
   return JSON.stringify([fileId, versionId]);
 }
 
+export class IndexPending extends Error {}
+
 export function createIndexRotation(db: Database, source: Source) {
   const { tenantId, baseId } = source;
   if (!tenantId || !baseId) throw new Error('索引范围无效');
@@ -95,7 +97,7 @@ export function createIndexRotation(db: Database, source: Source) {
         if (error !== stale) throw error;
       }
     }
-    throw new Error('索引尚未追平');
+    throw new IndexPending('索引尚未追平');
   }
 
   async function activate(generation: string) {
@@ -112,7 +114,7 @@ export function createIndexRotation(db: Database, source: Source) {
     const { rows: [row] } = await db.query(`SELECT generation, index_space, dimensions, watermark
       FROM knowledge.index_heads JOIN knowledge.index_generations USING (tenant_id, base_id, generation)
       WHERE tenant_id = $1 AND base_id = $2`, scope);
-    if (!row) throw new Error('索引未就绪');
+    if (!row) throw new IndexPending('索引未就绪');
     const index = createRetrievalIndex(db, {
       tenantId, baseId, generation: String(row.generation),
       indexSpace: String(row.index_space), dimensions: Number(row.dimensions),
@@ -123,7 +125,7 @@ export function createIndexRotation(db: Database, source: Source) {
       versions() {
         const { keys } = snapshot();
         const eligible = query.versions()?.filter(file => keys.has(key(file)));
-        if (eligible?.some(file => !verified.has(key(file)))) throw new Error('索引尚未追平');
+        if (eligible?.some(file => !verified.has(key(file)))) throw new IndexPending('索引尚未追平');
         return eligible;
       },
     });

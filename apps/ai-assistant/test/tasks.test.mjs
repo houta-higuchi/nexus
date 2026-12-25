@@ -336,7 +336,17 @@ test('T16 仅选 V3，断开 SSE、重启 Worker 并发布 V4 后，仍只交付
       { requestId: 'latest', text: '最新 E001 上限？', scope: latest, intent: 'ask' });
     return 'runs/' + ref.runId;
   }
-  const active = await requestLatest();
+  const choose = page.getByRole('button', { name: '另询图文手册最新版' });
+  assert.equal(await choose.count(), 1);
+  await choose.click();
+  await page.getByLabel('输入问题').fill('最新 E001 上限？');
+  const submitted = page.waitForResponse(r => r.url().endsWith('/messages'));
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  const response = await submitted;
+  assert.deepEqual(response.request().postDataJSON().scope, latest);
+  const active = 'runs/' + (await response.json()).runId;
+  assert.notEqual(new URL(page.url()).searchParams.get('conversation'), conversation);
+  await page.getByRole('article').getByText('正在解析资料，可关闭页面').waitFor();
   const cancelled = await requestLatest();
   const cancel = { requestId: 'cancel', action: 'cancel' };
   const receipt = await post(cancelled + '/commands', cancel);
@@ -361,6 +371,8 @@ test('T16 仅选 V3，断开 SSE、重启 Worker 并发布 V4 后，仍只交付
   const current = await get(active);
   assert.deepEqual(current.additions, ['仅列出条款']);
   assert.deepEqual(current.segments.map(s => s.text), ['E001 上限为 80℃。']);
+  await page.locator('.reply').filter({ hasText: '80℃' }).waitFor();
+  assert.equal((await get(path)).segments[0].text, 'E001 上限为 75℃。');
   const openedLatest = await get(active + '/evidence/' + current.segments[0].evidenceIds[0]);
   assert.deepEqual(openedLatest.source, { fileId: 'pdf', versionId: 'v4' });
   assert.equal((await get(cancelled)).state, 'Cancelled');
