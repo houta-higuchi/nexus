@@ -4,6 +4,10 @@
 
 **当前状态**　Phase 0 的合成查询由 `services/ai-api` 装配 `modules/probe`。仅监听本地回环地址，未接入真实 IAM、File、模型或数据库。
 
+## 个人会话
+
+安装依赖后执行 `pnpm --filter @nexus/assistant-core build`、`pnpm --filter @nexus/ai-api build` 和 `node --test services/ai-api/test/assistant.test.mjs`。通过 `node services/ai-api/test/demo.mjs` 启动单进程合成 BFF 与个人会话 API。该入口与默认的 `pnpm start` 相互独立。浏览器和 HTTPS 站点配置见[助手运行说明](../apps/ai-assistant/README.md)，约束见[会话设计](../docs/ai/assistant/design.md)。
+
 ## 从哪里开始
 
 | 要做的事 | 入口 |
@@ -64,6 +68,16 @@ curl -fsS -H 'content-type: application/json' -d '{"code":"E001"}' http://127.0.
 在宿主的每次 Run 中使用 `createAgentModel(options)` 创建 `AgentPorts.model`。合成样例见[设备工具集成测试](services/ai-api/test/model.test.mjs)。其他用途由宿主使用 `@nexus/model-core` 的 `createModelSession(options)` 装配，业务模块只消费 `@nexus/model-contracts` 的 `ModelSession<T>.invoke(input, signal)`。各执行、用途的会话独立。
 
 受信配置提供选择、路由、部署与修订。宿主逐次提供授权判断、资料等级、通知接收器和受控发送端。详见[模型边界](../docs/ai/model/design.md)。执行 `pnpm --filter @nexus/model-core test` 验证选择、出站捕获及索引空间，执行 `pnpm --filter @nexus/ai-api test` 验证工具返回后切换与停止。默认启动未启用模型。
+
+## 模型限额与用量
+
+同一进程内的执行共享 `@nexus/model-core` 的 `createModelLedger` 返回值。宿主为 `createAgentModel` 或 `createModelSession` 传入 `metering: { ledger, userId, runId, reserveTokens }`，从可信上下文取得标识与本次 Token 上界。示例见[限额与核对测试](modules/model/core/test/usage.test.mjs)和[工具执行后的流式中断](services/ai-api/test/model-usage.test.mjs)。
+
+部署设置 `pool` 和 `price`，适配器在 `send(request, signal, call)` 中于展示任何内容前调用 `call.firstToken()`，用 `call.report({ inputTokens, outputTokens })` 报告本次实际总数。仅对确认安全的暂时故障抛出 `ModelTransientError`。具体口径与本地存储限制见[模型设计](../docs/ai/model/design.md)。构建后在关闭追踪采样的环境执行以下检查。
+
+```sh
+OTEL_TRACES_SAMPLER=always_off node --test --test-concurrency=1 modules/model/core/test/*.test.mjs services/ai-api/test/model*.test.mjs
+```
 
 ## Pi 动态工具原型
 

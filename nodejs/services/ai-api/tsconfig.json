@@ -25,6 +25,9 @@
       "path": "../../modules/model/core"
     },
     {
+      "path": "../../modules/assistant/core"
+    },
+    {
       "path": "../../modules/tool/core"
     }
   ]

@@ -1,34 +1,16 @@
+import type { Deployment, ModelAttempt } from './deployment.js';
+import type { Metering, ModelCall } from './usage.js';
+export type { Deployment, ModelAttempt, Price } from './deployment.js';
+export { createModelLedger, ModelTransientError, type Metering, type ModelCall } from './usage.js';
 import {
-  isModelSelection, ModelUnavailable, type Capability, type DataLevel, type ModelNotice, type ModelPart,
+  isModelSelection, ModelUnavailable, type Capability, type ModelNotice, type ModelPart,
   type ModelPurpose, type ModelSelection, type ModelSession,
 } from '@nexus/model-contracts';
-
-export interface Deployment {
-  id: string;
-  provider: string;
-  model: string;
-  zone: 'external' | 'private' | 'dedicated';
-  levels: DataLevel[];
-  capabilities: Capability[];
-  maxInputBytes: number;
-  toolProtocol?: string;
-  indexSpace?: string;
-}
 
 export interface Route {
   purpose: ModelPurpose;
   selection: ModelSelection;
   deployments: string[];
-}
-
-export interface ModelAttempt {
-  revision: string;
-  purpose: ModelPurpose;
-  provider: string;
-  model: string;
-  deployment: string;
-  indexSpace?: string;
-  parts: Omit<ModelPart, 'level'>[];
 }
 
 export interface ModelOptions<T> {
@@ -39,7 +21,8 @@ export interface ModelOptions<T> {
   deployments: readonly Deployment[];
   notify(notice: ModelNotice): void;
   authorized(deployment: string): boolean;
-  send(request: ModelAttempt, signal?: AbortSignal): Promise<T>;
+  metering?: Metering;
+  send(request: ModelAttempt, signal: AbortSignal | undefined, call: ModelCall): Promise<T>;
 }
 
 function permits(target: Deployment, { level }: ModelPart): boolean {
@@ -61,14 +44,17 @@ function matches(a: ModelSelection, b: ModelSelection) {
 
 export function createModelSession<T>(options: ModelOptions<T>): ModelSession<T> {
   const { revision, purpose, routes, deployments } = options;
+  const scope = options.metering && { ...options.metering };
   const selection = structuredClone(options.selection);
   const route = isModelSelection(selection) && routes.find(r => r.purpose === purpose && matches(selection, r.selection));
   const candidates = structuredClone(route ? route.deployments.map(id => deployments.find(d => d.id === id)) : []);
+  let turns = 0;
   let current: Deployment | undefined;
 
   return {
     async invoke(input, signal) {
       signal?.throwIfAborted();
+      const turn = ++turns;
       const { parts, indexSpace, toolProtocol, required = [] } = structuredClone(input);
       const capability = purpose === 'inference' || purpose === 'summary' ? 'text' : purpose;
       const capabilities = new Set<Capability>([capability, ...required]);
@@ -95,7 +81,13 @@ export function createModelSession<T>(options: ModelOptions<T>): ModelSession<T>
         }
         signal?.throwIfAborted();
         current = target;
-        return options.send(request, signal);
+        if (scope) {
+          return scope.ledger.execute(scope, turn, target, request, () => {
+            if (options.authorized(target.id) !== true) throw new ModelUnavailable();
+            signal?.throwIfAborted();
+          }, call => options.send(structuredClone(request), signal, call), signal);
+        }
+        return options.send(request, signal, { id: crypto.randomUUID(), firstToken() {}, report() {} });
       }
       const error = new ModelUnavailable();
       options.notify({ type: 'model-unavailable', message: error.message });

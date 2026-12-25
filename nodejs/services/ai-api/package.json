@@ -26,6 +26,7 @@
     "@nexus/agent-runtime": "workspace:*",
     "@nexus/model-contracts": "workspace:*",
     "@nexus/model-core": "workspace:*",
+    "@nexus/assistant-core": "workspace:*",
     "@nexus/tool-core": "workspace:*"
   }
 }
