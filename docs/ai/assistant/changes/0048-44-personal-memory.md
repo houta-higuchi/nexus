@@ -52,3 +52,7 @@ node --test --test-isolation=none --test-concurrency=1 modules/{memory,assistant
 ### 边界
 
 真实 IAM 联调 **BLOCKED**，缺少应用注册与受信凭据。本票按隔离合成场景验收。普通 Pi 会话按关键词识别常用显示要求，合成模型只返回固定示例。持久文件等待 Worker 仍走独立证据路径。结构化偏好直查，不额外建设索引、缓存或自动提取任务。工单 45 负责候选与来源范围。
+
+### 合并复验
+
+同步集成 `a105fad`，保留重新生成的独立证据、重分析和撤权检查。执行 `node node_modules/typescript/bin/tsc -b modules/memory/core modules/assistant/core services/ai-api`、`node scripts/check-deps.mjs` 及 `node --test --test-isolation=none --test-concurrency=1 modules/{memory,assistant}/core/test/*.test.mjs services/ai-api/test/{memory,assistant,branches,knowledge-scope,comparison,evidence,multi-turn,skills}.test.mjs`，构建、依赖和 47 项测试通过。Vue 类型检查、构建及 `node --test --test-isolation=none --test-concurrency=1 test/{chat,library}.test.mjs` 三项 Chrome 测试通过。复核 149 个本地链接与 OpenAPI 通过。

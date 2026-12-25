@@ -2,7 +2,7 @@ export type Model = 'auto' | 'fast' | 'deep' | { model: string };
 type Skill = { name: string; version: number };
 export type Assistant = { personalMemory?: boolean; skills?: (Skill & { description: string })[]; assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
 export type Scope = { mode: 'auto' } | {
-  mode: 'knowledgeBases'; knowledgeBaseIds: string[];
+  mode: 'knowledgeBases'; knowledgeBaseIds: string[]; latestFileId?: string;
 } | {
   mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
 };
@@ -11,7 +11,11 @@ export type FileEvidence = {
   evidenceId: string; title: string; source: { fileId: string; versionId: string };
   preview?: string;
   excerpt: string;
-  locator: { kind: 'lines'; label: string; line: number } | {
+  locator: { kind: 'lines'; label: string; line: number; headings?: string[] } | {
+    kind: 'section'; label: string; headings: string[]; paragraph: number; table?: number; row?: number; column?: number;
+  } | {
+    kind: 'slide'; label: string; page: number; objectId: number; objectName: string;
+  } | {
     kind: 'page' | 'image'; label: string; page: number; method: 'ocr' | 'text';
     precision: 'page' | 'region'; rect?: [number, number, number, number];
   } | { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
@@ -34,8 +38,8 @@ export type LaunchFile = { fileId: string; versionId: string; title: string };
 export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
 export class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(({
+  constructor(readonly status: number, code?: string) {
+    super(code === 'reanalyze' ? '原依据缺失或已失效，请重新分析。' : ({
       401: '登录已过期，请刷新页面重新登录。', 403: '没有访问权限。', 404: '会话不存在或不可访问。',
       409: '会话已更新，请刷新后继续。', 400: '请检查问题和模型选择。',
     } as Record<number, string>)[status] ?? '服务暂时不可用，请稍后重试。');
@@ -49,7 +53,10 @@ async function call(path: string, body?: object | null) {
     method: 'POST', headers: { 'X-Nexus-CSRF': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new HttpError(response.status);
+  if (!response.ok) {
+    const error = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
+    throw new HttpError(response.status, error?.code);
+  }
   return response;
 }
 
@@ -112,6 +119,7 @@ export function observe(turn: Turn, changed: () => void, disconnected: (error?: 
 
 const reasons = {
   unavailable: '服务暂不可用，请稍后重试',
+  unsupported: '暂不支持此文件格式，请选择其他资料',
   processing: '资料处理失败，请检查资料后重新提问',
   noMatch: '没有匹配的资料，请调整条件',
   revoked: '无权继续读取',

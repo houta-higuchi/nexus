@@ -36,6 +36,8 @@ export interface ToolAttempt {
   outcome: string;
 }
 export type Question = {
+  reanalyze?: boolean;
+  reused?: ReturnType<EvidenceBook['rebind']>;
   evidence: EvidenceBook;
   userId: string;
   runId: string;
@@ -62,7 +64,7 @@ export type Execute = (question: Question, emit: (approved: string | VerifiedCla
 
 export interface TaskProgress {
   state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
-  reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'version' | 'noMatch';
+  reason?: 'budget' | 'revoked' | 'unavailable' | 'processing' | 'unsupported' | 'version' | 'noMatch';
   stage?: 'parse' | 'index';
   outputMessageId?: string;
   additions: string[];

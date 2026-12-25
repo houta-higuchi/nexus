@@ -2,20 +2,26 @@
 import { readFile } from 'node:fs/promises';
 import { createFileReads } from '@nexus/ai-api';
 import { openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
-import { findAlarmLimit, findTableRow, openFileProcessing, tableParser, textParser, findPageLimit, pagePreview } from '@nexus/knowledge-core';
+import { findStructuredLimit, findTableRow, openFileProcessing, tableParser, structuredParser, findPageLimit, pagePreview } from '@nexus/knowledge-core';
 import { pageParser, pageSamples, readPageSample } from './page-demo.mjs';
 
 const parser = {
-  revision: textParser.revision + '+' + tableParser.revision + (pageParser ? '+' + pageParser.revision : ''),
+  revision: structuredParser.revision + '+' + tableParser.revision + (pageParser ? '+' + pageParser.revision : ''),
   parse(input, signal) {
     if (pageParser && ['application/pdf', 'image/png', 'image/jpeg'].includes(input.type)) {
       return pageParser.parse(input, signal);
     }
-    return input.type === 'text/plain' ? textParser.parse(input) : tableParser.parse(input, signal);
+    if (input.type.startsWith('text/csv') || input.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+      return tableParser.parse(input, signal);
+    }
+    return structuredParser.parse(input, signal);
   },
 };
 export const samples = [
   ...pageSamples,
+  { fileId: 'word', versionId: 'v4', title: '温控 Word' },
+  { fileId: 'slides', versionId: 'v6', title: '温控 PPTX' },
+  { fileId: 'markdown', versionId: 'v8', title: '温控 Markdown' },
   { fileId: 'manual', versionId: 'v3', title: '设备手册' },
   { fileId: 'log', versionId: 'v1', title: '维修记录' },
   { fileId: 'pressure', versionId: 'v2', title: '压力表' },
@@ -38,7 +44,7 @@ export async function openFileDemo() {
     preview: pagePreview,
     find(document, question) {
       if (pageParser && document.parser === pageParser.revision) return findPageLimit(document, question);
-      return document.parser === tableParser.revision ? findTableRow(document, question) : findAlarmLimit(document, question);
+      return document.parser === tableParser.revision ? findTableRow(document, question) : findStructuredLimit(document, question);
     },
     async check({ userId }) {
       return { subject: userId, allowed: userId === 'lin', remaining: 1 };
@@ -48,6 +54,18 @@ export async function openFileDemo() {
       if (process.argv[2] === 'pending') return;
       const sample = await readPageSample(version, signal);
       if (sample) return sample;
+      if (file.fileId === 'word') return {
+        ...version, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        bytes: await readFile(new URL('./limits.docx', import.meta.url)),
+      };
+      if (file.fileId === 'slides') return {
+        ...version, type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        bytes: await readFile(new URL('./limits.pptx', import.meta.url)),
+      };
+      if (file.fileId === 'markdown') return {
+        ...version, type: 'text/markdown',
+        bytes: Buffer.from('# 设备\n' + '示例。\n'.repeat(500) + '\n## 温控\n\nE001 上限为 79℃。'),
+      };
       if (file.fileId === 'pressure') return {
         ...version, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         bytes: await readFile(new URL('./pressure.xlsx', import.meta.url)),

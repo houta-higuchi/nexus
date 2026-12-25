@@ -46,7 +46,7 @@ class SessionGuard {
 @Catch(ChatError, MemoryError)
 class ChatErrors implements ExceptionFilter {
   catch(error: ChatError | MemoryError, host: ArgumentsHost) {
-    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status });
+    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status, code: error instanceof ChatError ? error.code : undefined });
   }
 }
 

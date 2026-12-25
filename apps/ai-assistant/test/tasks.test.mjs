@@ -164,3 +164,51 @@ test('从合成 File 答复打开 Excel 和 CSV 原行，过期与缺失公式�
   await page.getByRole('article').getByText(/E003.*缓存缺失，不参与计算/).waitFor();
   await open(1, 'v2', { kind:'cells', line:6, sheet:'压力', range:'A6:D6', label:'压力 · A6:D6' }, /缓存缺失/);
 });
+
+test('从结构化文档回答打开同版段落、表格、幻灯片对象及长文的原始行', {
+  skip: !process.env.ASSISTANT_TEST_DB && '需要隔离 PostgreSQL', timeout: 240000,
+}, async t => {
+  const { start, home, page } = await host(t, 'file-wait');
+  async function select(name, version, login = false) {
+    await page.goto(home + 'bff/file-demo');
+    const option = page.getByLabel(name + ' ' + version);
+    assert.equal(await option.count(), 1);
+    await option.check();
+    await page.getByRole('button', { name: '询问 AI' }).click();
+    if (login) await page.getByRole('button', { name: '林舟' }).click();
+    await page.getByRole('region', { name: '仅选中资料' }).getByText(name + ' · ' + version).waitFor();
+  }
+  async function verify(code, fileId, versionId, limit, locator) {
+    await page.getByLabel('输入问题').fill(code + ' 上限？');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await page.getByRole('article').getByText('正在解析资料，可关闭页面').waitFor();
+    assert.deepEqual(await once(start('file-wait.mjs'), 'exit'), [0, null]);
+    const excerpt = code + ' 上限为 ' + limit + '℃。';
+    const answer = page.locator('.reply').filter({ hasText: excerpt }).last();
+    await answer.waitFor();
+    const response = page.waitForResponse(r => r.url().includes('/evidence/'));
+    await answer.getByRole('button', { name: '核验引用 1' }).click();
+    const data = await (await response).json();
+    assert.deepEqual(data.source, { fileId, versionId });
+    assert.deepEqual(data.locator, locator);
+    const reader = page.getByRole('dialog', { name: '核验原文' });
+    await reader.locator('mark').waitFor();
+    assert.ok((await reader.textContent()).includes(versionId + ' · ' + locator.label));
+    assert.equal(await reader.locator('mark').textContent(), excerpt);
+    await reader.getByRole('button', { name: '关闭' }).click();
+  }
+
+  await select('温控 Word', 'v4', true);
+  await verify('E001', 'word', 'v4', 75, { kind: 'section', headings: ['设备', '温控'],
+    paragraph: 4, label: '设备 / 温控 · 第 4 段' });
+  await verify('E002', 'word', 'v4', 68, { kind: 'section', headings: ['设备', '温控'],
+    table: 1, row: 2, column: 2, paragraph: 1, label: '设备 / 温控 · 表 1 第 2 行第 2 列 · 第 1 段' });
+  await select('温控 PPTX', 'v6');
+  await verify('E001', 'slides', 'v6', 72, { kind: 'slide', page: 2, objectId: 2, objectName: '阈值框',
+    label: '第 2 张幻灯片 · 对象 2 阈值框' });
+  await select('温控 Markdown', 'v8');
+  await verify('E001', 'markdown', 'v8', 79, { kind: 'lines', headings: ['设备', '温控'],
+    line: 505, label: '设备 / 温控 · 第 505 行' });
+  await select('设备手册', 'v3');
+  await verify('E001', 'manual', 'v3', 75, { kind: 'lines', headings: [], line: 3, label: '第 3 行' });
+});

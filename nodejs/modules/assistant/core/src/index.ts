@@ -124,27 +124,47 @@ export function personalChat(
   if (tasks && !tasks.store.uses(managed)) throw new ChatError(503);
   const { available, bind: granted } = managed ?? createAssistantReleases();
 
+  function access<T>(check: () => T): T {
+    try { return check(); }
+    catch (error) {
+      if (error instanceof ChatError) throw error;
+      throw new ChatError(503);
+    }
+  }
+
   function resolveKnowledge(row: Conversation, scope: Scope) {
     if (scope.mode !== 'knowledgeBases') return;
     if (scope.latestFileId) {
-      const file = knowledge?.latest?.(row.owner, row.assistantId, scope.knowledgeBaseIds, scope.latestFileId);
+      const fileId = scope.latestFileId;
+      const file = access(() => knowledge?.latest?.(row.owner, row.assistantId, scope.knowledgeBaseIds, fileId));
       if (!file) throw new ChatError(403);
       return [file];
     }
-    const versions = knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds);
+    const versions = access(() => knowledge?.resolve(row.owner, row.assistantId, scope.knowledgeBaseIds));
     if (!versions) throw new ChatError(403);
     return versions;
   }
 
-  function verifyKnowledge(row: Conversation, run: Run) {
-    if (run.verifyTools) run.verifyTools();
+  function verifyKnowledge(row: Conversation, run: Run, reanalyze = false, checked = new Set<Run>()) {
+    if (checked.has(run)) return;
+    checked.add(run);
+    // 已送模型的完整历史与早期摘录都可能影响结论。只复核实际依赖，不牵连独立分支。
+    for (const context of run.contexts) {
+      for (const id of [...context.retained, ...context.excerpted]) {
+        const source = runs.get(id);
+        if (!source || source.conversationId !== row.conversationId) throw new ChatError(403);
+        verifyKnowledge(row, source, false, checked);
+      }
+    }
+    if (run.verifyTools) access(run.verifyTools);
     else for (const id of run.evidence.devices()) {
-      if (allowsDevice?.(row.owner, row.assistantId, id) !== true) throw new ChatError(403);
+      if (access(() => allowsDevice?.(row.owner, row.assistantId, id)) !== true) throw new ChatError(403);
     }
     if (!run.knowledgeMembers) return;
     const current = resolveKnowledge(row, run.scope);
+    // 只有重新分析允许原文件在同一获准范围内更换版本。此路径不接收原证据或原回答。
     if (!current || !run.knowledgeMembers.every(old => current.some(file =>
-      old.fileId === file.fileId && old.versionId === file.versionId))) throw new ChatError(403);
+      old.fileId === file.fileId && (reanalyze || old.versionId === file.versionId)))) throw new ChatError(403);
   }
 
   // 合成宿主单进程写入。只在该主体首次访问时载入已提交会话。
@@ -228,7 +248,8 @@ export function personalChat(
 
   function readable(user: Principal, id: string) {
     const row = owned(user, id);
-    for (const run of row.runs.values()) verifyKnowledge(row, run);
+    const checked = new Set<Run>();
+    for (const run of row.runs.values()) verifyKnowledge(row, run, false, checked);
     return row;
   }
 
@@ -258,21 +279,40 @@ export function personalChat(
     }
   }
 
-  function submit(user: Principal, id: string, body: unknown, queued?: Queued) {
-    const row = owned(user, id);
+  function submission(row: Conversation, body: unknown) {
     if (!fields(body, ['requestId', 'model', 'text', 'scope', 'parentMessageId', 'editMessageId', 'intent', 'skill']) ||
-      !identifier(body.requestId) || body.intent !== 'ask' || typeof body.text !== 'string' ||
-      !body.text.trim() || body.text.length > 8000 ||
-      (body.editMessageId !== undefined && !identifier(body.editMessageId)) ||
-      (body.parentMessageId !== undefined && !identifier(body.parentMessageId))) {
-      throw new ChatError(400);
+        !identifier(body.requestId)) throw new ChatError(400);
+    const { requestId, intent, parentMessageId, editMessageId, text } = body;
+    if (intent === 'regenerate' || intent === 'reanalyze') {
+      if (!identifier(parentMessageId) || !fields(body, ['requestId', 'model', 'parentMessageId', 'intent'])) {
+        throw new ChatError(400);
+      }
+      const original = [...row.runs.values()].find(turn =>
+        turn.state === 'Completed' && turn.outputMessageId === parentMessageId);
+      if (!original) throw new ChatError(409);
+      const { model = original.model } = body;
+      if (!isModelSelection(model)) throw new ChatError(400);
+      return {
+        skill: intent === 'reanalyze' ? original.skills[0]?.name : undefined,
+        requestId, intent, model, original, text: original.effectiveText, scope: structuredClone(original.scope),
+        parentMessageId: original.parentMessageId, fingerprint: JSON.stringify([intent, parentMessageId, model]),
+      };
     }
-    const { requestId, text, parentMessageId, editMessageId, model = 'auto' } = body;
-    if (body.skill !== undefined && !identifier(body.skill)) throw new ChatError(400);
+    if (intent !== 'ask' || typeof text !== 'string' || !text.trim() || text.length > 8000 ||
+        (editMessageId !== undefined && !identifier(editMessageId)) ||
+        (parentMessageId !== undefined && !identifier(parentMessageId))) throw new ChatError(400);
+    const { model = 'auto', skill } = body;
+    if (skill !== undefined && !identifier(skill)) throw new ChatError(400);
     if (!isModelSelection(model)) throw new ChatError(400);
     const scope = parseScope(body.scope, row.launchFiles);
+    return { requestId, intent, text, model, scope, parentMessageId, editMessageId, skill,
+      fingerprint: JSON.stringify([text, parentMessageId, editMessageId, model, scope, ...skill ? [skill] : []]) };
+  }
+
+  function submit(user: Principal, id: string, body: unknown, queued?: Queued) {
+    const row = owned(user, id);
+    const { requestId, intent, original, text, model, scope, parentMessageId, editMessageId, fingerprint, skill: requestedSkill } = submission(row, body);
     const knowledgeMembers = resolveKnowledge(row, scope);
-    const fingerprint = JSON.stringify([text, parentMessageId, editMessageId, model, scope, ...body.skill ? [body.skill] : []]);
     const existing = row.runs.get(requestId);
     if (existing && existing.fingerprint !== fingerprint) throw new ChatError(409);
     const { models: options, prompt, verifyAssistant, binding } = granted(user, row.assistantId);
@@ -282,25 +322,28 @@ export function personalChat(
       verifyKnowledge(row, existing);
       return existing.accepted ?? existing.ref;
     }
-    if (body.skill && (!skills || scope.mode !== 'auto' || tasks)) throw new ChatError(403);
-    const skill = body.skill ? skills!.load(user.sub, row.assistantId, body.skill) : undefined;
+    if (requestedSkill && (!skills || scope.mode !== 'auto' || tasks)) throw new ChatError(403);
+    const skill = requestedSkill ? skills!.load(user.sub, row.assistantId, requestedSkill) : undefined;
     const previous = [...row.runs.values()];
     if (previous.at(-1)?.active || row.queue[0] !== queued) throw new ChatError(409);
+    if (original) verifyKnowledge(row, original, intent === 'reanalyze');
+    const reuse = intent === 'regenerate' ? original : undefined;
     if (editMessageId) {
-      const original = previous.find(turn => turn.ref.inputMessageId === editMessageId);
-      if (!original || original.parentMessageId !== parentMessageId) throw new ChatError(409);
-    } else if (!queued && !parentMessageId && previous.some(turn => turn.state === 'Completed')) {
+      const edited = previous.find(turn => turn.ref.inputMessageId === editMessageId);
+      if (!edited || edited.parentMessageId !== parentMessageId) throw new ChatError(409);
+    } else if (!original && !queued && !parentMessageId && previous.some(turn => turn.state === 'Completed')) {
       throw new ChatError(409);
     }
     // 父回答必须属于本会话且先于本次提交，倒序只追溯该分支。
     const ancestors: Run[] = [];
+    const checked = new Set<Run>();
     let parent = parentMessageId;
     let filtered = 0;
     for (const turn of previous.reverse()) {
       if (!parent) break;
       if (turn.state !== 'Completed' || turn.outputMessageId !== parent) continue;
       if (compatible(turn.scope, scope)) {
-        verifyKnowledge(row, turn);
+        verifyKnowledge(row, turn, false, checked);
         ancestors.push(turn);
       } else filtered++;
       parent = turn.parentMessageId;
@@ -310,15 +353,25 @@ export function personalChat(
 
     const question = { userId: user.sub, assistantId: row.assistantId, temporary: row.temporary, text, model, scope };
     const latest = scope.mode === 'knowledgeBases' && scope.latestFileId;
-    const calls = scope.mode === 'knowledgeBases' && !latest ? undefined :
+    const calls = reuse || (scope.mode === 'knowledgeBases' && !latest) ? undefined :
       tasks?.plan({ ...question, launched: !!row.launchFiles });
-    if (latest && (!calls || calls.length !== 1 || calls[0]!.fileId !== latest ||
+    if (!reuse && latest && (!calls || calls.length !== 1 || calls[0]!.fileId !== latest ||
         calls[0]!.versionId !== knowledgeMembers?.[0]?.versionId)) throw new ChatError(403);
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
-    const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers);
+    const ref = original ? { runId: randomUUID(), inputMessageId: original.ref.inputMessageId } : undefined;
+    const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers, ref);
     if (skill) {
       run.skills.push({ name: skill.name, version: skill.version });
       run.verifyTools = () => skill.verify(run.evidence.devices());
+    }
+    let reused;
+    if (reuse) {
+      // 技能证据沿用原资源授权检查，不再次加载方法或调用工具。
+      run.verifyTools = reuse.verifyTools;
+      try {
+        reused = run.evidence.rebind(reuse.evidence, reuse.snapshot().segments.flatMap(s => s.evidenceIds));
+      } catch { throw new ChatError(409, 'reanalyze'); }
+      if (!reused.length) throw new ChatError(409, 'reanalyze');
     }
     row.updatedAt = Date.now();
     row.runs.set(requestId, run);
@@ -335,7 +388,7 @@ export function personalChat(
       });
       return run.accepted;
     }
-    const history = ancestors.reverse().map(turn => ({
+    const history = reuse ? [] : ancestors.reverse().map(turn => ({
       memoryRevisions: turn.contexts.flatMap(context => context.memoryRevisions ?? []),
       runId: turn.ref.runId, text: turn.effectiveText, answer: turn.snapshot().segments.map(segment => segment.text).join(''),
     }));
@@ -344,8 +397,8 @@ export function personalChat(
       temporary: row.temporary, text, model, scope, history, filtered, prompt, verifyAssistant, skill,
       knowledgeMembers: structuredClone(knowledgeMembers),
       allowsDevice: device => allowsDevice?.(row.owner, row.assistantId, device) === true,
-      verifyKnowledge: knowledgeMembers ? () => verifyKnowledge(row, run) : undefined,
-      evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
+      verifyKnowledge: knowledgeMembers || reuse?.verifyTools || history.length ? () => verifyKnowledge(row, run) : undefined,
+      reanalyze: intent === 'reanalyze', reused, evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordStop: code => { run.stopReason = code; },
       recordTool: attempt => run.tools.push(attempt),
@@ -423,7 +476,7 @@ export function personalChat(
           const item = summarize(readable(user, row.conversationId), keyword);
           if (item) result.push(item);
         } catch (error) {
-          if (!(error instanceof ChatError && [403, 404].includes(error.status))) throw error;
+          if (!(error instanceof ChatError && [403, 404, 503].includes(error.status))) throw error;
         }
       }
       return result.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
@@ -441,7 +494,7 @@ export function personalChat(
     },
     assistants: (user: Principal) => available(user).map(item => ({
       ...item,
-      ...knowledge && { knowledgeBases: knowledge.list(user.sub, item.assistantId) },
+      ...knowledge && { knowledgeBases: access(() => knowledge.list(user.sub, item.assistantId)) },
       ...skills && !tasks && { skills: skills.list(user.sub, item.assistantId) },
     })),
     create(user: Principal, body: unknown) {

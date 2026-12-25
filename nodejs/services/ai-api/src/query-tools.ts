@@ -28,7 +28,7 @@ export function syntheticChatTools(users: string[], services: SyntheticServices 
       }),
     });
     return () => run.discover().map(tool => ({
-      ...tool,
+      ...tool, readOnly: true,
       async execute(input, id, signal) {
         const text = await tool.execute(input, id, signal);
         const result: ToolResult = JSON.parse(text);
