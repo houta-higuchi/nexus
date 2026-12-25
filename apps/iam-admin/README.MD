@@ -64,6 +64,12 @@ corepack pnpm dev  # http://localhost:5666
 
 具备 IAM.Applications 的管理员可在 [权限清单](src/views/manifests/index.vue)（`#/manifests`）输入应用与模块编码。填写历史版本比较改动，或粘贴候选清单预检路由、覆盖及授权冲突。页面只读取和预检，激活仍由限定发布身份完成。接口、版本与限制见[清单升级说明](../../docs/iam/authorization/registration.md#升级预检与覆盖)。
 
+## API 管理
+
+同时具备 IAM.Applications 和 IAM.Roles 时，在 [API 管理](src/views/apis/index.vue)（`#/apis`）填写应用和模块，可按分组筛选，或检索名称、编码、路径和主体。查看发布版本、路由参数、强制条件及按功能生效的角色。分组需与清单声明一致。角色仅表示该角色自身满足功能条件，用户实际访问还受应用准入和内置权限约束。
+
+勾选同一模块的入口并点击「批量修改」，可统一停用、解除停用、调整主体或替换普通关联。留空主体保留原限制。提交发生版本冲突时核对差异，再点击「重新读取并放弃修改」选择新版本上的入口。参见[API 管理说明](../../docs/iam/authorization/api-permission.md#api-管理)。
+
 ## 安全审计
 
 具备 IAM.Audit 权限后，在 `#/audit` 查看按时间倒序排列的登录和操作记录。输入响应头 X-Correlation-Id 的值查询同一请求产生的记录，清空并查询可恢复全部记录。

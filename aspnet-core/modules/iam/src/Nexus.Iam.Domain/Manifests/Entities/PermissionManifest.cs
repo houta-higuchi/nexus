@@ -113,34 +113,40 @@ public sealed class PermissionManifest
         return JsonSerializer.SerializeToElement(effective);
     }
 
-    public PermissionManifest Override(string code, string[]? subjects, bool disabled, long revision,
-        JsonElement linkedFeatures = default)
+    public PermissionManifest Override(string[] codes, string[]? subjects, bool? disabled, long revision,
+        JsonElement linkedFeatures, bool resetSubjects = false)
     {
-        var api = Read().GetProperty("apis").EnumerateArray().SingleOrDefault(x => x.GetProperty("code").GetString() == code);
-        if (api.ValueKind == JsonValueKind.Undefined) throw new BusinessException(IamErrorCodes.Missing);
+        if (codes is not { Length: > 0 and <= 100 } || codes.Any(string.IsNullOrWhiteSpace) ||
+            codes.Distinct().Count() != codes.Length ||
+            disabled == null && subjects == null && linkedFeatures.ValueKind == JsonValueKind.Undefined)
+            throw new BusinessException(IamErrorCodes.InvalidRequest);
+
+        var apis = Read().GetProperty("apis").EnumerateArray().ToDictionary(x => x.GetProperty("code").GetString()!);
         var overrides = JsonNode.Parse(Overrides ?? "{}")!.AsObject();
-        var change = new JsonObject();
-        if (disabled) change["enabled"] = false;
-        if (subjects != null)
+        foreach (var code in codes)
         {
-            var declared = ManifestUpgrade.Subjects(api);
-            if (subjects.Length == 0 || subjects.Distinct().Count() != subjects.Length || !subjects.All(declared.Contains))
-                throw new BusinessException(IamErrorCodes.InvalidRequest);
-            change["subjects"] = JsonSerializer.SerializeToNode(subjects);
+            if (!apis.TryGetValue(code, out var api)) throw new BusinessException(IamErrorCodes.Missing);
+            var change = overrides[code]?.AsObject() ?? new JsonObject();
+            if (disabled == true) change["enabled"] = false;
+            if (disabled == false) change.Remove("enabled");
+            if (resetSubjects) change.Remove("subjects");
+            if (subjects != null)
+            {
+                var declared = ManifestUpgrade.Subjects(api);
+                if (subjects.Length == 0 || subjects.Distinct().Count() != subjects.Length || !subjects.All(declared.Contains))
+                    throw new BusinessException(IamErrorCodes.InvalidRequest);
+                change["subjects"] = JsonSerializer.SerializeToNode(subjects);
+            }
+            if (linkedFeatures.ValueKind == JsonValueKind.Null) change.Remove("linkedFeatures");
+            else if (linkedFeatures.ValueKind != JsonValueKind.Undefined)
+            {
+                if (api.GetProperty("mode").GetString() != "feature")
+                    throw new BusinessException(IamErrorCodes.InvalidRequest);
+                change["linkedFeatures"] = JsonSerializer.SerializeToNode(linkedFeatures);
+            }
+            if (change.Count == 0) overrides.Remove(code);
+            else if (change.Parent == null) overrides[code] = change;
         }
-        if (linkedFeatures.ValueKind == JsonValueKind.Undefined)
-        {
-            if (overrides[code]?["linkedFeatures"] is { } existing)
-                change["linkedFeatures"] = existing.DeepClone();
-        }
-        else if (linkedFeatures.ValueKind != JsonValueKind.Null)
-        {
-            if (api.GetProperty("mode").GetString() != "feature")
-                throw new BusinessException(IamErrorCodes.InvalidRequest);
-            change["linkedFeatures"] = JsonSerializer.SerializeToNode(linkedFeatures);
-        }
-        if (change.Count == 0) overrides.Remove(code);
-        else overrides[code] = change;
         var next = new PermissionManifest(Application, Module, ModuleVersion, revision, Content, overrides.ToJsonString(), Retired, true);
         ManifestPolicy.Validate(next.Effective());
         return next;

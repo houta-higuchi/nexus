@@ -93,3 +93,20 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 角色分配、应用访问权和内置功能继续由既有入口管理。清单功能按应用、角色标识单独存储。相同编码的清单功能不会赋予内置管理资格。删除后重建同名角色不会继承旧角色的清单功能。部署须先升级 IAM 的 FeatureGrants 迁移。回退前备份 RoleFeatures，降级会删除该表。
 
 对 `PUT /api/iam/users/{id}/roles`，发布前保留 IAM.Users 与 IAM.Roles 双权限门槛，两者可以来自不同直接角色。发布 IAM.User.AssignRoles 后，调用方还必须满足当前目录的 requiredFeatures 与 linkedFeatures。两项均可使用非空 and、or 表达式。强制条件独立判断。角色页只展示关联和要求，实际请求仍以网关、服务端独立检查为准。
+
+## API 管理
+
+[工单 07](changes/0107-api-catalog.md)沿用 IAM.Applications 和 IAM.Roles 双权限。管理路径以 `/api/iam/applications/{application}/modules/{module}/manifest` 为前缀。按应用及模块读取同一份目录快照，批量提交的编码必须在这个模块内。
+
+向 `/apis` 发送 GET，返回应用目录版本 revision、模块发布版本 moduleVersion、覆盖后的 apis、主体上限 declaredSubjects、可关联的 features 和按 API 编码索引的 roles。IAM Admin 按分组和关键词筛选该模块快照，展示路由、参数类型、说明和契约引用。引用只作为文本。roles 仅列出单个角色已满足当前用户功能级入口的普通及强制功能条件的情况。多角色合并、应用准入、内置权限和主体身份仍由实际调用判定。
+
+向 `/overrides` 发送 PUT，一次替换 1 至 100 个不重复的 API 的指定属性。例如只停用共享角色详情可提交以下内容。
+
+```json
+{"revision":"r1","codes":["IAM.Role.Get"],"disabled":true}
+```
+
+- `disabled: false` 只解除管理员停用。模块未启用的入口保持关闭。
+- `subjects` 必须是每个所选 API 声明上限内的非空子集。只修改启停时省略该字段，原主体限制继续有效。
+- `linkedFeatures` 按模块中的功能编码或 and、or 表达式替换普通关联。显式 null 恢复模块默认值。省略时保留现状。强制功能、模式、路由和代理目标均不可写。
+- 成功追加一份模块快照，安全审计记录 ManifestBatchChanged。版本过期返回 409，须重新读取并核对其他管理员的修改。未知 API、越界主体、无效关联或版本冲突均不保存任何一项。单项覆盖仍按[原有约定](registration.md#升级预检与覆盖)处理。

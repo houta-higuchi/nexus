@@ -4,6 +4,7 @@ namespace Nexus.Iam.Roles;
 
 public sealed class RoleScope
 {
+    private readonly RoleFeatures? _settings;
     private readonly string _feature;
     private readonly Guid? _organization;
     private readonly string _resource;
@@ -13,15 +14,21 @@ public sealed class RoleScope
     private readonly Guid[]? _allowedOrganizations;
 
     public RoleScope(string feature, Guid? organization, string resource, string operation, string purpose,
-        Guid[]? allowedOrganizations = null)
+        Guid[]? allowedOrganizations = null, RoleFeatures? settings = null)
     {
         _allowedOrganizations = allowedOrganizations?.ToArray();
+        _settings = settings;
         _feature = feature;
         _organization = organization;
         _resource = resource;
         _operation = operation;
         _purpose = purpose;
     }
+
+    public Guid? Organization { get { return _organization; } }
+
+    public string? Range(string feature, string key) =>
+        feature == _feature ? _settings?.ReadScopes().GetValueOrDefault(key) : null;
 
     // This view reports feature boundaries only. It grants no row or field access.
     public static Dictionary<string, Guid?[]> Features(IEnumerable<RoleScope> sources, Guid? selected)

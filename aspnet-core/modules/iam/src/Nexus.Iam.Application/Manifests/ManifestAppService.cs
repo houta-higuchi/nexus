@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Authorization;
+using Nexus.Iam.Roles;
 using Nexus.Iam.Auditing;
 using Volo.Abp.Identity;
 using Nexus.Iam.Errors;
@@ -17,17 +18,19 @@ namespace Nexus.Iam.Manifests;
 public class ManifestAppService : ApplicationService, IManifestAppService
 {
     private readonly IManifestRepository _repository;
+    private readonly IRoleRepository _roles;
     private readonly IAdminOperationAccess _access;
     private readonly IConfiguration _configuration;
     private readonly IdentitySecurityLogManager _audit;
 
     public ManifestAppService(IManifestRepository repository, IAdminOperationAccess access, IConfiguration configuration,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit, IRoleRepository roles)
     {
         _repository = repository;
         _access = access;
         _configuration = configuration;
         _audit = audit;
+        _roles = roles;
     }
 
     [DisableAuditing]
@@ -101,6 +104,26 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         return Snapshot(current, PermissionManifest.CatalogRevision(active));
     }
 
+    public virtual async Task<ApiCatalogDto> GetApisAsync(string application, string module, CancellationToken ct)
+    {
+        await _access.RequireOperationAsync<IManifestAppService>(ct);
+        var active = await _repository.CurrentAsync(application, ct);
+        var current = active.SingleOrDefault(x => x.Module == module)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+        var declared = current.Read();
+        var subjects = declared.GetProperty("apis").EnumerateArray().ToDictionary(api => api.GetProperty("code").GetString()!,
+            api => api.GetProperty("subjects").EnumerateArray().Select(item => item.GetString()!).ToArray());
+        var features = declared.GetProperty("features").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("code").GetString()!, item => item.GetProperty("name").GetString()!);
+        var grants = await _roles.RoleFeaturesAsync(application, features.Keys.ToArray(), ct);
+        var apis = current.Effective().GetProperty("apis");
+        var roles = apis.EnumerateArray().ToDictionary(api => api.GetProperty("code").GetString()!,
+            api => grants.Where(role => FeatureRule.Allows(api, api.GetProperty("operation").GetString()!, role.Value))
+                .Select(role => role.Key).Order(StringComparer.Ordinal).ToArray());
+        return new ApiCatalogDto(PermissionManifest.CatalogRevision(active), current.ModuleVersion, apis,
+            roles, features, subjects);
+    }
+
     public virtual async Task<ManifestCatalogDto> GetHistoryAsync(string application, string module, string revision,
         CancellationToken ct)
     {
@@ -137,6 +160,21 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         OverrideManifestInput input, CancellationToken ct)
     {
         await _access.RequireOperationAsync<IManifestAppService>(ct);
+        return await ApplyAsync(application, module, new BatchOverrideInput(input.Revision, [code], input.Subjects,
+            input.Disabled, input.LinkedFeatures), false, ct);
+    }
+
+    [UnitOfWork(true)]
+    public virtual async Task<RevisionDto> BatchOverrideAsync(string application, string module,
+        BatchOverrideInput input, CancellationToken ct)
+    {
+        await _access.RequireOperationAsync<IManifestAppService>(ct);
+        return await ApplyAsync(application, module, input, true, ct);
+    }
+
+    private async Task<RevisionDto> ApplyAsync(string application, string module,
+        BatchOverrideInput input, bool batch, CancellationToken ct)
+    {
         if (!await _repository.LockApplicationAsync(application, ct))
             throw new BusinessException(IamErrorCodes.Missing);
         var active = await _repository.CurrentAsync(application, ct);
@@ -144,13 +182,13 @@ public class ManifestAppService : ApplicationService, IManifestAppService
             ?? throw new BusinessException(IamErrorCodes.Missing);
         if (PermissionManifest.CatalogRevision(active) != input.Revision)
             throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
-        var next = current.Override(code, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1),
-            input.LinkedFeatures);
+        var next = current.Override(input.Codes, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1),
+            input.LinkedFeatures, resetSubjects: !batch);
         await _repository.AddAsync(next);
         await _audit.SaveAsync(new AdminSecurityLogContext
         {
-            Action = "ManifestOverrideChanged", ClientId = application,
-            ExtraProperties = { ["TargetId"] = module + "/" + code, ["Before"] = input.Revision,
+            Action = batch ? "ManifestBatchChanged" : "ManifestOverrideChanged", ClientId = application,
+            ExtraProperties = { ["TargetId"] = module + "/" + string.Join(",", input.Codes), ["Before"] = input.Revision,
                 ["After"] = $"r{next.Revision}" }
         });
         return new RevisionDto($"r{next.Revision}", next.ModuleVersion);

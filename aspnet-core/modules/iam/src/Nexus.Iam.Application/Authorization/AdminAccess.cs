@@ -19,6 +19,7 @@ namespace Nexus.Iam.Authorization;
 public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
 {
     private readonly AuthorizationExecution<Snapshot> execution = new AuthorizationExecution<Snapshot>();
+    private readonly AuthorizationExecution<RowAuthorization> rows;
     private readonly IAdminDecision decisions;
     private readonly ICurrentTenant tenant;
     private readonly ApplicationAccess access;
@@ -28,6 +29,7 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
     private readonly IObjectMapper<NexusIamApplicationModule> mapper;
 
     public AdminAccess(
+        AuthorizationExecution<RowAuthorization> rows,
         IAdminDecision decisions,
         ICurrentTenant tenant,
         ApplicationAccess access,
@@ -36,6 +38,7 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
         IdentitySecurityLogManager audit,
         IObjectMapper<NexusIamApplicationModule> mapper)
     {
+        this.rows = rows;
         this.decisions = decisions;
         this.tenant = tenant;
         this.access = access;
@@ -53,12 +56,15 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
             OperationPermissionAttribute.FindContract<IApplicationService>(action));
 
     public async Task<TResult> ExecuteEndpointAsync<TResult>(MethodInfo action, Guid? target, CancellationToken ct,
-        Func<Task<TResult>> execute)
+        Func<Task<TResult>> execute, Guid? organization = null)
     {
         var contract = OperationPermissionAttribute.FindContract<IApplicationService>(action)
             ?? throw new AbpAuthorizationException();
-        var grants = await RequireEndpointAsync(action, target, ct);
+        var grants = await CheckAsync(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action),
+            target, ct, contract, organization);
         var snapshot = new Snapshot(RequireActor(), tenant.Id, contract, target, grants);
+        if (grants is RowGrants scoped)
+            return await rows.RunAsync(scoped.Rows, () => execution.RunAsync(snapshot, execute));
         return await execution.RunAsync(snapshot, execute);
     }
 
@@ -96,12 +102,12 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
     }
 
     private async Task<IReadOnlySet<string>> CheckAsync(OperationPermissionAttribute? requirement, Guid? target,
-        CancellationToken ct, MethodInfo? contract = null)
+        CancellationToken ct, MethodInfo? contract = null, Guid? organization = null)
     {
         var id = RequireActor();
         if (requirement == null) throw new AbpAuthorizationException();
 
-        var grants = await decisions.DecideAsync(id, requirement, contract, ct);
+        var grants = await decisions.DecideAsync(id, requirement, contract, ct, organization);
         if (grants != null) return grants;
 
         if (requirement.DeniedAction is { } action)
