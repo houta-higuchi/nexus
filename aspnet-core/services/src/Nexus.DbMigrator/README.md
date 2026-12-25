@@ -34,6 +34,10 @@ dotnet run --project services/src/Nexus.DbMigrator
 
 初始化会创建 admin、系统管理员角色、IAM 和 File 应用，以及 `iam-web` 和 `file-web` 客户端。首次创建 admin 时仅授予 [InitialSeed](Seeding/InitialSeed.cs) 明列的首期九项权限，包含 IAM 准入、用户、角色、应用、客户端、会话、审计和原有的 File 准入与工作台。此后新增的权限定义不随平台管理资格自动授予。重复运行会跳过已存在的种子对象，不会轮换密码或密钥。只要受保护的系统管理员角色还在，接任后删除或重命名初始账号也不会重新创建 admin。完成后撤下迁移进程的初始凭据。继续按[部署指南](../../../../docs/iam/login/deployment.md)启动各服务。
 
+## 存量授权比对
+
+迁移负责人在隔离 IAM 副本运行 [compare-grants](../../../../docs/iam/authorization/grant-comparison.md#生成隔离报告)。此命令需要 `DOTNET_ENVIRONMENT=Testing` 和 `ConnectionStrings__Default`。它按用户、应用、模块和快照修订号输出新建 JSON 报告，不启动迁移、种子或恢复流程。
+
 ## 离线恢复
 
 [OfflineRecovery](Commands/OfflineRecovery.cs) 仅用于恢复唯一启用的系统管理员。授权运维人员关闭业务入口后，按[离线恢复步骤](../../../README.md)注入 `RecoveryPassword` 并执行 `recover-admin`。此模式独立于正常迁移，重置后撤销旧会话，要求下次登录改密，并记录 `OfflineAdminRecovery`。
