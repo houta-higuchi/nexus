@@ -125,3 +125,42 @@ test('从同版引用打开第 32 页和两种原图，文字可核验，OCR 显
     await reader.getByRole('button', { name: '关闭' }).click();
   }
 });
+
+test('从合成 File 答复打开 Excel 和 CSV 原行，过期与缺失公式只显示复核提示', {
+  skip: !process.env.ASSISTANT_TEST_DB && '需要隔离 PostgreSQL', timeout: 180000,
+}, async t => {
+  const { start, home, page } = await host(t, 'file-wait');
+  await page.goto(home + 'bff/file-demo');
+  assert.equal(await page.getByLabel('压力表 v2').count(), 1);
+  await page.getByLabel('压力表 v2').check();
+  await page.getByLabel('测量明细 v7').check();
+  await page.getByRole('button', { name: '询问 AI' }).click();
+  await page.getByRole('button', { name: '林舟' }).click();
+  await page.getByRole('region', { name: '仅选中资料' }).getByText('压力表 · v2').waitFor();
+  async function ask(code) {
+    await page.getByLabel('输入问题').fill(code + ' 读数？');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await page.getByRole('article').getByText('正在解析资料，可关闭页面').waitFor();
+    assert.deepEqual(await once(start('file-wait.mjs'), 'exit'), [0, null]);
+  }
+  await ask('E001');
+  async function open(number, versionId, locator, expected) {
+    const response = page.waitForResponse(r => r.url().includes('/evidence/'));
+    await page.getByRole('button', { name: '核验引用 ' + number }).last().click();
+    const data = await (await response).json();
+    assert.equal(data.source.versionId, versionId);
+    assert.deepEqual(data.locator, locator);
+    const reader = page.getByRole('dialog', { name: '核验原文' });
+    await reader.locator('mark').waitFor();
+    assert.ok((await reader.textContent()).includes(versionId + ' · ' + locator.label));
+    assert.match(await reader.locator('mark').textContent(), expected);
+    await reader.getByRole('button', { name: '关闭' }).click();
+  }
+  await open(1, 'v2', { kind:'cells', line:5, sheet:'压力', range:'A5:D5', label:'压力 · A5:D5' },
+    /E001.*75.5.*kPa.*缓存过期，不参与计算/);
+  await open(2, 'v7', { kind:'cells', line:4, range:'A4:C4', label:'CSV 第 4 行 · 第 1–3 列' }, /E001.*76.2.*kPa/);
+  assert.doesNotMatch(await page.locator('body').textContent(), /171/);
+  await ask('E003');
+  await page.getByRole('article').getByText(/E003.*缓存缺失，不参与计算/).waitFor();
+  await open(1, 'v2', { kind:'cells', line:6, sheet:'压力', range:'A6:D6', label:'压力 · A6:D6' }, /缓存缺失/);
+});

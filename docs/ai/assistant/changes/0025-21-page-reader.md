@@ -45,3 +45,13 @@ node --test --test-isolation=none modules/{assistant,knowledge}/core/test/*.test
 在 apps/ai-assistant 执行 `pnpm typecheck`、`pnpm build` 与 `node --test --test-name-pattern 从同版引用 test/tasks.test.mjs`。
 
 依赖检查、三个受影响包独立构建与类型检查均通过。92 项后端测试与遥测检查通过，未跳过。Vue 类型检查、构建与本票浏览器场景通过。Ruby YAML 解析确认定位字段，检查本次 Markdown 文件中的 97 条本地链接，均可解析。
+
+### 合并复验
+
+合并 `b2d73fe`，保留 25 的来源对账、23 的表格装配与单元格定位。重新安装锁定依赖，复查 103 条本地链接、OpenAPI YAML 解析、依赖规则和前述构建与类型检查，均通过。以下后端 26 项通过，无跳过。
+
+```sh
+node --test --test-isolation=none modules/knowledge/core/test/{pages,source-sync,table}.test.mjs modules/assistant/core/test/evidence.test.mjs services/ai-api/test/{file-reads,latest}.test.mjs
+```
+
+在 apps/ai-assistant 执行 `node --test --test-name-pattern '从同版引用|从合成 File' test/tasks.test.mjs`。Chrome 下纯文本、PDF 和图片、CSV 和 XLSX 三项均通过，未跳过。

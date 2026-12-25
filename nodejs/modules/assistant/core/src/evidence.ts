@@ -18,7 +18,7 @@ export interface TextSource extends FileRef {
   parseId: string;
   blockId: string;
   line: number;
-  locator?: PageLocator;
+  locator?: PageLocator | { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
   excerpt: string;
 }
 

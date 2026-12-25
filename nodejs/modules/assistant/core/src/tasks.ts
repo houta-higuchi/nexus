@@ -15,7 +15,7 @@ export interface ReadCall {
   stage: 'parse' | 'index';
 }
 
-export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'temporary' | 'text' | 'scope' | 'model' | 'runId'> {
+export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'temporary' | 'text' | 'scope' | 'model' | 'runId' | 'knowledgeMembers'> {
   conversationId: string;
   inputMessageId: string;
   parentMessageId?: string;
@@ -221,7 +221,7 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
       if (!pending(data)) {
         if (!await check() || !await save(false)) return;
         data.results = data.calls.map(call => data.results.find(r => r.id === call.id)!);
-        const book = new EvidenceBook(id, data.scope.mode === 'selectedOnly' ? data.scope.files : []);
+        const book = new EvidenceBook(id, data.scope.mode === 'selectedOnly' ? data.scope.files : data.knowledgeMembers ?? []);
         const version = boundVersion();
         if ((assistants || data.assistantBinding) && !version) return fail('revoked');
         const verifyAssistant = version ? (permissions: readonly string[] = []) => {
@@ -234,7 +234,7 @@ export function openReadTasks(url: string, assistants?: AssistantReleases) {
         let result: string;
         let publication: TaskProgress['publication'];
         if (typeof answer === 'string') {
-          if (data.launched) return fail('processing');
+          if (data.launched || data.knowledgeMembers) return fail('processing');
           result = answer;
         } else {
           if ('reason' in answer) return fail(answer.reason);

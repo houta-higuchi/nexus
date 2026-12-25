@@ -106,15 +106,15 @@ node services/ai-api/test/task-worker.mjs
 只用隔离合成 PostgreSQL 16 和本地回环演示。沿用上节的 `ASSISTANT_TEST_DB`。按本目录步骤构建后执行以下命令，浏览器操作见[助手说明](../apps/ai-assistant/README.md)。
 
 ```sh
-node --test --test-concurrency=1 modules/knowledge/core/test/processing.test.mjs services/ai-api/test/file-reads.test.mjs
+node --test --test-concurrency=1 modules/knowledge/core/test/{processing,table}.test.mjs services/ai-api/test/file-reads.test.mjs
 node services/ai-api/test/demo.mjs 3001 file-wait
 # 另一个终端，使用相同数据库。提交问题后按需执行一次对账。
 node services/ai-api/test/file-wait.mjs
 ```
 
-[装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, textParser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
+[装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, parser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
 
-[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。当前只装配纯文本行定位。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用，真实 IAM、File 与 T10 联调仍为 BLOCKED。
+[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。合成演示按内容类型处理纯文本和 [CSV、XLSX 表格](../docs/ai/knowledge/tables.md)，API 与 Worker 需要相同的解析修订。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用，真实 IAM、File 与 T10 联调仍为 BLOCKED。
 
 ## Pi 断点恢复原型
 
@@ -159,6 +159,12 @@ const assistant = await createAssistantApp({ session, send, tools });
 ## 知识库范围
 
 在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/ai-api build`，再运行 `node --test modules/knowledge/core/test/membership.test.mjs services/ai-api/test/knowledge-scope.test.mjs`。受信宿主将 `createKnowledgeDirectory(snapshot, access)` 作为 knowledge 传入管理或助手宿主，见[合成配置](services/ai-api/test/knowledge-demo.mjs)与[访问限制](../docs/ai/knowledge/design.md)。默认宿主无知识库。
+
+## 知识来源对账与最新版本
+
+构建 Knowledge、Assistant、AI API 并设置上文的临时 PostgreSQL 16 变量 `ASSISTANT_TEST_DB`。执行 `node --test --test-concurrency=1 modules/knowledge/core/test/source-sync.test.mjs services/ai-api/test/latest.test.mjs`。见[来源规则](../docs/ai/knowledge/design.md)和[合成装配](services/ai-api/test/latest.test.mjs)。
+
+受信宿主用 `createSourceSync({ tenant, revision, read, bases, access })` 创建单租户来源。提供当前修订、带修订的完整隔离状态、知识库规则及访问检查。启动执行 `await source.reconcile()`，通知调用 `source.notify(event)`，按需用 `const stop = source.schedule(intervalMs, onFailure)` 启动定期对账，退出时调用 `stop()`。给 `createFileReads` 传入同一 source，给助手宿主传入返回的 readTasks 和 `knowledge: source.directory`。Worker 的 reconcile 先更新来源，再扫描持久任务。默认不启用。
 
 ## 混合检索与合成问答
 

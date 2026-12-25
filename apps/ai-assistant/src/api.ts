@@ -13,7 +13,7 @@ export type FileEvidence = {
   locator: { kind: 'lines'; label: string; line: number } | {
     kind: 'page' | 'image'; label: string; page: number; method: 'ocr' | 'text';
     precision: 'page' | 'region'; rect?: [number, number, number, number];
-  };
+  } | { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
 };
 type Segment = {
   text: string; evidenceIds: string[];
