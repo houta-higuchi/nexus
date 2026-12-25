@@ -47,3 +47,13 @@ dotnet test modules/iam/test/Nexus.Iam.EntityFrameworkCore.Tests -m:1 --no-build
 # 同步工单 01 后再次构建和执行架构检查，集成测试选取以下场景
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-build --filter 'FullyQualifiedName~Architecture|FullyQualifiedName~Publish_product_and_read|FullyQualifiedName~Repeating_bootstrap|FullyQualifiedName~Platform_administrator|FullyQualifiedName~Concurrent_membership_removals'
 ```
+
+### 与工单 10 的集成复验
+
+合入[组织树及人员任职](0110-organization-tree.md)后，ABP 中已注册十项权限，契约 `IamPermissions.Names` 仍只列出九项。契约已通过 `ApplicationGrants.Features` 收齐全部权限，ABP 统一按契约注册。调用点检查表明，生产代码只有权限定义提供程序读取 `Names`。不改变显式种子授权、组织管理权限、既有角色或数据库。
+
+原契约下的空环境重复初始化测试失败。修复后在 `aspnet-core/` 使用上述环境变量执行 `dotnet build Nexus.slnx --no-restore -m:1`，0 警告、0 错误。独立架构检查 158/158。以下专项 8/8，均无跳过。验证目录十项、初始管理员仅获九项、组织管理需显式授权、交接后重复初始化不恢复原管理员。全量回归由集成分支另行执行。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~IntegrationTests.Architecture|FullyQualifiedName~Empty_environment_supports_repeatable_initialization|FullyQualifiedName~Explicit_grant_allows_creation|FullyQualifiedName~Repeating_bootstrap'
+```
