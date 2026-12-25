@@ -25,6 +25,13 @@ async function open() {
   }
 }
 
+function region([left, top, right, bottom]: number[]) {
+  return {
+    left: left * 100 + '%', top: top * 100 + '%',
+    width: (right - left) * 100 + '%', height: (bottom - top) * 100 + '%',
+  };
+}
+
 function clear() {
   revision++;
   evidence.value = undefined;
@@ -37,6 +44,11 @@ function clear() {
     <div><strong>核验原文</strong><button autofocus @click="reader?.close()">关闭</button></div>
     <template v-if="evidence">
       <small>{{ evidence.title }} · {{ evidence.source.versionId }} · {{ evidence.locator.label }}</small>
+      <figure v-if="evidence.preview && 'precision' in evidence.locator">
+        <img :src="'data:image/png;base64,' + evidence.preview" :alt="evidence.locator.label">
+        <span v-if="evidence.locator.precision === 'region' && evidence.locator.rect"
+          aria-label="引用区域" role="region" :style="region(evidence.locator.rect)" />
+      </figure>
       <p><mark>{{ evidence.excerpt }}</mark></p>
     </template>
     <p v-else role="status">{{ failed ? '暂时无法核验此引用。' : '正在读取原文…' }}</p>
@@ -48,5 +60,8 @@ function clear() {
 dialog { width: min(440px, 90%); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
 dialog::backdrop { background: #0e252862 }
 dialog div { display: flex; align-items: center; justify-content: space-between }
+figure { position: relative; margin: 12px 0; background: white }
+figure img { display: block; width: 100% }
+figure span { position: absolute; outline: 2px solid #c05a04; background: #ffc40033 }
 mark { background: var(--soft); color: var(--ink); padding: 4px 0 }
 </style>

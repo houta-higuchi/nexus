@@ -36,3 +36,20 @@ test('逐条查验，拒绝错值、错单位、错号、缺证、未知和跨�
   assert.deepEqual(claims.at(-1).citations, claims[0].citations);
   assert.throws(() => book.register('old', { ...source, versionId: 'v2' }));
 });
+
+test('视觉解释不能登记成原文，未经校准的 OCR 只允许附带可复核区域的提示', () => {
+  const book = new EvidenceBook('r1', [file]);
+  const locator = { kind: 'image', page: 1, line: 3, precision: 'page', label: '原图', parseId: 'parse3' };
+  assert.throws(() => book.register('read', { ...source, locator: { ...locator, method: 'visual' } }));
+  const ocr = book.register('read', { ...source, locator: { ...locator, method: 'ocr' } });
+  assert.doesNotMatch(JSON.stringify(ocr), /75℃/);
+  const evidenceIds = [ocr.evidenceId];
+  const claims = book.verify(JSON.stringify([
+    { kind: 'fact', text: source.excerpt, evidenceIds }, { kind: 'inference', text: inference, evidenceIds },
+  ]));
+  for (const claim of claims) {
+    assert.equal(claim.kind, 'gap');
+    assert.match(claim.text, /需复核/);
+    assert.deepEqual(claim.evidenceIds, evidenceIds);
+  }
+});
