@@ -27,4 +27,8 @@ public interface IManifestAppService : IApplicationService
     [OperationPermission(IamPermissions.Applications, IamPermissions.Roles)]
     Task<RevisionDto> OverrideAsync(string application, string module, string code, OverrideManifestInput input,
         CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Applications, IamPermissions.Roles)]
+    Task<RevisionDto> BatchOverrideAsync(string application, string module, BatchOverrideInput input,
+        CancellationToken ct = default);
 }

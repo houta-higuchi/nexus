@@ -47,4 +47,10 @@ public class ManifestController : AbpControllerBase, IManifestAppService
     public Task<RevisionDto> OverrideAsync(string application, string module, string code,
         [FromBody] OverrideManifestInput input, CancellationToken ct) =>
         _service.OverrideAsync(application, module, code, input, ct);
+
+    [HttpPut("api/iam/applications/{application}/modules/{module}/manifest/overrides")]
+    [ServiceFilter(typeof(AdminFilter), Order = int.MinValue)]
+    [RequestSizeLimit(1024 * 1024)]
+    public Task<RevisionDto> BatchOverrideAsync(string application, string module, [FromBody] BatchOverrideInput input,
+        CancellationToken ct) => _service.BatchOverrideAsync(application, module, input, ct);
 }

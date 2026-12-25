@@ -46,6 +46,51 @@ public sealed class ManifestTests
     }
 
     [Fact]
+    public async Task Batch_overrides_are_atomic_across_instances_and_survive_compatible_upgrades()
+    {
+        await using var fixture = new AdminFixture();
+        using var admin = await RegisterAsync(fixture);
+        using var replica = await fixture.ReplicaAsync(admin);
+        using var publisher = Publisher(fixture, "release", "Goods");
+        var manifest = JsonNode.Parse(Gateway.FeatureGrantTests.Manifest)!;
+        var apis = manifest["apis"]!.AsArray();
+        var second = apis[0]!.DeepClone();
+        second["code"] = "Team.Get";
+        second["operation"] = "Team.Get";
+        second["routes"]![0]!["path"] = "/team/{id}";
+        apis.Add(second);
+        (await publisher.PutAsJsonAsync(Publish, manifest)).EnsureSuccessStatusCode();
+        const string path = Catalog + "/overrides";
+        var codes = new[] { "IAM.Role.Get", "Team.Get" };
+        var change = new { revision = "r1", codes, disabled = true, subjects = new[] { "user" }, linkedFeatures = "Team.View" };
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync(path, change with
+            { codes = new[] { "IAM.Role.Get", "Missing" } })).StatusCode);
+        var before = await replica.GetFromJsonAsync<JsonElement>(Catalog);
+        Assert.Equal("r1", before.GetProperty("revision").GetString());
+        Assert.Empty(before.GetProperty("overrides").EnumerateObject());
+
+        var writes = await Task.WhenAll(admin.PutAsJsonAsync(path, change), replica.PutAsJsonAsync(path, change));
+        Assert.Single(writes, response => response.StatusCode == HttpStatusCode.OK);
+        Assert.Single(writes, response => response.StatusCode == HttpStatusCode.Conflict);
+        (await admin.PutAsJsonAsync(path, new { revision = "r2", codes, disabled = false })).EnsureSuccessStatusCode();
+        manifest["baseRevision"] = "r3";
+        manifest["moduleVersion"] = "2";
+        apis[1]!["name"] = "团队详情";
+        (await publisher.PutAsJsonAsync(Publish, manifest)).EnsureSuccessStatusCode();
+        var latest = await replica.GetFromJsonAsync<JsonElement>(Catalog);
+        Assert.Equal("r4", latest.GetProperty("revision").GetString());
+        foreach (var code in codes)
+        {
+            var state = latest.GetProperty("overrides").GetProperty(code);
+            Assert.False(state.TryGetProperty("enabled", out _));
+            Assert.Equal("Team.View", state.GetProperty("linkedFeatures").GetString());
+            Assert.Equal("user", state.GetProperty("subjects")[0].GetString());
+        }
+        var audit = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
+        Assert.Equal(2, audit!.Count(item => item.GetProperty("action").GetString() == "ManifestBatchChanged"));
+    }
+
+    [Fact]
     public async Task Discovered_and_external_catalogs_match_and_only_publishers_can_replay_at_startup()
     {
         await using var fixture = new AdminFixture();
