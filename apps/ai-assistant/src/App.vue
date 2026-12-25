@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import AnswerFeedback from './AnswerFeedback.vue';
+import ConversationLibrary from './ConversationLibrary.vue';
 import TaskList from './TaskList.vue';
 import CitationButton from './CitationButton.vue';
 import RunControls from './RunControls.vue';
@@ -305,6 +306,7 @@ onUnmounted(() => closeStream?.());
         Nexus <small>AI 助手</small>
       </div>
       <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
+      <ConversationLibrary v-if="username" :current="conversationId" @removed="newChat" />
       <section>
         <label>选择助手
           <select v-model="assistantId" :disabled="!!conversationId || busy" @change="model = 'auto'; scope = { mode: 'auto' }">

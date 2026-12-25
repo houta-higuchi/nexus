@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 interface FileRef { fileId: string; versionId: string }
-interface TextSource extends FileRef {
+export interface TextSource extends FileRef {
   title: string;
   parser: string;
   parseId: string;
@@ -33,6 +33,16 @@ export class EvidenceBook {
   }>();
 
   constructor(private readonly runId: string, private readonly files: FileRef[]) {}
+
+  save() {
+    return [...this.entries];
+  }
+
+  restore(entries: ReturnType<EvidenceBook['save']>) {
+    for (const [id, entry] of entries) {
+      if (entry.runId === this.runId) this.entries.set(id, entry);
+    }
+  }
 
   // 仅供受信工具适配器登记。给模型的投影不含跳转地址、来源元数据或调用身份。
   register(toolCallId: string, source: TextSource) {

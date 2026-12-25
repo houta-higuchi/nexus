@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ChatError } from './error.js';
 import postgres from 'postgres';
+import { conversationHistory } from './history.js';
 import type { Question, TaskProgress } from './run.js';
 
 export interface ReadCall {
@@ -18,6 +19,8 @@ export interface ReadTask extends Pick<Question, 'userId' | 'assistantId' | 'tem
   parentMessageId?: string;
   requestId: string;
   fingerprint?: string;
+  position?: number;
+  updatedAt?: number;
   calls: ReadCall[];
 }
 
@@ -46,6 +49,7 @@ interface Row { data: Checkpoint; revision: number }
 
 export function openReadTasks(url: string) {
   const sql = postgres(url, { max: 4, onnotice() {}, connect_timeout: 5 });
+  const history = conversationHistory(sql);
   const json = (value: unknown) => sql.json(JSON.parse(JSON.stringify(value)));
 
   async function migrate() {
@@ -58,6 +62,7 @@ export function openReadTasks(url: string) {
         created timestamptz NOT NULL DEFAULT now(), expires timestamptz NOT NULL DEFAULT '-infinity',
         UNIQUE(conversation, request)
       )`;
+      await history.migrate(tx);
       await tx`CREATE UNIQUE INDEX IF NOT EXISTS read_active ON assistant.read_tasks(conversation)
         WHERE data->>'state' IN ('WaitingForTask','WaitingForUser')`;
       await tx`CREATE TABLE IF NOT EXISTS assistant.read_jobs (
@@ -91,9 +96,10 @@ export function openReadTasks(url: string) {
     });
   }
 
-  async function restore(owner: string, id: string): Promise<Row[]> {
+  async function restore(owner: string, id?: string): Promise<Row[]> {
     const rows = await sql<Row[]>`SELECT data,revision FROM assistant.read_tasks
-      WHERE owner=${owner} AND (conversation=${id} OR id=${id}) ORDER BY created`;
+      WHERE owner=${owner} ${id === undefined ? sql`` : sql`AND (conversation=${id} OR id=${id})`}
+      ORDER BY created`;
     for (const { data } of rows) {
       if (data.state === 'WaitingForTask') data.stage = pending(data)?.stage;
     }
@@ -225,7 +231,7 @@ export function openReadTasks(url: string) {
     for (const { id } of rows) await reconcile(worker, id);
   }
 
-  return { restore, command, jobs, ack, notify, submit, list, migrate, reconcile, close: () => sql.end() };
+  return { history, restore, command, jobs, ack, notify, submit, list, migrate, reconcile, close: () => sql.end() };
 }
 
 function pending(data: Checkpoint) {

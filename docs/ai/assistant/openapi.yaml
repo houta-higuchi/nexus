@@ -130,7 +130,82 @@ paths:
         '403': { description: 无应用或操作权限 }
         '404': { description: 会话不存在或不可见 }
         '503': { description: 授权不可用 }
+    delete:
+      operationId: deleteConversation
+      summary: 永久删除本人的合成会话、消息、执行与通知，保留共享处理和独立审计
+      responses:
+        '204': { description: 删除成功 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或资源权限 }
+        '404': { description: 会话不存在或不可见 }
+        '409': { description: 请先停止执行或等待排队任务结束 }
+        '503': { description: 必要依赖不可用 }
+  /api/ai/conversations/{conversationId}/changes:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    post:
+      operationId: changeConversation
+      summary: 修改本人会话的标题、置顶或归档状态，省略的字段保持原值
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId]
+              minProperties: 2
+              properties:
+                requestId: { $ref: '#/components/schemas/Id' }
+                title: { type: string, minLength: 1, maxLength: 80, description: 去除首尾空白后非空，不含控制字符 }
+                pinned: { type: boolean }
+                archived: { type: boolean }
+      responses:
+        '204': { description: 更改成功或同参重试 }
+        '400': { description: 参数无效 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或资源权限 }
+        '404': { description: 会话不存在或不可见 }
+        '409': { description: 同一请求标识复用了不同参数或另一变更进行中 }
+        '503': { description: 必要依赖不可用或达到演示容量 }
   /api/ai/conversations:
+    get:
+      operationId: listConversations
+      summary: 搜索本人当前有权查看的会话，置顶优先，再按最近活动倒序
+      parameters:
+        - name: q
+          in: query
+          description: 标题、问题、补充与回答的字面子串。省略或空白时不筛选
+          schema: { type: string, maxLength: 128 }
+        - name: archived
+          in: query
+          description: true 时仅查看归档，默认仅查看未归档
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 授权后生成的标题与搜索片段
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [conversationId, title, pinned, archived, updatedAt]
+                  properties:
+                    conversationId: { $ref: '#/components/schemas/Id' }
+                    title: { type: string }
+                    pinned: { type: boolean }
+                    archived: { type: boolean }
+                    updatedAt: { type: integer, format: int64, description: Unix 毫秒时间 }
+                    snippet: { type: string, description: 正文匹配时的纯文本片段 }
+                    branch: { $ref: '#/components/schemas/Id' }
+        '400': { description: 参数无效 }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用权限 }
+        '503': { description: 必要依赖不可用 }
     post:
       operationId: createConversation
       summary: 创建绑定助手的个人会话

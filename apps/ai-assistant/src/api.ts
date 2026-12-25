@@ -31,8 +31,10 @@ export class HttpError extends Error {
   }
 }
 
-async function call(path: string, body?: object) {
-  const response = await fetch(path, body && {
+async function call(path: string, body?: object | null) {
+  const response = await fetch(path, body === null ? {
+    method: 'DELETE', headers: { 'X-Nexus-CSRF': '1' },
+  } : body && {
     method: 'POST', headers: { 'X-Nexus-CSRF': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -42,6 +44,12 @@ async function call(path: string, body?: object) {
 
 export async function request<T>(path: string, body?: object): Promise<T> {
   return (await call(path, body)).json();
+}
+
+export async function manageConversation(id: string, patch?: { title?: string; archived?: boolean; pinned?: boolean }) {
+  const path = '/api/ai/conversations/' + encodeURIComponent(id);
+  if (patch) await call(path + '/changes', { requestId: crypto.randomUUID(), ...patch });
+  else await call(path, null);
 }
 
 export async function markRead(id: string) {

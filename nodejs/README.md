@@ -99,6 +99,8 @@ node services/ai-api/test/task-worker.mjs
 
 启动后见[浏览器步骤](../apps/ai-assistant/README.md)。默认回环演示和真实站点均不启用任务存储。`openReadTasks(url)` 由 Assistant Core 导出，显式调用 `migrate()` 建表，关闭时调用 `close()`。宿主用 `createAssistantApp({ session, readTasks: { store, plan, visible } })` 装配。Worker 调用 `store.notify(worker, call)` 处理共享需求的通知，省略 call 可扫描未决记录，`store.reconcile(worker, runId)` 处理单项。宿主提供 `check`、`lookup`、`resume` 端口，分别核验最新身份、范围、预算与补充条件，按原版本查询就绪结果，以及返回已核验的答复。见[合成装配](services/ai-api/test/task-demo.mjs)。
 
+同一 `tasks` 演示还会把个人会话和普通轮次终态写入 `assistant.conversations` 与 `assistant.answers`。单个 API 进程首次按用户载入，执行中不支持横向扩容。测试时在本目录执行 `node --test services/ai-api/test/library.test.mjs`，设置上述变量可覆盖重启和清除。默认内存演示不跨进程保存。详见[会话管理](../docs/ai/assistant/design.md)。
+
 ## Pi 断点恢复原型
 
 构建后执行 `node --test packages/agent-runtime/test/resume.test.mjs`。测试通过 [openReadProbe](packages/agent-runtime/src/resume.ts) 装配 Pi 和受控模型。仅在临时目录使用 Node.js 内置 SQLite，进程退出后新实例可以重新打开同一检查点。测试结束删除临时样本。默认 HTTP 宿主不启用该原型。
