@@ -1,6 +1,6 @@
 # 文档处理、等待与引用定位
 
-[知识库](design.md) · [暂停恢复](../agent-runtime/design.md) · [证据校验](../assistant/evidence.md)
+[知识库](design.md) · [暂停恢复](../agent-runtime/design.md) · [证据校验](../assistant/evidence.md) · [Phase 0 实验](probe.md)
 
 ## 处理合同
 
