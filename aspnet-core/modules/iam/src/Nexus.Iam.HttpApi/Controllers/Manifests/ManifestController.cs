@@ -53,4 +53,9 @@ public class ManifestController : AbpControllerBase, IManifestAppService
     [RequestSizeLimit(1024 * 1024)]
     public Task<RevisionDto> BatchOverrideAsync(string application, string module, [FromBody] BatchOverrideInput input,
         CancellationToken ct) => _service.BatchOverrideAsync(application, module, input, ct);
+
+    [HttpGet("api/iam/applications/{application}/modules/{module}/manifest/apis")]
+    [ServiceFilter(typeof(AdminFilter), Order = int.MinValue)]
+    public Task<ApiCatalogDto> GetApisAsync(string application, string module, CancellationToken ct) =>
+        _service.GetApisAsync(application, module, ct);
 }

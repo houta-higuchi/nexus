@@ -98,6 +98,8 @@ API 准入需要入口启用、调用方式符合声明、强制要求成立且�
 
 [工单 07](changes/0107-api-catalog.md)沿用 IAM.Applications 和 IAM.Roles 双权限。管理路径以 `/api/iam/applications/{application}/modules/{module}/manifest` 为前缀。按应用及模块读取同一份目录快照，批量提交的编码必须在这个模块内。
 
+向 `/apis` 发送 GET，返回应用目录版本 revision、模块发布版本 moduleVersion、覆盖后的 apis、主体上限 declaredSubjects、可关联的 features 和按 API 编码索引的 roles。IAM Admin 按分组和关键词筛选该模块快照，展示路由、参数类型、说明和契约引用。引用只作为文本。roles 仅列出单个角色已满足当前用户功能级入口的普通及强制功能条件的情况。多角色合并、应用准入、内置权限和主体身份仍由实际调用判定。
+
 向 `/overrides` 发送 PUT，一次替换 1 至 100 个不重复的 API 的指定属性。例如只停用共享角色详情可提交以下内容。
 
 ```json

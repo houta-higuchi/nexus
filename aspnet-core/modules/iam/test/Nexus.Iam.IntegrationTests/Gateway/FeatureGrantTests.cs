@@ -76,6 +76,72 @@ public sealed class FeatureGrantTests
     }
 
     [Fact]
+    public async Task Api_catalog_lists_effective_feature_roles_and_enforces_six_declared_mode_ceilings()
+    {
+        await using var fixture = new AdminFixture();
+        await using var hosts = new TestEnvironment();
+        var (client, target) = await StartAsync(fixture, hosts);
+        using var gateway = client;
+        using var admin = (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"],
+            newPassword: "New!" + Guid.NewGuid())).Api;
+        using var publisher = ManifestTests.Publisher(fixture, "release", "Directory", "IAM");
+        var manifest = JsonNode.Parse(Manifest)!;
+        var entries = manifest["apis"]!.AsArray();
+        var api = entries[0]!;
+        api["group"] = "Directory";
+        api["description"] = "角色标识";
+        api["contractRef"] = "Role.Get";
+        api["subjects"] = new JsonArray("user", "service");
+        foreach (var mode in new[] { "public", "authenticated", "application", "service", "delegated" })
+        {
+            var subject = mode switch { "public" => "anonymous", "service" => "service", _ => "user" };
+            entries.Add(new
+            {
+                code = mode, name = mode, operation = mode, mode, subjects = new[] { subject }, enabled = true,
+                routes = new[] { new { method = "GET", path = "/api/iam/demo/" + mode } }, uses = Array.Empty<string>()
+            });
+        }
+        (await publisher.PutAsJsonAsync(Publish, manifest)).EnsureSuccessStatusCode();
+        var detail = await RoleAsync(admin, "Reader");
+        await GrantAsync(admin, detail + "/features/IAM", "Directory.View");
+        const string catalog = "/api/iam/applications/IAM/modules/Directory/manifest/apis";
+        const string change = "/api/iam/applications/IAM/modules/Directory/manifest/overrides";
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(catalog)).StatusCode);
+        var state = await admin.GetFromJsonAsync<JsonElement>(catalog);
+        Assert.Equal("r1", state.GetProperty("revision").GetString());
+        var items = state.GetProperty("apis").EnumerateArray().ToArray();
+        Assert.Equal(6, items.Length);
+        foreach (var entry in items)
+        {
+            var code = entry.GetProperty("code").GetString()!;
+            var subjects = new[] { code == "public" ? "user" : "anonymous" };
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(change,
+                new { revision = "r1", codes = new[] { code }, subjects })).StatusCode);
+            if (code == "IAM.Role.Get") continue;
+            Assert.Equal(HttpStatusCode.NotFound, (await gateway.GetAsync("/api/iam/demo/" + code)).StatusCode);
+        }
+        var shared = Assert.Single(items, item => item.TryGetProperty("group", out var group) && group.GetString() == "Directory");
+        Assert.Equal("角色标识", shared.GetProperty("description").GetString());
+        Assert.Equal("uuid", shared.GetProperty("routes")[0].GetProperty("parameterTypes").GetProperty("id").GetString());
+        Assert.Equal("Reader", state.GetProperty("roles").GetProperty("IAM.Role.Get")[0].GetString());
+        Assert.Equal("1.0.0", state.GetProperty("moduleVersion").GetString());
+        var codes = new[] { "IAM.Role.Get" };
+        foreach (var key in new[] { "mode", "requiredFeatures", "upstream" })
+        {
+            var invalid = JsonSerializer.SerializeToNode(new { revision = "r1", codes, disabled = false })!;
+            invalid[key] = key == "mode" ? "public" : "https://elsewhere.invalid";
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(change, invalid)).StatusCode);
+        }
+        Assert.Equal(0, target.BusinessRequests);
+        (await admin.PutAsJsonAsync(change, new { revision = "r1", codes, subjects = new[] { "service" } }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await gateway.GetAsync(detail)).StatusCode);
+        var narrowed = await admin.GetFromJsonAsync<JsonElement>(catalog);
+        Assert.Empty(narrowed.GetProperty("roles").GetProperty("IAM.Role.Get").EnumerateArray());
+        Assert.Equal(0, target.BusinessRequests);
+    }
+
+    [Fact]
     public async Task Enabled_status_refreshes_hot_routes_and_restores_only_the_existing_feature_grants()
     {
         await using var fixture = new AdminFixture();

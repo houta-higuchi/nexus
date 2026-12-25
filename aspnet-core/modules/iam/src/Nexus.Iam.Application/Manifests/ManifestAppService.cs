@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Authorization;
+using Nexus.Iam.Roles;
 using Nexus.Iam.Auditing;
 using Volo.Abp.Identity;
 using Nexus.Iam.Errors;
@@ -17,17 +18,19 @@ namespace Nexus.Iam.Manifests;
 public class ManifestAppService : ApplicationService, IManifestAppService
 {
     private readonly IManifestRepository _repository;
+    private readonly IRoleRepository _roles;
     private readonly IAdminOperationAccess _access;
     private readonly IConfiguration _configuration;
     private readonly IdentitySecurityLogManager _audit;
 
     public ManifestAppService(IManifestRepository repository, IAdminOperationAccess access, IConfiguration configuration,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit, IRoleRepository roles)
     {
         _repository = repository;
         _access = access;
         _configuration = configuration;
         _audit = audit;
+        _roles = roles;
     }
 
     [DisableAuditing]
@@ -99,6 +102,26 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         if (code != null && !PermissionManifest.Contains(manifest, code))
             throw new BusinessException(IamErrorCodes.Missing);
         return Snapshot(current, PermissionManifest.CatalogRevision(active));
+    }
+
+    public virtual async Task<ApiCatalogDto> GetApisAsync(string application, string module, CancellationToken ct)
+    {
+        await _access.RequireOperationAsync<IManifestAppService>(ct);
+        var active = await _repository.CurrentAsync(application, ct);
+        var current = active.SingleOrDefault(x => x.Module == module)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+        var declared = current.Read();
+        var subjects = declared.GetProperty("apis").EnumerateArray().ToDictionary(api => api.GetProperty("code").GetString()!,
+            api => api.GetProperty("subjects").EnumerateArray().Select(item => item.GetString()!).ToArray());
+        var features = declared.GetProperty("features").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("code").GetString()!, item => item.GetProperty("name").GetString()!);
+        var grants = await _roles.RoleFeaturesAsync(application, features.Keys.ToArray(), ct);
+        var apis = current.Effective().GetProperty("apis");
+        var roles = apis.EnumerateArray().ToDictionary(api => api.GetProperty("code").GetString()!,
+            api => grants.Where(role => FeatureRule.Allows(api, api.GetProperty("operation").GetString()!, role.Value))
+                .Select(role => role.Key).Order(StringComparer.Ordinal).ToArray());
+        return new ApiCatalogDto(PermissionManifest.CatalogRevision(active), current.ModuleVersion, apis,
+            roles, features, subjects);
     }
 
     public virtual async Task<ManifestCatalogDto> GetHistoryAsync(string application, string module, string revision,
