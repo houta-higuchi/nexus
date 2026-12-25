@@ -91,6 +91,41 @@ test('从合成 File 选择手册并等待，重启 Worker 后打开同版原文
   assert.equal(await reader.locator('mark').textContent(), 'E001 上限为 75℃。');
 });
 
+test('从同版引用打开第 32 页和两种原图，文字可核验，OCR 显示复核提示', {
+  skip: (!process.env.NEXUS_PAGE_READER || !process.env.ASSISTANT_TEST_DB) && '需要本地解析进程与隔离 PostgreSQL',
+  timeout: 180000,
+}, async t => {
+  const { start, home, page } = await host(t, 'file-wait');
+  for (const [i, name] of ['图文手册', '扫描条 PNG', '扫描条 JPG'].entries()) {
+    await page.goto(home + 'bff/file-demo');
+    await page.getByLabel(name + ' v3').check();
+    await page.getByRole('button', { name: '询问 AI' }).click();
+    if (!i) await page.getByRole('button', { name: '林舟' }).click();
+    await page.getByRole('region', { name: '仅选中资料' }).getByText(name + ' · v3').waitFor();
+    await page.getByLabel('输入问题').fill('E001 上限是多少？');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await page.getByRole('article').getByText('正在解析资料，可关闭页面').waitFor();
+    assert.deepEqual(await once(start('file-wait.mjs'), 'exit'), [0, null]);
+    const reply = page.getByRole('article');
+    const citation = reply.getByRole('button', { name: '核验引用 1' });
+    await citation.waitFor();
+    assert.match(await reply.textContent(), i ? /需复核/ : /75℃/);
+    assert.doesNotMatch(await reply.textContent(), /75.5 kPa/);
+    await citation.click();
+    const reader = page.getByRole('dialog', { name: '核验原文' });
+    await reader.locator('mark').waitFor();
+    assert.match(await reader.textContent(), new RegExp(name + '.*v3.*' + (i ? '原图.*OCR' : '第 32 页.*原文')));
+    assert.equal(await reader.locator('mark').textContent(), i ? 'E001 75.5 kPa' : 'E001 上限为 75℃。');
+    const image = reader.getByRole('img');
+    await image.evaluate(img => img.decode());
+    const view = await image.boundingBox();
+    const region = await reader.getByLabel('引用区域').boundingBox();
+    const y = view.y + view.height * (i ? 0.5 : 140 / 320);
+    assert.ok(region.y < y && region.y + region.height > y && region.width < view.width);
+    await reader.getByRole('button', { name: '关闭' }).click();
+  }
+});
+
 test('从合成 File 答复打开 Excel 和 CSV 原行，过期与缺失公式只显示复核提示', {
   skip: !process.env.ASSISTANT_TEST_DB && '需要隔离 PostgreSQL', timeout: 180000,
 }, async t => {

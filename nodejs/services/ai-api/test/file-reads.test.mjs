@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as api from '@nexus/ai-api';
 import { createAssistantReleases, openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
-import { openFileProcessing, textParser, findAlarmLimit } from '@nexus/knowledge-core';
+import { openFileProcessing, textParser, findAlarmLimit, findPageLimit, pagePreview } from '@nexus/knowledge-core';
 
 const database = process.env.ASSISTANT_TEST_DB;
 const version = { fileId: 'manual', versionId: 'v3' };
@@ -18,14 +18,14 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
   };
   async function start() {
     const store = openReadTasks(database, state.assistants);
-    const processing = openFileProcessing(database, textParser);
+    const processing = openFileProcessing(database, state.parser ?? textParser);
     t.after(async () => { await store.close(); await processing.close(); });
     await store.migrate();
     await processing.migrate();
     const launches = syntheticLaunches((sub, file) => !state.revoked.has(sub)
       && file.fileId === 'manual' && file.versionId === 'v3' ? title : undefined);
     const { readTasks, worker, reconcile } = api.createFileReads({
-      store, processing, share, launches, find: findAlarmLimit,
+      store, processing, share, launches, find: state.find ?? findAlarmLimit, preview: state.preview,
       async check(task) {
         return { subject: task.userId, permissions: ['Assistant.Access'], allowed: !state.revoked.has(task.userId), remaining: 1 };
       },
@@ -181,3 +181,37 @@ integration('受管理的文件续答保留原助手指令和证据要求', asyn
   assert.match(system, /请回答通用问题/);
   assert.match(system, /带证据/);
 });
+
+for (const text of ['EOO1 上限为 75℃。', 'E001 上限为 7.5℃。', 'E001 上限为 75℉。']) {
+  integration('OCR 偏差只出现在可复核的同版摘录，区域失准降级到整页 ' + text, async ({
+    owner, state, start,
+  }) => {
+    const preview = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+Xv1xiQAAAABJRU5ErkJggg==';
+    state.available = true;
+    state.parser = {
+      revision: 'ocr-error',
+      parse: () => ({ ...version, title, parser: 'ocr-error', parseId: 'scan3', kind: 'page',
+        pages: [{ preview, blocks: [{ method: 'ocr', text, rect: [-1, 1, 0, 0] }] }] }),
+    };
+    state.find = findPageLimit;
+    state.preview = pagePreview;
+    const { ask, wake, request } = await start();
+    const { runId, path } = await ask();
+    await wake(runId);
+    const turn = await request(path);
+    assert.equal(turn.segments[0].kind, 'gap');
+    assert.match(turn.segments[0].text, /需复核/);
+    assert.ok(!JSON.stringify([turn, state.model, await request(path + '/events')]).includes(text));
+    const route = path + '/evidence/' + turn.segments[0].citations[0].evidenceId;
+    const restarted = await start();
+    const evidence = await restarted.request(route);
+    assert.equal(evidence.excerpt, text);
+    assert.deepEqual(evidence.source, version);
+    assert.equal(evidence.locator.precision, 'page');
+    assert.equal(evidence.locator.rect, undefined);
+    assert.match(evidence.locator.label, /仅整页/);
+    assert.equal(evidence.preview, preview);
+    state.revoked.add(owner);
+    await restarted.request(route, undefined, owner, 403);
+  });
+}

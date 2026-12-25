@@ -48,6 +48,7 @@ export interface ReadWorker {
 export interface ReadTasks {
   store: ReturnType<typeof openReadTasks>;
   plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'|'launched'>): ReadCall[] | undefined;
+  preview?(source: { fileId: string; versionId: string }, parseId: string, page: number): Promise<string | undefined>;
   visible(task: ReadTask): Promise<boolean>;
 }
 

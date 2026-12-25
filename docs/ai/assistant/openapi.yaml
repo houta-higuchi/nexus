@@ -622,6 +622,7 @@ components:
         source: { $ref: '#/components/schemas/FileRef' }
         title: { type: string }
         excerpt: { type: string }
+        preview: { type: string, format: byte, description: 获授权的同版 PDF 页面或原图预览，Base64 编码 PNG }
         locator:
           type: object
           required: [kind, label]
@@ -630,6 +631,15 @@ components:
             label: { type: string, minLength: 1 }
             line: { type: integer, minimum: 1, description: 原始起始行号，从 1 开始。CSV 按物理行计，XLSX 保留工作表行号 }
             page: { type: integer, minimum: 1 }
+            parseId: { type: string, description: 页区绑定的解析指纹 }
+            precision: { type: string, enum: [region, page], description: 页区或仅整页 }
+            method: { type: string, enum: [text, ocr], description: 文字层或待复核的 OCR 识别 }
+            rect:
+              type: array
+              description: 仅在区域可信时提供。旋转显示后相对左上角的左、上、右、下比例
+              minItems: 4
+              maxItems: 4
+              items: { type: number, minimum: 0, maximum: 1 }
             sheet: { type: string, description: XLSX 原始工作表名 }
             range: { type: string, description: 表格 A1 地址范围，CSV 按原始物理行和字段列号换算 }
       example:
