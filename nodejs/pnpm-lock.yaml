@@ -18,6 +18,14 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  modules/model/contracts: {}
+
+  modules/model/core:
+    dependencies:
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   modules/probe/contracts: {}
 
   modules/probe/core:
@@ -60,6 +68,12 @@ importers:
       '@nexus/agent-runtime':
         specifier: workspace:*
         version: link:../../packages/agent-runtime
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../../modules/model/contracts
+      '@nexus/model-core':
+        specifier: workspace:*
+        version: link:../../modules/model/core
       '@nexus/probe-contracts':
         specifier: workspace:*
         version: link:../../modules/probe/contracts

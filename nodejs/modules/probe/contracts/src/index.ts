@@ -16,5 +16,7 @@ export interface ProbeResult {
 export const PROBE = Symbol('Probe');
 
 export interface Probe {
-  query(input: ProbeQuery): Promise<ProbeResult>;
+  query(input: ProbeQuery, signal?: AbortSignal): Promise<ProbeResult>;
 }
+
+export * from './stream.js';

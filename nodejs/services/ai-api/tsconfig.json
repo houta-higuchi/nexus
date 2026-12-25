@@ -17,6 +17,12 @@
     },
     {
       "path": "../../packages/agent-runtime"
+    },
+    {
+      "path": "../../modules/model/contracts"
+    },
+    {
+      "path": "../../modules/model/core"
     }
   ]
 }
