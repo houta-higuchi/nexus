@@ -186,14 +186,14 @@ public sealed class TaskIdentityTests
     private static TaskAuthorization UserTasks(HttpClient iam, string token) =>
         new TaskAuthorization(iam, token, "IAM", "Jobs.Run", "Jobs.Generate", "r1");
 
-    private static string Executor(AdminFixture fixture, string name, string stage)
+    internal static string Executor(AdminFixture fixture, string name, string stage, string api = "Jobs.Run")
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var prefix = $"Authorization:MachineExecutors:{name}:";
         fixture.Settings[prefix + "Application"] = "IAM";
         fixture.Settings[prefix + "Stage"] = stage;
         fixture.Settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-        fixture.Settings[prefix + "TaskApi"] = "Jobs.Run";
+        fixture.Settings[prefix + "TaskApi"] = api;
         fixture.Settings[prefix + (stage == "task" ? "Source" : "Worker")] = stage == "task" ? "submit" : "worker";
         return token;
     }

@@ -85,11 +85,13 @@ public sealed class FieldPlan
         Output(organization, owner, values, project, derived, false);
 
     public Dictionary<string, object?> Export(Guid organization, Guid owner, Dictionary<string, object?> values,
-        (Guid Id, bool Member) project = default, IReadOnlyDictionary<string, string[]>? derived = null) =>
-        Output(organization, owner, values, project, derived, true);
+        (Guid Id, bool Member) project = default, IReadOnlyDictionary<string, string[]>? derived = null,
+        IDictionary<string, string?>? exportMasks = null) =>
+        Output(organization, owner, values, project, derived, true, exportMasks);
 
     private Dictionary<string, object?> Output(Guid organization, Guid owner, Dictionary<string, object?> values,
-        (Guid Id, bool Member) project, IReadOnlyDictionary<string, string[]>? derived, bool download)
+        (Guid Id, bool Member) project, IReadOnlyDictionary<string, string[]>? derived, bool download,
+        IDictionary<string, string?>? exportMasks = null)
     {
         bool Allowed(string field) => !download || export(organization, owner, project, field);
         var result = new Dictionary<string, object?>();
@@ -100,7 +102,10 @@ public sealed class FieldPlan
                 throw new AbpAuthorizationException();
             if (!Allowed(field) || !SourcesAllowed(field, derived,
                     source => Allowed(source) && read(organization, owner, project, source).IsPlain)) continue;
-            if (read(organization, owner, project, field).TryRead(value, out var output)) result.Add(field, output);
+            var permission = read(organization, owner, project, field);
+            if (!permission.TryRead(value, out var output)) continue;
+            result.Add(field, output);
+            exportMasks?.Add(field, permission.Describe().Mask);
         }
         return result;
     }

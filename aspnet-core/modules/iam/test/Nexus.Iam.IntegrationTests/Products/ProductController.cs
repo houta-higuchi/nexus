@@ -47,8 +47,8 @@ public class ProductController : ControllerBase, IProductAppService
         await service.EditAsync(name, ct) ?? throw new Volo.Abp.BusinessException(Errors.IamErrorCodes.Missing);
 
     [HttpGet("export")]
-    public Task<ProductExport> ExportAsync([FromQuery] string[]? field, bool options, CancellationToken ct) =>
-        service.ExportAsync(field, options, ct);
+    public Task<ProductExport> ExportAsync([FromQuery] string[]? field, bool options, Guid? result, CancellationToken ct) =>
+        service.ExportAsync(field, options, result, ct);
 
     [HttpGet("combined")]
     public Task<ProductPage> CombinedAsync(CancellationToken ct) => service.CombinedAsync(ct);

@@ -49,3 +49,9 @@ return await query.ToPageAsync(input,
 对已有记录，`Original` 将具体动作的原行范围追加到查询。仓储在跟踪的实体上修改，用 `RequireChange` 传入可信旧归属、拟写归属与实际字段。普通编辑禁止变更归属。转移必须分别获得来源和目的地许可。删除只按原记录检查。持久化适配器须保留数据库并发条件，避免保存过期记录。
 
 [TaskAuthorization](Authorization/TaskAuthorization.cs) 通过受限发起关系或独立机器凭据启动任务，回调中通过 Current 读取本次快照。每次执行独立授权，退出后立即释放。业务执行器仍需取得具体操作用途的资源计划。参见[任务接入](../../../../docs/iam/authorization/task-identity.md)。
+
+## 异步导出
+
+使用 [ExportScope](Authorization/ExportScope.cs) 比较[已生成的导出结果](../../../../docs/iam/authorization/task-identity.md#异步导出)与当前可导出的范围。先调用 `RowAuthorization.Filter`，再调用 `Project`，每行传入独立的空字典 `exportMasks`。从实际导出的键取得掩码名称，明文对应 null。把可信的行键和版本、实际输出列及每列的掩码传给范围构造函数，和结果一起保存。字段省略与可见空值有不同含义。
+
+下载时先取得当前主体和独立授权快照。根据新的过滤与投影创建当前范围，再用 `current.Covers(original)` 判断是否允许完整交付。范围比较无法替代当前授权。调用方负责校验用户及来源、固定业务操作和资源用途、保护文件及元数据、维护行键的不可复用性。升级后同步重新构建调用投影方法的模块。

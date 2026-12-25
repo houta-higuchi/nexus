@@ -48,6 +48,20 @@ await worker.RunUserAsync(taskId, proof, async () =>
 
 版本冲突停止本次执行，先确认最新目录与部署实现相容。任何身份、用途或范围校验失败均不得开始业务写入。
 
+## 异步导出
+
+[工单 35](changes/0135-export-download.md)在隔离商品宿主中演示[用户任务执行](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Fixtures/ProductExportQueue.cs)。`Jobs` 清单的任务 `IAM.Product.Generate` 要求 `Jobs.Export`，只负责确认任务准入，`uses` 为空。带资源的 `Goods` 清单要求每个入口都声明用途，因此另用 `Goods` 中的 `Export` 功能确认数据权限。执行器核验发起关系后，在新作用域内使用固定的 `IAM.Product.Export` 契约取得 `Product/Export/Download` 范围。只有生成成功、工作单元正常结束后才发布结果。队列和受限结果存储是进程内隔离示例，不提供生产队列或存储服务。
+
+生成和下载使用独立授权。示例通过 `GET /api/iam/products/export?result=<任务 UUID>` 下载，同步导出和选列方式见[独立导出](field-permission.md#独立导出)。任务 ID 只定位受限记录。禁止直接公开文件地址或把受限结果写入共享响应缓存。
+
+[范围比较](../../../aspnet-core/framework/src/Nexus.Application/Authorization/ExportScope.cs)只接受受信任投影产生的记录。对每个实际写入的单元格登记其行键、列名和掩码，明文用空掩码标记。示例将商品主键与生成时的 PostgreSQL 行版本一起作为行键。记录更新、删除或重建后，无法从原版本确认范围时，需重新导出。为保护原始内容，下载请求不按客户端新传入的列重算旧文件。
+
+[下载验证](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Tasks/ExportDownloadTests.cs)覆盖以下情况。
+
+- 仅持有任务标识、使用其他用户或失去发起人的导出资格，均无法取得结果。
+- 下载端按原列和当前授权重新投影行键及字段权限，不重新读取敏感字段原值。主体、租户、操作、资源和用途必须一致，每个原单元格都要有同级或更高许可。明文可覆盖脱敏，脱敏只覆盖同一种掩码。明文降为脱敏、单行失去导出许可、组织收窄排除原行、项目关系无法确认都会拒绝整个文件。
+- 当前授权变宽仍返回已生成内容，不补入其他组织的行，不把旧脱敏值升级为明文。未通过全部检查前不发送任何文件内容。
+
 ## 密钥与实例
 
 在 IAM API 宿主启用用户任务执行器时，宿主启动会加载 [Nexus.DataProtection](../../../aspnet-core/framework/src/Nexus.DataProtection/README.md)，应用名固定为 `Nexus.Iam.UserTasks`。同一部署各实例和重启后需保留相同密钥环及解密证书，独立于 AuthServer、网关和其他环境。将 `Nexus__DataProtection__KeyDirectory` 指向受限的持久共享读写目录，配置带 RSA 私钥的 `Nexus__DataProtection__KeyCertificate` 和受保护的 `Nexus__DataProtection__KeyCertificatePassword`。非 Testing 环境缺项时启动失败。轮换须保留尚有在途任务的旧密钥与解密能力。配置调整须重启实例。密钥丢失时旧任务不能以用户 ID 重建发起关系，需重新提交。

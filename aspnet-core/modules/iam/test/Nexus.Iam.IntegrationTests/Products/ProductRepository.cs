@@ -6,11 +6,13 @@ using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.MultiTenancy;
 using Volo.Abp.Users;
+using Coverage = Nexus.Application.Authorization.ExportScope<(string Name, uint Version)>;
 
 namespace Nexus.Iam.IntegrationTests.Products;
 
 public sealed class ProductRepository
 {
+    private readonly ProductExports exports;
     private readonly SyntheticIndex index;
     private readonly MemoryCache costs;
     private readonly ProductOptions options;
@@ -20,8 +22,9 @@ public sealed class ProductRepository
     private readonly ICurrentTenant tenant;
 
     public ProductRepository(ProductOptions options, ProductDatabase database, AuthorizationExecution<RowAuthorization> execution,
-        ICurrentUser actor, ICurrentTenant tenant, MemoryCache costs, SyntheticIndex index)
+        ICurrentUser actor, ICurrentTenant tenant, MemoryCache costs, SyntheticIndex index, ProductExports exports)
     {
+        this.exports = exports;
         this.index = index;
         this.costs = costs;
         this.database = database;
@@ -148,7 +151,12 @@ public sealed class ProductRepository
         }).ToArray();
     }
 
-    internal async Task<ProductExport> ExportAsync(string[]? field, bool options, CancellationToken ct)
+    internal Task<ProductExport> DownloadAsync(Guid id, CancellationToken ct) =>
+        exports.DownloadAsync(id, actor.Id, async columns =>
+            (await ExportAsync(columns, false, ct, capture: true, checkOnly: true)).Scope!);
+
+    internal async Task<(ProductExport File, Coverage? Scope)> ExportAsync(string[]? field, bool options,
+        CancellationToken ct, bool capture = false, bool checkOnly = false)
     {
         var rows = execution.Current ?? throw new AbpAuthorizationException();
         string[] columns = ["name", "costAmount", "customerPhone"];
@@ -156,33 +164,41 @@ public sealed class ProductRepository
         if (selected.Length > columns.Length || selected.Intersect(columns).Count() != selected.Length)
             throw new AbpAuthorizationException();
 
-        // Selector requests need only the facts that determine access, never the column values.
-        var name = !options && selected.Contains("name");
-        var cost = !options && selected.Contains("costAmount");
-        var phone = !options && selected.Contains("customerPhone");
+        // Selectors and download checks do not need the current sensitive values.
+        var name = !options && !checkOnly && selected.Contains("name");
+        var cost = !options && !checkOnly && selected.Contains("costAmount");
+        var phone = !options && !checkOnly && selected.Contains("customerPhone");
+        var cells = capture ? new List<((string, uint), string, string?)>() : null;
         var projects = ProjectIds();
         var query = Query("Download").OrderBy(p => p.Name).Select(p => new
         {
             p.OrganizationId, p.OwnerId, p.Level, p.ProjectId, Member = projects.Contains(p.ProjectId),
+            Key = capture ? p.Name : null, Version = capture ? EF.Property<uint>(p, "Version") : 0,
             Name = name ? p.Name : null, Cost = cost ? p.CostAmount : null, Phone = phone ? p.CustomerPhone : null
         });
         var available = new HashSet<string>(StringComparer.Ordinal);
         var items = new List<ProductFields>();
         await foreach (var item in query.AsAsyncEnumerable().WithCancellation(ct))
         {
+            var masks = capture ? new Dictionary<string, string?>() : null;
             var (fields, _) = rows.Project(actor.Id, tenant.Id, ("Product", "Export", "Download"),
                 item.OrganizationId, item.OwnerId, new()
                 {
                     ["name"] = item.Name, ["costAmount"] = item.Cost, ["customerPhone"] = item.Phone
-                }, (item.OrganizationId, item.Level), (item.ProjectId, item.Member));
+                }, (item.OrganizationId, item.Level), (item.ProjectId, item.Member), exportMasks: masks);
             available.UnionWith(fields.Keys);
             if (options) continue;
             var values = fields.Where(pair => selected.Contains(pair.Key)).ToDictionary();
-            if (values.Count != 0) items.Add(new ProductFields(values));
+            if (cells != null)
+                foreach (var key in values.Keys)
+                    cells.Add(((item.Key!, item.Version), key, masks![key]));
+            if (!checkOnly && values.Count != 0) items.Add(new ProductFields(values));
         }
-        if (options) return new ProductExport(columns.Where(available.Contains).ToArray(), []);
+        if (options) return (new ProductExport(columns.Where(available.Contains).ToArray(), []), null);
         if (!available.IsSupersetOf(selected)) throw new AbpAuthorizationException();
-        return new ProductExport(selected, items.ToArray());
+        var scope = cells == null ? null : new Coverage(actor.Id!.Value, tenant.Id, rows.Operation,
+            "Product", "Download", cells);
+        return (new ProductExport(selected, items.ToArray()), scope);
     }
 
     internal IQueryable<Product> Search(string? term, string[]? command)
