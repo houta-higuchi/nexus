@@ -3,12 +3,73 @@ info:
   title: Nexus AI Assistant 会话与运行
   version: 0.1.0-draft
   description: |
-    关键交互草案，尚未开放。以网关验证的访问令牌为示例，身份与租户由可信上下文解析。
+    关键交互草案。工单 10 在合成环境开放助手目录、个人会话、auto 范围的 ask、快照和 SSE。
+    浏览器使用同源 BFF，写入时携带 X-Nexus-CSRF 值 1。API 复核网关转交的令牌。
     写命令按主体、操作、目标和 requestId 去重。重试返回同一资源标识，读取响应仍需重新授权。
     不接收模型提供的身份、权限、URL 或存储地址。所有路径默认仅会话所有者可用。
 security:
   - accessToken: []
 paths:
+  /api/ai/assistants:
+    get:
+      operationId: listAssistants
+      summary: 当前用户获准的助手与可选模型
+      responses:
+        '200':
+          description: 按配置顺序返回
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [assistantId, name, models]
+                  properties:
+                    assistantId: { $ref: '#/components/schemas/Id' }
+                    name: { type: string }
+                    models:
+                      type: array
+                      items: { $ref: '#/components/schemas/ModelSelection' }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用权限 }
+        '503': { description: 授权不可用 }
+  /api/ai/conversations/{conversationId}:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      operationId: getConversation
+      summary: 按当前权限获取个人会话及各轮次的快照
+      responses:
+        '200':
+          description: 仅包含本人可读内容
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Conversation' }
+                  - type: object
+                    required: [assistantId, temporary, turns]
+                    properties:
+                      assistantId: { $ref: '#/components/schemas/Id' }
+                      temporary: { type: boolean }
+                      turns:
+                        type: array
+                        items:
+                          allOf:
+                            - { $ref: '#/components/schemas/RunSnapshot' }
+                            - type: object
+                              required: [text, model]
+                              properties:
+                                text: { type: string }
+                                model: { $ref: '#/components/schemas/ModelSelection' }
+                                parentMessageId: { $ref: '#/components/schemas/Id' }
+        '401': { description: 身份无效 }
+        '403': { description: 无应用或操作权限 }
+        '404': { description: 会话不存在或不可见 }
+        '503': { description: 授权不可用 }
   /api/ai/conversations:
     post:
       operationId: createConversation
@@ -214,6 +275,15 @@ components:
         - required: [knowledgeBaseIds]
           properties:
             mode: { enum: [knowledgeBases] }
+    ModelSelection:
+      description: 省略时使用 auto，仅允许对应助手当前获准的选项。
+      oneOf:
+        - { type: string, enum: [auto, fast, deep] }
+        - type: object
+          additionalProperties: false
+          required: [model]
+          properties:
+            model: { $ref: '#/components/schemas/Id' }
     SubmitMessage:
       type: object
       additionalProperties: false
@@ -221,6 +291,7 @@ components:
       properties:
         requestId: { $ref: '#/components/schemas/Id' }
         parentMessageId: { $ref: '#/components/schemas/Id' }
+        model: { $ref: '#/components/schemas/ModelSelection' }
         intent: { type: string, enum: [ask, regenerate, reanalyze] }
         text: { type: string, minLength: 1 }
         scope: { $ref: '#/components/schemas/Scope' }

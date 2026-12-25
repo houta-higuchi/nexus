@@ -1,0 +1,111 @@
+import {
+  Body, Catch, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Module, Param, Post, Req,
+  Res, Scope,
+  ServiceUnavailableException, UnauthorizedException, UseFilters, UseGuards,
+  type ArgumentsHost, type ExecutionContext, type ExceptionFilter,
+} from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { ChatError, memoryChatStore, personalChat, type Principal } from '@nexus/assistant-core';
+import type { FastifyRequest, FastifyReply } from 'fastify';
+import { chatExecutor, type ChatSend } from './chat-model.js';
+import type { Session } from './session.js';
+
+type Request = FastifyRequest & { principal: Principal };
+
+@Injectable()
+class SessionGuard {
+  constructor(@Inject('AssistantSession') private readonly session: Session) {}
+
+  async canActivate(context: ExecutionContext) {
+    const request = context.switchToHttp().getRequest<Request>();
+    const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
+    if (!token) throw new UnauthorizedException();
+    const user = await this.session(token).catch(error => {
+      if (error instanceof ForbiddenException) throw error;
+      throw new ServiceUnavailableException();
+    });
+    if (!user?.sub) throw new UnauthorizedException();
+    if (!user.permissions.includes('Assistant.Access')) throw new ForbiddenException();
+    request.principal = user;
+    return true;
+  }
+}
+
+@Catch(ChatError)
+class ChatErrors implements ExceptionFilter {
+  catch(error: ChatError, host: ArgumentsHost) {
+    host.switchToHttp().getResponse<FastifyReply>().status(error.status).send({ statusCode: error.status });
+  }
+}
+
+@Controller('api/ai')
+@UseGuards(SessionGuard)
+@UseFilters(ChatErrors)
+class AssistantController {
+  constructor(@Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>) {}
+
+  @Get('assistants')
+  assistants(@Req() request: Request) {
+    return this.chat.assistants(request.principal);
+  }
+
+  @Post('conversations')
+  create(@Req() request: Request, @Body() body: unknown) {
+    return this.chat.create(request.principal, body);
+  }
+
+  @Post('conversations/:id/messages')
+  @HttpCode(202)
+  submit(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.chat.submit(request.principal, id, body);
+  }
+
+  @Get('runs/:id')
+  snapshot(@Req() request: Request, @Param('id') id: string) {
+    return this.chat.snapshot(request.principal, id);
+  }
+
+  @Get('runs/:id/events')
+  events(@Req() request: Request, @Param('id') id: string,
+    @Headers('last-event-id') cursor = '0', @Res() reply: FastifyReply) {
+    const events = this.chat.observe(request.principal, id, cursor);
+    reply.hijack();
+    const stream = reply.raw;
+    stream.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    stream.flushHeaders();
+    const detach = events.subscribe(frame => {
+      stream.write(`id: ${frame.sequence}\nevent: ${frame.type}\ndata: ${JSON.stringify(frame.data)}\n\n`);
+      if (frame.type === 'terminal') stream.end();
+    });
+    stream.once('close', detach);
+    if (events.finished() && !stream.writableEnded) stream.end();
+  }
+
+  @Get('conversations/:id')
+  read(@Req() request: Request, @Param('id') id: string) {
+    return this.chat.read(request.principal, id);
+  }
+}
+
+@Module({})
+class AssistantModule {}
+
+export function createAssistantApp(options: { session: Session; send?: ChatSend; https?: { key: Buffer; cert: Buffer } }) {
+  const store = memoryChatStore();
+  const adapter = new FastifyAdapter({ bodyLimit: 65_536, ...options.https && { https: options.https } });
+  adapter.getInstance().addHook('onRequest', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+  return NestFactory.create<NestFastifyApplication>({
+    module: AssistantModule,
+    controllers: [AssistantController],
+    providers: [
+      { provide: 'AssistantSession', useValue: options.session },
+      {
+        provide: 'PersonalChat', scope: Scope.REQUEST,
+        useFactory: () => personalChat(chatExecutor(options.send), store),
+      },
+    ],
+  }, adapter, { logger: false, abortOnError: false });
+}
