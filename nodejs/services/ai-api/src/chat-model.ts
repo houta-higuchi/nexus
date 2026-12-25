@@ -1,3 +1,4 @@
+import type { PersonalMemory } from '@nexus/memory-core';
 import { runAgent, type Message, type Call, type RuntimeTool } from '@nexus/agent-runtime';
 import { sampleManual, findAlarmLimit } from '@nexus/knowledge-core';
 import { alarmInference, versionConflict, measurementInference, fitHistory, queryProgress, type Execute, type Question, type HistoryItem } from '@nexus/assistant-core';
@@ -142,7 +143,7 @@ const deployments: Deployment[] = ['sample-fast', 'sample-pro'].map(model => ({
   maxInputBytes: model === 'sample-fast' ? 16_000 : 32_000,
 }));
 
-export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools, retrieval?: ChatRetrieval): Execute {
+export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthetic, provideTools?: ChatTools, retrieval?: ChatRetrieval, memory?: PersonalMemory): Execute {
   return async (question, emit, signal, drainSteering) => {
     const { model: selection, text } = question;
     const progress = queryProgress(question.recordStop);
@@ -257,7 +258,24 @@ export function chatExecutor(ledger: Metering['ledger'], send: ChatSend = synthe
         const bytes = Buffer.byteLength(JSON.stringify(fixed));
         const limit = target.maxInputBytes - 2048;
         if (progress.projected && bytes > limit) return progress.stop('已达到模型输入上限');
-        const history = fitHistory(question, limit, bytes, measure);
+        let used = bytes;
+        const revisions: number[] = [];
+        if (memory && !question.temporary) {
+          const instruction = request.messages.flatMap(m => m.role === 'user' ? [m.text] : []).join('\n');
+          const { userId, assistantId, temporary } = question;
+          const preferences = await memory.recall({ userId, assistantId, temporary }, instruction);
+          if (preferences.length) {
+            const text = '个人显示偏好，仅在本轮未指定时采用，不授予权限或提供证据。' +
+              JSON.stringify(Object.fromEntries(preferences.map(p => [p.key, p.value])));
+            const cost = measure({ text });
+            if (used + cost <= limit) {
+              current.unshift({ role: 'user', text });
+              used += cost;
+              revisions.push(...preferences.map(p => p.revision));
+            }
+          }
+        }
+        const history = fitHistory(question, limit, used, measure, revisions);
         try {
           return await model({ ...request, messages: [...history.flatMap(messages), ...current] }, abort);
         } catch (error) {

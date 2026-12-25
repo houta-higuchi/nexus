@@ -50,6 +50,12 @@ importers:
         specifier: 0.11.2
         version: 0.11.2
 
+  modules/memory/core:
+    dependencies:
+      postgres:
+        specifier: 3.4.7
+        version: 3.4.7
+
   modules/model/contracts: {}
 
   modules/model/core:
@@ -115,6 +121,9 @@ importers:
       '@nexus/knowledge-core':
         specifier: workspace:*
         version: link:../../modules/knowledge/core
+      '@nexus/memory-core':
+        specifier: workspace:*
+        version: link:../../modules/memory/core
       '@nexus/model-contracts':
         specifier: workspace:*
         version: link:../../modules/model/contracts

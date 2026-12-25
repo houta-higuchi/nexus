@@ -1,5 +1,6 @@
 // 显式启动的回环 BFF 测试替身。独立进程、合成账号，不连接真实 IAM。
 import { setTimeout as delay } from 'node:timers/promises';
+import { createPersonalMemory, openPersonalMemory } from '@nexus/memory-core';
 import { knowledge } from './knowledge-demo.mjs';
 import { randomUUID } from 'node:crypto';
 import { samples, sampleLaunches, openFileDemo } from './file-wait.mjs';
@@ -10,7 +11,12 @@ const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
 const mode = process.argv[3];
 const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : undefined;
 const managed = mode === 'managed' ? await import('./admin-demo.mjs') : undefined;
+const persistent = mode === 'memory' && process.env.ASSISTANT_TEST_DB
+  ? openPersonalMemory(process.env.ASSISTANT_TEST_DB) : undefined;
+if (mode === 'memory' && !persistent) throw Error('请提供隔离合成数据库 ASSISTANT_TEST_DB');
+await persistent?.migrate();
 const app = await createAssistantApp({
+  memory: persistent ?? createPersonalMemory(),
   assistants: managed?.assistants,
   skillCatalog: managed?.skillCatalog,
   readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :

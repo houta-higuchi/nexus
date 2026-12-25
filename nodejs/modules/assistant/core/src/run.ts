@@ -12,6 +12,7 @@ export interface LoadedSkill extends SkillRef {
 }
 
 export interface ContextSnapshot {
+  memoryRevisions?: number[];
   skills?: SkillRef[];
   inputBytes: number;
   retained: string[];
@@ -26,7 +27,7 @@ export type Scope = { mode: 'auto' } | {
   mode: 'selectedOnly';
   files: Version[];
 };
-export type Turn = { runId: string; text: string; answer: string };
+export type Turn = { memoryRevisions?: number[]; runId: string; text: string; answer: string };
 export interface ToolAttempt {
   turn: number;
   name: string;

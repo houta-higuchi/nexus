@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
 import ConversationLibrary from './ConversationLibrary.vue';
 import TaskList from './TaskList.vue';
@@ -249,19 +250,24 @@ async function load() {
   }
 }
 
+async function ensureConversation() {
+  if (!conversationId.value) {
+    const created = await request<{ conversationId: string }>('/api/ai/conversations', {
+      requestId: creating, assistantId: assistantId.value, temporary: temporary.value,
+    });
+    conversationId.value = created.conversationId;
+    history.replaceState(null, '', '?conversation=' + encodeURIComponent(created.conversationId));
+  }
+  return conversationId.value;
+}
+
 async function send() {
   const text = question.value.trim();
   if (!text || emptyScope.value || !assistant.value || busy.value || blocked.value) return;
   busy.value = true;
   error.value = '';
   try {
-    if (!conversationId.value) {
-      const created = await request<{ conversationId: string }>('/api/ai/conversations', {
-        requestId: creating, assistantId: assistantId.value, temporary: temporary.value,
-      });
-      conversationId.value = created.conversationId;
-      history.replaceState(null, '', '?conversation=' + encodeURIComponent(created.conversationId));
-    }
+    await ensureConversation();
     const parentMessageId = editing.value ? editing.value.parentMessageId :
       visible.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
     const data = {
@@ -348,6 +354,8 @@ onUnmounted(() => closeStream?.());
           </label>
           <small v-if="emptyScope">请至少选择一个知识库。</small>
         </div>
+        <PersonalMemory v-if="!blocked && !temporary && assistant?.personalMemory"
+          :assistant="assistant.name" :busy="busy" :ensure-conversation="ensureConversation" />
         <p>临时会话不读写长期记忆。</p>
       </section>
       <footer v-if="username">

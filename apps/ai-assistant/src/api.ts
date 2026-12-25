@@ -1,6 +1,6 @@
 export type Model = 'auto' | 'fast' | 'deep' | { model: string };
 type Skill = { name: string; version: number };
-export type Assistant = { skills?: (Skill & { description: string })[]; assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
+export type Assistant = { personalMemory?: boolean; skills?: (Skill & { description: string })[]; assistantId: string; name: string; models: Model[]; knowledgeBases?: { id: string; name: string }[] };
 export type Scope = { mode: 'auto' } | {
   mode: 'knowledgeBases'; knowledgeBaseIds: string[];
 } | {

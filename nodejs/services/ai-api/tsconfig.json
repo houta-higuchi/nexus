@@ -38,6 +38,9 @@
     },
     {
       "path": "../../modules/skill/core"
+    },
+    {
+      "path": "../../modules/memory/core"
     }
   ]
 }
