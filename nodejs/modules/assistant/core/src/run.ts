@@ -1,14 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelSelection } from '@nexus/model-contracts';
 
-export type Turn = { text: string; answer: string };
+export interface ContextSnapshot {
+  inputBytes: number;
+  retained: string[];
+  excerpted: string[];
+  omitted: number;
+  filtered: number;
+}
+
+export type Scope = { mode: 'auto' } | {
+  mode: 'selectedOnly';
+  files: { fileId: 'A' | 'B'; versionId: 'v1' }[];
+};
+export type Turn = { runId: string; text: string; answer: string };
 export type Question = {
   userId: string;
   runId: string;
   assistantId: string;
   model: ModelSelection;
   text: string;
+  scope: Scope;
   history: Turn[];
+  filtered: number;
+  recordContext(snapshot: ContextSnapshot): void;
   temporary: boolean;
 };
 export type Execute = (question: Question, emit: (approved: string) => void, signal: AbortSignal) => Promise<void>;
@@ -23,6 +38,7 @@ export interface Frame {
 
 export class Run {
   readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
+  readonly contexts: ContextSnapshot[] = [];
   readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
   private readonly subscribers = new Set<(frame: Frame) => void>();
   private readonly segments: Segment[] = [];
@@ -34,6 +50,7 @@ export class Run {
     readonly fingerprint: string,
     readonly text: string,
     readonly model: ModelSelection,
+    readonly scope: Scope,
     readonly parentMessageId?: string,
   ) {}
 
