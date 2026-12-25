@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createFileReads } from '@nexus/ai-api';
 import { openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
 import { findStructuredLimit, findTableRow, openFileProcessing, tableParser, structuredParser, findPageLimit, pagePreview } from '@nexus/knowledge-core';
-import { pageParser, pageSamples, readPageSample } from './page-demo.mjs';
+import { pageParser, pageSamples, preparePageSamples } from './page-demo.mjs';
 
 const parser = {
   revision: structuredParser.revision + '+' + tableParser.revision + (pageParser ? '+' + pageParser.revision : ''),
@@ -32,7 +32,7 @@ export const sampleLaunches = syntheticLaunches((sub, file) => {
   return samples.find(s => s.fileId === file.fileId && s.versionId === file.versionId)?.title;
 });
 
-export async function openFileDemo() {
+export async function openFileDemo(readPageSample) {
   const db = process.env.ASSISTANT_TEST_DB;
   if (!db) throw Error('请提供隔离合成数据库 ASSISTANT_TEST_DB');
   const store = openReadTasks(db);
@@ -52,7 +52,7 @@ export async function openFileDemo() {
     async read(task, file, signal) {
       const [version] = sampleLaunches.resolve(task.userId, [file]);
       if (process.argv[2] === 'pending') return;
-      const sample = await readPageSample(version, signal);
+      const sample = readPageSample?.(version, signal);
       if (sample) return sample;
       if (file.fileId === 'word') return {
         ...version, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -89,7 +89,7 @@ export async function openFileDemo() {
 }
 
 if (import.meta.main) {
-  const demo = await openFileDemo();
+  const demo = await openFileDemo(await preparePageSamples());
   try {
     await demo.reconcile();
     await demo.reconcile();

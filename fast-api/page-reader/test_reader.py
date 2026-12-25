@@ -1,3 +1,7 @@
+import base64
+import json
+import subprocess
+import sys
 import unittest
 
 import pymupdf
@@ -6,6 +10,19 @@ from reader import parse
 
 
 class Reader(unittest.TestCase):
+    def test_demo_files_exist_before_worker_claims_a_task(self) -> None:
+        files = json.loads(subprocess.check_output(
+            [sys.executable, "-I", "sample.py", "bundle"], timeout=30,
+        ))
+        for key, header, limit in [
+            ("pdf/v2", "V2", 60), ("pdf/v3", "V3", 75),
+            ("pdf/v4", "V4", 80), ("private/v3", "V3", 95),
+        ]:
+            with pymupdf.open(stream=base64.b64decode(files[key]), filetype="pdf") as doc:
+                lines = doc[31].get_text()
+                self.assertIn(f"{header} / 32", lines)
+                self.assertIn(f"E001 上限为 {limit}℃。", lines)
+
     def test_columns_overlap_local_ocr_and_rotated_page(self) -> None:
         with pymupdf.open() as doc, pymupdf.open() as scan:
             strip = scan.new_page(width=300, height=60)
