@@ -9,6 +9,7 @@
 | 业务 | 映射 | 仓储 |
 | --- | --- | --- |
 | 用户 | [未软删除用户的用户名、邮箱与手机号唯一](Configurations/Users/IdentityUserConfiguration.cs) | [查询用户、串行化登录和管理员变更](Repositories/Users/EfCoreUserDirectoryRepository.cs) |
+| 组织与人员 | [单父关系和版本](Configurations/Organizations/OrganizationConfiguration.cs) | [事务内串行校验组织变更](Repositories/Organizations/EfCoreOrganizationRepository.cs) |
 | 角色 | ABP Identity 默认映射 | [查询与更新角色授权](Repositories/Roles/EfCoreRoleRepository.cs) |
 | 业务应用 | [应用代码主键和名称、主页、图标、启用状态并发标记](Configurations/Applications/BusinessApplicationConfiguration.cs) | [读写业务应用](Repositories/Applications/EfCoreApplicationRepository.cs) |
 | 权限清单 | [应用目录版本与模块发布版本唯一](Configurations/Manifests/PermissionManifestConfiguration.cs) | [锁定应用、读取与追加清单](Repositories/Manifests/EfCoreManifestRepository.cs) |

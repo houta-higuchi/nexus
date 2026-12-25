@@ -19,6 +19,8 @@ const columns = [
   { dataIndex: 'target', title: '对象' },
   { dataIndex: 'application', title: '应用' },
   { dataIndex: 'action', title: '事件' },
+  { dataIndex: 'before', title: '组织变更前', width: 260 },
+  { dataIndex: 'after', title: '组织变更后', width: 260 },
   { dataIndex: 'result', title: '结果' },
   { dataIndex: 'ip', title: 'IP' },
   { dataIndex: 'device', title: '设备' },
