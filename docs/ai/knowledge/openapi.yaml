@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: 合成知识库成员管理
-  version: 0.1.0
+  title: 合成知识库成员与统计
+  version: 0.2.0
 paths:
   /api/ai-admin/knowledge-bases/{id}/members:
     get:
@@ -46,7 +46,70 @@ paths:
         '401': { description: 身份无效 }
         '403': { description: 未启用、库不存在或无管理权限 }
         '503': { description: 身份服务不可用 }
+  /api/ai/knowledge-bases/{id}/temperature-statistics:
+    post:
+      operationId: temperatureStatistics
+      summary: 在授权的合成库按稳定清单统计 E001 超温
+      description: 仅隔离宿主启用。要求 Assistant.Access，另行核对资料授权。无请求体，截止点和规则由服务确定。
+      security:
+        - accessToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 仅在完整且有有效读数时返回 overallExceeded。partial 仅披露允许查看的已核验结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemperatureStatistics'
+        '401': { description: 身份无效 }
+        '403': { description: 未启用、库不存在或已无权访问 }
+        '503': { description: 无法确认授权、建立有效清单或在时限内交付 }
 components:
+  schemas:
+    TemperatureStatistics:
+      type: object
+      required: [cutoff, device, rule, status, inputs, coverage, observations, observedExceeded]
+      properties:
+        cutoff: { type: integer, format: int64, description: 截止点自 Unix 纪元起的毫秒数 }
+        device: { type: string, enum: [E001] }
+        rule:
+          type: object
+          required: [id, operator, limitCelsius]
+          properties:
+            id: { type: string, enum: [synthetic-temperature-v1] }
+            operator: { type: string, enum: ['>'] }
+            limitCelsius: { type: number, enum: [75] }
+        status: { type: string, enum: [complete, partial] }
+        reason: { type: string, enum: [expired, incomplete-manifest, missing-input] }
+        observations: { type: integer, minimum: 0 }
+        observedExceeded: { type: integer, minimum: 0 }
+        overallExceeded: { type: integer, minimum: 0 }
+        inputs:
+          type: array
+          items:
+            type: object
+            required: [fileId, versionId, status]
+            properties:
+              fileId: { type: string }
+              versionId: { type: string }
+              status: { type: string, enum: [success, failed, excluded] }
+        coverage:
+          type: object
+          required: [matched, duplicates, total, unique, success, failed, excluded, missing, ratio]
+          properties:
+            matched: { type: integer, description: 已核验页的来源命中数 }
+            duplicates: { type: integer, description: 同文件重复命中数 }
+            total: { type: integer, description: 清单声明的唯一文件总数 }
+            unique: { type: integer, description: 已核验唯一文件数 }
+            success: { type: integer }
+            failed: { type: integer }
+            excluded: { type: integer }
+            missing: { type: integer }
+            ratio: { type: number, nullable: true, description: 成功文件数除以总数扣除排除数，分母为零时为空 }
   securitySchemes:
     accessToken:
       type: http

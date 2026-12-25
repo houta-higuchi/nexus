@@ -166,6 +166,10 @@ const assistant = await createAssistantApp({ session, send, tools });
 
 受信宿主用 `createSourceSync({ tenant, revision, read, bases, access })` 创建单租户来源。提供当前修订、带修订的完整隔离状态、知识库规则及访问检查。启动执行 `await source.reconcile()`，通知调用 `source.notify(event)`，按需用 `const stop = source.schedule(intervalMs, onFailure)` 启动定期对账，退出时调用 `stop()`。给 `createFileReads` 传入同一 source，给助手宿主传入返回的 readTasks 和 `knowledge: source.directory`。Worker 的 reconcile 先更新来源，再扫描持久任务。默认不启用。
 
+## 合成稳定清单与温度统计
+
+构建后运行 `node --test services/ai-api/test/manifest.test.mjs`。[示例](services/ai-api/test/manifest.test.mjs)为 `createAssistantApp` 注入会话和 `statistics(sub, baseId)`。仅对授权的合成库提供独立的清单源，包含当前权限检查、截止点、稳定分页、时钟和指定版本读取。默认不启用。见[覆盖口径](../docs/ai/knowledge/design.md)及[统计接口](../docs/ai/knowledge/openapi.yaml)。
+
 ## 混合检索与合成问答
 
 在本目录构建 Knowledge 与 AI API 后，运行 `node --test services/ai-api/test/retrieval.test.mjs`。默认通过 PGlite 在内存中运行 PostgreSQL 与 pgvector。复验独立数据库时，将 `NEXUS_R2_TEST_URL` 设为隔离的临时 PostgreSQL 连接串，使用已提供 vector 扩展的实例。测试会启用扩展、创建 knowledge 表和合成数据，使用新租户隔离每次运行。仅使用可在测试后整体回收的数据库。
