@@ -1,4 +1,5 @@
 import type { LaunchFile, syntheticLaunches } from './launch.js';
+export { EvidenceBook, alarmInference, type VerifiedClaim } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
@@ -56,6 +57,11 @@ function parseScope(value: unknown, launchFiles?: LaunchFile[]): Scope {
   if (fields(value, ['mode']) && value.mode === 'auto') return { mode: 'auto' };
   if (!fields(value, ['mode', 'files']) || value.mode !== 'selectedOnly' ||
       !Array.isArray(value.files) || !value.files.length || value.files.length > 2) throw new ChatError(400);
+  const first = value.files[0];
+  if (value.files.length === 1 && fields(first, ['fileId', 'versionId']) &&
+      first.fileId === 'sample-manual' && first.versionId === 'v3') {
+    return { mode: 'selectedOnly', files: [{ fileId: first.fileId, versionId: first.versionId }] };
+  }
   const files = value.files.map(file => {
     if (!fields(file, ['fileId', 'versionId']) || (file.fileId !== 'A' && file.fileId !== 'B') ||
         file.versionId !== 'v1') throw new ChatError(400);
@@ -191,7 +197,7 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
     void run.start({
       userId: user.sub, runId: run.ref.runId, assistantId: row.assistantId,
       temporary: row.temporary, text, model, scope, history, filtered,
-      launchFiles: structuredClone(row.launchFiles),
+      evidence: run.evidence, launchFiles: structuredClone(row.launchFiles),
       verifyLaunch: row.launchFiles ? () => { owned(user, id); } : undefined,
       recordContext: snapshot => run.contexts.push(snapshot),
     }, execute).then(() => advance(row, run));
@@ -253,6 +259,11 @@ export function personalChat(execute?: Execute, store = memoryChatStore(), launc
       if (action === 'cancel') run.cancel();
       run.commands.set(requestId, { fingerprint, commandId });
       return { commandId };
+    },
+    evidence(user: Principal, id: string, evidenceId: string) {
+      const result = authorizedRun(user, id).locate(evidenceId);
+      if (!result) throw new ChatError(404);
+      return result;
     },
     snapshot(user: Principal, id: string) {
       return authorizedRun(user, id).snapshot();
