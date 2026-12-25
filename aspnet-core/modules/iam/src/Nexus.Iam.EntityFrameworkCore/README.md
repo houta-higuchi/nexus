@@ -10,7 +10,8 @@
 | --- | --- | --- |
 | 用户 | [未软删除用户的用户名、邮箱与手机号唯一](Configurations/Users/IdentityUserConfiguration.cs) | [查询用户、串行化登录和管理员变更](Repositories/Users/EfCoreUserDirectoryRepository.cs) |
 | 组织与人员 | [单父关系和版本](Configurations/Organizations/OrganizationConfiguration.cs) | [事务内串行校验组织变更](Repositories/Organizations/EfCoreOrganizationRepository.cs) |
-| 角色 | ABP Identity 默认映射 | [查询与更新角色授权](Repositories/Roles/EfCoreRoleRepository.cs) |
+| 组织角色 | [未撤销分配的唯一约束](Configurations/Roles/ScopedRoleAssignmentConfiguration.cs) | [按任职读取及撤销角色](Repositories/Roles/EfCoreScopedRoleRepository.cs) |
+| 全局角色 | ABP Identity 默认映射 | [查询与更新角色授权](Repositories/Roles/EfCoreRoleRepository.cs) |
 | 业务应用 | [应用代码主键和名称、主页、图标、启用状态并发标记](Configurations/Applications/BusinessApplicationConfiguration.cs) | [读写业务应用](Repositories/Applications/EfCoreApplicationRepository.cs) |
 | 权限清单 | [应用目录版本与模块发布版本唯一](Configurations/Manifests/PermissionManifestConfiguration.cs) | [锁定应用、读取与追加清单](Repositories/Manifests/EfCoreManifestRepository.cs) |
 | OAuth 客户端 | [ClientId 唯一索引](Configurations/Registration/OpenIddictApplicationConfiguration.cs) | OpenIddict 管理器 |
@@ -43,6 +44,8 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 使用 `--no-connect` 时只列出项目中的迁移，无法判断目标库已应用哪些迁移。
 
 [PermissionManifests](Migrations/20261225045032_PermissionManifests.cs) 新增目录表，依赖现有 Applications 应用代码，回滚将删除已发布的目录。回滚前停止发布并备份目录。完整清单使用 jsonb 存储，应用行锁在同一事务中串行化发布。
+
+[ScopedRoles](Migrations/20261225054214_ScopedRoles.cs) 增加组织分配表，复用 [AuthorizationFreshness](Migrations/20261225053041_AuthorizationFreshness.cs) 的函数。分配和撤销与目标用户版本及待发布事件在同一事务提交。主组织调整不会改变授权组织，离任自动撤销绑定来源。全局分配仍然保留。回退前备份新增表，回退迁移会删除组织分配与撤销历史。
 
 检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 

@@ -1,0 +1,12 @@
+namespace Nexus.Iam.Roles;
+
+public interface IScopedRoleRepository
+{
+    Task<string> RoleNameAsync(Guid roleId, CancellationToken ct);
+    Task AddAsync(ScopedRoleAssignment assignment, CancellationToken ct);
+    Task<List<ScopedRoleAssignment>> ListAsync(Guid userId, int page, int size, CancellationToken ct);
+    Task<ScopedRoleAssignment> GetAsync(Guid userId, Guid id, CancellationToken ct);
+    Task<List<ScopedRoleAssignment>> DepartingAsync(Guid userId, Guid[] remaining, CancellationToken ct);
+    Task<Dictionary<Guid, string>> OrganizationsAsync(Guid userId, CancellationToken ct);
+    Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct);
+}

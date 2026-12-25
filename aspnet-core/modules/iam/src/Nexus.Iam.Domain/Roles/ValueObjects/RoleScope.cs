@@ -1,0 +1,70 @@
+using Nexus.Iam.Authorization;
+
+namespace Nexus.Iam.Roles;
+
+public sealed class RoleScope
+{
+    private readonly string _feature;
+    private readonly Guid? _organization;
+    private readonly string _resource;
+    private readonly string _operation;
+    private readonly string _purpose;
+
+    private readonly Guid[]? _allowedOrganizations;
+
+    public RoleScope(string feature, Guid? organization, string resource, string operation, string purpose,
+        Guid[]? allowedOrganizations = null)
+    {
+        _allowedOrganizations = allowedOrganizations?.ToArray();
+        _feature = feature;
+        _organization = organization;
+        _resource = resource;
+        _operation = operation;
+        _purpose = purpose;
+    }
+
+    // This view reports feature boundaries only. It grants no row or field access.
+    public static Dictionary<string, Guid?[]> Features(IEnumerable<RoleScope> sources, Guid? selected)
+    {
+        var permissions = new Dictionary<string, Guid?[]>(StringComparer.Ordinal);
+        foreach (var group in sources.GroupBy(s => s._feature))
+        {
+            var boundary = Resolve(group, group.Key, "", "", "", selected);
+            if (boundary.Length > 0) permissions.Add(group.Key, boundary);
+        }
+
+        foreach (var feature in permissions.Keys.ToArray())
+        {
+            if (feature.EndsWith(ApplicationGrants.AccessSuffix, StringComparison.Ordinal)) continue;
+            if (!ApplicationGrants.Features.Contains(feature) ||
+                !permissions.ContainsKey(feature.Split('.')[0] + ApplicationGrants.AccessSuffix))
+                permissions.Remove(feature);
+        }
+        return permissions;
+    }
+
+    // Null is an explicit global boundary. Empty means no grant.
+    public static Guid?[] Resolve(IEnumerable<RoleScope> sources,
+        string feature, string resource, string operation, string purpose, Guid? selected = null)
+    {
+        var scopes = sources.Where(s => s._feature == feature && s._resource == resource &&
+            s._operation == operation && s._purpose == purpose);
+        var organizations = new HashSet<Guid?>();
+        foreach (var scope in scopes)
+        {
+            if (selected.HasValue && scope._organization.HasValue && selected != scope._organization)
+                continue;
+            var boundary = selected ?? scope._organization;
+            if (boundary.HasValue)
+            {
+                if (scope._allowedOrganizations == null || scope._allowedOrganizations.Contains(boundary.Value))
+                    organizations.Add(boundary);
+            }
+            else if (scope._allowedOrganizations == null)
+                return [null];
+            else
+                foreach (var id in scope._allowedOrganizations) organizations.Add(id);
+        }
+        return organizations.ToArray();
+    }
+}

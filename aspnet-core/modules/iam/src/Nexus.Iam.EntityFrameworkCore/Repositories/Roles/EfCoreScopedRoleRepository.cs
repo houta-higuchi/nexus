@@ -1,0 +1,89 @@
+using Microsoft.EntityFrameworkCore;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Errors;
+using Nexus.Iam.Roles;
+using Volo.Abp;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity;
+using Volo.Abp.PermissionManagement;
+
+namespace Nexus.Iam.EntityFrameworkCore.Roles;
+
+public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransientDependency
+{
+    private readonly IDbContextProvider<IamDbContext> databases;
+
+    public EfCoreScopedRoleRepository(IDbContextProvider<IamDbContext> databases)
+    {
+        this.databases = databases;
+    }
+
+    public async Task<string> RoleNameAsync(Guid roleId, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<IdentityRole>().Where(r => r.Id == roleId).Select(r => r.Name).SingleOrDefaultAsync(ct)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+    }
+
+    public async Task AddAsync(ScopedRoleAssignment assignment, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        if (await db.ScopedRoleAssignments.AnyAsync(a => a.UserId == assignment.UserId &&
+            a.RoleId == assignment.RoleId && a.OrganizationId == assignment.OrganizationId && a.RevokedAt == null, ct))
+            throw new BusinessException(IamErrorCodes.DuplicateRecord);
+        db.ScopedRoleAssignments.Add(assignment);
+    }
+
+    private static IQueryable<ScopedRoleAssignment> Active(IamDbContext db, Guid userId) =>
+        from a in db.ScopedRoleAssignments
+        join m in db.UserMemberships on a.UserId equals m.UserId
+        join o in db.Organizations on a.OrganizationId equals o.Id
+        join r in db.Set<IdentityRole>() on a.RoleId equals r.Id
+        where a.UserId == userId && a.RevokedAt == null && o.Enabled && m.OrganizationIds.Contains(o.Id)
+        select a;
+
+    public async Task<List<ScopedRoleAssignment>> ListAsync(Guid userId, int page, int size, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await Active(db, userId).AsNoTracking().OrderBy(a => a.OrganizationId).ThenBy(a => a.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+    }
+
+    public async Task<ScopedRoleAssignment> GetAsync(Guid userId, Guid id, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.ScopedRoleAssignments.SingleOrDefaultAsync(a => a.Id == id && a.UserId == userId, ct)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+    }
+
+    public async Task<List<ScopedRoleAssignment>> DepartingAsync(Guid userId, Guid[] remaining, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.ScopedRoleAssignments.Where(a =>
+            a.UserId == userId && a.RevokedAt == null && !remaining.Contains(a.OrganizationId)).ToListAsync(ct);
+    }
+
+    public async Task<Dictionary<Guid, string>> OrganizationsAsync(Guid userId, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Organizations.Where(o => o.Enabled &&
+            db.UserMemberships.Any(m => m.UserId == userId && m.OrganizationIds.Contains(o.Id)))
+            .OrderBy(o => o.Name).ThenBy(o => o.Id).ToDictionaryAsync(o => o.Id, o => o.Name, ct);
+    }
+
+    public async Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var global = db.Set<IdentityUserRole>().Where(m => m.UserId == userId)
+            .Select(m => new { m.RoleId, OrganizationId = (Guid?)null });
+        var scoped = Active(db, userId).Select(a => new { a.RoleId, OrganizationId = (Guid?)a.OrganizationId });
+        var grants = from source in global.Concat(scoped)
+                     join r in db.Set<IdentityRole>() on source.RoleId equals r.Id
+                     join g in db.Set<PermissionGrant>() on r.Name equals g.ProviderKey
+                     where g.ProviderName == "R" && db.Applications.Any(app =>
+                         app.Enabled && g.Name.StartsWith(app.Code + "."))
+                     select new RoleScope(g.Name, source.OrganizationId, "", "", "", null);
+        return await grants.ToListAsync(ct);
+    }
+}

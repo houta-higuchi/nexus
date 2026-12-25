@@ -44,7 +44,11 @@ corepack pnpm dev  # http://localhost:5666
 - 本应用是独立 pnpm workspace 根，所有命令必须在 `apps/iam-admin` 下执行；不要在 Nexus 仓库根创建 pnpm workspace/lockfile。
 - 安装时 `postinstall` 会为 `vendor/vben` 生成 stub 产物；若清理过 `dist`，执行 `corepack pnpm -r run stub --if-present`。
 
-具备 IAM.Roles 时可在「角色管理」分别设置应用访问权和功能权限。同时具备 IAM.Users 时可在「用户管理」分配多个角色或清空。保存后下一次请求使用新授权，刷新页面重新加载菜单。详见[角色接口](../../aspnet-core/README.md)。
+「我的权限」默认列出本人全部有效权限的组织上限。点击任职组织只查看该组织的结果，点击「全部组织」恢复合并视图。选择只影响本页。
+
+同时具备 IAM.Users、IAM.Roles 和 IAM.Organizations 时，在「用户管理 → 组织角色」选择任职组织、角色并填写分配原因。「撤销分配」仅撤销选中来源。结束任职会撤销对应的组织角色，重新加入需要重新分配。系统管理员仅使用全局分配。参见[组织角色接口](../../aspnet-core/README.md#按组织分配角色)。
+
+具备 IAM.Roles 时可在「角色管理」分别设置应用访问权和功能权限。同时具备 IAM.Users 时可在「用户管理」分配多个全局角色或清空。保存后下一次请求使用新授权，刷新页面重新加载菜单。详见[角色接口](../../aspnet-core/README.md)。
 
 具备 IAM.Applications 时可在「业务应用」维护应用信息，具备 IAM.Clients 时可在「OAuth 客户端」为已注册的应用登记多个客户端。创建或轮换时请立即将密钥存入安全配置，关闭弹窗后无法再次查看。详见[应用与客户端接口](../../aspnet-core/README.md)。
 

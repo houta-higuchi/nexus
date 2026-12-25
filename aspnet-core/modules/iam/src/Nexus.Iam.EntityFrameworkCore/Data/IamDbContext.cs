@@ -3,6 +3,7 @@ using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Manifests;
 using Nexus.Iam.Organizations;
+using Nexus.Iam.Roles;
 using Nexus.Iam.Sessions;
 using Volo.Abp.EntityFrameworkCore;
 
@@ -12,6 +13,11 @@ public class IamDbContext : AbpDbContext<IamDbContext>
 {
     public IamDbContext(DbContextOptions<IamDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<ScopedRoleAssignment> ScopedRoleAssignments
+    {
+        get { return Set<ScopedRoleAssignment>(); }
     }
 
     public DbSet<UserMembership> UserMemberships
