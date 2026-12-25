@@ -30,4 +30,28 @@ public interface IProductAppService : IApplicationService
     [PermissionApi("IAM.Product.Combined", "组合查询", "IAM.Product.Combined")]
     [ResourceUse("Product", "Read", "List", new[] { "name", "quantity" }, "Browse", "Inspect")]
     Task<ProductPage> CombinedAsync(CancellationToken ct);
+
+    [OperationPermission("Create")]
+    [PermissionApi("IAM.Product.Create", "新增商品", "IAM.Product.Create")]
+    [ResourceUse("Product", "Create", "Target", new string[0], "Create", WriteFields = new[] { "name", "quantity" })]
+    Task CreateAsync(ProductInput input, CancellationToken ct);
+
+    [OperationPermission("Update")]
+    [PermissionApi("IAM.Product.Update", "修改商品", "IAM.Product.Update")]
+    [ResourceUse("Product", "Edit", "Save", new string[0], "Update", WriteFields = new[] { "quantity" })]
+    [ResourceUse("Product", "Read", "Visibility", new string[0], "Update")]
+    Task UpdateAsync(string name, ProductInput input, CancellationToken ct);
+
+    [OperationPermission("Transfer")]
+    [PermissionApi("IAM.Product.Transfer", "转移商品", "IAM.Product.Transfer")]
+    [ResourceUse("Product", "Transfer", "Source", new string[0], "Transfer")]
+    [ResourceUse("Product", "Transfer", "Target", new string[0], "Transfer", WriteFields = new[] { "organizationId" })]
+    [ResourceUse("Product", "Read", "Visibility", new string[0], "Transfer")]
+    Task TransferAsync(string name, ProductInput input, CancellationToken ct);
+
+    [OperationPermission("Delete")]
+    [PermissionApi("IAM.Product.Delete", "删除商品", "IAM.Product.Delete")]
+    [ResourceUse("Product", "Delete", "Original", new string[0], "Delete")]
+    [ResourceUse("Product", "Read", "Visibility", new string[0], "Delete")]
+    Task DeleteAsync(string name, CancellationToken ct);
 }

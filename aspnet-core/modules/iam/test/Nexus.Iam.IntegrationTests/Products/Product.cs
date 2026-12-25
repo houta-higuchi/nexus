@@ -6,9 +6,9 @@ namespace Nexus.Iam.IntegrationTests.Products;
 internal sealed class Product
 {
     private readonly string _name;
-    private readonly Guid _organizationId;
+    private Guid _organizationId;
     private readonly Guid _ownerId;
-    private readonly int _quantity;
+    private int _quantity;
     private readonly Guid? _tenantId;
 
     public Product(string name, Guid organizationId, Guid ownerId, int quantity, Guid? tenantId = null)
@@ -22,9 +22,14 @@ internal sealed class Product
 
     [PermissionField("name", "ordinary")]
     public string Name { get { return _name; } }
+    [PermissionField("organizationId", "controlled")]
     public Guid OrganizationId { get { return _organizationId; } }
     public Guid OwnerId { get { return _ownerId; } }
     public Guid? TenantId { get { return _tenantId; } }
     [PermissionField("quantity", "ordinary")]
     public int Quantity { get { return _quantity; } }
+
+    public void SetQuantity(int quantity) => _quantity = quantity;
+
+    public void Transfer(Guid organizationId) => _organizationId = organizationId;
 }

@@ -32,4 +32,18 @@ public class ProductController : ControllerBase, IProductAppService
 
     [HttpGet("combined")]
     public Task<ProductPage> CombinedAsync(CancellationToken ct) => service.CombinedAsync(ct);
+
+    [HttpPost]
+    public Task CreateAsync([FromBody] ProductInput input, CancellationToken ct) => service.CreateAsync(input, ct);
+
+    [HttpPut("{name}")]
+    public Task UpdateAsync(string name, [FromBody] ProductInput input, CancellationToken ct) =>
+        service.UpdateAsync(name, input, ct);
+
+    [HttpPost("{name}/transfer")]
+    public Task TransferAsync(string name, [FromBody] ProductInput input, CancellationToken ct) =>
+        service.TransferAsync(name, input, ct);
+
+    [HttpDelete("{name}")]
+    public Task DeleteAsync(string name, CancellationToken ct) => service.DeleteAsync(name, ct);
 }
