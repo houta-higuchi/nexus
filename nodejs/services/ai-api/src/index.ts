@@ -81,3 +81,4 @@ export { createAgentModel } from './model.js';
 export { createAssistantApp } from './assistant.js';
 export { assistantSession } from './session.js';
 export { createAdminApp } from './admin.js';
+export { catalogToolChat } from './catalog-tools.js';

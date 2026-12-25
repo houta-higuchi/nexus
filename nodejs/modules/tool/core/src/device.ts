@@ -1,5 +1,5 @@
 import { Ajv } from 'ajv';
-import type { Invocation, LocalTool } from './catalog.js';
+import type { Invocation, LocalTool } from './types.js';
 
 interface Query {
   code: string;
@@ -53,6 +53,10 @@ export async function syntheticDevices(query: Query, invocation: Invocation) {
 
 export function deviceQuery(query = syntheticDevices): LocalTool {
   return {
+    sample: {
+      input: { code: 'E001', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z' },
+      resources: ['E001'],
+    },
     definition: {
       name: 'device_query', version: '1', permission: 'device.read', risk: 1,
       displayName: '合成设备温度查询', category: 'device', source: 'synthetic',

@@ -1,10 +1,10 @@
 import {
-  Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
+  BadRequestException, Body, ConflictException, HttpCode, Post, Controller, ForbiddenException, Get, Inject, Injectable, Module, Req,
   ServiceUnavailableException, UnauthorizedException, UseGuards, type ExecutionContext,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { createToolCatalog } from '@nexus/tool-core';
+import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
 import type { FastifyRequest } from 'fastify';
 
 type Principal = { sub: string; permissions: readonly string[] };
@@ -37,6 +37,23 @@ class AdminGuard {
 @UseGuards(AdminGuard)
 class AdminController {
   constructor(@Inject('ToolCatalog') private readonly catalog: Catalog) {}
+
+  @Get('tools/releases')
+  releases(@Req() request: Request) {
+    const result = this.catalog.releases(request.principal);
+    if (!result) throw new ForbiddenException();
+    return result;
+  }
+
+  @Post('tools/releases')
+  @HttpCode(200)
+  async release(@Req() request: Request, @Body() body: unknown) {
+    if (!isReleaseCommand(body)) throw new BadRequestException();
+    const result = await this.catalog.release(request.principal, body);
+    if (result === 'forbidden') throw new ForbiddenException();
+    if (result === 'conflict') throw new ConflictException();
+    return { revision: body.revision + 1 };
+  }
 
   @Get('tools')
   tools(@Req() request: Request) {

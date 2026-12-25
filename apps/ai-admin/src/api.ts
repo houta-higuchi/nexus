@@ -1,4 +1,19 @@
+export type ReleaseAction = 'test' | 'review' | 'publish' | 'rollback' | 'disable';
+
+export interface Release {
+  name: string;
+  version: string;
+  permission: string;
+  revision: number;
+  tested: boolean;
+  reviewed: string | null;
+  rollback: boolean;
+  history: { actor: string; revision: number; action: ReleaseAction; at: string; binding?: string }[];
+  bindings: { id: string; label: string; assistants: string[]; maxRisk: number }[];
+}
+
 export interface ToolEntry {
+  release?: Release;
   name: string;
   displayName: string;
   version: string;
@@ -15,7 +30,24 @@ export async function getToolDirectory() {
   const response = await fetch('/api/ai-admin/tools', { cache: 'no-store' });
   if (response.status === 401 || response.status === 403) return response.status;
   if (!response.ok) throw Error('目录读取失败');
-  return await response.json() as ToolEntry[];
+  const tools = await response.json() as ToolEntry[];
+  const policy = await fetch('/api/ai-admin/tools/releases', { cache: 'no-store' });
+  if (policy.status === 403) return tools;
+  if (policy.status === 401) return policy.status;
+  if (!policy.ok) throw Error('发布状态读取失败');
+  const releases = await policy.json() as Release[];
+  for (const tool of tools) {
+    tool.release = releases.find(item => item.name === tool.name && item.version === tool.version);
+  }
+  return tools;
+}
+
+export async function changeToolRelease({ name, version, revision }: Release, action: ReleaseAction, binding?: string) {
+  const response = await fetch('/api/ai-admin/tools/releases', {
+    method: 'POST', headers: { 'X-Nexus-CSRF': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, version, revision, action, binding }),
+  });
+  return response.status;
 }
 
 export async function signOut() {

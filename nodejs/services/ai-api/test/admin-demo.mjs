@@ -1,15 +1,21 @@
 // 仅显式启动的本机回环测试 BFF，使用独立 Cookie 与合成身份。
 import { randomUUID } from 'node:crypto';
 import { createAdminApp } from '@nexus/ai-api';
-import { createToolCatalog, deviceQuery } from '@nexus/tool-core';
+import { createToolCatalog, deviceQuery, openLocalToolRegistry } from '@nexus/tool-core';
 
 const accounts = new Map([
-  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read']],
+  ['admin', ['AiAdmin.Access', 'AiAdmin.Tools.Read', 'AiAdmin.Tools.Manage']],
   ['user', ['Assistant.Access']],
 ]);
 const sessions = new Map();
-const catalog = createToolCatalog();
 const grant = { tenantId: 'factory', subjectId: 'PRIVATE_USER', assistantId: 'repair', maxRisk: 1 };
+const registry = process.env.AI_TOOL_DEMO_DB
+  ? openLocalToolRegistry(process.env.AI_TOOL_DEMO_DB, 'admin-demo')
+  : undefined;
+const catalog = createToolCatalog(Date.now, {
+  registry,
+  bindings: [{ id: 'repair-team', label: '维修助手 · 维修组', grants: [grant] }],
+});
 const device = deviceQuery();
 device.definition.description = 'PRIVATE_CREDENTIAL';
 catalog.deploy(device);
@@ -36,6 +42,13 @@ const app = await createAdminApp({
   },
 });
 const server = app.getHttpAdapter().getInstance();
+if (registry) {
+  const heartbeat = setInterval(() => catalog.heartbeat(), 10_000);
+  server.addHook('onClose', async () => {
+    clearInterval(heartbeat);
+    registry.close();
+  });
+}
 server.addHook('onRequest', async (req, res) => {
   const { host, cookie, origin } = req.headers;
   if (!/^127\.0\.0\.1:\d+$/.test(host) || (req.method !== 'GET' &&
