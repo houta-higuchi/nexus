@@ -66,6 +66,8 @@
 
 工厂、项目和客户选项通过 `listPermissionOptions` 调用所属模块的可信提供者。请求带字段、资源、搜索条件、游标和管理委派凭据，结果为可管理的标识与名称。保存前复核选项资格，停用、缺失和越界引用不得放大许可。IAM 只保存引用及必要展示信息，不复制业务关系全量明细。
 
+当前同宿主按[业务选项与项目成员](data-permission.md#业务选项与项目成员)接入。资源清单的 `projectId`、`organizationId` 使用 `id` 类型，字段的 `provider` 必须列入模块的 `providers`。宿主通过[公开提供者契约](../../../aspnet-core/framework/src/Nexus.Application.Contracts/Authorization/IPermissionOptionProvider.cs)注册本地适配器，按应用、模块、资源、字段与提供者编码匹配。主体、租户和委派组织由 IAM 传入，不接受浏览器指定提供者、凭证或回调。隔离商品宿主使用本地适配器，跨宿主的 HTTP 提供者协议保留在 [OpenAPI](openapi.yaml)。
+
 以下 [PermissionChanged 变更通知](openapi.yaml) 仅携带更新索引。
 
 ```json

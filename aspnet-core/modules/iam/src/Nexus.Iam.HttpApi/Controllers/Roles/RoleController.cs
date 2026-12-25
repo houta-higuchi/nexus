@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Roles;
 using Volo.Abp;
@@ -24,6 +25,10 @@ public class RoleController : AbpControllerBase, IRoleAppService
     [HttpGet("roles/{id:guid}/features/{application}")]
     public Task<RoleFeaturesDto> GetFeaturesAsync(Guid id, string application, CancellationToken ct) =>
         service.GetFeaturesAsync(id, application, ct);
+
+    [HttpPost("roles/{id:guid}/features/{application}/options")]
+    public Task<PermissionOptionsDto> GetOptionsAsync(Guid id, string application, [FromBody] PermissionOptionInput input,
+        CancellationToken ct) => service.GetOptionsAsync(id, application, input, ct);
 
     [HttpPut("roles/{id:guid}/features/{application}")]
     public Task UpdateFeaturesAsync(Guid id, string application, [FromBody] UpdateFeaturesInput input, CancellationToken ct) =>

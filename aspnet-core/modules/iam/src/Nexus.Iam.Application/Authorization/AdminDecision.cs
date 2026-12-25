@@ -12,6 +12,7 @@ namespace Nexus.Iam.Authorization;
 [ExposeServices(typeof(IAdminDecision))]
 public sealed class AdminDecision : IAdminDecision, ITransientDependency
 {
+    private readonly BusinessOptions business;
     private readonly MandatoryPlans mandatory;
     private readonly TimeProvider clock;
     private readonly IScopedRoleRepository scoped;
@@ -23,8 +24,9 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
 
     public AdminDecision(ApplicationAccess access, IRoleRepository roles, IManifestRepository manifests,
         IScopedRoleRepository scoped, ICurrentTenant tenant, IOrganizationRepository organizations, TimeProvider clock,
-        MandatoryPlans mandatory)
+        MandatoryPlans mandatory, BusinessOptions business)
     {
+        this.business = business;
         this.mandatory = mandatory;
         this.clock = clock;
         this.scoped = scoped;
@@ -72,7 +74,9 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             var names = RoleScope.PolicyNames(sources, "IAM");
             var policies = (await roles.PoliciesAsync("IAM", ct, names))
                 .ToDictionary(p => p.Scope, p => new RowCondition(p.Read()));
-            if (policies.Count != names.Length) return null;
+            if (policies.Count != names.Length ||
+                !await business.IsCurrentAsync(active.Single(m => m.Module == moduleName), api, sources, policies, ct))
+                return null;
             var limits = mandatory.Bind("IAM", moduleName, module, await roles.MandatoryAsync("IAM", moduleName, ct));
             return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
                 sources, context, policies, limits);

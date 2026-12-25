@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import type { RowPolicy } from '#/api/role-features';
+import type { FeatureTarget, RoleFeatures, RowPolicy } from '#/api/role-features';
 
 import { group } from '../config/conditions';
 import ConditionGroupEditor from './ConditionGroupEditor.vue';
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ policies: RowPolicy[] }>();
+const props = defineProps<{
+  policies: RowPolicy[];
+  options: NonNullable<RoleFeatures['businessOptions']>;
+  target?: FeatureTarget;
+}>();
 const model = defineModel<RowPolicy>();
 
 function edit(value: string) {
@@ -30,7 +34,7 @@ function edit(value: string) {
           :value="model.name" @input="model = { ...model, name: ($event.target as HTMLInputElement).value }" />
         <p>请在下方至少一个用途范围选择「本次新建的策略」。</p>
       </template>
-      <ConditionGroupEditor :model-value="model.condition" :depth="1"
+      <ConditionGroupEditor :options="options" :target="target" :model-value="model.condition" :depth="1"
         @update:model-value="model = { ...model!, condition: $event }" />
     </template>
   </div>

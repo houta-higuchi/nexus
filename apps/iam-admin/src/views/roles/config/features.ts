@@ -1,4 +1,4 @@
-import type { FeatureRule, RoleFeatures, RowPolicy } from '#/api/role-features';
+import type { FeatureRule, FeatureTarget, RoleFeatures, RowPolicy } from '#/api/role-features';
 import type { FormConfig, FormSchema, ModalConfig } from '#/hooks';
 
 import { markRaw } from 'vue';
@@ -11,7 +11,8 @@ export const featureModal = {
 } satisfies ModalConfig;
 
 export function featureForm(available: Record<string, string>, keys: string[],
-  readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = [], writeOptions: string[] = []): FormConfig {
+  readOptions: RoleFeatures['readOptions'] = {}, policies: RowPolicy[] = [], writeOptions: string[] = [],
+  options: RoleFeatures['businessOptions'] = {}, target?: FeatureTarget): FormConfig {
   const ranges = keys.map((key, index): FormSchema => ({
     component: 'Select',
     componentProps: {
@@ -65,7 +66,7 @@ export function featureForm(available: Record<string, string>, keys: string[],
       ] },
     }, ...(keys.length ? [{
       component: markRaw(PolicyEditor),
-      componentProps: { policies },
+      componentProps: { policies, options, target },
       fieldName: 'policy',
       label: '共享条件组',
     } satisfies FormSchema] : []), ...ranges, ...fields, ...(writeOptions.length ? [{

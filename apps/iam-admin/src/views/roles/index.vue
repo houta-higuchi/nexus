@@ -77,13 +77,15 @@ const applications = computed(() => options.value
   .filter(code => code.endsWith('.Access'))
   .map(code => ({ value: code.slice(0, -'.Access'.length) })));
 const catalog = ref<RoleFeatures>();
+const optionTarget = ref<FeatureTarget>();
 const featureError = ref('');
 const contributionKeys = computed(() => Object.keys(catalog.value?.contributions ?? {}));
 const fieldKeys = computed(() => Object.keys(catalog.value?.readOptions ?? {}));
 type FeatureValues = { policy?: RowPolicy; features: string[]; machineSubjects: string[]; writes: string[] } & Partial<Record<`scope${number}` | `read${number}`, string>>;
 const [FeatureForm, featureFormApi] = useForm<FeatureValues>(
   computed(() => featureForm(catalog.value?.available ?? {}, contributionKeys.value,
-    catalog.value?.readOptions, catalog.value?.policies, catalog.value?.writeOptions)),
+    catalog.value?.readOptions, catalog.value?.policies, catalog.value?.writeOptions,
+    catalog.value?.businessOptions, optionTarget.value)),
 );
 const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
   async onOpened(scope) {
@@ -128,7 +130,7 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
       const policy = values.policy;
       const name = policy?.name.trim();
       if (policy && (!name || !validGroup(policy.condition))) {
-        featureError.value = '请填写名称、日期和所有条件组，节点总数最多 64 个。';
+        featureError.value = '请填写名称、日期、业务选项和所有条件组，节点总数最多 64 个。';
         return;
       }
       if (policy?.version === 0 && state.policies?.some(item => item.name === name)) {
@@ -175,6 +177,7 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
 
 function showFeatures(role: Role | FeatureTarget) {
   const target = { id: role.id, name: role.name, application: application.value };
+  optionTarget.value = target;
   catalog.value = undefined;
   featureError.value = '';
   featureModalApi.setState({ title: `业务功能 · ${role.name} · ${application.value}` });

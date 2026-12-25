@@ -10,6 +10,8 @@ public sealed class ProductDatabase : DbContext
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<ProjectMembership>().HasKey(m => new { m.UserId, m.ProjectId });
+
         var customers = model.Entity<OrderingCustomer>();
         customers.HasKey(c => c.Id);
         customers.Property(c => c.Name);
@@ -41,6 +43,7 @@ public sealed class ProductDatabase : DbContext
         products.Property<uint>("Version").IsRowVersion();
         products.Property(p => p.OrganizationId);
         products.Property(p => p.OwnerId);
+        products.Property(p => p.ProjectId);
         products.Property(p => p.Level);
         products.Property(p => p.Quantity);
         products.Property(p => p.TenantId);

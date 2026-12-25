@@ -4,6 +4,7 @@ using Nexus.Application.Authorization;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Manifests;
 using Nexus.Iam.Roles;
+using Volo.Abp.Authorization;
 
 namespace Nexus.Iam.Authorization;
 
@@ -26,6 +27,7 @@ internal sealed class RowGrants : HashSet<string>
             .Select(key => key[4..]).ToHashSet(StringComparer.Ordinal);
         if (!FeatureRule.Allows(api, operation, features)) return null;
         var plans = new Dictionary<(string, string, string), Expression<Func<Guid, Guid, bool>>>();
+        var projectPlans = new Dictionary<(string, string, string), Expression<Func<Guid, Guid, Guid, bool, bool>>>();
         var writes = new Dictionary<(string, string, string), string[]>();
         var fields = new Dictionary<(string, string, string), FieldPlan>();
         var previewFields = new Dictionary<(string, string, string, string), FieldPlan>();
@@ -44,6 +46,7 @@ internal sealed class RowGrants : HashSet<string>
             var key = (use.Resource, use.Action, use.Purpose);
             var plan = Compile(api, declared, use.ReadFields);
             plans.Add(key, plan.Rows);
+            if (plan.Related != null) projectPlans.Add(key, plan.Related);
             fields.Add(key, plan.Fields);
             if (!declared.TryGetProperty("previewOperations", out var operations)) continue;
             var hints = new Dictionary<string, Func<Guid, Guid, bool>>();
@@ -75,12 +78,13 @@ internal sealed class RowGrants : HashSet<string>
             .ToDictionary(r => r.GetProperty("code").GetString()!, r => r.GetProperty("parent").GetString()!);
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
             selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory,
-            previewFields: previewFields));
+            previewFields: previewFields, projectPlans: projectPlans));
 
-        (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields) Compile(JsonElement target,
+        (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields, Expression<Func<Guid, Guid, Guid, bool, bool>>? Related) Compile(JsonElement target,
             JsonElement declared, string[] readFields)
         {
-            var ranges = new Dictionary<string, Expression<Func<Guid, Guid, bool>>>();
+            var ranges = new Dictionary<string, Expression<Func<Guid, Guid, Guid, bool, bool>>>();
+            var needsProject = false;
             var reads = new Dictionary<string, FieldPlan>();
             var definitions = RoleFeatures.Fields(module, declared).ToArray();
             var readable = definitions.Where(f => readFields.Contains(f.Code)).ToArray();
@@ -92,6 +96,17 @@ internal sealed class RowGrants : HashSet<string>
                 if (!features.Contains(feature)) continue;
                 var scope = RoleFeatures.ScopeKey(feature, target.GetProperty("operation").GetString()!, declared);
                 var matches = sources.Where(s => s.Range("IAM:" + feature, scope) != null).ToArray();
+                foreach (var source in matches)
+                {
+                    if (!policies.TryGetValue(source.Range("IAM:" + feature, scope)!, out var condition)) continue;
+                    if (condition.RequiresMembership)
+                    {
+                        var resource = module.GetProperty("resources").EnumerateArray().Single(r =>
+                            r.GetProperty("code").GetString() == declared.GetProperty("resource").GetString());
+                        if (!BusinessOptions.MemberDeclared(resource)) throw new AbpAuthorizationException();
+                    }
+                    needsProject |= condition.RequiresProject;
+                }
                 ranges.Add(feature, Range(actor, selected, feature, scope, matches, context, policies));
                 var plan = FieldPlan.Empty;
                 foreach (var source in matches)
@@ -110,15 +125,23 @@ internal sealed class RowGrants : HashSet<string>
             }
             var organization = Expression.Parameter(typeof(Guid), "organization");
             var owner = Expression.Parameter(typeof(Guid), "owner");
-            var result = Evaluate(target.GetProperty("linkedFeatures"), features, ranges, reads, organization, owner);
-            return (Expression.Lambda<Func<Guid, Guid, bool>>(result.Rows, organization, owner), result.Fields);
+            var project = Expression.Parameter(typeof(Guid), "project");
+            var member = Expression.Parameter(typeof(bool), "member");
+            var result = Evaluate(target.GetProperty("linkedFeatures"), features, ranges, reads, organization, owner,
+                needsProject ? project : Expression.Constant(Guid.Empty), needsProject ? member : Expression.Constant(false));
+            if (!needsProject)
+                return (Expression.Lambda<Func<Guid, Guid, bool>>(result.Rows, organization, owner), result.Fields, null);
+
+            // Paths without a project adapter (legacy predicates, writes and previews) cannot inherit this grant.
+            var related = Expression.Lambda<Func<Guid, Guid, Guid, bool, bool>>(result.Rows, organization, owner, project, member);
+            return ((_, _) => false, result.Fields, related);
         }
     }
 
-    private static Expression<Func<Guid, Guid, bool>> Range(Guid actor, Guid? selected, string feature, string key,
+    private static Expression<Func<Guid, Guid, Guid, bool, bool>> Range(Guid actor, Guid? selected, string feature, string key,
         IEnumerable<RoleScope> sources, RowContext context, Dictionary<string, RowCondition> policies)
     {
-        var conditions = new List<Expression<Func<Guid, Guid, bool>>>();
+        var conditions = new List<Expression<Func<Guid, Guid, Guid, bool, bool>>>();
         var all = false;
         var self = false;
         var allowed = new HashSet<Guid>();
@@ -140,32 +163,32 @@ internal sealed class RowGrants : HashSet<string>
                     else allowed.UnionWith(context.Subtree(root));
                     break;
                 case string _ when policies.TryGetValue(scope, out var condition):
-                    conditions.Add(condition.Bind(context, root));
+                    conditions.Add(condition.BindProject(context, root));
                     break;
             }
         }
         var organizations = allowed.ToArray();
         var personalRows = owned.ToArray();
-        Expression<Func<Guid, Guid, bool>> preset = (org, owner) => all || Enumerable.Contains(organizations, org)
+        Expression<Func<Guid, Guid, Guid, bool, bool>> preset = (org, owner, _, _) => all || Enumerable.Contains(organizations, org)
             || owner == actor && (self || Enumerable.Contains(personalRows, org));
         if (conditions.Count == 0) return preset;
         var organization = preset.Parameters[0];
-        var matches = conditions.Select(rule => (Expression)Expression.Invoke(rule, organization, preset.Parameters[1]))
+        var matches = conditions.Select(rule => (Expression)Expression.Invoke(rule, preset.Parameters))
             .Aggregate(Expression.OrElse);
         if (selected.HasValue)
             matches = Expression.AndAlso(Expression.Equal(organization, Expression.Constant(selected.Value)), matches);
-        return Expression.Lambda<Func<Guid, Guid, bool>>(Expression.OrElse(preset.Body, matches), preset.Parameters);
+        return Expression.Lambda<Func<Guid, Guid, Guid, bool, bool>>(Expression.OrElse(preset.Body, matches), preset.Parameters);
     }
 
     // Preserve gate-only paths separately. They can satisfy a sibling's AND, never grant rows by themselves.
     private static (bool Gate, Expression Rows, FieldPlan Fields) Evaluate(JsonElement rule, HashSet<string> features,
-        Dictionary<string, Expression<Func<Guid, Guid, bool>>> ranges, Dictionary<string, FieldPlan> reads,
-        ParameterExpression org, ParameterExpression owner)
+        Dictionary<string, Expression<Func<Guid, Guid, Guid, bool, bool>>> ranges, Dictionary<string, FieldPlan> reads,
+        params Expression[] row)
     {
         if (rule.ValueKind == JsonValueKind.String)
         {
             var feature = rule.GetString()!;
-            if (ranges.TryGetValue(feature, out var range)) return (false, Expression.Invoke(range, org, owner), reads[feature]);
+            if (ranges.TryGetValue(feature, out var range)) return (false, Expression.Invoke(range, row), reads[feature]);
             return (features.Contains(feature), Expression.Constant(false), FieldPlan.Empty);
         }
 
@@ -175,7 +198,7 @@ internal sealed class RowGrants : HashSet<string>
         Expression rows = Expression.Constant(false);
         foreach (var child in rule.GetProperty("children").EnumerateArray())
         {
-            var branch = Evaluate(child, features, ranges, reads, org, owner);
+            var branch = Evaluate(child, features, ranges, reads, row);
             if (!and || gate && branch.Gate) fields = fields.Union(branch.Fields);
             else if (gate) fields = branch.Fields;
             else if (!branch.Gate) fields = fields.Intersect(branch.Fields);

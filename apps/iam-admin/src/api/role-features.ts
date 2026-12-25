@@ -5,7 +5,11 @@ export type FeatureRule = string | {
   operator: 'and' | 'or';
 };
 
+export type BusinessField = 'organizationId' | 'projectId';
+
 export type Comparison =
+  | { type: 'relation'; name: 'projectMember' }
+  | { type: 'comparison'; field: BusinessField; operator: 'eq'; value: string }
   | { type: 'comparison'; field: 'owner'; operator: 'eq'; binding: 'currentUser' }
   | { type: 'comparison'; field: 'organization'; operator: 'eq' | 'in'; binding: 'assignment' | 'factory' | 'primary' }
   | { type: 'comparison'; field: 'businessDate'; operator: 'eq' | 'ge' | 'le'; value: string };
@@ -22,6 +26,7 @@ export interface RowPolicy {
 }
 
 export interface RoleFeatures {
+  businessOptions?: Record<string, (BusinessField | 'projectMember')[]>;
   policies?: RowPolicy[];
   apis: {
     code: string;
@@ -61,4 +66,16 @@ export function updateRoleFeatures(target: FeatureTarget, revision: string,
   features: string[], scopes?: Record<string, string>, machineSubjects?: string[],
   reads?: Record<string, string>, policy?: RowPolicy, writes?: string[]) {
   return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects, reads, policy, writes });
+}
+
+export interface BusinessOption {
+  code: string;
+  name: string;
+}
+
+export function searchBusinessOptions(target: FeatureTarget, scope: string,
+  field: BusinessField, search: string, cursor?: string) {
+  return adminApi<{ items: BusinessOption[]; nextCursor?: string }>(
+    path(target) + '/options', 'POST', { scope, field, search, cursor, limit: 20 },
+  );
 }
