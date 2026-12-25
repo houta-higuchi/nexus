@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 interface FileRef { fileId: string; versionId: string }
-interface TextSource extends FileRef {
+export interface TextSource extends FileRef {
   title: string;
   parser: string;
   parseId: string;
@@ -47,6 +47,23 @@ export class EvidenceBook {
       fingerprint: createHash('sha256').update(source.excerpt).digest('hex'),
     });
     return { evidenceId, excerpt: source.excerpt };
+  }
+
+  verifyForStorage(draft: string) {
+    const claims = this.verify(draft);
+    const ids = new Set(claims.flatMap(c => c.evidenceIds));
+    const sources = [...this.entries].filter(([id]) => ids.has(id));
+    return { claims, sources };
+  }
+
+  restore(sources: ReturnType<EvidenceBook['verifyForStorage']>['sources']) {
+    this.entries.clear();
+    for (const [id, entry] of sources) {
+      if (entry.runId === this.runId && this.files.some(f =>
+        f.fileId === entry.source.fileId && f.versionId === entry.source.versionId)) {
+        this.entries.set(id, entry);
+      }
+    }
   }
 
   locate(evidenceId: string) {

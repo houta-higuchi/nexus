@@ -1,3 +1,4 @@
+import type { FileInput } from './processing.js';
 import { createHash } from 'node:crypto';
 
 interface TextFile {
@@ -32,3 +33,13 @@ export const sampleManual = parseText(
   { fileId: 'sample-manual', versionId: 'v3', title: '合成设备手册' },
   '温度报警阈值\nE002 上限为 85℃。\nE001 上限为 75℃。',
 );
+
+export const textParser = {
+  revision: 'text-lines-v1',
+  parse({ fileId, versionId, title, type, bytes }: FileInput) {
+    if (type !== 'text/plain' || !(bytes instanceof Uint8Array) || bytes.length > 1_048_576) {
+      throw new Error('文本格式或大小不符合要求');
+    }
+    return parseText({ fileId, versionId, title }, new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  },
+};

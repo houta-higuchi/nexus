@@ -3,7 +3,7 @@ import type { ReadTasks } from './tasks.js';
 export { ChatError };
 
 import type { LaunchFile, Version, syntheticLaunches } from './launch.js';
-export { EvidenceBook, alarmInference, type VerifiedClaim } from './evidence.js';
+export { EvidenceBook, alarmInference, type VerifiedClaim, type TextSource } from './evidence.js';
 export { syntheticLaunches } from './launch.js';
 export { queryProgress } from './query.js';
 import { randomUUID } from 'node:crypto';
@@ -152,10 +152,15 @@ export function personalChat(
         row = { owner: userId, conversationId, assistantId, temporary, runs: new Map(), queue: [], rejected: 0 };
         conversations.set(conversationId, row);
       }
+      if (data.launched) {
+        if (!launches || data.scope.mode !== 'selectedOnly') throw new ChatError(403);
+        try { row.launchFiles = launches.resolve(user.sub, data.scope.files); }
+        catch { throw new ChatError(403); }
+      }
       let run = runs.get(runId);
       if (!run) {
-        run = new Run(conversationId, data.fingerprint ?? '', data.text, data.model, data.scope, data.parentMessageId);
-        Object.assign(run.ref, { runId, inputMessageId: data.inputMessageId });
+        run = new Run(conversationId, data.fingerprint ?? '', data.text, data.model, data.scope,
+          data.parentMessageId, undefined, { runId, inputMessageId: data.inputMessageId });
         row.runs.set(requestId, run);
         runs.set(runId, run);
       }
@@ -249,14 +254,14 @@ export function personalChat(
     if (!execute || runs.size >= 5000 || previous.length >= 200) throw new ChatError(503);
 
     const question = { userId: user.sub, assistantId: row.assistantId, temporary: row.temporary, text, model, scope };
-    const calls = scope.mode === 'knowledgeBases' ? undefined : tasks?.plan(question);
+    const calls = scope.mode === 'knowledgeBases' ? undefined : tasks?.plan({ ...question, launched: !!row.launchFiles });
     // 单进程同步占用会话并登记幂等映射，再启动异步模型。
     const run = new Run(id, fingerprint, text, model, scope, parentMessageId, knowledgeMembers);
     row.runs.set(requestId, run);
     runs.set(run.ref.runId, run);
     if (calls && tasks) {
       run.accepted = tasks.store.submit({
-        ...question, ...run.ref, requestId, conversationId: id, parentMessageId, calls, fingerprint,
+        ...question, ...run.ref, launched: !!row.launchFiles, requestId, conversationId: id, parentMessageId, calls, fingerprint,
       }).then(() => run.ref).catch(error => {
         row.runs.delete(requestId);
         runs.delete(run.ref.runId);
