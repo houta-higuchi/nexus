@@ -42,3 +42,7 @@ node --test --test-isolation=none packages/file-access/test/*.test.mjs packages/
 ```
 
 在 apps/ai-assistant 执行 `pnpm typecheck`、`pnpm build`、`node --test --test-name-pattern 从同版引用 test/tasks.test.mjs` 和 `node --test --test-name-pattern T16 test/tasks.test.mjs`。
+
+### 合并复验
+
+合入 `cfd4414` 后保留应用说明中的个人记忆与里程碑回归两节。重新冻结安装 Node 依赖，按上文复查 ai-api 构建、类型和依赖规则，执行 `node --test --test-isolation=none services/ai-api/test/{file-reads,latest,controls,tasks,memory}.test.mjs`，27 项通过。应用类型和构建通过，`node --test --test-concurrency=1 --test-name-pattern 'T16|从同版引用' test/tasks.test.mjs` 两项通过，无跳过。复核四份 Markdown 的 39 条本地链接均可解析。
