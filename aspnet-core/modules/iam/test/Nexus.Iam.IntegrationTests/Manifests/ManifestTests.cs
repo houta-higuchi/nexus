@@ -21,7 +21,7 @@ public sealed class ManifestTests
     {
     }
 
-    private static HttpClient Publisher(AdminFixture fixture, string name, string module, string application = "Shop")
+    internal static HttpClient Publisher(AdminFixture fixture, string name, string module, string application = "Shop")
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var key = $"Authorization:Publishers:{name}:";

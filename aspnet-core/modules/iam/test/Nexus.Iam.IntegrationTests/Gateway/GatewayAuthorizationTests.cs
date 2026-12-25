@@ -182,7 +182,7 @@ public sealed class GatewayAuthorizationTests
         Task GetListAsync();
     }
 
-    private sealed class Target : IForwarderHttpClientFactory
+    internal sealed class Target : IForwarderHttpClientFactory
     {
         private readonly AdminFixture admin;
         public int BusinessRequests;

@@ -4,6 +4,9 @@ namespace Nexus.Iam.Roles;
 
 public interface IRoleRepository
 {
+    Task<RoleFeatures?> FeaturesAsync(Guid roleId, string application, CancellationToken ct);
+    Task AddAsync(RoleFeatures features);
+    Task<HashSet<string>> DirectFeaturesAsync(Guid userId, string application, CancellationToken ct);
     Task<bool> AllExistAsync(string[] requested, CancellationToken ct);
     Task<string[]> AccessNamesAsync(int offset, int count, CancellationToken ct);
     Task<bool> AllApplicationsExistAsync(string[] requested, CancellationToken ct);

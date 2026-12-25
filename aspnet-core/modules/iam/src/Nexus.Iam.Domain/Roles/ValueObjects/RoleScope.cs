@@ -35,6 +35,21 @@ public sealed class RoleScope
 
         foreach (var feature in permissions.Keys.ToArray())
         {
+            // Published features use an application namespace distinct from built-in permission names.
+            var separator = feature.IndexOf(':');
+            if (separator > 0)
+            {
+                var access = feature[..separator] + ApplicationGrants.AccessSuffix;
+                if (!permissions.TryGetValue(access, out var admitted)) permissions.Remove(feature);
+                else if (!admitted.Contains(null))
+                {
+                    var boundary = permissions[feature];
+                    var effective = boundary.Contains(null) ? admitted : boundary.Intersect(admitted).ToArray();
+                    if (effective.Length == 0) permissions.Remove(feature);
+                    else permissions[feature] = effective;
+                }
+                continue;
+            }
             if (feature.EndsWith(ApplicationGrants.AccessSuffix, StringComparison.Ordinal)) continue;
             if (!ApplicationGrants.Features.Contains(feature) ||
                 !permissions.ContainsKey(feature.Split('.')[0] + ApplicationGrants.AccessSuffix))

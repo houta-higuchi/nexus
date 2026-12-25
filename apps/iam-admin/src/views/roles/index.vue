@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import type { FeatureTarget, RoleFeatures } from '#/api/role-features';
+
+import { computed, nextTick, onMounted, ref } from 'vue';
 
 import { Page } from '@vben/common-ui';
-import { Alert, Button, Card, CheckboxGroup, Input, Modal, Popconfirm, Table, Tag } from 'ant-design-vue';
+import { Alert, Button, Card, CheckboxGroup, Input, Modal, Popconfirm, Select, Table, Tag } from 'ant-design-vue';
 
 import { adminApi, listAll } from '#/api/admin';
+import { getRoleFeatures, updateRoleFeatures } from '#/api/role-features';
+import { useForm, useModal } from '#/hooks';
+
+import { describeRule, featureForm, featureModal } from './config/features';
 
 interface Role {
   id: string;
@@ -65,6 +71,62 @@ async function save(remove?: string) {
   }
 }
 
+const application = ref('IAM');
+const applications = computed(() => options.value
+  .filter(code => code.endsWith('.Access'))
+  .map(code => ({ value: code.slice(0, -'.Access'.length) })));
+const catalog = ref<RoleFeatures>();
+const featureError = ref('');
+const [FeatureForm, featureFormApi] = useForm<{ features: string[] }>(
+  computed(() => featureForm(catalog.value?.available ?? {})),
+);
+const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
+  async onOpened(scope) {
+    const target = scope.getData();
+    if (!target) return;
+    try {
+      await featureFormApi.resetForm();
+      if (!scope.isCurrent()) return;
+      const state = await getRoleFeatures(target);
+      if (!scope.isCurrent()) return;
+      catalog.value = state;
+      await nextTick();
+      if (!scope.isCurrent()) return;
+      await featureFormApi.setValues({ features: [...state.features] });
+      scope.setState({ confirmDisabled: !Object.keys(state.available).length });
+    } catch (e) {
+      if (scope.isCurrent()) featureError.value = (e as Error).message;
+      throw e;
+    }
+  },
+  async onConfirm(scope) {
+    const target = scope.getData();
+    const values = await featureFormApi.validateAndGetValues();
+    if (!scope.isCurrent() || !target || !catalog.value || !values) return;
+    featureError.value = '';
+    try {
+      await updateRoleFeatures(target, catalog.value.revision, values.features);
+    } catch (e) {
+      if (scope.isCurrent()) featureError.value = (e as Error).message;
+      return;
+    }
+    await scope.close();
+  },
+});
+
+function showFeatures(role: Role | FeatureTarget) {
+  const target = { id: role.id, name: role.name, application: application.value };
+  catalog.value = undefined;
+  featureError.value = '';
+  featureModalApi.setState({ title: `业务功能 · ${role.name} · ${application.value}` });
+  featureModalApi.open(target);
+}
+
+function reloadFeatures() {
+  const target = featureModalApi.getData();
+  if (target) showFeatures(target);
+}
+
 onMounted(load);
 </script>
 
@@ -72,6 +134,9 @@ onMounted(load);
   <Page>
     <Card title="角色管理">
       <template #extra>
+        <label class="mr-3">业务功能所属应用
+          <Select v-model:value="application" class="ml-2 min-w-28" :options="applications" show-search />
+        </label>
         <Button type="primary" :disabled="!options.length || saving" @click="edit()">新增角色</Button>
       </template>
       <Alert v-if="error && !open" type="error" :message="error" />
@@ -82,6 +147,7 @@ onMounted(load);
           </template>
           <template v-if="column.key === 'actions' && record.name !== '系统管理员'">
             <Button type="link" @click="edit(record as Role)">授权</Button>
+            <Button type="link" @click="showFeatures(record as Role)">业务功能</Button>
             <Popconfirm title="删除角色并撤销所有成员的对应授权？" @confirm="save(record.id)">
               <Button type="link" danger>删除</Button>
             </Popconfirm>
@@ -89,6 +155,27 @@ onMounted(load);
         </template>
       </Table>
     </Card>
+    <FeatureModal>
+      <Alert v-if="featureError" type="error" :message="featureError">
+        <template #action>
+          <Button size="small" @click="reloadFeatures">重新读取并放弃修改</Button>
+        </template>
+      </Alert>
+      <p class="mb-3">应用访问权请在「授权」中单独配置。勾选功能不会改变内置权限。</p>
+      <FeatureForm />
+      <template v-if="catalog">
+        <p v-if="!Object.keys(catalog.available).length">此应用尚未发布业务功能。</p>
+        <h3 class="font-medium">关联入口（只读）</h3>
+        <p v-if="!catalog.apis.length">暂无关联入口</p>
+        <div v-for="api in catalog.apis" :key="api.code" class="border-b py-3">
+          <strong>{{ api.name }}</strong> · {{ api.code }}
+          <Tag v-if="!api.enabled">未向用户开放</Tag>
+          <p>普通关联 {{ describeRule(api.linkedFeatures) }}</p>
+          <p v-if="api.requiredFeatures">强制功能 {{ describeRule(api.requiredFeatures) }}</p>
+          <p v-if="api.permissions.length">必需权限 {{ api.permissions.join(' 且 ') }}</p>
+        </div>
+      </template>
+    </FeatureModal>
     <Modal v-model:open="open" :title="id ? '编辑授权' : '新增角色'" ok-text="保存"
       :confirm-loading="saving" @ok="save()">
       <Alert v-if="error" type="error" :message="error" />

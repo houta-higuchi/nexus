@@ -62,11 +62,11 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
         return (await logs.ListAsync(requestId, page, ct))
             .Select(x =>
             {
-                // Only expose the allow-listed organizational snapshots. Other events may contain sensitive metadata.
-                var organization = x.Action is "OrganizationCreated" or "OrganizationMoved" or
+                // Only expose allow-listed organization and feature changes. Other events may contain sensitive metadata.
+                var visible = x.Action is "RoleFeaturesChanged" or "OrganizationCreated" or "OrganizationMoved" or
                     "OrganizationDisabled" or "UserMembershipChanged" or "ScopedRoleGranted" or "ScopedRoleRevoked";
-                string? Detail(string key) => organization ? x.ExtraProperties.GetValueOrDefault(key)?.ToString() : null;
-                var target = organization || x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
+                string? Detail(string key) => visible ? x.ExtraProperties.GetValueOrDefault(key)?.ToString() : null;
+                var target = visible || x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
                     ? x.ExtraProperties.GetValueOrDefault("TargetId")?.ToString() : x.UserName;
                 return new AuditRowDto(x.Id, x.CreationTime, x.UserId,
                     x.UserId == null ? x.UserName : x.UserId.ToString(), target,
