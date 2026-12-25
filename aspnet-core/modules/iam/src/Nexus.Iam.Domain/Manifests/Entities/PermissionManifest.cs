@@ -113,7 +113,8 @@ public sealed class PermissionManifest
         return JsonSerializer.SerializeToElement(effective);
     }
 
-    public PermissionManifest Override(string code, string[]? subjects, bool disabled, long revision)
+    public PermissionManifest Override(string code, string[]? subjects, bool disabled, long revision,
+        JsonElement linkedFeatures = default)
     {
         var api = Read().GetProperty("apis").EnumerateArray().SingleOrDefault(x => x.GetProperty("code").GetString() == code);
         if (api.ValueKind == JsonValueKind.Undefined) throw new BusinessException(IamErrorCodes.Missing);
@@ -127,8 +128,21 @@ public sealed class PermissionManifest
                 throw new BusinessException(IamErrorCodes.InvalidRequest);
             change["subjects"] = JsonSerializer.SerializeToNode(subjects);
         }
+        if (linkedFeatures.ValueKind == JsonValueKind.Undefined)
+        {
+            if (overrides[code]?["linkedFeatures"] is { } existing)
+                change["linkedFeatures"] = existing.DeepClone();
+        }
+        else if (linkedFeatures.ValueKind != JsonValueKind.Null)
+        {
+            if (api.GetProperty("mode").GetString() != "feature")
+                throw new BusinessException(IamErrorCodes.InvalidRequest);
+            change["linkedFeatures"] = JsonSerializer.SerializeToNode(linkedFeatures);
+        }
         if (change.Count == 0) overrides.Remove(code);
         else overrides[code] = change;
-        return new PermissionManifest(Application, Module, ModuleVersion, revision, Content, overrides.ToJsonString(), Retired, true);
+        var next = new PermissionManifest(Application, Module, ModuleVersion, revision, Content, overrides.ToJsonString(), Retired, true);
+        ManifestPolicy.Validate(next.Effective());
+        return next;
     }
 }

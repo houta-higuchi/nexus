@@ -1,0 +1,25 @@
+using System.Text.Json;
+
+namespace Nexus.Iam.Manifests;
+
+public static class FeatureRule
+{
+    public static bool Allows(JsonElement api, string operation, IReadOnlySet<string> features) =>
+        api.ValueKind == JsonValueKind.Object && api.GetProperty("operation").GetString() == operation &&
+        api.GetProperty("enabled").GetBoolean() && api.GetProperty("mode").GetString() == "feature" &&
+        api.GetProperty("subjects").EnumerateArray().Any(x => x.GetString() == "user") &&
+        (!api.TryGetProperty("requiredFeatures", out var required) || Matches(required, features)) &&
+        api.TryGetProperty("linkedFeatures", out var linked) && Matches(linked, features);
+
+    private static bool Matches(JsonElement rule, IReadOnlySet<string> features)
+    {
+        if (rule.ValueKind == JsonValueKind.String) return features.Contains(rule.GetString()!);
+        var children = rule.GetProperty("children").EnumerateArray();
+        return children.Any() && rule.GetProperty("operator").GetString() switch
+        {
+            "or" => children.Any(child => Matches(child, features)),
+            "and" => children.All(child => Matches(child, features)),
+            _ => false
+        };
+    }
+}

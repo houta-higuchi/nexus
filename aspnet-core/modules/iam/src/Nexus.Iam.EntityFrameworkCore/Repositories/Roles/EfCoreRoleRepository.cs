@@ -30,6 +30,29 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
         where member.UserId == userId && grant.ProviderName == "R"
         select grant.Name;
 
+    public async Task<RoleFeatures?> FeaturesAsync(Guid roleId, string application, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.RoleFeatures.SingleOrDefaultAsync(x => x.RoleId == roleId && x.Application == application, ct);
+    }
+
+    public async Task AddAsync(RoleFeatures features)
+    {
+        var db = await databases.GetDbContextAsync();
+        db.RoleFeatures.Add(features);
+    }
+
+    public async Task<HashSet<string>> DirectFeaturesAsync(Guid userId, string application, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var sources = from member in db.Set<IdentityUserRole>()
+                      join role in db.Set<IdentityRole>() on member.RoleId equals role.Id
+                      join assigned in db.RoleFeatures on role.Id equals assigned.RoleId
+                      where member.UserId == userId && assigned.Application == application
+                      select assigned.Features;
+        return (await sources.ToListAsync(ct)).SelectMany(x => x).ToHashSet(StringComparer.Ordinal);
+    }
+
     public async Task<bool> AllExistAsync(string[] requested, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
