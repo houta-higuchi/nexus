@@ -76,3 +76,7 @@ POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页
 - 网关和 IAM API 分别向认证中心验证会话。每个调用方使用独立的客户端证书，通过部署环境注入 `Nexus__HttpClients__Issuer__ClientCertificate`（PFX 文件路径）及 `Nexus__HttpClients__Issuer__ClientCertificatePassword`。客户端只向配置的 HTTPS Issuer 的 `/auth/session` 出示此证书。授权码兑换仍使用原有 OIDC 客户端凭据。
 - AuthServer 直接终止 TLS，信任客户端证书链，设置 `Kestrel__EndpointDefaults__ClientCertificateMode=AllowCertificate` 以兼容无证书的浏览器。在 AuthServer 的 `Nexus__Web__TrustedTraceClientCertificates__0`、`__1`、`__2` 分别注入各调用方的 SHA-256 叶证书指纹（64 位十六进制，无分隔符）。这组配置只允许继承追踪。轮换时先增加新指纹，完成客户端证书切换后移除旧指纹。各项修改后重启相关进程。
 - 未配置证书或指纹时，认证中心独立建链。只向配置的 HTTPS API 和 Issuer 传播 `traceparent`。服务端不根据外部自报的头或路径建立信任。不得把转发头映射为可信客户端证书。
+
+## 机器身份
+
+专用机密客户端、目标受众、角色适用主体及服务端接入见[机器身份独立调用](../../../../docs/iam/authorization/machine-identities.md)。

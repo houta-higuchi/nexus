@@ -5,8 +5,12 @@ public static class GatewayDecisionEndpoints
     public static void MapGatewayDecisions(this WebApplication app)
     {
         app.MapGet("/authorization/v1/applications/{application}/routes",
-            (GatewayDecision handler, HttpContext context, string application) => handler.RoutesAsync(context, application));
+            (GatewayDecision handler, Machines.MachineDecision machines, HttpContext context, string application) =>
+                machines.Authenticate(context) is { } executor ? machines.RoutesAsync(context, executor, application)
+                    : handler.RoutesAsync(context, application));
         app.MapPost("/authorization/v1/decisions",
-            (GatewayDecision handler, HttpContext context) => handler.DecideAsync(context));
+            (GatewayDecision handler, Machines.MachineDecision machines, HttpContext context) =>
+                machines.Authenticate(context) is { } executor ? machines.DecideAsync(context, executor)
+                    : handler.DecideAsync(context));
     }
 }

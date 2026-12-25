@@ -81,3 +81,7 @@ corepack pnpm dev  # http://localhost:5666
 测试在本机临时端口启动 Vite，每个用例使用独立浏览器上下文，结束后自动关闭。单独验证表单可执行 `pnpm exec node --test tests/form.test.mjs`。独立宿主使用本应用的 Vben 适配器，无需启动网关或后端。
 
 角色页的「业务功能」支持按清单贡献项配置本人、授权组织、子树及全部范围。留空时该功能不授予相应用途的行权限。参见[角色范围设置](../../docs/iam/authorization/data-permission.md#角色范围设置)。
+
+## 机器身份
+
+需要 IAM.Clients 与 IAM.Roles。先在角色管理按应用设置访问权、功能和同时适用的机器种类。允许机器的角色不能使用本人范围。在机器身份页按种类新增，客户端编号全局唯一。密钥只在创建成功时展示，关闭前请保存到受保护配置。调整授权支持清空角色与停用身份。详见[机器身份独立调用](../../docs/iam/authorization/machine-identities.md)。

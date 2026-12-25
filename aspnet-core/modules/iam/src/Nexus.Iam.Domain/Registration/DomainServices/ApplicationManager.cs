@@ -62,7 +62,7 @@ public class ApplicationManager : DomainService
         if (client != null)
         {
             await clients.PopulateAsync(descriptor, client, ct);
-            if (descriptor.Properties["application"].GetString() != input.Application)
+            if (descriptor.Properties.ContainsKey("machineId") || descriptor.Properties["application"].GetString() != input.Application)
                 return (UserResult.Invalid, null);
             descriptor.RedirectUris.Clear();
             descriptor.PostLogoutRedirectUris.Clear();
@@ -97,6 +97,7 @@ public class ApplicationManager : DomainService
         var client = await clients.FindByClientIdAsync(id, ct);
         if (client == null) return null;
         var properties = await clients.GetPropertiesAsync(client, ct);
+        if (properties.ContainsKey("machineId")) return null;
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await clients.UpdateAsync(client, secret, ct);
         var enabledState = !properties.TryGetValue("enabled", out var enabled) || enabled.GetBoolean();

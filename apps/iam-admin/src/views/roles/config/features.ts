@@ -34,6 +34,17 @@ export function featureForm(available: Record<string, string>, keys: string[]): 
       defaultValue: [],
       fieldName: 'features',
       label: '授予功能',
+    }, {
+      component: 'CheckboxGroup',
+      fieldName: 'machineSubjects',
+      label: '同时适用的机器种类',
+      defaultValue: [],
+      componentProps: { options: [
+        { label: '内部服务', value: 'service' },
+        { label: '外部应用', value: 'external' },
+        { label: '工厂网关', value: 'factoryGateway' },
+        { label: '独立设备', value: 'device' },
+      ] },
     }, ...ranges],
   };
 }
