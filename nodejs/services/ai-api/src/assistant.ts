@@ -191,6 +191,7 @@ export function createAssistantApp(options: {
   knowledge?: KnowledgeDirectory;
   statistics?: Statistics;
   retrieval?: ChatRetrieval;
+  allowsSyntheticDevice?: (userId: string, assistantId: string, deviceId: string) => boolean;
   launches?: ReturnType<typeof syntheticLaunches>;
   send?: ChatSend;
   tools?: ChatTools;
@@ -216,7 +217,7 @@ export function createAssistantApp(options: {
         provide: 'PersonalChat', scope: Scope.REQUEST,
         useFactory: () => personalChat(
           chatExecutor(ledger, options.send, options.tools, options.retrieval),
-          store, options.launches, options.knowledge, options.readTasks, options.assistants,
+          store, options.launches, options.knowledge, options.readTasks, options.assistants, options.allowsSyntheticDevice,
         ),
       },
     ],

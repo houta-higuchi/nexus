@@ -7,7 +7,8 @@ export interface AnswerTrace {
   runId: string;
   inputMessageId: string;
   outputMessageId: string;
-  evidence: { evidenceId: string; fileId: string; versionId: string }[];
+  evidence: ({ evidenceId: string; fileId: string; versionId: string } |
+    { evidenceId: string; kind: 'measurements' })[];
   contexts: { inputBytes: number; retained: string[]; excerpted: string[]; filtered: number; omitted: number }[];
   tools: { turn: number; name: string; version: string; durationMs: number; outcome: string }[];
   models: {

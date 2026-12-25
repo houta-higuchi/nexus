@@ -95,3 +95,12 @@ pnpm test
 ## 从引用打开 PDF 与图片
 
 按[页区解析说明](../../fast-api/page-reader/README.md)设置 `NEXUS_PAGE_READER` 与 `TESSDATA_PREFIX`。API、Worker 和测试须继承相同环境。使用上文的合成 `file-wait` 模式，分别选择图文手册、扫描条 PNG 或扫描条 JPG 的 v3，询问“E001 上限是多少？”。在 Worker 处理后，打开 [1] 核对 PDF 第 32 页的 75℃ 或原图的识别区域。图片回答提示复核，点击后才可查看识别片段。在本目录运行 `node --test --test-name-pattern 从同版引用 test/tasks.test.mjs` 覆盖三种格式。
+
+## 比较两版手册，核对合成设备上报
+
+在 `nodejs/` 构建后执行 `node services/ai-api/test/demo.mjs 3001 comparison`，本应用运行 `pnpm dev`。仅使用林舟账号和通用助手。
+
+1. 选择“全局（获准知识库）”，问“比较两版手册的 E001 上限”。回答列出旧机组 v2 和新机组 v3 的适用范围、上限与冲突。点击推断后的两个编号，分别核验第 2 行与第 3 行。
+2. 取消勾选“旧机组手册”，问“核对 E001 故障上报与手册”。点击引用核对 v3 和带时间的原始合成读数。2026 年 1 月 4、5 日的零点记录缺失，读数只支持受限推断。
+
+这是[隔离演示](../../docs/ai/assistant/evidence.md)，权限、设备和资料均为合成样本。本应用执行 `node --test test/comparison.test.mjs` 可用 Chrome 自动复现。
