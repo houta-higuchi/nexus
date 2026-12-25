@@ -86,3 +86,9 @@ const run = catalog.beginRun({
 `openLocalToolRegistry(path, instanceId)` 是单机合成验证适配器。每个宿主打开同一 SQLite 文件并提供唯一实例标识，传入 `createToolCatalog(Date.now, { registry, bindings })`。重启复用标识。仅装配的本地版本可执行，宿主每隔十秒调用 `catalog.heartbeat()`，三十秒未续约的其他实例不计入健康数。退出时调用 `registry.close()`。默认不传 registry 时为进程内演示。
 
 人工停用按工具名称生效，清空待发布授权。即使当前版本失联也允许停用。定义登记、实例租约和管理修订分开写入，部署 `configure` 不能覆盖已发布或停用的策略。实例发现和执行分别读取最新策略，开关不可确认时关闭。适配器不用于生产或多机共享文件系统。
+
+## Phase 1 合成会话查询
+
+[工单 15](../assistant/changes/0019-15-multi-turn-query.md)在本地演示中将 `device_query` 与 `manual_query` 装入同一目录。仅为合成账号绑定通用助手。自动范围允许查询 E001，只有明确要求对照手册或说明书时才开放手册样本。仅选中 A、B 时不装配此目录。
+
+合成模型将“近期”固定为 2026-01-01 至 01-06 的 UTC 左闭右开区间。设备服务按已观测时点给出测量与固定规则，分别列出预期、成功、排除、失败数和缺失时点。合成样本外不推断完整性。对照时重新查询设备并读 E001 手册 V3 第 32 页。手册工具验证独立资源授权与固定样本内容，维修建议与设备判定分开显示。这条路径不读取正式 Knowledge 或 File。

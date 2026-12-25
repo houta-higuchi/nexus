@@ -82,3 +82,5 @@ export { createAssistantApp } from './assistant.js';
 export { assistantSession } from './session.js';
 export { createAdminApp } from './admin.js';
 export { catalogToolChat } from './catalog-tools.js';
+export { syntheticChatTools } from './query-tools.js';
+export type { ChatTools } from './chat-model.js';

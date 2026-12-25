@@ -4,3 +4,4 @@ export { isReleaseCommand, type ReleaseCommand, type Binding } from './release.j
 export { openLocalToolRegistry } from './local-registry.js';
 export type { ToolRegistry } from './release.js';
 export type { Grant, ToolRef, ToolDefinition, LocalTool, RunContext, ToolResult, Invocation } from './types.js';
+export { manualQuery, syntheticManual } from './manual.js';

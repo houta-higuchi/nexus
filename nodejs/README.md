@@ -116,3 +116,9 @@ const assistant = await createAssistantApp({ session, send, tools });
 ```
 
 维修助手 `repair` 要求 `Assistant.Access` 和 `Assistant.Repair`。宿主从当前会话取助手与用户，从工具策略取版本与授权，不从请求体接收范围凭据。限定文件模式不附加 Local 工具。
+
+## 受控多轮查询
+
+在此目录构建后执行 `node --test modules/tool/core/test/summary.test.mjs services/ai-api/test/multi-turn.test.mjs`。显式的回环 BFF 演示见[助手说明](../apps/ai-assistant/README.md)。[合成工具设计](../docs/ai/tool/design.md)说明样本和范围。
+
+`createAssistantApp` 在每个 Run 通过受信的 `tools` 选项装配工具，接受固定列表或每轮重新发现的函数。`syntheticChatTools` 限制演示账号和助手，只允许目录内已核验的合成摘要进入回答。真实站点默认不启用。共享的 `ledger` 按主体、Run、轮次和尝试记账，可在宿主注入额度。合成模型以 UTF-8 字节模拟 Token，不代表供应商计量。

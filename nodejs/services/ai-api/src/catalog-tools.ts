@@ -12,6 +12,6 @@ export function catalogToolChat(
     return catalog.beginRun({
       ...context(question),
       subjectId: question.userId, runId: question.runId, assistantId: question.assistantId,
-    }).discover();
+    }).discover;
   };
 }

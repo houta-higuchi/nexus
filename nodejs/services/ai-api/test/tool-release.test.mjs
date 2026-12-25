@@ -133,7 +133,8 @@ test('同一维修会话下一问经 Pi 调用新版本，未绑定助手和无�
   const assistant = await createAssistantApp({
     session: async sub => ({ sub, permissions: ['Assistant.Access', 'Assistant.Repair'] }),
     tools: catalogToolChat(catalog, () => ({ tenantId: 'factory', maxCalls: 2, scope })),
-    async send(request) {
+    async send(request, _signal, call) {
+      call.report({ inputTokens: 1500, outputTokens: 80 });
       if (request.parts.at(-1).kind === 'user') {
         const tools = JSON.parse(request.parts.find(part => part.kind === 'tools')?.content ?? '[]');
         discovered.push(tools.map(tool => tool.name));

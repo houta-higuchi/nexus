@@ -29,3 +29,5 @@ Tool、AI API、个人会话的可选维修助手装配、AI Admin、契约、�
 按[工单复现命令](../../../../.scratch/ai-assistant/issues/34-tool-release.md)在 Node.js 24.19.0、pnpm 10.33.4 执行冻结安装。新增测试先后暴露缺失的管理接口、共享登记、发布按钮与会话工具适配器，接入后各项通过。Tool、Assistant、AI API 独立构建、类型、依赖检查及 46 项测试通过。Markdown 相对链接、功能目录与 OpenAPI YAML 解析及内部引用检查通过。AI Admin 类型、构建与 Chrome 集成测试通过。浏览器测试启动回环服务并使用独立临时登记文件，验证发布、回滚、停用和刷新。
 
 真实 IAM **BLOCKED**。尚无管理应用注册、授权凭据。仅覆盖本票的合成 Local 工具范围，未验证生产 PostgreSQL、多机路由或业务授权。HTTP 工具另由工单 35 实施。
+
+合入 `2c9e1e8` 的工单 15 后保留多轮合成查询与发布两套装配。合并 README、设计、公开导出和手册类型导入。会话适配器按 Run 建立执行入口，每轮重新发现。合入后重建受影响包，依赖检查与管理、工具、个人会话和多轮查询 21 项回归通过。复跑 AI Admin 的 `corepack pnpm test`，Chrome 发布场景通过。

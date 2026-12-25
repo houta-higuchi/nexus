@@ -42,3 +42,5 @@ node --test --test-concurrency=1 modules/{tool,assistant}/core/test/*.test.mjs s
 Tool、Assistant、AI API 独立构建、类型和依赖检查通过，46 项后端测试通过。AI Admin 类型、构建和 Chrome 测试通过。
 
 真实 IAM **BLOCKED**，尚无 AI Admin 应用注册与授权凭据。仅使用隔离合成身份和业务数据，未验证生产数据库或多机部署。HTTP 工具归工单 35。
+
+合入工单 15（`2c9e1e8`）后复用每轮发现回调。工作区执行 `node node_modules/typescript/bin/tsc -b services/ai-api`、`node scripts/check-deps.mjs` 与 `node --test --test-concurrency=1 modules/{tool,assistant}/core/test/*.test.mjs services/ai-api/test/{admin,multi-turn,tool-release}.test.mjs`，21 项通过。复跑 AI Admin 的 `corepack pnpm test`，Chrome 发布场景通过。
