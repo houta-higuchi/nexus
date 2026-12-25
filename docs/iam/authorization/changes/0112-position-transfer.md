@@ -32,3 +32,9 @@
 
 - T07 首次运行缺少 Position、Transfer 和 EndDepartedRoles。补齐后 `dotnet test modules/iam/test/Nexus.Iam.Domain.Tests --no-restore -m:1` 通过 18/18。同组织换岗不影响独立授予的相同角色。跨组织调动保留旧分配中的原组织标识并写入撤销时间。
 - T07 第二轮缺少版本校验、角色调整和停用入口。补齐后按 `FullyQualifiedName~PositionTests` 筛选通过 2/2。两名成员同时失去被移除的来源，其他岗位不受影响。重复任职标识合并，停用岗位不能再任职。
+- T08 首次请求岗位目录返回 404。新增岗位和人员调动接口，采用原组织写锁检查用户名下的版本和组织状态。
+- DbMigrator 首次构建期间新增输入及输出尚未纳入项目，重新构建后 0 警告 0 错误。本机 dotnet-ef 8.0.8 提示低于运行时 10.0.11，已核对[迁移](../../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/20261225071011_PositionTransfer.cs)与快照只涉及 Positions、UserMemberships.PositionIds、相应索引、外键和岗位授权版本触发器。EF 测试通过 5/5，含无未迁移模型差异检查。降级前须导出岗位和任职关联，回退会删除这两部分新增数据。
+- T08 [接口用例](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Organizations/PositionApiTests.cs)通过 1/1。验证普通用户不能维护岗位、内置管理员保护、角色移除与恢复、重复调动、旧组织接口离任再加入、停用及安全审计。岗位带来的 IAM.Audit 仅显示在对应组织范围，不能调用只认全局资格的审计接口。
+- T08 [Chrome 双会话用例](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Organizations/PositionBrowserTests.cs)首次运行时，员工可查询原有岗位权限，管理员未找到「岗位管理」。增加组织管理页签及组织任职弹窗中的岗位选择。
+- T21 在 apps/iam-admin 执行 corepack pnpm typecheck、corepack pnpm build、corepack pnpm test，通过 38/38。安装与构建使用 Node 24.19.0 和 pnpm 10.33.4。浏览器夹具仅启动 SSO 与 IAM，未启用 File 网关。为降低机器负载，中止了本单不依赖的 File Admin 构建。
+- Chrome 首次复测时新岗位保存成功。已有主组织的显示文字挡住了测试脚本对内部输入框的点击，已改为点击选择框外层。

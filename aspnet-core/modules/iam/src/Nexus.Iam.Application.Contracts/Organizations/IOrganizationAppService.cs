@@ -23,4 +23,19 @@ public interface IOrganizationAppService : IApplicationService
 
     [OperationPermission(IamPermissions.Organizations, IamPermissions.Users)]
     Task SetMembershipAsync(Guid userId, SetMembershipInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
+    Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
+    Task CreatePositionAsync(CreatePositionInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
+    Task SetPositionRolesAsync(Guid id, SetPositionRolesInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
+    Task DisablePositionAsync(Guid id, DisablePositionInput input, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
+    Task TransferAsync(Guid userId, TransferInput input, CancellationToken ct = default);
 }

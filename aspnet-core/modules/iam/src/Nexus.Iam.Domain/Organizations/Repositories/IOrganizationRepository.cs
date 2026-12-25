@@ -9,4 +9,8 @@ public interface IOrganizationRepository
     Task<OrganizationTree> LockAssignmentsAsync(Guid[] organizationIds, CancellationToken ct);
     Task<bool> HasMembersAsync(Guid id, CancellationToken ct);
     Task AddMembershipAsync(UserMembership member);
+    Task<List<Position>> ListPositionsAsync(int page, int size, CancellationToken ct);
+    Task<Position[]> PositionsAsync(Guid[] ids, CancellationToken ct);
+    Task AddPositionAsync(Position position, CancellationToken ct);
+    Task<Dictionary<Guid, string>> RoleNamesAsync(Guid[] ids, CancellationToken ct);
 }

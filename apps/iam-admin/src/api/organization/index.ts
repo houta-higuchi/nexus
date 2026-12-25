@@ -30,7 +30,7 @@ export function disableOrganization({ id, version }: Organization) {
 }
 
 export function getMembership(userId: string) {
-  return adminApi<Membership>(`organizations/members/${userId}`);
+  return adminApi<Membership & { positionIds: string[] }>(`organizations/members/${userId}`);
 }
 
 export function setMembership(userId: string, { organizationIds, primaryId, version }: Membership) {
