@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -54,31 +55,47 @@ internal sealed class GatewayDecision
     {
         if (!Authenticate(http)) return Failure(http, 401, "Caller");
         var ct = http.RequestAborted;
+        if (!http.Request.HasJsonContentType()) return Failure(http, 400, "Request");
+        string? api;
+        string? revision;
         try
         {
             var body = await http.Request.ReadFromJsonAsync<JsonElement>(ct);
-            var api = body.GetProperty("api").GetString();
-            var revision = body.GetProperty("revision").GetString();
+            api = body.GetProperty("api").GetString();
+            revision = body.GetProperty("revision").GetString();
             if (body.GetProperty("schemaVersion").GetString() != "1.0" || string.IsNullOrWhiteSpace(api)
-                || body.GetProperty("capabilities").GetArrayLength() != 0)
+                || string.IsNullOrWhiteSpace(revision) || body.GetProperty("capabilities").GetArrayLength() != 0
+                || body.EnumerateObject().Count() != 8)
                 return Failure(http, 400, "Request");
             if (body.GetProperty("application").GetString() != "IAM" || body.GetProperty("stage").GetString() != "gateway"
-                || body.GetProperty("mode").GetString() != "user" || body.GetProperty("operation").GetString() != api
-                || routes.Find(api) is not { } action)
+                || body.GetProperty("mode").GetString() != "user" || body.GetProperty("operation").GetString() != api)
                 return Failure(http, 403, "Operation");
-            if (!routes.Current(revision)) return Failure(http, 409, "Revision");
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return Failure(http, 400, "Request");
+        }
+        if (!routes.Current(revision)) return Failure(http, 409, "Revision");
+        if (routes.Find(api) is not { } action) return Failure(http, 403, "Operation");
+        try
+        {
             var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
             if (proof.Count != 1 || string.IsNullOrWhiteSpace(proof[0])) return Failure(http, 401, "Subject");
             var status = await session.AuthenticateAsync(http, "Bearer " + proof[0]);
             if (status != 200) return Failure(http, status, "Subject");
             using var principal = principals.Change(http.User);
             using var unit = units.Begin(isTransactional: false);
-            await access.RequireEndpointAsync(action, null, ct);
+            var grants = await access.RequireEndpointAsync(action, null, ct);
             await unit.CompleteAsync(ct);
+            var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                subject = http.User.FindFirst(AbpClaimTypes.UserId)!.Value,
+                revision, api, grants = grants.Order(StringComparer.Ordinal)
+            })));
             var decisionId = Guid.NewGuid().ToString("N");
             return Results.Ok(new
             {
-                schemaVersion = "1.0", decisionId, revision, snapshot = decisionId,
+                schemaVersion = "1.0", decisionId, revision, snapshot,
                 stage = "gateway", api, operation = api, plans = Array.Empty<object>()
             });
         }
@@ -86,9 +103,9 @@ internal sealed class GatewayDecision
         {
             return Failure(http, 403, "Operation");
         }
-        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception error) when (error is DbException or TimeoutException)
         {
-            return Failure(http, 400, "Request");
+            return Failure(http, 503, "Unavailable");
         }
     }
 

@@ -91,8 +91,12 @@ internal sealed class GatewayAuthorizationMiddleware
         }
         if (response.StatusCode != HttpStatusCode.OK) return 503;
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        if (result.GetProperty("revision").GetString() != revision || result.GetProperty("api").GetString() != api
-            || result.GetProperty("operation").GetString() != operation) return 503;
+        if (result.GetProperty("schemaVersion").GetString() != "1.0" || result.GetProperty("stage").GetString() != "gateway"
+            || result.GetProperty("revision").GetString() != revision || result.GetProperty("api").GetString() != api
+            || result.GetProperty("operation").GetString() != operation || string.IsNullOrWhiteSpace(operation)
+            || string.IsNullOrWhiteSpace(result.GetProperty("decisionId").GetString())
+            || string.IsNullOrWhiteSpace(result.GetProperty("snapshot").GetString())
+            || result.GetProperty("plans").GetArrayLength() != 0) return 503;
         request.Headers["X-Nexus-Operation"] = operation;
         return 200;
     }
@@ -101,7 +105,8 @@ internal sealed class GatewayAuthorizationMiddleware
     {
         if (route.GetProperty("method").GetString() != request.Method || route.TryGetProperty("selector", out _))
             return false;
-        var template = route.GetProperty("path").GetString()!.Split('/');
+        if (route.GetProperty("path").GetString() is not { Length: > 0 } path) throw new JsonException();
+        var template = path.Split('/');
         var segments = request.Path.Value!.Split('/');
         if (template.Length != segments.Length) return false;
         for (var i = 0; i < template.Length; i++)
