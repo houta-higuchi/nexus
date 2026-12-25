@@ -15,7 +15,11 @@ const parameters = {
 function object(properties: Record<string, object>) {
   return { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
 }
-const rule = { id: 'synthetic-temperature-v1', operator: '>', limitCelsius: 75 };
+const rule = Object.freeze({ id: 'synthetic-temperature-v1', operator: '>', limitCelsius: 75 });
+export const syntheticTemperature = Object.freeze({
+  rule,
+  exceeds: (celsius: number) => celsius > rule.limitCelsius,
+});
 const output = object({
   rule: { const: rule },
   records: {
@@ -46,7 +50,7 @@ export async function syntheticDevices(query: Query, invocation: Invocation) {
   for (const { code, at, celsius } of samples) {
     if (code !== query.code || at < query.from || at >= query.to) continue;
     if (celsius === null) missing.push(at);
-    else records.push({ at, celsius, exceeded: celsius > rule.limitCelsius });
+    else records.push({ at, celsius, exceeded: syntheticTemperature.exceeds(celsius) });
   }
   return { records, missing, rule: { ...rule } };
 }

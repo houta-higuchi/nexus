@@ -9,10 +9,14 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { ChatError, memoryChatStore, personalChat, type AssistantReleases, type KnowledgeDirectory, type Principal, type ReadTasks, type syntheticLaunches } from '@nexus/assistant-core';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { createModelLedger, type Metering } from '@nexus/model-core';
+import { temperatureStatistics, type TemperatureSource } from '@nexus/knowledge-core';
+import { syntheticTemperature } from '@nexus/tool-core';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { ChatRetrieval } from './retrieval.js';
 import type { Session } from './session.js';
+
+type Statistics = (sub: string, baseId: string) => TemperatureSource | undefined;
 
 type Request = FastifyRequest & { principal: Principal; renew: () => Promise<Principal | null> };
 
@@ -50,8 +54,23 @@ class AssistantController {
   constructor(
     @Inject('PersonalChat') private readonly chat: ReturnType<typeof personalChat>,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
+    @Inject('Statistics') private readonly statistics: Statistics | null,
     @Inject('Ledger') private readonly ledger: Metering['ledger'],
   ) {}
+
+  @Post('knowledge-bases/:id/temperature-statistics')
+  @HttpCode(200)
+  async temperatures(@Req() request: Request, @Param('id') id: string) {
+    const { sub } = request.principal;
+    const source = this.statistics?.(sub, id);
+    if (!source) throw new ForbiddenException();
+    const report = await temperatureStatistics(source, syntheticTemperature, AbortSignal.timeout(10_000), async () => {
+      const user = await request.renew();
+      return user?.sub === sub && user.permissions.includes('Assistant.Access');
+    }).catch(() => { throw new ServiceUnavailableException(); });
+    if (!report) throw new ForbiddenException();
+    return report;
+  }
 
   @Get('tasks')
   tasks(@Req() request: Request) {
@@ -170,6 +189,7 @@ export function createAssistantApp(options: {
   assistants?: AssistantReleases;
   feedback?: ReturnType<typeof createFeedbackStore>;
   knowledge?: KnowledgeDirectory;
+  statistics?: Statistics;
   retrieval?: ChatRetrieval;
   allowsSyntheticDevice?: (userId: string, assistantId: string, deviceId: string) => boolean;
   launches?: ReturnType<typeof syntheticLaunches>;
@@ -190,6 +210,7 @@ export function createAssistantApp(options: {
     controllers: [AssistantController],
     providers: [
       { provide: 'Feedback', useValue: options.feedback ?? createFeedbackStore() },
+      { provide: 'Statistics', useValue: options.statistics ?? null },
       { provide: 'Ledger', useValue: ledger },
       { provide: 'AssistantSession', useValue: options.session },
       {
