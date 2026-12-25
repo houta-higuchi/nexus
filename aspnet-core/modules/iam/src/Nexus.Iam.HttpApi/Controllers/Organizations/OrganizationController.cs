@@ -41,4 +41,24 @@ public class OrganizationController : AbpControllerBase, IOrganizationAppService
     [HttpPut("members/{userId:guid}")]
     public Task SetMembershipAsync(Guid userId, [FromBody] SetMembershipInput input, CancellationToken ct) =>
         service.SetMembershipAsync(userId, input, ct);
+
+    [HttpGet("positions")]
+    public Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct) =>
+        service.GetPositionsAsync(page, ct);
+
+    [HttpPost("positions")]
+    public Task CreatePositionAsync([FromBody] CreatePositionInput input, CancellationToken ct) =>
+        service.CreatePositionAsync(input, ct);
+
+    [HttpPut("positions/{id:guid}/roles")]
+    public Task SetPositionRolesAsync(Guid id, [FromBody] SetPositionRolesInput input, CancellationToken ct) =>
+        service.SetPositionRolesAsync(id, input, ct);
+
+    [HttpPut("positions/{id:guid}/disable")]
+    public Task DisablePositionAsync(Guid id, [FromBody] DisablePositionInput input, CancellationToken ct) =>
+        service.DisablePositionAsync(id, input, ct);
+
+    [HttpPut("members/{userId:guid}/transfer")]
+    public Task TransferAsync(Guid userId, [FromBody] TransferInput input, CancellationToken ct) =>
+        service.TransferAsync(userId, input, ct);
 }

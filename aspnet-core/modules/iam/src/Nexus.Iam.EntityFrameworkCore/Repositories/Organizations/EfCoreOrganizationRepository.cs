@@ -88,4 +88,35 @@ public sealed class EfCoreOrganizationRepository : IOrganizationRepository, ITra
         var db = await databases.GetDbContextAsync();
         db.UserMemberships.Add(member);
     }
+
+    public async Task<List<Position>> ListPositionsAsync(int page, int size, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Positions.AsNoTracking().OrderBy(p => p.OrganizationId).ThenBy(p => p.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+    }
+
+    public async Task<Position[]> PositionsAsync(Guid[] ids, CancellationToken ct)
+    {
+        if (ids.Length == 0) return [];
+        var db = await databases.GetDbContextAsync();
+        var positions = await db.Positions.Where(p => ids.Contains(p.Id)).ToArrayAsync(ct);
+        if (positions.Length != ids.Distinct().Count())
+            throw new BusinessException(IamErrorCodes.Missing);
+        return positions;
+    }
+
+    public async Task AddPositionAsync(Position position, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        if (await db.Positions.AnyAsync(p => p.OrganizationId == position.OrganizationId && p.Name == position.Name, ct))
+            throw new BusinessException(IamErrorCodes.DuplicateRecord);
+        db.Positions.Add(position);
+    }
+
+    public async Task<Dictionary<Guid, string>> RoleNamesAsync(Guid[] ids, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<IdentityRole>().Where(r => ids.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
+    }
 }

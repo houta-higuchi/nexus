@@ -64,6 +64,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
             {
                 // Only expose allow-listed organization and feature changes. Other events may contain sensitive metadata.
                 var visible = x.Action is "RoleFeaturesChanged" or "OrganizationCreated" or "OrganizationMoved" or
+                    "PositionCreated" or "PositionRolesChanged" or "PositionDisabled" or
                     "OrganizationDisabled" or "UserMembershipChanged" or "ScopedRoleGranted" or "ScopedRoleRevoked";
                 string? Detail(string key) => visible ? x.ExtraProperties.GetValueOrDefault(key)?.ToString() : null;
                 var target = visible || x.Action?.StartsWith("Manifest", StringComparison.Ordinal) == true
