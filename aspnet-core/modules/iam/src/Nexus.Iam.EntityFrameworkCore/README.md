@@ -83,3 +83,7 @@ dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualif
 ## 管理委派
 
 [AdminDelegations](Migrations/20261225094326_AdminDelegations.cs) 在 RowPolicies 之后增加按管理员标识唯一的委派记录。六组白名单以标识数组保存，起止时间用 UTC，版本防止覆盖并发修改。空表沿用存量管理权限。回退前停用管理入口、备份记录并收回受委派人员原有的管理操作权限，核对后再清理记录。存在记录时迁移拒绝删表，以免移除管理限制。参见[工单 28 实施记录](../../../../../docs/iam/authorization/changes/0128-delegated-admin.md)。
+
+### 强制策略
+
+[MandatoryPolicies 增量迁移](Migrations/20261225095214_MandatoryPolicies.cs)按应用、模块和资源设置唯一索引，版本列防止静默覆盖。策略写入使用现有 DataPolicyChanged 事务通知。回退前备份该表，关闭受影响的资源入口，避免使用缺失强制策略的旧版本放行访问。

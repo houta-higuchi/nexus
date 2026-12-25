@@ -39,7 +39,7 @@ public class ArchitectureTests
         var contracts = typeof(IUserAppService).Assembly;
         Assert.Same(contracts, typeof(IamPermissions).Assembly);
         Assert.Equal(["IAM.Access", "File.Access", "IAM.Users", "IAM.Roles", "IAM.Applications",
-            "IAM.Clients", "IAM.Sessions", "IAM.Audit", "File.Workbench", "IAM.Organizations"], IamPermissions.Names);
+            "IAM.Clients", "IAM.Sessions", "IAM.Audit", "File.Workbench", "IAM.Organizations", "IAM.MandatoryPolicies"], IamPermissions.Names);
         Assert.Single(contracts.GetExportedTypes(), type =>
             type.Namespace == "Nexus.Iam.Permissions" &&
             type.IsSubclassOf(typeof(Volo.Abp.Authorization.Permissions.PermissionDefinitionProvider)));

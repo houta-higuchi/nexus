@@ -41,6 +41,7 @@ public sealed class ProductDatabase : DbContext
         products.Property<uint>("Version").IsRowVersion();
         products.Property(p => p.OrganizationId);
         products.Property(p => p.OwnerId);
+        products.Property(p => p.Level);
         products.Property(p => p.Quantity);
         products.Property(p => p.TenantId);
         products.HasQueryFilter(p => p.TenantId == null);

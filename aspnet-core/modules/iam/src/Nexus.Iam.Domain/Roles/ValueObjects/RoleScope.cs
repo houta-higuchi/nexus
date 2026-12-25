@@ -80,6 +80,10 @@ public sealed class RoleScope
         var organizations = new HashSet<Guid?>();
         foreach (var scope in scopes)
         {
+            // The policy operator must hold a direct global grant, including in the scope summary.
+            if (feature == ApplicationGrants.MandatoryPolicies &&
+                (scope._organization.HasValue || scope._allowedOrganizations != null))
+                continue;
             if (selected.HasValue && scope._organization.HasValue && selected != scope._organization)
                 continue;
             var boundary = selected ?? scope._organization;

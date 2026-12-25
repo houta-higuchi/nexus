@@ -18,7 +18,8 @@ internal sealed class RowGrants : HashSet<string>
 
     public static RowGrants? Create(Guid actor, Guid? tenant, Guid? selected, HashSet<string> grants,
         JsonElement module, JsonElement api, string operation, ResourceUseAttribute[] uses, List<RoleScope> sources,
-        RowContext context, Dictionary<string, RowCondition> policies)
+        RowContext context, Dictionary<string, RowCondition> policies,
+        Dictionary<string, Expression<Func<Guid, int, bool>>> mandatory)
     {
         var features = RoleScope.Features(sources, selected).Keys
             .Where(key => key.StartsWith("IAM:", StringComparison.Ordinal))
@@ -64,7 +65,7 @@ internal sealed class RowGrants : HashSet<string>
             .Where(r => r.GetProperty("classification").GetString() == "inherited")
             .ToDictionary(r => r.GetProperty("code").GetString()!, r => r.GetProperty("parent").GetString()!);
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
-            selected ?? context.Primary, context.Organizations, fields, previews, parents: parents));
+            selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory));
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields) Compile(JsonElement target,
             JsonElement declared, string[] readFields)

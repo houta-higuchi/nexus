@@ -6,6 +6,7 @@ public static class IamPermissions
 {
     public const string IamAccess = "IAM" + ApplicationGrants.AccessSuffix;
     public const string FileAccess = "File" + ApplicationGrants.AccessSuffix;
+    public const string MandatoryPolicies = ApplicationGrants.MandatoryPolicies;
     public const string Organizations = ApplicationGrants.Organizations;
     public const string Users = ApplicationGrants.Users;
     public const string Roles = ApplicationGrants.Roles;

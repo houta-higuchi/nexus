@@ -10,15 +10,17 @@ internal sealed class Product
     private readonly string _name;
     private Guid _organizationId;
     private readonly Guid _ownerId;
+    private readonly int _level;
     private int _quantity;
     private readonly Guid? _tenantId;
 
     public Product(string name, Guid organizationId, Guid ownerId, int quantity, Guid? tenantId = null,
-        decimal? costAmount = null, string? customerPhone = null)
+        decimal? costAmount = null, string? customerPhone = null, int level = 0)
     {
         _costAmount = costAmount;
         _customerPhone = customerPhone;
         _name = name;
+        _level = level;
         _organizationId = organizationId;
         _ownerId = ownerId;
         _quantity = quantity;
@@ -34,6 +36,7 @@ internal sealed class Product
     public string Name { get { return _name; } }
     [PermissionField("organizationId", "controlled")]
     public Guid OrganizationId { get { return _organizationId; } }
+    public int Level { get { return _level; } }
     public Guid OwnerId { get { return _ownerId; } }
     public Guid? TenantId { get { return _tenantId; } }
     [PermissionField("quantity", "ordinary")]

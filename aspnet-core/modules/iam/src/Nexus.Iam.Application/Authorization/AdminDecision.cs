@@ -11,6 +11,7 @@ namespace Nexus.Iam.Authorization;
 [ExposeServices(typeof(IAdminDecision))]
 public sealed class AdminDecision : IAdminDecision, ITransientDependency
 {
+    private readonly MandatoryPlans mandatory;
     private readonly TimeProvider clock;
     private readonly IScopedRoleRepository scoped;
     private readonly IOrganizationRepository organizations;
@@ -20,8 +21,10 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
     private readonly IManifestRepository manifests;
 
     public AdminDecision(ApplicationAccess access, IRoleRepository roles, IManifestRepository manifests,
-        IScopedRoleRepository scoped, ICurrentTenant tenant, IOrganizationRepository organizations, TimeProvider clock)
+        IScopedRoleRepository scoped, ICurrentTenant tenant, IOrganizationRepository organizations, TimeProvider clock,
+        MandatoryPlans mandatory)
     {
+        this.mandatory = mandatory;
         this.clock = clock;
         this.scoped = scoped;
         this.organizations = organizations;
@@ -43,8 +46,8 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         if (contract?.GetCustomAttribute<PermissionApiAttribute>() is not { } declaration) return grants;
 
         var active = await manifests.CurrentAsync("IAM", ct);
-        var (module, api) = active.Select(x => x.Effective())
-            .SelectMany(m => m.GetProperty("apis").EnumerateArray().Select(entry => (m, entry)))
+        var (moduleName, module, api) = active.Select(x => (x.Module, Content: x.Effective()))
+            .SelectMany(m => m.Content.GetProperty("apis").EnumerateArray().Select(entry => (m.Module, m.Content, entry)))
             .SingleOrDefault(x => x.entry.GetProperty("code").GetString() == declaration.Code);
         if (uses.Length > 0)
         {
@@ -58,8 +61,9 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             var policies = (await roles.PoliciesAsync("IAM", ct, names))
                 .ToDictionary(p => p.Scope, p => new RowCondition(p.Read()));
             if (policies.Count != names.Length) return null;
+            var limits = mandatory.Bind("IAM", moduleName, module, await roles.MandatoryAsync("IAM", moduleName, ct));
             return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
-                sources, context, policies);
+                sources, context, policies, limits);
         }
         // Only the pre-existing assignment contract works before first publication.
         if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&

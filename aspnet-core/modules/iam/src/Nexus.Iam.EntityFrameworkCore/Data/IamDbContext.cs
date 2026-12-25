@@ -26,6 +26,10 @@ public class IamDbContext : AbpDbContext<IamDbContext>
         get { return Set<AdminDelegation>(); }
     }
 
+    public DbSet<MandatoryPolicy> MandatoryPolicies
+    {
+        get { return Set<MandatoryPolicy>(); }
+    }
 
     public DbSet<RowPolicy> RowPolicies
     {
