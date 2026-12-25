@@ -80,6 +80,69 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.ToTable("PermissionManifests");
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Organizations.Organization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("Organizations");
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Organizations.UserMembership", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("OrganizationIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<Guid?>("PrimaryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("OrganizationIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OrganizationIds"), "gin");
+
+                    b.HasIndex("PrimaryId");
+
+                    b.ToTable("UserMemberships", t =>
+                        {
+                            t.HasCheckConstraint("CK_Membership_Primary", "(cardinality(\"OrganizationIds\") = 0 AND \"PrimaryId\" IS NULL)\nOR (\"PrimaryId\" IS NOT NULL AND \"PrimaryId\" = ANY(\"OrganizationIds\"))");
+                        });
+                });
+
             modelBuilder.Entity("Nexus.Iam.Sessions.UnifiedSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1713,6 +1776,28 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.HasOne("Nexus.Iam.Applications.BusinessApplication", null)
                         .WithMany()
                         .HasForeignKey("Application")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Organizations.Organization", b =>
+                {
+                    b.HasOne("Nexus.Iam.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Nexus.Iam.Organizations.UserMembership", b =>
+                {
+                    b.HasOne("Nexus.Iam.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("PrimaryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Volo.Abp.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

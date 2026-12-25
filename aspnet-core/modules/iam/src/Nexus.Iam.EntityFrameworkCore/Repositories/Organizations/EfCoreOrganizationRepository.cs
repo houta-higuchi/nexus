@@ -1,0 +1,91 @@
+using Microsoft.EntityFrameworkCore;
+using Nexus.Iam.Errors;
+using Nexus.Iam.Organizations;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.Identity;
+using Volo.Abp;
+
+namespace Nexus.Iam.EntityFrameworkCore.Organizations;
+
+public sealed class EfCoreOrganizationRepository : IOrganizationRepository, ITransientDependency
+{
+    private readonly IDbContextProvider<IamDbContext> databases;
+
+    public EfCoreOrganizationRepository(IDbContextProvider<IamDbContext> databases)
+    {
+        this.databases = databases;
+    }
+
+    public async Task<List<Organization>> ListAsync(int page, int size, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Organizations.AsNoTracking().OrderBy(node => node.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+    }
+
+    public async Task<OrganizationTree> LockBranchAsync(Guid? id, Guid? parentId, CancellationToken ct)
+    {
+        var db = await LockAsync(ct);
+        // The target and proposed ancestors are sufficient for a move. UNION also terminates on corrupt cycles.
+        var roots = new[] { id, parentId }.OfType<Guid>().ToArray();
+        var nodes = await db.Organizations.FromSqlInterpolated($"""
+            WITH RECURSIVE branch AS (
+                SELECT * FROM "Organizations" WHERE "Id" = ANY({roots})
+                UNION
+                SELECT p.* FROM "Organizations" p JOIN branch c ON p."Id" = c."ParentId"
+            )
+            SELECT * FROM branch
+            """).ToListAsync(ct);
+        // Include an active child when disabling a node so the domain can enforce leaf-only deactivation.
+        if (id.HasValue && parentId == null)
+        {
+            var child = await db.Organizations.FirstOrDefaultAsync(n => n.Enabled && n.ParentId == id, ct);
+            if (child != null) nodes.Add(child);
+        }
+        return new OrganizationTree(nodes);
+    }
+
+    private async Task<IamDbContext> LockAsync(CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        // Serialize validation and writes across instances until the management transaction commits.
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('Nexus.Iam.Organizations'))", ct);
+        return db;
+    }
+
+    public async Task AddAsync(Organization node)
+    {
+        var db = await databases.GetDbContextAsync();
+        db.Organizations.Add(node);
+    }
+
+    public async Task<UserMembership> GetMembershipAsync(Guid userId, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        if (!await db.Set<IdentityUser>().AnyAsync(u => u.Id == userId && !u.IsDeleted, ct))
+            throw new BusinessException(IamErrorCodes.Missing);
+        return await db.UserMemberships.SingleOrDefaultAsync(m => m.UserId == userId, ct) ?? new UserMembership(userId);
+    }
+
+    public async Task<OrganizationTree> LockAssignmentsAsync(Guid[] organizationIds, CancellationToken ct)
+    {
+        var db = await LockAsync(ct);
+        return new OrganizationTree(await db.Organizations.Where(n => organizationIds.Contains(n.Id)).ToListAsync(ct));
+    }
+
+    public async Task<bool> HasMembersAsync(Guid id, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await (from m in db.UserMemberships
+                      join u in db.Set<IdentityUser>() on m.UserId equals u.Id
+                      where !u.IsDeleted && m.OrganizationIds.Contains(id)
+                      select m.UserId).AnyAsync(ct);
+    }
+
+    public async Task AddMembershipAsync(UserMembership member)
+    {
+        var db = await databases.GetDbContextAsync();
+        db.UserMemberships.Add(member);
+    }
+}

@@ -87,7 +87,9 @@ public class BootstrapTests
             var granted = await services.Grants.GetListAsync("R", "系统管理员");
             var expected = IamPermissions.Names.Order(StringComparer.Ordinal);
             Assert.Equal(expected, group.Permissions.Select(p => p.Name).Order(StringComparer.Ordinal));
-            Assert.Equal(expected, granted.Select(g => g.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(["File.Access", "File.Workbench", "IAM.Access", "IAM.Applications", "IAM.Audit",
+                "IAM.Clients", "IAM.Roles", "IAM.Sessions", "IAM.Users"],
+                granted.Select(g => g.Name).Order(StringComparer.Ordinal));
             var clients = services.Clients;
             var provider = services.Contexts;
             var db = await provider.GetDbContextAsync();

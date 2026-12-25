@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
+import type { Organization } from '#/api/organization';
 import type { UpdateUserInput, User } from '#/api/user';
 import type { ModalScope } from '#/hooks';
 
@@ -11,6 +12,7 @@ import {
   Alert, Button, Card, Popconfirm, Space, Tag,
 } from 'ant-design-vue';
 
+import { getMembership, getOrganizations, setMembership } from '#/api/organization';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   createUser, deleteUser, forceLogoutUser, getRoleNames, getUserList, resetUserPassword,
@@ -18,6 +20,7 @@ import {
 } from '#/api/user';
 import { useForm, useModal } from '#/hooks';
 
+import { membershipForm, membershipModal } from './config/membership';
 import { columns } from './config/columns';
 import { editUserTitle, passwordModalConfig, roleModalConfig, userModalConfig } from './config/modals';
 import { passwordFormConfig } from './config/password-form';
@@ -209,6 +212,65 @@ async function handlePasswordSave(scope: ModalScope<User>) {
   await gridApi.query({ refresh: true });
 }
 
+// 组织任职
+const membershipNodes = ref<Organization[]>([]);
+const membershipError = ref('');
+const membershipReady = ref(false);
+let membershipVersion = 0;
+const [MembershipForm, membership] = useForm<{ primaryId?: string; secondaryIds?: string[] }>(
+  computed(() => membershipForm(membershipNodes.value)),
+);
+const [MembershipModal, assignments] = useModal<User>(membershipModal, {
+  async onOpened(scope) {
+    try {
+      await membership.resetForm();
+      const user = scope.getData();
+      if (!user || !scope.isCurrent()) return;
+      const [nodes, value] = await Promise.all([getOrganizations(), getMembership(user.id)]);
+      if (!scope.isCurrent()) return;
+      membershipNodes.value = nodes;
+      membershipVersion = value.version;
+      await membership.setValues({
+        primaryId: value.primaryId ?? undefined,
+        secondaryIds: value.organizationIds.filter(id => id !== value.primaryId),
+      });
+      if (scope.isCurrent()) membershipReady.value = true;
+    } catch (error) {
+      if (scope.isCurrent()) membershipError.value = (error as Error).message;
+      throw error;
+    }
+  },
+  async onConfirm(scope) {
+    const values = await membership.validateAndGetValues();
+    const user = scope.getData();
+    if (!values || !user || !scope.isCurrent()) return;
+    const primaryId = values.primaryId || null;
+    const secondary = values.secondaryIds ?? [];
+    if (secondary.length && (!primaryId || secondary.includes(primaryId))) {
+      membershipError.value = '有兼职时请选择主组织，主组织不能同时作为兼职组织。';
+      return;
+    }
+    try {
+      await setMembership(user.id, {
+        organizationIds: primaryId ? [primaryId, ...secondary] : [],
+        primaryId,
+        version: membershipVersion,
+      });
+    } catch (error) {
+      if (scope.isCurrent()) membershipError.value = (error as Error).message;
+      return;
+    }
+    if (scope.isCurrent()) await scope.close();
+  },
+});
+
+function openMembership(user: User) {
+  membershipReady.value = false;
+  membershipError.value = '';
+  assignments.setState({ title: `${membershipModal.title} · ${user.userName}` });
+  assignments.open(user);
+}
+
 // 分配角色
 const roleOptions = ref<string[]>([]);
 const roleReady = ref(false);
@@ -297,6 +359,8 @@ async function handleRoleSave(scope: ModalScope<User>) {
         <template #actions="{ row }">
           <Space>
             <Button type="link" size="small" :disabled="rowDisabled" @click="handleEditUser(row)">编辑</Button>
+            <Button v-if="access.accessCodes.includes('IAM.Organizations')" type="link" size="small"
+              :disabled="rowDisabled" @click="openMembership(row)">组织任职</Button>
             <Button v-if="access.accessCodes.includes('IAM.Roles')" type="link" size="small"
               :disabled="rowDisabled" @click="handleAssignRoles(row)">分配角色</Button>
             <Popconfirm :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
@@ -320,6 +384,11 @@ async function handleRoleSave(scope: ModalScope<User>) {
         </template>
       </UserGrid>
     </Card>
+    <MembershipModal>
+      <Alert v-if="membershipError" type="error" :message="membershipError" />
+      <p v-if="!membershipReady && !membershipError">正在读取任职…</p>
+      <div v-show="membershipReady"><MembershipForm /></div>
+    </MembershipModal>
     <PasswordModal>
       <Alert v-if="passwordError" type="error" :message="passwordError" />
       <p class="mb-4">所有设备将退出登录，用户下次登录时必须更换密码。已锁定的账号需另行解锁。</p>

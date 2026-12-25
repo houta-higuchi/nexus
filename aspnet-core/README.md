@@ -138,7 +138,22 @@ dotnet run --project services/src/Nexus.DbMigrator
 | PUT /{id} | 用 permissions 替换授权。角色名是 ABP 授权键，创建后固定。 |
 | DELETE /{id} | 删除角色及对应授权。 |
 
-PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组），空数组清空，重复项合并。未知角色或权限码返回 400。内置系统管理员角色不能删除或改写授权，并发撤销成员时必须保留有效管理员，否则返回 409。成功写入返回 204，变更写入 Identity 安全日志。角色授权取并集，OAuth Scope 不授予用户权限。每次请求通过 PostgreSQL 确认当前授权，无需 Redis 持有权限副本。
+PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组），空数组清空，重复项合并。未知角色或权限码返回 400。内置系统管理员角色不能删除或改写授权，移除角色、停用或删除用户时共用 PostgreSQL 事务锁。必须保留一名直接、全局、永久分配的有效管理员，否则返回 409。停用、已删除、处于锁定期或没有密码的成员不能接任。成功写入返回 204，变更写入 Identity 安全日志。角色授权取并集，OAuth Scope 不授予用户权限。每次请求通过 PostgreSQL 确认当前授权，无需 Redis 持有权限副本。
+
+## 组织与人员
+
+组织管理员需要 `IAM.Access` 和显式分配的 `IAM.Organizations`。查询和调整人员任职还需要 `IAM.Users`。沿用用户管理的会话与 CSRF 约定。先备份并用 DbMigrator 执行 `OrganizationTree` 迁移。回退迁移会删除新增组织及任职数据，先导出保存。
+
+| 方法与路径（相对 `/api/iam/organizations`） | 请求与结果 |
+| --- | --- |
+| GET | 按 id 排序，每页 50 项，page 从 1 开始。包含 id、name、kind、parentId、enabled、version。 |
+| POST | 提交 name（1 至 100 个字符）、kind（1 至 32 个字符）和可选 parentId。 |
+| PUT /{id}/parent | 提交 version 和 parentId，显式传 null 表示移至顶层。 |
+| PUT /{id}/disable | 提交 version。有效子组织和成员必须先转移。 |
+| GET /members/{userId} | 返回 userId、organizationIds、primaryId 和 version。未设置时为 []、null 和 0。 |
+| PUT /members/{userId} | 提交 version、完整的 organizationIds 和 primaryId。清空任职时提交 [] 和 null。 |
+
+成功写入返回 204。目标不存在返回 404。版本过期、成环、停用组织或任职约束冲突返回 409。通过 `/api/iam/audit` 查询组织变更，target 为组织或人员标识，before、after 为变更前后的版本与归属。
 
 ## 业务应用与 Web BFF 客户端
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Nexus.EntityFrameworkCore.Mapping;
 using Nexus.Iam.Applications;
 using Nexus.Iam.Manifests;
+using Nexus.Iam.Organizations;
 using Nexus.Iam.Sessions;
 using Volo.Abp.EntityFrameworkCore;
 
@@ -11,6 +12,16 @@ public class IamDbContext : AbpDbContext<IamDbContext>
 {
     public IamDbContext(DbContextOptions<IamDbContext> options) : base(options)
     {
+    }
+
+    public DbSet<UserMembership> UserMemberships
+    {
+        get { return Set<UserMembership>(); }
+    }
+
+    public DbSet<Organization> Organizations
+    {
+        get { return Set<Organization>(); }
     }
 
     public DbSet<UnifiedSession> Sessions

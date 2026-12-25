@@ -1,5 +1,7 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -204,6 +206,54 @@ public class RegistrationTests
                 l.Action == "AccessDenied" && l.ClientId == "Desk" && l.CorrelationId == id));
             foreach (var secret in new[] { old, fresh, other }) Assert.DoesNotContain(secret, JsonSerializer.Serialize(logs));
         });
+    }
+
+    [Fact]
+    public async Task Platform_administrator_needs_an_explicit_grant_to_enter_deskAsync()
+    {
+        await using var fixture = new AdminFixture();
+        await fixture.StartAsync();
+        using var api = (await fixture.LoginAsync("admin", fixture.Settings["AdminPassword"],
+            newPassword: "New!" + Guid.NewGuid())).Api;
+        (await api.PostAsJsonAsync(Apps, App)).EnsureSuccessStatusCode();
+        var client = new Client("desk-one");
+        using var registration = await api.PostAsJsonAsync(Clients, client);
+        registration.EnsureSuccessStatusCode();
+        var users = await api.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=reader");
+        var id = Assert.Single(users.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid();
+
+        async Task AssignAsync(params string[] roles) =>
+            (await api.PutAsJsonAsync($"/api/iam/users/{id}/roles", new { roles })).EnsureSuccessStatusCode();
+
+        await AssignAsync("系统管理员");
+        using var auth = fixture.Auth();
+        await fixture.LoginSessionAsync(auth, "reader");
+        await using var environment = new TestEnvironment();
+        await environment.StartRedisAsync();
+        var config = environment.Settings;
+        config["Site"] = "Desk";
+        config["Desk:Home"] = client.Logout;
+        config["Desk:ClientId"] = client.ClientId;
+        config["Desk:Secret"] = (await registration.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("secret").GetString();
+        config["Issuer"] = fixture.Settings["Issuer"];
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], config, web =>
+            web.UseTestServer().ConfigureServices(services => services.ConfigureAll<OpenIdConnectOptions>(
+                options => options.BackchannelHttpHandler = fixture.IssuerHandler())));
+        await environment.StartHostAsync(app);
+        using var gateway = app.GetTestClient();
+        gateway.BaseAddress = new Uri(client.Logout);
+        using var challenge = await gateway.GetAsync("/bff/login?returnUrl=/workspace");
+        Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+        using var denied = await auth.GetAsync(challenge.Headers.Location);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        (await api.PostAsJsonAsync("/api/iam/roles", new { name = "DeskUser", permissions = new[] { "Desk.Access" } }))
+            .EnsureSuccessStatusCode();
+        await AssignAsync("系统管理员", "DeskUser");
+        var cookie = await GatewayLogin.SignInAsync(gateway, auth, client.ClientId);
+        gateway.DefaultRequestHeaders.Add("Cookie", cookie);
+        var user = await gateway.GetFromJsonAsync<JsonElement>("/bff/user");
+        Assert.Equal(["Desk.Access"], user.GetProperty("permissions").Deserialize<string[]>()!);
     }
 
     [Fact]

@@ -56,6 +56,8 @@ export Nacos__DataId=iam-api.json
 | --- | --- |
 | `/users` 及用户维护操作 | `IAM.Users` |
 | `/users/{id}/roles` | 同时具备 `IAM.Users` 和 `IAM.Roles` |
+| `/organizations`、`/organizations/{id}/parent`、`/organizations/{id}/disable` | `IAM.Organizations` |
+| `/organizations/members/{userId}` | 同时具备 `IAM.Organizations` 和 `IAM.Users` |
 | `/roles` | `IAM.Roles` |
 | `/applications`、`/clients` | 分别为 `IAM.Applications`、`IAM.Clients` |
 | `/sessions`、`/audit` | 分别为 `IAM.Sessions`、`IAM.Audit` |
