@@ -27,6 +27,8 @@ importers:
         specifier: 3.4.7
         version: 3.4.7
 
+  modules/knowledge/core: {}
+
   modules/model/contracts: {}
 
   modules/model/core:
@@ -80,6 +82,9 @@ importers:
       '@nexus/assistant-core':
         specifier: workspace:*
         version: link:../../modules/assistant/core
+      '@nexus/knowledge-core':
+        specifier: workspace:*
+        version: link:../../modules/knowledge/core
       '@nexus/model-contracts':
         specifier: workspace:*
         version: link:../../modules/model/contracts

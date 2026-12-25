@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Button, Empty, Result, Spin, Tag } from 'ant-design-vue';
+import { Alert, Button, Empty, Result, Spin, Tag } from 'ant-design-vue';
 import { Page } from '../../../vendor/vben/page';
-import { status, filters } from './config/status';
-import { getToolDirectory, signOut, type ToolEntry } from '../../api';
+import { actions, status, filters } from './config/status';
+import { changeToolRelease, getToolDirectory, signOut, type Release, type ReleaseAction, type ToolEntry } from '../../api';
 
 const loading = ref(false);
+const saving = ref(false);
+const notice = ref('');
 const error = ref('');
 const tools = ref<ToolEntry[]>([]);
 const selected = ref<typeof filters[number]>('已登记');
@@ -16,7 +18,8 @@ const groups = computed(() => ({
 }));
 
 async function load() {
-  if (loading.value) return;
+  if (loading.value || saving.value) return;
+  notice.value = '';
   loading.value = true;
   error.value = '';
   tools.value = [];
@@ -33,6 +36,25 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+async function change(release: Release, action: ReleaseAction, binding?: string) {
+  if (saving.value || loading.value) return;
+  saving.value = true;
+  notice.value = '';
+  let result;
+  try {
+    result = await changeToolRelease(release, action, binding);
+  } catch {
+    notice.value = '操作结果未知，请刷新目录核对';
+    return;
+  } finally {
+    saving.value = false;
+  }
+  if (result === 401) return location.replace('/bff/login');
+  await load();
+  if (result === 403) notice.value = '无权管理工具';
+  else if (result !== 200) notice.value = '操作未完成，请核对测试、授权范围和最新修订';
 }
 
 async function logout() {
@@ -53,7 +75,7 @@ onMounted(load);
 <template>
   <header>
     <strong>Nexus · AI Admin</strong>
-    <Button :disabled="loading" @click="logout">退出登录</Button>
+    <Button :disabled="loading || saving" @click="logout">退出登录</Button>
   </header>
   <main>
     <Spin v-if="loading" />
@@ -62,8 +84,8 @@ onMounted(load);
     </Result>
     <Page v-else header-class="intro" content-class="content">
       <template #title><h1>能力目录</h1></template>
-      <template #description>仅展示平台可用性。实际调用还需核对用户与设备权限。</template>
-      <template #extra><Button @click="load">刷新目录</Button></template>
+      <template #description>按版本测试和授权。实际调用还需核对用户与设备权限。</template>
+      <template #extra><Button :disabled="saving" @click="load">刷新目录</Button></template>
       <nav aria-label="按状态筛选">
         <Button v-for="filter in filters" :key="filter"
           :type="selected === filter ? 'primary' : 'default'"
@@ -71,6 +93,7 @@ onMounted(load);
           {{ filter }} {{ groups[filter].length }}
         </Button>
       </nav>
+      <Alert v-if="notice" type="warning" show-icon :message="notice" />
       <Empty v-if="!groups[selected].length" description="此状态下暂无工具" />
       <article v-for="tool in groups[selected]" :key="JSON.stringify([tool.name, tool.version])">
         <div class="summary">
@@ -92,6 +115,35 @@ onMounted(load);
             <time :datetime="tool.registeredAt">{{ new Date(tool.registeredAt).toLocaleString('zh-CN') }}</time>
           </dd></div>
         </dl>
+        <section v-if="tool.release" aria-label="发布管理">
+          <p>需要 {{ tool.release.permission }} · 发布修订 {{ tool.release.revision }} ·
+            {{ tool.release.tested ? '测试通过' : '待测试' }}</p>
+          <div class="actions">
+            <Button :disabled="saving || !tool.healthyInstances" @click="change(tool.release, 'test')">测试样本</Button>
+            <template v-if="tool.release.tested">
+              <Button v-for="binding in tool.release.bindings" :key="binding.id"
+                :disabled="saving || !tool.healthyInstances || tool.release.reviewed === binding.id"
+                @click="change(tool.release, 'review', binding.id)">
+                {{ tool.release.reviewed === binding.id ? '已审核' : '审核绑定' }}
+                {{ binding.label }}（{{ binding.assistants.join('、') }} · 最高 L{{ binding.maxRisk }}）
+              </Button>
+              <span v-if="!tool.release.bindings.length">无符合风险要求的绑定范围</span>
+            </template>
+            <Button v-if="tool.release.reviewed" type="primary" :disabled="saving || !tool.healthyInstances"
+              @click="change(tool.release, tool.release.rollback ? 'rollback' : 'publish')">
+              {{ tool.release.rollback ? '回滚启用' : '发布启用' }}
+            </Button>
+            <Button v-if="tool.enabled" danger :disabled="saving" @click="change(tool.release, 'disable')">
+              紧急停用
+            </Button>
+          </div>
+          <ol v-if="tool.release.history.length">
+            <li v-for="entry in tool.release.history.slice(-3).reverse()" :key="entry.revision">
+              #{{ entry.revision }} · {{ entry.actor }} · {{ actions[entry.action] }} {{ entry.binding }}
+              · {{ new Date(entry.at).toLocaleString('zh-CN') }}
+            </li>
+          </ol>
+        </section>
       </article>
     </Page>
   </main>
@@ -109,6 +161,9 @@ nav { justify-content: flex-start; margin: 20px 0; gap: 8px; }
 article { margin-bottom: 14px; background: hsl(var(--card)); padding: 20px; border-radius: 10px; overflow-wrap: anywhere; }
 dl { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr 2fr; gap: 16px; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid hsl(var(--border)); }
 dt { font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button { max-width: 100%; height: auto; white-space: normal; }
+ol { margin: 12px 0 0; padding: 0; list-style: none; color: hsl(var(--muted-foreground)); font-size: 13px; }
 dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
   dl { grid-template-columns: 1fr 1fr; }

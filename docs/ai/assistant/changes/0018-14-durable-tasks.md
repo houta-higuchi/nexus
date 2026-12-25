@@ -41,3 +41,9 @@ done
 ```
 
 在 `apps/ai-assistant/` 执行 `pnpm typecheck`、`pnpm build` 与 `node --test --test-concurrency=1 test/*.test.mjs`。按功能目录检查变更记录，逐个解析本次 Markdown 相对链接与 OpenAPI YAML 的本地引用。
+
+### 合入集成分支后的复验
+
+合入 `4609449`，保留 18 的来源校验和 19 的证据投影，任务列表同时按当前可用助手过滤。重新按锁文件安装，执行 `node scripts/check-deps.mjs`、`tsc -b services/ai-api`、Assistant Core 与 ai-api 的 `tsc -p <目录> --noEmit`，均通过。执行 `node --test --test-concurrency=1 modules/assistant/core/test/*.test.mjs services/ai-api/test/{tasks,launch,controls,evidence}.test.mjs`，18 项通过，无跳过。变更文档 90 条相对链接与 OpenAPI YAML 本地引用通过。
+
+在 Vue 应用重跑类型检查、生产构建与全部 5 项 Chrome 集成测试，均通过，无跳过。

@@ -3,12 +3,22 @@ export type Assistant = { assistantId: string; name: string; models: Model[] };
 export type Scope = { mode: 'auto' } | {
   mode: 'selectedOnly'; files: { fileId: string; versionId: string }[];
 };
+export type Citation = { evidenceId: string; number: number };
+export type FileEvidence = {
+  evidenceId: string; title: string; source: { fileId: string; versionId: string };
+  locator: { kind: 'lines'; label: string; line: number }; excerpt: string;
+};
+type Segment = {
+  text: string; evidenceIds: string[];
+  kind?: 'fact' | 'inference' | 'gap'; citations?: Citation[];
+};
 export type Turn = {
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
   model: Model; scope: Scope; text: string; state: Task['state']; stage?: Task['stage']; reason?: Task['reason']; retryable?: boolean; additions?: string[];
-  sequence: string; segments: { text: string; evidenceIds: string[] }[];
+  sequence: string; segments: Segment[];
 };
-export type Conversation = { conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
+export type LaunchFile = { fileId: string; versionId: string; title: string };
+export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
 export class HttpError extends Error {
   constructor(readonly status: number) {

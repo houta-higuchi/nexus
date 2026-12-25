@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { once } from 'node:events';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
@@ -7,11 +10,16 @@ import { createServer } from 'vite';
 
 const path = '/api/ai-admin/tools';
 
-test('AI Admin 独立登录，普通助手用户在页面和 API 均被拒绝', { timeout: 180_000 }, async t => {
+test('AI Admin 独立登录，普通用户被拒绝，管理员可测试、审核绑定、发布、回滚和停用', { timeout: 180_000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'admin-release-'));
   const backend = spawn(process.execPath, ['services/ai-api/test/admin-demo.mjs', '0'], {
+    env: { ...process.env, AI_TOOL_DEMO_DB: join(dir, 'tools.sqlite') },
     cwd: new URL('../../../nodejs/', import.meta.url), stdio: ['ignore', 'pipe', 'inherit'],
   });
-  t.after(() => backend.kill());
+  t.after(async () => {
+    if (backend.kill()) await once(backend, 'exit');
+    rmSync(dir, { force: true, recursive: true });
+  });
   const api = await Promise.race([
     once(backend.stdout, 'data').then(([data]) => data.toString().trim()),
     once(backend, 'exit').then(() => { throw Error('管理宿主启动失败'); }),
@@ -48,7 +56,7 @@ test('AI Admin 独立登录，普通助手用户在页面和 API 均被拒绝', 
   assert.equal(await page.evaluate(() => document.cookie), '');
   const rows = page.getByRole('article');
   assert.equal(await rows.count(), 3);
-  const current = rows.filter({ hasText: 'device_query' }).filter({ hasText: '修订 1' });
+  const current = rows.filter({ hasText: 'device_query' }).filter({ hasText: 'device_query · 修订 1' });
   const text = await current.innerText();
   for (const label of ['合成设备温度查询', 'synthetic', 'L1', 'repair', '已开放', '可调用', '健康实例', '最近登记']) {
     assert.ok(text.includes(label), text);
@@ -62,6 +70,28 @@ test('AI Admin 独立登录，普通助手用户在页面和 API 均被拒绝', 
   assert.equal(await rows.count(), 2);
   await page.getByRole('button', { name: /可调用/ }).click();
   assert.equal(await rows.count(), 1);
+  await page.getByRole('button', { name: /已登记/ }).click();
+  const next = rows.filter({ hasText: 'device_query · 修订 2' });
+  const click = async (row, name) => {
+    const response = page.waitForResponse(res => res.url().endsWith(path + '/releases') && res.request().method() === 'POST');
+    await row.getByRole('button', { name }).click();
+    assert.equal((await response).status(), 200);
+  };
+  await click(current, '测试样本');
+  await click(current, /审核绑定.*维修助手/);
+  await click(current, '发布启用');
+  await current.getByText(/admin · 发布启用/).waitFor();
+  await click(next, '测试样本');
+  await click(next, /审核绑定.*维修助手/);
+  await click(next, '发布启用');
+  await next.getByText('可调用').waitFor();
+  await click(current, /审核绑定.*维修助手/);
+  await click(current, '回滚启用');
+  await current.getByText('可调用').waitFor();
+  await click(current, '紧急停用');
+  await current.getByText(/已停用，无有效授权/).waitFor();
+  await page.reload();
+  await current.getByText(/已停用，无有效授权/).waitFor();
   await page.setViewportSize({ width: 375, height: 760 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
   assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE/);

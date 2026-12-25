@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Invocation, LocalTool } from './catalog.js';
+import type { Invocation, LocalTool } from './types.js';
 
 const page = {
   code: 'E001', version: 'V3', page: 32, limitCelsius: 75, advice: '超限时建议复核传感器读数。',

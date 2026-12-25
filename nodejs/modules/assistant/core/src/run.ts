@@ -1,3 +1,5 @@
+import { EvidenceBook, type VerifiedClaim } from './evidence.js';
+import type { LaunchFile, Version } from './launch.js';
 import { randomUUID } from 'node:crypto';
 import type { ModelSelection } from '@nexus/model-contracts';
 
@@ -11,22 +13,25 @@ export interface ContextSnapshot {
 
 export type Scope = { mode: 'auto' } | {
   mode: 'selectedOnly';
-  files: { fileId: 'A' | 'B'; versionId: 'v1' }[];
+  files: Version[];
 };
 export type Turn = { runId: string; text: string; answer: string };
 export type Question = {
+  evidence: EvidenceBook;
   userId: string;
   runId: string;
   assistantId: string;
   model: ModelSelection;
   text: string;
   scope: Scope;
+  launchFiles?: LaunchFile[];
+  verifyLaunch?(): void;
   history: Turn[];
   filtered: number;
   recordContext(snapshot: ContextSnapshot): void;
   temporary: boolean;
 };
-export type Execute = (question: Question, emit: (approved: string) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
+export type Execute = (question: Question, emit: (approved: string | VerifiedClaim) => void, signal: AbortSignal, drainSteering: () => string[]) => Promise<void>;
 
 export interface TaskProgress {
   state: 'WaitingForTask' | 'WaitingForUser' | 'Completed' | 'Cancelled' | 'Failed';
@@ -38,7 +43,7 @@ export interface TaskProgress {
 }
 
 type State = 'Running' | TaskProgress['state'];
-export interface Segment { text: string; evidenceIds: string[] }
+export type Segment = { text: string; evidenceIds: string[] } | VerifiedClaim;
 export interface Frame {
   sequence: string;
   type: 'state' | 'answer' | 'resync' | 'terminal';
@@ -47,6 +52,7 @@ export interface Frame {
 
 export class Run {
   readonly ref = { runId: randomUUID(), inputMessageId: randomUUID() };
+  readonly evidence: EvidenceBook;
   readonly contexts: ContextSnapshot[] = [];
   private readonly frames: Frame[] = [{ sequence: '1', type: 'state', data: { state: 'Running' } }];
   private readonly subscribers = new Set<(frame: Frame) => void>();
@@ -71,7 +77,13 @@ export class Run {
     readonly model: ModelSelection,
     readonly scope: Scope,
     readonly parentMessageId?: string,
-  ) {}
+  ) {
+    this.evidence = new EvidenceBook(this.ref.runId, scope.mode === 'selectedOnly' ? scope.files : []);
+  }
+
+  locate(id: string) {
+    if (this.segments.some(segment => segment.evidenceIds.includes(id))) return this.evidence.locate(id);
+  }
 
   accepted?: Promise<Run['ref']>;
   durable = false;
@@ -142,11 +154,12 @@ export class Run {
     const stopped = new Promise<never>((_, reject) => { interrupt = () => reject(signal.reason); });
     signal.addEventListener('abort', interrupt, { once: true });
     try {
-      const executing = execute(question, text => {
+      const executing = execute(question, approved => {
         signal.throwIfAborted();
+        question.verifyLaunch?.();
         if (this.pending.length) return;
-        if (!text || this.segments.length >= 512 || text.length > 1024) throw new Error('回答超过限制');
-        const segment = { text, evidenceIds: [] };
+        const segment = typeof approved === 'string' ? { text: approved, evidenceIds: [] } : approved;
+        if (!segment.text || this.segments.length >= 512 || segment.text.length > 1024) throw new Error('回答超过限制');
         this.segments.push(segment);
         this.publish('answer', segment);
       }, signal, () => this.pending.length ? [this.pending.splice(0).join('\n')] : []);
