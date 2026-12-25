@@ -97,7 +97,7 @@ export async function analyzeManifest(
   const ratio = total > excluded ? success / (total - excluded) : null;
   const reason = expired() ? 'expired' : !complete ? 'incomplete-manifest' :
     failed ? 'missing-input' : undefined;
-  return { cutoff, inputs, status: reason ? 'partial' : 'complete', reason,
+  return { id, expiresAt, cutoff, inputs, status: reason ? 'partial' : 'complete', reason,
     coverage: { matched, duplicates: matched - unique, total, unique, success, failed, excluded,
       missing: total - unique, ratio } };
 }
@@ -142,6 +142,8 @@ export async function temperatureStatistics(
     observedExceeded += exceeded;
     return 'success';
   }, signal, renew);
-  if (report) return { ...report, device, rule: policy.rule, observations, observedExceeded,
+  if (!report) return;
+  const { id, expiresAt, ...statistics } = report;
+  return { ...statistics, device, rule: policy.rule, observations, observedExceeded,
     ...(report.status === 'complete' && observations > 0 && { overallExceeded: observedExceeded }) };
 }
