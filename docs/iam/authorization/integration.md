@@ -24,6 +24,17 @@
 
 例如，质量服务[代表用户读取报告附件](delegated-calls.md)。源应用必须有报告读取权，质量服务有向 File 委派的资格，File 接口明确接受该能力，目标资源仍须可读。用户不因下载附件获得 `File.Access` 或文件管理后台入口。普通进入 File 仍需准入。智能索引服务独立执行时仅能读取自身授权范围，用户检索时再次按用户权限限定候选。正式设备上报由工厂网关认证并绑定工厂，可信来源可用于审计，设备自填编号不授予身份。工厂现场应急与重放沿用[独立议题](../../file/upload/design.md)。
 
+## 隔离检索示例
+
+[检索契约测试](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/RetrievalScopeTests.cs)将商品说明作为合成文档。只在 .NET 测试宿主中启用下列入口和观察结果。
+
+- 索引服务持独立的 AuthServer 机器令牌，经 IAM 决策获准执行 `Index.Start`。索引只保留按相似度降序排列的合成标识 B、A、D。该操作没有资源计划，不读取业务库。服务令牌不能调用用户检索操作。
+- 用户从 WebGateway 请求 `GET /api/iam/products/retrieval`。实际操作 `IAM.Product.Retrieve` 绑定 `Product/Read/Retrieval`。先由数据库按当前组织、项目关系和可选的 `ids` 限定行，再按本次字段许可生成片段。未获成本读取权时，派生说明也不带成本。
+- 只从可见集合中选取相似度最高的两条。重排替身反转片段顺序，模型替身拼接实际输入，引用沿用相同来源。测试响应展示各阶段输入用于核对，生产接口不得照搬。
+- 片段缓存按租户、用户、用途、文档和成本可见性隔离。每次命中前重新验证行与字段，复用时还需当前投影值一致。撤销项目成员关系后即使索引未更新也不能引用旧片段，无法确认成员关系时停止执行。
+
+真实 Python 接入验收为 `BLOCKED`，当前工作树缺少 `fast-api/knowledgebase/` 工程。此示例未连接真实向量库或模型。
+
 ## 服务端示例
 
 假定 [Sales 清单](registration.md) 已生效，张三持有一厂角色，仅可读取一厂内本人或本人项目的订单。网关对相同入口发起 stage 为 gateway 的决策。以下为服务复核的 DecisionRequest，省略实际 HTTP 凭据。

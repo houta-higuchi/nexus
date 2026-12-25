@@ -7,6 +7,11 @@ namespace Nexus.Iam.IntegrationTests.Products;
 public interface IProductAppService : IApplicationService
 {
     [OperationPermission("Browse")]
+    [PermissionApi("IAM.Product.Retrieve", "检索商品说明", "IAM.Product.Retrieve")]
+    [ResourceUse("Product", "Read", "Retrieval", new[] { "name", "costAmount" }, "Browse")]
+    Task<ProductFields> RetrieveAsync(string[]? ids, CancellationToken ct);
+
+    [OperationPermission("Browse")]
     [PermissionApi("IAM.Product.Cards", "商品字段列表", "IAM.Product.Cards")]
     [ResourceUse("Product", "Read", "List", new[] { "name", "costAmount", "customerPhone" }, "Browse",
         PreviewOperations = new[] { "IAM.Product.Card", "IAM.Product.Edit" })]

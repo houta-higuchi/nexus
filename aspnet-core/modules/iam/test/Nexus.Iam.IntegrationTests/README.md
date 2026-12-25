@@ -140,6 +140,8 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 
 [缓存和特殊查询测试](Products/ProtectedQueryTests.cs) 通过同一网关上的两名用户验证缓存预热、预加载对象、字段与行许可撤销。用相同参数对比普通查询和受控搜索，并验证拒绝未知命令。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProtectedQueryTests`。
 
+[检索权限测试](Products/RetrievalScopeTests.cs) 通过 AuthServer 和 IAM 决策启动独立合成索引，再由真实 WebGateway 的用户请求验证候选、重排、上下文、答案、缓存和引用。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~RetrievalScopeTests`。详见[隔离检索示例](../../../../../docs/iam/authorization/integration.md#隔离检索示例)。
+
 [商品写入测试](Products/ProductWriteTests.cs) 通过同一网关和隔离数据库验证默认归属、实际提交字段、原记录与转移目的地。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProductWriteTests`。并发用例在保存前通过独立 HTTP 请求转移商品，随后从目标组织的列表读取结果。
 
 [任务身份测试](Tasks/TaskIdentityTests.cs) 在隔离 PostgreSQL、AuthServer 与 IAM API 实例上验证排队撤权、执行中撤权、发起关系、系统任务和退出清理。执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TaskIdentityTests`。

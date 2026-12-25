@@ -15,6 +15,10 @@ public class ProductController : ControllerBase, IProductAppService
         this.service = service;
     }
 
+    [HttpGet("retrieval")]
+    public Task<ProductFields> RetrieveAsync([FromQuery] string[]? ids, CancellationToken ct) =>
+        service.RetrieveAsync(ids, ct);
+
     [HttpGet("cards")]
     public Task<Nexus.Iam.Pagination.PageResultDto<ProductCard>> CardsAsync(int skip, int take, CancellationToken ct) =>
         service.CardsAsync(skip, take, ct);
