@@ -73,7 +73,9 @@ public static class WebGateway
             {
                 var user = (JsonElement)ctx.Items["user"]!;
                 var grants = user.GetProperty("permissions").EnumerateArray();
-                if (!grants.Any(g => g.GetString() == "File.Workbench")) return Results.StatusCode(403);
+                var allowed = ctx.Items["File.Workbench"] is bool current
+                    ? current : grants.Any(g => g.GetString() == "File.Workbench");
+                if (!allowed) return Results.StatusCode(403);
                 return Results.Ok(new { username = user.GetProperty("userName") });
             });
         }

@@ -103,11 +103,18 @@ public sealed class GrantComparisonTests
         var report = await CompareAsync(fixture, user, "File");
         Assert.True(report.Rows.Single(r => r.Operation == "File.Access").Legacy);
         Assert.Equal(GrantDifference.Expanded, report.Rows.Single(r => r.Operation == "File.Workbench").Difference);
+        Assert.False(report.CanSwitch(user, "File", "Trial", 1, "File.Workbench", "Trial.Assign"));
         Assert.Equal(62, report.Rows.Count);
         Assert.Equal(60, report.Rows.Count(r => r.Difference == GrantDifference.Unmapped));
         Assert.True(report.Rows.Single(r => r.Operation == "File.Upload.Upload").Legacy);
         await fixture.GrantAsync("File.Workbench");
         Assert.Equal(HttpStatusCode.OK, (await gateway.GetAsync("/bff/user/workbench")).StatusCode);
+
+        var matched = await CompareAsync(fixture, user, "File");
+        Assert.True(matched.CanSwitch(user, "File", "Trial", 1, "File.Workbench", "Trial.Assign"));
+        Assert.False(matched.CanSwitch(user, "File", "Trial", 2, "File.Workbench", "Trial.Assign"));
+        Assert.False(matched.CanSwitch(user, "File", "Trial", 1, "File.Workbench", "Trial.Other"));
+        Assert.False(matched.CanSwitch(user, "File", "Trial", 1, "File.Upload.Upload", "Trial.Assign"));
 
         fixture.Settings["DOTNET_ENVIRONMENT"] = "Testing";
         var output = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid() + ".json");
@@ -161,11 +168,16 @@ public sealed class GrantComparisonTests
         Assert.True(list.Legacy);
         Assert.Null(list.Candidate);
         Assert.Equal(GrantDifference.UnresolvedScope, list.Difference);
+        const string operation = "IAM.User.List";
+        var review = new GrantReview(user, "IAM", "Trial", 1, operation, "ROW-43");
+        Assert.False(report.CanSwitch(user, "IAM", "Trial", 1, operation, "Trial.IAM.User.List"));
+        Assert.True(report.CanSwitch(user, "IAM", "Trial", 1, operation, "Trial.IAM.User.List", review));
 
         var reader = await ReaderRoleAsync(admin);
         (await admin.PutAsJsonAsync(reader, new { permissions = new[] { "IAM.Access" } })).EnsureSuccessStatusCode();
         var revoked = await CompareAsync(fixture, user, "IAM");
         Assert.Equal(GrantDifference.Expanded, revoked.Rows.Single(r => r.Operation == "IAM.User.List").Difference);
+        Assert.False(revoked.CanSwitch(user, "IAM", "Trial", 1, operation, "Trial.IAM.User.List", review));
         await GrantAsync(admin, "IAM");
         var removed = await CompareAsync(fixture, user, "IAM");
         Assert.Equal(GrantDifference.Equivalent, removed.Rows.Single(r => r.Operation == "IAM.User.List").Difference);

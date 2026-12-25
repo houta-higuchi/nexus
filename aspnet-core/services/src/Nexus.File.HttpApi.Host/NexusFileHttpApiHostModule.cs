@@ -25,9 +25,14 @@ public class NexusFileHttpApiHostModule : AbpModule
     {
         var environment = context.Services.GetHostingEnvironment();
         var settings = context.Services.GetConfiguration();
+        var migration = settings["File:Authorization:Migration"];
+        if (migration != null && (!environment.IsEnvironment("Testing") ||
+            migration is not ("Workbench" or "Transfer")))
+            throw new InvalidOperationException("File migration requires an isolated Testing deployment");
         Configure<UploadOptions>(options =>
         {
-            options.AsyncCompletion = settings.GetValue<bool>("File:AsyncUploadCompletion");
+            options.NewFilesOnly = migration != null;
+            options.AsyncCompletion = migration == null && settings.GetValue<bool>("File:AsyncUploadCompletion");
             options.AllowAnonymous =
                 (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
                 settings.GetValue<bool>("File:AllowAnonymousUpload");

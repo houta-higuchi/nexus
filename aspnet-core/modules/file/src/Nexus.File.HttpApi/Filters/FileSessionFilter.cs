@@ -24,10 +24,12 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
     private readonly IHttpClientFactory _clients;
     private readonly UploadOptions _uploads;
     private readonly IConfiguration _configuration;
+    private readonly IEnumerable<IFileReadGrants> _readers;
 
     public FileSessionFilter(IHttpClientFactory clients, IOptions<UploadOptions> uploads, IConfiguration configuration,
-        IExceptionToErrorInfoConverter errors, ErrorMessages<NexusFileDomainSharedModule> messages)
+        IEnumerable<IFileReadGrants> readers, IExceptionToErrorInfoConverter errors, ErrorMessages<NexusFileDomainSharedModule> messages)
     {
+        _readers = readers;
         _messages = messages;
         _errors = errors;
         _clients = clients;
@@ -63,7 +65,10 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
         http.Response.Headers.CacheControl = "no-store";
         if (!http.Request.Headers.ContainsKey("Authorization") && _uploads.AllowAnonymous &&
             context.ActionDescriptor is ControllerActionDescriptor action && action.ControllerTypeInfo.AsType() == typeof(UploadController))
+        {
+            FileEntry.Bind(http, null, "File.Upload." + action.MethodInfo.Name[..^5]);
             return;
+        }
 
         if (!AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization, out var token) ||
             !token.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || token.Parameter == null)
@@ -108,6 +113,16 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                 if (match != 200)
                 {
                     context.Result = new StatusCodeResult(match);
+                    return;
+                }
+            }
+            if (_configuration["File:Authorization:Migration"] != null)
+            {
+                var status = context.ActionDescriptor is ControllerActionDescriptor descriptor
+                    ? await FileEntry.CheckAsync(http, descriptor, id, token.Parameter, _clients, _configuration, _readers) : 403;
+                if (status != 200)
+                {
+                    context.Result = status == 503 ? Unavailable() : new StatusCodeResult(status);
                     return;
                 }
             }
