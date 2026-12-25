@@ -15,6 +15,10 @@ export type FileEvidence = {
     precision: 'page' | 'region'; rect?: [number, number, number, number];
   } | { kind: 'cells'; label: string; line: number; sheet?: string; range: string };
 };
+export type Evidence = FileEvidence | {
+  evidenceId: string; title: string; source: { deviceId: string };
+  locator: { kind: 'measurements'; label: string; from: string; to: string }; excerpt: string;
+};
 type Segment = {
   text: string; evidenceIds: string[];
   kind?: 'fact' | 'inference' | 'gap'; citations?: Citation[];

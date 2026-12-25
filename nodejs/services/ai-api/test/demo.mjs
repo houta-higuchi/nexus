@@ -14,6 +14,7 @@ const app = await createAssistantApp({
   readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :
     mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
   knowledge,
+  ...mode === 'comparison' && (await (await import('./comparison-demo.mjs')).comparisonDemo()).options,
   launches,
   tools: syntheticChatTools([...users.keys()]),
   // 受控演示保留输入命令的时间，浏览器测试通过父进程精确放行。

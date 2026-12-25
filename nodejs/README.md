@@ -192,3 +192,7 @@ const admin = await createAdminApp({ session: adminSession, feedback });
 先按[本地进程说明](../fast-api/page-reader/README.md)准备 Python 与两个环境变量。使用同一临时 PostgreSQL 16 和上文 `file-wait` 模式，API 和 Worker 保持一致配置。[格式装配](services/ai-api/test/page-demo.mjs)使用 Knowledge 的 `createPageParser({ python, script, tessdata })`、`findPageLimit` 和 `pagePreview`。不配置 `NEXUS_PAGE_READER` 时不开放这些演示样本。
 
 构建后在本目录运行 `node --test --test-concurrency=1 modules/knowledge/core/test/pages.test.mjs modules/assistant/core/test/evidence.test.mjs services/ai-api/test/file-reads.test.mjs`。另见[浏览器复验](../apps/ai-assistant/README.md)。
+
+## 合成手册与设备上报比较
+
+构建后运行 `node --test services/ai-api/test/comparison.test.mjs`。[回环装配](services/ai-api/test/comparison-demo.mjs)使用来源对账和内存 PGlite 索引。向 `createAssistantApp` 传入 `knowledge`、`retrieval` 和 `allowsSyntheticDevice(userId, assistantId, deviceId)`。最后一项仅为演示设备 E001 明确授权。默认禁用，文件选择和自动范围逻辑不变。浏览器复现见[助手说明](../apps/ai-assistant/README.md)。

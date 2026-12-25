@@ -38,6 +38,7 @@ export type Question = {
   scope: Scope;
   knowledgeMembers?: Version[];
   verifyKnowledge?(): void;
+  allowsDevice?(deviceId: string): boolean;
   launchFiles?: LaunchFile[];
   verifyLaunch?(): void;
   history: Turn[];
@@ -133,8 +134,8 @@ export class Run {
   citedSources() {
     const ids = new Set(this.segments.flatMap(segment => segment.evidenceIds));
     return [...ids].map(evidenceId => {
-      const { fileId, versionId } = this.evidence.locate(evidenceId)!.source;
-      return { evidenceId, fileId, versionId };
+      const { source } = this.evidence.locate(evidenceId)!;
+      return source.deviceId !== undefined ? { evidenceId, kind: 'measurements' as const } : { evidenceId, ...source };
     });
   }
 
