@@ -1,0 +1,120 @@
+# 文件管理部署与恢复
+
+适用于 [File 管理站点](../../../apps/file-admin/README.MD)、[API](../../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md)、[Worker](../../../aspnet-core/services/src/Nexus.File.Worker/README.md) 与 [File 专用迁移](../../../aspnet-core/services/src/Nexus.DbMigrator/README.md#file-迁移)。浏览器走 File 站点同源网关，API 与 Worker 共享 File 库和存储。只有迁移程序改动架构。Worker 无 HTTP 端口，队列由 PostgreSQL 持久化，无需另装 RabbitMQ。
+
+## 生成同一版本的制品
+
+使用仓库 [SDK 选择规则](../../../aspnet-core/global.json) 安装 .NET 10 SDK，目标机提供 ASP.NET Core 10 运行时。ABP 10.7.1、Npgsql 10.0.3、AWSSDK.S3 4.1.100.2 和 SkiaSharp 3.119.4 随工程还原，版本以[集中配置](../../../aspnet-core/Directory.Packages.props)为准。保留发布目录中的原生库，核实 Worker 运行平台能加载 SkiaSharp。
+
+从仓库根目录进入 `aspnet-core/`。用本次独占的空目录收集制品，以下命令使用同一个 shell。
+
+```sh
+set -eu
+release=$(mktemp -d)
+echo "$release"
+dotnet restore Nexus.slnx -m:1
+dotnet build Nexus.slnx -c Release --no-restore -m:1
+for project in services/src/Nexus.DbMigrator services/src/Nexus.File.HttpApi.Host services/src/Nexus.File.Worker gateways/src/Nexus.WebGateway; do
+  name=${project##*/}
+  dotnet publish "$project" -c Release --no-build -o "$release/$name" -m:1
+  test -s "$release/$name/$name.dll"
+done
+```
+
+进入 `apps/file-admin/`，用 Node 24、pnpm 10.33.4 构建，将整个 `dist/` 作为制品根目录下的 `file-admin/` 交付。保留上一版本的四个发布目录、静态资源及配置版本。
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm typecheck
+corepack pnpm build
+test -s dist/index.html
+```
+
+## 首次部署与升级
+
+1. **首次部署**先按[统一登录指南](../../iam/login/deployment.md)准备认证中心、Redis 7、File 应用及 `file-web` 客户端。已有这些资源时复用它们。使用 PostgreSQL 16，在确认过的目标集群中为 File 单独建库，库名建议为 `nexus_file`。迁移身份需要建表、索引、函数、过程及触发器权限。运行身份需要访问 File 表及执行相应数据库例程。为磁盘实例准备独立持久目录。此次不需要修改 IAM 表或轮换现有登录密钥。
+2. **已有 File 库升级**先关闭入口，等活动上传、合并和数据库事务结束，暂停所有旧 API 和 Worker 副本。记录原存储实例与物理路径、桶、密钥版本的对应关系。旧实例在首次写入或连接测试时绑定位置，启动前需确认指向原位置。保持停写，按下节保存配套备份，再迁移。旧版本浏览器仍有待续传操作时保留站点域名和站点数据。
+3. **两个场景都要执行 File 迁移**。只启动一个迁移进程，失败时保持入口关闭。首次会初始化默认磁盘实例。升级包含 `DeferBlockedArchive`、`CleanupInventory`，保留已脱离规则维护且无法确认人工配置状态的旧目录。不会为旧图片回填缩略图或重写历史 MIME。见[迁移说明](../../../aspnet-core/modules/file/src/Nexus.File.EntityFrameworkCore/README.md)。
+
+### 停写备份和迁移
+
+以下维护命令使用 PostgreSQL 16 客户端。通过受控环境为 libpq 配置 `PGHOST`、`PGPORT`、`PGUSER`、`PGDATABASE` 及受限的凭据文件。单独给迁移进程注入同一目标的 `ConnectionStrings__File`，禁止将连接串写入脚本或日志。先检查主机、库名和身份。升级时将 `BACKUP_DIR` 指向受限、独立且本次新建的备份目录。
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user, inet_server_addr(), inet_server_port()'
+```
+
+升级时从维护终端执行备份，确认目录可读后在隔离库演练还原。同步保存共享磁盘快照或私有桶版本清单及可还原对象，包括会话暂存数据。单独保存配置、保护密钥和证书的恢复引用。记录同一停写点，验证有权恢复所有版本后继续。
+
+```sh
+set -eu
+umask 077
+pg_dump -Fc -f "${BACKUP_DIR:?}/file.dump" "$PGDATABASE"
+pg_restore --list "$BACKUP_DIR/file.dump" > "$BACKUP_DIR/file.list"
+```
+
+在制品根目录运行。**必须传入 `file`**。无参数入口用于 IAM 初始化。迁移程序只读取环境变量，不依赖 Nacos 或 IAM 初始密码。
+
+```sh
+set -eu
+dotnet Nexus.DbMigrator/Nexus.DbMigrator.dll file
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId" DESC LIMIT 1'
+```
+
+本版末项应为 `20261225021423_CleanupInventory`。重复执行同版迁移不会重复建表。成功后撤下迁移身份，改用运行身份。
+
+## 运行配置与网络
+
+按进程注入密钥和证书。Web 进程各自设置 `ASPNETCORE_URLS`、`ASPNETCORE_Kestrel__Certificates__Default__Path` 与 `ASPNETCORE_Kestrel__Certificates__Default__Password`，使用可信 HTTPS 和独立域名。生产环境保持 `Production`。代理保留外部 Host、Origin、Range 与 If-Range，按实际请求设置超时及大小上限。普通表单会占用 `ASPNETCORE_TEMP` 临时磁盘，建议大文件走默认 8 MiB 分片，预留分片和完整对象两份空间及重试、并发余量。产品单文件上限为 10 GiB，网关和代理各自的限制仍然生效。
+
+| 进程 | 注入配置与检查重点 |
+| --- | --- |
+| API 与 Worker | `ConnectionStrings__File` 指向同一库。写入使用 PostgreSQL 会话锁，采用直连或会话级连接池，禁止事务级池，给并发写入和管理查询留足连接。`File__DiskRoot` 为各副本可读写的同一共享绝对路径。 |
+| API | `Issuer` 为带尾斜线的认证中心 HTTPS 根地址。允许访问 `/auth/session?application=File` 复核 `File.Access`。匿名联调开关 `File__AllowAnonymousUpload` 默认关闭，仅 Testing 或 Development 可启用。`File__AsyncUploadCompletion` 默认关闭，启用前先启动 UploadMerge 组。 |
+| File 网关 | `Site=File`，复用 `Issuer`、`File__Home`、`File__Secret`、`ConnectionStrings__Redis`、`KeyDirectory`、`KeyCertificate`、`KeyCertificatePassword`。配置 `File__Api` 指向内部 API 的 HTTPS 根地址，缺失时不会转发业务请求。认证中心须能回访站点的 `/bff/backchannel-logout`。 |
+| Worker | `File__Worker__PollMilliseconds` 默认 1000，`File__Worker__LeaseSeconds` 默认 60。未设置 Groups 时每实例默认 Archive 4、Recalculate 1、MergeTags 1、Thumbnail 2、BatchFiles 2、Cleanup 1、UploadMerge 2。设置如 `File__Worker__Groups__Archive=4` 后只运行列出的组，0 表示关闭。分组部署须覆盖所有在用组。 |
+
+- 需要[跨服务追踪](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md#跨服务追踪)时，为网关和 API 分别注入 `Nexus__HttpClients__Issuer__ClientCertificate` 和 `Nexus__HttpClients__Issuer__ClientCertificatePassword`，认证中心登记指纹。站点间不共用登录票据密钥目录。
+- [Nacos](../../framework/configuration-center/deployment.md) 默认关闭。按[启动参数](../../../aspnet-core/framework/src/Nexus.Configuration.Nacos/README.md)为两个宿主分别设置 `Nacos__DataId`，同组副本使用相同配置。变更或回退均需重启。API 与 Worker 的 [UploadRetention](../../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md#上传请求恢复) 保持一致，默认空闲 24 小时，完成会话 7 天，成功请求映射及取消、过期终态各 30 天。
+- [清理组](../../../aspnet-core/services/src/Nexus.File.Worker/README.md#清理和保留) 默认每 60 秒登记任务，回收站、任务明细、永久删除后的操作历史分别保留 30、90、180 天。最后版本引用消失 24 小时后才可物理回收。未登记完整对象仅报告，不自动删除。
+- **多实例和 S3**按[存储配置](../../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md#多实例管理)在所有副本注入一致的 `File__Locations__<别名>__DiskRoot` 或 `Endpoint`、`Bucket`、`Region`（默认 us-east-1）。管理 S3 时用密钥服务分发同一个 `File__StorageKey`，值为随机 32 字节的标准 Base64，独立备份。访问密钥通过 HTTPS 管理入口成对设置。专用私有桶需允许列举、范围读写、复制分片、中止和删除，配置未登记 Multipart Upload 的桶侧中止策略。禁止按年龄清理仍有版本引用的对象。
+- **可选预览**默认关闭。按[网络隔离要求](../../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md#可选的-kkfileview-预览)设置 `File__Preview__Renderer` 和直达签票副本的 `File__Preview__Origin`。限制 kkFileView 可信源及出站访问，专用回源路径不得经公网代理。超时 `File__Preview__TimeoutSeconds` 默认 30 秒，原件和输出各限 32 MiB。图片缩略图由 Worker 独立生成。
+
+## 启动与验证
+
+在制品根目录，先启动 Worker，再启动 API，最后启动 File 网关。以下三行分别由独立进程管理器运行，各自使用上表配置。完成验证后再开放入口。
+
+```sh
+dotnet Nexus.File.Worker/Nexus.File.Worker.dll
+dotnet Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.dll
+dotnet Nexus.WebGateway/Nexus.WebGateway.dll --webroot="$PWD/file-admin"
+```
+
+从能访问内部 API 的维护终端检查。将 `File__Api` 设为同一 HTTPS 根地址。首项预期返回 Healthy，只验证进程存活。第二项无凭据应返回 401。
+
+```sh
+curl -fsS "${File__Api%/}/health"
+curl -sS -o /dev/null -w '%{http_code}\n' "${File__Api%/}/api/file/files"
+```
+
+用具备 File 准入的测试账号从网关打开 `/#/explorer`。在存储配置中测试连接，确认当前默认实例可写，再按需显式切换。用独立样本上传并检查 V1、下载摘要、后台归档完成及文件历史。切换后需复核旧版本可读。上次会话仍绑定原实例。排空旧实例时先设 Draining，等待会话和活动写入结束后再设 ReadOnly。Disabled 同时拒绝读写。
+
+在开发机的 `aspnet-core/` 用 Docker 隔离 PostgreSQL 验证发布版本的工程装配及重复迁移。预期架构检查与两个集成用例通过。真实登录、双存储和故障注入另按[集成测试说明](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md#传输进程中断与真实站点)执行。
+
+```sh
+dotnet test test/Nexus.Architecture.Tests -c Release --no-build -m:1
+dotnet test modules/file/test/Nexus.File.IntegrationTests -c Release --no-build -m:1 --filter 'FullyQualifiedName~MigrationTests|FullyQualifiedName~HostTests'
+```
+
+## 故障定位与回退
+
+| 现象 | 处理 |
+| --- | --- |
+| 未登录或应用拒绝访问 | 401 重新登录，403 检查 File.Access、本站 Origin 和 X-Nexus-CSRF。认证服务不可用时核对 Issuer、证书与网络。 |
+| 默认存储返回 503 | 核对默认实例状态、原路径或桶、访问凭据和写权限。系统不会自动切换到备用实例。 |
+| 任务无进度或上传返回 202 | 检查任务组、数据库连接及租约。同步合并中断时等 15 分钟租约到期后重试。已到 Merged 的会话需客户端再次请求完成。关闭异步模式前先排空已受理的 UploadMerge 任务。 |
+| 预览失败 | 核对回源是否直达签票副本、可信主机、文件大小和转换超时。可撤下预览配置并重启 API，浏览和传输仍可用。 |
+
+回退先关闭入口，停止 API 和 Worker 并保存故障现场。仅配置或前端变动且旧制品与当前库兼容时，可恢复同版配置和站点。发生不兼容迁移时，在独立恢复目标用 `pg_restore --exit-on-error --dbname="$PGDATABASE" "$BACKUP_DIR/file.dump"` 将备份恢复至已核对的空库，配套恢复原存储快照、配置及密钥版本，确认文件引用后切回旧制品。恢复点之后的写入须先保全并核对，禁止直接覆盖。单独降级无法找回已清理的对象，也可能丢失历史、快照和目录保护标记。首次部署失败时保持入口关闭，保留新库和存储供排查。
+
+本次为本地交付。[传输与双存储回归](changes/0018-review.md)使用磁盘和 SeaweedFS 4.59，[预览](../explorer/changes/0009-review.md)使用 kkFileView 5.0.3 与 LibreOffice 26.8.4.1 验证 PNG、PDF、DOCX。实传上限按约定测至 1 GiB，10 GiB 只验证逻辑边界。[全量容量结果](../organization/changes/0011-capacity.md)来自评审修复前，修复后复跑了[容量校准](../organization/changes/0012-review.md)。未执行生产部署或生产数据恢复。

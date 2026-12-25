@@ -19,7 +19,7 @@ DOTNET_ENVIRONMENT=Testing File__AllowAnonymousUpload=true dotnet run --project 
 curl --fail-with-body -F 'file=@./README.md' http://127.0.0.1:5086/api/file/files
 ```
 
-成功返回文件 ID、V1 和待归档状态。默认实例不可写时返回 503 和 `Nexus.File:DefaultStorageUnavailable`。已完成的归档登记由后续工单接入 Worker 执行器。详见[传输设计](../../../../docs/file/upload/design.md)。
+成功返回文件 ID、V1 和待归档状态。默认实例不可写时返回 503 和 `Nexus.File:DefaultStorageUnavailable`。归档由独立 Worker 异步执行，见[部署指南](../../../../docs/file/upload/deployment.md)。详见[传输设计](../../../../docs/file/upload/design.md)。
 
 ## 磁盘分片续传
 
@@ -36,7 +36,7 @@ curl --fail-with-body -X POST "$base/$id/complete"
 
 客户端从 1 开始编号，按创建时返回的 partSize 切分，末片只发送剩余字节。GET 返回已接收闭区间，重启后只补缺片。完成请求默认同步合并，另一个请求正在合并时返回 202，已完成时返回同一结果。取消未完成的会话用 `DELETE /api/file/uploads/{uploadId}`。分片写入与取消成功均返回空的 204。
 
-两种入口均限制单文件最多 10 GiB。普通上传仅此路由放宽 Kestrel 请求限制至文件上限加 8 MiB，表单文件超过 64 KiB 缓冲阈值后写入临时磁盘。代理也需要相应的请求大小和超时配置。分片上传默认 8 MiB，临时对象位于 `parts/{会话 ID 无连字符}/`。请给分片与合并对象预留至少两份文件的空间，另计并行请求和重试开销。已完成及取消会话的临时数据由后续清理任务回收，当前不会定期清除。
+两种入口均限制单文件最多 10 GiB。普通上传仅此路由放宽 Kestrel 请求限制至文件上限加 8 MiB，表单文件超过 64 KiB 缓冲阈值后写入临时磁盘。代理也需要相应的请求大小和超时配置。分片上传默认 8 MiB，临时对象位于 `parts/{会话 ID 无连字符}/`。请给分片与合并对象预留至少两份文件的空间，另计并行请求和重试开销。已完成及取消会话的临时数据由 [Worker 清理组](../Nexus.File.Worker/README.md#清理和保留)定期回收。
 
 ## 分片异步完成
 
@@ -59,7 +59,7 @@ curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileNam
 
 找回时若已完成，直接使用返回的文件和版本信息。新文件未完成时可修正 fileName、description、properties，省略的字段保留原值。提交遇到暂时故障且完整对象已落盘时，重试 `POST /api/file/uploads/{uploadId}/complete` 即可，无须再发送文件。普通上传未传完时重发原表单。取消或过期后改用新标识。
 
-各副本使用同一组正整数配置，重启生效。空闲期限在创建和有效活动时写入，完成或取消保留期限在相应事件发生时写入。过期会话按原空闲期限加终态保留天数判断。超期记录不再可查，物理回收由后续清理任务处理。
+各副本使用同一组正整数配置，重启生效。空闲期限在创建和有效活动时写入，完成或取消保留期限在相应事件发生时写入。过期会话按原空闲期限加终态保留天数判断。超期记录不再可查，物理回收由 Worker 清理组处理。
 
 | 环境变量 | 默认值 | 作用 |
 | --- | ---: | --- |
