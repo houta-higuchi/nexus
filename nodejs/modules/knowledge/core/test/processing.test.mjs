@@ -61,3 +61,27 @@ test('未就绪和依赖故障可以重试，错版与格式错误都不能写�
   assert.equal((await process(async () => file)).status, 'processing');
   assert.equal(await tasks.get(job), undefined);
 });
+
+test('清理已过期附件的解析副本，不影响其他范围，迟到的读取也无法写回', {
+  skip: !database && '需要隔离 PostgreSQL',
+}, async t => {
+  const processing = knowledge.openFileProcessing(database, knowledge.textParser);
+  t.after(() => processing.close());
+  await processing.migrate();
+  const file = { fileId: 'private', versionId: 'v1' };
+  const job = { ...file, share: randomUUID() };
+  const other = { ...file, share: randomUUID() };
+  const input = { ...file, title: '合成附件', type: 'text/plain', bytes: Buffer.from('原文') };
+  const signal = AbortSignal.timeout(15000);
+  for (const selected of [job, other]) {
+    assert.equal((await processing.process(selected, async () => input, signal)).status, 'ready');
+  }
+  await processing.forget(job);
+  assert.equal(await processing.get(job), undefined);
+  assert.deepEqual((await processing.get(other)).lines, ['原文']);
+  await processing.process(job, async () => {
+    await processing.forget(job);
+    return input;
+  }, signal);
+  assert.equal(await processing.get(job), undefined);
+});

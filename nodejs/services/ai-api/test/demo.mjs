@@ -9,7 +9,8 @@ import { createAssistantApp, syntheticChatTools } from '@nexus/ai-api';
 const sessions = new Map();
 const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
 const mode = process.argv[3];
-const scenario = mode === 'milestone' ? await (await import('./milestone.mjs')).milestone() : undefined;
+const scenario = mode === 'attachments' ? await (await import('./attachments.mjs')).attachments() :
+  mode === 'milestone' ? await (await import('./milestone.mjs')).milestone() : undefined;
 const samples = scenario?.samples ?? fileSamples;
 const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : scenario?.launches;
 const managed = mode === 'managed' ? await import('./admin-demo.mjs') : undefined;
@@ -60,7 +61,7 @@ server.addHook('onRequest', async (req, res) => {
   req.headers.authorization = token ? 'Bearer ' + token : undefined;
 });
 // 隔离的来源替身以固定合成身份操作。浏览器只提交选择序号，不决定身份、应用或目标地址。
-if (launches) {
+if (launches && mode !== 'attachments') {
   server.get('/bff/file-demo', async (_req, res) => {
     const nonce = randomUUID();
     res.type('text/html; charset=utf-8').header('Content-Security-Policy',
