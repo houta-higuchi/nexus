@@ -12,12 +12,14 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await page.route('**/bff/activity', (route) => route.fulfill({ status: 204 }));
   await page.route('**/api/iam/roles?*', (route) => route.fulfill({ json: [role] }));
   await page.route('**/api/iam/roles/permissions?*', (route) => route.fulfill({ json: ['IAM.Access', 'IAM.Roles'] }));
+  const edit = 'A/People/Staff/Edit/Save';
   const writes = [];
   await page.route('**/api/iam/roles/*/features/IAM', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: {
       revision: 'r1.0', features: ['A'], machineSubjects: [], available: { A: '查看团队', B: '查看名录', C: '复核' },
-      contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B' },
-      scopes: { 'A/People/Staff/Read/List': 'self' },
+      contributions: { 'A/People/Staff/Read/List': 'A', 'B/Team/Staff/Read/Detail': 'B', [edit]: 'A' },
+      scopes: { 'A/People/Staff/Read/List': 'self', [edit]: 'organization' },
+      writes: [edit + '/phone'], writeOptions: [edit + '/phone', edit + '/email'],
       reads: { 'A/People/Staff/Read/List/phone': 'masked' },
       readOptions: {
         'A/People/Staff/Read/List/phone': ['hidden', 'masked', 'plain'],
@@ -54,7 +56,11 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await dialog.locator('.ant-select').nth(1).click();
   await page.getByText('授权组织及子树', { exact: true }).last().click();
   assert.match(summary, /脱敏/);
-  await dialog.locator('.ant-select').nth(3).click();
+  const phone = dialog.getByRole('checkbox', { name: /Staff · Edit · Save · phone/ });
+  assert.equal(await phone.count(), 1);
+  assert.ok(await phone.isChecked());
+  await dialog.getByRole('checkbox', { name: /Staff · Edit · Save · email/ }).click();
+  await dialog.locator('.ant-select').nth(4).click();
   await page.getByText('明文', { exact: true }).last().click();
   const save = dialog.getByRole('button', { name: /保\s*存/ });
   const service = dialog.getByRole('checkbox', { name: '内部服务' });
@@ -72,7 +78,8 @@ test('角色业务功能显示共享入口和强制条件，冲突时保留选�
   await dialog.waitFor({ state: 'hidden' });
   const expected = { revision: 'r1.0', features: ['A', 'B'],
     reads: { 'A/People/Staff/Read/List/phone': 'masked', 'B/Team/Staff/Read/Detail/cost': 'plain' },
-    machineSubjects: ['service'], scopes: { 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };
+    writes: [edit + '/phone', edit + '/email'],
+    machineSubjects: ['service'], scopes: { [edit]: 'organization', 'A/People/Staff/Read/List': 'organization', 'B/Team/Staff/Read/Detail': 'subtree' } };
   assert.deepEqual(writes, [expected, expected]);
 });
 

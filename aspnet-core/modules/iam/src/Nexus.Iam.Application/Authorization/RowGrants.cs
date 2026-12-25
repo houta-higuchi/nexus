@@ -28,6 +28,7 @@ internal sealed class RowGrants : HashSet<string>
         var plans = new Dictionary<(string, string, string), Expression<Func<Guid, Guid, bool>>>();
         var writes = new Dictionary<(string, string, string), string[]>();
         var fields = new Dictionary<(string, string, string), FieldPlan>();
+        var previewFields = new Dictionary<(string, string, string, string), FieldPlan>();
         var previews = new Dictionary<(string, string, string), Dictionary<string, Func<Guid, Guid, bool>>>();
         foreach (var use in uses)
         {
@@ -38,10 +39,8 @@ internal sealed class RowGrants : HashSet<string>
                 !declared.TryGetProperty("contributingFeatures", out var contributors) ||
                 !use.ContributingFeatures.ToHashSet().SetEquals(contributors.EnumerateArray().Select(c => c.GetString()!)))
                 return null;
-            var ceiling = declared.GetProperty("fieldCeiling");
-            writes.Add((use.Resource, use.Action, use.Purpose), use.WriteFields
-                .Where(field => ceiling.TryGetProperty(field, out var entry) &&
-                    entry.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == "write")).ToArray());
+            writes.Add((use.Resource, use.Action, use.Purpose),
+                use.WriteFields.Where(field => RoleFeatures.AllowsWrite(declared, field)).ToArray());
             var key = (use.Resource, use.Action, use.Purpose);
             var plan = Compile(api, declared, use.ReadFields);
             plans.Add(key, plan.Rows);
@@ -58,21 +57,35 @@ internal sealed class RowGrants : HashSet<string>
                     u.GetProperty("resource").GetString() == use.Resource &&
                     u.GetProperty("purpose").GetString() != "Visibility").ToArray();
                 if (candidates.Length == 1 && candidates[0].TryGetProperty("contributingFeatures", out _))
-                    hints[name] = Compile(target, candidates[0], []).Rows.Compile(preferInterpretation: true);
+                {
+                    var preview = Compile(target, candidates[0], []);
+                    var matches = preview.Rows.Compile(preferInterpretation: true);
+                    var visibility = target.GetProperty("uses").EnumerateArray().SingleOrDefault(u =>
+                        u.GetProperty("resource").GetString() == use.Resource &&
+                        u.GetProperty("purpose").GetString() == "Visibility");
+                    var visible = visibility.ValueKind == JsonValueKind.Object
+                        ? Compile(target, visibility, []).Rows.Compile(preferInterpretation: true) : null;
+                    hints[name] = (org, owner) => matches(org, owner) && (visible == null || visible(org, owner));
+                    previewFields.Add((use.Resource, use.Action, use.Purpose, name), preview.Fields);
+                }
             }
         }
         var parents = module.GetProperty("resources").EnumerateArray()
             .Where(r => r.GetProperty("classification").GetString() == "inherited")
             .ToDictionary(r => r.GetProperty("code").GetString()!, r => r.GetProperty("parent").GetString()!);
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
-            selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory));
+            selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory,
+            previewFields: previewFields));
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields) Compile(JsonElement target,
             JsonElement declared, string[] readFields)
         {
             var ranges = new Dictionary<string, Expression<Func<Guid, Guid, bool>>>();
             var reads = new Dictionary<string, FieldPlan>();
-            var definitions = RoleFeatures.Fields(module, declared).Where(f => readFields.Contains(f.Code)).ToArray();
+            var definitions = RoleFeatures.Fields(module, declared).ToArray();
+            var readable = definitions.Where(f => readFields.Contains(f.Code)).ToArray();
+            var editable = definitions.Where(f => declared.GetProperty("action").GetString() == "Edit" &&
+                RoleFeatures.AllowsWrite(declared, f.Code)).ToArray();
             foreach (var item in declared.GetProperty("contributingFeatures").EnumerateArray())
             {
                 var feature = item.GetString()!;
@@ -83,12 +96,15 @@ internal sealed class RowGrants : HashSet<string>
                 var plan = FieldPlan.Empty;
                 foreach (var source in matches)
                 {
-                    if (definitions.Length == 0) break;
+                    if (readable.Length == 0 && editable.Length == 0) break;
                     // Keep each grant paired with its own range, including personal and subtree limits.
                     var predicate = Range(actor, selected, feature, scope, [source], context, policies).Compile(preferInterpretation: true);
-                    var grantsForSource = definitions.ToDictionary(f => f.Code, f => FieldRead.For(
+                    var grantsForSource = readable.ToDictionary(f => f.Code, f => FieldRead.For(
                         f.Classification, f.Ceiling, source.Range("IAM:" + feature, RoleFeatures.FieldKey(scope, f.Code)), f.Mask));
-                    plan = plan.Union(new FieldPlan(predicate, grantsForSource));
+                    var writable = editable.Where(f => f.Classification == "ordinary" ||
+                        f.Classification is "controlled" or "sensitive" &&
+                        source.Range("IAM:" + feature, RoleFeatures.FieldKey(scope, f.Code) + "/write") == "write");
+                    plan = plan.Union(new FieldPlan(predicate, grantsForSource, writable.Select(f => f.Code)));
                 }
                 reads.Add(feature, plan);
             }

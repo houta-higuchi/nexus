@@ -7,6 +7,7 @@ namespace Nexus.Application.Authorization;
 
 public sealed class RowAuthorization
 {
+    private readonly Dictionary<(string, string, string, string), FieldPlan> _previewFields;
     private readonly Dictionary<string, Expression<Func<Guid, int, bool>>> _mandatory;
     private readonly Dictionary<string, Func<Guid, int, bool>> _checks;
     private readonly Dictionary<string, string> _parents;
@@ -30,8 +31,10 @@ public sealed class RowAuthorization
         Dictionary<(string, string, string), FieldPlan>? fields = null,
         Dictionary<(string, string, string), Dictionary<string, Func<Guid, Guid, bool>>>? previews = null,
         Dictionary<string, string>? parents = null,
-        Dictionary<string, Expression<Func<Guid, int, bool>>>? mandatory = null)
+        Dictionary<string, Expression<Func<Guid, int, bool>>>? mandatory = null,
+        Dictionary<(string, string, string, string), FieldPlan>? previewFields = null)
     {
+        _previewFields = previewFields?.ToDictionary() ?? [];
         _mandatory = mandatory?.ToDictionary() ?? [];
         _checks = _mandatory.ToDictionary(p => p.Key, p => p.Value.Compile(preferInterpretation: true));
         _parents = parents?.ToDictionary() ?? [];
@@ -72,6 +75,31 @@ public sealed class RowAuthorization
         var actions = _previews.TryGetValue(use, out var previews)
             ? previews.Where(p => p.Value(organization, owner)).Select(p => p.Key).ToArray() : [];
         return (visible, actions);
+    }
+
+    // For repositories that project organizational ownership separately from the entity.
+    public Expression<Func<Guid, Guid, bool>> Predicate(Guid? actor, Guid? tenant,
+        (string Resource, string Action, string Purpose) use)
+    {
+        if (_actor != actor || _tenant != tenant || _parents.ContainsKey(use.Resource) ||
+            _mandatory.ContainsKey(use.Resource) || !_plans.TryGetValue(use, out var plan))
+            throw new AbpAuthorizationException();
+        return plan;
+    }
+
+    public (string[] Masked, string[] Writable) Describe(Guid? actor, Guid? tenant,
+        (string Resource, string Action, string Purpose) use, Guid organization, Guid owner,
+        IEnumerable<string> fields, string operation)
+    {
+        if (_actor != actor || _tenant != tenant || !_fields.TryGetValue(use, out var reads))
+            throw new AbpAuthorizationException();
+        var masked = fields.Where(field => reads.IsMasked(organization, owner, field)).ToArray();
+        if (!_organizations.Contains(organization) ||
+            !_previews.TryGetValue(use, out var hints) || !hints.TryGetValue(operation, out var matches) ||
+            !matches(organization, owner) ||
+            !_previewFields.TryGetValue((use.Resource, use.Action, use.Purpose, operation), out var writes))
+            return (masked, []);
+        return (masked, fields.Where(field => writes.CanWrite(organization, owner, field)).ToArray());
     }
 
     public IQueryable<T> Filter<T>(IQueryable<T> source, Guid? actor, Guid? tenant, string resource,
@@ -183,6 +211,8 @@ public sealed class RowAuthorization
     {
         if (actor != _actor || tenant != _tenant || !_organizations.Contains(organization) ||
             _parents.ContainsKey(use.Item1) || !_writes.TryGetValue(use, out var allowed) || !allowed.IsSupersetOf(fields) ||
+            use.Item2 == "Edit" && _fields.TryGetValue(use, out var permissions) &&
+                fields.Any(field => !permissions.CanWrite(organization, owner, field)) ||
             !_plans.TryGetValue(use, out var plan) || !plan.Compile()(organization, owner))
             throw new AbpAuthorizationException();
     }

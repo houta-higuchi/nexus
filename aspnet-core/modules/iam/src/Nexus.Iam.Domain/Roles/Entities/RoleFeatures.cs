@@ -63,6 +63,29 @@ public sealed class RoleFeatures
 
     public static string FieldKey(string scope, string field) => scope + "/" + Uri.EscapeDataString(field);
 
+    public static string[] WriteOptions(IEnumerable<PermissionManifest> manifests)
+    {
+        var options = new List<string>();
+        foreach (var module in manifests.Select(m => m.Effective()))
+        foreach (var api in module.GetProperty("apis").EnumerateArray())
+        foreach (var use in api.GetProperty("uses").EnumerateArray())
+        {
+            if (use.GetProperty("action").GetString() != "Edit" ||
+                !use.TryGetProperty("contributingFeatures", out var features)) continue;
+            foreach (var field in Fields(module, use))
+            {
+                if (field.Classification is not ("controlled" or "sensitive") || !AllowsWrite(use, field.Code)) continue;
+                foreach (var feature in features.EnumerateArray())
+                    options.Add(FieldKey(ScopeKey(feature.GetString()!, api.GetProperty("operation").GetString()!, use), field.Code));
+            }
+        }
+        return options.ToArray();
+    }
+
+    public static bool AllowsWrite(JsonElement use, string field) =>
+        use.GetProperty("fieldCeiling").TryGetProperty(field, out var access) &&
+        access.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == "write");
+
     public static Dictionary<string, string[]> ReadOptions(IEnumerable<PermissionManifest> manifests)
     {
         var options = new Dictionary<string, string[]>();
@@ -104,10 +127,12 @@ public sealed class RoleFeatures
 
     // A changed predicate can be incomparable with its predecessor. Require an independent
     // editor unless the candidate only removes grants or reduces a known read level.
-    public bool MayExpand(string[] features, Dictionary<string, string> scopes, Dictionary<string, string> reads)
+    public bool MayExpand(string[] features, Dictionary<string, string> scopes, Dictionary<string, string> reads,
+        string[] writes)
     {
         var current = ReadScopes();
         return features.Except(_features).Any() ||
+            writes.Any(key => current.GetValueOrDefault(key + "/write") != "write") ||
             scopes.Any(pair => current.GetValueOrDefault(pair.Key) != pair.Value) ||
             reads.Any(pair => pair.Value != "hidden" && current.GetValueOrDefault(pair.Key) != pair.Value &&
                 !(pair.Value == "masked" && current.GetValueOrDefault(pair.Key) == "plain"));
@@ -138,7 +163,7 @@ public sealed class RoleFeatures
 
     public void Replace(List<PermissionManifest> manifests, string revision, string[]? features,
         Dictionary<string, string> scopes, string[]? machineSubjects, Dictionary<string, string>? reads,
-        IReadOnlyList<RowPolicy> policies)
+        IReadOnlyList<RowPolicy> policies, string[]? writes = null)
     {
         if (RoleName == AdministratorGuard.Role) throw new BusinessException(RoleErrorCodes.ProtectedRole);
         if (revision != Revision(manifests, policies)) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -164,6 +189,13 @@ public sealed class RoleFeatures
                 !scopes.ContainsKey(key[..key.LastIndexOf('/')]))
                 throw new BusinessException(IamErrorCodes.InvalidRequest);
             settings.Add(key, mode);
+        }
+        var permitted = WriteOptions(manifests).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in writes ?? [])
+        {
+            if (!permitted.Remove(key) || !scopes.ContainsKey(key[..key.LastIndexOf('/')]))
+                throw new BusinessException(IamErrorCodes.InvalidRequest);
+            settings.Add(key + "/write", "write");
         }
         _ranges = settings.Count == 0 ? null : JsonSerializer.Serialize(settings);
         _features = features.Distinct().Order(StringComparer.Ordinal).ToArray();
