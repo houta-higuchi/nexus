@@ -76,3 +76,5 @@ export function createApp(probe: Probe = syntheticProbe, setup: SetupAgent | nul
     { logger: false, abortOnError: false },
   );
 }
+
+export { createAgentModel } from './model.js';

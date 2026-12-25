@@ -18,6 +18,14 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  modules/model/contracts: {}
+
+  modules/model/core:
+    dependencies:
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   modules/probe/contracts: {}
 
   modules/probe/core:
@@ -35,6 +43,8 @@ importers:
         specifier: 1.11.0
         version: 1.11.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.4)
 
+  packages/file-access: {}
+
   services/ai-api:
     dependencies:
       '@nestjs/common':
@@ -49,6 +59,12 @@ importers:
       '@nexus/agent-runtime':
         specifier: workspace:*
         version: link:../../packages/agent-runtime
+      '@nexus/model-contracts':
+        specifier: workspace:*
+        version: link:../../modules/model/contracts
+      '@nexus/model-core':
+        specifier: workspace:*
+        version: link:../../modules/model/core
       '@nexus/probe-contracts':
         specifier: workspace:*
         version: link:../../modules/probe/contracts
