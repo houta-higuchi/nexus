@@ -4,6 +4,9 @@ import {
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { ChatError, createAssistantReleases, type AssistantReleases } from '@nexus/assistant-core';
+import { createModelLedger } from '@nexus/model-core';
+import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand } from '@nexus/tool-core';
 import type { createKnowledgeDirectory } from '@nexus/knowledge-core';
@@ -40,10 +43,33 @@ class AdminGuard {
 @UseGuards(AdminGuard)
 class AdminController {
   constructor(
+    @Inject('AssistantReleases') private readonly assistants: AssistantReleases,
     @Inject('ToolCatalog') private readonly catalog: Catalog,
     @Inject('Knowledge') private readonly knowledge: Knowledge | null,
     @Inject('Feedback') private readonly feedback: ReturnType<typeof createFeedbackStore>,
   ) {}
+
+  @Get('assistants')
+  directory(@Req() request: Request) {
+    try { return this.assistants.directory(request.principal); }
+    catch (error) {
+      if (error instanceof ChatError) throw new ForbiddenException();
+      throw error;
+    }
+  }
+
+  @Post('assistants')
+  @HttpCode(200)
+  async changeAssistant(@Req() request: Request, @Body() body: unknown) {
+    try {
+      return await this.assistants.change(request.principal, body, chatExecutor(createModelLedger()));
+    } catch (error) {
+      if (!(error instanceof ChatError)) throw error;
+      if (error.status === 400) throw new BadRequestException();
+      if (error.status === 403) throw new ForbiddenException();
+      throw new ConflictException();
+    }
+  }
 
   @Get('feedback/:id')
   diagnose(@Req() request: Request, @Param('id') id: string) {
@@ -88,7 +114,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ session, knowledge, feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+export function createAdminApp({ session, knowledge, assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  assistants?: AssistantReleases;
   feedback?: ReturnType<typeof createFeedbackStore>;
   session: AdminSession; catalog?: Catalog; knowledge?: Knowledge;
 }) {
@@ -101,6 +128,7 @@ export function createAdminApp({ session, knowledge, feedback = createFeedbackSt
     controllers: [AdminController],
     providers: [
       { provide: 'Feedback', useValue: feedback },
+      { provide: 'AssistantReleases', useValue: assistants },
       { provide: 'AdminSession', useValue: session },
       { provide: 'ToolCatalog', useValue: catalog },
       { provide: 'Knowledge', useValue: knowledge ?? null },

@@ -10,6 +10,7 @@ const users = new Map([['lin', '林舟'], ['chen', '陈晨']]);
 const mode = process.argv[3];
 const launches = mode === 'file-wait' || mode === 'files' ? sampleLaunches : undefined;
 const app = await createAssistantApp({
+  assistants: mode === 'managed' ? (await import('./admin-demo.mjs')).assistants : undefined,
   readTasks: mode === 'file-wait' ? (await openFileDemo()).readTasks :
     mode === 'tasks' ? await (await import('./task-demo.mjs')).openDemo() : undefined,
   knowledge,

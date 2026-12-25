@@ -44,6 +44,13 @@ test('AI Admin 独立登录，普通用户被拒绝，管理员可测试、审�
   assert.equal((await page.request.get(new URL(path, base).href, {
     headers: { Authorization: 'Bearer admin', 'X-User': 'admin' },
   })).status(), 403);
+  await page.goto(base + '?view=assistants');
+  await page.getByText('无权访问 AI Admin').waitFor();
+  assert.equal(await page.getByRole('button', { name: '新建助手' }).count(), 0);
+  assert.equal((await page.request.post(new URL('/api/ai-admin/assistants', base).href, {
+    headers: { Origin: new URL(base).origin, 'X-Nexus-CSRF': '1' },
+    data: { assistantId: 'general', revision: 0, action: 'disable' },
+  })).status(), 403);
   await page.getByRole('button', { name: '退出登录' }).click();
   await page.getByRole('button', { name: '管理账号' }).waitFor();
   assert.equal((await page.request.get(new URL(path, base).href)).status(), 401);
@@ -95,4 +102,5 @@ test('AI Admin 独立登录，普通用户被拒绝，管理员可测试、审�
   await page.setViewportSize({ width: 375, height: 760 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
   assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE/);
+  await (await import('./assistants.mjs')).exerciseEditor(page);
 });

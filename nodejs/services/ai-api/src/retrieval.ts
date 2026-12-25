@@ -24,6 +24,7 @@ export function retrievalTool(
       ...options, purpose, metering: { userId, runId, ledger, reserveTokens: 32_000 },
       async send(request, signal, call) {
         // 排队和重试期间可能撤权。每次实际发送时都要重新确认。
+        question.verifyAssistant?.();
         verifyKnowledge();
         const start = performance.now();
         let result;

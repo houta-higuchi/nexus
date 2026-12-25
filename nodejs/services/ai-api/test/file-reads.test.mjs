@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as api from '@nexus/ai-api';
-import { openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
+import { createAssistantReleases, openReadTasks, syntheticLaunches } from '@nexus/assistant-core';
 import { openFileProcessing, textParser, findAlarmLimit } from '@nexus/knowledge-core';
 
 const database = process.env.ASSISTANT_TEST_DB;
@@ -17,7 +17,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
     content: { ...version, title, type: 'text/plain', bytes: Buffer.from('手册\nE002 上限为 85℃。\nE001 上限为 75℃。') },
   };
   async function start() {
-    const store = openReadTasks(database);
+    const store = openReadTasks(database, state.assistants);
     const processing = openFileProcessing(database, textParser);
     t.after(async () => { await store.close(); await processing.close(); });
     await store.migrate();
@@ -27,7 +27,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
     const { readTasks, worker, reconcile } = api.createFileReads({
       store, processing, share, launches, find: findAlarmLimit,
       async check(task) {
-        return { subject: task.userId, allowed: !state.revoked.has(task.userId), remaining: 1 };
+        return { subject: task.userId, permissions: ['Assistant.Access'], allowed: !state.revoked.has(task.userId), remaining: 1 };
       },
       async read(task, file) {
         state.reads.push({ subject: task.userId, file });
@@ -43,7 +43,7 @@ const integration = (name, run) => test(name, { skip: !database && '需要隔离
       },
     });
     const app = await api.createAssistantApp({
-      launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
+      assistants: state.assistants, launches, readTasks, session: async sub => ({ sub, permissions: ['Assistant.Access'] }),
     });
     await app.listen(0, '127.0.0.1');
     const url = await app.getUrl();
@@ -169,3 +169,15 @@ for (const reason of ['noMatch', 'version', 'processing', 'unavailable']) {
     assert.deepEqual(state.model, []);
   });
 }
+
+integration('受管理的文件续答保留原助手指令和证据要求', async ({ state, start }) => {
+  state.assistants = createAssistantReleases();
+  const managed = await start();
+  const { runId, path } = await managed.ask();
+  state.available = true;
+  await managed.wake(runId);
+  assert.equal((await managed.request(path)).state, 'Completed');
+  const system = state.model[0].find(part => part.kind === 'system').content;
+  assert.match(system, /请回答通用问题/);
+  assert.match(system, /带证据/);
+});
