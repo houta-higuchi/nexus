@@ -14,7 +14,7 @@
 
 | 操作 | 入口与职责 |
 | --- | --- |
-| 清单发布与查询 | [ManifestAppService](Manifests/ManifestAppService.cs) 通过限定发布凭据核对应用和模块归属。目录查询需要 `IAM.Applications`。 |
+| 清单发布与查询 | [ManifestAppService](Manifests/ManifestAppService.cs) 通过限定发布凭据核对应用和模块归属。目录、版本历史与预检需要 `IAM.Applications`。覆盖另需 `IAM.Roles`。 |
 | 用户管理 | [UserAppService](Users/UserAppService.cs) 检查 `IAM.Users`，分配角色还需 `IAM.Roles`。用户、角色和应用注册共用 [AdministrationResultMapper](Errors/AdministrationResultMapper.cs) 将领域失败结果映射为业务异常。 |
 | 组织与人员 | [OrganizationAppService](Organizations/OrganizationAppService.cs) 通过组织仓储修改树及成员，检查操作权限和版本。 |
 | 个人资料 | [ProfileAppService](Users/ProfileAppService.cs) 限本人修改资料和密码。 |

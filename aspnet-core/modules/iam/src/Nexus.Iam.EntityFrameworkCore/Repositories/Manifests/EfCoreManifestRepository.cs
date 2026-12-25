@@ -34,4 +34,18 @@ public sealed class EfCoreManifestRepository : IManifestRepository, ITransientDe
         var db = await _databases.GetDbContextAsync();
         db.PermissionManifests.Add(manifest);
     }
+
+    public async Task<PermissionManifest?> PublishedAsync(string application, string module, string version, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        return await db.PermissionManifests.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.Application == application && x.Module == module && x.ModuleVersion == version && !x.Administrative, ct);
+    }
+
+    public async Task<PermissionManifest?> AtAsync(string application, string module, long revision, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        return await db.PermissionManifests.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.Application == application && x.Module == module && x.Revision == revision, ct);
+    }
 }

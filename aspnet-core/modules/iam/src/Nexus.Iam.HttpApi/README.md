@@ -14,7 +14,7 @@
 
 ## 权限清单
 
-[ManifestController](Controllers/Manifests/ManifestController.cs) 在 `/authorization/v1/` 下提供限定发布身份的 PUT 协议。管理端 GET 使用 AdminFilter 校验用户会话，见[清单注册说明](../../../../../docs/iam/authorization/registration.md)。
+[ManifestController](Controllers/Manifests/ManifestController.cs) 在 `/authorization/v1/` 下提供限定发布身份的 PUT 协议。管理端目录与历史 GET、预检 POST 和覆盖 PUT 使用 AdminFilter 校验用户会话，见[清单注册说明](../../../../../docs/iam/authorization/registration.md)。
 
 ## 管理路由与预判
 

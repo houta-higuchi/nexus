@@ -60,6 +60,9 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.Property<long>("Revision")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("Administrative")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -72,10 +75,17 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Overrides")
+                        .HasColumnType("jsonb");
+
+                    b.PrimitiveCollection<string[]>("Retired")
+                        .HasColumnType("text[]");
+
                     b.HasKey("Application", "Revision");
 
                     b.HasIndex("Application", "Module", "ModuleVersion")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Administrative\" = FALSE");
 
                     b.ToTable("PermissionManifests");
                 });

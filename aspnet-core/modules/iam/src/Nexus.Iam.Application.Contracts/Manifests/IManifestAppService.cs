@@ -15,4 +15,16 @@ public interface IManifestAppService : IApplicationService
 
     [OperationPermission(IamPermissions.Applications)]
     Task<ManifestCatalogDto> GetAsync(string application, string module, string? code, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Applications)]
+    Task<ManifestCatalogDto> GetHistoryAsync(string application, string module, string revision, CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Applications)]
+    [DisableAuditing]
+    Task<ManifestCatalogDto> PreviewAsync(string application, string module, PublishManifestInput input,
+        CancellationToken ct = default);
+
+    [OperationPermission(IamPermissions.Applications, IamPermissions.Roles)]
+    Task<RevisionDto> OverrideAsync(string application, string module, string code, OverrideManifestInput input,
+        CancellationToken ct = default);
 }

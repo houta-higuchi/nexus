@@ -18,7 +18,7 @@
 
 角色可授予[已知功能](../Nexus.Iam.Domain.Shared/Authorization/Constants/ApplicationGrants.cs)和已登记应用的访问权。ApplicationAccess 仅返回当前应用的授权，缺少对应的 `<应用代码>.Access` 时功能权限全部无效。新应用可以单独授予访问权，例如 `Desk.Access`。
 
-[PermissionManifest](Manifests/Entities/PermissionManifest.cs) 表达应用下一个模块版本的完整声明。创建时由 [ManifestPolicy](Manifests/Policies/ManifestPolicy.cs) 校验结构及资源、用途、字段和功能引用。
+[PermissionManifest](Manifests/Entities/PermissionManifest.cs) 表达应用下一个模块版本的完整声明。创建时由 [ManifestPolicy](Manifests/Policies/ManifestPolicy.cs) 校验结构及资源、用途、字段和功能引用。[ManifestUpgrade](Manifests/Policies/ManifestUpgrade.cs) 核对跨模块路由和编码、旧版约束与覆盖。Read() 读取模块声明，Effective() 应用管理员限制。
 
 ## 查询和执行结果
 

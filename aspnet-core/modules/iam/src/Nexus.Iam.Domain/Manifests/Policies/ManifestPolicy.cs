@@ -7,7 +7,7 @@ namespace Nexus.Iam.Manifests;
 
 internal static class ManifestPolicy
 {
-    public static void Validate(JsonElement manifest)
+    public static void Validate(JsonElement manifest, bool upgrading = false)
     {
         Shape(manifest, "schemaVersion moduleVersion baseRevision features resources apis providers masks variables executors");
         Require(Text(manifest, "schemaVersion") == "1.0");
@@ -73,7 +73,6 @@ internal static class ManifestPolicy
             if (api.TryGetProperty("linkedFeatures", out var expression)) Rule(expression, features, linked);
             if (api.TryGetProperty("requiredFeatures", out expression)) Rule(expression, features, new HashSet<string>());
             Require(mode != "feature" || linked.Count > 0);
-            Routes(api);
 
             var uses = Items(api, "uses");
             Require(resources.Count == 0 || uses.Any());
@@ -89,6 +88,7 @@ internal static class ManifestPolicy
                 Require(use.TryGetProperty("fieldCeiling", out var ceiling));
                 foreach (var (name, access) in Members(ceiling))
                 {
+                    if (upgrading && !names.Contains(name)) throw new BusinessException(ManifestErrorCodes.Reference);
                     Require(names.Contains(name));
                     Shape(access, "read mask permissions");
                     var read = Text(access, "read");
@@ -102,7 +102,7 @@ internal static class ManifestPolicy
         }
     }
 
-    private static void Routes(JsonElement api)
+    internal static void Routes(JsonElement api)
     {
         var kind = api.TryGetProperty("entryKind", out var value) ? StringValue(value) : "http";
         var routes = Items(api, "routes");

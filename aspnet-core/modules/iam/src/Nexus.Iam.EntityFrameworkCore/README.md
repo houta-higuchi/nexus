@@ -47,6 +47,8 @@ dotnet ef migrations list --no-connect --context IamDbContext --project modules/
 
 [ScopedRoles](Migrations/20261225054214_ScopedRoles.cs) 增加组织分配表，复用 [AuthorizationFreshness](Migrations/20261225053041_AuthorizationFreshness.cs) 的函数。分配和撤销与目标用户版本及待发布事件在同一事务提交。主组织调整不会改变授权组织，离任自动撤销绑定来源。全局分配仍然保留。回退前备份新增表，回退迁移会删除组织分配与撤销历史。
 
+[ManifestOverrides](Migrations/20261225063002_ManifestOverrides.cs) 为原有发布记录设置 Administrative=false，增加可空的覆盖和停用编码。唯一索引只约束发布版本。管理员变更使用相同发布版本并追加新的应用目录快照，沿用目录表的版本变更触发器。升级前停止写入并备份。已有覆盖快照时，旧唯一索引无法容纳重复的发布版本，禁止直接降级或删除管理记录。故障时保持相关入口关闭并优先向前修复，恢复备份前须复核期间的撤权并保留历史。
+
 检查迁移对既有数据、索引和回滚的影响后，通过 [DbMigrator](../../../../services/src/Nexus.DbMigrator/README.md) 单独部署。跨模块访问使用公开 API，避免直接依赖这里的数据库实体。
 
 ## 构建与验证

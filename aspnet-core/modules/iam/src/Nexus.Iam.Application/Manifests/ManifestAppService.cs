@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Auditing;
@@ -53,7 +54,8 @@ public class ManifestAppService : ApplicationService, IManifestAppService
             if (input == null || !await _repository.LockApplicationAsync(application, ct))
                 throw new BusinessException(IamErrorCodes.InvalidRequest);
             var active = await _repository.CurrentAsync(application, ct);
-            var manifest = PermissionManifest.Publish(application, module, input.Manifest, active, out var replay);
+            var manifest = await PermissionManifest.PublishAsync(application, module, input.Manifest, active, _repository, ct);
+            var replay = active.Any(x => x.Revision >= manifest.Revision);
             if (!replay) await _repository.AddAsync(manifest);
             await RecordAsync(replay ? "ManifestReplayed" : "ManifestPublished");
             return new RevisionDto(replay ? PermissionManifest.CatalogRevision(active) : $"r{manifest.Revision}",
@@ -96,6 +98,64 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         var manifest = current.Read();
         if (code != null && !PermissionManifest.Contains(manifest, code))
             throw new BusinessException(IamErrorCodes.Missing);
-        return new ManifestCatalogDto(application, module, PermissionManifest.CatalogRevision(active), manifest);
+        return Snapshot(current, PermissionManifest.CatalogRevision(active));
     }
+
+    public virtual async Task<ManifestCatalogDto> GetHistoryAsync(string application, string module, string revision,
+        CancellationToken ct)
+    {
+        await _access.RequireOperationAsync<IManifestAppService>(ct);
+        if (!revision.StartsWith('r') || !long.TryParse(revision.AsSpan(1), out var id) || revision != $"r{id}")
+            throw new BusinessException(IamErrorCodes.InvalidRequest);
+        var item = await _repository.AtAsync(application, module, id, ct)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+        return Snapshot(item, revision);
+    }
+
+    [DisableAuditing]
+    public virtual async Task<ManifestCatalogDto> PreviewAsync(string application, string module,
+        PublishManifestInput input, CancellationToken ct)
+    {
+        await _access.RequireOperationAsync<IManifestAppService>(ct);
+        var active = await _repository.CurrentAsync(application, ct);
+        var current = active.SingleOrDefault(x => x.Module == module)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+        var revision = PermissionManifest.CatalogRevision(active);
+        try
+        {
+            var candidate = await PermissionManifest.PublishAsync(application, module, input.Manifest, active, _repository, ct);
+            return Snapshot(current, revision, candidate.Revision <= current.Revision ? "replay" : null);
+        }
+        catch (BusinessException error)
+        {
+            return Snapshot(current, revision, error.Code);
+        }
+    }
+
+    [UnitOfWork(true)]
+    public virtual async Task<RevisionDto> OverrideAsync(string application, string module, string code,
+        OverrideManifestInput input, CancellationToken ct)
+    {
+        await _access.RequireOperationAsync<IManifestAppService>(ct);
+        if (!await _repository.LockApplicationAsync(application, ct))
+            throw new BusinessException(IamErrorCodes.Missing);
+        var active = await _repository.CurrentAsync(application, ct);
+        var current = active.SingleOrDefault(x => x.Module == module)
+            ?? throw new BusinessException(IamErrorCodes.Missing);
+        if (PermissionManifest.CatalogRevision(active) != input.Revision)
+            throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
+        var next = current.Override(code, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1));
+        await _repository.AddAsync(next);
+        await _audit.SaveAsync(new AdminSecurityLogContext
+        {
+            Action = "ManifestOverrideChanged", ClientId = application,
+            ExtraProperties = { ["TargetId"] = module + "/" + code, ["Before"] = input.Revision,
+                ["After"] = $"r{next.Revision}" }
+        });
+        return new RevisionDto($"r{next.Revision}", next.ModuleVersion);
+    }
+
+    private static ManifestCatalogDto Snapshot(PermissionManifest item, string revision, string? conflict = null) =>
+        new ManifestCatalogDto(item.Application, item.Module, revision, item.Read(),
+            JsonSerializer.Deserialize<JsonElement>(item.Overrides ?? "{}"), conflict);
 }
