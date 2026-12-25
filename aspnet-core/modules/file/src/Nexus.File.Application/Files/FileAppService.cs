@@ -20,6 +20,7 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly IRepository<TagValue, Guid> _values;
     private readonly IRepository<FileTag, Guid> _fileTags;
     private readonly ICurrentUser _user;
+    private readonly IFileEntry _entry;
     private readonly VersionManager _manager;
     private readonly DirectoryManager _tree;
     private readonly IFileDirectoryRepository _locations;
@@ -33,13 +34,14 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly IFileOperationContext _operations;
 
     public FileAppService(IFileOperationContext operations, IRepository<FileOperationLog, Guid> history,
-        ICurrentUser user, VersionManager manager, DirectoryManager tree,
+        IFileEntry entry, ICurrentUser user, VersionManager manager, DirectoryManager tree,
         IFileDirectoryRepository locations, FileSelection selection, IRepository<FileVersion, Guid> versions,
         IRepository<Blob, Guid> blobs, IRepository<FileDirectory, Guid> links,
         IRepository<FileDirectorySource, Guid> sources, IRepository<VirtualDirectory, Guid> directories,
         IRepository<Tag, Guid> tags, IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> fileTags,
         FileTagManager tagManager, IUnitOfWorkManager units)
     {
+        _entry = entry;
         _history = history;
         _operations = operations;
         _tagManager = tagManager;
@@ -96,6 +98,11 @@ public class FileAppService : ApplicationService, IFileAppService
         _user.RequireFileAccess();
         var offset = input.GetOffset();
         var (files, exact) = await _selection.MatchAsync(input, ct);
+        if (_entry.GetFileIds() is { } scope)
+        {
+            var ids = scope.ToArray();
+            files = files.Where(file => ids.Contains(file.Id));
+        }
         var total = await AsyncExecuter.LongCountAsync(files, ct);
         var rows = from f in files
                    join v in await _versions.GetQueryableAsync() on f.CurrentVersionId equals v.Id

@@ -101,3 +101,7 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 只允许 API 访问预览服务和转换缓存。关闭演示、外部上传及非必要功能。kkFileView 使用 PDF 模式、LibreOffice、与 Renderer 一致的 base URL，将 KK_TRUST_HOST 限定到回源主机。网络出站只允许这些主机的回源端口和内部 Office，禁止任意跳转及外部取件。在私网入口仅允许 kkFileView 对 `/internal/file-preview/` 发起 GET，不将它暴露给 WebGateway 或公网。生产环境使用可信 HTTPS。多个副本分别配置直达实例的 Origin，不能随机负载均衡。仅限隔离本机联调使用回环 HTTP。
 
 回源 URL 携带临时随机票据，转换结束立即撤销。关闭或脱敏 kkFileView 和代理中的请求 URL、查询和原始异常日志。按文件保留及删除策略清理私有转换缓存，浏览器永远通过 File 重新授权。升级 kkFileView 前验证模板、回源和转换文件名，适配器不跟随重定向或模板地址。见[预览设计](../../../../docs/file/explorer/design.md#kkfileview-预览与缩略图)。
+
+## 隔离授权迁移
+
+[File 存量入口切换与相容回退](../../../../docs/iam/authorization/file-migration.md)说明 Testing 环境的批次、版本、范围适配器和拒绝条件。未评审的操作保持关闭。迁移批次只支持无目录、无标签的新文件上传，分片合并在当前请求中完成。

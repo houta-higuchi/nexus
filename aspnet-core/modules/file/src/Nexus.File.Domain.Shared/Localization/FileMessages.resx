@@ -17,6 +17,7 @@
   <data name="Nexus.File:TaskMissing"><value>任务不存在。</value></data>
   <data name="Nexus.File:TaskStateConflict"><value>任务状态已变化，请刷新后重试。</value></data>
   <data name="Nexus.File:InvalidTask"><value>请检查任务操作及其参数。</value></data>
+  <data name="Nexus.File:ScopeDenied"><value>当前授权不允许访问此文件范围。</value></data>
   <data name="Nexus.File:BatchDenied"><value>当前授权无法执行此批量操作。</value></data>
   <data name="Nexus.File:BatchFailures"><value>部分文件处理失败，请查看失败明细。</value></data>
   <data name="Nexus.File:PreviewDisabled"><value>未启用文件预览。</value></data>

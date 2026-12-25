@@ -84,7 +84,12 @@ internal sealed class SessionMiddleware
                 return Task.CompletedTask;
             });
         }
-        else ctx.Items["user"] = user;
+        else
+        {
+            ctx.Items["user"] = user;
+            if (code == "File" && ctx.Request.Path.StartsWithSegments("/bff/user"))
+                ctx.Request.Headers.Authorization = "Bearer " + token;
+        }
         await next(ctx);
     }
 }

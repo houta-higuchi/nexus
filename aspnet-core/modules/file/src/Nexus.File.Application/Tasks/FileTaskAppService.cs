@@ -25,13 +25,15 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     private readonly IClock _clock;
     private readonly BatchAuthorization _authorization;
     private readonly IFileBatchRequest _request;
+    private readonly IFileEntry _entry;
 
     public FileTaskAppService(ICurrentUser user, IRepository<FileTask, Guid> tasks, IFileTaskRepository locks,
         IClock clock, IGuidGenerator ids, IRepository<TaskFailure> failures, IRepository<ArchiveException> exceptions,
-        BatchAuthorization authorization, IFileBatchRequest request)
+        BatchAuthorization authorization, IFileBatchRequest request, IFileEntry entry)
     {
         _authorization = authorization;
         _request = request;
+        _entry = entry;
         _ids = ids;
         _failures = failures;
         _exceptions = exceptions;
@@ -88,8 +90,11 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     public virtual async Task<FileTaskDto> GetAsync(Guid id, CancellationToken ct)
     {
         _user.RequireFileAccess();
-        return Describe(await _tasks.FindAsync(id, cancellationToken: ct)
-            ?? throw new BusinessException(FileTaskErrorCodes.Missing));
+        var task = await _tasks.FindAsync(id, cancellationToken: ct);
+        if (task == null || _entry.GetOperation() != null &&
+            (task.CreatorId != _user.Id || task.Type != "BatchFiles" || task.InitiatorProof() == null))
+            throw new BusinessException(FileTaskErrorCodes.Missing);
+        return Describe(task);
     }
 
     [UnitOfWork(isTransactional: true)]

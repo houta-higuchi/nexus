@@ -83,6 +83,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
         var size = input.RequireFileSize();
         var metadata = input.Metadata ?? new UploadMetadataInput(null, null, null);
         UploadMetadataInput.ValidateMetadata(metadata);
+        RequireTarget(metadata);
         var key = RequestKey(metadata.RequestId);
         var request = JsonSerializer.SerializeToNode(new
         {
@@ -471,6 +472,14 @@ public class UploadAppService : ApplicationService, IUploadAppService
     private void RequireOwner(UploadSession session)
     {
         if (session.CreatorId != _user.Id) throw new BusinessException(UploadErrorCodes.UploadMissing);
+        if (_options.NewFilesOnly)
+            RequireTarget(JsonSerializer.Deserialize<UploadMetadataInput>(session.Metadata, JsonSerializerOptions.Web)!);
+    }
+
+    private void RequireTarget(UploadMetadataInput input)
+    {
+        if (_options.NewFilesOnly && (input.FileId != null || input.DirectoryId != null || input.Tags != null))
+            throw new BusinessException(FileAccessErrorCodes.ScopeDenied);
     }
 
     private void RequireCurrent(UploadSession session)
@@ -486,6 +495,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
 
     private async Task ValidateTargetAsync(UploadMetadataInput input, CancellationToken ct)
     {
+        RequireTarget(input);
         await _tags.ValidateAsync(TagSelection.Map(input.Tags), ct);
         if (input.DirectoryId is Guid directoryId) await _directories.RequireWritableAsync(directoryId, ct);
         if (input.FileId is Guid fileId)
@@ -501,6 +511,7 @@ public class UploadAppService : ApplicationService, IUploadAppService
                 throw new BusinessException(UploadErrorCodes.InvalidUpload);
             var input = JsonSerializer.Deserialize<UploadMetadataInput>(metadata ?? "{}", JsonSerializerOptions.Web);
             UploadMetadataInput.ValidateMetadata(input);
+            RequireTarget(input!);
             return await SaveAsync(file, input!, ct);
         }
         catch (JsonException error)
