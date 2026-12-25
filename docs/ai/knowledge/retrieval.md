@@ -1,6 +1,6 @@
 # 混合检索与 Agent 自主查证
 
-[来源与权限](design.md) · [评测基线](../evaluation/design.md)
+[来源与权限](design.md) · [评测基线](../evaluation/design.md) · [Phase 0 实验](probe.md)
 
 ## 构建
 
