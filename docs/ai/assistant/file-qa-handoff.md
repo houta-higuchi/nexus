@@ -1,18 +1,19 @@
 # 指定文件问答跨模块实施交接
 
-**七轮设计访谈已结束，真实 T10 和正式 T16 仍为 BLOCKED。** [决策 Q220～Q245](requirements.md)对应访谈 Q1～Q26。提供方须评审公开契约后再实施。优先打通工单 17 的真实授权，再验证选版、等待、引用和撤权。未通过真实 T10 前仅使用隔离测试资料。
+**七轮设计访谈已结束，真实 T10 和正式 T16 仍为 BLOCKED。** [决策 Q220～Q245](requirements.md)对应访谈 Q1～Q26。[联合契约](changes/0073-file-qa-approval.md)已获隔离实施批准。先核对工单 17 的授权证据，再验证选版、等待、引用和撤权。未通过真实 T10 前仅使用隔离测试资料。
 
 ## 基线与证据
 
 集成工作树 `ai-assistant-integration`，访谈基线 `c1aaacbc` 已包含本地 main 的 `614142da`。续接时先复核分支、[工单](../../../.scratch/ai-assistant/issues/)勾选和 Comments、[公开契约](../knowledge/design.md)与可复验测试。访谈未修改代码或工单。
 
 - [集成验收](changes/0061-integration.md)统计 47 张工单，40 张全勾选，127 / 143 项已勾选。17、18、20、30、31、32、40 尚余 16 项。25、29 的勾选覆盖合成环境，实际联调缺口单列。
-- [工单 17 联调](changes/0056-17-iam.md)分别验证了机器令牌、单条报告委派和任务准入。File 站点演练按文件 ID 授权，真实 File 机器直调被拒。尚无三类身份获准读取同一文件版本的证据。
+- [工单 17 联调](changes/0056-17-iam.md)分别验证了机器令牌、单条报告委派和任务准入。File 站点演练按文件 ID 授权，真实 File 机器直调被拒。该轮尚无三类身份获准读取同一文件版本的证据。
+- [增量工单 07](changes/0079-same-version-access.md)已在同一隔离手册 V3 核对在线委派、索引专机与代用户任务的允许、拒绝、撤权和审计。完整 T10 仍需验证等待、重排、模型出站、交付、回放和下载等独立操作。
 - [SSO 专项](sso.md)的 Personal 和 History 未开放文件来源。工单 29 在真实 SSO 下已验证无证据时拒绝重生成，以及重新分析保留原分支。成功复用证据只在合成环境验证。必须另行登记文件用途、受控操作及执行器并验证正向复用。
 
 ## 最小公开契约与责任
 
-以下是三方需要交付的语义。现有协议的适用范围见 [IAM 接入指南](../../iam/authorization/integration.md)、[File 站点迁移](../../iam/authorization/file-migration.md)及[版本下载](../../file/upload/openapi.yaml)。具体操作编码、方法、路由、请求响应、错误映射与权限清单尚待提供方评审。
+以下是三方需要交付的语义。现有协议的适用范围见 [IAM 接入指南](../../iam/authorization/integration.md)、[File 站点迁移](../../iam/authorization/file-migration.md)及[版本下载](../../file/upload/openapi.yaml)。具体操作编码、方法、路由、请求响应、错误映射与权限清单见[联合评审稿](file-qa-review.md)。
 
 | 身份 | 发起方应提供的证明 | 目标复核 |
 | --- | --- | --- |

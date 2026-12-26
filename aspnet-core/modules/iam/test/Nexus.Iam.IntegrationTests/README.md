@@ -206,6 +206,16 @@ NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests
 
 按 [Node 工作区](../../../../../nodejs/README.md)在 nodejs 下用 Node 24.19.0 构建 @nexus/ai-api，保留相同 PATH 后在 aspnet-core 下运行 `NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TaskDelegationTests`。测试启动隔离 PostgreSQL、Redis、AuthServer、IAM、WebGateway、File 和独立 Node 进程。匿名管道仅转交 HTTP 请求与测试命令。未设置开关时仅核验服务许可管理，不能代替联调。参见[任务边界](../../../../../docs/ai/assistant/file-jobs.md)。
 
+### 三种身份读取同一 V3
+
+在 [Node 工作区](../../../../../nodejs/README.md)安装锁定依赖并用 Node 24.19.0 执行 `pnpm --filter @nexus/ai-api build`。该命令通过项目引用构建 Assistant、Knowledge 和文件访问客户端。保留相同 PATH，在 aspnet-core 运行下方命令。未提供环境开关时，本用例跳过。
+
+```sh
+NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~Same_version_is_protected
+```
+
+[同版联调](Gateway/TaskDelegationTests.cs)在同一组隔离服务和数据库中上传四个版本，固定读取 V3。在线用户和 Worker 访问 File 的内部委派入口，索引专机通过机器网关和直调读取。观察公开 HTTP、任务恢复结果、IAM 审计和 File 结构化日志。使用 TestServer 与匿名管道，不接入企业资料。范围见[工单 07](../../../../../.scratch/ai-file-qa/issues/07-same-version-access.md)。
+
 ## File 来源事件与增量消费
 
 [SourceEventTests](Gateway/SourceEventTests.cs) 使用合成资料、隔离 PostgreSQL、Redis、RabbitMQ 4.2.9-management 和磁盘。先在 [Node 工作区](../../../../../nodejs/README.md)执行冻结安装及 `pnpm --filter @nexus/knowledge-core build`，再在 aspnet-core 运行以下命令。

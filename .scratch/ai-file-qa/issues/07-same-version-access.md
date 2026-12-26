@@ -17,12 +17,14 @@ Blocked by: 04, 05, 06
 
 ## 验收条件
 
-- [ ] Integration Test · 三种身份分别经真实 IAM 和 File 对同一 V3 先成功再拒绝。独立收窄用户、服务和机器权限，核对实际交付与审计。
-- [ ] Integration Test · 授权通过后撤权，同次执行仍按已绑定快照处理，独立调用、恢复和重试须重新核验。交换凭据或伪造任务标识无效。
-- [ ] Integration Test · 高权限主体预热缓存后切换窄权限主体并注入授权中断。核对网关和服务直调的响应、下载头与重定向，无受限名称、正文或地址。
+- [x] Integration Test · 三种身份分别经真实 IAM 和 File 对同一 V3 先成功再拒绝。独立收窄用户、服务和机器权限，核对实际交付与审计。
+- [x] Integration Test · 授权通过后撤权，同次执行仍按已绑定快照处理，独立调用、恢复和重试须重新核验。交换凭据或伪造任务标识无效。
+- [x] Integration Test · 高权限主体预热缓存后切换窄权限主体并注入授权中断。核对网关和服务直调的响应、下载头与重定向，无受限名称、正文或地址。
 
 ## 实施约束
 
 实施前登记变更，跨模块仅依赖经评审的公开契约。同步受影响文档，执行相关工程的 Static Analysis 和 Build Verification。真实联调用隔离资料。必要服务或契约缺失时保留 BLOCKED，不用合成结果放行。
 
 ## Comments
+
+2026-12-27　[同版联调记录](../../../docs/ai/assistant/changes/0079-same-version-access.md)与[复验命令](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#三种身份读取同一-v3)。在 7b64a745 基线上启用 NEXUS_NODE_FILE_ACCESS=1，同版联调与 IAM 架构检查通过 6/6。三类身份访问同一 V3，按实际交付核对调用号、主体、两跳决策与命中许可。独立撤回在线、Worker、用户和索引许可，验证快照、恢复、重试、换凭据、伪造任务号、预热后换人和授权中断。网关拒绝时 File 零到达，直调同样受控。仅覆盖公开 HTTP 与任务执行，完整 T10、R0 仍待工单 22 汇合。

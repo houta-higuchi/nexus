@@ -179,6 +179,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         })).EnsureSuccessStatusCode();
     }
 
+    internal Func<Task>? AfterQaDecision;
     private Action<JsonNode>? damageDecision;
     public Action<JsonNode>? DamageDecision { get { return damageDecision; } set { damageDecision = value; } }
 
@@ -194,6 +195,12 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var response = await base.SendAsync(request, ct);
+            if (response.IsSuccessStatusCode && request.RequestUri?.AbsolutePath == "/authorization/v1/file-qa-decisions" &&
+                site.AfterQaDecision is { } after)
+            {
+                site.AfterQaDecision = null;
+                await after();
+            }
             if (site.DamageDecision is { } damage && response.IsSuccessStatusCode &&
                 request.RequestUri?.AbsolutePath is "/authorization/v1/file-version-decisions" or "/authorization/v1/file-qa-decisions")
             {

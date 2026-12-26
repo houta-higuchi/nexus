@@ -27,6 +27,17 @@ public sealed class TaskDelegationTests
     [Fact]
     public async Task Worker_restores_a_submitted_task_after_logout_and_must_prove_an_active_call_twice()
     {
+        await RunScenarioAsync(false);
+    }
+
+    [NodeFileAccessFact]
+    public async Task Same_version_is_protected_independently_for_online_worker_and_indexAsync()
+    {
+        await RunScenarioAsync(true);
+    }
+
+    private static async Task RunScenarioAsync(bool sameVersion)
+    {
         await using var site = new FileAuthorizationFixture();
         using var node = new FileJobNode(site);
         site.Identity.Settings["Authorization:FileQa:Verification:Origin"] = "https://assistant.test/";
@@ -50,7 +61,9 @@ public sealed class TaskDelegationTests
         await PublishAsync(iam, "File", "FileGrants", "file-grants", "r3",
             "File.VersionGrant.GrantService", "File.VersionGrant.RevokeService", "File.VersionGrant.Sources");
         await PublishAsync(iam, "File", "FileRead", "file-read", "r4",
-            "FileRead.Check", "FileRead.Metadata", "FileRead.Content");
+            sameVersion
+                ? ["FileRead.Check", "FileRead.Metadata", "FileRead.Content", "FileRead.IndexMetadata", "FileRead.IndexContent"]
+                : ["FileRead.Check", "FileRead.Metadata", "FileRead.Content"]);
 
         const string clientId = "worker-qa";
         const string callback = "https://assistant.test/bff/callback";
@@ -168,6 +181,18 @@ public sealed class TaskDelegationTests
         foreach (var suffix in new[] { "RoleId", "Scope", "FileId", "VersionScope", "VersionId", "Purposes:0" })
             site.Settings[service + "1:" + suffix] = site.Settings[service + "0:" + suffix];
         site.Settings[service + "1:Principal"] = "online";
+        if (sameVersion)
+        {
+            iam.Settings[online + "Operations:1"] = "FileRead.Content";
+            site.Settings["File:Authorization:VersionGrantMachine"] = VersionGrantTests.Credential(iam.Settings, "machine");
+            site.Settings["File:Authorization:IndexClientId"] = "version-index";
+            site.Settings["File:Authorization:IndexMachine"] = Credential(iam.Settings, "index", "machine", "File");
+            const string executor = "Authorization:MachineExecutors:index:";
+            iam.Settings[executor + "ClientId"] = "version-index";
+            iam.Settings[executor + "Operations:0"] = "FileRead.IndexMetadata";
+            iam.Settings[executor + "Operations:1"] = "FileRead.IndexContent";
+            site.Settings["File:Authorization:GrantAdministrators:0:Purposes:1"] = "index";
+        }
         await site.DeployAsync("r5");
         var root = $"/api/file/files/{file}";
         var prefix = root + $"/versions/{version}";
@@ -180,7 +205,7 @@ public sealed class TaskDelegationTests
         var liveGrant = callerGrant with { principal = "online", roleId = onlineRole };
         await SuccessAsync(await site.Gateway.PostAsJsonAsync(grants, liveGrant));
         Assert.False((await site.Gateway.PostAsJsonAsync(grants, callerGrant with { roleId = onlineRole })).IsSuccessStatusCode);
-        if (Environment.GetEnvironmentVariable("NEXUS_NODE_FILE_ACCESS") != "1") return;
+        if (!sameVersion && Environment.GetEnvironmentVariable("NEXUS_NODE_FILE_ACCESS") != "1") return;
         using var log = new CapturedLogs();
         using (var scope = site.FileScope())
             scope.ServiceProvider.GetRequiredService<ILoggerFactory>().AddProvider(log);
@@ -206,6 +231,130 @@ public sealed class TaskDelegationTests
             Assert.Equal("taskId", Assert.Single(message.EnumerateObject()).Name);
             return message;
         }
+        if (sameVersion)
+        {
+            using var authority = iam.Api();
+            authority.BaseAddress = new Uri(config.authority);
+            using var fileApi = site.Anonymous();
+            fileApi.BaseAddress = new Uri(config.file);
+            var liveToken = await MachineIdentityTests.AccessTokenAsync(auth, "online-reader", liveSecret, "File");
+            var result = await NodeFileAccess.CallAsync(authority, "onlineContent",
+                new { config.file, credential = onlineIssue, config.sourceRevision, config.targetRevision },
+                new { machine = liveToken, userToken, version = new { fileId = file, versionId = version } }, file: fileApi);
+            Assert.Equal("manual 2", result.GetProperty("content").GetString());
+            Assert.True((await node.CommandAsync("run", await SubmitAsync(userToken))).GetBoolean());
+            var indexRole = await VersionGrantTests.CreateRoleAsync(admin, "IndexOnly");
+            await VersionGrantTests.PermitAsync(admin, indexRole, ["VersionIndex", "IndexMetadata", "IndexContent"], machine: true);
+            var indexSecret = await MachineIdentityTests.SecretAsync(await admin.PostAsJsonAsync("/api/iam/machines", new
+            {
+                name = "索引", clientId = "version-index", kind = "service", application = "Assistant",
+                enabled = true, roleIds = new[] { indexRole }
+            }));
+            var indexGrant = userGrant with { roleId = indexRole, purpose = "index" };
+            await SuccessAsync(await site.Gateway.PostAsJsonAsync(prefix + "/grants", indexGrant));
+            using var index = await site.MachineGatewayAsync("r5");
+            var indexed = await NodeIndexReader.ReadAsync(auth, index, indexSecret, file, version);
+            Assert.Equal("manual 2", indexed.GetProperty("content").GetString());
+            Assert.Equal(version, indexed.GetProperty("metadata").GetProperty("versionId").GetGuid());
+            var rows = await site.Gateway.GetFromJsonAsync<JsonElement>(prefix + "/grant-sources");
+            var grantIds = rows.GetProperty("items").EnumerateArray().ToDictionary(
+                row => row.GetProperty("principal").GetString()!, row => row.GetProperty("grantId").GetGuid());
+            var indexToken = await MachineIdentityTests.AccessTokenAsync(auth, "version-index", indexSecret, "File");
+            var access = new SameVersionReads(authority, fileApi, file, version, onlineIssue, liveToken, indexToken, log);
+
+            await access.CheckAccessAuditAsync(admin, grantIds, actor, node.Calls.Single(), result.GetProperty("callId").GetGuid());
+
+            // A different user can obtain the same IAM operation but has no local V3 grant.
+            var narrowRole = await RoleAsync("Narrow", "Assistant.Access");
+            await AllowAsync(narrowRole, "File", [.. features, "VersionQa"]);
+            await AllowAsync(narrowRole, "Assistant", ["FileQa.DelegateQa"]);
+            await SuccessAsync(await admin.PostAsJsonAsync("/api/iam/users",
+                new { userName = "narrow", name = "受限读取者", password = iam.Password }));
+            var narrowId = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=narrow"))
+                .GetProperty("items")[0].GetProperty("id").GetGuid();
+            await SuccessAsync(await admin.PutAsJsonAsync($"/api/iam/users/{narrowId}/roles", new { roles = new[] { "Narrow" } }));
+            using var narrow = (await iam.LoginAsync("narrow", iam.Password, "assistant-web", clientSecret, callback)).Api;
+            var narrowToken = narrow.DefaultRequestHeaders.Authorization!.Parameter!;
+            await access.OnlineReadAsync(userToken, 200);
+            await access.OnlineReadAsync(narrowToken, 404);
+            await access.IndexReadAsync(fileApi, 200);
+            await access.IndexReadAsync(index, 200);
+
+            var pending = await SubmitAsync(userToken);
+            var gatewayArrivals = site.Arrivals;
+            const string gatewayKey = "Authorization:MachineExecutors:versionsIndexGateway:Sha256";
+            var gatewayHash = iam.Settings[gatewayKey];
+            iam.Settings[gatewayKey] = null;
+            await access.IndexReadAsync(index, 503);
+            Assert.Equal(gatewayArrivals, site.Arrivals);
+            iam.Settings[gatewayKey] = gatewayHash;
+
+            // Interrupt only the target IAM exchange after warming each public boundary.
+            site.DamageDecision = _ => throw new HttpRequestException("IAM unavailable");
+            await access.OnlineReadAsync(narrowToken, 503);
+            await access.OnlineReadAsync(userToken, 503);
+            await access.IndexReadAsync(fileApi, 503);
+            await access.IndexReadAsync(index, 503);
+            await access.RejectJobAsync(node, pending, 503);
+            site.DamageDecision = null;
+            await access.OnlineReadAsync(userToken, 401, indexToken);
+            await access.IndexReadAsync(index, 403, liveToken);
+            await access.IndexReadAsync(fileApi, 403, machine);
+            node.BeforeRead = request =>
+            {
+                request.Headers.Remove("X-Nexus-Task-Id");
+                request.Headers.Add("X-Nexus-Task-Id", Guid.NewGuid().ToString());
+                return Task.CompletedTask;
+            };
+            await access.RejectJobAsync(node, pending, 401);
+            node.BeforeRead = null;
+
+            // Revoking one service leaves the other service's grant intact.
+            await SuccessAsync(await site.Gateway.DeleteAsync(grants + "/" + grantIds["online"]));
+            await access.OnlineReadAsync(userToken, 404);
+            Assert.True((await node.CommandAsync("run", pending)).GetBoolean());
+            await SuccessAsync(await site.Gateway.PostAsJsonAsync(grants, liveGrant));
+            pending = await SubmitAsync(userToken);
+            await SuccessAsync(await site.Gateway.DeleteAsync(grants + "/" + grantIds["worker"]));
+            await node.StartAsync(config);
+            Assert.True(JsonElement.DeepEquals(pending, Assert.Single((await node.CommandAsync("pending", new { })).EnumerateArray())));
+            await access.RejectJobAsync(node, pending, 404);
+            await access.RejectJobAsync(node, pending, 404);
+            await access.OnlineReadAsync(userToken, 200);
+            await SuccessAsync(await site.Gateway.PostAsJsonAsync(grants, callerGrant));
+            Assert.True((await node.CommandAsync("run", pending)).GetBoolean());
+
+            pending = await SubmitAsync(userToken);
+            await SuccessAsync(await site.Gateway.DeleteAsync(prefix + "/grants/" + grantIds["user"]));
+            await access.OnlineReadAsync(userToken, 404);
+            await access.RejectJobAsync(node, pending, 404);
+            Assert.Equal(node.Calls.Count, node.Calls.Distinct().Count());
+            await access.IndexReadAsync(fileApi, 200);
+
+            // IAM has already committed the service decision. The next independent operation
+            // must observe the narrower grant even with the identical machine token.
+            site.AfterQaDecision = () => VersionGrantTests.PermitAsync(admin, indexRole,
+                ["VersionIndex", "IndexMetadata"], machine: true);
+            await access.IndexReadAsync(index, 200);
+            Assert.Null(site.AfterQaDecision);
+            var arrivals = site.Arrivals;
+            await access.IndexReadAsync(index, 403);
+            Assert.Equal(arrivals, site.Arrivals);
+            await access.IndexReadAsync(fileApi, 403);
+            var events = (await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit"))!;
+            Assert.Contains(events, row => row.GetProperty("action").GetString() == "MachineDenied" &&
+                row.GetProperty("target").GetString() == "FileRead.IndexContent");
+            await VersionGrantTests.PermitAsync(admin, indexRole, ["VersionIndex", "IndexMetadata", "IndexContent"], machine: true);
+            await access.IndexReadAsync(index, 200);
+            await SuccessAsync(await site.Gateway.DeleteAsync(prefix + "/grants/" + grantIds["index"]));
+            await access.IndexReadAsync(index, 404);
+            await access.IndexReadAsync(fileApi, 404);
+            Assert.Contains(log.Records, fields => fields.Any(x => x.Key == "Operation" && Equals(x.Value, "FileRead.IndexContent")) &&
+                fields.Any(x => x.Key == "VersionId" && x.Value?.ToString() == version.ToString()) &&
+                fields.Any(x => x.Key == "Status" && Equals(x.Value, 404)));
+            return;
+        }
+
         var submitted = await SubmitAsync(userToken);
         var taskId = submitted.GetProperty("taskId").GetGuid();
         using var logout = new HttpRequestMessage(HttpMethod.Post, "/auth/session?application=Assistant");
@@ -376,5 +525,4 @@ public sealed class TaskDelegationTests
             }));
         }
     }
-
 }
