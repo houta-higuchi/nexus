@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Playwright;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Xunit;
@@ -11,7 +13,7 @@ public sealed class AssistantSsoTests
     }
 
     [AiBrowserFact]
-    public async Task Two_users_sign_in_but_only_the_owner_can_read_or_stream_a_personal_conversation()
+    public async Task Two_users_sign_in_but_only_the_owner_can_read_or_stream_a_personal_conversationAsync()
     {
         await using var site = new AiBrowserFixture("Assistant", "Personal");
         await site.StartAsync("Assistant.Personal");
@@ -45,6 +47,17 @@ public sealed class AssistantSsoTests
         await page.Locator(".reply:not(.running)").Filter(new() { HasText = "散会前确认" }).WaitForAsync();
         Assert.Equal(1, site.Count(new Uri(submitted.Url).AbsolutePath));
         Assert.Equal(200, await GetAsync(page, conversation));
+        await CheckSubmissionsAsync(site, first, submitted, conversation, run!);
+
+        var allowed = site.Count(catalog);
+        foreach (var field in new[] { "unexpected", "organization", "sourceDevice" })
+        {
+            site.ExtraDecisionField = field;
+            Assert.Equal(503, await GetAsync(page, catalog));
+            Assert.Equal(allowed, site.Count(catalog));
+        }
+        site.ExtraDecisionField = null;
+
         await using var second = await site.NewContextAsync();
         var other = await site.LoginAsync(second, "bob");
         Assert.Equal(200, await GetAsync(other, catalog));
@@ -68,5 +81,50 @@ public sealed class AssistantSsoTests
         Assert.Equal(503, await GetAsync(other, catalog));
         Assert.Equal(before, site.Count(catalog));
         Assert.Equal(503, await site.DirectAsync(catalog));
+    }
+
+    private static async Task CheckSubmissionsAsync(AiBrowserFixture site, IBrowserContext owner,
+        IResponse submitted, string conversation, string run)
+    {
+        var tab = await owner.NewPageAsync();
+        await tab.GotoAsync(site.Home);
+        var path = conversation + "/messages";
+        var ask = JsonNode.Parse(submitted.Request.PostData!)!.AsObject();
+        Task<JsonElement> SubmitAsync(object body) => tab.EvaluateAsync<JsonElement>("""
+            async ([path, body]) => {
+                const response = await fetch(path, {
+                    method: 'POST', headers: { 'X-Nexus-CSRF': '1', 'Content-Type': 'application/json' }, body
+                });
+                return { status: response.status, run: response.ok ? (await response.json()).runId : null };
+            }
+            """, new[] { path, JsonSerializer.Serialize(body) });
+
+        var retry = await SubmitAsync(ask);
+        Assert.Equal(202, retry.GetProperty("status").GetInt32());
+        Assert.Equal(run, retry.GetProperty("run").GetString());
+        ask["text"] = "另一个问题";
+        Assert.Equal(409, (await SubmitAsync(ask)).GetProperty("status").GetInt32());
+
+        Task<JsonElement> ReadAsync() => tab.EvaluateAsync<JsonElement>(
+            "async path => (await (await fetch(path)).json()).turns", conversation);
+        var turn = Assert.Single((await ReadAsync()).EnumerateArray());
+        var parentMessageId = turn.GetProperty("outputMessageId").GetString();
+        var scope = new { mode = "auto" };
+        var files = new[] { new { fileId = "sample-manual", versionId = "v3" } };
+        foreach (var body in new object[]
+        {
+            new { requestId = "files", parentMessageId, intent = "ask", text = "资料", scope = new { mode = "selectedOnly", files } },
+            new { requestId = "edit", intent = "ask", text = "改写", scope, editMessageId = turn.GetProperty("inputMessageId") },
+            new { requestId = "redo", intent = "reanalyze", parentMessageId },
+            new { requestId = "regen", intent = "regenerate", parentMessageId },
+            new { requestId = "skill", parentMessageId, intent = "ask", text = "技能", skill = "write", scope }
+        })
+        {
+            Assert.Equal(403, (await SubmitAsync(body)).GetProperty("status").GetInt32());
+            Assert.Equal(403, await site.DirectPostAsync(path, body));
+        }
+        var remaining = Assert.Single((await ReadAsync()).EnumerateArray());
+        Assert.Equal(run, remaining.GetProperty("runId").GetString());
+        await tab.CloseAsync();
     }
 }

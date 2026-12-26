@@ -69,7 +69,7 @@ public static class BffEndpoints
                     authority.UserInfo + authority.Query + authority.Fragment != "" ||
                     string.IsNullOrWhiteSpace(settings["Revision"]))
                     throw new InvalidOperationException("AI authorization requires a trusted HTTPS origin and revision");
-                app.UseMiddleware<GatewayAuthorizationMiddleware>(authority, code, false);
+                app.UseMiddleware<GatewayAuthorizationMiddleware>(authority, code, false, settings.GetSection("Revision").Path);
             }
             if (code == "File" && app.Configuration.GetSection("File:Authorization").Exists())
             {

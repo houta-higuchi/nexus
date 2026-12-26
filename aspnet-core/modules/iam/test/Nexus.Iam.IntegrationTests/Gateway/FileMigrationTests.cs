@@ -201,7 +201,7 @@ public sealed class FileMigrationTests
     }
 
     [NodeFileAccessFact]
-    public async Task Node_machine_cannot_download_a_version_and_missing_resource_grants_close_both_routes()
+    public async Task Node_machine_cannot_download_a_version_and_missing_resource_grants_close_both_routesAsync()
     {
         await using var site = new FileAuthorizationFixture();
         await site.StartAsync(true, "View", "Download", "Workbench");

@@ -11,10 +11,12 @@
 | 页面 | 方法和实际路由 | API 及操作 | 业务检查 |
 | --- | --- | --- | --- |
 | 选择助手与模式 | GET /api/ai/assistants | Personal.List | 限当前可用助手与模型 |
-| 新建 | POST /api/ai/conversations | Personal.Create | 服务端绑定当前用户和允许的助手 |
+| 新建 | POST /api/ai/conversations | Personal.Create | 仅接受 requestId、assistantId、temporary，服务端绑定当前用户和允许的助手 |
 | 刷新 | GET /api/ai/conversations/{id} | Personal.Read | 仅所有者 |
-| 提问 | POST /api/ai/conversations/{id}/messages | Personal.Ask | 所有者、助手、模式、提交字段与请求幂等 |
+| 提问 | POST /api/ai/conversations/{id}/messages | Personal.Ask | 仅接受普通提问，校验所有者、助手、模式与请求幂等 |
 | 观察回答 | GET /api/ai/runs/{id}/events | Personal.Events | 仅所属会话所有者 |
+
+Personal.Ask 的请求只可提交 `requestId`、`intent=ask`、`text`、`scope={"mode":"auto"}`、可选的 `model` 和追问用的 `parentMessageId`。网关按路由预判，目标服务复核操作并在创建 Run 前拒绝编辑、重新生成、重新分析、资料、技能和其他未登记字段。个人站点不装配检索或工具。合成 BFF 的演示用途不随此操作开放。
 
 本次功能清单的 `uses` 为空。隔离进程只有用户自己的合成输入、回答和预设助手，无 IAM 可配置的业务数据范围或字段授权。所有者校验仍在个人会话用例执行，越权读取和订阅返回 404。不得据此开放资料、检索、受控字段或组织角色。若需此类能力，须另行登记用途、匹配数据计划并验证执行器。
 
@@ -24,6 +26,8 @@
 
 - WebGateway 除站点、Issuer 和 Redis 外配置 `Assistant__Api`、`Assistant__Authorization__Authority`（IAM API 的 HTTPS 根地址）、`Assistant__Authorization__Revision` 及 `Assistant__GatewayCredential`。网关剥离外部身份和操作头，按方法和目录匹配路由并预判。
 - Node 宿主使用[HTTPS 入口](../../../nodejs/services/ai-api/src/chat-main.ts)。`ASSISTANT_ISSUER` 为认证中心，`ASSISTANT_AUTHORITY` 为 IAM API，另传 `ASSISTANT_SERVICE_CREDENTIAL`、`ASSISTANT_REVISION`、`ASSISTANT_CERT` 和 `ASSISTANT_KEY`。服务按实际路由独立请求 service 决策，核对协议、操作、版本及空计划。只接受同一已核对目录的修订，目录变化后须重新核对并同步更新两端配置。失配或授权故障时停止请求，不自动重放写入。
+
+两站点只接受 [Decision](../../iam/authorization/openapi.yaml) 的八个必填字段，`plans` 必须为空数组。未知字段、行预览或工厂专用字段均导致 503。Node 对成功会话及待解析的决策响应设 65,536 字节上限，按实际读取的字节累计，分块超限也立即取消。
 
 ## 复验
 
@@ -39,3 +43,5 @@ done
 ```
 
 [Chrome 场景](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/AssistantSsoTests.cs)仅用初始管理员登记应用、分配角色和核查审计。两个浏览器上下文分别使用普通用户，先登录 IAM 再免登助手。测试通过管道向独立 Node 进程发送临时凭据和证书，按路径缓存本次实际转发的用户证明用于服务直调验证。请勿记录或持久化凭据。
+
+同一用户打开第二个标签页重试，验证同参返回原 Run、异参返回 409。经网关和服务直调提交未开放用途后读取快照，确认仍只有原 Run。向网关收到的决策注入额外字段，核对 503 且服务未收到请求。这里只验证工单 10 对应的 T06 子集。

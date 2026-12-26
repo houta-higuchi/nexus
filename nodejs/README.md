@@ -8,6 +8,8 @@
 
 ## 个人会话
 
+隔离 IAM 站点由 [personalSession](services/ai-api/src/session.ts) 限定普通提问。两个站点的 Guard 将令牌与包含 method、path、forwarded、body 的请求对象传给会话校验器，按 Fastify 路由模板独立决策。构建 AI API 后执行 `node --test --test-concurrency=1 services/ai-api/test/{iam,assistant,admin}.test.mjs` 复验受控入口、异常决策和合成登录。
+
 安装依赖后执行 `pnpm --filter @nexus/assistant-core build`、`pnpm --filter @nexus/ai-api build` 和 `node --test services/ai-api/test/assistant.test.mjs`。通过 `node services/ai-api/test/demo.mjs` 启动单进程合成 BFF 与个人会话 API。该入口与默认的 `pnpm start` 相互独立。浏览器和 HTTPS 站点配置见[助手运行说明](../apps/ai-assistant/README.md)，约束见[会话设计](../docs/ai/assistant/design.md)。
 
 ## 从哪里开始

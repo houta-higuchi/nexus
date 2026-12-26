@@ -10,7 +10,7 @@ public sealed class AiAdminSsoTests
     }
 
     [AiBrowserFact]
-    public async Task Only_a_catalog_reader_can_view_tools_and_revocation_applies_to_the_next_request()
+    public async Task Only_a_catalog_reader_can_view_tools_and_revocation_applies_to_the_next_requestAsync()
     {
         const string tools = "/api/ai-admin/tools";
         const string releases = tools + "/releases";

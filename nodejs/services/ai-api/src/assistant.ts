@@ -18,7 +18,7 @@ import { MemoryError, type PersonalMemory } from '@nexus/memory-core';
 import { citedManual, createFeedbackStore } from '@nexus/evaluation-core';
 import { chatExecutor, type ChatSend, type ChatTools } from './chat-model.js';
 import type { ChatRetrieval } from './retrieval.js';
-import type { Session } from './session.js';
+import { bindSession, type Session } from './session.js';
 
 type Statistics = (sub: string, baseId: string) => TemperatureSource | undefined;
 
@@ -30,10 +30,7 @@ class SessionGuard {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<Request>();
-    const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
-    if (!token) throw new UnauthorizedException();
-    const renew = this.session.bind(null, token, request.method, request.routeOptions.url,
-      request.headers['x-nexus-operation']);
+    const renew = bindSession(this.session, request);
     const user = await renew().catch(error => {
       if (error instanceof ForbiddenException) throw error;
       throw new ServiceUnavailableException();
