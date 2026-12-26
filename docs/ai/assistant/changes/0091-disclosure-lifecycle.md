@@ -24,4 +24,4 @@ Assistant 按租户、用户与文件版本复验跨会话计量、会话删除�
 - [真实浏览器](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FileDisclosureBrowserTests.cs) 1/1，无跳过。隔离测试沿用第 11 票工作树的四个站点构建产物。撤销计量后仅返回事实，再授、回收还原和重新建会话不重置额度。非本人删除 404，本人删除 204，旧 Run 不可读。普通会话删除经真实 SSO，临时会话结束经相同持久用例验证。
 - [清理专机](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/DisclosureRetirementTests.cs)联调 1/1，无跳过。真实 File 确认后清理一条，重复执行零条。Static Analysis、Build Verification 已通过 Node 三包类型检查、依赖检查、构建、清单、账本列与文档链接核对。
 
-File 迁移、永久删除后保留历史、并发删除与重上传 3/3 通过，无跳过。通用架构检查待运行。
+File 迁移、永久删除后保留历史、并发删除与重上传 3/3 通过，无跳过。合入第 13 票后保留独立 Expand 授权，重建 AI API 与 IAM 集成工程。通用架构初测发现共用测试夹具的非显式属性，修正后复验 183/183，IAM 架构 5/5，均无跳过。真实浏览器和清理专机专项在合并前运行。未发布共享或生产环境。
