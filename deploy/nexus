@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if [ "$#" -ne 1 ] || [ "$1" != plan ]; then
+    echo '非法操作，仅支持 ./deploy/nexus plan' >&2
+    exit 2
+fi
+exec python3 -I -B -S "$(dirname "$0")"

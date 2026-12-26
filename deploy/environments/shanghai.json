@@ -1,0 +1,27 @@
+{
+  "nodes": {
+    "A": {"addressRef": "cloud-dev/A/private-ip", "fingerprintRef": "cloud-dev/A/host-key", "credentialRef": "cloud-dev/A/bootstrap"},
+    "B": {"addressRef": "cloud-dev/B/private-ip", "fingerprintRef": "cloud-dev/B/host-key", "credentialRef": "cloud-dev/B/bootstrap"}
+  },
+  "services": {
+    "postgres": {"node": "A", "ports": [5432], "dependsOn": [], "credentialRef": "cloud-dev/postgres"},
+    "redis": {"node": "A", "ports": [6379], "dependsOn": [], "credentialRef": "cloud-dev/redis"},
+    "nacos": {"node": "A", "ports": [8088], "dependsOn": [], "credentialRef": "cloud-dev/nacos"},
+    "nacos-tls": {"node": "A", "ports": [443], "dependsOn": ["nacos"], "credentialRef": "cloud-dev/nacos-tls"},
+    "signoz-postgres": {"node": "A", "ports": [], "dependsOn": [], "credentialRef": "cloud-dev/signoz-postgres"},
+    "keeper": {"node": "A", "ports": [], "dependsOn": [], "credentialRef": "cloud-dev/keeper"},
+    "clickhouse": {"node": "A", "ports": [], "dependsOn": ["keeper"], "credentialRef": "cloud-dev/clickhouse"},
+    "signoz-migrate": {"node": "A", "ports": [], "dependsOn": ["clickhouse"], "credentialRef": "cloud-dev/signoz-migrate"},
+    "signoz": {"node": "A", "ports": [8080], "dependsOn": ["signoz-postgres", "signoz-migrate"], "credentialRef": "cloud-dev/signoz"},
+    "collector": {"node": "A", "ports": [], "dependsOn": ["signoz-migrate"], "credentialRef": "cloud-dev/collector"},
+    "haproxy": {"node": "A", "ports": [4317, 4318], "dependsOn": ["collector"], "credentialRef": "cloud-dev/haproxy"},
+    "db-migrator": {"node": "B", "ports": [], "dependsOn": ["postgres"], "credentialRef": "cloud-dev/db-migrator"},
+    "auth-server": {"node": "B", "ports": [], "dependsOn": ["db-migrator", "postgres", "nacos-tls"], "credentialRef": "cloud-dev/auth-server"},
+    "iam-api": {"node": "B", "ports": [], "dependsOn": ["auth-server", "postgres", "nacos-tls"], "credentialRef": "cloud-dev/iam-api"},
+    "file-worker": {"node": "B", "ports": [], "dependsOn": ["db-migrator", "postgres", "nacos-tls"], "credentialRef": "cloud-dev/file-worker"},
+    "file-api": {"node": "B", "ports": [], "dependsOn": ["auth-server", "postgres", "nacos-tls"], "credentialRef": "cloud-dev/file-api"},
+    "iam-gateway": {"node": "B", "ports": [], "dependsOn": ["auth-server", "iam-api", "redis", "nacos-tls"], "credentialRef": "cloud-dev/iam-gateway"},
+    "file-gateway": {"node": "B", "ports": [], "dependsOn": ["auth-server", "file-api", "redis", "nacos-tls"], "credentialRef": "cloud-dev/file-gateway"},
+    "nginx": {"node": "B", "ports": [443, 8443, 8444], "dependsOn": ["auth-server", "iam-gateway", "file-gateway"], "credentialRef": "cloud-dev/nginx"}
+  }
+}
