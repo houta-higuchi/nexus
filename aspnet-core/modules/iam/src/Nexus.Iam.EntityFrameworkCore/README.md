@@ -91,3 +91,5 @@ dotnet test Nexus.slnx --filter 'FullyQualifiedName~PersistenceTests|FullyQualif
 ### 工厂组织绑定
 
 在 `MandatoryPolicies` 后应用 `20261225174804_MachineFactory`，为 `Machines` 增加可空的 `OrganizationId`、索引及限制删除的组织外键。保留现有服务与外部应用，存量未绑定的工厂网关和独立设备需要以新客户端重新登记。回退前停用这些机器并备份绑定，回退会删除绑定列，旧版本不能校验工厂范围。
+
+[FileQaCalls](Migrations/20261226143637_FileQaCalls.cs) 为[文件问答委派](../../../../../docs/iam/authorization/file-qa-online.md)新增跨副本调用防重表和过期时间索引。回退先停止执行器并保留在途证明的防重数据，降级迁移会删除该表。

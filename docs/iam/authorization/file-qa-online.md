@@ -1,0 +1,24 @@
+# 在线问答委派
+
+[联合约定](../../ai/assistant/file-qa-review.md)和[HTTP 契约](file-qa.draft.yaml)适用于本次隔离接入。独立发布者按应用当前基线发布 [Assistant / FileBridge](../../ai/assistant/file-bridge.json) 和 [File / FileRead](../../file/authorization/file-read.json)。先完成 FileCutover 2.0.0。仅在首次发布前明确启用 FileQa.DelegateQa、FileRead.Check、FileRead.Metadata 和 FileRead.Content。该路径不处理其他用途。
+
+用户需要 Assistant.Access、FileQa.DelegateQa，以及目标操作的 File 角色功能、行和逐字段读取权。File 站点准入独立。调用方是归属 Assistant 的专用机器，使用独占角色，在 File 获得 File.Access、明确的 service 机器主体、操作功能、全局行和逐字段读取权。此角色不分配给人员、岗位或其他机器。角色功能分别为 QaCheck、QaMetadata、QaContent。对照 [File 的许可要求](../../file/authorization/file-qa-online.md)另授资源范围。
+
+## 受信配置
+
+在 Authorization:MachineExecutors 下设置独立的签发和目标执行器。仅配置 Application、Stage、FileQaProfile 和 Sha256，分别取 Assistant / service / issue 和 File / service / target。Sha256 为各自独立凭据的 SHA-256 十六进制摘要，凭据不得作为发布或站点执行器复用。
+
+在 Authorization:FileQa:Bindings:online 设置如下键，值均由部署者固定。内网请求只能选择已登记绑定下的具体调用。
+
+| 键 | 值 |
+| --- | --- |
+| Source、Target | 签发和目标执行器名称 |
+| Mode、Purpose | delegated、qa |
+| ClientId、RoleId | 专用机器客户端和独占角色 UUID |
+| SourceRevision、TargetRevision | 两应用当前完整目录版本 |
+| Operations | 实际允许的 FileRead 操作编码数组 |
+| LifetimeSeconds | 1 到 60 秒，且不超过两份原凭据到期时间 |
+
+IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令牌。只从验证成功的原令牌提取会话、客户端和有效期，使用[共享密钥环](task-identity.md#密钥与实例)的独立保护用途签发证明。证明不含登录令牌。目标重新检查实际受众、服务身份与令牌指纹、原会话、双方当前准入和授权，按操作、用途、调用号、版本及参数逐项核对。只返回当前分配，组织授权限本级，不将机器授权借给用户。强制条件无法解释时拒绝。
+
+先备份并用 IAM 迁移宿主应用 FileQaCalls，升级全部节点后再配置执行器。共享表仅保存调用号、链路号、过期时刻及是否已用。签发时清理过期行。消费以原子条件更新为准，重复、过期或记录缺失拒绝，重试使用新调用号。按 DelegatedCallAllowed 与 DelegatedCallDenied 事件中的 chainId 关联两跳。回退前关闭签发与调用，保留密钥、审计和防重记录，禁止使用旧报告证明代替。
