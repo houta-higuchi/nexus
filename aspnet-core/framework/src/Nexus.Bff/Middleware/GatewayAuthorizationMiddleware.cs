@@ -164,7 +164,8 @@ internal sealed class GatewayAuthorizationMiddleware
         if (status != 200) return status;
         var api = entry.GetProperty("code").GetString();
         var operation = entry.GetProperty("operation").GetString();
-        if (application == "File" && machine && operation == "File.Eligibility.Index" && revision != fileRevision)
+        if (application == "File" && machine && revision != fileRevision &&
+            operation is "File.Eligibility.Index" or "FileRead.IndexMetadata" or "FileRead.IndexContent")
             return 503;
         if (fileBatch == "Workbench" && !request.Path.StartsWithSegments("/api/file/tasks/batch")) return 403;
         return await DecideOperationAsync(request, caller, revision, api, operation, ct);
@@ -197,7 +198,8 @@ internal sealed class GatewayAuthorizationMiddleware
         if (response.StatusCode != HttpStatusCode.OK) return 503;
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         var versionDecision = application == "File" && (operation?.StartsWith("File.VersionGrant.", StringComparison.Ordinal) == true
-            || operation?.StartsWith("File.Eligibility.", StringComparison.Ordinal) == true);
+            || operation?.StartsWith("File.Eligibility.", StringComparison.Ordinal) == true
+            || operation is "FileRead.IndexMetadata" or "FileRead.IndexContent");
         if (result.GetProperty("schemaVersion").GetString() != "1.0" || result.GetProperty("stage").GetString() != "gateway"
             || result.GetProperty("revision").GetString() != revision || result.GetProperty("api").GetString() != api
             || result.GetProperty("operation").GetString() != operation || string.IsNullOrWhiteSpace(operation)

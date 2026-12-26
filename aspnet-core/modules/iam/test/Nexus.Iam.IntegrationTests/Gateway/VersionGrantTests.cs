@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Gateway;
 
-public sealed partial class VersionGrantTests
+public sealed class VersionGrantTests
 {
     private const string Decision = "/authorization/v1/file-version-decisions";
     private const string Qa = "File.Eligibility.Qa";
@@ -26,7 +26,7 @@ public sealed partial class VersionGrantTests
     {
     }
 
-    private static string Credential(IConfiguration config, string mode)
+    internal static string Credential(IConfiguration config, string mode)
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var prefix = $"Authorization:MachineExecutors:versions-{mode}:";
@@ -38,7 +38,7 @@ public sealed partial class VersionGrantTests
         return token;
     }
 
-    private static async Task PublishAsync(AdminFixture iam, string baseline)
+    internal static async Task PublishAsync(AdminFixture iam, string baseline)
     {
         var template = JsonNode.Parse(await System.IO.File.ReadAllTextAsync(
             Path.Combine(AppContext.BaseDirectory, "TestData", "version-grants.json")))!;
@@ -55,7 +55,7 @@ public sealed partial class VersionGrantTests
             template)).EnsureSuccessStatusCode();
     }
 
-    private static async Task PermitAsync(HttpClient admin, Guid role, string[] features,
+    internal static async Task PermitAsync(HttpClient admin, Guid role, string[] features,
         string range = "all", bool machine = false)
     {
         var path = $"/api/iam/roles/{role}/features/File";
@@ -107,7 +107,7 @@ public sealed partial class VersionGrantTests
         await PermitAsync(admin, role, ["VersionPreview"]);
         Assert.Equal(HttpStatusCode.Forbidden, (await service.PostAsJsonAsync(Decision, request)).StatusCode);
     }
-    private static async Task<Guid> CreateRoleAsync(HttpClient admin, string name)
+    internal static async Task<Guid> CreateRoleAsync(HttpClient admin, string name)
     {
         (await admin.PostAsJsonAsync("/api/iam/roles", new { name, permissions = new[] { "File.Access" } }))
             .EnsureSuccessStatusCode();
@@ -115,7 +115,7 @@ public sealed partial class VersionGrantTests
             .Single(r => r.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
     }
 
-    private static async Task<(Guid File, Guid Version)> UploadAsync(HttpClient site, Guid? file = null, int number = 0)
+    internal static async Task<(Guid File, Guid Version)> UploadAsync(HttpClient site, Guid? file = null, int number = 0)
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent("manual " + number), "file", "sample.txt");

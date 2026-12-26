@@ -56,3 +56,7 @@ IAM Admin 新增时使用现有组织列表，读取需要 `IAM.Organizations`�
 4. 服务决策以 `organization` 和 `sourceDevice` 绑定上报来源。IAM 复核身份、当前角色与工厂，独立设备只能提交本机编号。服务只在 200 且决策确认同一来源时写入，拒绝、异常和不完整响应均停止。安全审计按机器 ID 记录调用主体，服务阶段记录工厂和设备编号。网关预判不读取上报文件。
 
 [File 匿名上传](../../file/upload/design.md)仅保留原有联调边界。此处提供正式上报鉴权接入方式，隔离测试目标接收检测数据和附件，未开放 File 的现有上传 API 给机器。
+
+## File 指定版索引机
+
+[独立索引路径](../../file/authorization/index-machine.md)仅在隔离环境支持受控的 FileRead.IndexMetadata、FileRead.IndexContent。网关复核真实目标令牌，File 采用独立机器执行器，只有通过当前客户端、清单版本、功能、行及字段授权才返回本次分配。File 再按本地版本许可决定是否交付。通用空用途机器决策不发放上述计划。

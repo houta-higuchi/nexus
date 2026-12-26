@@ -186,3 +186,11 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 ## 异步导出结果
 
 在 `aspnet-core/` 执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ExportDownloadTests|FullyQualifiedName~ProductExportTests|FullyQualifiedName~TaskIdentityTests'`。使用 [ProductExportQueue](Fixtures/ProductExportQueue.cs) 的提交和执行入口、[真实网关下载测试](Tasks/ExportDownloadTests.cs)与隔离数据库。工单场景和交付约束见[任务身份](../../../../../docs/iam/authorization/task-identity.md#异步导出)。
+
+## 指定版索引机器
+
+在 nodejs 目录按[工作区说明](../../../../../nodejs/README.md)安装并构建 @nexus/knowledge-core。使用同一 Node 24 环境，在 aspnet-core 目录运行下方命令。使用临时 PostgreSQL、Redis 和磁盘，测试客户端只连接隔离的 AuthServer、IAM、WebGateway 和 File。Node 通过匿名管道向真实 TestServer 发送请求。没有 NEXUS_NODE_FILE_ACCESS 时只验证 .NET 路径，不计为 Knowledge 联调。
+
+```sh
+NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~IndexReadTests
+```

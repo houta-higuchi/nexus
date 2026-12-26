@@ -9,3 +9,4 @@ export * from './source-sync.js';
 export * from './structured.js';
 export { dailyTemperatures } from './daily.js';
 export { createIndexRotation, IndexPending } from './rotation.js';
+export { createIndexReader } from './index-machine.js';

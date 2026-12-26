@@ -10,11 +10,16 @@ using Nexus.Iam.IntegrationTests.Machines;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Volo.Abp.Identity;
 using Xunit;
+using static Nexus.Iam.IntegrationTests.Gateway.VersionGrantTests;
 
 namespace Nexus.Iam.IntegrationTests.Gateway;
 
-public sealed partial class VersionGrantTests
+public sealed class WholeGrantTests
 {
+    public WholeGrantTests()
+    {
+    }
+
     private static async Task PublishFileGrantsAsync(AdminFixture iam)
     {
         using var publisher = ManifestTests.Publisher(iam, "whole-grants", "FileGrants", "File");
