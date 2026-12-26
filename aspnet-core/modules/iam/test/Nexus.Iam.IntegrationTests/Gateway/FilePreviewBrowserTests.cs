@@ -90,8 +90,13 @@ public sealed class FilePreviewBrowserTests
         await md.ClickAsync();
         await panel.GetByText("无法预览原文").WaitForAsync();
         Assert.DoesNotContain("泵组", await page.Locator("body").InnerTextAsync());
-        Assert.Equal(403, await site.DirectAsync(path));
-        Assert.Equal(403, (await ReadAsync(path)).GetProperty("status").GetInt32());
+        foreach (var result in new[] { await site.CheckedDirectAsync(path, 403),
+            await FileHistoryRequests.FetchAsync(page, path, 403) })
+        {
+            Assert.DoesNotContain("73℃", result);
+            Assert.DoesNotContain("泵组", result);
+            Assert.DoesNotContain("pump.md", result);
+        }
         Assert.Equal(200, (await ReadAsync(evidence)).GetProperty("status").GetInt32());
         Assert.Contains("73℃", (await ReadAsync(run)).GetProperty("body").GetString());
         await site.VerifyLineAuditAsync("DelegatedCallDenied");

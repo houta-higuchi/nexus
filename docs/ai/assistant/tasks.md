@@ -18,9 +18,9 @@
 - [History 专项](changes/0060-t06.md)在独立测试库单独发布九个操作，通过 Chrome 内同源 HTTP 和 SSE 验证搜索、重命名、置顶、归档、删除、编辑与追问的分支祖先、临时会话隔离、越权与撤权。关页后从任务列表返回本人原会话的同一等待项。首发页面仍隐藏这些操作，未接入长期记忆、后台执行与完成通知。
 - 无证据时重生成返回 `409 reanalyze`，重新分析保留原分支。[工单 29](../../../.scratch/ai-assistant/issues/29-regeneration.md)已在[合成场景](changes/0033-29-regeneration.md)及[真实 SSO 的隔离文件会话](changes/0092-regeneration.md)成功复用原证据。后者由 IAM、File 逐版授权，仅限指定文本，不扩大个人会话和任务权限。
 
-## 尚待真实联调的条件
+## 原工单基线与真实联调条件
 
-| 工单 | 已勾选 / 总数 | 仍需验证 |
+| 工单 | 原勾选 / 总数 | 验收条件与进展 |
 | --- | --- | --- |
 | [17 文件授权](../../../.scratch/ai-assistant/issues/17-file-authorization.md) | 0 / 3 | 登记 AI 文件用途，由 File 逐版本复核并提供受控读取。比对委派、索引机器与后台任务对同一版本的权限，覆盖快照、撤权、缓存及授权故障 |
 | [18 从 File 启动](../../../.scratch/ai-assistant/issues/18-file-launch.md) | 0 / 3 | File 后端核验选版，AI 后端签发标识。通过 SSO 验证两分钟首次兑换、并发打开唯一会话、主体替换、失效和提问范围 |
@@ -30,7 +30,7 @@
 | [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
 | [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结带有效期的版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
 
-[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。[三类身份的逐版读取](changes/0079-same-version-access.md)、[PDF 单页预览](changes/0088-pdf-preview.md)和[引用原件下载](changes/0089-original-download.md)另有独立契约与隔离验证。原工单 17、18、20、31、32 的完整验收仍须按各自条件贯通真实链路。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
+[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。[三类身份的逐版读取](changes/0079-same-version-access.md)、[PDF 单页预览](changes/0088-pdf-preview.md)和[引用原件下载](changes/0089-original-download.md)另有独立契约与隔离验证。[增量工单 22](changes/0094-revocation-t10.md)已在隔离环境复验原工单 17、31 的真实 T10 与 R0 条件。上表保留原勾选。正式里程碑仍须按下文 T16 验收。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
 
 [工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 拆分为 [File 来源修订通知与增量消费](../../../.scratch/ai-file-qa/issues/24-source-events.md)和[来源完整对账](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)，两项均已通过[单租户隔离联调](changes/0080-source-reconciliation.md)。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
 
@@ -39,7 +39,7 @@
 [Q242](requirements.md)允许指定文件问答在完整 Phase 2 前独立验收。当前仍为 **BLOCKED**。详见[跨模块交接](file-qa-handoff.md)。下列条件须同时满足。
 
 - 工单 17 及真实 T10 通过后方可接入企业资料。工单 18、20 贯通真实选版、等待、恢复和同版原文读取。工单 31 贯通逐环节撤权。
-- 按实际开放范围验证 T11～T15。T11 验证启动并确认私有附件入口关闭。T12 验证共享等待、独立取消、恢复、指定版本与另询最新。T13 按[首批格式](../knowledge/processing.md)逐项运行。T14 按[首批检索范围](../knowledge/retrieval.md)验证获准候选、版本和邻段补全。完整混合检索和换代回退另行验收。T10 仍需独立验证重排前撤权。T15 检验事实、引用和撤权后的派生内容。
+- 按实际开放范围验证 T11～T15。T11 验证启动并确认私有附件入口关闭。T12 验证共享等待、独立取消、恢复、指定版本与另询最新。T13 按[首批格式](../knowledge/processing.md)逐项运行。T14 按[首批检索范围](../knowledge/retrieval.md)验证获准候选、版本和邻段补全。完整混合检索和换代回退另行验收。[T10](changes/0094-revocation-t10.md)已独立验证重排前撤权。T15 检验事实、引用和撤权后的派生内容。
 - 组织授权测试用同一角色在两厂的不同分配，覆盖缺失分配来源、组织错配、约束无法解释及最后一项有效许可被撤回。核对 File 无越界交付，不能沿用旧角色或由 AI 自报的范围。
 - 首批检索对照近似编号、同文件两版、跨文件冲突和越权邻段。核对发往模型的上下文与引用，验证未触发向量或跨库检索。PDF 覆盖文字、装饰图、设备图纸、部分扫描和纯扫描五种情况。检查 OCR 调用次数为零，未分析的内容不得作为事实或“没有记载”的依据。
 - 工单 29 用真实 SSO、IAM、File 下获准的隔离手册重生成。验证原分支保留、新证据标识、无重复检索计算、相同原文位置不重复计量和撤权后拒绝。无需为此额外开放业务工具。

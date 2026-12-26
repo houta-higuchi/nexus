@@ -200,6 +200,7 @@ VALIDATION = (
     "nodejs/modules/knowledge/core/test/membership.test.mjs",
     "nodejs/modules/knowledge/core/test/pages.test.mjs",
     "nodejs/modules/knowledge/core/test/processing.test.mjs",
+    "nodejs/modules/knowledge/core/test/rerank.test.mjs",
     "nodejs/modules/knowledge/core/test/selected-text.test.mjs",
     "nodejs/modules/knowledge/core/test/source-host.mjs",
     "nodejs/modules/knowledge/core/test/source-notices.test.mjs",

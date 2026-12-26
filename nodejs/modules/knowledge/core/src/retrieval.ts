@@ -16,6 +16,26 @@ export interface Database {
   query(sql: string, params?: string[]): Promise<{ rows: Record<string, unknown>[] }>;
 }
 
+export async function rerankCandidates<T extends { excerpt: string }>(
+  model: ModelSession<unknown>, text: string, initial: T[], signal?: AbortSignal,
+): Promise<T[]> {
+  const order = await model.invoke({
+    required: ['rerank'],
+    parts: [
+      { kind: 'user', level: 'Restricted', content: text },
+      ...initial.map(source => ({
+        kind: 'document' as const, level: 'Restricted' as const, content: source.excerpt,
+      })),
+    ],
+  }, signal);
+  if (!Array.isArray(order) || order.length !== initial.length ||
+      new Set(order).size !== initial.length ||
+      !order.every(i => Number.isInteger(i) && i >= 0 && i < initial.length)) {
+    throw new Error('重排结果无效');
+  }
+  return order.map(i => initial[i]!);
+}
+
 export async function migrateRetrieval(db: Database) {
   await db.query('CREATE SCHEMA IF NOT EXISTS knowledge');
   await db.query(`CREATE TABLE IF NOT EXISTS knowledge.chunks (
@@ -190,21 +210,7 @@ export function createRetrievalIndex(db: Database, options: {
     let degraded = false;
     if (query.rerank && initial.length) {
       try {
-        const order = await query.rerank.invoke({
-          required: ['rerank'],
-          parts: [
-            { kind: 'user', level: 'Restricted', content: input.rewritten },
-            ...initial.map(source => ({
-              kind: 'document' as const, level: 'Restricted' as const, content: source.excerpt,
-            })),
-          ],
-        }, query.signal);
-        if (!Array.isArray(order) || order.length !== initial.length ||
-            new Set(order).size !== initial.length ||
-            !order.every(i => Number.isInteger(i) && i >= 0 && i < initial.length)) {
-          throw new Error('重排结果无效');
-        }
-        ordered = order.map(i => initial[i]!);
+        ordered = await rerankCandidates(query.rerank, input.rewritten, initial, query.signal);
       } catch {
         query.signal?.throwIfAborted();
         degraded = true;

@@ -357,3 +357,20 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 [PDF 夹具](Fixtures/AiBrowserFixture.Pdf.cs)的 StartPdfAsync 组合等待与在线预览。独立 Worker 只取得问答资格。通过真实 File 上传隔离资料并在同一文件追加 V2（60℃）、V3（75℃），均在物理第 32 页并列 E002 的 85℃。另有私有干扰文件、设备照片、部分扫描、图纸及纯扫描文件。可用 AskWaitingAsync(context, "bob", label: "sample.pdf · V3") 提交到本人会话。用 WorkerAsync("pending") 取得不含原文的任务号，WorkerAsync("reconcile") 在新进程中补查并执行。PublishNextAsync 将 80℃ 的 V4 发布至同一文件，另有 55℃ 的 V5 供后续换版。RestartAssistantAsync 重启固定端口的助手进程，保留原库与身份服务。
 
 [联调](Gateway/FilePdfBrowserTests.cs)通过原页面 fetch 对照 Run、已采纳证据与单页响应，核对图像尺寸、覆盖位置、越界拒绝和两跳审计。PreviewFault 仅在已签发证明后改动 File 入站实参。限制来源、问题与模型记录只用于本轮隔离样本。
+
+## 逐环节撤权与 T10
+
+沿用[指定文本版本问答](#指定文本版本问答)的 Node、前端、浏览器和隔离服务环境。在 aspnet-core 下逐组执行。三种身份的 HTTP 测试必须开启 Node 适配器，站点用例需要同时打开两个浏览器开关。
+
+```sh
+export NEXUS_NODE_FILE_ACCESS=1 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1
+python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
+dotnet build modules/iam/test/Nexus.Iam.IntegrationTests -m:1
+for name in VersionGrantTests WholeGrantTests OnlineDelegationTests IndexReadTests TaskDelegationTests FileLaunchBrowserTests FileLexicalBrowserTests FileWaitBrowserTests FileRevocationBrowserTests FileHistoryBrowserTests FilePreviewBrowserTests FileDownloadBrowserTests; do
+  dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --no-build --filter "FullyQualifiedName~Gateway.$name." || break
+done
+```
+
+[任务撤权](Gateway/FileRevocationBrowserTests.cs)在真实 File 和 IAM 许可下对同一 V3 登记多个问题，断开浏览器订阅后分别启动执行器。先证明受控接收端拿到 75℃，再用独立管理员会话撤回文件许可。工具、重排、推理和发布在 IAM 本地用途通过后暂停，下一次 File 检查必须拒绝。重试场景在丢失准入响应后启动新执行器。未交付的已完成结果在取回时再次鉴权。仅测试执行器的 probe 指令装配重排接收端，不得用于任何真实资料。
+
+[夹具](Fixtures/AiBrowserFixture.Revocation.cs)可在启动后调用 `CaptureFileAudit(log)`。按 `WorkerCalls` 的 taskId、callId、方法、路径和状态核对 File 审计，再用 decisionId 查询 IAM 两跳记录。`VerifyWorkerCheckAsync` 只核对指定任务最后一次 FileRead.Check。`VerifyWorkerContentAsync` 核对该任务唯一一次成功的 FileRead.Content。模型接收端的 `ModelCalls` 保留实际候选与证据标识，仅存在本次隔离测试临时目录，夹具结束时删除。常规等待与恢复沿用 `WorkerAsync("wake", messages)`，不会启用重排。

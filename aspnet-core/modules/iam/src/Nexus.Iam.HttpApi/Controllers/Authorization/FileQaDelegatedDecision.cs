@@ -297,7 +297,7 @@ internal sealed class FileQaDelegatedDecision
             binding["Mode"] != "onBehalfTask" || binding["Purpose"] != "qa" ||
             binding["SourceRevision"] != entry.GetProperty("revision").GetString() ||
             !TaskExecutor(source, "service", "Worker", worker) || !TaskExecutor(worker, "task", "Source", source) ||
-            api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish") ||
+            api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Rerank" or "FileQa.Model" or "FileQa.Publish") ||
             !executor.GetSection("Operations").GetChildren().Any(x => x.Value == api) ||
             body.EnumerateObject().Count() != 6 || !body.GetProperty("taskId").TryGetGuid(out var id) || id == Guid.Empty)
             return Error(http, 403, "Operation");

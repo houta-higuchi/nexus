@@ -192,3 +192,11 @@ assert page["uses"][0]["fieldCeiling"] == dict(pageImage=dict(read='plain', perm
 assert entries["FileQa.Preview"]["uses"][0]["fieldCeiling"]["pageImage"] == dict(read='plain', permissions=[])
 assert '"FileRead.Page"' in delegation
 assert '/preview/page' in (root/'modules/file/src/Nexus.File.HttpApi/Controllers/FileReads/FileReadController.cs').read_text()
+
+rerank = entries['FileQa.Rerank']
+assert rerank['enabled'] is False and rerank['entryKind'] == 'internal' and not rerank['routes']
+assert rerank['subjects'] == ['user'] and rerank['mode'] == 'feature'
+assert rerank['requiredFeatures'] == rerank['linkedFeatures'] == rerank['operation'] == 'FileQa.Rerank'
+assert rerank['uses'] == [dict(resource='QaConversation', action='Read', purpose='FileQa.Rerank',
+    contributingFeatures=['FileQa.Rerank'],
+    fieldCeiling={key: dict(read='plain', permissions=[]) for key in ['scope', 'candidates', 'context']})]

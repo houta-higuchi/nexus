@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Playwright;
 using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
@@ -30,6 +31,11 @@ internal sealed partial class AiBrowserFixture
     public async Task RevokeManualGrantAsync(Guid version, string purpose)
     {
         await using var author = await site.NewContextAsync();
+        await RevokeManualGrantAsync(await GrantEditorAsync(author), version, purpose);
+    }
+
+    public async Task<IPage> GrantEditorAsync(IBrowserContext author)
+    {
         var page = await author.NewPageAsync();
         page.SetDefaultTimeout(60000);
         await page.GotoAsync(FileHome);
@@ -38,6 +44,11 @@ internal sealed partial class AiBrowserFixture
         var profile = await page.RunAndWaitForResponseAsync(
             () => page.Locator("#password").PressAsync("Enter"), FileHome + "bff/user");
         Assert.Equal(200, profile.Status);
+        return page;
+    }
+
+    public async Task RevokeManualGrantAsync(IPage page, Guid version, string purpose)
+    {
         var result = await page.EvaluateAsync<int>("""
             async ([file, version, purpose]) => {
                 const path = '/api/file/files/' + file;

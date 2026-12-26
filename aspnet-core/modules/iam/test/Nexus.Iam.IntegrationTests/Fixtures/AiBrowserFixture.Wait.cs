@@ -120,6 +120,7 @@ internal sealed partial class AiBrowserFixture
         settings[local + "Admission"] = "FileQa.Run";
         settings[local + "Worker"] = "qaWorker";
         string[] operations = ["FileQa.Parse", "FileQa.Retrieve", "FileQa.Tool", "FileQa.Model", "FileQa.Publish"];
+        if (verifyRevocation) operations = [.. operations, "FileQa.Rerank"];
         for (var i = 0; i < operations.Length; i++) settings[local + "Operations:" + i] = operations[i];
         workerSettings = new
         {

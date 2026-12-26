@@ -1,7 +1,7 @@
 export * from './manifest.js';
 export { parseText, findAlarmLimit, sampleManual, textParser } from './text.js';
 export * from './membership.js';
-export { createRetrievalIndex, migrateRetrieval } from './retrieval.js';
+export { createRetrievalIndex, migrateRetrieval, rerankCandidates } from './retrieval.js';
 export * from './processing.js';
 export * from './pages.js';
 export * from './table.js';

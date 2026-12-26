@@ -1,3 +1,4 @@
+import type { ModelOptions } from '@nexus/model-core';
 import { isDeepStrictEqual } from 'node:util';
 import { fileUuid, type openFileJobs } from '@nexus/assistant-core';
 import { machineToken, taskExecutor, workerFileReader, type TaskRecord, type Version } from '@nexus/file-access';
@@ -50,7 +51,8 @@ async function taskUse(config: Config, task: TaskRecord, use: Usage, send: Send,
 }
 
 export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantId: string }, config: Config,
-  answers: Answers & { processing: Processing }, send: Send = fetch) {
+  answers: Answers & { processing: Processing; rerank?: ModelOptions<unknown> }, send: Send = fetch) {
+  if (answers.rerank && realm.tenant !== 'isolated') throw Error('仅限隔离重排');
   const { issue, worker, data, targetRevision } = config;
   if (!data || data.length < 32 || new Set([worker, data, issue.credential]).size !== 3) throw Error('执行器配置无效');
   const admit = taskExecutor({ application: 'Assistant', api: 'FileQa.Run', operation: 'FileQa.Run',
@@ -103,7 +105,7 @@ export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantI
           if (state.status === 'pending') return null;
           if (state.status !== 'ready') return state.status === 'version' ? 'unavailable' : state.status;
         }
-        return await answerFile(answers, runId, question, { required, check, job, reserveModel });
+        return await answerFile(answers, runId, question, { required, check, job, reserveModel, rerank: answers.rerank });
       } catch (error) {
         return error instanceof AccessDenied ? 'revoked' : 'unavailable';
       }

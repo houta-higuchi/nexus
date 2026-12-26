@@ -73,6 +73,56 @@ public sealed class FileHistoryBrowserTests
             foreach (var marker in new[] { "75℃", "sample.txt", title, version.ToString(), ids[0], ids[1] })
                 Assert.DoesNotContain(marker, body);
         }
+        // Re-authorize between probes so every endpoint must see a new grant and its subsequent revocation.
+        await using var author = await site.NewContextAsync();
+        var editor = await site.GrantEditorAsync(author);
+        // File issued this launch while V3 was readable. Withdraw it before the first redemption.
+        var selection = await context.NewPageAsync();
+        await selection.GotoAsync(site.FileHome + "#/file-qa");
+        await selection.GetByText("sample.txt · V3").First.WaitForAsync();
+        var issued = await FetchAsync(selection, "/api/file/assistant-launches", command: JsonSerializer.Serialize(new
+        {
+            requestId = Guid.NewGuid(), items = new[]
+            {
+                new { fileId = view.GetProperty("launchFiles")[0].GetProperty("fileId").GetGuid(),
+                    versionId = version, selection = "current" }
+            }
+        }));
+        await selection.CloseAsync();
+        var redeem = JsonSerializer.Serialize(new
+        {
+            requestId = Guid.NewGuid(), launchId = JsonSerializer.Deserialize<JsonElement>(issued).GetProperty("launchId").GetGuid()
+        });
+        const string start = "/api/ai/file-qa/launches/redeem";
+        var reads = site.OriginalReads;
+        await site.RevokeManualGrantAsync(editor, version, "qa");
+        Hidden(await FetchAsync(page, start, 409, command: redeem));
+        Hidden(await site.CheckedDirectAsync(start, 409, redeem));
+        Assert.Equal(reads, site.OriginalReads);
+        await site.RestoreManualGrantAsync(editor, "qa");
+        Assert.Contains("conversationId", await FetchAsync(page, start, command: redeem));
+        var originalModel = site.ModelInput;
+        foreach (var path in new[] { conversation, query, runs[1], runs[1] + "/events", citations[1], messages })
+        {
+            var command = path == messages ? response.Request.PostData : null;
+            var allowed = path == messages ? 202 : 200;
+            var marker = path == messages ? turns[1].GetProperty("runId").GetString()! : "75℃";
+            Assert.Contains(marker, await FetchAsync(page, path, allowed, command: command));
+            Assert.Contains(marker, await site.CheckedDirectAsync(path, allowed, command));
+            await site.RevokeManualGrantAsync(editor, version, "qa");
+            var denied = path == query ? 200 : path == conversation || path == messages ? 404 : 403;
+            var filtered = await FetchAsync(page, path, denied, command: command);
+            var direct = await site.CheckedDirectAsync(path, denied, command);
+            Hidden(filtered);
+            Hidden(direct);
+            if (path == query)
+            {
+                Assert.Equal("[]", filtered);
+                Assert.Equal("[]", direct);
+            }
+            await site.RestoreManualGrantAsync(editor, "qa");
+        }
+        Assert.Equal(originalModel, site.ModelInput);
         await site.RestrictHistoryReaderAsync();
         await using var other = await site.NewContextAsync();
         var alice = await site.LoginAsync(other, "alice");
