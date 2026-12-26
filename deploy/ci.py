@@ -19,7 +19,9 @@ BACKEND = ROOT / "aspnet-core"
 FILE = "modules/file/test/Nexus.File.IntegrationTests"
 
 
-def budget(minutes: str) -> None:
+def budget(minutes: str, public_standard: bool = False) -> None:
+    if public_standard and not minutes:
+        return
     if not minutes.isdecimal() or int(minutes) <= 0:
         raise InventoryError("可用 CI 分钟不足或未确认，暂停验证")
 
@@ -139,28 +141,55 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         execute("monitoring", BACKEND / "observability", [sys.executable, "-m", "unittest", "discover"])
 
 
+def staging_merge(event: str, payload: dict[str, Any], source: str) -> bool:
+    if event != "pull_request" or payload.get("action") != "closed":
+        return False
+    pr = payload["pull_request"]
+    if pr.get("merged") is not True or pr["base"]["ref"] != "staging":
+        return False
+    if not re.fullmatch("[0-9a-f]{40}", source) or source != pr.get("merge_commit_sha"):
+        raise InventoryError("检出版本与合并结果不一致")
+    return True
+
+
+def checks_for(selected: set[str], merged: bool) -> set[str]:
+    checks = selected.copy()
+    if checks - {"docs"}:
+        checks.add("deploy")
+        if merged:
+            checks.update(["browser", "dotnet", *SITES])
+    return checks
+
+
 def main() -> int:
     report: dict[str, Any] = {"source": git(ROOT, "rev-parse", "HEAD").strip(),
                              "executed": [], "ok": False, "stage": "budget"}
     try:
-        budget(os.environ.get("CI_MINUTES", ""))
+        budget(os.environ.get("CI_MINUTES", ""), os.getenv("PUBLIC_STANDARD_RUNNER") == "true")
         report["stage"] = "inventory"
         projects = impact_projects(ROOT)
         event = os.environ["GITHUB_EVENT_NAME"]
+        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()) if event == "pull_request" else {}
+        merged = staging_merge(event, payload, report["source"])
         if event in ("push", "pull_request"):
-            plan = analyze(ROOT, projects, "pr" if event == "pull_request" else "push",
-                           os.environ["BASE_SHA"])
+            base = os.environ["BASE_SHA"]
+            if merged and base == report["source"]:
+                # A post-merge payload can already refer to the new base tip.
+                parents = git(ROOT, "rev-list", "--parents", "-1", "HEAD").split()
+                # For a possible multi-commit rebase, HEAD^1 alone can hide code before a docs commit.
+                count = payload["pull_request"].get("commits")
+                base = parents[1] if len(parents) > 2 or (len(parents) == 2 and count == 1) else ""
+            plan = analyze(ROOT, projects, "pr" if event == "pull_request" and not merged else "push", base)
             if plan["baselines"] and not plan["full"]:
                 report["base"] = plan["baselines"][0]
-            checks = set(plan["verify"])
-            if checks - {"docs"}:
-                checks.add("deploy")
-                if event == "push" and os.environ["GITHUB_REF"] == "refs/heads/main":
-                    checks.update(["browser", "dotnet", *SITES])
+            checks = checks_for(set(plan["verify"]), merged)
         else:
             checks = ALL_CHECKS
         report["expected"] = sorted(checks)
         run_checks(checks, report)
+        if merged and checks - {"docs"}:
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+                output.write("deliver=true\n")
         report["ok"] = True
         report["stage"] = "verified"
     except InventoryError as error:

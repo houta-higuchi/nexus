@@ -1,7 +1,9 @@
-name: Verify Nexus
+name: Nexus CI and staging delivery
 on:
   push:
+    branches-ignore: [staging]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
   schedule:
     - cron: '13 19 * * 6'
@@ -14,20 +16,25 @@ concurrency:
 
 jobs:
   verify:
+    if: >-
+      github.event.action != 'closed' ||
+      (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
+      PUBLIC_STANDARD_RUNNER: ${{ github.event.repository.visibility == 'public' }}
     steps:
       - name: Check approved minute allowance
-        env:
-          CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
         run: |
+          if [[ "$PUBLIC_STANDARD_RUNNER" == true && -z "$CI_MINUTES" ]]; then exit 0; fi
           if ! [[ "$CI_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
             echo "::error::CI 可用分钟不足或未确认，暂停运行"
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -38,8 +45,8 @@ jobs:
         with:
           global-json-file: aspnet-core/global.json
       - name: Run isolated checks
+        id: checks
         env:
-          CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -o pipefail
@@ -50,4 +57,38 @@ jobs:
           name: verification-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/report.json
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Package the verified staging merge
+        if: >-
+          github.event_name == 'pull_request' && github.event.action == 'closed' &&
+          github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging' &&
+          steps.checks.outputs.deliver == 'true'
+        id: package
+        env:
+          SOURCE: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          out="$RUNNER_TEMP/staging"
+          mkdir -m 700 "$out"
+          printf '%s\n' "$SOURCE" > "$out/commit"
+          ./deploy/nexus package "$out/bundle" > "$out/built.json"
+          PYTHONPATH=deploy python3 -B -c 'import sys; from pathlib import Path; from cloud_release import candidate; candidate(Path(sys.argv[1]))' "$out"
+          cd "$out"
+          printf '%s  delivery.tar.gz\n' "$(cut -d: -f2 delivery.sha256)" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
+      - name: Deliver three sites and six Linux images
+        if: steps.package.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-${{ steps.package.outputs.source }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/staging/commit
+            ${{ runner.temp }}/staging/built.json
+            ${{ runner.temp }}/staging/delivery.tar.gz
+            ${{ runner.temp }}/staging/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 7

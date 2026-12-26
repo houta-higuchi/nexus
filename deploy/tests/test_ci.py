@@ -25,6 +25,11 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 budget(credits)
         budget("25")
+        budget("", public_standard=True)
+        with self.assertRaises(ValueError):
+            budget("")
+        with self.assertRaises(ValueError):
+            budget("0", public_standard=True)
 
     def test_changed_docs_block_missing_links_and_deletions_breaking_inbound_links(self):
         from ci import check_docs
@@ -74,3 +79,51 @@ class GateTests(unittest.TestCase):
                 '<TestRun><Results><UnitTestResult testName="test.PeriodicWorkerTests.Run" outcome="Passed"/>'
                 '<UnitTestResult testName="test.SampleArchitectureTests.Check" outcome="Passed"/></Results></TestRun>')
             self.assertFalse(verify_results(root, ["WorkerTests", "ArchitectureTests"])["ok"])
+
+    def test_staging_only_delivers_exact_merged_commit(self):
+        from ci import staging_merge
+        sha = "a" * 40
+        pr = {"merged": True, "base": {"ref": "staging"}, "merge_commit_sha": sha}
+        event = {"action": "closed", "pull_request": pr}
+        self.assertTrue(staging_merge("pull_request", event, sha))
+        for name in ("push", "workflow_dispatch", "schedule", "pull_request_target"):
+            self.assertFalse(staging_merge(name, event, sha))
+        for action in ("opened", "synchronize", "reopened"):
+            self.assertFalse(staging_merge("pull_request", {**event, "action": action}, sha))
+        for change in ({"merged": False}, {"merged": "true"}, {"base": {"ref": "main"}},
+                       {"base": {"ref": "stagging"}}, {"base": {"ref": "Staging"}}):
+            self.assertFalse(staging_merge("pull_request", {**event, "pull_request": {**pr, **change}}, sha))
+        with self.assertRaises(ValueError):
+            staging_merge("pull_request", event, "b" * 40)
+
+    def test_staging_checks_all_sites_except_docs_only(self):
+        from ci import checks_for
+        self.assertEqual({"docs"}, checks_for({"docs"}, True))
+        self.assertEqual({"deploy", "sso"}, checks_for({"sso"}, False))
+        self.assertEqual({"iam-admin", "file-admin", "sso", "deploy", "browser", "dotnet"},
+                         checks_for({"iam-admin"}, True))
+
+    def test_only_successful_non_doc_merge_sets_delivery_output(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        import json
+        import os
+        from unittest.mock import patch
+        import ci
+        sha = "a" * 40
+        with TemporaryDirectory() as tmp:
+            event = Path(tmp) / "event"
+            output = Path(tmp) / "output"
+            event.write_text(json.dumps({"action": "closed", "pull_request": {
+                "merged": True, "base": {"ref": "staging"}, "merge_commit_sha": sha}}))
+            env = dict(CI_MINUTES="", PUBLIC_STANDARD_RUNNER="true", GITHUB_EVENT_NAME="pull_request",
+                       BASE_SHA="b" * 40, GITHUB_OUTPUT=str(output), GITHUB_EVENT_PATH=str(event))
+            for selected, error, delivered in [(["docs"], None, False), (["sso"], ValueError(), False),
+                                               (["sso"], None, True)]:
+                output.write_text("")
+                plan = {"baselines": [], "verify": selected}
+                with patch.dict(os.environ, env), patch("ci.git", return_value=sha), patch("ci.impact_projects"), \
+                        patch("ci.analyze", return_value=plan), patch("ci.run_checks", side_effect=error), \
+                        redirect_stderr(StringIO()), redirect_stdout(StringIO()):
+                    self.assertEqual(1 if error else 0, ci.main())
+                self.assertEqual("deliver=true\n" if delivered else "", output.read_text())

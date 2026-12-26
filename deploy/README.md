@@ -41,7 +41,7 @@ python3 -m unittest discover -s deploy/tests -v
 在候选提交的干净检出中运行。基线用完整 SHA。PR 传入目标分支提交，push 传入事件的 before。生产者须先核验成功清单签名与制品可用性，再把当前有效的逐组件状态从标准输入传入。失败、过期和跳过的发布不得改写这个状态，部分发布只更新实际切换的组件，回退恢复目标组件的来源。
 
 ```sh
-./deploy/nexus impact pr "$(git rev-parse origin/main)"
+./deploy/nexus impact pr "$(git rev-parse origin/staging)"
 ./deploy/nexus impact push "$(git rev-parse HEAD^)"
 ./deploy/nexus impact deploy < active-components.json
 ./deploy/nexus impact deploy iam-admin < active-components.json
@@ -57,7 +57,13 @@ python3 -m unittest discover -s deploy/tests -v
 
 `./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。支持 Ubuntu 22.04、24.04 和 26.04。当前核对 Ubuntu 官方源或腾讯云 Ubuntu 源的发行签名。缺少 curl、gpgv 或不能核实来源时保留阻塞项。registryPath 标明 Docker Hub 直连或腾讯云备选路径。只在配置腾讯云 Ubuntu 源的主机校验腾讯云镜像源的固定 HAProxy 清单摘要。直连结果仍单独返回，不改 Docker 配置。GHCR 的 401 仅证明认证入口可达。MCR 清单结果独立列出，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
 
-CI 使用只读工作流和隔离运行器。仓库变量 NEXUS_CI_MINUTES 由额度管理方设置为已批准的可用分钟，缺失或耗尽时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
+## GitHub 合并与交付
+
+[工作流](../.github/workflows/ci.yml)保留开发分支和 PR 的只读检查。PR 合并到 `staging` 后按合并结果 SHA 重新验证。直接推送到 staging、仅关闭 PR、合并到 main、定时和手动验证都不交付。纯说明文档变更仅检查文档。其他合并验证三站、.NET、浏览器、部署工具与受影响专项。未通过时保留失败报告，不上传候选包。
+
+在 GitHub Actions 对应运行的 Artifacts 中下载 `staging-<合并 SHA>-<运行 ID>-<尝试次数>`。保留七天，解压后使用 `sha256sum --check SHA256SUMS` 核对压缩包。commit 记录源码提交，built.json 记录九项制品摘要，delivery.tar.gz 包含三站静态包和六种 Linux 镜像。公开制品不得包含私有接入表和部署密钥。校验和用于传输核对，激活仍需独立验签。当前工作流交付到 GitHub Actions，未授权其直接修改服务器。
+
+CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
 ## 可选的 SSH 预检排障
 
@@ -124,7 +130,7 @@ out="$HOME/nexus-private-$(git rev-parse HEAD)"
 NEXUS_SOURCE="$(cat "$out/commit")" ./deploy/nexus cloud launch
 ```
 
-send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 main 增量更新与生产回退。不要用这个命令覆盖已有版本。
+send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 staging 增量更新与生产回退。不要用这个命令覆盖已有版本。
 
 上传、验签导入和启动复核共用接收锁。新接收的归档在版本目录中保留硬链接。首发重试会对照 Git 中的迁移清单，仅空库可启动迁移，记录不完整、版本不同或必要种子表为空时停止。已有成功标记时只复核，不重复启动。执行端有本轮安装权限时，可单独复核签名包、静态目录、运行镜像、迁移及站点健康。使用实际发布的提交。
 
