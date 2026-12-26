@@ -45,7 +45,8 @@ internal sealed partial class AiBrowserFixture
 
     private string[] AnswerEntries => modelDirectory == null ? [] :
         ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
-            "FileQa.Tool", "FileQa.Model", "FileQa.Publish", .. (excerpts ? new[] { "FileQa.Meter" } : Array.Empty<string>())];
+            "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
+            .. (lexical ? new[] { "FileQa.Expand" } : []), .. (excerpts ? new[] { "FileQa.Meter" } : Array.Empty<string>())];
 
     private string[] FileEntries => modelDirectory == null ? ["FileRead.Metadata"] :
         ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
@@ -328,16 +329,21 @@ internal sealed partial class AiBrowserFixture
         async Task<Guid> UploadAsync(int n)
         {
             var response = await page.EvaluateAsync<JsonElement>("""
-                async ([n, excerpts]) => {
+                async ([n, lexical, excerpts]) => {
                     const body = new FormData();
-                    body.append('file', new File(['内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '')], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
+                    const source = lexical
+                        ? n === 3
+                            ? 'BS-90 E003 冷却泵轴承\nE003 上限为 90℃。\nBS-9 E002 冷却泵轴承\nE002 上限为 85℃。\n\nBS-9 E003 轴承 冷却泵\nE003 上限为 73℃。'
+                            : 'BS-9 E003 冷却泵轴承温度上限\nE003 上限为 ' + (n === 5 ? 99 : 67) + '℃。'
+                        : '内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '');
+                    body.append('file', new File([source], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, new object[] { n, excerpts });
+                """, new object[] { n, lexical, excerpts });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }
@@ -346,6 +352,7 @@ internal sealed partial class AiBrowserFixture
             await VersionPublication.AppendAsync(fileApp.Services.CreateScope(), document, n, await UploadAsync(n + 1));
         next = await UploadAsync(4);
         await AuthorizeAsync(document, 0);
+        if (lexical) await UploadAsync(5); // 另一份更相似的手册，未授权给问答角色
         if (multiple)
         {
             for (var index = 1; index <= 8; index++)

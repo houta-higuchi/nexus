@@ -22,6 +22,7 @@ public sealed class BrowserFixture : IAsyncDisposable
     }
 
     private readonly TestEnvironment _environment = new TestEnvironment();
+    internal IStartupFilter? IamFilter { get; set; }
     private Testcontainers.Redis.RedisContainer _redis = null!;
     private IPlaywright? playwright;
     private IBrowser? browser;
@@ -157,8 +158,11 @@ public sealed class BrowserFixture : IAsyncDisposable
             Settings["IAM:GatewayCredential"] = GatewayLogin.ConfigureCredential(Settings);
             await _environment.StartHostAsync(await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
                 ["--environment=Testing", "--urls=" + Settings["IAM:Api"]], Settings,
-                web => web.ConfigureServices(s => s.AddHttpClient("Issuer")
-                    .ConfigurePrimaryHttpMessageHandler(LocalHandler))));
+                web => web.ConfigureServices(s =>
+                {
+                    s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                    if (IamFilter != null) s.AddSingleton(IamFilter);
+                })));
         }
         var keys = new EphemeralDataProtectionProvider();
         async Task<WebApplication> Gateway(string site, bool replica = false)

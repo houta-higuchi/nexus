@@ -16,7 +16,13 @@
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
 | GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
 
-受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
+受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Expand、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
+
+## 用型号和关键词查证
+
+「BS-9 E003 冷却泵轴承温度上限」会在所选版本中匹配完整型号、报警编号和中文词语。只知道部件名时可问「绕组的温度上限是多少？」。条目和邻段须满足[指定文本查证规则](../knowledge/retrieval.md#指定版本文本查证)。同版无法唯一确定条目、编号不符或无法据此核实事故原因时提示证据不足。
+
+补充邻段须单独启用 FileQa.Expand 并授予本人 QaConversation 的 Read，scope 和 content 均须可读。仍须逐项取得当前 FileRead.Check。任何一项失败时停止，拒绝和依赖故障不得当作缺证处理。仅查独立编号条款无需补全权限。
 
 ## 装配与数据
 
