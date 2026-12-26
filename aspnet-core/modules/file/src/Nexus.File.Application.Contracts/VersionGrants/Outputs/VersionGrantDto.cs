@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Nexus.File.VersionGrants;
 
-public sealed class VersionGrantDto
+public class VersionGrantDto
 {
     private readonly Guid id;
     private readonly Guid role;

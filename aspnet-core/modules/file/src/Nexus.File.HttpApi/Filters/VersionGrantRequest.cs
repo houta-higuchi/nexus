@@ -15,7 +15,7 @@ internal sealed class VersionGrantRequest : IVersionGrantRequest
 
     internal static string Operation(string method) => method switch
     {
-        "GrantAllAsync" or "CreateAsync" or "ListAsync" or "RevokeAsync" => "File.VersionGrant." + method[..^5],
+        "SourcesAsync" or "RemainingAsync" or "RevokeAllAsync" or "GrantAllAsync" or "CreateAsync" or "ListAsync" or "RevokeAsync" => "File.VersionGrant." + method[..^5],
         "PreviewAsync" or "DownloadAsync" or "QaAsync" or "IndexAsync" => "File.Eligibility." + method[..^5],
         _ => throw new AbpAuthorizationException()
     };

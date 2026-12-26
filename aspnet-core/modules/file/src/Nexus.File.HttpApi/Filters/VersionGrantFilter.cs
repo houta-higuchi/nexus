@@ -72,7 +72,8 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         var request = http.Request;
         var operation = http.Items[typeof(Permissions.IFileEntry)] as string;
         var whole = operation == "File.VersionGrant.GrantAll";
-        var create = whole || operation == "File.VersionGrant.Create";
+        var inspect = operation == "File.VersionGrant.Remaining";
+        var create = inspect || whole || operation == "File.VersionGrant.Create";
         if (request.Query.Count != 0 || !create && http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
             context.Result = Error(http, 400);
@@ -86,7 +87,13 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                 request.EnableBuffering();
                 var value = await request.ReadFromJsonAsync<JsonElement>(
                     new JsonSerializerOptions { AllowDuplicateProperties = false }, http.RequestAborted);
-                if (value.EnumerateObject().Count() != (whole ? 5 : 4) ||
+                if (inspect)
+                {
+                    if (value.EnumerateObject().Count() != 2 ||
+                        !value.GetProperty("userId").TryGetGuid(out var user) || user == Guid.Empty ||
+                        value.GetProperty("purpose").GetString() is not ("preview" or "download" or "qa")) throw new JsonException();
+                }
+                else if (value.EnumerateObject().Count() != (whole ? 5 : 4) ||
                     whole && value.GetProperty("versionScope").GetString() != "wholeFile" || !value.GetProperty("roleId").TryGetGuid(out var role) ||
                     role == Guid.Empty || value.GetProperty("scope").GetString() is not ("global" or "organization") ||
                     value.GetProperty("purpose").GetString() is not ("preview" or "download" or "qa" or "index") ||
@@ -159,6 +166,11 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
             } : input;
             http.Items[typeof(VersionGrantInput)] = input;
         }
+        else if (value is InspectGrantInput inspect)
+        {
+            body["inspect"] = inspect;
+            http.Items[typeof(VersionGrantInput)] = inspect;
+        }
         try
         {
             using var client = clients.CreateClient("FileAuthorization");
@@ -209,7 +221,9 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         var subject = decision.GetProperty("subject");
         var options = JsonSerializerOptions.Web;
         bool Echo(string key) => JsonElement.DeepEquals(decision.GetProperty(key), JsonSerializer.SerializeToElement(body[key], options));
-        if (decision.EnumerateObject().Count() != (body.ContainsKey("target") ? 8 : 7) ||
+        var inspect = body.ContainsKey("inspect");
+        if (decision.EnumerateObject().Count() != (inspect ? 9 : body.ContainsKey("target") ? 8 : 7) ||
+            inspect && !Echo("inspect") ||
             decision.GetProperty("schemaVersion").GetString() != "1.0" || decision.GetProperty("mode").GetString() != "user" ||
             decision.GetProperty("stage").GetString() != "service" || !Echo("entry") ||
             body.ContainsKey("target") && !Echo("target") ||
@@ -218,7 +232,20 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
             string.IsNullOrWhiteSpace(decision.GetProperty("decisionId").GetString()) ||
             string.IsNullOrWhiteSpace(decision.GetProperty("snapshot").GetString()) ||
             subject.GetProperty("assignments").GetArrayLength() == 0) throw new JsonException();
-        ValidateRows(subject.GetProperty("assignments"), api, false);
+        var ids = new HashSet<string>();
+        ValidateRows(subject.GetProperty("assignments"), api, false, ids);
+        if (inspect)
+        {
+            var eligibility = decision.GetProperty("inspect").GetProperty("purpose").GetString() switch
+            {
+                "qa" => "File.Eligibility.Qa",
+                "download" => "File.Eligibility.Download",
+                "preview" => "File.Eligibility.Preview",
+                _ => throw new JsonException()
+            };
+            var expected = contract.EnumerateArray().Single(a => a.GetProperty("operation").GetString() == eligibility);
+            ValidateRows(decision.GetProperty("inspectedAssignments"), expected, false, ids);
+        }
     }
 
     private static void Validate(JsonElement decision, string actor, string revision, JsonElement api)
@@ -233,14 +260,13 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
             decision.GetProperty("revision").GetString() != revision || string.IsNullOrWhiteSpace(decision.GetProperty("snapshot").GetString()) ||
             string.IsNullOrWhiteSpace(decision.GetProperty("decisionId").GetString()) ||
             decision.GetProperty("assignments").GetArrayLength() == 0) throw new JsonException();
-        ValidateRows(decision.GetProperty("assignments"), api, index);
+        ValidateRows(decision.GetProperty("assignments"), api, index, new HashSet<string>());
     }
 
-    private static void ValidateRows(JsonElement rows, JsonElement api, bool index)
+    private static void ValidateRows(JsonElement rows, JsonElement api, bool index, HashSet<string> ids)
     {
         var use = api.GetProperty("uses")[0];
         var operation = api.GetProperty("operation").GetString();
-        var ids = new HashSet<string>();
         foreach (var row in rows.EnumerateArray())
         {
             var hasHints = row.TryGetProperty("previewOperations", out var hints);

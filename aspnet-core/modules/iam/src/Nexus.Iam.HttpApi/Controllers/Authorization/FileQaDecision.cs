@@ -45,7 +45,7 @@ internal sealed class FileQaDecision
         var ct = http.RequestAborted;
         if (request.Query.Count != 0 || !request.HasJsonContentType()) return Error(400, "Request");
         JsonElement body, entry;
-        JsonElement? target = null;
+        JsonElement? target = null, inspect = null;
         string api, revision;
         try
         {
@@ -65,7 +65,7 @@ internal sealed class FileQaDecision
                 request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Task-Proof") ||
                 request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
                 !executor.GetSection("Operations").GetChildren().Any(x => x.Value == api) ||
-                api is not ("File.VersionGrant.GrantAll" or "File.VersionGrant.RevokeAll" or "File.VersionGrant.Sources"))
+                api is not ("File.VersionGrant.GrantAll" or "File.VersionGrant.RevokeAll" or "File.VersionGrant.Sources" or "File.VersionGrant.Remaining"))
                 return Error(403, "Operation");
             if (api == "File.VersionGrant.GrantAll")
             {
@@ -79,7 +79,15 @@ internal sealed class FileQaDecision
                     value.GetProperty("principal").GetString() != (purpose == "index" ? "index" : "user"))
                     return Error(400, "Request");
             }
-            if (body.EnumerateObject().Count() != (target.HasValue ? 6 : 5)) return Error(400, "Request");
+            if (api == "File.VersionGrant.Remaining")
+            {
+                inspect = body.GetProperty("inspect");
+                if (inspect.Value.EnumerateObject().Count() != 2 ||
+                    inspect.Value.GetProperty("userId").GetGuid() == Guid.Empty ||
+                    inspect.Value.GetProperty("purpose").GetString() is not ("qa" or "preview" or "download"))
+                    return Error(400, "Request");
+            }
+            if (body.EnumerateObject().Count() != (target.HasValue || inspect.HasValue ? 6 : 5)) return Error(400, "Request");
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
@@ -100,7 +108,7 @@ internal sealed class FileQaDecision
             {
                 IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
             });
-            var result = await policy.EvaluateAsync(actor, api, revision, decisionId, executor.Key, false, target, clientId, ct, site: true);
+            var result = await policy.EvaluateAsync(actor, api, revision, decisionId, executor.Key, false, target, clientId, ct, site: true, inspect: inspect);
             await unit.CompleteAsync(ct);
             if (result is not { } decision) return Error(403, "Operation");
             var response = new Dictionary<string, object>
@@ -110,6 +118,11 @@ internal sealed class FileQaDecision
                 ["subject"] = new { subjectId = actor, kind = "user", assignments = decision.Assignments }
             };
             if (target.HasValue) response["target"] = target.Value;
+            if (inspect.HasValue)
+            {
+                response["inspect"] = inspect.Value;
+                response["inspectedAssignments"] = decision.Inspected;
+            }
             return Results.Ok(response);
         }
         catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
