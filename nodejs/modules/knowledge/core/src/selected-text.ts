@@ -15,7 +15,10 @@ export async function searchSelectedText(document: Document, original: string,
   expand: () => Promise<readonly Version[]>) {
   const none = { original, source: undefined };
   if (/事故|原因|图纸/.test(original)) return none;
-  const query = original.replace(/(?:和|及)?适用范围|(?:两版|多版|不同版本)手册|所选资料|有何差异|条款|差异|区别/g, ' ');
+  const query = original
+    .replace(/^(?:请)?(?:更正为|改为|改成)\s*(?=E\d{3}\b)/gim, '')
+    .replace(/^(?:请)?(?:仅|只)?(?:列出|显示|给出)条款[。！]?$/gm, '')
+    .replace(/(?:和|及)?适用范围|(?:两版|多版|不同版本)手册|所选资料|有何差异|条款|差异|区别/g, ' ');
   const ids = query.toUpperCase().match(/[A-Z0-9_-]+/g) ?? [];
   const terms = keywords(query);
   const { lines, source } = selectedLines(document);

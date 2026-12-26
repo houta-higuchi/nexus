@@ -36,6 +36,7 @@ export const contracts = {
   Tasks: local('tasks', { runId: plain, conversationId: plain, text: plain, state: plain, unread: plain,
     retryable: plain, stage: plain, reason: plain, result: plain, createdAt: { read: 'hidden', permissions: ['sort'] } }),
   Ack: { resource: 'QaConversation', action: 'Edit', purpose: 'receipt', fields: { unread: write } },
+  Steer: { resource: 'QaConversation', action: 'Edit', purpose: 'steer', fields: { text: write, commandId: plain } },
   Cancel: { resource: 'QaConversation', action: 'Edit', purpose: 'cancel', fields: { commandId: plain } },
   RunRead: local('snapshot', { snapshot: plain }),
   Events: local('replay', { sequence: plain, event: plain, data: plain }),
@@ -164,8 +165,9 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
         const deny = (status: number, code: string) => reply.code(status).send({ code, correlationId: req.id });
         const token = /^Bearer ([^\s,]+)$/.exec(req.headers.authorization ?? '')?.[1];
         if (!token || !req.raw.socket || req.protocol !== 'https') return deny(401, 'Subject');
-        const body = req.body as { fileId: string; launchId: string; requestId: string; temporary?: boolean; intent?: string; parentMessageId?: string };
-        const action = routeAction !== 'Ask' ? routeAction :
+        const body = req.body as { fileId: string; launchId: string; requestId: string; temporary?: boolean; action?: string; text: string; intent?: string; parentMessageId?: string };
+        const action = routeAction === 'Cancel' && body?.action === 'steer' ? 'Steer' :
+          routeAction !== 'Ask' ? routeAction :
           body?.intent === 'regenerate' ? 'Regenerate' : body?.intent === 'reanalyze' ? 'Reanalyze' : 'Ask';
         const { conversationId: id, runId, evidenceId } = req.params as Record<string, string>;
         const expectedUrl = url.replace(':conversationId', id ?? '').replace(':runId', runId ?? '')
@@ -181,8 +183,10 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             action === 'Search' ? req.body !== undefined || !Object.keys(req.query as object).every(k => k === 'q') ||
               typeof q !== 'string' || Array.from(q).length > 128 || q.includes('\0') :
             action === 'Tasks' ? req.body !== undefined :
+            action === 'Steer' ? !fileUuid(runId) || !fileUuid(body.requestId) || Object.keys(body).length !== 3 ||
+              typeof body.text !== 'string' || !body.text.trim() || body.text.length > 8000 || body.text.includes('\0') :
             action === 'Cancel' ? !fileUuid(runId) || !fileUuid(body?.requestId) || Object.keys(body).length !== 2 ||
-              (body as { action?: string }).action !== 'cancel' :
+              body.action !== 'cancel' :
             routeAction === 'Ask' ? !fileUuid(id) || body?.intent !== action.toLowerCase() :
             req.body !== undefined || !fileUuid(id ?? runId) ||
               (action === 'Evidence' || action === 'Preview' || action === 'Download') && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
@@ -294,6 +298,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                   allowed.push('FileQa.Tasks');
                   if (await permit('Ack') === actor) allowed.push('FileQa.Ack');
                 }
+                if (tasks && await permit('Steer').catch(() => null) === actor) allowed.push('FileQa.Steer');
                 if (tasks && await permit('Cancel') === actor) allowed.push('FileQa.Cancel');
                 if (await permit('Evidence') === actor) {
                   allowed.push('FileQa.Evidence');
@@ -349,9 +354,11 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             if (!tasks) return deny(403, 'Operation');
             return await tasks.jobs.acknowledge(store, actor, runId) ? reply.code(204).send() : deny(404, 'NotFound');
           }
-          if (action === 'Cancel') {
+          if (action === 'Cancel' || action === 'Steer') {
             if (!tasks) return deny(403, 'Operation');
-            const receipt = await tasks.jobs.cancelAnswer(store, actor, runId, body.requestId);
+            const receipt = action === 'Steer'
+              ? await tasks.jobs.steerAnswer(store, actor, runId, body.requestId, body.text)
+              : await tasks.jobs.cancelAnswer(store, actor, runId, body.requestId);
             return receipt ? reply.code(202).send(receipt) : deny(409, 'Conflict');
           }
           if (action === 'RunRead') {

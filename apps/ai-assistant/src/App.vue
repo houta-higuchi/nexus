@@ -63,6 +63,7 @@ const conversationId = ref('');
 const turns = ref<Turn[]>([]);
 const current = computed(() => turns.value.at(-1));
 const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
+const canSteerFile = computed(() => fileChat.value && waiting.value && fileActions.value.includes('FileQa.Steer'));
 const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
 const { selected, editing, leaves, visible, branchFor, select } = useBranches(turns);
 const question = ref('');
@@ -110,6 +111,26 @@ function sync() {
   busy.value = !!activeId.value;
   nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
   if (turn?.state === 'Failed' && !turn.reason) error.value = '回答未完成，请尝试缩小问题范围。';
+}
+
+let lastSupplement = 0;
+async function commandSent(text: string) {
+  if (question.value.trim() === text) question.value = '';
+  error.value = '';
+  const turn = current.value;
+  if (!fileChat.value || !turn) return;
+  const id = conversationId.value;
+  const version = ++lastSupplement;
+  try {
+    const { view, actions } = await readFileConversation(id);
+    if (version !== lastSupplement || blocked.value || current.value !== turn) return;
+    const updated = view.turns.find(t => t.runId === turn.runId && t.inputMessageId === turn.inputMessageId);
+    if (!updated || view.conversationId !== id) return reselect();
+    fileActions.value = actions;
+    turn.text = updated.text;
+  } catch (reason) {
+    if (version === lastSupplement && current.value === turn) reselect(reason);
+  }
 }
 
 function commandError(reason: unknown) {
@@ -619,13 +640,13 @@ onUnmounted(() => {
           <strong>仅查询 {{ scope.latestFileId }} 最新版</strong>
           <button type="button" :disabled="busy" @click="scope = { mode: 'auto' }">取消最新版选择</button>
         </div>
-        <RunControls v-if="!blocked && conversationId && (demo || (fileChat && waiting && fileActions.includes('FileQa.Cancel')))"
-          :key="conversationId" :file-chat="fileChat" :run-id="activeId" :waiting="waiting" :text="question"
-          @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
+        <RunControls v-if="!blocked && conversationId && (demo || canSteerFile || (fileChat && waiting && fileActions.includes('FileQa.Cancel')))"
+          :key="conversationId" :file-chat="fileChat" :file-actions="fileActions" :run-id="activeId" :waiting="waiting" :text="question"
+          @sent="commandSent" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
-        <div v-if="!blocked && (!fileChat || canAsk)" class="composer">
+        <div v-if="!blocked && (!fileChat || canAsk || canSteerFile)" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
           <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !canAsk || !question.trim()">↑</button>

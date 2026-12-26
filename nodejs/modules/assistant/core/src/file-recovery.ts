@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
 import type { FileQuestion, verifyFileAnswer } from './file-answer.js';
+import { revisedQuestion } from './run.js';
 import { fileUuid } from './file-launch.js';
 
 type Realm = { tenant: string; assistantId: string };
@@ -55,6 +56,33 @@ export function fileRecovery(sql: postgres.Sql) {
         AND l.tenant=${tenant} AND l.assistant=${assistantId} AND NOT l.deleted ORDER BY j.expires NULLS FIRST, ordinal LIMIT 100`;
   }
 
+  async function steerAnswer({ tenant, assistantId }: Realm, actor: string, runId: string, request: string, text: string) {
+    if (!fileUuid(request) || typeof text !== 'string' || !text.trim() || text.includes('\0') || text.length > 8000) return null;
+    type Command = { request: string; commandId: string; text: string };
+    return sql.begin(async tx => {
+      const [row] = await tx<{ steering: Command[]; original: string; waiting: boolean }[]>`
+        SELECT j.steering,r.question->>'text' AS original,
+          NOT j.cancelled AND NOT j.model_sent AND j.results IS NULL AND r.snapshot->>'state'='WaitingForTask' AS waiting
+        FROM assistant.file_jobs j JOIN assistant.file_runs r ON r.run=j.run_id
+        JOIN assistant.file_launches l USING(conversation)
+        WHERE j.actor=${actor} AND j.answer AND j.run_id=${runId} AND l.actor=j.actor AND l.tenant=${tenant}
+          AND l.assistant=${assistantId} AND NOT l.deleted AND l.items=j.selection FOR UPDATE OF j`;
+      if (!row) return null;
+      const prior = row.steering.find(c => c.request === request);
+      if (prior) return prior.text === text ? { commandId: prior.commandId } : null;
+      if (!row.waiting) return null;
+      const commandId = randomUUID();
+      const commands = [...row.steering, { request, text, commandId }];
+      const effective = revisedQuestion(row.original, commands.map(c => c.text));
+      if (effective.length > 8000) return null;
+      // 原提问保留用于幂等匹配。旧租约不能再预留模型请求或提交终态。
+      await tx`UPDATE assistant.file_jobs SET steering=${tx.json(commands)},lease=NULL,verification=NULL
+        WHERE run_id=${runId}`;
+      await tx`UPDATE assistant.file_runs SET updated_at=now(), effective_text=${effective} WHERE run=${runId}`;
+      return { commandId };
+    });
+  }
+
   async function cancelAnswer({ tenant, assistantId }: Realm, actor: string, runId: string, request: string) {
     if (!fileUuid(request)) return null;
     return sql.begin(async tx => {
@@ -62,7 +90,7 @@ export function fileRecovery(sql: postgres.Sql) {
         SELECT cancelled,cancellation,command FROM assistant.file_jobs j JOIN assistant.file_runs r ON r.run=j.run_id
         JOIN assistant.file_launches l USING(conversation)
         WHERE j.actor=${actor} AND j.answer AND j.run_id=${runId} AND j.results IS NULL
-          AND l.actor=j.actor AND l.tenant=${tenant} AND l.assistant=${assistantId} AND NOT l.deleted FOR UPDATE OF j`;
+          AND NOT (j.steering @> ${tx.json([{ request }])}) AND l.actor=j.actor AND l.tenant=${tenant} AND l.assistant=${assistantId} AND NOT l.deleted FOR UPDATE OF j`;
       if (!row) return null;
       if (row.cancelled) return row.cancellation === request ? { commandId: row.command } : null;
       const commandId = randomUUID();
@@ -91,12 +119,13 @@ export function fileRecovery(sql: postgres.Sql) {
     if (!row) return false;
     const { actor, proof, run_id: runId, input: inputMessageId, selection, current: requireCurrent } = row;
     const relation = { actor, proof, taskId };
+    const lostLease = Error('任务已停止');
     async function active(verification: object | null = null, reserve = false) {
       signal.throwIfAborted();
       const ok = await sql`UPDATE assistant.file_jobs SET expires=now()+interval '1 minute',
         verification=${verification ? sql.json(JSON.parse(JSON.stringify(verification))) : null},model_sent=model_sent OR ${reserve}
         WHERE id=${taskId} AND lease=${lease} AND expires>now() AND NOT cancelled AND (NOT ${reserve} OR NOT model_sent)`;
-      if (!ok.count) throw Error('任务已停止');
+      if (!ok.count) throw lostLease;
     }
     async function call<T>(op: 'Content' | 'Check' | 'Metadata', item: Version, send: (c: FileCall) => Promise<T>) {
       if (!selection.some(v => v.fileId === item.fileId && v.versionId === item.versionId)) throw Error('版本不匹配');
@@ -117,8 +146,10 @@ export function fileRecovery(sql: postgres.Sql) {
         result = 'unavailable';
         if (!row.model_sent) {
           await active();
-          const [run] = await sql<{ question: FileQuestion }[]>`SELECT question FROM assistant.file_runs WHERE run=${runId}`;
+          const [run] = await sql<{ question: FileQuestion; effective_text: string | null }[]>`
+            SELECT question,effective_text FROM assistant.file_runs WHERE run=${runId}`;
           if (!run) return false;
+          if (run.effective_text) run.question.text = run.effective_text;
           result = await worker.execute({ ...relation, runId, question: run.question, signal, call,
             active, reserveModel: () => active(null, true) });
         }
@@ -136,6 +167,9 @@ export function fileRecovery(sql: postgres.Sql) {
           sources=${tx.json(JSON.parse(JSON.stringify(completed ? completed.sources : [])))} WHERE run=${runId}`;
         return true;
       });
+    } catch (error) {
+      if (error === lostLease) return false;
+      throw error;
     } finally {
       await sql`UPDATE assistant.file_jobs SET lease=NULL,verification=NULL WHERE id=${taskId} AND lease=${lease}`;
     }
@@ -149,7 +183,7 @@ export function fileRecovery(sql: postgres.Sql) {
     const visible = [];
     for (const row of rows) {
       if (!await check(row.items, row.current)) continue;
-      const [task] = await sql`SELECT r.run AS "runId", r.conversation AS "conversationId", r.question->>'text' AS text,
+      const [task] = await sql`SELECT r.run AS "runId", r.conversation AS "conversationId", coalesce(r.effective_text, r.question->>'text') AS text,
         r.snapshot->>'state' AS state, r.snapshot->>'stage' AS stage, r.snapshot->>'reason' AS reason,
         r.snapshot->>'state'='Completed' AND NOT j.acknowledged AS unread, false AS retryable
         FROM assistant.file_runs r JOIN assistant.file_jobs j ON j.run_id=r.run
@@ -168,5 +202,5 @@ export function fileRecovery(sql: postgres.Sql) {
     return saved.count === 1;
   }
 
-  return { wait, pendingAnswers, cancelAnswer, wake, notifications, acknowledge };
+  return { wait, pendingAnswers, steerAnswer, cancelAnswer, wake, notifications, acknowledge };
 }
