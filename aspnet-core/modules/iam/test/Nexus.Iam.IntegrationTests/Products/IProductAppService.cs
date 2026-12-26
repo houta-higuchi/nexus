@@ -99,6 +99,16 @@ public interface IProductAppService : IApplicationService
     [ResourceUse("ProductPart", "Read", "Contents", new[] { "label" }, "Browse")]
     Task<ProductFields?> PartAsync(int id, CancellationToken ct);
 
+    [OperationPermission("Create")]
+    [PermissionApi("IAM.Product.CustomerCreate", "新增下单客户", "IAM.Product.CustomerCreate")]
+    [ResourceUse("OrderingCustomer", "Create", "Target", new string[0], "Create", WriteFields = new[] { "code", "name" })]
+    Task CreateCustomerAsync(ProductInput input, CancellationToken ct);
+
+    [OperationPermission("Delete")]
+    [PermissionApi("IAM.Product.CustomerDelete", "删除下单客户", "IAM.Product.CustomerDelete")]
+    [ResourceUse("OrderingCustomer", "Delete", "Original", new string[0], "Delete")]
+    Task DeleteCustomerAsync(int id, CancellationToken ct);
+
     [OperationPermission("Browse")]
     [PermissionApi("IAM.Product.Customer", "下单客户详情", "IAM.Product.Customer")]
     [ResourceUse("OrderingCustomer", "Read", "Detail", new[] { "name", "address" }, "Browse")]

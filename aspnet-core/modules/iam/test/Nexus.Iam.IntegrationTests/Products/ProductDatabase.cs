@@ -14,6 +14,10 @@ public sealed class ProductDatabase : DbContext
 
         var customers = model.Entity<OrderingCustomer>();
         customers.HasKey(c => c.Id);
+        customers.Property(c => c.Id).HasIdentityOptions(startValue: 4);
+        customers.Property(c => c.Code).HasMaxLength(64);
+        customers.HasIndex(c => new { c.TenantId, c.Code }).IsUnique().AreNullsDistinct(false);
+        customers.Property<uint>("Version").IsRowVersion();
         customers.Property(c => c.Name);
         customers.Property(c => c.Address);
         customers.Property(c => c.OrganizationId);
@@ -23,7 +27,8 @@ public sealed class ProductDatabase : DbContext
 
         var orders = model.Entity<ProductOrder>();
         orders.HasKey(o => o.Number);
-        orders.HasOne<OrderingCustomer>().WithMany().HasForeignKey(o => o.CustomerId);
+        orders.HasOne<OrderingCustomer>().WithMany().HasForeignKey(o => o.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
         orders.Property(o => o.OrganizationId);
         orders.Property(o => o.OwnerId);
         orders.Property(o => o.TenantId);

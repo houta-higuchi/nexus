@@ -66,6 +66,12 @@ public class ProductService : ApplicationService, IProductAppService
     public virtual async Task<ProductFields?> PartAsync(int id, CancellationToken ct) =>
         (await products.PartsAsync(null, id, ct)).SingleOrDefault();
 
+    [Volo.Abp.Auditing.DisableAuditing]
+    public virtual Task CreateCustomerAsync(ProductInput input, CancellationToken ct) =>
+        products.CreateCustomerAsync(input, ct);
+
+    public virtual Task DeleteCustomerAsync(int id, CancellationToken ct) => products.DeleteCustomerAsync(id, ct);
+
     public virtual Task<ProductFields> CustomerAsync(int id, CancellationToken ct) =>
         products.CustomerAsync(id, "Detail", ct);
 

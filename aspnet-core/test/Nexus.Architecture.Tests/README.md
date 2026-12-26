@@ -8,4 +8,6 @@
 
 [受控查询反例](Rules/ProtectedQueryRuleTests.cs) 与解决方案源码检查共用 [Roslyn 规则](Rules/SourceRules.cs)。模块的 Domain、Application、HttpApi 及其共享和契约项目禁止直接使用原生 SQL、存储过程、独立驱动、忽略过滤器与绕过跟踪的批量命令。隔离商品示例和宿主在同一测试工程中，商品仓储也执行这些检查，并检查直接查找跟踪实体和跨模块内部访问。可在 aspnet-core 下执行 `dotnet test test/Nexus.Architecture.Tests -m:1 --filter 'FullyQualifiedName~ProtectedQueryRuleTests|FullyQualifiedName~Solution.ArchitectureTests'`。
 
+隔离商品完整性检查交给已授权的写入和数据库约束。示例代码不得注入 DbSet，或为订单打开查询。对下单客户的 Set 调用仅允许直接传入行授权 Filter 或 Original，允许先加 AsNoTracking。其他独立查询源限已有的商品、商品明细与项目成员。反例覆盖直接按客户编码探测、订单投影、提前筛选、绕过仓储注入和未登记类型别名。
+
 检查按可见的 C# 标识符和命名空间识别风险。生产持久化适配器、动态调用及运行时数据范围还需依赖边界检查和专项集成验证。

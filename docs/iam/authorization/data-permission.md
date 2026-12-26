@@ -145,6 +145,13 @@
 - `POST /api/iam/products/orders/{number}/{customerId}` 需要 `Create` 功能下的 `IAM.Product.Order` 操作。订单按 `ProductOrder/Create/Target` 校验目标归属和允许写入的订单编号、客户 ID。必需的客户按 `OrderingCustomer/Read/Summary` 独立过滤，隐藏与不存在均为 404。即使拥有客户详情范围，该操作也只能返回名称。地址、组织及所有者键均不输出。
 - 下单时请求体传 `{}`。收到任何客户字段（包括显式 null）均按客户修改检查。下单操作未声明客户编辑用途，返回 403，整单不保存。即使请求携带其他用途参数也不能获得编辑或详情权限。
 
+## 隔离客户完整性校验
+
+[隔离商品数据库](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductDatabase.cs)在写入时检查完整业务键和引用。仅有对应操作和用途写权限的请求能走到约束检查。业务代码没有判断任意编码是否存在、按编码读客户或列出引用的接口。
+
+- `POST /api/iam/products/customers` 使用 `Create` 功能下的 `IAM.Product.CustomerCreate` 和 `OrderingCustomer/Create/Target`。请求体示例为 `{"code":"C3","name":"录入客户"}`。编码不能为空白，最多 64 个字符。名称和编码以外的字段拒绝写入。编码按原值在租户内唯一，组织和所有者不参与该键。PostgreSQL 唯一索引将空租户视为同一键域。并发写入同码仅一次成功，冲突返回 409 和 `Nexus.Iam:DuplicateRecord`。响应不携带客户 ID 和资料。
+- `DELETE /api/iam/products/customers/{id}` 使用 `Delete` 功能下的 `IAM.Product.CustomerDelete` 和 `OrderingCustomer/Delete/Original`。目标缺失或不在删除范围内时返回 404。订单外键限制删除已被引用的客户，引用方不受当前组织可见范围限制。仍有订单时返回 409 和 `Nexus.Iam:RecordInUse`，不携带订单编号、数量或任何引用方资料。未被引用且在授权范围内的客户可正常删除。
+
 ## 隔离商品服务的写入执行
 
 商品写入沿用查询的测试宿主和任职范围。请求字段保留原始键，按操作契约与已发布清单的字段上限取交集。请求体不能指定创建人、所有者或租户，未列入白名单的字段会使整个请求被拒。

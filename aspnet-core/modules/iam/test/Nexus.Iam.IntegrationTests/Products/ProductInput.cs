@@ -20,9 +20,17 @@ public sealed class ProductInput
         set { fields = value; }
     }
 
-    internal string Name()
+    internal string Name() => RequiredText("name");
+
+    internal string Code()
     {
-        var value = fields.GetValueOrDefault("name");
+        var code = RequiredText("code");
+        return code.Length <= 64 ? code : throw new BusinessException(IamErrorCodes.InvalidRequest);
+    }
+
+    private string RequiredText(string field)
+    {
+        var value = fields.GetValueOrDefault(field);
         if (value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString()))
             throw new BusinessException(IamErrorCodes.InvalidRequest);
         return value.GetString()!;
