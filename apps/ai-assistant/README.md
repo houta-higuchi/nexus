@@ -141,4 +141,10 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 
 ### File Admin 可信启动
 
-[可信启动](../../docs/ai/assistant/file-launch.md)通过独立 SSO 站点兑换，在地址栏清除启动标识后显示获准文件名、版号和“仅选中资料”。按选择顺序展示 1～10 项，支持同一文件的多个版本。提问和附件未开放。它与回环合成演示分别验证。
+[可信启动](../../docs/ai/assistant/file-launch.md)通过独立 SSO 站点兑换，在地址栏清除启动标识后显示获准文件名、版号和“仅选中资料”。按选择顺序展示 1～10 项，支持同一文件的多个版本。文件会话只开放服务端确认可用的操作。它与回环合成演示分别验证。
+
+### 指定版本文本问答
+
+在[隔离联调站点](../../docs/ai/assistant/file-answer.md)从 File Admin 选择已就绪的测试文本 sample.txt V3。助手通过 `FileQa.Read` 响应头 `X-Nexus-Actions` 获取当前可用操作。含 `FileQa.Ask` 时可按 Enter 提问“E001 的温度上限是多少？”。页面通过 `FileQa.Events` 回放执行并以 `FileQa.RunRead` 快照同步结果。含 `FileQa.Evidence` 时，回答旁自动显示获准版本和原始行号，例如“sample.txt · V3 · 第 4 行”。缺少依据时显示缺证提示。各操作由服务端独立复核。
+
+刷新后可继续追问，点击“编辑提问”另开分支，原分支可在页首切回。文件会话只发送原选择的有序文件与版本标识、问题及必要的请求和分支标识。模型选择、技能、工具、记忆、附件、原文预览和下载均未开放。运行 `node --test test/file-qa.test.mjs` 可用公开 HTTP 与 SSE 样例回归浏览器交互。真实 SSO、授权和文件交付另由 [FileAnswerBrowserTests](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FileAnswerBrowserTests.cs) 验证。

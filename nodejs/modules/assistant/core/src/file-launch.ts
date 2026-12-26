@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
+import type { FileQuestion, verifyFileAnswer } from './file-answer.js';
+
+type Answer = ReturnType<typeof verifyFileAnswer>;
+type Snapshot = {
+  runId: string; inputMessageId: string; outputMessageId: string;
+  state: 'Completed'; sequence: string; segments: Answer['segments'];
+};
+type Turn = Snapshot & Pick<FileQuestion, 'text' | 'scope' | 'parentMessageId'>;
+
 
 type Version = { fileId: string; versionId: string };
 type Launch = { requestId: string; assistantId: string; items: Version[] };
@@ -36,7 +45,11 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         conversation uuid UNIQUE, temporary boolean, deleted boolean NOT NULL DEFAULT false,
         UNIQUE (tenant, actor, source, request),
         CHECK ((conversation IS NULL) = (temporary IS NULL)))`;
-      await tx`REVOKE ALL ON assistant.file_launches FROM PUBLIC`;
+      await tx`CREATE TABLE IF NOT EXISTS assistant.file_runs (
+        ordinal bigserial, conversation uuid NOT NULL REFERENCES assistant.file_launches(conversation),
+        run uuid PRIMARY KEY, request text NOT NULL, input uuid NOT NULL, question jsonb NOT NULL,
+        snapshot jsonb, sources jsonb, UNIQUE(conversation, request))`;
+      await tx`REVOKE ALL ON assistant.file_launches, assistant.file_runs FROM PUBLIC`;
     });
   }
   async function issue(actor: string, data: Launch) {
@@ -85,7 +98,54 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
   }
   async function read(actor: string, conversationId: string, metadata: Metadata) {
     const row = await load(actor, conversationId, false, metadata);
-    return row ? { conversationId, assistantId, temporary: row.temporary, mode: 'selectedOnly', launchFiles: row.files, turns: [] } : null;
+    if (!row) return null;
+    const turns = await sql<Turn[]>`
+      SELECT snapshot->>'runId' AS "runId", snapshot->>'inputMessageId' AS "inputMessageId",
+        snapshot->>'outputMessageId' AS "outputMessageId", snapshot->>'state' AS state,
+        snapshot->>'sequence' AS sequence, snapshot->'segments' AS segments,
+        question->>'text' AS text, question->'scope' AS scope, question->>'parentMessageId' AS "parentMessageId"
+      FROM assistant.file_runs WHERE conversation=${conversationId} AND snapshot IS NOT NULL ORDER BY ordinal`;
+    for (const turn of turns) if (!turn.parentMessageId) delete turn.parentMessageId;
+    return { conversationId, assistantId, temporary: row.temporary, mode: 'selectedOnly', launchFiles: row.files, turns };
   }
-  return { issue, redeem, read, migrate, close: () => sql.end() };
+
+  // Claim before model output, with no open transaction while invoking a remote dependency.
+  async function answer(actor: string, conversation: string, question: FileQuestion,
+    execute: (runId: string) => Promise<Answer>) {
+    const runId = randomUUID();
+    const inputMessageId = randomUUID();
+    const claim = await sql`INSERT INTO assistant.file_runs (conversation,run,request,input,question)
+      SELECT conversation,${runId},${question.requestId},${inputMessageId},${sql.json(question)}
+      FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor} AND conversation=${conversation}
+        AND assistant=${assistantId} AND NOT deleted AND items=${sql.json(question.scope.files)}
+      ON CONFLICT (conversation,request) DO NOTHING`;
+    if (!claim.count) {
+      const [old] = await sql<{runId: string; inputMessageId: string}[]>`
+        SELECT run AS "runId", input AS "inputMessageId" FROM assistant.file_runs r
+        JOIN assistant.file_launches l USING(conversation) WHERE conversation=${conversation}
+        AND l.tenant=${tenant} AND l.actor=${actor} AND l.assistant=${assistantId} AND NOT l.deleted
+        AND r.request=${question.requestId} AND r.question=${sql.json(question)} AND r.snapshot IS NOT NULL`;
+      return old ?? null;
+    }
+    try {
+      const { segments, sources } = await execute(runId);
+      const snapshot: Snapshot = { runId, inputMessageId, outputMessageId: randomUUID(),
+        state: 'Completed', segments, sequence: String(segments.length + 1) };
+      const result = await sql`UPDATE assistant.file_runs SET snapshot=${sql.json(JSON.parse(JSON.stringify(snapshot)))},
+        sources=${sql.json(JSON.parse(JSON.stringify(sources)))} WHERE run=${runId} AND snapshot IS NULL`;
+      return result.count ? { runId, inputMessageId } : null;
+    } catch (error) {
+      await sql`DELETE FROM assistant.file_runs WHERE run=${runId} AND snapshot IS NULL`;
+      throw error;
+    }
+  }
+
+  async function run(actor: string, runId: string) {
+    const [saved] = await sql<{ snapshot: Snapshot; sources: Answer['sources']; items: Version[] }[]>`
+      SELECT snapshot,sources,items FROM assistant.file_runs JOIN assistant.file_launches USING(conversation)
+      WHERE run=${runId} AND snapshot IS NOT NULL AND tenant=${tenant} AND actor=${actor}
+        AND assistant=${assistantId} AND NOT deleted AND source='File' AND target='Assistant'`;
+    return saved;
+  }
+  return { tenant, issue, redeem, read, answer, run, migrate, close: () => sql.end() };
 }

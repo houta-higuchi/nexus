@@ -55,7 +55,9 @@ internal sealed class FileQaDecision
                 http.Request.Headers.ContainsKey("X-Nexus-Upstream-Proof") ||
                 http.Request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
                 proof.Count != 1 || body.GetProperty("mode").GetString() != "user" || api != input.GetProperty("operation").GetString() ||
-                body.EnumerateObject().Count() != (gateway ? 8 : 5) || api is not ("FileQa.Redeem" or "FileQa.Read"))
+                body.EnumerateObject().Count() != (gateway ? 8 : 5) || api is not ("FileQa.Redeem" or "FileQa.Read" or
+                    "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence") &&
+                (gateway || api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish")))
                 return Fail(403, "Operation");
             var status = await session.AuthenticateAsync(http, "Bearer " + proof[0], "Assistant");
             if (status != 200) return status == 503 ? Fail(503, "Unavailable") : Fail(401, "Subject");

@@ -241,3 +241,14 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 ### 多文件与同文件多版本
 
 [多选浏览器用例](Gateway/FileMultipleLaunchBrowserTests.cs)使用同一组隔离服务和登录流程，按 V3、V2、另八份 TXT 的顺序验证 10 项范围。文件列表提交已见当前版，版本详情提交固定版。在 HTTP 边界检查重复项、过时当前版、数量越界、参数冲突、证明签发后换版或夹带额外来源。移动到回收站后复验原会话及未兑换链接。正式提问由工单 10 的问答测试覆盖。
+
+## 指定文本版本问答
+
+沿用上节单文件启动的站点、构建和隔离环境。在 aspnet-core 目录执行以下命令。
+
+```sh
+python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileAnswerBrowserTests
+```
+
+[浏览器测试](Gateway/FileAnswerBrowserTests.cs)通过真实 File 上传含空行的测试手册，用受控模型核对版本、定位、改写和撤权。准备和清理模型输入只发生在本机隔离测试目录。不得对企业资料启用。上节的只读启动用例不授予提问权限。

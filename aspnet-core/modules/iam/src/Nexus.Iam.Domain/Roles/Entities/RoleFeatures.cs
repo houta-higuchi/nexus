@@ -88,7 +88,7 @@ public sealed class RoleFeatures
                     api.GetProperty("operation").GetString() == "File.Qa.Launch" &&
                     use.GetProperty("resource").GetString() == "QaChoice";
                 var issue = manifest.Application == "Assistant" && manifest.Module == "FileQa" &&
-                    api.GetProperty("operation").GetString() is "FileQa.Issue" or "FileQa.Redeem" &&
+                    api.GetProperty("operation").GetString() is "FileQa.Issue" or "FileQa.Redeem" or "FileQa.Ask" or "FileQa.Publish" &&
                     use.GetProperty("resource").GetString() is "QaLaunch" or "QaConversation";
                 var create = permission == "write" && use.GetProperty("action").GetString() == "Create" && (launch || issue) ||
                     fileGrant && permission == "write" && use.GetProperty("action").GetString() == "Create" &&
