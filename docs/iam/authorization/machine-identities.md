@@ -65,11 +65,14 @@ IAM Admin 新增时使用现有组织列表，读取需要 `IAM.Organizations`�
 
 按 [File 来源通知](../../file/authorization/source-events.md)分别向 File、Assistant 发布完整清单，登记独立客户端和专用角色。索引机沿用 05 的机器站点客户端，服务执行器的 Operations 按需增加 FileRead.Revision 与 FileRead.Members。两项都是 internal，不加入网关路由。IAM 在同一快照复核两个操作、VersionIndex、客户端归属、全局范围、字段、排序和独占角色，按应用修订、主体及其版本、实际生效入口、角色版本和范围生成同一 authorizationVersion。缺失必要条件时拒绝读取。
 
-发布和消费各配一对独立的 Authorization:MachineExecutors。Stage=task、Application 为本方应用、ClientId 为本方专机，每个执行器使用不同 Sha256。准入者绑定 TaskApi，数据执行器绑定 FileQaProfile=taskData、Admission（准入任务编码）与 Operations（唯一数据操作），不混用用户、委派、TaskApi 或机器读取执行器。
+发布机和同步机各配一个独立准入执行器，发送、消费与对账各配独立的数据执行器，均在 Authorization:MachineExecutors 登记。Stage=task、Application 为本方应用、ClientId 为本方专机，每个执行器使用不同 Sha256。准入者绑定 TaskApi，数据执行器绑定 FileQaProfile=taskData、Admission（准入任务编码）与 Operations（唯一数据操作），不混用用户、委派、TaskApi 或机器读取执行器。
 
 | Application | TaskApi 与 Admission | Operations |
 | --- | --- | --- |
 | File | FileSource.Dispatch | FileSource.Send |
 | Assistant | Knowledge.Sync | Knowledge.Consume |
+| Assistant | Knowledge.Sync | Knowledge.Reconcile |
 
-按[系统任务](task-identity.md#自动清理)向 POST /authorization/v1/decisions 传专机令牌和事件 ID 作为任务号。准入后独立调用 POST /authorization/v1/file-qa-decisions，stage=task、mode=machine、taskId 为相同 UUID，entry 固定本方应用、操作及修订。逐次校验真实令牌、执行器、角色与当前决策，核对响应主体、任务号和字段权限。受控任务在本地验证该任务属于获准范围。失败不投递、不更新成员、不借用户或索引身份执行任务。
+[KnowledgeSync](../../ai/knowledge/knowledge-sync.json) 1.1.0 新增独立功能 Knowledge.Reconcile，默认关闭。首次发布或按当前基线升级时分别确认启用、覆盖与角色影响。订阅同步专机使用一个独占 service 角色，除 Knowledge.Sync 外只可按需授予 Knowledge.Consume 和 Knowledge.Reconcile，各自单独授予同名 SourceScope 编辑用途及字段读写。仅有消费权不能执行全量对账。
+
+按[系统任务](task-identity.md#自动清理)向 POST /authorization/v1/decisions 传专机令牌和任务号（消费传事件 ID，独立对账每次新建 UUID）。准入后独立调用 POST /authorization/v1/file-qa-decisions，stage=task、mode=machine、taskId 为相同 UUID，entry 固定本方应用、操作及修订。逐次校验真实令牌、执行器、角色与当前决策，核对响应主体、任务号和字段权限。受控任务在本地验证该任务属于获准范围。失败不投递、不更新成员、不借用户或索引身份执行任务。

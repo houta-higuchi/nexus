@@ -78,7 +78,7 @@ File 唯一管理原始文件、标签、目录、版本和删除。Knowledge �
 2. Knowledge 在正常增量处理中按事件去重，重新查询受影响对象的权威元数据，失败可重试，旧修订和乱序结果不得覆盖新状态。IAM 人员和角色授权变化沿用 [IAM 自身机制](../../iam/authorization/policy-engine.md)。每次独立操作都按当前授权执行，撤权不等待消息。
 3. File 提供获准范围的来源修订号和元数据。启动、检测到修订缺口及定期检查时，Knowledge 在该范围完整对账。过程中修订变化须重新核对，不得拼接不同修订的结果。缺页不能视为成员删除。对账不完整时暂停受影响范围的检索。独立指定版本读取仍须实时向 File 核权，可单独继续。
 
-[联合评审 D 组](../assistant/file-qa-review.md)允许在隔离资料上验证下文的[事件消费](#隔离来源事件消费)。真实 T12 还须覆盖漏发、删除、还原、对账缺页及中途换版，验证最终成员与获准的权威状态一致。
+[联合评审 D 组](../assistant/file-qa-review.md)允许在隔离资料上验证下文的[事件消费](#隔离来源事件消费)。[来源专项](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)核对漏发、删除、还原、对账缺页及中途换版，要求最终成员与获准的权威状态一致。
 
 ## 稳定清单与盘点（待 File 契约评审）
 
@@ -113,9 +113,17 @@ File 唯一管理原始文件、标签、目录、版本和删除。Knowledge �
 
 ## 隔离来源事件消费
 
-仅在[工单 24](../../../.scratch/ai-file-qa/issues/24-source-events.md)隔离环境装配 [openSourceConsumer](../../../nodejs/modules/knowledge/core/src/source-notices.ts)。遵循 [File 订阅约束](../../file/authorization/source-events.md)与 [IAM 机器绑定](../../iam/authorization/machine-identities.md#来源同步专机)。宿主固定 issuer、authority、origin（内部 File HTTPS 地址）、tenant、scopeId、broker、queue、Assistant 目录 revision、准入及数据凭据 admission 和 data、两组独占客户端 worker 和 index 及 bases 规则。不能从事件、用户请求或模型参数取得任何身份或地址。
+仅在[工单 24](../../../.scratch/ai-file-qa/issues/24-source-events.md)和 [25](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)隔离环境装配 [openSourceConsumer](../../../nodejs/modules/knowledge/core/src/source-notices.ts)。遵循 [File 订阅约束](../../file/authorization/source-events.md)与 [IAM 机器绑定](../../iam/authorization/machine-identities.md#来源同步专机)。宿主固定 issuer、authority、origin（内部 File HTTPS 地址）、tenant、scopeId、broker、queue、Assistant 目录 revision、准入凭据 admission、消费凭据 data 和独立对账凭据 reconcileData、两组独占客户端 worker 和 index 及 bases 规则。不能从事件、用户请求或模型参数取得任何身份或地址。
 
 1. 使用 Knowledge 专用数据库，运行 migrate()。consume() 每次取一条未确认消息。仅接受绑定交换机及路由、完全匹配的范围和租户、合法事件 ID、正整数修订和约定变更类型。来自其他入口、携带多余属性的通知不进入授权流程。
 2. 同步机先按事件 ID 取得当前任务与数据资格，再用独立 File 受众索引令牌读取范围的双修订。单次只重读通知涉及的范围。逐页检查连续页码、升序唯一文件 ID、游标与完成标识，拒绝中途换版或失权。复用 computeMembership 按当前、固定和正式策略计算。缺少 current 时绝不使用最后一个可见版本。
 3. 获得完整同版结果后，将候选成员、双修订和消息去重凭据在本模块事务内提交。按代次更新，落后任务不能覆盖新结果。成功后才确认消息。不可接受的通知明确拒收，确认和拒收都要等待通道关闭后再断开连接。执行失败则不确认，断开后由 RabbitMQ 重投。旧消息也要复核当前资格，不能按消息内容恢复成员。运行结束调用 close()。
-4. 结果仅供受信同步任务，企业检索和用户读取均未接入。消息不是读取凭据，指定版本仍独立复核用户资格。启动、定期、修订缺口对账及检索暂停由 [25](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)处理。
+4. 结果仅供受信同步任务，企业检索和用户读取均未接入。消息不是读取凭据，指定版本仍独立复核用户资格。指定版访问不依赖成员水位。退出范围、缺少许可或删除只影响当前成员，不代表永久删除，恢复后按当前规则和许可重新计算。
+
+### 来源完整对账
+
+升级前停止旧消费进程。迁移在原表补充暂停标记与范围规则，旧成员默认暂停。每个订阅启动先执行 `await consumer.start()`，只在完整成功后接入该范围。用 `const stop = consumer.schedule(intervalMs, report)` 定期从首轮重新读取，上一轮结束后才安排下一轮。report 收到 undefined 表示本轮失败，下一周期重试。停止时先 stop()，等待在途任务结束后 close()。对账不等待消息队列恢复。
+
+对账凭据专用于 Knowledge.Reconcile。事件消费仍需 Knowledge.Consume。首次、暂停中或检测到修订缺口时，消费须另获对账资格。范围按 tenant、scopeId、origin 与索引 clientId 分隔。核对开始在短事务中暂停并递增代次，保留旧成员和已发布的双修订。网络请求在事务外。完整读取后再次核对双修订，仅本代任务可以原子发布并恢复。失败或崩溃保持暂停，不能靠旧通知恢复。
+
+受信宿主按当前用户和助手注入 `allowsBase` 及 `allowsVersion`，通过 `resolve(baseId, access)` 核对范围。返回 undefined 时暂停，空数组仅表示当前无获准命中。查询核对规则、已发布代次、实际 File 双修订和逐版本当前资格，只返回双 ID。仍须在实际读取和交付时独立核权。该入口仅用于隔离专项，不提供用户搜索 API 或统计清单。

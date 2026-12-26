@@ -1,6 +1,6 @@
 # 隔离来源变更通知
 
-按[联合评审 D 组](../../ai/assistant/file-qa-review.md)和[范围接口及通知格式](file-qa.draft.yaml)运行。仅供已批准的单租户隔离资料。启动、缺口及定期对账由 [25](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)跟进。指定文件问答独立核权。
+按[联合评审 D 组](../../ai/assistant/file-qa-review.md)和[范围接口及通知格式](file-qa.draft.yaml)运行。仅供已批准的单租户隔离资料。启动、缺口及定期对账见 [Knowledge 对账](../../ai/knowledge/design.md#隔离来源事件消费)。指定文件问答独立核权。
 
 ## 授权与角色
 
@@ -14,8 +14,9 @@
 | File / FileSource | 同一索引机，FileRead.Members | IndexMembers，另加 fileId 及 sort、name、type、origin、directories、tags、versions、current、formal |
 | Assistant / [KnowledgeJobs](../../ai/knowledge/knowledge-jobs.json) | Assistant 所属同步机，Knowledge.Sync | 同名任务功能和 Assistant.Access |
 | Assistant / [KnowledgeSync](../../ai/knowledge/knowledge-sync.json) | 同一同步机，Knowledge.Consume | 同名功能，SourceScope Edit / Knowledge.Consume，scopeId、revision、members 另授 write |
+| Assistant / KnowledgeSync | 同一同步机，Knowledge.Reconcile | 同名功能，SourceScope Edit / Knowledge.Reconcile，scopeId、revision、members 另授 write |
 
-索引机沿用 VersionIndex 和 File.Access，与范围操作在同一角色。已授权的 IndexMetadata、IndexContent 仅对指定版本有效。索引机不能用于用户问答、预览和下载。发布机与同步机各自只持有本方表列两项任务和数据功能。详见 [IAM 机器绑定](../../iam/authorization/machine-identities.md#来源同步专机)。
+索引机沿用 VersionIndex 和 File.Access，与范围操作在同一角色。已授权的 IndexMetadata、IndexContent 仅对指定版本有效。索引机不能用于用户问答、预览和下载。发布机与同步机各自只持有本方表列任务和数据功能。详见 [IAM 机器绑定](../../iam/authorization/machine-identities.md#来源同步专机)。
 
 ## 订阅与投递
 

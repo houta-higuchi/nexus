@@ -16,6 +16,7 @@ using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Iam.IntegrationTests.Machines;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Xunit;
+using Volo.Abp.Identity;
 using static Nexus.Iam.IntegrationTests.Gateway.VersionGrantTests;
 
 namespace Nexus.Iam.IntegrationTests.Gateway;
@@ -68,6 +69,7 @@ public sealed class SourceEventTests
         site.Settings["File:Source:Tenant"] = "isolated";
         await PublishModuleAsync(iam, "File", "FileSource", "file-source", "r3");
         await PublishModuleAsync(iam, "File", "FileSourceJobs", "file-source-jobs", "r4");
+        await PublishModuleAsync(iam, "File", "FileRead", "file-read", "r5");
         var sender = await CreateRoleAsync(admin, "SourcePublisher");
         await PermitAsync(admin, sender, ["FileSource.Dispatch", "FileSource.Send"], machine: true);
         var sendSecret = await MachineIdentityTests.SecretAsync(await admin.PostAsJsonAsync("/api/iam/machines", new
@@ -84,7 +86,7 @@ public sealed class SourceEventTests
             .Single(r => r.GetProperty("name").GetString() == "IndexOnly").GetProperty("id").GetGuid();
         await PermitAsync(admin, manager, ["GrantList", "GrantCreate", "GrantRevoke", "Workbench"]);
         await MachineIdentityTests.PermitAsync(admin, role, "IAM");
-        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers"], machine: true);
+        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers", "IndexMetadata", "IndexContent"], machine: true);
         var secret = await MachineIdentityTests.SecretAsync(await admin.PostAsJsonAsync("/api/iam/machines", new
         {
             name = "索引测试", clientId = "version-index", kind = "service", application = "Assistant",
@@ -104,6 +106,8 @@ public sealed class SourceEventTests
         iam.Settings[executor + "Operations:0"] = "FileRead.Revision";
         iam.Settings[executor + "Operations:1"] = "FileRead.Members";
         iam.Settings[executor + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(credential)));
+        iam.Settings[executor + "Operations:2"] = "FileRead.IndexMetadata";
+        iam.Settings[executor + "Operations:3"] = "FileRead.IndexContent";
         site.Settings["File:Authorization:IndexMachine"] = credential;
         const string key = "File:Authorization:GrantAdministrators:0:";
         site.Settings[key + "RoleId"] = manager.ToString();
@@ -112,7 +116,7 @@ public sealed class SourceEventTests
         site.Settings[key + "VersionId"] = version.ToString();
         site.Settings[key + "Purposes:0"] = "index";
         site.Settings[key + "Purposes:1"] = "qa";
-        await site.DeployAsync("r5");
+        await site.DeployAsync("r6");
 
         using var direct = site.Anonymous();
         direct.BaseAddress = new Uri("https://file.test");
@@ -146,7 +150,7 @@ public sealed class SourceEventTests
         Assert.True(JsonElement.DeepEquals(expected, page.GetProperty("actual")));
         Assert.Equal(HttpStatusCode.Conflict, (await direct.PostAsJsonAsync(path + "/members", new { expected, cursor = "forged" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await direct.GetAsync($"/internal/file/index-scopes/{Guid.NewGuid()}/revision")).StatusCode);
-        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers"], machine: true, hide: "name");
+        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers", "IndexMetadata", "IndexContent"], machine: true, hide: "name");
         var masked = await direct.GetFromJsonAsync<JsonElement>(path + "/revision");
         Assert.Equal(expected.GetProperty("revision").GetInt64(), masked.GetProperty("revision").GetInt64());
         Assert.NotEqual(expected.GetProperty("authorizationVersion").GetString(), masked.GetProperty("authorizationVersion").GetString());
@@ -154,14 +158,14 @@ public sealed class SourceEventTests
         var restricted = await (await direct.PostAsJsonAsync(path + "/members", new { expected = masked }))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(Assert.Single(restricted.GetProperty("items").EnumerateArray()).TryGetProperty("name", out _));
-        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers"], machine: true);
+        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers", "IndexMetadata", "IndexContent"], machine: true);
         var source = site.Settings.GetSection("File:Source");
         source["ScopeId"] = scope.ToString();
         source["ClientId"] = "source-dispatch";
         source["Secret"] = sendSecret;
         source["Admission"] = TaskCredential(iam.Settings, "File", "source-dispatch", "FileSource.Dispatch", null);
         source["Data"] = TaskCredential(iam.Settings, "File", "source-dispatch", "FileSource.Dispatch", "FileSource.Send");
-        site.Settings["File:Authorization:Revision"] = "r5";
+        site.Settings["File:Authorization:Revision"] = "r6";
         source["Enabled"] = "true";
         var password = Guid.NewGuid().ToString("N");
         await using var broker = new ContainerBuilder().WithImage("rabbitmq:4.2.9-management")
@@ -260,15 +264,21 @@ public sealed class SourceEventTests
             tenant = "isolated", scopeId = scope, revision = "r2", queue = "knowledge", broker = readerUri,
             admission = TaskCredential(iam.Settings, "Assistant", "source-sync", "Knowledge.Sync", null),
             data = TaskCredential(iam.Settings, "Assistant", "source-sync", "Knowledge.Sync", "Knowledge.Consume"),
+            reconcileData = TaskCredential(iam.Settings, "Assistant", "source-sync", "Knowledge.Sync", "Knowledge.Reconcile"),
             worker = new { clientId = "source-sync", secret = consumeSecret },
             index = new { clientId = "version-index", secret },
-            bases = new[] { new
+            bases = new object[] { new
             {
                 id = "manuals", name = "手册", policy = "current", include = Array.Empty<string>(), exclude = Array.Empty<string>(),
                 rules = new object[] {
                     new { id = "folder", revision = 1, directory = new { id = parent, subtree = true } },
                     new { id = "tag", revision = 1, tags = new { match = "all", ids = new[] { tag } } }
                 }
+            }, new
+            {
+                id = "history", name = "原版",
+                policy = new { @fixed = new Dictionary<Guid, Guid> { [file] = version } },
+                include = new[] { file }, exclude = Array.Empty<string>(), rules = Array.Empty<object>()
             }}
         };
         var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(site.Settings["ConnectionStrings:File"]);
@@ -283,6 +293,14 @@ public sealed class SourceEventTests
             via ?? exchange, via == "" ? "knowledge" : "File.SourceChanged.v1", false,
             new BasicProperties { ContentType = "application/json" }, bytes).AsTask();
 
+        await NodeSourceConsumer.ConsumeAsync(site, config, database, "start", "/file-qa-decisions 403");
+        await PermitAsync(admin, sync, ["Knowledge.Sync", "Knowledge.Consume", "Knowledge.Reconcile"],
+            machine: true, application: "Assistant");
+        var first = await NodeSourceConsumer.ConsumeAsync(site, config, database, "start");
+        Assert.Equal("applied", first.GetProperty("status").GetString());
+        Assert.Equal(version, Assert.Single(first.GetProperty("members")[0].GetProperty("members")
+            .EnumerateArray()).GetProperty("versionId").GetGuid());
+
         await ReplayAsync(events[0], "");
         Assert.Equal("rejected", (await ConsumeAsync()).GetProperty("status").GetString());
         Assert.Equal(0u, await channel.MessageCountAsync("knowledge"));
@@ -294,8 +312,8 @@ public sealed class SourceEventTests
         await ReplayAsync(events[^1]);
         await PermitAsync(admin, role, ["VersionIndex", "IndexRevision"], machine: true);
         Assert.Equal(HttpStatusCode.Forbidden, (await direct.GetAsync(path + "/revision")).StatusCode);
-        Assert.Equal("failed", (await ConsumeAsync()).GetProperty("status").GetString());
-        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers"], machine: true);
+        await NodeSourceConsumer.ConsumeAsync(site, config, database, expectedError: "/revision 403");
+        await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers", "IndexMetadata", "IndexContent"], machine: true);
         var result = await ConsumeAsync();
         Assert.Equal("applied", result.GetProperty("status").GetString());
         var match = Assert.Single(result.GetProperty("members")[0].GetProperty("members").EnumerateArray());
@@ -308,6 +326,14 @@ public sealed class SourceEventTests
         await ReplayAsync(events[0]);
         Assert.Equal("unchanged", (await ConsumeAsync()).GetProperty("status").GetString());
 
+        // No events are dispatched during these changes.
+        Task<JsonElement> PeriodicAsync() => NodeSourceConsumer.ConsumeAsync(site, config, database, "periodic");
+        static JsonElement.ArrayEnumerator Members(JsonElement state) =>
+            state.GetProperty("members")[0].GetProperty("members").EnumerateArray();
+        await VersionPublication.RecycleAsync(site.FileScope(), file, restore: false);
+        Assert.Empty(Members(await PeriodicAsync()));
+        await VersionPublication.RecycleAsync(site.FileScope(), file, restore: true);
+        Assert.Equal(version, Assert.Single(Members(await PeriodicAsync())).GetProperty("versionId").GetGuid());
         var newVersion = await VersionPublication.AppendAsync(site.FileScope(), file, 2, sample);
         var newer = await direct.GetFromJsonAsync<JsonElement>(path + "/revision");
         var now = await (await direct.PostAsJsonAsync(path + "/members", new { expected = newer }))
@@ -327,6 +353,94 @@ public sealed class SourceEventTests
         result = await ConsumeAsync();
         Assert.Equal("applied", result.GetProperty("status").GetString());
         Assert.Empty(result.GetProperty("members")[0].GetProperty("members").EnumerateArray());
+        Assert.Empty(result.GetProperty("members")[1].GetProperty("members").EnumerateArray());
+
+        // Exit is not permanent deletion. Regrant the historical version without granting the newer one.
+        var quality = await CreateRoleAsync(admin, "Quality");
+        await PermitAsync(admin, quality, ["VersionQa"]);
+        await Inspection.RunAsync<IdentityFixture>(iam.Settings, async services =>
+        {
+            var user = new IdentityUser(Guid.NewGuid(), "engineer", "engineer@example.org");
+            Assert.True((await services.Users.CreateAsync(user, iam.Password)).Succeeded);
+            Assert.True((await services.Users.AddToRoleAsync(user, "Quality")).Succeeded);
+        });
+        using var engineer = await site.SignInAsync("engineer");
+        Task<JsonElement> ResolveAsync() => NodeSourceConsumer.ConsumeAsync(site, config, database, "resolve", user: engineer);
+        async Task PausedAsync() => Assert.Equal("paused", (await ResolveAsync()).GetProperty("status").GetString());
+        (await site.Gateway.PostAsJsonAsync(grants, target)).EnsureSuccessStatusCode();
+        await PausedAsync();
+        await VersionPublication.CopyPageAsync(site.FileScope(), sample, role);
+        await DispatchAsync(worker);
+        var gap = await ConsumeAsync();
+        Assert.True(gap.GetProperty("reconciled").GetBoolean());
+        Assert.Empty(Members(gap));
+        Assert.Equal(version, Assert.Single(gap.GetProperty("members")[1].GetProperty("members").EnumerateArray())
+            .GetProperty("versionId").GetGuid());
+        Assert.Empty((await ResolveAsync()).GetProperty("versions").EnumerateArray());
+        (await site.Gateway.PostAsJsonAsync(grants, target with { roleId = quality, purpose = "qa" })).EnsureSuccessStatusCode();
+        var stable = await PeriodicAsync();
+        async Task VisibleAsync() => Assert.Equal(version, Assert.Single((await ResolveAsync())
+            .GetProperty("versions").EnumerateArray()).GetProperty("versionId").GetGuid());
+        await VisibleAsync();
+        var pages = 0;
+        await NodeSourceConsumer.ConsumeAsync(site, config, database, "start", "/members 503", async response =>
+        {
+            if (response.RequestMessage!.Method != HttpMethod.Post) return;
+            var current = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(++pages, current.GetProperty("page").GetInt32());
+            if (pages == 1)
+            {
+                Assert.False(current.GetProperty("complete").GetBoolean());
+                Assert.Equal(100, current.GetProperty("items").GetArrayLength());
+                Assert.Equal("manual 1", await direct.GetStringAsync($"{filePath}/versions/{version}/index/content"));
+                Assert.Equal(HttpStatusCode.NotFound,
+                    (await direct.GetAsync($"{filePath}/versions/{newVersion}/index/content")).StatusCode);
+                Assert.Equal(HttpStatusCode.NoContent, (await engineer.PostAsync(prefix + "qa", null)).StatusCode);
+                return;
+            }
+            Assert.True(current.GetProperty("complete").GetBoolean());
+            response.StatusCode = HttpStatusCode.ServiceUnavailable;
+        });
+        Assert.Equal(2, pages);
+        await PausedAsync();
+        var recovered = await PeriodicAsync();
+        Assert.Equal(stable.GetProperty("revision").GetInt64(), recovered.GetProperty("previousRevision").GetInt64());
+        Assert.True(JsonElement.DeepEquals(stable.GetProperty("members"), recovered.GetProperty("members")));
+        await VisibleAsync();
+
+        // Change the real current version between the two pages. The existing cursor must fail.
+        Guid replacement = Guid.Empty;
+        await NodeSourceConsumer.ConsumeAsync(site, config, database, "start", "/members 409", async response =>
+        {
+            if (response.RequestMessage!.Method == HttpMethod.Post && response.IsSuccessStatusCode)
+                replacement = await VersionPublication.AppendAsync(site.FileScope(), file, 3, sample);
+        });
+        Assert.NotEqual(Guid.Empty, replacement);
+        await PausedAsync();
+        var corrected = await PeriodicAsync();
+        Assert.Empty(Members(corrected));
+        Assert.DoesNotContain(replacement.ToString(), corrected.ToString());
+        await VisibleAsync();
+
+        // No File change: a role change after the terminal page must still invalidate that page.
+        await NodeSourceConsumer.ConsumeAsync(site, config, database, "start", "/revision 200", async response =>
+        {
+            if (response.RequestMessage!.Method == HttpMethod.Post &&
+                (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("complete").GetBoolean())
+                await PermitAsync(admin, role, ["VersionIndex", "IndexRevision", "IndexMembers", "IndexMetadata", "IndexContent"],
+                    machine: true, hide: "name");
+        });
+        await PausedAsync();
+        var hidden = await PeriodicAsync();
+        Assert.Equal(corrected.GetProperty("revision").GetInt64(), hidden.GetProperty("revision").GetInt64());
+        Assert.NotEqual(corrected.GetProperty("authorizationVersion").GetString(),
+            hidden.GetProperty("authorizationVersion").GetString());
+        Assert.False(Assert.Single(hidden.GetProperty("members")[1].GetProperty("members").EnumerateArray())
+            .TryGetProperty("name", out _));
+        await VisibleAsync();
+        await PermitAsync(admin, quality, ["VersionPreview"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await engineer.PostAsync(prefix + "qa", null)).StatusCode);
+        Assert.Empty((await ResolveAsync()).GetProperty("versions").EnumerateArray());
         var audit = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
         Assert.Contains(audit!, row => row.GetProperty("action").GetString() == "MachineAllowed");
     }
@@ -361,7 +475,8 @@ public sealed class SourceEventTests
         foreach (var api in template["apis"]!.AsArray())
         {
             Assert.False(api!["enabled"]!.GetValue<bool>());
-            api["enabled"] = true;
+            api["enabled"] = module != "FileRead" ||
+                api["code"]!.GetValue<string>() is "FileRead.IndexMetadata" or "FileRead.IndexContent";
         }
         using var publisher = ManifestTests.Publisher(iam, file, module, app);
         var result = await publisher.PutAsJsonAsync($"/authorization/v1/applications/{app}/modules/{module}/manifest", template);

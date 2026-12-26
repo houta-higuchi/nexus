@@ -6,7 +6,9 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal static class NodeSourceConsumer
 {
-    public static async Task<JsonElement> ConsumeAsync(FileAuthorizationFixture site, object config, string database)
+    public static async Task<JsonElement> ConsumeAsync(FileAuthorizationFixture site, object config, string database,
+        string command = "consume", string? expectedError = null, Func<HttpResponseMessage, Task>? observe = null,
+        HttpClient? user = null)
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !System.IO.File.Exists(Path.Combine(root.FullName, "Nexus.slnx"))) root = root.Parent;
@@ -25,7 +27,7 @@ internal static class NodeSourceConsumer
         var requests = new List<string>();
         try
         {
-            await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { config, database }));
+            await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { config, database, command }));
             while (true)
             {
                 var line = await child.StandardOutput.ReadLineAsync(ct);
@@ -35,10 +37,25 @@ internal static class NodeSourceConsumer
                     await child.WaitForExitAsync(ct);
                     Assert.Equal(0, child.ExitCode);
                     if (result.GetProperty("status").GetString() == "rejected") Assert.Empty(requests);
-                    if (result.GetProperty("status").GetString() == "failed")
-                        Assert.True(requests.LastOrDefault()?.EndsWith("/revision 403", StringComparison.Ordinal) == true,
+                    if (expectedError != null)
+                    {
+                        Assert.Equal("failed", result.GetProperty("status").GetString());
+                        Assert.True(requests.LastOrDefault()?.EndsWith(expectedError, StringComparison.Ordinal) == true,
                             string.Join(", ", requests));
+                    }
+                    else Assert.True(result.GetProperty("status").GetString() != "failed", string.Join(", ", requests));
                     return result;
+                }
+                if (frame.TryGetProperty("fileId", out var id))
+                {
+                    var check = $"/api/file/files/{id.GetGuid()}/versions/{frame.GetProperty("versionId").GetGuid()}/eligibility/qa";
+                    using var eligibility = await user!.PostAsync(check, null, ct);
+                    Assert.Contains((int)eligibility.StatusCode, new[] { 204, 403, 404 });
+                    await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+                    {
+                        allowed = (int)eligibility.StatusCode == 204
+                    }));
+                    continue;
                 }
                 var url = new Uri(frame.GetProperty("url").GetString()!);
                 Assert.Equal("https", url.Scheme);
@@ -58,6 +75,7 @@ internal static class NodeSourceConsumer
                     if (!request.Headers.TryAddWithoutValidation(header.Name, header.Value.GetString()))
                         request.Content!.Headers.Add(header.Name, header.Value.GetString());
                 using var response = await target.SendAsync(request, ct);
+                if (observe != null && target == file) await observe(response);
                 var status = (int)response.StatusCode;
                 requests[^1] += " " + status;
                 var headers = response.Headers.Concat(response.Content.Headers).ToDictionary(h => h.Key, h => string.Join(", ", h.Value));

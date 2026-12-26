@@ -1,11 +1,15 @@
 {
   "schemaVersion": "1.0",
-  "moduleVersion": "1.0.0",
+  "moduleVersion": "1.1.0",
   "baseRevision": "0",
   "features": [
     {
       "code": "Knowledge.Consume",
       "name": "Knowledge.Consume"
+    },
+    {
+      "code": "Knowledge.Reconcile",
+      "name": "Knowledge.Reconcile"
     }
   ],
   "resources": [
@@ -53,6 +57,50 @@
           "purpose": "Knowledge.Consume",
           "contributingFeatures": [
             "Knowledge.Consume"
+          ],
+          "fieldCeiling": {
+            "scopeId": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            },
+            "revision": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            },
+            "members": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Knowledge.Reconcile",
+      "name": "Knowledge.Reconcile",
+      "operation": "Knowledge.Reconcile",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "Knowledge.Reconcile",
+      "requiredFeatures": "Knowledge.Reconcile",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "SourceScope",
+          "action": "Edit",
+          "purpose": "Knowledge.Reconcile",
+          "contributingFeatures": [
+            "Knowledge.Reconcile"
           ],
           "fieldCeiling": {
             "scopeId": {

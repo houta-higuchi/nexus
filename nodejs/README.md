@@ -274,4 +274,4 @@ pnpm --filter @nexus/model-probe test
 
 ### 隔离来源事件
 
-在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/knowledge-core typecheck`。独立的 [RabbitMQ 消费任务](../docs/ai/knowledge/design.md#隔离来源事件消费)默认关闭。使用[联调入口](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#file-来源事件与增量消费)启动专用数据库及真实 IAM、File，不连接共享消息环境。
+在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/knowledge-core typecheck`。独立的 [RabbitMQ 消费与对账任务](../docs/ai/knowledge/design.md#隔离来源事件消费)默认关闭。消费和对账须各自配置独占执行器凭据，首次和重启先完整核对，启动后按宿主周期重查。使用[联调入口](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#file-来源事件与增量消费)启动专用数据库及真实 IAM、File，不连接共享消息环境。

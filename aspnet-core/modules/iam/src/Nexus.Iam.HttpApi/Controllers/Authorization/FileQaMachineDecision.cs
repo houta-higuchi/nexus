@@ -149,7 +149,7 @@ internal sealed class FileQaMachineDecision
             !body.GetProperty("taskId").TryGetGuid(out var taskId) || taskId == Guid.Empty ||
             string.IsNullOrWhiteSpace(clientId) ||
             (application, executor["Admission"], api) is not (("File", "FileSource.Dispatch", "FileSource.Send")
-                or ("Assistant", "Knowledge.Sync", "Knowledge.Consume")) ||
+                or ("Assistant", "Knowledge.Sync", "Knowledge.Consume" or "Knowledge.Reconcile")) ||
             executor.GetSection("Operations").GetChildren().Select(s => s.Value).ToArray() is not [var bound] || bound != api ||
             settings.GetSection("Authorization:MachineExecutors").GetChildren().SingleOrDefault(s =>
                 s["Application"] == application && s["Stage"] == "task" && s["TaskApi"] == executor["Admission"] &&
