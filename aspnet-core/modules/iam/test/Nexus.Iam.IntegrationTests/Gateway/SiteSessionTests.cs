@@ -29,7 +29,7 @@ public sealed class SiteSessionTests
 
         await using var receiver = await OtlpReceiver.StartAsync();
         await using var hosts = new TestEnvironment();
-        await hosts.StartRedisAsync();
+        var sessionStore = await hosts.StartRedisAsync();
         async Task<HttpClient> StartSiteAsync(string site)
         {
             var telemetry = new ConfigurationManager();
@@ -66,6 +66,9 @@ public sealed class SiteSessionTests
             "__Host-Nexus.iam-web=" + fileCookie.Split('=', 2)[1], "/bff/user"));
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(file,
             "__Host-Nexus.file-web=" + iamCookie.Split('=', 2)[1], "/bff/user"));
+
+        await sessionStore.StopAsync();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusAsync(iam, iamCookie, "/bff/user"));
 
         foreach (var name in new[] { "nexus-iam-gateway", "nexus-file-gateway" })
         {

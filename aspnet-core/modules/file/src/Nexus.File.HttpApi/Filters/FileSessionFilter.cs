@@ -24,10 +24,12 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
     private readonly IHttpClientFactory _clients;
     private readonly UploadOptions _uploads;
     private readonly IConfiguration _configuration;
+    private readonly IEnumerable<IFileReadGrants> _readers;
 
     public FileSessionFilter(IHttpClientFactory clients, IOptions<UploadOptions> uploads, IConfiguration configuration,
-        IExceptionToErrorInfoConverter errors, ErrorMessages<NexusFileDomainSharedModule> messages)
+        IEnumerable<IFileReadGrants> readers, IExceptionToErrorInfoConverter errors, ErrorMessages<NexusFileDomainSharedModule> messages)
     {
+        _readers = readers;
         _messages = messages;
         _errors = errors;
         _clients = clients;
@@ -63,7 +65,10 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
         http.Response.Headers.CacheControl = "no-store";
         if (!http.Request.Headers.ContainsKey("Authorization") && _uploads.AllowAnonymous &&
             context.ActionDescriptor is ControllerActionDescriptor action && action.ControllerTypeInfo.AsType() == typeof(UploadController))
+        {
+            FileEntry.Bind(http, null, "File.Upload." + action.MethodInfo.Name[..^5]);
             return;
+        }
 
         if (!AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization, out var token) ||
             !token.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || token.Parameter == null)
@@ -98,6 +103,47 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
             {
                 context.Result = new UnauthorizedResult();
                 return;
+            }
+            var markers = identity.GetProperty("permissions").EnumerateArray().Select(p => p.GetString())
+                .Where(p => p?.StartsWith("File.Cutover.", StringComparison.Ordinal) == true).ToArray();
+            var revision = _configuration["File:Authorization:Revision"];
+            var transfer = markers.Length == 1 && markers[0] == $"File.Cutover.Transfer.{revision}";
+            if (_uploads.NewFilesOnly
+                ? markers.Length != 1 || string.IsNullOrWhiteSpace(revision) ||
+                  !transfer && markers[0] != $"File.Cutover.Workbench.{revision}"
+                : markers.Length != 0)
+            {
+                context.Result = Unavailable();
+                return;
+            }
+            if (context.ActionDescriptor is ControllerActionDescriptor endpoint &&
+                endpoint.ControllerTypeInfo.AsType() == typeof(Tasks.FileTaskController) &&
+                endpoint.MethodInfo.Name == nameof(Tasks.FileTaskController.BatchAsync) &&
+                _configuration.GetSection("File:Authorization").Exists())
+            {
+                var match = await FileBatchRequest.MatchAsync(http);
+                if (match != 200)
+                {
+                    context.Result = new StatusCodeResult(match);
+                    return;
+                }
+            }
+            if (_uploads.NewFilesOnly)
+            {
+                var status = context.ActionDescriptor is ControllerActionDescriptor descriptor
+                    ? await FileEntry.CheckAsync(http, descriptor, id, token.Parameter, _clients, _configuration, _readers, transfer) : 403;
+                if (status != 200)
+                {
+                    context.Result = status == 503 ? Unavailable() : new StatusCodeResult(status);
+                    return;
+                }
+            }
+            else if (context.ActionDescriptor is ControllerActionDescriptor list &&
+                list.ControllerTypeInfo.AsType() == typeof(Tasks.FileTaskController) &&
+                list.MethodInfo.Name == nameof(Tasks.FileTaskController.GetListAsync))
+            {
+                // Both the trusted startup snapshot and the current session predate cutover.
+                FileEntry.Bind(http, id, IFileEntry.LegacyTaskList);
             }
             http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString()), FileAccessGrant.Verified(id)], "Bearer"));
         }

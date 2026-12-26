@@ -52,9 +52,68 @@ internal static class SourceRules
                     or "GetRequiredKeyedService" or "FromServices" or "FromServicesAttribute"
                     or "FromKeyedServices" or "FromKeyedServicesAttribute"))
             return "服务只能在装配边界解析";
+        var product = project == "Nexus.Iam.IntegrationTests" && path.StartsWith("Products/", StringComparison.Ordinal)
+            && !path.EndsWith("Tests.cs", StringComparison.Ordinal);
+        if (product || !framework && !ProjectLayout.IsTest(project) &&
+            project.Split('.') is ["Nexus", _, "Domain" or "Application" or "HttpApi", ..])
+        {
+            var violation = CheckDataAccess(root, product);
+            if (violation != null) return violation;
+        }
         if (!ProjectLayout.IsTest(project) && HasConfigurationRoute(root))
             return "禁止公开配置中心的查询、导出或转发路由";
         return null;
+    }
+
+    private static string? CheckDataAccess(CompilationUnitSyntax root, bool product)
+    {
+        foreach (var reference in root.DescendantNodes().OfType<SimpleNameSyntax>())
+        {
+            var name = reference.Identifier.ValueText;
+            if (name is "FromSql" or "FromSqlRaw" or "FromSqlInterpolated" or "SqlQuery" or "SqlQueryRaw"
+                or "ExecuteSql" or "ExecuteSqlAsync" or "ExecuteSqlRaw" or "ExecuteSqlRawAsync"
+                or "ExecuteSqlInterpolated" or "ExecuteSqlInterpolatedAsync" or "StoredProcedure" or "CommandText"
+                or "Npgsql" or "NpgsqlConnection" or "NpgsqlCommand" or "NpgsqlDataSource" or "Dapper"
+                or "DbConnection" or "IDbConnection" or "SqlConnection" or "SqlCommand" or "DbCommand"
+                or "GetDbConnection" or "CreateCommand" or "IgnoreQueryFilters" or "IDataFilter"
+                or "ExecuteUpdate" or "ExecuteUpdateAsync" or "ExecuteDelete" or "ExecuteDeleteAsync")
+                return "禁止绕过受控仓储访问数据 " + name;
+
+            if (!product) continue;
+
+            if (name == "DbSet" || reference is GenericNameSyntax { Identifier.ValueText: "Set" } set &&
+                !IsRegisteredProductSource(set))
+                return "隔离商品不得通过完整性检查直接查询客户或订单";
+
+            // This sample shares a test assembly with IAM and File hosts, outside project reference checks.
+            if (name is "IamDbContext" or "FileDbContext" or "ChangeTracker" or "Local" or "Disable"
+                or "Find" or "FindAsync")
+                return "禁止直接读取模块或跟踪数据 " + name;
+            if (name != "Nexus") continue;
+            var module = reference.Identifier.GetNextToken().GetNextToken();
+            if (module.ValueText == "File" || module.ValueText == "Iam" &&
+                module.GetNextToken().GetNextToken().ValueText is not ("IntegrationTests" or "Errors" or "Pagination" or "HttpApi"))
+                return "隔离商品只能引用公开的宿主适配与契约 " + module.ValueText;
+        }
+        return null;
+    }
+
+    private static bool IsRegisteredProductSource(GenericNameSyntax set)
+    {
+        // Only the existing product queries and their relation adapters own separate query roots.
+        if (set.TypeArgumentList.Arguments is not [IdentifierNameSyntax entity]) return false;
+        if (entity.Identifier.ValueText is "Product" or "ProductPart" or "ProjectMembership") return true;
+        if (entity.Identifier.ValueText != "OrderingCustomer" ||
+            set.Parent?.Parent is not InvocationExpressionSyntax source) return false;
+
+        // Customer reads must enter row authorization before any predicate or projection.
+        if (source.Parent is MemberAccessExpressionSyntax
+            { Name.Identifier.ValueText: "AsNoTracking", Parent: InvocationExpressionSyntax read })
+            source = read;
+        return source.Parent is ArgumentSyntax { Parent: ArgumentListSyntax arguments } argument &&
+            arguments.Arguments.First() == argument &&
+            arguments.Parent is InvocationExpressionSyntax
+                { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Filter" or "Original" } };
     }
 
     private static bool HasConfigurationRoute(CompilationUnitSyntax root)

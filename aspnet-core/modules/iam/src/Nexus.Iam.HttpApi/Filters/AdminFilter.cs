@@ -1,7 +1,4 @@
-using System.Net.Http.Headers;
-using System.Security.Claims;
-using System.Text.Json;
-using Microsoft.AspNetCore.Diagnostics;
+using Nexus.Iam.HttpApi.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -16,49 +13,24 @@ namespace Nexus.Iam.HttpApi;
 
 internal sealed class AdminFilter : IAsyncActionFilter
 {
-    private readonly IConfiguration configuration;
+    private readonly AdminSession session;
     private readonly IAdminOperationAccess access;
-    private readonly IHttpClientFactory clients;
     private readonly ICurrentPrincipalAccessor principals;
     private readonly IUnitOfWorkManager units;
     private readonly ErrorMessages<NexusIamDomainSharedModule> messages;
 
     public AdminFilter(
-        IConfiguration configuration,
+        AdminSession session,
         IAdminOperationAccess access,
-        IHttpClientFactory clients,
         ICurrentPrincipalAccessor principals,
         IUnitOfWorkManager units,
         ErrorMessages<NexusIamDomainSharedModule> messages)
     {
-        this.configuration = configuration;
+        this.session = session;
         this.access = access;
-        this.clients = clients;
         this.principals = principals;
         this.units = units;
         this.messages = messages;
-    }
-
-    private sealed class Session
-    {
-        private readonly Guid _sub;
-        private readonly string _userName;
-
-        public Session(Guid sub, string userName)
-        {
-            _sub = sub;
-            _userName = userName;
-        }
-
-        public Guid Sub
-        {
-            get { return _sub; }
-        }
-
-        public string UserName
-        {
-            get { return _userName; }
-        }
     }
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -104,41 +76,33 @@ internal sealed class AdminFilter : IAsyncActionFilter
         var http = context.HttpContext;
         var ct = http.RequestAborted;
         http.Response.Headers.CacheControl = "no-store";
-        if (!AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization, out var token)
-            || !token.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) || token.Parameter == null)
-            return new UnauthorizedResult();
-        if (!Uri.TryCreate(configuration["Issuer"], UriKind.Absolute, out var issuer) || issuer.Scheme != "https")
-            return new StatusCodeResult(503);
-
-        Session? session;
-        try
-        {
-            using var client = clients.CreateClient("Issuer");
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "auth/session?application=IAM"));
-            request.Headers.Authorization = token;
-            using var response = await client.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
-                return new StatusCodeResult((int)response.StatusCode switch { 401 => 401, 403 => 403, _ => 503 });
-            session = await response.Content.ReadFromJsonAsync<Session>(ct);
-            if (session == null || session.Sub == Guid.Empty) return new UnauthorizedResult();
-        }
-        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
-        {
-            http.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature { Error = e });
-            return new StatusCodeResult(503);
-        }
-
-        http.User = new ClaimsPrincipal(new ClaimsIdentity([
-            new Claim(AbpClaimTypes.UserId, session.Sub.ToString()),
-            new Claim(AbpClaimTypes.UserName, session.UserName)
-        ], "Bearer"));
+        var status = await session.AuthenticateAsync(http, http.Request.Headers.Authorization);
+        if (status != 200) return new StatusCodeResult(status);
         using var principal = principals.Change(http.User);
         using var unit = units
             .Begin(isTransactional: !HttpMethods.IsGet(http.Request.Method));
         if (context.ActionDescriptor is not ControllerActionDescriptor action)
             return new StatusCodeResult(403);
+        // A gateway operation can only narrow the actual endpoint's authorization.
+        if (http.Request.Headers.TryGetValue("X-Nexus-Operation", out var operation)
+            && (operation.Count != 1 || operation[0] != AdminRoutes.Code(action)))
+            return new StatusCodeResult(403);
         Guid? target = Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id) ? id : null;
-        await access.RequireEndpointAsync(action.MethodInfo, target, ct);
+        Guid? selected = null;
+        if (action.ControllerTypeInfo.IsDefined(typeof(IamEndpointAttribute), true) &&
+            http.Request.Query.TryGetValue("organizationId", out var organization))
+        {
+            if (organization.Count != 1 || !Guid.TryParseExact(organization[0], "D", out var parsed))
+                return new BadRequestResult();
+            selected = parsed;
+        }
+        return await access.ExecuteEndpointAsync(action.MethodInfo, target, ct,
+            () => InvokeAsync(context, next, unit, ct), selected);
+    }
+
+    private static async Task<IActionResult> InvokeAsync(ActionExecutingContext context, ActionExecutionDelegate next,
+        IUnitOfWork unit, CancellationToken ct)
+    {
         if (!context.ModelState.IsValid) return new BadRequestResult();
         var executed = await next();
         if (executed.Exception != null && !executed.ExceptionHandled)

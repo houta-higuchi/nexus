@@ -2,6 +2,8 @@ namespace Nexus.Iam.Auditing;
 
 public sealed class AuditRowDto
 {
+    private readonly string? _before;
+    private readonly string? _after;
     private readonly Guid _id;
     private readonly DateTime _time;
     private readonly Guid? _actorId;
@@ -25,9 +27,13 @@ public sealed class AuditRowDto
         string device,
         string? action,
         string result,
-        string? requestId)
+        string? requestId,
+        string? before = null,
+        string? after = null)
     {
         _id = id;
+        _before = before;
+        _after = after;
         _time = time;
         _actorId = actorId;
         _actor = actor;
@@ -39,6 +45,12 @@ public sealed class AuditRowDto
         _result = result;
         _requestId = requestId;
     }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Before { get { return _before; } }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? After { get { return _after; } }
 
     public Guid Id
     {

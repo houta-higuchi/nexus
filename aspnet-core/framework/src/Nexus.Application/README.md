@@ -30,4 +30,28 @@ return await query.ToPageAsync(input,
 
 显式接口可以在契约方法上使用 [OperationPermission](../Nexus.Application.Contracts/README.md#操作权限)。入口和应用实现各自执行校验，应用层继续负责数据范围。标准 CRUD 的 AuthorizeAsync 仍由业务实现，不会自动从方法名推断权限。
 
+[AuthorizationExecution&lt;TSnapshot&gt;](Authorization/AuthorizationExecution.cs) 供受信服务入口在一次执行内传递已验证的只读授权快照。由作用域内的授权服务持有，授权成功后通过 RunAsync 包住用例及工作单元提交。普通异步调用可以读取 Current，嵌套执行返回后恢复外层状态。退出时清除本次引用，包括已继承执行上下文的异步分支。调用方负责核对主体、租户和操作。独立请求不得接收上次快照作为凭据。
+
+[FieldPlan](Authorization/FieldPlan.cs) 按实际组织、所有者求每行字段读取权限。先在仓储按 `RowAuthorization.Filter` 限定查询，分页后用同一快照的 `Project` 输出允许的字段和可预览操作。只序列化投影结果，归属键和原始行留在服务端。字段缺失表示隐藏，可见空值保留。参见[字段配置及掩码](../../../../docs/iam/authorization/field-permission.md)。
+
+在同一数据快照内，先对用途范围的所有记录执行 `RowAuthorization.CanQuery`，确认明文与对应能力后再按用户条件筛选、排序、分组和统计。通过 `Project` 的 `derived` 指定计算来源，用 `aliases` 构造嵌套输出。详见[查询与派生字段](../../../../docs/iam/authorization/field-permission.md#查询与派生字段)。
+
 普通操作复用 ABP 的 Audited、DisableAuditing 和 IAuditingManager。按用例启用审计范围，含凭据的操作或字段应禁用自动审计。安全事件的内容和事务归业务模块，例如 [IAM 管理操作](../../../modules/iam/src/Nexus.Iam.Application/README.md#操作审计与安全事件)。请求日志不作为安全记录的来源。
+
+[RowAuthorization](Authorization/RowAuthorization.cs) 保存一次执行中已解析的操作和资源用途。受控仓储从 `AuthorizationExecution<RowAuthorization>` 读取本次快照并传入可信用户、租户和实体的组织、所有者映射。Filter 在原有 IQueryable 上追加条件。缺少上下文、身份不符或无法唯一选出用途时必须拒绝访问。示例见[隔离商品仓储](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductRepository.cs)。
+
+[MandatoryExecutor](Authorization/MandatoryExecutor.cs) 由业务模块在宿主显式注册，指定应用、模块、资源、名称、允许的动作及附加行条件。宿主只使用同名已发布执行器。附加条件与公司和密级上限相交。配置后须向 Filter 和 Original 提供可信公司和密级表达式，向 Project、Create 和 RequireChange 提供对应值。缺少映射时拒绝该次访问。参见[强制策略](../../../../docs/iam/authorization/policy-engine.md#资源强制策略)。
+
+对继承资源使用 `FilterInherited`。传入子项和父项的原始受控查询、当前身份、子项用途、父项的组织与所有者属性及投影。框架核对清单的父资源与[本地关联键](../Nexus.Domain.Shared/README.md#逻辑资源声明)，使用相同动作和用途的父项范围与子项范围共同限制父项，再通过内连接排除孤立记录。配置主项强制策略时，向 FilterInherited 传入主项公司和密级表达式，投影时向 Project 提供主项对应值。子项直查也要从该入口进入。独立资源按各自用途使用 `Filter`，不能用父项权限替代。参见[隔离商品明细](../../../../docs/iam/authorization/data-permission.md#隔离商品明细与客户摘要)。
+
+写入也使用本次行授权快照。默认组织和有效组织集合由决策端提供，仓储将实际提交字段交给 `RowAuthorization.Create`。框架校验调用身份、用途、写入字段上限与目标行范围，再返回可信组织和所有者。缺少默认组织时禁止新增。参见[隔离商品写入](../../../../docs/iam/authorization/data-permission.md#隔离商品服务的写入执行)。
+
+对已有记录，`Original` 将具体动作的原行范围追加到查询。仓储在跟踪的实体上修改，用 `RequireChange` 传入可信旧归属、拟写归属与实际字段。普通编辑禁止变更归属。转移必须分别获得来源和目的地许可。删除只按原记录检查。持久化适配器须保留数据库并发条件，避免保存过期记录。
+
+[TaskAuthorization](Authorization/TaskAuthorization.cs) 通过受限发起关系或独立机器凭据启动任务，回调中通过 Current 读取本次快照。每次执行独立授权，退出后立即释放。业务执行器仍需取得具体操作用途的资源计划。参见[任务接入](../../../../docs/iam/authorization/task-identity.md)。
+
+## 异步导出
+
+使用 [ExportScope](Authorization/ExportScope.cs) 比较[已生成的导出结果](../../../../docs/iam/authorization/task-identity.md#异步导出)与当前可导出的范围。先调用 `RowAuthorization.Filter`，再调用 `Project`，每行传入独立的空字典 `exportMasks`。从实际导出的键取得掩码名称，明文对应 null。把可信的行键和版本、实际输出列及每列的掩码传给范围构造函数，和结果一起保存。字段省略与可见空值有不同含义。
+
+下载时先取得当前主体和独立授权快照。根据新的过滤与投影创建当前范围，再用 `current.Covers(original)` 判断是否允许完整交付。范围比较无法替代当前授权。调用方负责校验用户及来源、固定业务操作和资源用途、保护文件及元数据、维护行键的不可复用性。升级后同步重新构建调用投影方法的模块。

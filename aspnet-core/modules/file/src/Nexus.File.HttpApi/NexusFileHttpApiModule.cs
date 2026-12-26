@@ -19,6 +19,7 @@ public class NexusFileHttpApiModule : AbpModule
     {
         Configure<AbpExceptionHttpStatusCodeOptions>(options =>
         {
+            options.Map(FileAccessErrorCodes.ScopeDenied, HttpStatusCode.Forbidden);
             options.Map(FileSearchErrorCodes.Invalid, HttpStatusCode.BadRequest);
             options.Map(PreviewErrorCodes.Unsupported, HttpStatusCode.UnsupportedMediaType);
             options.Map(PreviewErrorCodes.TooLarge, HttpStatusCode.RequestEntityTooLarge);
@@ -28,6 +29,8 @@ public class NexusFileHttpApiModule : AbpModule
             options.Map(StorageErrorCodes.Invalid, HttpStatusCode.BadRequest);
             options.Map(StorageErrorCodes.Conflict, HttpStatusCode.Conflict);
             options.Map(StorageErrorCodes.Missing, HttpStatusCode.NotFound);
+            options.Map(UploadErrorCodes.SessionUnavailable, HttpStatusCode.ServiceUnavailable);
+            options.Map(FileTaskErrorCodes.Denied, HttpStatusCode.Forbidden);
             options.Map(FileTaskErrorCodes.Missing, HttpStatusCode.NotFound);
             options.Map(FileTaskErrorCodes.Conflict, HttpStatusCode.Conflict);
             options.Map(FileTaskErrorCodes.Invalid, HttpStatusCode.BadRequest);
@@ -57,6 +60,8 @@ public class NexusFileHttpApiModule : AbpModule
             options.Map(UploadErrorCodes.DefaultStorageUnavailable, HttpStatusCode.ServiceUnavailable);
             options.Map(UploadErrorCodes.UploadUnavailable, HttpStatusCode.ServiceUnavailable);
         });
+        context.Services.AddScoped<Nexus.File.Permissions.IFileEntry, FileEntry>();
+        context.Services.AddScoped<Nexus.File.Tasks.IFileBatchRequest, FileBatchRequest>();
         context.Services.AddNexusControllers<NexusFileHttpApiModule>();
     }
 }

@@ -1,0 +1,257 @@
+{
+  "manifest": {
+    "schemaVersion": "1.0",
+    "moduleVersion": "1.0.0",
+    "baseRevision": "0",
+    "features": [
+      {
+        "code": "Order.View",
+        "name": "查看订单"
+      }
+    ],
+    "resources": [
+      {
+        "code": "Order",
+        "name": "订单",
+        "classification": "controlled",
+        "organizationField": "factory",
+        "relations": [
+          "projectMember"
+        ],
+        "fields": [
+          {
+            "code": "department",
+            "type": "id",
+            "classification": "ordinary"
+          },
+          {
+            "code": "owner",
+            "type": "id",
+            "classification": "ordinary"
+          },
+          {
+            "code": "factory",
+            "type": "id",
+            "classification": "controlled",
+            "provider": "Factories"
+          },
+          {
+            "code": "phone",
+            "type": "string",
+            "classification": "sensitive",
+            "mask": "Phone"
+          }
+        ]
+      }
+    ],
+    "apis": [
+      {
+        "code": "Order.GetList",
+        "name": "订单列表",
+        "operation": "Order.List",
+        "mode": "feature",
+        "subjects": [
+          "user"
+        ],
+        "enabled": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/api/orders"
+          }
+        ],
+        "linkedFeatures": "Order.View",
+        "uses": [
+          {
+            "resource": "Order",
+            "action": "Read",
+            "purpose": "List",
+            "contributingFeatures": [
+              "Order.View"
+            ],
+            "fieldCeiling": {
+              "department": {
+                "read": "plain",
+                "permissions": []
+              },
+              "owner": {
+                "read": "plain",
+                "permissions": []
+              },
+              "phone": {
+                "read": "masked",
+                "mask": "Phone",
+                "permissions": []
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "providers": [
+      "Factories"
+    ],
+    "variables": [
+      "currentUser",
+      "assignment"
+    ]
+  },
+  "request": {
+    "schemaVersion": "1.0",
+    "application": "Sales",
+    "stage": "service",
+    "api": "Order.GetList",
+    "operation": "Order.List",
+    "revision": "r17",
+    "mode": "user",
+    "capabilities": [
+      "comparison",
+      "and",
+      "or",
+      "relation:projectMember",
+      "mask:Phone"
+    ]
+  },
+  "decision": {
+    "schemaVersion": "1.0",
+    "decisionId": "D51",
+    "revision": "r17",
+    "snapshot": "S105",
+    "stage": "service",
+    "api": "Order.GetList",
+    "operation": "Order.List",
+    "plans": [
+      {
+        "resource": "Order",
+        "action": "Read",
+        "purpose": "List",
+        "mandatory": {
+          "type": "all"
+        },
+        "bindings": {
+          "me": {
+            "type": "id",
+            "values": [
+              "U1"
+            ]
+          },
+          "plant": {
+            "type": "id",
+            "values": [
+              "F1"
+            ]
+          }
+        },
+        "branches": [
+          {
+            "id": "A1",
+            "condition": {
+              "type": "and",
+              "children": [
+                {
+                  "type": "comparison",
+                  "field": "factory",
+                  "operator": "eq",
+                  "binding": "plant"
+                },
+                {
+                  "type": "or",
+                  "children": [
+                    {
+                      "type": "comparison",
+                      "field": "owner",
+                      "operator": "eq",
+                      "binding": "me"
+                    },
+                    {
+                      "type": "relation",
+                      "name": "projectMember"
+                    }
+                  ]
+                }
+              ]
+            },
+            "fields": {
+              "phone": {
+                "read": "masked",
+                "mask": "Phone",
+                "permissions": []
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "projects": [
+    "P1"
+  ],
+  "rows": {
+    "V1": {
+      "factory": "F1",
+      "owner": "U1",
+      "projectId": "P2",
+      "phone": "13812345678",
+      "department": "D1"
+    },
+    "V2": {
+      "factory": "F1",
+      "owner": "U2",
+      "projectId": "P1",
+      "phone": "13812345678",
+      "department": "D1"
+    },
+    "V3": {
+      "factory": "F2",
+      "owner": "U1",
+      "projectId": "P1",
+      "phone": "13812345678",
+      "department": "D1"
+    },
+    "V4": {
+      "factory": "F1",
+      "owner": "U2",
+      "projectId": "P2",
+      "phone": "13812345678",
+      "department": "D1"
+    }
+  },
+  "expected": {
+    "V1": {
+      "owner": "U1",
+      "phone": "138****5678",
+      "department": "D1"
+    },
+    "V2": {
+      "owner": "U2",
+      "phone": "138****5678",
+      "department": "D1"
+    }
+  },
+  "comparisons": [
+    {"id": "V5", "fieldType": "id", "value": null, "condition": {"type": "comparison", "field": "sample", "operator": "ne", "binding": "input"}, "matches": false, "bindings": {"input": {"type": "id", "values": ["U1"]}}},
+    {"id": "V5", "fieldType": "id", "value": null, "condition": {"type": "comparison", "field": "sample", "operator": "isNull"}, "matches": true},
+    {"id": "V6", "fieldType": "id", "value": "u1", "condition": {"type": "comparison", "field": "sample", "operator": "eq", "binding": "input"}, "matches": false, "bindings": {"input": {"type": "id", "values": ["U1"]}}},
+    {"id": "V6", "fieldType": "id", "value": "U1", "condition": {"type": "comparison", "field": "sample", "operator": "in", "binding": "input"}, "matches": false, "bindings": {"input": {"type": "id", "values": []}}},
+    {"id": "V7", "fieldType": "decimal", "value": "1.00", "condition": {"type": "comparison", "field": "sample", "operator": "eq", "binding": "input"}, "matches": true, "bindings": {"input": {"type": "decimal", "values": ["1.0"]}}},
+    {"id": "V7", "fieldType": "decimal", "value": "9007199254740993", "condition": {"type": "comparison", "field": "sample", "operator": "eq", "binding": "input"}, "matches": false, "bindings": {"input": {"type": "decimal", "values": ["9007199254740992"]}}},
+    {"id": "V8", "fieldType": "instant", "value": "2026-12-25T08:00:00+08:00", "condition": {"type": "comparison", "field": "sample", "operator": "eq", "binding": "input"}, "matches": true, "bindings": {"input": {"type": "instant", "values": ["2026-12-25T00:00:00Z"]}}}
+  ],
+  "rejections": [
+    {"path": ["decision", "plans", 0, "branches", 0, "fields", "phone"], "value": {"read": "masked", "permissions": []}},
+    {"path": ["decision", "plans", 0, "branches", 0, "condition", "children", 1, "children", 0, "operator"], "value": "like"},
+    {"path": ["decision", "plans", 0, "branches", 0, "condition", "children"], "value": []},
+    {"path": ["decision", "plans", 0, "branches", 0, "condition", "children", 1, "children", 1, "name"], "value": "unknown"},
+    {"path": ["decision", "plans", 0, "branches", 0, "condition", "children", 1, "children", 0, "field"], "value": "unmapped"},
+    {"path": ["decision", "plans", 0, "bindings", "me", "type"], "value": "string"},
+    {"path": ["decision", "plans", 0, "branches", 0, "condition", "children", 1, "children", 0, "binding"], "value": "missing"},
+    {"path": ["decision", "plans", 0, "bindings", "me", "values"], "value": []},
+    {"path": ["request", "capabilities"], "value": ["comparison", "and", "or", "mask:Phone"]},
+    {"path": ["request", "capabilities"], "value": ["comparison", "and", "or", "relation:projectMember"]},
+    {"path": ["manifest", "resources", 0, "relations"], "value": []},
+    {"path": ["decision", "schemaVersion"], "value": "2.0"},
+    {"path": ["decision", "plans", 0, "purpose"], "value": "Detail"},
+    {"path": ["decision", "plans", 0, "branches", 0, "fields", "phone", "read"], "value": "plain"},
+    {"path": ["decision", "plans", 0, "mandatory"], "value": {"type": "or", "children": [{"type": "all"}, {"type": "unknown"}]}}
+  ]
+}

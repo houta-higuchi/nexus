@@ -29,7 +29,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Application.Contracts](../../framework/src/Nexus.Application.Contracts/Nexus.Application.Contracts.csproj) | Nexus.Domain.Shared |
 | [Nexus.AspNetCore](../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj) | Nexus.HttpClients, Nexus.Observability |
 | [Nexus.BackgroundWorkers](../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj) | Nexus.Observability |
-| [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.Redis |
+| [Nexus.Bff](../../framework/src/Nexus.Bff/Nexus.Bff.csproj) | Nexus.HttpClients, Nexus.Redis |
 | [Nexus.Configuration.Nacos](../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj) | 无 |
 | [Nexus.Core](../../framework/src/Nexus.Core/Nexus.Core.csproj) | 无 |
 | [Nexus.DataProtection](../../framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj) | 无 |
@@ -58,8 +58,8 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.AuthServer](../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj) | Nexus.AspNetCore, Nexus.Configuration.Nacos, Nexus.Core, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore |
 | [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.File.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
 | [Nexus.File.HttpApi.Host](../../services/src/Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.HttpApi, Nexus.File.Storage |
-| [Nexus.File.Worker](../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj) | Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.Storage, Nexus.Observability |
-| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
+| [Nexus.File.Worker](../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj) | Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.Storage, Nexus.HttpClients, Nexus.Observability |
+| [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
 
 ## 自动检查
 

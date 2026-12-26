@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/iam/authorization/policy-vectors.json" Link="TestData/policy-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/iam/authorization/user-profiles.json" Link="TestData/user-profiles.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestData/product-manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestData/Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="../../../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <ProjectReference Include="../../../../framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />

@@ -40,6 +40,8 @@ public static class FileHost
             client.Timeout = Timeout.InfiniteTimeSpan;
         }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
             new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
+        builder.Services.AddAuthorizationClient<Nexus.File.Tasks.BatchAuthorization>(
+            "FileAuthorization", builder.Configuration["File:Authorization:Authority"]);
         configure?.Invoke(builder.WebHost);
         await builder.AddApplicationAsync<NexusFileHttpApiHostModule>();
         var app = builder.Build();

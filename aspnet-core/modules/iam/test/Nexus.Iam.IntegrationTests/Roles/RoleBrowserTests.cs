@@ -38,7 +38,21 @@ public class RoleBrowserTests
         await page.GetByPlaceholder("角色名称").FillAsync("BrowserViewer");
         await page.GetByText("File.Access", new() { Exact = true }).Last.ClickAsync();
         await page.Locator(".ant-modal .ant-btn-primary").ClickAsync();
-        await Expect(page.GetByText("BrowserViewer")).ToBeVisibleAsync();
+        await Expect(page.GetByText("BrowserViewer")).ToBeVisibleAsync(new() { Timeout = 30000 });
+        var own = page.Locator("tr").Filter(new() { HasText = "Reader" });
+        await own.Locator("button.ant-btn-link").First.ClickAsync();
+        var modal = page.Locator(".ant-modal:visible");
+        await modal.GetByText("IAM.Users", new() { Exact = true }).ClickAsync();
+        var denied = await page.RunAndWaitForResponseAsync(
+            () => modal.Locator(".ant-btn-primary").ClickAsync(),
+            response => response.Request.Method == "PUT" && response.Url.Contains("/api/iam/roles/"));
+        Assert.Equal(403, denied.Status);
+        await Expect(modal.GetByText("无权执行该操作")).ToBeVisibleAsync();
+        await modal.Locator(".ant-modal-close").ClickAsync();
+        await page.ReloadAsync();
+        await Expect(own).ToContainTextAsync("IAM.Roles", new() { Timeout = 30000 });
+        await Expect(own).Not.ToContainTextAsync("IAM.Users");
+        Assert.Equal(403, (await context.APIRequest.GetAsync(site.Home + "api/iam/users")).Status);
         var revoked = await page.EvaluateAsync<int>("""
             async () => {
                 const roles = await (await fetch('/api/iam/roles')).json();
@@ -55,7 +69,7 @@ public class RoleBrowserTests
         await page.GetByRole(AriaRole.Button, new() { Name = "新增角色" }).ClickAsync();
         await page.GetByPlaceholder("角色名称").FillAsync("Denied");
         await page.Locator(".ant-modal .ant-btn-primary").ClickAsync();
-        await Expect(page.GetByText("无权执行该操作")).ToBeVisibleAsync();
+        await Expect(page.GetByText("无权执行该操作")).ToBeVisibleAsync(new() { Timeout = 30000 });
         await site.StopRedisAsync();
         Assert.Equal(503, (await context.APIRequest.GetAsync(site.Home + "api/iam/roles")).Status);
     }

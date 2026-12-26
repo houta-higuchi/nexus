@@ -39,7 +39,8 @@ public static class WebGateway
             builder.Services.TryAddSingleton<IForwarderHttpClientFactory, ApiForwarderFactory>();
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusWebGatewayModule>();
-        builder.AddBff(site);
+        var machine = config[site + ":MachineAuthority"] != null;
+        if (!machine) builder.AddBff(site);
         builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
         {
             var issuer = new Uri(options.Authority!);
@@ -56,7 +57,12 @@ public static class WebGateway
         });
         var app = builder.Build();
         await app.InitializeApplicationAsync();
-        app.UseMiddleware<GatewayRequestMiddleware>(home);
+        app.UseMiddleware<GatewayRequestMiddleware>(home, machine);
+        if (machine)
+        {
+            app.MapMachineGateway(site);
+            return app;
+        }
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseAuthentication();
@@ -68,8 +74,7 @@ public static class WebGateway
             app.MapGet("/bff/user/workbench", (HttpContext ctx) =>
             {
                 var user = (JsonElement)ctx.Items["user"]!;
-                var grants = user.GetProperty("permissions").EnumerateArray();
-                if (!grants.Any(g => g.GetString() == "File.Workbench")) return Results.StatusCode(403);
+                if (ctx.Items["File.Workbench"] is not true) return Results.StatusCode(403);
                 return Results.Ok(new { username = user.GetProperty("userName") });
             });
         }
