@@ -38,7 +38,7 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
         row.GetProperty("mandatory").GetProperty("type").GetString()!);
 
     private List<(Guid? Organization, string Purpose, bool Create, bool Revoke)> Management(
-        JsonElement decision, Guid file, Guid? version)
+        JsonElement decision, Guid file, Guid? version, bool optional = false)
     {
         var matches = new List<(Guid?, string, bool, bool)>();
         var principal = decision.TryGetProperty("subject", out var subject) ? subject : decision;
@@ -64,7 +64,7 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
                             Hint(version.HasValue ? "File.VersionGrant.Revoke" : "File.VersionGrant.RevokeAll")));
             }
         }
-        if (matches.Count == 0) throw new VersionGrantFailure(404);
+        if (!optional && matches.Count == 0) throw new VersionGrantFailure(404);
         return matches;
     }
 
@@ -114,9 +114,16 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
     }
 
     [UnitOfWork(true)]
-    public virtual async Task RevokeAsync(Guid fileId, Guid versionId, Guid grantId, CancellationToken ct)
+    public virtual Task RevokeAllAsync(Guid fileId, Guid grantId, CancellationToken ct) =>
+        RevokeGrantAsync(fileId, null, grantId, "File.VersionGrant.RevokeAll", ct);
+
+    [UnitOfWork(true)]
+    public virtual Task RevokeAsync(Guid fileId, Guid versionId, Guid grantId, CancellationToken ct) =>
+        RevokeGrantAsync(fileId, versionId, grantId, "File.VersionGrant.Revoke", ct);
+
+    private async Task RevokeGrantAsync(Guid fileId, Guid? versionId, Guid grantId, string operation, CancellationToken ct)
     {
-        var decision = request.Require(fileId, versionId, "File.VersionGrant.Revoke", grantId);
+        var decision = request.Require(fileId, versionId, operation, grantId);
         var ranges = Management(decision, fileId, versionId);
         if (!await grants.ExistsAsync(fileId, versionId, true, ct)) throw new VersionGrantFailure(404);
         foreach (var group in ranges.GroupBy(m => m.Organization))
@@ -124,11 +131,78 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
             var purposes = group.Select(m => m.Purpose).Distinct().ToArray();
             var row = (await grants.ListAsync(fileId, versionId, group.Key, purposes, grantId, ct)).SingleOrDefault();
             if (row == null) continue;
-            row.Revoke(decision.GetProperty("subjectId").GetGuid(), clock.Now);
+            row.Revoke((decision.TryGetProperty("subject", out var subject) ? subject : decision).GetProperty("subjectId").GetGuid(), clock.Now);
             Audit(decision, fileId, versionId, grantId, row.Purpose);
             return;
         }
         throw new VersionGrantFailure(404);
+    }
+
+    private static GrantSourceDto Source(VersionGrant row, bool revoke) =>
+        new GrantSourceDto(row.Id, row.RoleId, row.OrganizationId, row.Purpose, revoke, row.Principal, row.VersionScope);
+
+    private bool CanInspect(JsonElement decision, Guid file, Guid version, string? purpose)
+    {
+        foreach (var row in decision.GetProperty("subject").GetProperty("assignments").EnumerateArray())
+        {
+            if (row.GetProperty("organizationId").ValueKind != JsonValueKind.Null ||
+                purpose == null && (!row.TryGetProperty("previewOperations", out var hints) ||
+                    !hints.EnumerateArray().Any(x => x.GetString() == "File.VersionGrant.Remaining"))) continue;
+            foreach (var range in settings.GetSection("File:Authorization:GrantInspectors").GetChildren())
+            {
+                if (range["Scope"] != "global" || range["OrganizationId"] != null || range["AllOrganizations"] != "true" ||
+                    !Guid.TryParse(range["RoleId"], out var role) || role != row.GetProperty("roleId").GetGuid() ||
+                    !Guid.TryParse(range["FileId"], out var f) || f != file ||
+                    !Guid.TryParse(range["VersionId"], out var v) || v != version) continue;
+                if (range.GetSection("Purposes").GetChildren().Any(p =>
+                    p.Value is "qa" or "preview" or "download" && (purpose == null || purpose == p.Value))) return true;
+            }
+        }
+        return false;
+    }
+
+    public virtual async Task<GrantSourcesDto> SourcesAsync(Guid fileId, Guid versionId, CancellationToken ct)
+    {
+        var decision = request.Require(fileId, versionId, "File.VersionGrant.Sources");
+        var items = new List<GrantSourceDto>();
+        var actions = new List<string>();
+        var visible = false;
+        foreach (var version in new Guid?[] { versionId, null })
+        {
+            var ranges = Management(decision, fileId, version, optional: true);
+            if (ranges.Count == 0) continue;
+            visible = true;
+            if (!version.HasValue && ranges.Any(m => m.Create)) actions.Add("GrantAll");
+            foreach (var group in ranges.GroupBy(m => m.Organization))
+            {
+                var purposes = group.Select(m => m.Purpose).Distinct().ToArray();
+                foreach (var row in await grants.ListAsync(fileId, version, group.Key, purposes, null, ct))
+                    items.Add(Source(row, !version.HasValue && group.Any(m => m.Revoke && m.Purpose == row.Purpose)));
+            }
+        }
+        if (CanInspect(decision, fileId, versionId, null)) actions.Add("Remaining");
+        if (!visible && actions.Count == 0 || !await grants.ExistsAsync(fileId, versionId, false, ct))
+            throw new VersionGrantFailure(404);
+        Audit(decision, fileId, versionId);
+        return new GrantSourcesDto(items.ToArray(), actions.ToArray());
+    }
+
+    [UnitOfWork(true, System.Data.IsolationLevel.RepeatableRead)]
+    public virtual async Task<RemainingAccessDto> RemainingAsync(Guid fileId, Guid versionId, InspectGrantInput input, CancellationToken ct)
+    {
+        var decision = request.Require(fileId, versionId, "File.VersionGrant.Remaining", input: input);
+        if (!CanInspect(decision, fileId, versionId, input.Purpose) ||
+            !await grants.ExistsAsync(fileId, versionId, false, ct)) throw new VersionGrantFailure(404);
+        var sources = new Dictionary<Guid, GrantSourceDto>();
+        foreach (var assignment in decision.GetProperty("inspectedAssignments").EnumerateArray().Select(Assignment))
+        {
+            var matches = await grants.MatchAsync(fileId, versionId, assignment.RoleId, assignment.OrganizationId,
+                input.Purpose, "user", ct);
+            foreach (var row in matches)
+                if (row.Allows(fileId, versionId, input.Purpose, [assignment])) sources.TryAdd(row.Id, Source(row, false));
+        }
+        Audit(decision, fileId, versionId, purpose: input.Purpose);
+        return new RemainingAccessDto(sources.Values.ToArray());
     }
 
     public virtual Task PreviewAsync(Guid fileId, Guid versionId, CancellationToken ct) =>

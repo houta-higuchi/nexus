@@ -162,3 +162,59 @@ test('清除旧查询，丢弃迟到响应，提示不完整时禁用写入', as
   assert.equal(await button(page, '授予许可').count(), 0);
   assert.equal(await page.getByText(target.roleId).count(), 0);
 });
+
+test('整件授权需确认未来版本，撤回后按原用户和用途重查剩余来源', async t => {
+  const sources = path.replace('/grants', '/grant-sources');
+  const remaining = path.replace('/grants', '/remaining-access');
+  const grants = '/api/file/files/' + fileId + '/grants';
+  const person = 'e1514517-e4cb-4b97-a688-f9c959440e8d';
+  const writes = [];
+  let active = false;
+  const page = await openGrants(t, request => {
+    const endpoint = new URL(request.url()).pathname;
+    const source = { ...grant, principal: 'user', versionScope: 'wholeFile', canRevoke: true };
+    if (endpoint === path) return { json: { items: [], canCreate: false } };
+    if (endpoint === sources) return { json: { items: active ? [source] : [], allowedActions: ['GrantAll', 'Remaining'] } };
+    writes.push([request.method(), endpoint, request.postData() ? request.postDataJSON() : null]);
+    if (endpoint === remaining) return { json: { allowed: active, sources: active ? [{ ...source, canRevoke: false }] : [] } };
+    active = request.method() === 'POST';
+    return { status: 204 };
+  }, ['File.Access', 'File.VersionGrant.List', 'File.VersionGrant.Sources']);
+  await query(page);
+  await button(page, '授予整个文件').click();
+  const dialog = page.getByRole('dialog');
+  await button(dialog, '确认授予').click({ trial: true });
+  await dialog.getByPlaceholder('角色 UUID').fill(target.roleId);
+  await dialog.getByPlaceholder('授权组织 UUID').fill(target.organizationId);
+  await dialog.getByText('AI 问答', { exact: true }).click();
+  await button(dialog, '确认授予').click();
+  await dialog.getByText('请确认授权覆盖历史、当前和未来版本。').waitFor();
+  assert.deepEqual(writes, []);
+  await dialog.getByText('我确认覆盖该文件的历史、当前和未来版本').click();
+  await button(dialog, '确认授予').click();
+  await page.getByText('整个文件', { exact: true }).waitFor();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByText('整个文件', { exact: true }).waitFor({ timeout: 90_000 });
+  await page.getByPlaceholder('用户 UUID').fill(person);
+  await button(page, '查询余权').click();
+  await page.getByText('当前有站点资格', { exact: true }).waitFor();
+  await button(page, '撤回许可').click();
+  await button(page, '确认撤回').click();
+  await page.getByText('当前无站点资格', { exact: true }).waitFor();
+  const inspect = ['POST', remaining, { userId: person, purpose: 'qa' }];
+  assert.deepEqual(writes, [['POST', grants, { ...target, versionScope: 'wholeFile' }], inspect,
+    ['DELETE', grants + '/' + grant.grantId, null], inspect]);
+});
+
+test('只授予来源查看的管理员仅能看到可管记录，不能撤销或调查用户', async t => {
+  const page = await openGrants(t, request => {
+    assert.equal(new URL(request.url()).pathname, path.replace('/grants', '/grant-sources'));
+    assert.equal(request.method(), 'GET');
+    return { json: { items: [{ ...grant, principal: 'user', versionScope: 'fixed' }], allowedActions: [] } };
+  }, ['File.Access', 'File.VersionGrant.Sources']);
+  await query(page);
+  await page.getByText(target.roleId, { exact: true }).waitFor();
+  for (const action of ['授予许可', '授予整个文件', '撤回许可', '查询余权']) {
+    assert.equal(await button(page, action).count(), 0);
+  }
+});

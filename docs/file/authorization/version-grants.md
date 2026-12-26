@@ -2,7 +2,11 @@
 
 用户已批准按评审稿实施并验证，记录见 [File 0004](changes/0004-version-grants-implementation.md) 和 [IAM 0146](../../iam/authorization/changes/0146-file-version-implementation.md)。两份 OpenAPI 均保留提交评审时的文件路径。
 
-仅限 [01](../../../.scratch/ai-file-qa/issues/01-version-grants.md) 验收，适用 [File 评审范围](version-grants-review.md)。[File 契约](version-grants.draft.yaml)与 [IAM 决策](../../iam/authorization/file-version-decisions.draft.yaml)仅核验当前资格，不提供内容。[索引专机同版读取](index-machine.md)使用独立受控操作。跨服务委派、任务与实际预览下载分别验收。
+本文记录的基线仅限 [01](../../../.scratch/ai-file-qa/issues/01-version-grants.md) 验收，适用 [File 评审范围](version-grants-review.md)。[File 契约](version-grants.draft.yaml)与 [IAM 决策](../../iam/authorization/file-version-decisions.draft.yaml)仅核验当前资格，不提供内容。跨服务委派、机器收录、任务与实际预览下载沿用[联合批准范围](../../ai/assistant/changes/0073-file-qa-approval.md)逐票验证。
+
+[工单 03](whole-grants.md)在站点资格核验时同时匹配指定版和整个文件的有效许可。原列表及撤销接口只处理指定版的用户和索引许可。
+
+[索引专机同版读取](index-machine.md)使用独立的受控操作。
 
 ## 启用顺序
 
