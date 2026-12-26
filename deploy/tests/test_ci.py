@@ -197,3 +197,50 @@ class GateTests(unittest.TestCase):
                         redirect_stderr(StringIO()), redirect_stdout(StringIO()):
                     self.assertEqual(1 if error else 0, ci.main())
                 self.assertEqual("deliver=true\n" if delivered else "", output.read_text())
+
+    def test_staging_result_distinguishes_confirmation_failure_and_skip(self):
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("\n  staging-result:\n", workflow)
+        header, jobs = workflow.split("\njobs:\n")
+        verify, jobs = jobs.split("\n  deploy:\n")
+        deploy, report = jobs.split("\n  staging-result:\n")
+        self.assertNotIn("concurrency:", header)
+        self.assertIn("github.ref == 'refs/heads/staging' && github.sha || github.event.pull_request.number || github.ref", verify)
+        self.assertIn("cancel-in-progress: true", verify)
+        self.assertIn("cancel-in-progress: false", deploy)
+        self.assertIn("needs: [verify, deploy]", report)
+        self.assertIn("always()", report)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/staging'", report)
+        self.assertIn("permissions: {}", report)
+        self.assertNotIn("secrets.", report)
+        self.assertNotIn("uses:", report)
+        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "confirmed=$SOURCE"'))
+        shell = textwrap.dedent(report.split("run: |\n")[1])
+        sha = "a" * 40
+        cases = [
+            ("success", "true", "success", sha, "部署成功", "notice"),
+            ("success", "true", "success", "b"*40, "版本未确认", "error"),
+            ("success", "true", "failure", "", "部署失败", "error"),
+            ("success", "true", "skipped", "", "部署未执行", "error"),
+            ("failure", "", "skipped", "", "验证或打包失败", "error"),
+            ("success", "", "skipped", "", "跳过部署", "notice"),
+            ("cancelled", "", "skipped", "", "已取消", "notice"),
+        ]
+        for check, expected, delivery, confirmed, message, level in cases:
+            with self.subTest(message=message), TemporaryDirectory() as tmp:
+                summary = Path(tmp) / "summary"
+                env = dict(GITHUB_SHA=sha, GITHUB_STEP_SUMMARY=str(summary), VERIFY=check,
+                           EXPECTED=expected, DEPLOY=delivery, CONFIRMED=confirmed,
+                           GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="test/project",
+                           GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", PRIVATE_KEY="confidential")
+                proc = subprocess.run(["bash", "-eu", "-c", shell], env=env, text=True, capture_output=True)
+                self.assertEqual(level == "error", proc.returncode != 0, proc.stderr)
+                self.assertIn("::" + level + "::", proc.stdout)
+                self.assertIn(message, proc.stdout)
+                text = summary.read_text()
+                self.assertIn(message, text)
+                self.assertIn(sha, text)
+                self.assertIn("https://github.com/test/project/actions/runs/42/attempts/2", text)
+                self.assertNotIn("confidential", text + proc.stdout + proc.stderr)

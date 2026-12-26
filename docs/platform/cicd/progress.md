@@ -1,8 +1,10 @@
 # Cloud Dev 工单进度
 
+**当前交付目标**　代码通过 PR 合并到 `staging` 后自动部署，在 [GitHub Actions](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 提示成功或失败。见[部署结果说明](changes/0028-staging-result.md)。下表保留原工单的完整范围和证据，超出当前目标的工作暂缓。
+
 **2026-12-26 验收调整**　[取消独立双机安装演练](changes/0016-acceptance.md)。笔记本只用于开发和功能验收，不要求本地模拟完整链路。首次实际部署在上海 A、B 上分阶段完成安装验收。
 
-上海 A、B 已完成受控私有首发，随后通过 [GitHub Actions 合并发布](changes/0027-staging-transfer.md)将 staging 更新至 `e216c45d`。三个站点、六个常驻业务进程、迁移任务均已实际运行。[受控私有首发记录](changes/0020-private-delivery.md)区分主机实测、应用验证与当时尚未启用的托管和公网阶段。没有推送 main、写 GHCR、开放公网或申请云资源。Mac 可用[受控访问入口](../../../deploy/open-private.command)，参见[交接复核](changes/0021-private-access.md)。
+上海 A、B 已完成受控私有首发，随后通过 [GitHub Actions 合并发布](changes/0027-staging-transfer.md)首次将 staging 更新至 `e216c45d`。三个站点、六个常驻业务进程、迁移任务均已实际运行。[受控私有首发记录](changes/0020-private-delivery.md)区分主机实测、应用验证与当时尚未启用的托管和公网阶段。没有推送 main、写 GHCR、开放公网或申请云资源。Mac 可用[受控访问入口](../../../deploy/open-private.command)，参见[交接复核](changes/0021-private-access.md)。
 
 | 工单 | 结果 | 已验证范围和缺项 |
 | --- | --- | --- |

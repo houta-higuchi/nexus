@@ -59,6 +59,8 @@ python3 -m unittest discover -s deploy/tests -v
 
 ## GitHub 合并与交付
 
+将代码通过 PR 合并到 `staging` 后，在 [GitHub Actions 的 staging 运行列表](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 打开对应提交，查看「staging 部署结果」。运行摘要与注解显示结论、提交和详情链接。验证或打包失败时查看 verify，交付或确认失败时查看 deploy。仅当部署作业成功且服务器回读的运行版本与本次提交相同，才显示「部署成功」。失败或取消后需先查实际运行版本。无需配置额外通知密钥。开发分支可取消过期验证。staging 按提交分组，避免紧随其后的文档合并取消代码发布。部署串行执行。
+
 [工作流](../.github/workflows/ci.yml)保留开发分支和 PR 的只读检查。PR 合并到 `staging` 后，由该分支的 push 事件按实际更新前后的 SHA 重新验证。运行器只读查询 GitHub，核对关联 PR 的目标仓库、分支、已合并时间和合并 SHA。检查报告的 stagingMerge 记录判定。部署环境仍只接受 staging 分支。直接推送到 staging、仅关闭 PR、合并到 main、定时和手动验证都不交付。纯说明文档变更仅检查文档。其他合并验证三站、.NET、浏览器、部署工具与受影响专项。未通过时保留失败报告，不上传候选包。查看 verification 制品的 report.json，trx.failures 列出失败方法、异常类别与源码行号。失败时 trx.browserErrors 汇总浏览器网络码，包含测试中的预期拒绝场景。公开报告不保留原始 TRX、参数值或异常正文。
 
 在 GitHub Actions 对应运行的 Artifacts 中下载 `staging-<合并 SHA>-<运行 ID>-<尝试次数>`。保留七天，解压后使用 `sha256sum --check SHA256SUMS` 核对压缩包。commit 记录源码提交，built.json 记录九项制品摘要，delivery.tar.gz 包含三站静态包和六种 Linux 镜像。公开制品不得包含私有接入表和部署密钥。校验和用于传输核对，激活仍需独立验签。发布作业通过 staging 环境取得专用密钥。只接受合并后的实际提交，使用独立运行器下载同一次运行的制品、核对分支头后签名，向 B 的固定 SSH 入口提交。执行端无服务器管理权限。开发分支、未合并 PR 和手动验证都不能调用发布作业。

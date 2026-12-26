@@ -10,16 +10,17 @@ on:
 
 permissions:
   contents: read
-concurrency:
-  group: verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 jobs:
   verify:
+    concurrency:
+      group: verify-${{ github.event_name }}-${{ github.ref == 'refs/heads/staging' && github.sha || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      expected: ${{ steps.checks.outputs.deliver }}
       artifact: ${{ steps.delivery.outputs.artifact-id }}
       source: ${{ steps.package.outputs.source }}
     runs-on: ubuntu-24.04
@@ -126,6 +127,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: staging
+    outputs:
+      confirmed: ${{ steps.activate.outputs.confirmed }}
     permissions:
       contents: read
       actions: read
@@ -149,6 +152,7 @@ jobs:
           test "$(sha256sum delivery.tar.gz)" = "$(cat SHA256SUMS)"
           jq -e 'type == "object" and length == 9' built.json >/dev/null
       - name: Sign, activate and confirm the running release
+        id: activate
         working-directory: candidate
         env:
           SOURCE: ${{ needs.verify.outputs.source }}
@@ -191,4 +195,46 @@ jobs:
           unset url
           test "$receipt" = "active=$SOURCE"
           "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
-          echo "Verified staging deployment of $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+          echo "confirmed=$SOURCE" >> "$GITHUB_OUTPUT"
+
+  staging-result:
+    name: staging 部署结果
+    needs: [verify, deploy]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/staging' && !github.event.deleted
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: 发布结果摘要
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          EXPECTED: ${{ needs.verify.outputs.expected }}
+          DEPLOY: ${{ needs.deploy.result }}
+          CONFIRMED: ${{ needs.deploy.outputs.confirmed }}
+        run: |
+          set -euo pipefail
+          level=notice
+          if [[ "$VERIFY" == cancelled || "$DEPLOY" == cancelled ]]; then
+            message="本次运行已取消，未确认新版本"
+          elif [[ "$VERIFY" != success ]]; then
+            level=error
+            message="验证或打包失败，未进入部署"
+          elif [[ "$DEPLOY" == skipped && "$EXPECTED" != true ]]; then
+            message="跳过部署，本次没有需要发布的合并变更"
+          elif [[ "$DEPLOY" == skipped ]]; then
+            level=error
+            message="部署未执行，请检查制品和发布条件"
+          elif [[ "$DEPLOY" != success ]]; then
+            level=error
+            message="部署失败，请查看 deploy 作业"
+          elif [[ "$CONFIRMED" != "$GITHUB_SHA" ]]; then
+            level=error
+            message="服务器版本未确认，请核对运行版本"
+          else
+            message="部署成功，服务器已确认运行此版本"
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          echo "::$level::staging · $message (${GITHUB_SHA:0:8})"
+          printf '## staging · %s\n\n提交 \x60%s\x60 · [查看运行详情](%s)\n' \
+            "$message" "$GITHUB_SHA" "$url" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$level" != error ]]
