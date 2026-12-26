@@ -208,6 +208,7 @@ VALIDATION = (
     "nodejs/packages/agent-runtime/test/crash-reader.mjs",
     "nodejs/packages/agent-runtime/test/resume.test.mjs",
     "nodejs/packages/file-access/test/access.test.mjs",
+    "nodejs/packages/file-access/test/iam-host.mjs",
     "nodejs/packages/file-access/test/iam.test.mjs",
     "nodejs/probes/document-retrieval/retrieval.test.ts",
     "nodejs/scripts/check-deps.mjs",

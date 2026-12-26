@@ -33,12 +33,54 @@ public sealed class DelegatedCallTests : IAsyncLifetime
     private Guid actor;
     private Guid service;
     private string gatewayCredential = null!;
+    private string source = null!;
+    private string secret = null!;
     private string machine = null!;
     private string independent = null!;
     private DelegatedRead quality = null!;
 
     public DelegatedCallTests()
     {
+    }
+
+    [NodeFileAccessFact]
+    public async Task Node_delegation_requires_both_grants_and_is_checked_again_at_the_record()
+    {
+        using var auth = fixture.Auth();
+        machine = (await NodeFileAccess.CallAsync(auth, "machineToken",
+            new { clientId = "quality-service", secret, targetApplication = "File" }, new { })).GetString()!;
+        var config = new
+        {
+            credential = source, application = "File", api = "Attachment.Download", operation = "Attachment.Read",
+            revision = "r1", resource = "Attachment", purpose = "Report", field = "content"
+        };
+        Task<JsonElement> IssueFromNodeAsync(Guid record, Guid subject, HttpStatusCode expected = HttpStatusCode.OK) =>
+            NodeFileAccess.CallAsync(iam, "delegatedRead", config, new
+            {
+                actor = subject, record, userToken = user.DefaultRequestHeaders.Authorization!.Parameter,
+                machineToken = machine
+            }, expected);
+
+        var grant = await IssueFromNodeAsync(report, actor);
+        Assert.Equal(actor, grant.GetProperty("actor").GetGuid());
+        var proof = grant.GetProperty("proof").GetString();
+        using var own = await ReceiveAsync(report, proof);
+        Assert.Equal("质量合格", await own.EnsureSuccessStatusCode().Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ReceiveAsync(other, proof)).StatusCode);
+        var foreign = await IssueFromNodeAsync(other, actor);
+        Assert.Equal(HttpStatusCode.NotFound, (await ReceiveAsync(other, foreign.GetProperty("proof").GetString())).StatusCode);
+        Assert.Equal("unavailable", (await IssueFromNodeAsync(report, Guid.NewGuid())).GetString());
+
+        foreach (var role in new[] { service, reader })
+        {
+            var pending = await IssueFromNodeAsync(report, actor);
+            await ScopeAsync(role, null);
+            using var revoked = await ReceiveAsync(report, pending.GetProperty("proof").GetString());
+            Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+            Assert.DoesNotContain("质量合格", await revoked.Content.ReadAsStringAsync());
+            Assert.Equal(JsonValueKind.Null, (await IssueFromNodeAsync(report, actor, HttpStatusCode.Forbidden)).ValueKind);
+            await ScopeAsync(role, role == service ? "all" : "self");
+        }
     }
 
     [Fact]
@@ -304,7 +346,7 @@ public sealed class DelegatedCallTests : IAsyncLifetime
         gatewayCredential = GatewayLogin.ConfigureCredential(fixture.Settings);
         independent = Executor("independent");
         fixture.Settings["Authorization:MachineExecutors:independent:Delegation"] = null;
-        var source = Executor("quality");
+        source = Executor("quality");
         var destination = Executor("attachments");
         const string binding = "Authorization:Delegations:reports:";
         fixture.Settings[binding + "Source"] = "quality";
@@ -356,7 +398,7 @@ public sealed class DelegatedCallTests : IAsyncLifetime
             .Single(r => r.GetProperty("name").GetString() == "Reports").GetProperty("id").GetGuid();
         await ScopeAsync(reader, "self");
         await ScopeAsync(service, "all");
-        var secret = await SecretAsync(await admin.PostAsJsonAsync("/api/iam/machines", new
+        secret = await SecretAsync(await admin.PostAsJsonAsync("/api/iam/machines", new
         {
             name = "质检服务", clientId = "quality-service", kind = "service", application = "IAM", enabled = true,
             roleIds = new[] { service }

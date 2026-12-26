@@ -19,6 +19,67 @@ public sealed class TaskIdentityTests
     {
     }
 
+    [NodeFileAccessFact]
+    public async Task Node_checks_the_protected_task_relation_on_dispatch_and_after_revocation()
+    {
+        await using var fixture = new AdminFixture();
+        var source = Executor(fixture, "submit", "service");
+        var worker = Executor(fixture, "worker", "task");
+        using var admin = await StartAsync(fixture);
+        using var user = (await fixture.LoginAsync()).Api;
+        using var iam = Authority(fixture);
+        var actor = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=reader"))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        var taskId = Guid.NewGuid();
+        var config = new { credential = source, application = "IAM", api = "Jobs.Run", operation = "Jobs.Generate", revision = "r1" };
+        Task<JsonElement> SubmitAsync(HttpStatusCode status) => NodeFileAccess.CallAsync(iam, "taskSubmitter", config,
+            new { taskId, userToken = user.DefaultRequestHeaders.Authorization!.Parameter }, status);
+
+        var task = await SubmitAsync(HttpStatusCode.OK);
+        Assert.Equal(actor, task.GetProperty("actor").GetGuid());
+        Assert.Equal(taskId, task.GetProperty("taskId").GetGuid());
+        var proof = task.GetProperty("proof").GetString();
+        Assert.False(string.IsNullOrEmpty(proof));
+        Task<JsonElement> ExecuteAsync(object record, HttpStatusCode status) =>
+            NodeFileAccess.CallAsync(iam, "taskExecutor", config with { credential = worker }, record, status);
+
+        var current = await ExecuteAsync(task, HttpStatusCode.OK);
+        Assert.Equal(actor, current.GetProperty("actor").GetGuid());
+        Assert.Equal(taskId, current.GetProperty("taskId").GetGuid());
+        Assert.False(current.TryGetProperty("proof", out _));
+        var wrongTask = new { actor, taskId = Guid.NewGuid(), proof };
+        var bareId = new { actor, taskId, proof = actor };
+        Assert.Equal(JsonValueKind.Null, (await ExecuteAsync(wrongTask, HttpStatusCode.Unauthorized)).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await ExecuteAsync(bareId, HttpStatusCode.Unauthorized)).ValueKind);
+        var wrongActor = new { actor = Guid.NewGuid(), taskId, proof };
+        Assert.Equal("unavailable", (await ExecuteAsync(wrongActor, HttpStatusCode.OK)).GetString());
+
+        async Task<JsonElement[]> AuditAsync() =>
+            (await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit"))!
+                .Where(row => row.GetProperty("target").GetString() == taskId.ToString("D")).ToArray();
+
+        var initial = await AuditAsync();
+        await PermitAsync(admin, await ReaderAsync(admin), "IAM");
+        Assert.Equal(JsonValueKind.Null, (await ExecuteAsync(task, HttpStatusCode.Forbidden)).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await ExecuteAsync(task, HttpStatusCode.Forbidden)).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await SubmitAsync(HttpStatusCode.Forbidden)).ValueKind);
+        var denials = (await AuditAsync()).Where(row => !initial.Any(prior =>
+            prior.GetProperty("id").GetGuid() == row.GetProperty("id").GetGuid())).ToArray();
+        Assert.Equal(3, denials.Length);
+        Assert.All(denials, row =>
+        {
+            Assert.Equal("TaskDenied", row.GetProperty("action").GetString());
+            Assert.Equal("拒绝", row.GetProperty("result").GetString());
+        });
+        // IAM 根据受保护的发起关系准入。伪造 actor 的响应在 Node 端另行拒绝。
+        Assert.Equal(3, initial.Length);
+        Assert.All(initial, row =>
+        {
+            Assert.Equal("TaskAllowed", row.GetProperty("action").GetString());
+            Assert.Equal("成功", row.GetProperty("result").GetString());
+        });
+    }
+
     [Fact]
     public async Task A_user_id_cannot_start_a_task_and_a_queued_task_loses_access_before_dispatch()
     {
