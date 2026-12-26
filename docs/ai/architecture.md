@@ -2,7 +2,7 @@
 
 **首个正式里程碑仍为 BLOCKED。** [Node.js 后端](../../nodejs/README.md)、[助手](../../apps/ai-assistant/README.md)和[管理后台](../../apps/ai-admin/README.md)已在隔离合成环境联合验证。选择设备手册 V3 后，断线、重启 Worker 并发布 V4，仍可从回答中的 75℃ 定位到 V3 第 32 页。用户可另开会话查询最新版，材料缺失时会收到缺证说明。
 
-真实 File Admin 启动、IAM 委派、逐版本授权与下载尚未贯通。企业资料须先通过 T10，再按 [T16 故事与分阶段验收](assistant/tasks.md)验证实际调用链。私有附件和生产动态计算保持关闭，报告文件生成暂缓。
+[个人会话](assistant/sso.md)与 [AI Admin 只读目录](assistant/changes/0058-33-sso.md)已在隔离环境验证真实 SSO 和双重授权。AI 经 IAM 委派访问真实 File 的启动、逐版本授权与下载尚未贯通。企业资料须先通过 T10，再按 [T16 故事与分阶段验收](assistant/tasks.md)验证实际调用链。私有附件和生产动态计算保持关闭，报告文件生成暂缓。
 
 [需求与决策索引](assistant/requirements.md) · [阶段与自动化验收](assistant/tasks.md) · [术语](GLOSSARY.md) · [跨模块变更记录](assistant/changes/0001-architecture.md) · [可编辑架构图](../excalidraw/ai-platform.excalidraw)
 
@@ -36,11 +36,11 @@ Node.js 使用 TypeScript、NestJS、Fastify 与独立 pnpm workspace。[工程�
 
 | 边界 | 仓库已有依据 | 交付前要验证的增量 |
 | --- | --- | --- |
-| IAM | [SSO 与应用准入](../iam/login/requirements.md)、跨语言授权设计（外部评审稿 `docs/iam/authorization/integration.md`） | 新应用注册、用户委派、机器索引和代表用户的后台任务身份。按授权计划（外部评审稿 `docs/iam/authorization/tasks.md`）验证实际调用链 |
-| File | [传输接口](../file/upload/openapi.yaml)、[目录及标签](../file/organization/openapi.yaml)、[预览](../file/explorer/openapi.yaml) | [逐文件授权仍待接入](../file/authorization/changes/0002-defer.md)。补充受控附件、来源版本、稳定盘点和增量通知。AI 不直接访问 File 数据库或存储 |
+| IAM | [SSO 与应用准入](../iam/login/requirements.md)、[统一授权接入指南](../iam/authorization/integration.md)、[授权验收计划](../iam/authorization/tasks.md) | [机器身份、单记录委派和任务准入](assistant/changes/0056-17-iam.md)已在隔离环境验证。仍需登记 AI 文件用途，验证用户委派、索引机器和代用户任务对同一版本的权限 |
+| File | [传输接口](../file/upload/openapi.yaml)、[目录及标签](../file/organization/openapi.yaml)、[预览](../file/explorer/openapi.yaml) | [站点迁移演练](../iam/authorization/file-migration.md)仅按指定文件 ID 验证。[File](../file/authorization/changes/0002-defer.md) 仍需提供逐版本授权、短期启动上下文、受控附件、可靠增量与对账、稳定清单。AI 不直接访问 File 数据库或存储 |
 | 运行基础 | [可观测性设计](../framework/observability/design.md)、[配置部署](../framework/configuration-center/deployment.md) | 验证 Node 服务实际接入。部署引导和密钥按环境配置，AI 管理数据通过业务版本发布，不能假设 Nacos 已提供热加载 |
 
-每次独立受保护操作采用 IAM 的授权快照语义（外部评审稿 `docs/iam/authorization/requirements.md`）。把任务恢复、独立工具调用、候选送重排、送模型、交付引用、历史读取和下载建模为各自的受控入口，逐次确认当前有效范围。单次已通过的操作按该快照完成。缓存、索引、历史会话和后台任务身份不能补足用户权限。权限无法确认时停止交付受保护数据。开发可用隔离样本并行推进。
+每次独立受保护操作采用 [IAM 的授权快照语义](../iam/authorization/requirements.md)。把任务恢复、独立工具调用、候选送重排、送模型、交付引用、历史读取和下载建模为各自的受控入口，逐次确认当前有效范围。单次已通过的操作按该快照完成。缓存、索引、历史会话和后台任务身份不能补足用户权限。权限无法确认时停止交付受保护数据。开发可用隔离样本并行推进。
 
 ## 架构取舍
 

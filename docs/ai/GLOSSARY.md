@@ -1,6 +1,6 @@
 # AI 共享术语
 
-沿用 [File 术语](../file/GLOSSARY.md)与 IAM 授权术语（外部评审稿 `docs/iam/authorization/GLOSSARY.md`）。[架构入口](architecture.md)列出各概念的所有者。
+沿用 [File 术语](../file/GLOSSARY.md)与 [IAM 授权术语](../iam/authorization/GLOSSARY.md)。[架构入口](architecture.md)列出各概念的所有者。
 
 | 术语 | 在 Nexus 中的含义 |
 | --- | --- |

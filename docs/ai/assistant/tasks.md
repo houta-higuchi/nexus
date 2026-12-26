@@ -2,27 +2,37 @@
 
 [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
-**正式文件问答里程碑为 BLOCKED。** 在 `ai-assistant-integration` 的 `26215f2` 上，隔离自动化回归共执行 319 次，全部通过，零跳过。真实资料接入仍须通过 T10，首个正式里程碑还须通过 T16。见[集成与评审记录](changes/0054-integration.md)。
+**正式文件问答里程碑仍为 BLOCKED。** 真实资料接入须先通过 T10，再由 T16 贯通 File Admin 选版、等待、回答、原版核验与撤权。[本轮集成记录](changes/0061-integration.md)分别列出合成回归、真实 IAM 隔离联调和评审修正。
 
-[47 张工单](../../../.scratch/ai-assistant/issues/)中，38 张的验收项已全部勾选，9 张仍有外部依赖。143 项验收条件已勾选 125 项，剩余 18 项见下表。勾选范围以每张工单的 Comments 为准。工单条件、T01～T25 验收场景和测试执行次数分别统计。
+[47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，剩余 7 张的 16 项见下表。勾选范围以各工单 Comments 为准。工单条件、T01～T25 场景和测试执行次数分别统计。
+
+## 隔离登录及授权
+
+主线 `614142da` 经 `aa62be91` 合入。IAM 授权工单 [31 机器身份](../../../.scratch/iam-authorization/issues/31-machine-identities.md)、[33 单记录委派](../../../.scratch/iam-authorization/issues/33-delegated-calls.md)、[34 任务身份](../../../.scratch/iam-authorization/issues/34-task-identity.md)、[42 检索范围](../../../.scratch/iam-authorization/issues/42-retrieval-scope.md)、[43 站点迁移](../../../.scratch/iam-authorization/issues/43-file-migration.md)已完成隔离验收。42 使用合成索引，43 在 Testing 按指定文件 ID 验证。AI 的[文件访问客户端](changes/0056-17-iam.md)已与真实 IAM 验证机器令牌、报告附件委派和任务准入。任务关系不能充当跨服务证明。身份不可确认时不得回退到管理员、索引账号或提交者标识。
+
+[工单 33](../../../.scratch/ai-assistant/issues/33-capability-directory.md)在[AI Admin 站点](changes/0058-33-sso.md)独立验证登录。管理员只读合成工具目录，普通助手用户无管理应用准入。仅有站点准入的用户和已撤权的管理员均不能通过网关或直调读取。发布写入未开放。
+
+### T06 个人会话复验范围
+
+- [工单 10](../../../.scratch/ai-assistant/issues/10-personal-chat.md)使用 [Personal 的五个入口](sso.md)。两名用户通过真实 SSO 进入助手。一人选择助手与模型模式，逐段收到回答，刷新没有重复提交。另一人读取会话和订阅事件均被拒。同一登录双标签页同参重试返回原 Run，异参复用返回 409。经网关和直调提交未开放用途均不新增 Run。
+- [History 专项](changes/0060-t06.md)在独立测试库单独发布九个操作，通过 Chrome 内同源 HTTP 和 SSE 验证搜索、重命名、置顶、归档、删除、编辑与追问的分支祖先、临时会话隔离、越权与撤权。关页后从任务列表返回本人原会话的同一等待项。首发页面仍隐藏这些操作，未接入长期记忆、后台执行与完成通知。
+- 无证据时重生成返回 `409 reanalyze`，重新分析保留原分支。[工单 29](../../../.scratch/ai-assistant/issues/29-regeneration.md)仅在[合成场景](changes/0033-29-regeneration.md)成功复用原证据。真实 SSO 下仍需获准的资料或工具来源，完整 T06 尚未通过。
 
 ## 尚待真实联调的条件
 
 | 工单 | 已勾选 / 总数 | 仍需验证 |
 | --- | --- | --- |
-| [10 个人会话](../../../.scratch/ai-assistant/issues/10-personal-chat.md) | 2 / 3 | 注册助手应用并配置网关、凭据和证书。由两名真实 SSO 用户验证准入、流式回答及跨用户隔离 |
-| [17 文件授权](../../../.scratch/ai-assistant/issues/17-file-authorization.md) | 0 / 3 | 通过真实 IAM 和 File 比对委派、索引机器与后台任务对同一版本的权限，覆盖快照、撤权、缓存及授权故障 |
-| [18 从 File 启动](../../../.scratch/ai-assistant/issues/18-file-launch.md) | 0 / 3 | 双方确认可信启动契约，从 File Admin 经 SSO 带明确版本进入助手，复验过期、身份替换、失效和提问范围 |
+| [17 文件授权](../../../.scratch/ai-assistant/issues/17-file-authorization.md) | 0 / 3 | 登记 AI 文件用途，由 File 逐版本复核并提供受控读取。比对委派、索引机器与后台任务对同一版本的权限，覆盖快照、撤权、缓存及授权故障 |
+| [18 从 File 启动](../../../.scratch/ai-assistant/issues/18-file-launch.md) | 0 / 3 | 由可信后端签发短期不透明启动标识，从 File Admin 经 SSO 带明确版本进入助手，复验过期、身份替换、失效和提问范围 |
 | [20 等待文件](../../../.scratch/ai-assistant/issues/20-file-wait.md) | 2 / 3 | 真实服务提供隔离文本版本，等待期间不回退、不重复调用模型，完成后打开同版原文 |
 | [30 私有附件](../../../.scratch/ai-assistant/issues/30-private-attachments.md) | 0 / 3 | 接通受控创建、私有读取、下载、到期和 IAM 映射，验证跨账号隔离、跨会话复核与搜索排除。实际入口保持关闭 |
 | [31 撤权](../../../.scratch/ai-assistant/issues/31-revocation.md) | 1 / 3 | 在真实链路验证缓存预热后逐环节撤权，并检查历史、派生回答、回放、引用与原版下载 |
 | [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
-| [33 能力目录](../../../.scratch/ai-assistant/issues/33-capability-directory.md) | 2 / 3 | 独立注册 AI Admin，验证管理登录与普通账号的页面、接口拒绝 |
-| [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
+| [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结带有效期的版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
 
-**另需单独跟踪的外部条件**　[25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端。T12 的真实增量与对账联调仍为 **BLOCKED**，需要 File 提供可靠的来源修订通知和权威对账契约。工单 25 未计入上表 9 张。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
+[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。现有[版本下载](../../file/upload/openapi.yaml)仍缺面向 AI 三类身份的逐版本授权与读取。17、18 阻塞真实选版与等待（20），17 阻塞真实撤权（31），32 需贯通这些链路。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
 
-**IAM 协作进度**　核对独立分支 `iam-authorization-integration` 的 `401a9af`。IAM 工单 33 已用受控报告附件验证单记录委派，43 已在 Testing 按明确文件 ID 演练入口迁移和下载。IAM 工单 42 的检索范围验收在该提交仍未勾选。上述证据尚未覆盖从 AI 到 File 的逐版本委派、任务恢复与下载。真实身份不可用时，索引账号、管理员和提交者标识均不能补足权限。
+[工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 仍缺 File 可靠的来源修订通知及可对账的权威状态。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
 
 ## 路径与并行依赖
 
@@ -79,14 +89,16 @@
 
 ## 隔离全量回归
 
+业务代码基线 `efe66a10`，合成回归 23 组，全部通过，零跳过。前后端构建、类型与依赖检查通过。后续至 `a1bce44f` 新增 History 隔离测试、登记及说明。真实 IAM 专项与部署检查见[集成记录](changes/0061-integration.md)，未计入下表。
+
 | 范围 | 通过次数 | 覆盖内容 |
 | --- | ---: | --- |
 | Python | 19 | 页区解析 5、解析实验 5、离线 Runner 3、隔离分析 6 |
 | 独立检索实验 | 5 | 合成中文检索与候选边界 |
-| Node.js 工作区 | 267 | 模块与组件 101、AI API 156、模型替换宿主 2、依赖及遥测检查 8 |
+| Node.js 工作区 | 274 | 模块与组件 101、AI API 163、模型替换宿主 2、依赖及遥测检查 8 |
 | 独立 PostgreSQL 检索复验 | 9 | 重跑 AI API 中默认用 PGlite 的检索与换代测试 |
 | Chrome | 19 | AI Admin 2、AI 助手 17，含补充后排队、跨重启和 V3 第 32 页核验 |
-| 合计 | 319 | 310 项不同用例，另有 9 次跨数据库复验 |
+| 合计 | 326 | 317 项不同用例，另有 9 次跨数据库复验 |
 
 ### 环境与数据
 
