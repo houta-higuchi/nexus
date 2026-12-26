@@ -15,6 +15,7 @@ using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Iam.Users;
 using Nexus.Integration.TestBase.Fixtures;
 using Volo.Abp.Authorization;
+using Volo.Abp.DependencyInjection;
 using Volo.Abp.DynamicProxy;
 using Volo.Abp.Security.Claims;
 using Xunit;
@@ -222,7 +223,7 @@ public sealed class RequestSnapshotTests
             services.AddSingleton(this);
             services.OnRegistered(context =>
             {
-                if (typeof(IAdminDecision).IsAssignableFrom(context.ImplementationType))
+                if (context is OnServiceRegistredContext registration && registration.ServiceType == typeof(IAdminDecision))
                     context.Interceptors.TryAdd<Probe>();
             });
         }

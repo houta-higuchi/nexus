@@ -225,9 +225,12 @@ public sealed class CorrelationTests
         async Task VerifyAsync(ActivityTraceId traceId, ActivitySpanId root, int status)
         {
             bool Matches(OtlpSpan s) => Convert.ToHexStringLower(s.TraceId.Span) == traceId.ToString();
-            var expected = status == 403 ? 2 : 3; // Directory, decision, and only on success the business request.
-            await receiver.WaitAsync(() => Spans("nexus-iam-api").Count(s => Matches(s) && s.Kind == 2) >= expected &&
-                Spans("nexus-auth-server").Count(s => Matches(s) && s.Kind == 2) >= expected, 45);
+            // The denied request loads the directory and asks for a decision. The allowed request
+            // reuses the directory, asks for a fresh decision and reaches the business endpoint.
+            const int expectedProxies = 2;
+            var expectedSessions = status == 403 ? 2 : 3;
+            await receiver.WaitAsync(() => Spans("nexus-iam-api").Count(s => Matches(s) && s.Kind == 2) >= expectedProxies &&
+                Spans("nexus-auth-server").Count(s => Matches(s) && s.Kind == 2) >= expectedSessions, 45);
             var gatewaySpans = Spans("nexus-iam-gateway").Where(Matches).ToArray();
             var apiSpans = Spans("nexus-iam-api").Where(Matches).ToArray();
             var sessions = Spans("nexus-auth-server").Where(s => Matches(s) && s.Kind == 2).ToArray();
@@ -236,17 +239,17 @@ public sealed class CorrelationTests
             Assert.Equal(root.ToString(), Convert.ToHexStringLower(entry.SpanId.Span));
             var proxies = gatewaySpans.Where(s => s.Name == "http.proxy" && s.ParentSpanId == entry.SpanId).ToArray();
             var arrivals = apiSpans.Where(s => s.Kind == 2).ToArray();
-            Assert.Equal(expected, proxies.Length);
-            Assert.Equal(expected, arrivals.Length);
+            Assert.Equal(expectedProxies, proxies.Length);
+            Assert.Equal(expectedProxies, arrivals.Length);
             Assert.All(proxies, proxy => Assert.Single(arrivals, arrival => arrival.ParentSpanId == proxy.SpanId));
             Assert.Equal(status, Assert.Single(entry.Attributes, a => a.Key == "http.response.status_code").Value.Integer);
             Assert.Equal(status == 403 ? 1 : 0, arrivals.Count(s =>
                 Assert.Single(s.Attributes, a => a.Key == "http.response.status_code").Value.Integer == 403));
             var oidc = Assert.Single(gatewaySpans, s => s.Name == "http.oidc" && s.ParentSpanId == entry.SpanId);
-            Assert.Equal(expected, sessions.Length);
+            Assert.Equal(expectedSessions, sessions.Length);
             Assert.Single(sessions, s => s.ParentSpanId == oidc.SpanId);
             var issuers = apiSpans.Where(s => s.Name == "http.client").ToArray();
-            Assert.Equal(expected - 1, issuers.Length);
+            Assert.Equal(expectedSessions - 1, issuers.Length);
             Assert.All(issuers, issuer =>
             {
                 Assert.Single(arrivals, arrival => arrival.SpanId == issuer.ParentSpanId);
