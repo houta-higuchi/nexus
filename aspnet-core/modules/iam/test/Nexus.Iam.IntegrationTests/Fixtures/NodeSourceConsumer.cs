@@ -12,10 +12,12 @@ internal static class NodeSourceConsumer
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !System.IO.File.Exists(Path.Combine(root.FullName, "Nexus.slnx"))) root = root.Parent;
+        var cleanup = command == "cleanup";
         var start = new ProcessStartInfo("node")
         {
-            WorkingDirectory = Path.Combine(root!.Parent!.FullName, "nodejs", "modules", "knowledge", "core"),
-            ArgumentList = { "test/source-host.mjs" },
+            WorkingDirectory = Path.Combine(root!.Parent!.FullName, "nodejs",
+                cleanup ? "services/ai-api" : "modules/knowledge/core"),
+            ArgumentList = { cleanup ? "test/cleanup-host.mjs" : "test/source-host.mjs" },
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
         };
         using var auth = site.Auth();
@@ -63,7 +65,8 @@ internal static class NodeSourceConsumer
                 {
                     "issuer.test" when url.AbsolutePath == "/connect/token" => auth,
                     "authority.test" when url.AbsolutePath is "/authorization/v1/decisions" or "/authorization/v1/file-qa-decisions" => iam,
-                    "file.test" when url.AbsolutePath.StartsWith("/internal/file/index-scopes/", StringComparison.Ordinal) => file,
+                    "file.test" when cleanup && url.AbsolutePath == "/internal/file/version-retirements/check" => file,
+                    "file.test" when !cleanup && url.AbsolutePath.StartsWith("/internal/file/index-scopes/", StringComparison.Ordinal) => file,
                     _ => throw new InvalidOperationException()
                 };
                 requests.Add(url.AbsolutePath);

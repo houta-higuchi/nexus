@@ -47,7 +47,8 @@ public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, 
     public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var http = context.HttpContext;
-        if (http.Items[typeof(IFileEntry)] as string == "FileRead.Members")
+        var operation = http.Items[typeof(IFileEntry)] as string;
+        if (operation is "FileRead.Members" or "FileRead.Retirement")
         {
             var request = http.Request;
             try
@@ -55,14 +56,25 @@ public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, 
                 if (!request.HasJsonContentType()) throw new JsonException();
                 request.EnableBuffering(8192, 8192);
                 var input = await request.ReadFromJsonAsync<JsonElement>(strict, http.RequestAborted);
-                var expected = input.GetProperty("expected");
-                var hasCursor = input.TryGetProperty("cursor", out var cursor);
-                if (input.EnumerateObject().Count() != (hasCursor ? 2 : 1) ||
-                    hasCursor && string.IsNullOrWhiteSpace(cursor.GetString()) ||
-                    expected.EnumerateObject().Count() != 2 ||
-                    !expected.GetProperty("revision").TryGetInt64(out var revision) || revision is < 0 or > 9007199254740991 ||
-                    string.IsNullOrWhiteSpace(expected.GetProperty("authorizationVersion").GetString())) throw new JsonException();
                 request.Body.Position = 0;
+                if (operation == "FileRead.Retirement")
+                {
+                    if (input.EnumerateObject().Count() != 2 ||
+                        !input.GetProperty("fileId").TryGetGuid(out var file) || file == Guid.Empty ||
+                        !input.GetProperty("versionId").TryGetGuid(out var version) || version == Guid.Empty)
+                        throw new JsonException();
+                    http.Items[typeof(FileReads.RetirementController)] = (file, version);
+                }
+                else
+                {
+                    var expected = input.GetProperty("expected");
+                    var hasCursor = input.TryGetProperty("cursor", out var cursor);
+                    if (input.EnumerateObject().Count() != (hasCursor ? 2 : 1) ||
+                        hasCursor && string.IsNullOrWhiteSpace(cursor.GetString()) ||
+                        expected.EnumerateObject().Count() != 2 ||
+                        !expected.GetProperty("revision").TryGetInt64(out var revision) || revision is < 0 or > 9007199254740991 ||
+                        string.IsNullOrWhiteSpace(expected.GetProperty("authorizationVersion").GetString())) throw new JsonException();
+                }
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or IOException)
             {
@@ -79,17 +91,18 @@ public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, 
         var request = http.Request;
         var ct = http.RequestAborted;
         var operation = http.Items[typeof(IFileEntry)] as string;
+        var retirement = operation == "FileRead.Retirement";
         var scope = operation is "FileRead.Revision" or "FileRead.Members";
-        if (request.Query.Count > 0 || (http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true) != (operation == "FileRead.Members") ||
-            scope && (!request.IsHttps || request.Headers.ContainsKey("X-Nexus-Operation") ||
+        if (request.Query.Count > 0 || (http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true) != (retirement || operation == "FileRead.Members") ||
+            (scope || retirement) && (!request.IsHttps || request.Headers.ContainsKey("X-Nexus-Operation") ||
                 http.Features.Get<IHttpRequestFeature>()?.RawTarget?.Contains('%') == true) ||
             context.ActionArguments.Values.OfType<Guid>().Contains(Guid.Empty))
         {
             context.Result = new StatusCodeResult(400);
             return;
         }
-        var (status, api) = scope
-            ? (200, scopeApis.EnumerateArray().Single(a => a.GetProperty("operation").GetString() == operation))
+        var (status, api) = scope || retirement
+            ? (200, (scope ? scopeApis : contract).EnumerateArray().Single(a => a.GetProperty("operation").GetString() == operation))
             : await OperationRoutes.MatchAsync(request, contract, ct);
         if (status != 200 || api.GetProperty("operation").GetString() != operation ||
             !Guid.TryParse(http.User.FindFirst(AbpClaimTypes.UserId)?.Value, out var actor) ||
@@ -104,9 +117,9 @@ public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, 
             return;
         }
         var revision = settings["File:Authorization:Revision"];
-        var clientId = settings["File:Authorization:IndexClientId"];
+        var clientId = settings[retirement ? "File:Authorization:Retirement:ClientId" : "File:Authorization:IndexClientId"];
         if (string.IsNullOrWhiteSpace(revision) || string.IsNullOrWhiteSpace(clientId) ||
-            settings["File:Authorization:IndexMachine"] is not { Length: >= 32 } credential)
+            settings[retirement ? "File:Authorization:Retirement:Machine" : "File:Authorization:IndexMachine"] is not { Length: >= 32 } credential)
         {
             context.Result = new StatusCodeResult(503);
             return;
@@ -185,7 +198,7 @@ public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, 
                 {
                     source = "machine", sourceId, roleId, organizationId = (Guid?)null,
                     feature = api.GetProperty("linkedFeatures"), resource = api.GetProperty("uses")[0].GetProperty("resource"), action = "Read",
-                    purpose = "index", boundary = "global", mandatory = new { type = "all" },
+                    purpose = api.GetProperty("uses")[0].GetProperty("purpose"), boundary = "global", mandatory = new { type = "all" },
                     fields
                 }))) throw new JsonException();
         }

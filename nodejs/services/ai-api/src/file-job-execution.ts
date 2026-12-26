@@ -1,5 +1,5 @@
-import { machineToken, onlineFileReader, taskExecutor, taskSubmitter, workerFileReader, type Version } from '@nexus/file-access';
-import type { openFileJobs } from '@nexus/assistant-core';
+import { retirementAuthority, machineToken, onlineFileReader, taskExecutor, taskSubmitter, workerFileReader, type Version } from '@nexus/file-access';
+import { cleanupDisclosures, type openFileJobs } from '@nexus/assistant-core';
 import { assistantSession } from './session.js';
 
 type Jobs = ReturnType<typeof openFileJobs>;
@@ -48,4 +48,12 @@ export function fileJobWorker(jobs: Jobs, config: Config, worker: string, issue:
       finally { if (!result.value.locked) await result.value.cancel(); }
     },
   }, signal);
+}
+
+// A separate machine task. It receives no conversation, actor or candidate versions from the queue.
+export function fileDisclosureWorker(database: string, config: Parameters<typeof retirementAuthority>[0],
+  send: Send = fetch) {
+  const authority = retirementAuthority(config, send);
+  const tenant = config.tenant;
+  return (signal?: AbortSignal) => cleanupDisclosures(database, tenant, authority, signal);
 }

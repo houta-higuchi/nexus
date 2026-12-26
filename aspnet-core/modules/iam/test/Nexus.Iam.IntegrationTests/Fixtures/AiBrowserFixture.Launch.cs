@@ -45,7 +45,7 @@ internal sealed partial class AiBrowserFixture
 
     private string[] AnswerEntries => modelDirectory == null ? [] :
         ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
-            "FileQa.Tool", "FileQa.Model", "FileQa.Publish", .. (excerpts ? new[] { "FileQa.Meter" } : Array.Empty<string>())];
+            "FileQa.Tool", "FileQa.Model", "FileQa.Publish", .. (excerpts ? new[] { "FileQa.Meter", "FileQa.Delete" } : Array.Empty<string>())];
 
     private string[] FileEntries => modelDirectory == null ? ["FileRead.Metadata"] :
         ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
@@ -57,6 +57,9 @@ internal sealed partial class AiBrowserFixture
         excerpts = true;
         return StartAnswerAsync();
     }
+
+    public Task RestoreExcerptAsync() => PermitAsync(member, "Assistant", AssistantFeatures);
+    public Task RecycleManualAsync(bool restore) => VersionPublication.RecycleAsync(fileApp.Services.CreateScope(), document, restore);
 
     public Task RevokeMeterAsync() => PermitAsync(member, "Assistant", AssistantFeatures.Except(["FileQa.Meter"]).ToArray());
 
@@ -163,7 +166,7 @@ internal sealed partial class AiBrowserFixture
 
     private string[] AssistantFeatures => ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
         "Assistant.FileQa.Read", .. AnswerEntries.Select(code =>
-            code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" ? "Assistant." + code : code)];
+            code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Delete" ? "Assistant." + code : code)];
 
     public Task RevokeAskAsync() => PermitAsync(member, "Assistant", AssistantFeatures.Except(["Assistant.FileQa.Ask"]).ToArray());
 

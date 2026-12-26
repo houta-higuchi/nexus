@@ -17,13 +17,15 @@ Blocked by: 18
 
 ## 验收条件
 
-- [ ] Integration Test · 从两个设备并发读取相同及重叠位置，跨会话、分支、重放和服务重启后仍按首次交付计算。不同租户、用户和文件版本不串用。
-- [ ] Integration Test · 删除普通会话、结束临时会话、撤权再授、回收站还原、重解析及索引重建均不清零。无法可靠映射既有位置时停止新增原文。
-- [ ] Integration Test · 以 File 权威状态区分暂时不可见和永久不可恢复。只在永久删除且不可恢复后清理对应记录，其他版本不受影响。
-- [ ] Static Analysis · 披露记录只含租户、用户、文件版本、原文位置和必要计量信息，不额外保存摘录正文、问题或回答。
+- [x] Integration Test · 从两个设备并发读取相同及重叠位置，跨会话、分支、重放和服务重启后仍按首次交付计算。不同租户、用户和文件版本不串用。
+- [x] Integration Test · 删除普通会话、结束临时会话、撤权再授、回收站还原、重解析及索引重建均不清零。无法可靠映射既有位置时停止新增原文。
+- [x] Integration Test · 以 File 权威状态区分暂时不可见和永久不可恢复。只在永久删除且不可恢复后清理对应记录，其他版本不受影响。
+- [x] Static Analysis · 披露记录只含租户、用户、文件版本、原文位置和必要计量信息，不额外保存摘录正文、问题或回答。
 
 ## 实施约束
 
 实施前登记变更，跨模块仅依赖经评审的公开契约。同步受影响文档，执行相关工程的 Static Analysis 和 Build Verification。真实联调用隔离资料。必要服务或契约缺失时保留 BLOCKED，不用合成结果放行。
 
 ## Comments
+
+2026-12-27　[Assistant 0091](../../../docs/ai/assistant/changes/0091-disclosure-lifecycle.md)、[IAM 0165](../../../docs/iam/authorization/changes/0165-disclosure-lifecycle.md) 与 [File 0023](../../../docs/file/authorization/changes/0023-disclosure-lifecycle.md)。隔离 PostgreSQL 双连接验证并发相同和重叠位置、跨会话重连、结束临时会话及租户、用户、版本隔离。真实 pgvector 换代与重解析验证分支沿用原位置，映射不明时无原文。真实 SSO、IAM、File 和 Node 联调分别验证本人删除、撤权再授、回收还原、删除事务回滚、不可恢复凭据、专机范围与权限、幂等清理。静态核对账本字段与默认关闭清单。只验收隔离场景，不据此放行企业资料或生产清理。

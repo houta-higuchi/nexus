@@ -119,7 +119,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
     const claim = await sql`INSERT INTO assistant.file_runs (conversation,run,request,input,question)
       SELECT conversation,${runId},${question.requestId},${inputMessageId},${sql.json(question)}
       FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor} AND conversation=${conversation}
-        AND assistant=${assistantId} AND NOT deleted AND items=${sql.json(question.scope.files)}
+        AND assistant=${assistantId} AND NOT deleted AND items=${sql.json(question.scope.files)} FOR SHARE
       ON CONFLICT (conversation,request) DO NOTHING`;
     if (!claim.count) {
       const [old] = await sql<{runId: string; inputMessageId: string}[]>`
@@ -149,5 +149,21 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         AND assistant=${assistantId} AND NOT deleted AND source='File' AND target='Assistant'`;
     return saved;
   }
-  return { tenant, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, redeem, read, answer, run, migrate, close: () => sql.end() };
+  async function remove(actor: string, conversation: string, metadata: Metadata) {
+    const row = await load(actor, conversation, false, metadata);
+    if (!row) return false;
+    return sql.begin(async tx => {
+      // Claims share-lock the launch before inserting. Re-read active runs after obtaining the exclusive lock.
+      const [launch] = await tx`SELECT launch FROM assistant.file_launches
+        WHERE conversation=${conversation} AND tenant=${tenant} AND actor=${actor} AND assistant=${assistantId}
+          AND source='File' AND target='Assistant' AND NOT deleted AND items=${tx.json(row.items)} FOR UPDATE`;
+      if (!launch) return false;
+      const [active] = await tx`SELECT 1 FROM assistant.file_runs WHERE conversation=${conversation}
+        AND coalesce(snapshot->>'state','') NOT IN ('Completed','Cancelled','Failed') LIMIT 1`;
+      if (active) return 'busy' as const;
+      await tx`UPDATE assistant.file_launches SET deleted=true WHERE launch=${launch.launch}`;
+      return true;
+    });
+  }
+  return { tenant, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, redeem, read, answer, run, migrate, close: () => sql.end() };
 }

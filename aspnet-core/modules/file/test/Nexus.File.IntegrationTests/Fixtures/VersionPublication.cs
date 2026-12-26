@@ -47,6 +47,18 @@ internal static class VersionPublication
         }
     }
 
+    internal static async Task PurgeAsync(IServiceScope scope, Guid file, bool commit)
+    {
+        using (scope)
+        {
+            var services = scope.ServiceProvider;
+            using var unit = services.GetRequiredService<IUnitOfWorkManager>().Begin(isTransactional: true);
+            await services.GetRequiredService<IRecycleRepository>().PurgeAsync(file, null, default);
+            if (commit) await unit.CompleteAsync();
+            else await unit.RollbackAsync();
+        }
+    }
+
     internal static async Task RecycleAsync(IServiceScope scope, Guid file, bool restore)
     {
         using (scope)

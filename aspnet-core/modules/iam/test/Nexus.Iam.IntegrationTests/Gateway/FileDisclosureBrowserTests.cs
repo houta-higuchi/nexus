@@ -63,5 +63,30 @@ public sealed class FileDisclosureBrowserTests
         foreach (var path in new[] { current, citation, conversation, current + "/events" })
             Assert.DoesNotContain(clause, await ReadAsync(path));
         Assert.Contains("75℃", await ReadAsync(current));
+        await site.RestoreExcerptAsync();
+        Assert.Contains(clause, await ReadAsync(current));
+        Assert.DoesNotContain("上限为 85℃", await ReadAsync(skipped));
+        await site.RecycleManualAsync(false);
+        Assert.False(await page.EvaluateAsync<bool>("async path => (await fetch(path)).ok", current));
+        await site.RecycleManualAsync(true);
+        Assert.Contains(clause, await ReadAsync(current));
+        Assert.DoesNotContain("上限为 85℃", await ReadAsync(skipped));
+        const string delete = "async path => (await fetch(path,{method:'DELETE',headers:{'X-Nexus-CSRF':'1'}})).status";
+        await using var other = await site.NewContextAsync();
+        var alice = await site.LoginAsync(other, "alice");
+        Assert.Equal(404, await alice.EvaluateAsync<int>(delete, conversation));
+        Assert.Equal(204, await page.EvaluateAsync<int>(delete, conversation));
+        Assert.Equal(404, await page.EvaluateAsync<int>("async path => (await fetch(path)).status", current));
+        await page.GotoAsync(site.FileHome + "#/file-qa");
+        await page.Locator("article").Filter(new() { HasText = "sample.txt · V3" }).Locator("button.ant-btn-primary").ClickAsync();
+        await page.WaitForURLAsync(site.Home + "?fileConversation=*");
+        var previous = conversation;
+        conversation = "/api/ai/file-qa/conversations/" + page.Url.Split('=').Last();
+        Assert.NotEqual(previous, conversation);
+        await page.GetByLabel("输入问题").WaitForAsync();
+        var fresh = await ReadAsync(await AskAsync("E002"));
+        Assert.Contains("85℃", fresh);
+        Assert.DoesNotContain("上限为 85℃", fresh);
+        Assert.Contains(clause, await ReadAsync(await AskAsync("E001")));
     }
 }

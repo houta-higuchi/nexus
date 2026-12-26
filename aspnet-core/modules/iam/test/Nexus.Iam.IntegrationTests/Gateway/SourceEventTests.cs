@@ -449,7 +449,7 @@ public sealed class SourceEventTests
         (await (await writer.PostAsJsonAsync(path, input)).EnsureSuccessStatusCode().Content
             .ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
-    private static string TaskCredential(IConfiguration settings, string app, string client, string task, string? operation)
+    internal static string TaskCredential(IConfiguration settings, string app, string client, string task, string? operation)
     {
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var executor = settings.GetSection("Authorization:MachineExecutors:" + (operation ?? task));

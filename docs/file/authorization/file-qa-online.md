@@ -44,3 +44,13 @@ Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从�
 ## 文件问答启动
 
 [指定版本可信启动](../../ai/assistant/file-launch.md)在 FileCutover 2.0.0 下独立发布 [FileSelection](file-selection.json)。每次先核实选择操作和 File.Eligibility.Qa。仅显示有启动提示及有效问答许可的当前或历史版本。一次查询核对全部选择，包含重复提交的当前版条件。按双 ID 去重后须为 1～10 项，允许同文件多版。固定版不跟随新版，提交过时的当前版需重选。仅在 File 服务端使用专用 Assistant 受众凭据。
+
+## 永久删除确认
+
+[FileRead.Retirement](file-read.json) 是独立的 internal 操作。仅允许[清理专机](../../iam/authorization/file-qa-online.md#披露记录清理)持 File 受众令牌直接通过 HTTPS 请求 [POST /internal/file/version-retirements/check](file-qa.draft.yaml)。正文仅含非零 UUID 的 fileId 与 versionId。服务复核应用、当前授权、清理用途和请求双 ID，拒绝 Cookie、额外参数和来源证明。未获准不得读取凭据。
+
+先用 File 迁移宿主安装 RetiredVersions，再设置单租户数据库的 File:Source:Tenant。永久删除事务在移除版本关系前写入原租户和双 ID，提交后才可见，触发器阻止已删除标识再次使用。迁移前的删除、无租户的旧记录不补推凭据。关闭清理或回退时保留删除凭据和触发器。
+
+仅在不可恢复的隔离资料环境配置 File:Authorization:Retirement。ClientId 和 Machine 分别绑定专用机器与独立 IAM 复核执行器，Tenant 必须与数据库租户完全一致，Files 为明确允许清理的文件 UUID 列表。只有恢复流程和备份策略均已排除恢复，才分别设 RestoreExcluded 与 BackupExcluded 为 true。存在可用副本、数据回滚或备份恢复可能时不得设置。
+
+成功响应仅含原双 ID 和 retired。仅当存在同租户同版的永久删除凭据、文件和版本关系均不存在、且上述范围和策略均满足时返回 true。回收站、撤权、共享 Blob、物理清理进度和查询无结果均不能证明永久删除。依赖错误时保留账本，禁止把 404 当作确认。

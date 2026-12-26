@@ -54,6 +54,7 @@ internal sealed class FileEntryInterceptor : AbpInterceptor
                 => "File.VersionGrant." + name[..^5],
             Nexus.File.VersionGrants.IVersionGrantAppService when name is "QaAsync" or "DownloadAsync" or "PreviewAsync" or "IndexAsync"
                 => "File.Eligibility." + name[..^5],
+            Nexus.File.FileReads.IRetirementAppService when name == "RetirementAsync" => "FileRead.Retirement",
             Nexus.File.FileReads.IIndexScopeAppService when name is "RevisionAsync" or "MembersAsync" => "FileRead." + name[..^5],
             Nexus.File.FileReads.IIndexReadAppService when name is "MetadataAsync" or "ContentAsync" => "FileRead.Index" + name[..^5],
             IUploadAppService when name.EndsWith("Async", StringComparison.Ordinal) => "File.Upload." + name[..^5],

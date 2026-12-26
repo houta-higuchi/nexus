@@ -58,6 +58,14 @@
     {
       "code": "FileQa.Meter",
       "name": "核对本人原文披露额度"
+    },
+    {
+      "code": "Assistant.FileQa.Delete",
+      "name": "查看本人文件问答会话"
+    },
+    {
+      "code": "FileQa.Retire",
+      "name": "清理永久删除版本的披露记录"
     }
   ],
   "resources": [
@@ -259,6 +267,16 @@
         {
           "code": "count",
           "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
           "classification": "controlled"
         }
       ]
@@ -858,6 +876,72 @@
         }
       ],
       "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Delete",
+      "name": "查看本人文件问答会话",
+      "operation": "FileQa.Delete",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Delete",
+      "linkedFeatures": "Assistant.FileQa.Delete",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/api/ai/file-qa/conversations/{conversationId}",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Delete",
+          "purpose": "conversation",
+          "contributingFeatures": [
+            "Assistant.FileQa.Delete"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Retire",
+      "name": "清理永久删除版本的披露记录",
+      "operation": "FileQa.Retire",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "FileQa.Retire",
+      "requiredFeatures": "FileQa.Retire",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "Disclosure",
+          "action": "Delete",
+          "purpose": "FileQa.Retire",
+          "contributingFeatures": [
+            "FileQa.Retire"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
     }
   ]
 }
