@@ -1,6 +1,6 @@
 # IAM 统一授权与数据权限
 
-**2026-12-25 已批准 P1 至 P9，实施中。** [需求及 102 项决策](requirements.md) · [领域模型](domain-model.md) · [术语](GLOSSARY.md) · [阶段与验收](tasks.md) · [设计记录](changes/0001-authorization.md) · [实施记录](changes/0002-implementation.md)
+**2026-12-25 批准的 P1 至 P9 已在隔离环境实施，未发布到生产。** [需求及 102 项决策](requirements.md) · [领域模型](domain-model.md) · [术语](GLOSSARY.md) · [阶段与验收](tasks.md) · [设计记录](changes/0001-authorization.md) · [实施记录](changes/0002-implementation.md)
 
 张三能查看全公司的订单，只能编辑生产部的订单，成本金额仅在本人负责的项目内可见。管理员在 IAM 修改角色配置后，下一次受保护请求使用新规则。网关拦下没有编辑资格的调用。即使张三手工提交订单 ID，服务仍会校验原记录、变更后的归属及本次提交的字段。业务方法只处理订单本身的规则。
 
@@ -76,6 +76,6 @@ IAM 继续是业务模块。首期沿用现有部署单元，不新增独立权�
 
 ## 已批准的实施范围
 
-按 [OpenAPI](openapi.yaml) 和[实施记录](changes/0002-implementation.md)推进 44 项工单。采用[策略合并](policy-engine.md)中的同功能并集、AND 贡献功能交集和 OR 并集。纯准入门槛不授予行权限。字段能力以[资源用途白名单](registration.md)为上限。
+按 [OpenAPI](openapi.yaml) 和[实施记录](changes/0002-implementation.md)实施了 44 项工单。采用[策略合并](policy-engine.md)中的同功能并集、AND 贡献功能交集和 OR 并集。纯准入门槛不授予行权限。字段能力以[资源用途白名单](registration.md)为上限。
 
 机器凭据沿用 AuthServer。委派和任务证明绑定主体、调用方、受众和用途。新增 IAM 表与迁移脚本，仅在隔离环境验证和演练。File 目录与标签继承、跨目录写入等规则仍待单独确认。各阶段交付与验证结果以对应工单记录为准。

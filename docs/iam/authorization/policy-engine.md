@@ -11,7 +11,7 @@
 
 对记录 `x`，单次角色分配 `i` 的有效条件为 `Bᵢ(x) = 授权组织边界ᵢ(x) ∧ 角色范围ᵢ(x)`。全局分配没有额外的组织上限。对单一贡献功能 F，先对属于 F 的所有有效分配取并集，得到 `S(F) = B₁ ∪ … ∪ Bₙ`。
 
-**组合规则（评审建议）**　保留功能表达式的结构。在每个满足准入条件的 AND 组合内，对明确贡献范围的功能集合 S(F) 取交集。多个独立满足的 OR 组合取并集。只有准入门槛、没有任何贡献者的完整组合不能单独产生受控数据。缺少数据授权的贡献者范围为空。嵌套表达式须保留完整组合语义，不能把纯门槛 OR 分支解释为全部数据。
+**[已批准的组合规则](changes/0002-implementation.md#变更内容)**　保留功能表达式的结构。在每个满足准入条件的 AND 组合内，对明确贡献范围的功能集合 S(F) 取交集。多个独立满足的 OR 组合取并集。只有准入门槛、没有任何贡献者的完整组合不能单独产生受控数据。缺少数据授权的贡献者范围为空。嵌套表达式须保留完整组合语义，不能把纯门槛 OR 分支解释为全部数据。
 
 例如 A 有两次分配，分别允许一厂和二厂，B 仅允许二厂。两者都贡献范围时，A AND B 只允许二厂，A OR B 允许两厂。若 B 仅是必须持有的资格，满足门槛后范围由 A 决定。
 
@@ -71,7 +71,7 @@ IAM API 可通过 `Authorization__Notifications__Enabled=true` 启用 RabbitMQ �
 
 ## IAM 管理请求快照
 
-网关预判与服务复核分别调用 [IAM 本地决策契约](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Authorization/IAdminDecision.cs)，每个阶段重新确认当前主体资格。网关只转发操作标识，不能为服务建立快照。服务在 [AdminFilter](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 取得许可后，由本地授权组件把主体、租户、实际契约方法、路由目标和有效权限集绑定到本次执行。当前 IAM 管理操作的用途由契约方法唯一确定。资源用途与行级策略在后续阶段接入。
+网关预判与服务复核分别调用 [IAM 本地决策契约](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Authorization/IAdminDecision.cs)，每个阶段重新确认当前主体资格。网关只转发操作标识，不能为服务建立快照。服务在 [AdminFilter](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 取得许可后，由本地授权组件把主体、租户、实际契约方法、路由目标和有效权限集绑定到本次执行。当前 IAM 管理操作的用途由契约方法唯一确定。[用户资料](user-profiles.json)按声明的资源用途应用[行级策略](data-permission.md)。
 
 应用服务检查同一声明时复用该只读权限集。换主体、换租户或改用其他契约方法均拒绝。没有快照的应用服务直调单独鉴权。执行范围覆盖工作单元提交，正常返回、异常与取消均清除快照，下一次请求不能从上一执行接收凭据。会话校验、目录刷新和独立服务调用分别计量。
 
