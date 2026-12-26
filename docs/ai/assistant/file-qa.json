@@ -84,6 +84,10 @@
       "name": "清理永久删除版本的披露记录"
     },
     {
+      "code": "Assistant.FileQa.Steer",
+      "name": "立即补充本人文件问答条件"
+    },
+    {
       "code": "Assistant.FileQa.Cancel",
       "name": "停止本人文件问答任务"
     },
@@ -1252,6 +1256,55 @@
               "permissions": []
             },
             "versionId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Steer",
+      "name": "立即补充本人文件问答条件",
+      "operation": "FileQa.Steer",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Steer",
+      "linkedFeatures": "Assistant.FileQa.Steer",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/runs/{runId}/commands",
+          "parameterTypes": {
+            "runId": "segment"
+          },
+          "selector": {
+            "name": "action",
+            "value": "steer",
+            "source": "json",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Edit",
+          "purpose": "steer",
+          "contributingFeatures": [
+            "Assistant.FileQa.Steer"
+          ],
+          "fieldCeiling": {
+            "text": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "commandId": {
               "read": "plain",
               "permissions": []
             }

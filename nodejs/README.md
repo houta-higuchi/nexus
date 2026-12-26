@@ -4,7 +4,7 @@
 
 **当前状态**　`pnpm start` 只启动回环查询探针。个人会话、知识检索、工具与模型治理、记忆和评测由独立的演示或测试入口装配。持久任务、记忆与检索可在专用 PostgreSQL 16 和 pgvector 上复验。另有独立的 `services/model-probe` 用于验证模型适配器替换。
 
-[全量回归与外部阻塞](../docs/ai/assistant/tasks.md)列出数据库、页区解析、隔离 Runner 和两个前端的复验命令。默认工作区测试会跳过未配置环境的专项用例。仅使用合成资料，个人会话的[隔离 IAM 接入](../docs/ai/assistant/sso.md)仅覆盖五个用户入口，企业资料与 File 和模型供应商仍待联调。
+[全量回归与外部阻塞](../docs/ai/assistant/tasks.md)列出数据库、页区解析、隔离 Runner 和两个前端的复验命令。默认工作区测试会跳过未配置环境的专项用例。仅使用合成资料，个人会话的[隔离 IAM 接入](../docs/ai/assistant/sso.md)仅覆盖五个用户入口，[指定文件问答](../docs/ai/assistant/changes/0095-milestone-t16.md)另在隔离环境通过真实 SSO、IAM 和 File 验证。企业资料和实际模型供应商尚未接入。
 
 ## 个人会话
 
@@ -120,7 +120,7 @@ node services/ai-api/test/file-wait.mjs
 
 [装配示例](services/ai-api/test/file-wait.mjs)使用 `openReadTasks` 和 `openFileProcessing(url, parser)`，分别调用 `migrate()` 与 `close()`。后者使用独立的 knowledge Schema。可在两端设置相同的 `ASSISTANT_TASK_SCOPE` 隔离本次演示。处理结果与通知会保留，请在结束后销毁临时数据库。
 
-[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。合成演示按内容类型处理纯文本和 [CSV、XLSX 表格](../docs/ai/knowledge/tables.md)，API 与 Worker 需要相同的解析修订。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用，真实 IAM、File 与 T10 联调仍为 BLOCKED。
+[createFileReads](services/ai-api/src/file-reads.ts) 只为受信启动的固定版本装配。宿主注入任务存储、解析器与存储、共享范围、启动校验、授权检查、读取、定位和受控发送端口。将返回的 `readTasks` 与相同的 `launches` 传给 `createAssistantApp`，Worker 运行 `reconcile()` 扫描本范围的未决任务，或用 `store.notify(worker, call)` 处理单一版本通知。格式适配器提供有修订号的 `parse(input, signal)` 和 `find(document, question)`。合成演示按内容类型处理纯文本和 [CSV、XLSX 表格](../docs/ai/knowledge/tables.md)，API 与 Worker 需要相同的解析修订。见[共享规则](../docs/ai/knowledge/processing.md)和[证据恢复](../docs/ai/assistant/evidence.md)。默认站点不启用。真实 IAM 和 File 的[隔离 T10](../docs/ai/assistant/changes/0094-revocation-t10.md)走独立的指定版本任务入口。
 
 ## Pi 断点恢复原型
 

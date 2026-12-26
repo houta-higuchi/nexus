@@ -22,9 +22,14 @@
 
 | 入口 | 操作 | 用途与约束 |
 | --- | --- | --- |
+| POST /runs/{runId}/commands | FileQa.Steer | Edit / steer。action=steer，非空 text 与 UUID requestId。限等待解析期间，写 text，读 commandId |
 | POST /runs/{runId}/commands | FileQa.Cancel | Edit / cancel。仅接受 action=cancel 与 requestId。重复请求返回原 commandId，不能恢复已取消任务 |
 | GET /tasks | FileQa.Tasks | Read / tasks。按登记顺序倒序列出本人当前可读的文件任务。每项复核原选择，隐藏失权项，不返回正文、证据或排序字段 |
 | POST /tasks/{runId}/ack | FileQa.Ack | Edit / receipt。空请求体，只把本人已完成任务标为已读，可重复确认 |
+
+「立即补充」和「停止任务」分别授权。启用补充前，按当前基线发布完整清单，在网关与服务开放 FileQa.Steer，单独授予 Assistant.FileQa.Steer 及上表字段。部署前对两个存储执行迁移，保留原始提问用于请求去重，站点读写 assistant.file_jobs.steering 中的补充命令和回执，并写入 assistant.file_runs.effective_text。站点与执行器按需读取生效问题，核对端无需新增字段。禁止记录补充正文。新旧执行器不可混跑。
+
+补充与取消按本人和 Run 串行校验。同一请求号同参重试返回原 commandId，包括首次响应丢失后已到终态的情形。换参或跨操作复用请求号返回冲突。补充清除旧租约，仍按原版本和任务恢复。模型发送已预留时拒绝新的补充。多次条件按提交顺序合并，单个新报警编号替换旧编号，生效问题总长不超过 8000。历史、任务、检索、模型与重生成使用同一个生效问题。指定文本检索保留型号、指标和其他业务限定，将独立的「更正为 E001」按新编号查证，忽略「仅列出条款」等独立格式指令。模型仍收到这些要求。补充不单独启动问答，不产生新的完成通知。
 
 [执行器](../../../nodejs/services/ai-api/src/file-answer-worker.ts)独立装配 worker、data、issue 三类凭据。使用与站点相同的租户、助手和分享策略。通知仅投递 taskId，执行器启动时和定期以 pending 补查，逐项调用 wake。领取有时间限制的任务租约，按[任务授权](../../iam/authorization/file-qa-jobs.md)重新准入。复核全部资料后才向 Knowledge 统一处理器提交需求或复查已有任务。默认按用户隔离。只有受信策略显式返回同一共享范围才能共享同租户、原版、用途、解析修订与阶段的产物。没有机器索引许可时可用代用户资格解析，不能写入企业索引。回收同范围产物可使用 fileAnswerResource 生成的键。
 

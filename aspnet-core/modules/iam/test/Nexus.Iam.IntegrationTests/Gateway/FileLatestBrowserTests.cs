@@ -29,6 +29,7 @@ public sealed class FileLatestBrowserTests
         Assert.Equal(200, response.Status);
         await page.GetByRole(AriaRole.Region, new() { Name = "仅选中资料" }).GetByText("sample.txt · V4").WaitForAsync();
         Assert.NotEqual(original, page.Url);
+        var latestUrl = page.Url;
         var (run, ask) = await AskAsync(page);
         var originalPath = new Uri(response.Url).AbsolutePath;
         var conversation = new Uri(ask.Url).AbsolutePath[..^"/messages".Length];
@@ -84,6 +85,9 @@ public sealed class FileLatestBrowserTests
         Assert.Contains("65℃", await page.Locator("body").InnerTextAsync());
         Assert.Equal(4, site.ModelCalls.Length);
         Assert.DoesNotContain(site.ModelCalls, input => input.Contains("55℃", StringComparison.Ordinal));
+        await page.GotoAsync(latestUrl);
+        await page.GetByText("资料版本已变化，请重新查询。").WaitForAsync();
+        Assert.DoesNotContain("55℃", await page.Locator("body").InnerTextAsync());
         site.LaunchFault = "unconfirmed";
         await RefusedAsync(page, originalPath, 503, "Unavailable", latestBody);
         await RefusedAsync(page, stale[0], 503, "Unavailable");
@@ -92,6 +96,11 @@ public sealed class FileLatestBrowserTests
         await RefusedAsync(page, originalPath, 404, "NotFound", latestBody);
         foreach (var path in new[] { conversation, stale[0], stale[0] + "/events" })
             await RefusedAsync(page, path, 404, "NotFound");
+        await page.ReloadAsync();
+        await page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "重新选择" }).WaitForAsync();
+        var denied = await page.Locator("body").InnerTextAsync();
+        foreach (var marker in new[] { "V5", "55℃", "65℃", "sample.txt", fifth.ToString() })
+            Assert.DoesNotContain(marker, denied);
         await page.GotoAsync(original);
         await page.GetByText("sample.txt · V3 · 第 4 行", new() { Exact = false }).WaitForAsync();
         Assert.DoesNotContain("65℃", await page.Locator("body").InnerTextAsync());

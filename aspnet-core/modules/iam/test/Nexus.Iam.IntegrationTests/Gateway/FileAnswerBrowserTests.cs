@@ -98,11 +98,17 @@ public sealed class FileAnswerBrowserTests
         Assert.Equal(run.Split('/').Last(), (await PostAsync(body)).GetProperty("run").GetString());
         body["text"] = "E001 上限";
         Assert.Equal(409, (await PostAsync(body)).GetProperty("status").GetInt32());
-        foreach (var key in new[] { "tools", "memory", "parentMessageId", "editMessageId", "version" })
+        await page.GetByText("附件上传暂未开放").WaitForAsync();
+        Assert.Equal(0, await page.Locator("input[type=file]").CountAsync());
+        foreach (var key in new[] { "tools", "memory", "attachments", "parentMessageId", "editMessageId", "version" })
         {
             var forged = body.DeepClone();
             forged["requestId"] = Guid.NewGuid();
             if (key == "version") forged["scope"]!["files"]![0]!["versionId"] = Guid.NewGuid();
+            else if (key == "attachments") forged[key] = new JsonArray(new JsonObject
+            {
+                ["fileId"] = Guid.NewGuid(), ["versionId"] = Guid.NewGuid()
+            });
             else forged[key] = Guid.NewGuid();
             Assert.Equal(400, (await PostAsync(forged)).GetProperty("status").GetInt32());
             Assert.Equal(400, await site.DirectPostAsync(messages, JsonSerializer.SerializeToElement(forged)));

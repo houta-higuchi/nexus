@@ -44,6 +44,7 @@ export function openFileJobs(url: string) {
       await tx`ALTER TABLE assistant.file_jobs ADD COLUMN IF NOT EXISTS answer boolean NOT NULL DEFAULT false,
         ADD COLUMN IF NOT EXISTS acknowledged boolean NOT NULL DEFAULT false,
         ADD COLUMN IF NOT EXISTS model_sent boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS steering jsonb NOT NULL DEFAULT '[]',
         ADD COLUMN IF NOT EXISTS cancellation uuid, ADD COLUMN IF NOT EXISTS command uuid`;
       await tx`REVOKE ALL ON assistant.file_jobs FROM PUBLIC`;
     });

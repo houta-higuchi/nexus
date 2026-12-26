@@ -374,3 +374,22 @@ done
 [任务撤权](Gateway/FileRevocationBrowserTests.cs)在真实 File 和 IAM 许可下对同一 V3 登记多个问题，断开浏览器订阅后分别启动执行器。先证明受控接收端拿到 75℃，再用独立管理员会话撤回文件许可。工具、重排、推理和发布在 IAM 本地用途通过后暂停，下一次 File 检查必须拒绝。重试场景在丢失准入响应后启动新执行器。未交付的已完成结果在取回时再次鉴权。仅测试执行器的 probe 指令装配重排接收端，不得用于任何真实资料。
 
 [夹具](Fixtures/AiBrowserFixture.Revocation.cs)可在启动后调用 `CaptureFileAudit(log)`。按 `WorkerCalls` 的 taskId、callId、方法、路径和状态核对 File 审计，再用 decisionId 查询 IAM 两跳记录。`VerifyWorkerCheckAsync` 只核对指定任务最后一次 FileRead.Check。`VerifyWorkerContentAsync` 核对该任务唯一一次成功的 FileRead.Content。模型接收端的 `ModelCalls` 保留实际候选与证据标识，仅存在本次隔离测试临时目录，夹具结束时删除。常规等待与恢复沿用 `WorkerAsync("wake", messages)`，不会启用重排。
+
+## 指定文件问答 T16 与 R4
+
+沿用 [PDF 站点](#pdf-问答与单页预览)、[逐环节撤权](#逐环节撤权与-t10)的隔离环境。在 Node 24 下构建 AI API 和 Knowledge，分别在 sso、iam-admin、file-admin、ai-assistant 的根目录构建静态站点，安装本机 Chrome 和开发证书，启动 Docker。在 aspnet-core 运行以下命令。重编后再使用 --no-build。确认各组确实执行且无跳过。
+
+```sh
+export NEXUS_NODE_FILE_ACCESS=1 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1
+project=modules/iam/test/Nexus.Iam.IntegrationTests
+dotnet build Nexus.slnx -m:1
+python3 "$project/Manifests/check_file_launch.py"
+python3 "$project/Manifests/check_disclosure.py"
+for test in FileMilestoneBrowserTests FileAnswerBrowserTests FileLatestBrowserTests FilePdfBrowserTests FileRegenerationBrowserTests FileDisclosureBrowserTests DisclosureRetirementTests FileRevocationBrowserTests; do
+    dotnet test "$project" -m:1 --no-build --filter "FullyQualifiedName~$test" || exit 1
+done
+```
+
+[主场景](Gateway/FileMilestoneBrowserTests.cs)按真实浏览器发出的 scope 固定 V3。模型接收端只在测试进程内按实际投递的 taskId 登记证据号，再与 File 请求的 taskId、callId、双 ID、IAM 决策及浏览器 Run 的快照、SSE、原版引用核对。不要把任务身份发给模型。Worker 每次命令均为独立进程。用两个进程并发重投，再重启助手，核对同一回答、同一完成通知、原文高亮与重连水位。另询 V4 后，撤回用户唯一的整件问答许可，分别核对另一人的等待任务和原用户的已答分支。V5 切换与不可见新版由[最新版本专项](Gateway/FileLatestBrowserTests.cs)覆盖。
+
+R4 还在两个浏览器中同时等待。仅允许本人补充或停止，丢失唤醒后由补查恢复，撤回补充授权后重试同一命令需重新验证。与原版 PDF 分开验证 TXT 条款中的补充更正，重生成和跨分支计量另跑[复用专项](Gateway/FileRegenerationBrowserTests.cs)。[验收记录](../../../../../docs/ai/assistant/changes/0095-milestone-t16.md)限定首批用途和格式。

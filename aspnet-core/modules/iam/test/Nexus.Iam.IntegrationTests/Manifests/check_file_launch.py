@@ -114,8 +114,17 @@ assert expand['uses'] == [{
 }]
 
 check('ai/assistant/file-qa.json', {
+    'FileQa.Steer': ('POST', '/api/ai/file-qa/runs/{runId}/commands', 'steer'),
     'FileQa.Cancel': ('POST', '/api/ai/file-qa/runs/{runId}/commands', 'cancel'),
 })
+steer = entries['FileQa.Steer']
+assert steer['requiredFeatures'] == steer['linkedFeatures'] == 'Assistant.FileQa.Steer'
+assert steer['routes'][0]['selector'] == dict(source='json', name='action', value='steer', maxBytes=65536)
+assert steer['uses'] == [dict(resource='QaConversation', action='Edit', purpose='steer',
+    contributingFeatures=['Assistant.FileQa.Steer'], fieldCeiling=dict(
+        text=dict(read='hidden', permissions=['write']), commandId=dict(read='plain', permissions=[])))]
+for boundary in ['Application/Authorization/FileQaDelegationPolicy', 'HttpApi/Controllers/Authorization/FileQaDecision']:
+    assert '"FileQa.Steer"' in (root / ('modules/iam/src/Nexus.Iam.' + boundary + '.cs')).read_text(), boundary
 assert entries['FileQa.Cancel']['routes'][0]['selector'] == dict(source='json', name='action', value='cancel', maxBytes=65536)
 assert entries['FileQa.Cancel']['uses'][0]['fieldCeiling'] == {'commandId': {'read': 'plain', 'permissions': []}}
 

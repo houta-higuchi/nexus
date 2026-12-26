@@ -29,37 +29,12 @@ public sealed class FilePdfBrowserTests
         var button = page.GetByRole(AriaRole.Button, new() { Name = "sample.pdf · V3 · 第 32 页" }).First;
         await button.WaitForAsync();
         var panel = page.GetByRole(AriaRole.Dialog, new() { Name = "原文预览" });
-        async Task<IResponse> OpenAsync()
-        {
-            var response = await page.RunAndWaitForResponseAsync(() => button.ClickAsync(),
-                r => r.Url.EndsWith("/preview", StringComparison.Ordinal));
-            Assert.True(response.Status == 200, $"Assistant {response.Status} File {site.PreviewStatus}");
-            Assert.Equal("image/png", response.Headers["content-type"]);
-            Assert.Contains("no-store", response.Headers["cache-control"]);
-            Assert.False(response.Headers.ContainsKey("content-disposition"));
-            var image = panel.Locator("img");
-            await image.WaitForAsync();
-            Assert.True(await panel.EvaluateAsync<bool>("""
-                async panel => {
-                  const img = panel.querySelector('img');
-                  await img.decode();
-                  const area = panel.querySelector('[aria-label="引用区域"]').getBoundingClientRect();
-                  const box = img.getBoundingClientRect();
-                  const contains = y => area.top < box.top + box.height * y && area.bottom > box.top + box.height * y;
-                  return img.naturalWidth === 960 && img.naturalHeight === 640 &&
-                    contains(142/320) && !contains(83/320) && area.left < box.left + box.width * 0.1 &&
-                    area.right > box.left + box.width * 0.4 && area.right < box.left + box.width * 0.7;
-                }
-                """));
-            await panel.GetByRole(AriaRole.Button, new() { Name = "关闭" }).ClickAsync();
-            return response;
-        }
-        var original = await OpenAsync();
+        var original = await OpenPageAsync(page, site);
         var bytes = await original.BodyAsync();
         await site.PublishNextAsync();
         await site.RestartAssistantAsync();
         await page.ReloadAsync();
-        var restored = await OpenAsync();
+        var restored = await OpenPageAsync(page, site);
         Assert.Equal(original.Url, restored.Url);
         Assert.Equal(bytes, await restored.BodyAsync());
         var path = new Uri(restored.Url).AbsolutePath;
@@ -126,6 +101,34 @@ public sealed class FilePdfBrowserTests
         Assert.Equal(0, await button.CountAsync());
         Assert.Contains("75℃", await page.Locator("body").InnerTextAsync());
         await CoverageAsync(site, page, citation);
+    }
+
+    internal static async Task<IResponse> OpenPageAsync(IPage page, AiBrowserFixture site)
+    {
+        var button = page.GetByRole(AriaRole.Button, new() { Name = "sample.pdf · V3 · 第 32 页" }).First;
+        var panel = page.GetByRole(AriaRole.Dialog, new() { Name = "原文预览" });
+        var response = await page.RunAndWaitForResponseAsync(() => button.ClickAsync(),
+            r => r.Url.EndsWith("/preview", StringComparison.Ordinal));
+        Assert.True(response.Status == 200, $"Assistant {response.Status} File {site.PreviewStatus}");
+        Assert.Equal("image/png", response.Headers["content-type"]);
+        Assert.Contains("no-store", response.Headers["cache-control"]);
+        Assert.False(response.Headers.ContainsKey("content-disposition"));
+        var image = panel.Locator("img");
+        await image.WaitForAsync();
+        Assert.True(await panel.EvaluateAsync<bool>("""
+            async panel => {
+              const img = panel.querySelector('img');
+              await img.decode();
+              const area = panel.querySelector('[aria-label="引用区域"]').getBoundingClientRect();
+              const box = img.getBoundingClientRect();
+              const contains = y => area.top < box.top + box.height * y && area.bottom > box.top + box.height * y;
+              return img.naturalWidth === 960 && img.naturalHeight === 640 &&
+                contains(142/320) && !contains(83/320) && area.left < box.left + box.width * 0.1 &&
+                area.right > box.left + box.width * 0.4 && area.right < box.left + box.width * 0.7;
+            }
+            """));
+        await panel.GetByRole(AriaRole.Button, new() { Name = "关闭" }).ClickAsync();
+        return response;
     }
 
     private static async Task CoverageAsync(AiBrowserFixture site, IPage page, string original)

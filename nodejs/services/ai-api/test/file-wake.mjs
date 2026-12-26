@@ -1,4 +1,5 @@
 // 隔离浏览器测试通过父进程按任务号触发唤醒。每个命令均在新的执行器进程运行。
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +12,16 @@ const jobs = openFileJobs(settings.database);
 const config = await answers(settings);
 const directory = settings.launch.modelDirectory;
 const record = (name, data) => appendFileSync(join(directory, name), JSON.stringify(data) + '\n', { mode: 0o600 });
+// Link the isolated receiver's evidence to the actual wake, without sending task identity to the model.
+const task = new AsyncLocalStorage();
+const receive = config.model.send;
+config.model.send = async (request, ...args) => {
+  record('worker-model', {
+    taskId: task.getStore(),
+    evidenceIds: request.parts.filter(p => p.kind === 'document').map(p => JSON.parse(p.content).evidenceId),
+  });
+  return receive(request, ...args);
+};
 const probe = action.startsWith('probe:') && action.slice(6);
 if (probe) {
   // Only this isolated receiver accepts rerank requests. The ordinary file Q&A path stays disabled.
@@ -58,7 +69,8 @@ const worker = fileAnswerWorker(jobs, { tenant: 'isolated', assistantId: 'manual
 try {
   const pending = await worker.pending();
   const messages = action === 'reconcile' ? pending : input;
-  const result = action === 'pending' ? pending : await Promise.all(messages.map(message => worker.wake(message)));
+  const result = action === 'pending' ? pending : await Promise.all(messages.map(message =>
+    task.run(message.taskId, () => worker.wake(message))));
   console.log(JSON.stringify(result));
 } catch (error) {
   if (!admissionInterrupted || error.message !== 'IAM unavailable') throw error;

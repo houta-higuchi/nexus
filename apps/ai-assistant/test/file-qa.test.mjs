@@ -400,3 +400,31 @@ test('从浏览器页面缓存返回时不能复用离开前的回答和搜索�
   await page.getByRole('alert').waitFor();
   assert.doesNotMatch(await page.locator('body').innerText(), /sample\.txt|75℃|E001/);
 });
+
+test('仅授权立即补充时可更正等待中的问题，断线重试提交同一命令并刷新原 Run', async t => {
+  const waiting = { ...answer, state: 'WaitingForTask', stage: 'parse', sequence: '1', segments: [] };
+  const turn = { ...waiting, text, scope };
+  const page = await open(t, { actions: 'FileQa.Steer', turns: [turn] });
+  await page.route('**' + run, route => route.fulfill({ json: waiting }));
+  assert.equal(await page.getByRole('button', { name: /停止任务|完成后发送/ }).count(), 0);
+  const steer = page.getByRole('button', { name: '立即补充' });
+  assert.ok(await steer.isVisible());
+  const input = page.getByLabel('输入问题');
+  await input.fill('更正为 E002');
+  const attempts = [];
+  const commandId = crypto.randomUUID();
+  await page.route('**' + run + '/commands', route => {
+    attempts.push(route.request().postDataJSON());
+    turn.text = '温度上限是多少？\n更正为 E002';
+    return attempts.length === 1 ? route.abort() : route.fulfill({ status: 202, json: { commandId } });
+  });
+  await steer.click();
+  await page.getByRole('alert').waitFor();
+  await steer.click();
+  await page.getByText('补充已受理').waitFor();
+  await page.getByRole('article').getByText(/更正为 E002/).waitFor();
+  assert.equal(await input.inputValue(), '');
+  const { requestId } = attempts[0];
+  assert.ok(requestId);
+  assert.deepEqual(attempts, Array(2).fill({ requestId, text: '更正为 E002', action: 'steer' }));
+});

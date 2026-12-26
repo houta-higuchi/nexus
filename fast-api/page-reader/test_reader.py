@@ -24,6 +24,8 @@ class Reader(unittest.TestCase):
                 lines = doc[31].get_text()
                 self.assertIn(f"{header} / 32", lines)
                 self.assertIn(f"E001 上限为 {limit}℃。", lines)
+                self.assertIn("E002 上限为 85℃。", lines)
+                self.assertEqual("E001 上限是多少" in lines, key == "private/v3")
 
     def test_pdf_coverage_never_calls_ocr(self) -> None:
         for kind, last_page in [("pdf", "none"), ("logo", "graphics"), ("photo", "graphics"),

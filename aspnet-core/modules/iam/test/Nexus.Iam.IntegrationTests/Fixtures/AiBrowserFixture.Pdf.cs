@@ -10,6 +10,14 @@ internal sealed partial class AiBrowserFixture
     private object? assistantSettings;
     private string ReaderRoot { get { return Path.Combine(root, "fast-api", "page-reader"); } }
 
+    public Task StartMilestoneAsync()
+    {
+        historySearch = true;
+        derivation = true;
+        download = true;
+        return StartPdfAsync();
+    }
+
     public async Task StartPdfAsync()
     {
         var start = new ProcessStartInfo(Path.Combine(ReaderRoot, ".venv", "bin", "python"), "-I sample.py bundle")

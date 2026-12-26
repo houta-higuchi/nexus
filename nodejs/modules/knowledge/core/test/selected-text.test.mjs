@@ -120,3 +120,14 @@ test('不匹配指标与单位、超长编号、否定或推测性的原文不�
     assert.equal((await searchSelectedText(manual(line), '比较上限', permit)).source, undefined, line);
   }
 });
+
+test('指定文本按更正后的编号查证，保留输出要求与业务限定', async () => {
+  const doc = manual('E002 上限为 85℃。\nE001 上限为 75℃。');
+  const original = ' 上限\n更正为 E001\n仅列出条款';
+  const result = await searchSelectedText(doc, original, permit);
+  assert.equal(result.original, original);
+  assert.equal(result.source?.line, 2);
+  for (const extra of ['事故原因', '电压', 'BS-9', 'E002', '冷却泵']) {
+    assert.equal((await searchSelectedText(doc, original + '\n' + extra, permit)).source, undefined);
+  }
+});

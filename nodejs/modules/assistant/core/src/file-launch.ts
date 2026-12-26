@@ -58,6 +58,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS delivered boolean NOT NULL DEFAULT false`;
       await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS updated_at timestamptz`;
       await tx`ALTER TABLE assistant.file_runs ALTER COLUMN updated_at SET DEFAULT now()`;
+      await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS effective_text text`;
       await migrateDisclosures(tx);
       await tx`REVOKE ALL ON assistant.file_launches, assistant.file_runs FROM PUBLIC`;
     });
@@ -130,7 +131,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       SELECT delivered,snapshot->>'runId' AS "runId", snapshot->>'inputMessageId' AS "inputMessageId",
         snapshot->>'outputMessageId' AS "outputMessageId", snapshot->>'state' AS state,
         snapshot->>'stage' AS stage, snapshot->>'reason' AS reason, snapshot->>'sequence' AS sequence, snapshot->'segments' AS segments,
-        question->>'text' AS text, question->'scope' AS scope, question->>'parentMessageId' AS "parentMessageId"
+        coalesce(effective_text, question->>'text') AS text, question->'scope' AS scope, question->>'parentMessageId' AS "parentMessageId"
       FROM assistant.file_runs WHERE conversation=${conversationId} AND snapshot IS NOT NULL ORDER BY ordinal`;
     if (row.latest) latest?.(turns.filter(turn => !turn.delivered && turn.state !== 'Cancelled').map(turn => turn.runId));
     for (const turn of turns) {
@@ -158,7 +159,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
     type Hit = Pick<Turn, 'runId' | 'outputMessageId' | 'parentMessageId' | 'text' | 'segments'>;
     const rows = await sql<{ conversationId: string; updated: Date; turns: Hit[] }[]>`
       SELECT conversation AS "conversationId", max(coalesce(updated_at, expires - interval '120 seconds')) AS updated,
-        jsonb_agg(jsonb_build_object('runId', run, 'text', question->>'text',
+        jsonb_agg(jsonb_build_object('runId', run, 'text', coalesce(effective_text, question->>'text'),
           'outputMessageId', snapshot->>'outputMessageId', 'parentMessageId', question->>'parentMessageId',
           'segments', snapshot->'segments') ORDER BY ordinal) AS turns
       FROM assistant.file_launches JOIN assistant.file_runs USING(conversation)

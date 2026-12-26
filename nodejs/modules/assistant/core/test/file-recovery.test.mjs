@@ -177,3 +177,66 @@ test('另询任务重启后每次只签发绑定当前条件的 V4，首次交�
   assert.ok((await visible()).some(task => task.runId === runId));
   assert.equal((await site.run(actor, runId)).items[0].versionId, item.versionId);
 });
+
+test('补充更正编号后重启只恢复更正后的问题，原提问及并发命令重试不重复提交', { skip: !db }, async t => {
+  const { site, jobs, ask, realm } = await setup(t);
+  const actor = randomUUID();
+  const { runId, conversationId, submit } = await ask(actor);
+  const restored = openFileJobs(db);
+  t.after(() => restored.close());
+  const requestId = randomUUID(), text = '更正为 E002';
+  const steer = instance => instance.steerAnswer(realm, actor, runId, requestId, text);
+  const [receipt, duplicate] = await Promise.all([steer(jobs), steer(restored)]);
+  assert.ok(receipt.commandId);
+  assert.deepEqual(duplicate, receipt);
+  assert.equal((await submit()).runId, runId);
+  assert.equal(await jobs.steerAnswer(realm, actor, runId, requestId, 'E003'), null);
+  assert.equal(await jobs.steerAnswer(realm, randomUUID(), runId, requestId, text), null);
+  assert.equal(await jobs.cancelAnswer(realm, actor, runId, requestId), null);
+  const [message] = await restored.pendingAnswers(realm);
+  const sent = [];
+  const worker = {
+    clientId: 'qa', targetRevision: 'r6', admit: async ({ actor, taskId }) => ({ actor, taskId }),
+    async execute(context) {
+      await context.reserveModel();
+      sent.push(context.question.text);
+      return { segments: [{ kind: 'fact', text: '85℃', evidenceIds: [] }], sources: [] };
+    },
+  };
+  assert.equal(await restored.wake(realm, message, worker), true);
+  assert.equal(await jobs.wake(realm, message, worker), false);
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent[0], /E001/);
+  assert.match(sent[0], /上限/);
+  assert.deepEqual(sent[0].match(/E002/g), ['E002']);
+  const view = await site.read(actor, conversationId, async item => ({ ...item, version: 3 }));
+  assert.equal(view.turns[0].text, sent[0]);
+  assert.deepEqual(await steer(restored), receipt);
+  assert.equal(await jobs.steerAnswer(realm, actor, runId, randomUUID(), text), null);
+});
+
+test('准入在途补充使旧执行失效，重新领取后外发预留与新补充互斥', { skip: !db }, async t => {
+  const { jobs, ask, realm } = await setup(t);
+  const actor = randomUUID();
+  const { runId } = await ask(actor);
+  const [message] = await jobs.pendingAnswers(realm);
+  const steer = text => jobs.steerAnswer(realm, actor, runId, randomUUID(), text);
+  assert.equal(await jobs.wake(realm, message, {
+    clientId: 'qa', targetRevision: 'r6',
+    async admit({ actor, taskId }) {
+      assert.ok(await steer('更正为 E002'));
+      return { actor, taskId };
+    },
+    execute: () => assert.fail('旧执行仍在运行'),
+  }), false);
+  assert.ok(await steer('只看温度'));
+  assert.equal(await jobs.wake(realm, message, {
+    clientId: 'qa', targetRevision: 'r6', admit: async ({ actor, taskId }) => ({ actor, taskId }),
+    async execute({ question, reserveModel }) {
+      assert.match(question.text, /上限\n更正为 E002\n只看温度/);
+      await reserveModel();
+      assert.equal(await steer('改为 E003'), null);
+      return { segments: [], sources: [] };
+    },
+  }), true);
+});
