@@ -13,6 +13,7 @@ namespace Nexus.Iam.HttpApi.Authorization;
 internal sealed class FileQaDecision
 {
     private readonly FileQaDelegatedDecision delegated;
+    private readonly FileQaMachineDecision index;
     private readonly AdminSession session;
     private readonly IFileVersionPolicy policy;
     private readonly IUnitOfWorkManager units;
@@ -20,9 +21,10 @@ internal sealed class FileQaDecision
     private readonly IConfiguration settings;
 
     public FileQaDecision(FileQaDelegatedDecision delegated, AdminSession session, IFileVersionPolicy policy, IUnitOfWorkManager units,
-        ICorrelationIdProvider correlations, IConfiguration settings)
+        ICorrelationIdProvider correlations, IConfiguration settings, FileQaMachineDecision index)
     {
         this.delegated = delegated;
+        this.index = index;
         this.session = session;
         this.policy = policy;
         this.units = units;
@@ -63,6 +65,8 @@ internal sealed class FileQaDecision
             if (entry.GetProperty("application").GetString() != executor["Application"]) return Error(403, "Operation");
 
             if (executor["FileQaProfile"] == "target") return await delegated.DecideAsync(http, executor, body);
+            if (executor["FileQaProfile"] == "machine")
+                return await index.DecideAsync(http, executor, body);
             if (executor["FileQaProfile"] != "site" || executor["Application"] != "File" || executor["ClientId"] != null ||
                 body.GetProperty("mode").GetString() != "user" || request.Headers.ContainsKey("X-Nexus-Upstream-Proof") ||
                 request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Task-Proof") ||

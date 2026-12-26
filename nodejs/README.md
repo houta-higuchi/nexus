@@ -261,3 +261,9 @@ pnpm --filter @nexus/model-probe test
 ## 指定版本在线委派
 
 [onlineFileReader](packages/file-access/src/online.ts) 供受信助手宿主按当前会话调用。传入 authority、file 两个 HTTPS 根地址、专用签发 credential、sourceRevision、targetRevision 以及配置为 File 受众的 machineToken 函数。每次调用 check、metadata 或 content 时，宿主先验证本次用户、助手、场景及双 ID 选择，再传 userToken 和 selection。禁止直接绑定浏览器或模型输入。返回调用号、链路号及对应值，拒绝时为 null，依赖不可确认时抛出脱敏错误。原始流只交获准处理器，不向浏览器发送。参见 [IAM 在线委派](../docs/iam/authorization/file-qa-online.md)。在本目录运行 `pnpm --filter @nexus/file-access build` 和 `pnpm --filter @nexus/file-access test`。
+
+## Knowledge 独立索引客户端
+
+在本目录构建并测试 `pnpm --filter @nexus/knowledge-core build` 与 `pnpm --filter @nexus/knowledge-core test`。按[隔离联调说明](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定版索引机器)复验真实服务。
+
+仅在受信索引进程按[机器配置](../docs/file/authorization/index-machine.md)装配 `createIndexReader({ issuer, origin, clientId, secret, maxBytes })`。issuer 是固定 AuthServer HTTPS 源，origin 是独立 File 机器网关 HTTPS 源，maxBytes 是按处理预算指定的本次原文字节上限。返回函数只接收 `{ fileId, versionId }` 与可选取消信号。每次取得 File 受众凭据，分别查询元数据和内容。只有两项均通过才向索引进程返回 ok 及版本信息与字节，denied 和 unavailable 均不返回资料。默认宿主不装配，严禁绑定为用户或任务执行器。

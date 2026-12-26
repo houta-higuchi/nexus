@@ -24,11 +24,14 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
     private readonly MachineManager machines;
     private readonly IDelegationRepository delegations;
     private readonly IConfiguration settings;
+    private readonly IMachineRepository identities;
     private static readonly JsonElement contract = Contract("File.VersionGrants");
     private static readonly JsonElement sources = Contract("File.FileGrants");
+    private static readonly JsonElement indexReads = Contract("File.Read");
 
     public FileVersionPolicy(IFileQaDelegationPolicy delegation, IManifestRepository manifests, IRoleRepository roles, IScopedRoleRepository scoped,
-        IdentitySecurityLogManager audit, MachineManager machines, IDelegationRepository delegations, IConfiguration settings)
+        IdentitySecurityLogManager audit, MachineManager machines, IDelegationRepository delegations, IConfiguration settings,
+        IMachineRepository identities)
     {
         this.delegation = delegation;
         this.manifests = manifests;
@@ -38,6 +41,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         this.delegations = delegations;
         this.settings = settings;
         this.machines = machines;
+        this.identities = identities;
     }
 
     // The published, versioned resource and operation mapping is the executor's capability ceiling.
@@ -57,7 +61,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         entry = module.GetProperty("apis").EnumerateArray().SingleOrDefault(a =>
             a.GetProperty("code").GetString() == operation);
         var actual = entry;
-        var contract = IsManagement(operation) ? sources : FileVersionPolicy.contract;
+        var contract = IsIndexRead(operation) ? indexReads : IsManagement(operation) ? sources : FileVersionPolicy.contract;
         return entry.ValueKind == JsonValueKind.Object &&
             JsonElement.DeepEquals(contract.GetProperty("resources"), module.GetProperty("resources")) &&
             contract.GetProperty("apis").EnumerateArray().Any(a => JsonElement.DeepEquals(a, actual));
@@ -90,14 +94,20 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
             return organization == null && clientId != null &&
                 await machines.ResolveAsync(clientId, "File", ct) is { } actor &&
                 actor.Identity.Kind == "service" && actor.Identity.Enabled &&
-                actor.Roles.Any(r => r.RoleId == role && IndexRole(r, key));
+                actor.Roles.Any(r => r.RoleId == role && IndexRole(r, key)) &&
+                await identities.IsDedicatedAsync(role, actor.Identity.Id, ct);
         return state.Features.Contains(feature) && state.MachineSubjects is not { Length: > 0 } &&
             state.ReadScopes().GetValueOrDefault(key) is { } range &&
             (range == "all" || organization.HasValue && range == "organization");
     }
 
+    private static bool IsIndexRead(string operation) =>
+        operation is "FileRead.IndexMetadata" or "FileRead.IndexContent";
+
     private static bool IndexRole(RoleFeatures role, string key) =>
-        role.Features is ["VersionIndex"] && role.MachineSubjects is ["service"] &&
+        role.Features.Contains("VersionIndex") &&
+        role.Features.All(code => code is "VersionIndex" or "IndexMetadata" or "IndexContent") &&
+        role.MachineSubjects is ["service"] &&
         role.ReadScopes().GetValueOrDefault(key) == "all";
 
     private static bool Allows(RoleScope grant, JsonElement entry, out bool unsupported)
@@ -134,9 +144,10 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         var rows = new List<JsonElement>();
         var inspected = new List<JsonElement>();
         var stage = gateway ? "gateway" : "service";
-        var index = operation == "File.Eligibility.Index";
+        var read = IsIndexRead(operation);
+        var index = read || operation == "File.Eligibility.Index";
         var management = IsManagement(operation);
-        var moduleName = management ? "FileGrants" : "VersionGrants";
+        var moduleName = read ? "FileRead" : management ? "FileGrants" : "VersionGrants";
         if (management && !gateway && !site ||
             active.SingleOrDefault(m => m.Module == moduleName)?.Effective() is not { } module ||
             !Approved(module, operation, out var entry) ||
@@ -148,17 +159,24 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         {
             if (active.SingleOrDefault(m => m.Module == "FileCutover")?.ModuleVersion != "2.0.0" ||
                 clientId == null || await machines.ResolveAsync(clientId, "File", ct) is not { } machine ||
-                !machine.Identity.Enabled || machine.Identity.Kind != "service" || machine.Identity.Id != actor)
+                !machine.Identity.Enabled || machine.Identity.Kind != "service" || machine.Identity.Id != actor ||
+                read && machine.Identity.Application != "Assistant")
                 return await FinishAsync(false);
             var key = RoleFeatures.ScopeKey(feature, operation, use);
-            foreach (var role in machine.Roles.Where(r => IndexRole(r, key)))
+            foreach (var role in machine.Roles.Where(r => IndexRole(r, key) && r.Features.Contains(feature)))
+            {
+                if (!await identities.IsDedicatedAsync(role.RoleId, actor, ct)) continue;
+                var scopes = role.ReadScopes();
+                if (!use.GetProperty("fieldCeiling").EnumerateObject().All(field =>
+                    scopes.GetValueOrDefault(RoleFeatures.FieldKey(key, field.Name)) == "plain")) continue;
                 rows.Add(JsonSerializer.SerializeToElement(new
                 {
                     source = "machine", sourceId = $"{decisionId}-{rows.Count}", roleId = role.RoleId,
-                    organizationId = (Guid?)null, feature, resource = "VersionGrant",
+                    organizationId = (Guid?)null, feature, resource = use.GetProperty("resource"),
                     action = use.GetProperty("action"), purpose = use.GetProperty("purpose"),
                     boundary = "global", mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
                 }));
+            }
             return await FinishAsync(rows.Count > 0);
         }
         if (!await roles.IsActiveAsync(actor, ct)) return await FinishAsync(false);
@@ -257,7 +275,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
             {
                 Action = index ? allowed ? "MachineAllowed" : "MachineDenied" : allowed ? "ApiAllowed" : "ApiDenied",
                 ClientId = "File", UserName = index ? $"machine:{actor:D}" : actor.ToString("D"),
-                ExtraProperties = { ["TargetId"] = operation, ["After"] = $"{stage} {executor} {decisionId} {revision} {snapshot}" }
+                ExtraProperties = { ["TargetId"] = operation, ["After"] = $"{stage} {executor} {decisionId} {revision} {snapshot}" + (index ? $" {clientId} index" : "") }
             });
             return allowed ? (snapshot, rows.ToArray(), inspected.ToArray()) : null;
         }
