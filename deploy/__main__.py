@@ -14,6 +14,23 @@ root = Path(__file__).resolve().parent.parent
 
 
 def run(args: list[str]) -> dict[str, Any]:
+    if len(args) == 2 and args[0] == "build-private":
+        subprocess.run(["sh", root / "deploy/scripts/build-private.sh", args[1]], check=True, stdout=sys.stderr)
+        return {"ok": True, "action": "build-private"}
+    if args == ["private-browser"]:
+        from private_site import browser
+        browser()
+        return {"closed": True}
+    if args == ["private-site"]:
+        from private_site import serve
+        serve()
+        return {"closed": True}
+    if len(args) == 2 and args[0] == "send-private":
+        from cloud_release import send
+        return send(Path(args[1]))
+    if len(args) == 2 and args[0] == "cloud":
+        from cloud import execute
+        return execute(args[1])
     if len(args) == 2 and args[0] == "package":
         from pack import package
         return package(Path(args[1]).absolute(), inventory(root)["projects"])

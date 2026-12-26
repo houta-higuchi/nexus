@@ -96,3 +96,34 @@ python3 deploy/tests/ssh_pair.py
 两次均先检查双机。prepare 核对安装计划并在目标机缓存依赖。apply 复核后按 A、B 顺序安装，每台检查服务并重新读回版本后才继续下一台。snapshot 的 before 表示安装前检测，after 表示安装后读回。任一步失败即停，报告节点和阶段。先排查该阶段，再运行同一命令复核，已满足的软件不重装。仅新增软件，不批准升级、降级或删除。安装 Docker 会创建默认网桥与相应的容器网络规则。此命令不启动业务容器，不映射端口。新装 Certbot 暂停续签定时器，不申请证书。安装器仅在新装前创建 /var/lib/nexus-certbot-timer.pending，停用成功后移除。中断重试时只处理由 root 保管的待办目录，已有证书时停止。已安装且兼容的 Docker CE 和 Compose 插件可成对复用，缺一时停止，避免混装发行渠道。
 
 版本见[安装器](bootstrap.py)。两个命令都可追加已下载的 PostgreSQL 16 客户端 deb 路径。执行端与 A 分别校验同一份锁定摘要。省略路径时由执行端从 PostgreSQL 官方源下载。更新锁定版本前核对官方签名索引与包摘要，记录见[变更记录](../docs/platform/cicd/changes/0018-base-packages.md)。依赖包仍需可用的 Ubuntu 索引和缓存。本命令尚不支持全离线安装、采集代理和监测附加文件。
+
+## 在独立工作树进行私有首发
+
+受信执行端使用主仓库中原有的接入表和密钥。NEXUS_ACCESS_ROOT 指向持有 docs/platform/cicd/ssh-access.local.md 与 pems 的原检出根目录，不能指向外部提交提供的目录。执行前确认有本轮安装和私有发布授权。不要把安装账号交给 CI。下例适用于主仓库同级的 nexus-worktrees/platform-cicd 工作树。
+
+```sh
+export NEXUS_ACCESS_ROOT="$(cd ../../nexus && pwd)"
+./deploy/nexus cloud access
+./deploy/nexus cloud images
+./deploy/nexus cloud database
+./deploy/nexus cloud configuration
+./deploy/nexus cloud monitor
+./deploy/nexus cloud site
+```
+
+access 只登记当前受信 SSH 来源。后续出口地址变化会停止，不自动放宽限制。部署账号只可查询状态，运维账号还可查基础版本。站点密钥只允许接到 B 的 127.0.0.1:18443。未向这些账号授予 sudo、Docker 控制权或通用端口转发。
+
+database 使用 A 上独立的 IAM 与 File 数据库和 Redis TLS。B 在内部 Docker 网桥 nexus-clients 上按连接启动固定的 SSH 通道，A 的每把服务密钥只可连接一个回环端口。configuration 在 A 上准备 Cloud Dev 独立命名空间及六个只读身份。monitor 使用独立项目、数据库和存储卷。NEXUS_HISTOGRAM 可指向与仓库锁定摘要一致的 histogram-quantile_linux_amd64.tar.gz。镜像来源见[镜像锁](inventory/cloud-images.json)。首次执行需要两机按节点准备相应镜像，不修改宿主机 Docker 全局配置。
+
+下列命令只用于空环境首发。构建读当前 HEAD 的 Git 归档，不打包未提交改动。为每轮构建使用全新目录，父目录仅执行端用户可读写。构建失败查对应站点、dotnet.log 与 package.log。构建不会写入云主机。确认来源、验证结果和空库状态后才能运行后续两步。
+
+```sh
+out="$HOME/nexus-private-$(git rev-parse HEAD)"
+./deploy/nexus build-private "$out"
+./deploy/nexus send-private "$out"
+NEXUS_SOURCE="$(cat "$out/commit")" ./deploy/nexus cloud launch
+```
+
+send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 main 增量更新、生产回退与完整备份验收。不要用这个命令覆盖已有版本。
+
+在原受信出口使用 `./deploy/nexus private-site` 建立回环通道，按 Ctrl+C 关闭。证书根位于 NEXUS_ACCESS_ROOT 下的 pems/cloud-dev/private-ca.crt。Mac 上也可用 `./deploy/nexus private-browser` 启动独立临时 Chrome 窗口，执行端先核验三站 CA、有效期和主机名，仅向该临时进程传入三个叶证书的公钥摘要，不改系统钥匙串。窗口关闭后停止隧道。地址分别为 [IAM](https://iam.localhost:18443/)、[File](https://file.localhost:18443/) 和 [SSO](https://sso.localhost:18443/)。使用受控测试数据。
