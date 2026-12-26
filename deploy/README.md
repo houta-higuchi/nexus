@@ -6,7 +6,7 @@
 ./deploy/nexus plan
 ```
 
-成功时标准输出是完整 JSON，失败时向标准错误给出原因并返回非零。只接受 `plan`，不接受额外目标、命令或配置路径。计划读取当前检出的文件，包括未提交的新工程。它不判断 Git 来源是否可信，不读取登录表、环境密钥或 SSH 配置，不安装软件或访问主机。
+成功时标准输出是完整 JSON，失败时向标准错误给出原因并返回非零。`plan` 不接受额外目标、命令或配置路径。计划读取当前检出的文件，包括未提交的新工程。它不判断 Git 来源是否可信，不读取登录表、环境密钥或 SSH 配置，不安装软件或访问主机。
 
 ## 怎样读计划
 
@@ -33,3 +33,22 @@ python3 -m unittest discover -s deploy/tests -v
 ```
 
 可选用 `mypy deploy` 检查标注。参见[变更记录](../docs/platform/cicd/changes/0007-inventory.md)。
+
+## 增量分析
+
+在候选提交的干净检出中运行。基线用完整 SHA。PR 传入目标分支提交，push 传入事件的 before。生产者须先核验成功清单签名与制品可用性，再把当前有效的逐组件状态从标准输入传入。失败、过期和跳过的发布不得改写这个状态，部分发布只更新实际切换的组件，回退恢复目标组件的来源。
+
+```sh
+./deploy/nexus impact pr "$(git rev-parse origin/main)"
+./deploy/nexus impact push "$(git rev-parse HEAD^)"
+./deploy/nexus impact deploy < active-components.json
+./deploy/nexus impact deploy iam-admin < active-components.json
+```
+
+状态 JSON 按站点目录名和 .NET 工程名索引，值包含 source（40 位 SHA）、digest（sha256 摘要）、available（已核验为 true）。首次部署传入空对象。输出 verify、build、restart 和 reasons。静态切换无需重启。缺少历史、制品或已知工程依赖图时全量处理。删除已登记入口需先确认部署和持久数据归属。单独交付在未能证明其他变化可以独立发布时保守拒绝。
+
+## 只读预检和验证
+
+`./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。外网连接仅证明指定端口可达，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
+
+CI 使用只读工作流和隔离运行器。仓库变量 NEXUS_CI_MINUTES 由额度管理方设置为已批准的可用分钟，缺失或耗尽时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。

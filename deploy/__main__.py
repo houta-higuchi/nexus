@@ -1,17 +1,48 @@
 import json
+import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 from xml.etree.ElementTree import ParseError
 
-from projects import InventoryError, inventory
-from topology import installation, read_environment
+from preflight import preflight
+from impact import analyze
+from projects import DependencyError, InventoryError, inventory
+from topology import installation, read_environment, unique_fields
 
 root = Path(__file__).resolve().parent.parent
+
+
+def run(args: list[str]) -> dict[str, Any]:
+    if args == ["preflight"]:
+        targets = json.load(sys.stdin, object_pairs_hook=unique_fields)
+        return preflight(targets, installation(read_environment(root)))
+    if args == ["plan"]:
+        return {**inventory(root), **installation(read_environment(root))}
+    if args[:1] == ["impact"] and len(args) in (2, 3):
+        event = args[1]
+        arg = args[2] if len(args) == 3 else ""
+        state = None
+        if event == "deploy":
+            state = json.load(sys.stdin, object_pairs_hook=unique_fields)
+            if not isinstance(state, dict):
+                raise InventoryError("期望逐组件成功状态")
+        elif event not in ("push", "pr") or not arg:
+            raise InventoryError("非法操作，需提供比较基线")
+        try:
+            projects = inventory(root)["projects"]
+        except (DependencyError, ParseError):
+            projects = {}
+        return analyze(root, projects, event, arg, state, arg if event == "deploy" else "")
+    raise InventoryError("非法操作，参见 deploy/README.md")
+
+
 try:
-    plan = inventory(root)
-    plan.update(installation(read_environment(root)))
+    plan = run(sys.argv[1:])
 except InventoryError as error:
     sys.exit(f"计划校验失败，{error}")
-except (OSError, ParseError, ValueError, RecursionError):
-    sys.exit("计划校验失败，请检查工程文件和配置格式")
+except (OSError, ParseError, ValueError, RecursionError, subprocess.CalledProcessError):
+    sys.exit("计划校验失败，请检查工程文件、Git 历史和配置格式")
 print(json.dumps(plan, ensure_ascii=False, sort_keys=True, indent=2))
+if plan.get("ok") is False:
+    sys.exit(1)

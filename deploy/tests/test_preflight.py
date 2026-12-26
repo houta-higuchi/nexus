@@ -1,0 +1,30 @@
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "deploy"))
+from preflight import assess, inspect_host
+
+
+class PreflightTests(unittest.TestCase):
+    def test_refuses_real_credentials_and_untrusted_targets_before_connecting(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "key"
+            path.write_text("sentinel")
+            target = dict(address="127.0.0.1", port=22, user="ubuntu", key=str(path),
+                          private="10.1.1.2", fingerprint="ssh-rsa sentinel")
+            with self.assertRaisesRegex(ValueError, "指纹") as ex:
+                inspect_host(target, "10.1.1.3")
+            self.assertNotIn("sentinel", str(ex.exception))
+
+    def test_separate_errors_do_not_hide_offline_availability(self):
+        data = dict(ubuntu="24.04", arch="amd64", cpu=2, memoryMB=2500, freeMB=25000, epoch=2000,
+                    sudo=1, occupied=[], known=1, route=1, dns=1, apt=1, registry=1, ghcr=1, offline=0)
+        self.assertEqual([], assess(data, {443}, 2000))
+        for key, invalid, reason in [("sudo", 0, "permission"), ("known", 0, "unknown-data"),
+                                     ("freeMB", 128, "disk"), ("occupied", [443], "port"),
+                                     ("route", 0, "private-route"), ("epoch", 2400, "clock")]:
+            self.assertIn(reason, assess({**data, key: invalid}, {443}, 2000))
+        self.assertIn("ghcr", assess({**data, "ghcr": 0, "offline": 1}, {443}, 2000))

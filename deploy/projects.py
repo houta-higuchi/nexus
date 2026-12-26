@@ -32,6 +32,10 @@ class InventoryError(ValueError):
     pass
 
 
+class DependencyError(InventoryError):
+    pass
+
+
 def discovery(root: Path) -> set[str]:
     def fail(error: OSError) -> None:
         raise error
@@ -96,9 +100,9 @@ def inventory(root: Path) -> dict[str, Any]:
         add(path, "test")
     for path in DEVELOPMENT:
         add(path, "development")
-    for path in ("nexus", "__main__.py", "projects.py", "inventory/__init__.py", "inventory/projects.py", "inventory/services.py", "topology.py"):
+    for path in ("nexus", "__main__.py", "impact.py", "ci.py", "preflight.py", "projects.py", "inventory/__init__.py", "inventory/projects.py", "inventory/services.py", "topology.py"):
         add("deploy/" + path, "tool")
-    for path in ("test_inventory.py", "test_plan.py"):
+    for path in ("test_inventory.py", "test_plan.py", "test_impact.py", "test_ci.py", "test_preflight.py"):
         add("deploy/tests/" + path, "test")
     for site, host in SITES.items():
         add(f"apps/{site}/src/main.ts", "bundled", host)
@@ -137,18 +141,18 @@ def inventory(root: Path) -> dict[str, Any]:
                 matches = [p for p in projects if p.endswith(".csproj")
                            and relative.count("/") == p.count("/") and Path(p).match(relative)]
             if not matches:
-                raise InventoryError(f"未知或越界工程引用 {path}")
+                raise DependencyError(f"未知或越界工程引用 {path}")
             references[path].extend(matches)
 
     try:
         order = list(TopologicalSorter(references).static_order())
     except CycleError:
-        raise InventoryError("工程引用存在环") from None
+        raise DependencyError("工程引用存在环") from None
 
     for path in reversed(order):
         services = projects[path]["services"]
         if path in LIBRARIES and not services:
-            raise InventoryError(f"库没有可追溯的宿主 {path}")
+            raise DependencyError(f"库没有可追溯的宿主 {path}")
         for dependency in references[path]:
             item = projects[dependency]
             if services and item["delivery"] != "bundled":
