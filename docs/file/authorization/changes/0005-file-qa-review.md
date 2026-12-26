@@ -23,3 +23,5 @@
 ## 最终实施结果
 
 待联合人工评审，未实施。真实 T10 与来源对账仍为 BLOCKED。
+
+已提交[本方契约草案](../file-qa.draft.yaml)和[联合评审稿](../../../ai/assistant/file-qa-review.md)。Static Analysis 核对三份 OpenAPI 3.0.3（openapi-spec-validator 0.9.0）、相对引用、重复键、展开后的 43 项传输操作及四份 Markdown 的目录、表格和 49 处链接。委派参数、服务决策、角色范围及消息请求的结构样例 10 项接受、12 项拒绝，符合预期。未运行工程构建或业务测试，不代表实际授权或跨服务联调通过。
