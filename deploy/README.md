@@ -138,12 +138,12 @@ out="$HOME/nexus-private-$(git rev-parse HEAD)"
 NEXUS_SOURCE="$(cat "$out/commit")" ./deploy/nexus cloud launch
 ```
 
-send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 staging 增量更新与生产回退。不要用这个命令覆盖已有版本。
+send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。首次安装后用 [staging 工作流](../.github/workflows/ci.yml)发布应用。不要用这个命令覆盖已有版本。
 
 上传、验签导入和启动复核共用接收锁。新接收的归档在版本目录中保留硬链接。首发重试会对照 Git 中的迁移清单，仅空库可启动迁移，记录不完整、版本不同或必要种子表为空时停止。已有成功标记时只复核，不重复启动。执行端有本轮安装权限时，可单独复核签名包、静态目录、运行镜像、迁移及站点健康。使用实际发布的提交。
 
 ```sh
-NEXUS_SOURCE=8f9e16827c72f2a6d1b347db9c3880aff84f4038 ./deploy/nexus cloud verify
+NEXUS_SOURCE=e216c45dfbd5f63ee959839984c44440b922dfd5 ./deploy/nexus cloud verify
 ```
 
 ## Mac 访问已发布的私有站点

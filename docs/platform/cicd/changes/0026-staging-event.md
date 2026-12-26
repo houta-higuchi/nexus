@@ -22,4 +22,4 @@ GitHub Actions 事件、只读关联查询、发布判定、测试和运行说�
 
 ## 最终实施结果
 
-待验证。
+[PR #2](https://github.com/houta-higuchi/nexus/pull/2)合并到 staging 后自动触发[分支发布](https://github.com/houta-higuchi/nexus/actions/runs/51954347292)。报告中的 stagingMerge 为 true，合并 SHA 为 e0928bf6 开头，652 项检查全部通过。环境限制仍只允许 staging，专用签名与 SSH 身份已通过实际验证。两次单路直传均因预估耗时超过接收时限而取消，旧版本持续运行。[后续发布](0027-staging-transfer.md)沿用该分支判断并成功激活。
