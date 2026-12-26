@@ -87,7 +87,7 @@ check('ai/assistant/file-qa.json', {
 })
 entries = {a['code']: a for a in template['apis']}
 assert entries['FileQa.Ask']['routes'][0]['selector'] == dict(source='json', name='intent', value='ask', maxBytes=65536)
-for name in ['Parse', 'Retrieve', 'Tool', 'Model', 'Publish']:
+for name in ['Parse', 'Retrieve', 'Expand', 'Tool', 'Model', 'Publish']:
     api = entries['FileQa.' + name]
     assert not api['enabled'] and api['entryKind'] == 'internal' and not api['routes']
     assert api['linkedFeatures'] == api['code'] == api['uses'][0]['purpose']
@@ -104,3 +104,11 @@ assert entries['FileQa.Evidence']['uses'][0]['fieldCeiling']['excerpt'] == dict(
 for path in [iam/'FileQaDecision.cs', root/'modules/iam/src/Nexus.Iam.Application/Authorization/FileQaDelegationPolicy.cs',
              app/'src/file-launch.ts']:
     assert 'FileQa.Meter' in path.read_text(), path
+
+expand = entries['FileQa.Expand']
+assert expand['requiredFeatures'] == expand['operation'] == 'FileQa.Expand'
+assert expand['uses'] == [{
+    'resource': 'QaConversation', 'action': 'Read', 'purpose': 'FileQa.Expand',
+    'contributingFeatures': ['FileQa.Expand'],
+    'fieldCeiling': {field: {'read': 'plain', 'permissions': []} for field in ('scope', 'content')}
+}]

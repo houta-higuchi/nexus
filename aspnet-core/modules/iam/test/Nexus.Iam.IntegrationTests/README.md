@@ -248,10 +248,12 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 
 ```sh
 python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
-NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileAnswerBrowserTests
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileAnswerBrowserTests|FullyQualifiedName~FileLexicalBrowserTests'
 ```
 
 [浏览器测试](Gateway/FileAnswerBrowserTests.cs)通过真实 File 上传含空行的测试手册，用受控模型核对版本、定位、改写和撤权。准备和清理模型输入只发生在本机隔离测试目录。不得对企业资料启用。上节的只读启动用例不授予提问权限。
+
+[词法检索测试](Gateway/FileLexicalBrowserTests.cs)单独启用 FileQa.Expand，核对同型号编号与同编号型号的干扰、未选旧版、未授权手册、模型收到的唯一候选和原始行。通过隔离 IAM HTTP 入口在补全决策前撤回功能并检查审计。
 
 ### 原文首次披露
 

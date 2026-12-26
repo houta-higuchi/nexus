@@ -282,7 +282,7 @@ pnpm --filter @nexus/model-probe test
 
 ## 指定版文本问答
 
-[隔离装配](../docs/ai/assistant/file-answer.md)通过独立 FileQa 入口处理已就绪 TXT。构建 @nexus/ai-api 后，用 `node --test modules/assistant/core/test/{file-answer,evidence}.test.mjs` 复验本轮证据、数值和原版范围。真实 File、SSO 与模型出站请按[浏览器验收](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定文本版本问答)执行。
+[隔离装配](../docs/ai/assistant/file-answer.md)通过独立 FileQa 入口处理已就绪 TXT。构建 @nexus/ai-api 后，用 `node --test modules/assistant/core/test/{file-answer,evidence}.test.mjs` 复验本轮证据、数值和原版范围。用 `node --test modules/knowledge/core/test/{text,selected-text}.test.mjs` 复验编号、型号、中文词法和邻段授权。真实 File、SSO 与模型出站请按[浏览器验收](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定文本版本问答)执行。
 
 ### 原文摘录
 

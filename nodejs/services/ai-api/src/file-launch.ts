@@ -26,6 +26,7 @@ const contracts = {
   Meter: { resource: 'Disclosure', action: 'Edit', purpose: 'FileQa.Meter', fields: { positions: metered, count: metered } },
   Parse: local('FileQa.Parse'),
   Retrieve: local('FileQa.Retrieve'),
+  Expand: local('FileQa.Expand'),
   Tool: local('FileQa.Tool'),
   Model: local('FileQa.Model', { scope: plain, candidates: plain, context: plain }),
   Publish: local('FileQa.Publish', { segments: write, evidence: write }),

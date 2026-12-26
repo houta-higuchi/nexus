@@ -27,7 +27,9 @@ IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令�
 
 ## 指定版问答
 
-[本人问答](../../ai/assistant/file-answer.md)另需按 FileQa 完整基线独立核对使用者的全局 self 分配、当前目录和清单字段。网关只识别用户 HTTP 操作。service / site 执行器的 Operations 另行列出当前允许的内部操作。Parse、Tool、Retrieve、Model、Publish 逐项按本次登录主体决策，不得走网关或作为机器任务。Assistant 仅在指定部署启用，File 委派和原有启动不授予上述权限。
+[本人问答](../../ai/assistant/file-answer.md)另需按 FileQa 完整基线独立核对使用者的全局 self 分配、当前目录和清单字段。网关只识别用户 HTTP 操作。service / site 执行器的 Operations 另行列出当前允许的内部操作。Parse、Tool、Retrieve、Expand、Model、Publish 逐项按本次登录主体决策，不得走网关或作为机器任务。Assistant 仅在指定部署启用，File 委派和原有启动不授予上述权限。
+
+FileQa.Expand 仅供在同一条目中补充邻段。它与 Retrieve 独立授权，默认关闭，实际补全还须复查所有选定版本的 FileRead.Check。按本次决策的 ApiAllowed 与 ApiDenied 审计核对申请和撤权。
 
 ### 原文计量
 
