@@ -147,6 +147,8 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 
 在[隔离联调站点](../../docs/ai/assistant/file-answer.md)从 File Admin 选择已就绪的测试文本 sample.txt V3。助手通过 `FileQa.Read` 响应头 `X-Nexus-Actions` 获取当前可用操作。含 `FileQa.Ask` 时可按 Enter 提问“E001 的温度上限是多少？”。页面通过 `FileQa.Events` 回放执行并以 `FileQa.RunRead` 快照同步结果。含 `FileQa.Evidence` 时，回答旁自动显示获准版本和原始行号，例如“sample.txt · V3 · 第 4 行”。缺少依据时显示缺证提示。各操作由服务端独立复核。
 
+获准 FileQa.Regenerate 时可在已完成回答下选择「重新生成」，再从「会话分支」切回原回答。若原依据已失效且仍有文件访问权，按提示选择另行获准的 FileQa.Reanalyze「重新分析」，确认显示的原文件与版本后重新查证。取消确认不会提交。
+
 刷新后可继续追问，点击“编辑提问”另开分支，原分支可在页首切回。文件会话只发送原选择的有序文件与版本标识、问题及必要的请求和分支标识。模型选择、技能、工具、记忆、附件、原文预览和下载均未开放。运行 `node --test test/file-qa.test.mjs` 可用公开 HTTP 与 SSE 样例回归浏览器交互。真实 SSO、授权和文件交付另由 [FileAnswerBrowserTests](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FileAnswerBrowserTests.cs) 验证。
 
 启用[短摘录](../../docs/ai/assistant/file-answer.md#原文摘录)后，引用会显示服务端交付的可选原文。正文已经包含同一句时不重复显示。额度不足或原文位置不明时仍可查看获准事实与行号。

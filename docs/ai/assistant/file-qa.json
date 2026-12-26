@@ -82,6 +82,14 @@
     {
       "code": "Assistant.FileQa.Ack",
       "name": "确认本人文件任务已读"
+    },
+    {
+      "code": "Assistant.FileQa.Regenerate",
+      "name": "按原证据重新生成文件回答"
+    },
+    {
+      "code": "Assistant.FileQa.Reanalyze",
+      "name": "按原范围重新分析文件"
     }
   ],
   "resources": [
@@ -1178,6 +1186,112 @@
           ],
           "fieldCeiling": {
             "unread": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Regenerate",
+      "name": "按原证据重新生成文件回答",
+      "operation": "FileQa.Regenerate",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Regenerate",
+      "linkedFeatures": "Assistant.FileQa.Regenerate",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/messages",
+          "parameterTypes": {
+            "conversationId": "segment"
+          },
+          "selector": {
+            "source": "json",
+            "name": "intent",
+            "value": "regenerate",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "reuse",
+          "contributingFeatures": [
+            "Assistant.FileQa.Regenerate"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputMessageId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "parentMessageId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Reanalyze",
+      "name": "按原范围重新分析文件",
+      "operation": "FileQa.Reanalyze",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Reanalyze",
+      "linkedFeatures": "Assistant.FileQa.Reanalyze",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/messages",
+          "parameterTypes": {
+            "conversationId": "segment"
+          },
+          "selector": {
+            "source": "json",
+            "name": "intent",
+            "value": "reanalyze",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "analyze",
+          "contributingFeatures": [
+            "Assistant.FileQa.Reanalyze"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputMessageId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "parentMessageId": {
               "read": "hidden",
               "permissions": [
                 "write"

@@ -13,11 +13,21 @@
 | GET /conversations/{conversationId} | FileQa.Read | 复核选择与历史，响应头 X-Nexus-Actions 给出逗号分隔的提示，实际操作重新鉴权 |
 | DELETE /conversations/{conversationId} | FileQa.Delete | 删除本人非活动会话或结束临时会话，成功 204，活跃任务冲突 409 |
 | POST /conversations/{conversationId}/messages | FileQa.Ask | intent 为 ask，新增、编辑或追问，scope 只接受与持久绑定完全一致的 selectedOnly 和有序双 ID |
+| POST /conversations/{conversationId}/messages，intent=regenerate | FileQa.Regenerate | 按原依据另建回答分支，Create / reuse |
+| POST /conversations/{conversationId}/messages，intent=reanalyze | FileQa.Reanalyze | 确认原范围后查证，Create / analyze |
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
 | GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
 
 受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Expand、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
+
+## 重新生成与重新分析
+
+两项操作仅接收 requestId、intent 和 parentMessageId。最后一项必须指向本人当前文件会话中已完成的原回答。服务从该轮恢复原提问及其标识、父节点和有序原版，追问派生仍在原父节点下新建兄弟分支。相同请求重试沿用已完成的 Run，替换目标或意图造成冲突。客户端不能传证据、范围、模型、工具或任务身份。
+
+重新生成先用当前身份逐版复核 File，再从原 Run 的受限证据簿取出采纳项，校验版本、归属与原文指纹。新证据保留实际调用、解析修订、原始位置和回溯关系。仅向受控模型发送原问题和换用新标识的最小候选。发布前复查问答资格及新陈述，重复原文按同一位置计量。此操作不启动解析、检索、计算、设备访问或后台任务。
+
+原版仍可访问但依据缺失或失效时返回 409 和 `code: reanalyze`。助手先列出原文件及版本，取消不提交。确认后使用重新分析的独立权限，在原范围内重新查证并核验。当前许可不成立时拒绝派生并清空页面上的受限内容。切换版本需另选资料。
 
 ## 用型号和关键词查证
 

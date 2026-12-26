@@ -255,6 +255,10 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 
 [词法检索测试](Gateway/FileLexicalBrowserTests.cs)单独启用 FileQa.Expand，核对同型号编号与同编号型号的干扰、未选旧版、未授权手册、模型收到的唯一候选和原始行。通过隔离 IAM HTTP 入口在补全决策前撤回功能并检查审计。
 
+### 同版回答派生
+
+沿用本节构建和真实登录环境，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileRegenerationBrowserTests`。[派生联调](Gateway/FileRegenerationBrowserTests.cs)从 File Admin 选择 V3，在发布 V4 后重生成，检查分支、原文位置、模型出站、IAM 决策与审计、缺证和重新分析。拒绝探针使用同源 HTTP 与服务直调。只运行在隔离资料上。
+
 ### 原文首次披露
 
 沿用上节环境，在 aspnet-core 执行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileDisclosureBrowserTests`。[披露用例](Gateway/FileDisclosureBrowserTests.cs)只在独立测试资料上开启 Meter，验证未交付的水位、原句重复、额度耗尽及撤销计量。

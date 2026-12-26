@@ -152,3 +152,44 @@ test('文件任务通知按服务端许可显示，已读后仍回到原文件�
   const [ack] = await Promise.all([page.waitForRequest('**' + tasks + '/' + answer.runId + '/ack'), back.click()]);
   assert.equal(ack.headers()['x-nexus-csrf'], '1');
 });
+
+test('重生成与重新分析单独授权，缺证提示后须确认原版本才能重新取数', async t => {
+  const view = { actions: 'FileQa.Regenerate', turns: [{ ...snapshot, scope, text }] };
+  const page = await open(t, view);
+  const reuse = page.getByRole('button', { name: '重新生成' });
+  const analyze = page.getByRole('button', { name: '重新分析' });
+  assert.ok(await reuse.isVisible());
+  assert.equal(await analyze.count(), 0);
+  assert.equal(await page.getByLabel('输入问题').count(), 0);
+  const requests = [];
+  await page.route('**' + conversation + '/messages', route => {
+    const { requestId, ...body } = route.request().postDataJSON();
+    requests.push(body);
+    return route.fulfill({ status: 409, json: { code: 'reanalyze', correlationId: requestId } });
+  });
+  await reuse.click();
+  await page.getByRole('alert').filter({ hasText: '原依据缺失或已失效' }).waitFor();
+  assert.deepEqual(requests, [{ intent: 'regenerate', parentMessageId: snapshot.outputMessageId }]);
+  view.actions = 'FileQa.Reanalyze';
+  await page.reload();
+  await analyze.waitFor();
+  assert.equal(await reuse.count(), 0);
+  page.once('dialog', dialog => dialog.dismiss());
+  await analyze.click();
+  assert.equal(requests.length, 1);
+  let prompt;
+  page.once('dialog', dialog => { prompt = dialog.message(); return dialog.accept(); });
+  await analyze.click();
+  await page.getByRole('alert').waitFor();
+  assert.match(prompt, /sample\.txt · V3/);
+  assert.deepEqual(requests[1], { intent: 'reanalyze', parentMessageId: snapshot.outputMessageId });
+});
+
+test('派生时无法确认依赖授权则清除原文件与回答', async t => {
+  const page = await open(t, { actions: 'FileQa.Regenerate', turns: [{ ...snapshot, scope, text }] });
+  await page.route('**' + conversation + '/messages', route =>
+    route.fulfill({ status: 503, json: { code: 'Unavailable', correlationId: crypto.randomUUID() } }));
+  await page.getByRole('button', { name: '重新生成' }).click();
+  await page.getByRole('alert').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /75℃|sample\.txt/);
+});

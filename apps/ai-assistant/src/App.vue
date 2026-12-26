@@ -342,7 +342,9 @@ function describeScope(source: Scope) {
     return names.join('、') + (source.latestFileId ? ' · ' + source.latestFileId + ' 最新版' : '（重新核对版本）');
   }
   return source.files.map(({ fileId, versionId }) => {
-    const name = launchFiles.value?.find(item => item.fileId === fileId)?.title ??
+    const file = launchFiles.value?.find(item => item.fileId === fileId && item.versionId === versionId);
+    if (fileChat.value && file) return file.title + ' · V' + file.version;
+    const name = file?.title ??
       (fileId === 'sample-manual' ? '合成设备手册' : fileId);
     return name + ' · ' + versionId;
   }).join('、');
@@ -354,9 +356,18 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
   busy.value = true;
   error.value = '';
   try {
-    await submit({ intent, parentMessageId: turn.outputMessageId });
-    refresh();
+    const result = await submit({ intent, parentMessageId: turn.outputMessageId });
+    if (!fileChat.value) return refresh();
+    const draft = question.value;
+    turns.value.push({
+      ...result, text: turn.text, parentMessageId: turn.parentMessageId, scope: turn.scope,
+      state: 'Running', segments: [], sequence: '0',
+    });
+    selectBranch(turns.value.at(-1));
+    question.value = draft;
+    watchTurn();
   } catch (reason) {
+    if (fileChat.value && (!(reason instanceof HttpError) || reason.status !== 409)) return reselect();
     fail(reason);
     if (intent === 'regenerate' && reason instanceof HttpError && reason.status === 403) {
       error.value = '无法确认原依据的访问权限，请重新选择获准资料后重新分析。';
@@ -502,12 +513,14 @@ onUnmounted(() => closeStream?.());
                 </template>
               </span>
             </div>
-            <template v-if="demo && turn.state === 'Completed' && turn.outputMessageId">
-              <div class="actions">
-                <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>
-                <button :disabled="busy || !!editing" @click="derive(turn, 'reanalyze')">重新分析</button>
+            <template v-if="turn.state === 'Completed' && turn.outputMessageId">
+              <div v-if="demo || fileActions.includes('FileQa.Regenerate') || fileActions.includes('FileQa.Reanalyze')" class="actions">
+                <button v-if="demo || fileActions.includes('FileQa.Regenerate')" :disabled="busy || !!editing"
+                  @click="derive(turn, 'regenerate')">重新生成</button>
+                <button v-if="demo || fileActions.includes('FileQa.Reanalyze')" :disabled="busy || !!editing"
+                  @click="derive(turn, 'reanalyze')">重新分析</button>
               </div>
-              <AnswerFeedback :run-id="turn.runId" @denied="commandError" />
+              <AnswerFeedback v-if="demo" :run-id="turn.runId" @denied="commandError" />
             </template>
             <small v-if="progress(turn)" role="status">{{ progress(turn) }}</small>
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
