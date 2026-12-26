@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -35,6 +36,7 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
     private string service = null!;
     private Process? node;
     private volatile string? latest;
+    public volatile string? ExtraDecisionField;
 
     public AiBrowserFixture(string application, string module)
     {
@@ -243,18 +245,27 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
             this.authorization = authorization;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (authorization)
             {
                 if (request.Headers.TryGetValues("X-Nexus-Subject-Proof", out var proof))
                     fixture.latest = proof.Single();
-                return base.SendAsync(request, ct);
+                var response = await base.SendAsync(request, ct);
+                if (fixture.ExtraDecisionField is { } field && response.IsSuccessStatusCode &&
+                    request.RequestUri!.AbsolutePath == "/authorization/v1/decisions")
+                {
+                    using var original = response.Content;
+                    var decision = await original.ReadFromJsonAsync<JsonObject>(ct);
+                    decision![field] = "unexpected";
+                    response.Content = JsonContent.Create(decision);
+                }
+                return response;
             }
             var path = request.RequestUri!.AbsolutePath;
             fixture.arrivals.AddOrUpdate(path, 1, (_, previous) => previous + 1);
             if (request.Headers.Authorization != null) fixture.proofs[path] = request.Headers.Authorization;
-            return base.SendAsync(request, ct);
+            return await base.SendAsync(request, ct);
         }
     }
 
@@ -264,6 +275,14 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
     public int Count(string path) => arrivals.GetValueOrDefault(path);
 
     public Task<int> DirectAsync(string path) => GetAsync(path, proofs[path]);
+
+    public async Task<int> DirectPostAsync(string path, object body)
+    {
+        using var client = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(service) };
+        client.DefaultRequestHeaders.Authorization = proofs[path];
+        using var response = await client.PostAsJsonAsync(path, body);
+        return (int)response.StatusCode;
+    }
 
     public Task<int> DirectLatestAsync(string path) =>
         GetAsync(path, new AuthenticationHeaderValue("Bearer", latest ?? throw new InvalidOperationException()));

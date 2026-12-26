@@ -272,6 +272,7 @@ paths:
     post:
       operationId: createConversation
       summary: 创建绑定助手的个人会话
+      description: IAM 个人站点仅接受 requestId、assistantId 和可选的 temporary，禁止提交 launchId。
       requestBody:
         required: true
         content:
@@ -299,6 +300,9 @@ paths:
       operationId: submitMessage
       summary: 接受新问题或派生请求
       description: |
+        IAM 个人站点的 Personal.Ask 仅接受 requestId、text、intent=ask、仅含 mode=auto 的 scope、
+        可选的 model 和 parentMessageId。提交其他字段、范围或用途返回 403，不创建 Run。
+        下述编辑、派生、资料、技能等能力仅适用于另行装配的隔离演示。
         ask 追问时，parentMessageId 必须为本会话中已完成的回答。
         编辑时以 editMessageId 指定本会话的原提问，并沿用原 parentMessageId。
         尚无成功回答或编辑根提问时可省略 parentMessageId。

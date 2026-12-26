@@ -44,7 +44,7 @@ public sealed class DelegatedCallTests : IAsyncLifetime
     }
 
     [NodeFileAccessFact]
-    public async Task Node_delegation_requires_both_grants_and_is_checked_again_at_the_record()
+    public async Task Node_delegation_requires_both_grants_and_is_checked_again_at_the_recordAsync()
     {
         using var auth = fixture.Auth();
         machine = (await NodeFileAccess.CallAsync(auth, "machineToken",

@@ -30,3 +30,5 @@ Phase 1 · 规格用户故事 17、27、28、46、73 · 验收 T04、T06、T08
 真实 SSO 验收 **BLOCKED**，尚缺登记的 Assistant 应用、网关站点和相应凭据、证书。仅提供受信 HTTPS 入口和独立本地 BFF 合成验证，未使用真实资料。长期记忆接口未启用。详见[实施记录](../../../docs/ai/assistant/changes/0014-10-personal-chat.md)。
 
 基线 `aa62be91`，合入 `7cc828ce`。按[隔离 SSO 说明](../../../docs/ai/assistant/sso.md)构建三个前端及 Node AI API，执行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~AssistantSsoTests`。两个普通用户从 IAM 免登助手。写作助手深度模式收到分段回答，刷新不重复发问。另一用户不能读取或订阅，撤权后下一次请求在网关和服务均被拒绝，目录版本不匹配停止转发。真实 SSO 阻塞解除。模型和问题均为隔离合成样本，无企业数据或生产部署。详见[复验记录](../../../docs/ai/assistant/changes/0055-10-sso.md)。
+
+2026-12-26 · 基线 `79c6b770` 的[复审回归](../../../docs/ai/assistant/changes/0059-review.md)在[个人站点](../../../docs/ai/assistant/sso.md)同一登录的第二标签页重试，原请求返回同一 Run，异参复用返回 409。经网关与服务直调提交选定资料、编辑、重新生成、重新分析或技能，均返回 403，快照仍只有原 Run。网关收到额外成功决策字段时返回 503，不转发。五个入口的证据仅覆盖本票对应的 T06 范围。

@@ -71,7 +71,7 @@ const run = catalog.beginRun({
 - 每行代表一个已登记的名称和定义修订。沿用定义结构等价检查，重放刷新登记时间和本机实现，冲突保持原记录。启用策略独立保存。
 - `catalog.deploy(device, healthy)` 可接收宿主提供的同步健康检查，默认本机已装配的实现可用。不提供共享登记时，每个版本健康数为 0 或 1。失联或检查异常时目录、发现、执行均判不可用。平台可调用仍需按用户、助手和设备复核。
 - 只读账号不提供发布入口。[隔离登录测试](../../../apps/ai-admin/README.md#隔离-iam-登录)的[首发清单](../assistant/AiAdmin.json)只启用用户 `GET /api/ai-admin/tools`。该 API、操作与功能均为 `AiAdmin.Tools.Read`，仅返回合成工具元数据，不涉及业务资源，`uses` 为空。页面的 `GET /api/ai-admin/tools/releases` 对应 `AiAdmin.Tools.Releases`，要求读取和管理两项功能且显式停用。该请求返回 403 时仅显示目录。`POST /api/ai-admin/tools/releases`、其他管理操作、内部调用和任务未登记。
-- 仅在隔离新库使用独立发布者按基线 `0` 发布 `AiAdmin/Tools`，核对版本和覆盖后由管理员单独授予角色读取功能。新角色默认不持有目录功能。WebGateway 和 Node 使用不同的 IAM 执行凭据，分别限定应用 `AiAdmin`、用户 HTTP 模式及 `gateway` 或 `service` 阶段。网关绑定 HTTPS 目标并按实际路由预判，Node 通过 [adminSession](../../../nodejs/services/ai-api/src/admin.ts) 将独立路由表绑定到 AiAdmin，按实际方法和 Fastify 模板独立复核操作、版本和空计划。直调、撤权后重试均须重新决策。配置由夹具临时提供，不发布生产凭据或开放真实业务数据。
+- 仅在隔离新库使用独立发布者按基线 `0` 发布 `AiAdmin/Tools`，核对版本和覆盖后由管理员单独授予角色读取功能。新角色默认不持有目录功能。WebGateway 和 Node 使用不同的 IAM 执行凭据，分别限定应用 `AiAdmin`、用户 HTTP 模式及 `gateway` 或 `service` 阶段。网关绑定 HTTPS 目标并按实际路由预判，Node 通过 [adminSession](../../../nodejs/services/ai-api/src/admin.ts) 将独立路由表绑定到 AiAdmin，按实际方法和 Fastify 模板独立复核操作、版本和空计划。两站点共用[决策字段与响应大小限制](../assistant/sso.md#隔离装配)。直调、撤权后重试均须重新决策。配置由夹具临时提供，不发布生产凭据或开放真实业务数据。
 - 网关的 `AiAdmin__Api` 指向管理服务，`AiAdmin__Authorization__Authority` 指向 IAM API，均使用受信 HTTPS 根地址。`AiAdmin__Authorization__Revision` 绑定核对过的当前版本，`AiAdmin__GatewayCredential` 仅用于预判。管理服务使用 `createAdminApp({ https, session: adminSession({ issuer, authority, revision, credential }), catalog })`，其中 `issuer` 是 AuthServer，`authority` 为同一 IAM API，`credential` 只能用于服务决策。更新清单后需重新核对本地路由和两端版本。
 
 ## Phase 3 Local 工具发布

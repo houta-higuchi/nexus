@@ -20,7 +20,7 @@ public sealed class TaskIdentityTests
     }
 
     [NodeFileAccessFact]
-    public async Task Node_checks_the_protected_task_relation_on_dispatch_and_after_revocation()
+    public async Task Node_checks_the_protected_task_relation_on_dispatch_and_after_revocationAsync()
     {
         await using var fixture = new AdminFixture();
         var source = Executor(fixture, "submit", "service");

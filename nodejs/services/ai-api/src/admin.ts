@@ -8,7 +8,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { ChatError, createAssistantReleases, type AssistantReleases } from '@nexus/assistant-core';
 import { createModelLedger, ModelConfigError, type ModelReleases } from '@nexus/model-core';
 import { experiment, replayManual, replayComparison } from './regression.js';
-import { iamSession, type IamOptions, type Session } from './session.js';
+import { bindSession, iamSession, type IamOptions, type Session } from './session.js';
 import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand, createHttpTools, HttpToolError, type TrustedHttpService } from '@nexus/tool-core';
@@ -17,7 +17,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 type Knowledge = ReturnType<typeof createKnowledgeDirectory>;
 type Principal = { sub: string; permissions: readonly string[] };
-type AdminSession = (...args: Parameters<Session>) => Promise<Principal | null>;
+type AdminSession = Session<Principal>;
 type Catalog = ReturnType<typeof createToolCatalog>;
 type Request = FastifyRequest & { principal: Principal };
 
@@ -35,11 +35,8 @@ class AdminGuard {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<Request>();
-    const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
-    if (!token) throw new UnauthorizedException();
-    const user = await this.session(
-      token, request.method, request.routeOptions.url, request.headers['x-nexus-operation'],
-    ).catch(error => {
+    const renew = bindSession(this.session, request);
+    const user = await renew().catch(error => {
       if (error instanceof ForbiddenException) throw error;
       throw new ServiceUnavailableException();
     });

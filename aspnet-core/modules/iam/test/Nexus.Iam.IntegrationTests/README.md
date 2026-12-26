@@ -32,7 +32,11 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 
 [Desk 示例页](TestData/Desk/index.html) 随项目复制到输出目录下的 `TestData/Desk/`。[BrowserFixture](Fixtures/BrowserFixture.cs) 在第三个站点启动时将该目录作为 Web 根目录。
 
-[个人会话浏览器测试](../../../../../docs/ai/assistant/sso.md)与 [AI Admin 目录浏览器测试](../../../../../apps/ai-admin/README.md#隔离-iam-登录)另需 Node AI API 和对应 Vue 的构建产物，设置 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1` 启用。
+[个人会话浏览器测试](../../../../../docs/ai/assistant/sso.md)与 [AI Admin 目录浏览器测试](../../../../../apps/ai-admin/README.md#隔离-iam-登录)另需 Node AI API 和对应 Vue 的构建产物，设置 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1` 启用。两站点都已构建时，在 `aspnet-core/` 运行下列专项，覆盖个人会话双标签重试、未登记用途拒绝和管理目录撤权。
+
+```sh
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~AssistantSsoTests|FullyQualifiedName~AiAdminSsoTests'
+```
 
 ## 不启用浏览器的联合验收
 

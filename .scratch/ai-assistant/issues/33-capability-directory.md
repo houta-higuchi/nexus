@@ -47,3 +47,5 @@ node --test --test-concurrency=1 modules/tool/core/test/*.test.mjs services/ai-a
 
 - 仅有助手入口的账号无法进入 AI Admin，登录被拒绝，未取得本站票据的目录请求返回 401。已获管理站点准入但没有目录功能的账号看到拒绝页面，伪造权限头和服务直调均返回 403。未登记的发布写操作返回 404。网关拒绝的请求没有到达服务。
 - 目录管理员可见合成设备，不能读取发布状态或执行发布。撤销读取后刷新立即拒绝，页面清除旧条目，原凭据直调返回 403。允许和拒绝审计均已核对。仅覆盖隔离只读目录，未接通其他管理能力、企业资料或生产站点。
+
+2026-12-26 · 在 `79c6b770` [复审](../../../docs/ai/assistant/changes/0059-review.md)中统一两站点路由提取和用户决策字段检查，未增改清单、权限或开放范围。按[联合验收说明](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md)运行 AiAdminSsoTests，通过只读目录、未登记写入拒绝、原凭据撤权和审计复验。

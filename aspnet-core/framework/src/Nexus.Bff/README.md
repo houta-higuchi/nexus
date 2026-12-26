@@ -19,6 +19,8 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 [网关授权中间件](Middleware/GatewayAuthorizationMiddleware.cs) 在当前站点的受信 IAM 目标下保留路由目录。已匹配的请求每次携带目录版本发起预判，不缓存准入结果。已缓存目录未命中、判别值无效或决策返回版本冲突时，重新读取一次目录并重新匹配。更新后仍冲突返回 503，未登记路径返回 404。带[操作选择器](../../../../docs/iam/authorization/api-permission.md#兼容入口的选择器)的路径按声明检查路径、查询或有字节上限的 JSON 枚举。
 
+[个人会话](../../../../docs/ai/assistant/sso.md)和 [AI 管理目录](../../../../docs/ai/tool/design.md#phase-3-只读能力目录)在站点装配时指定已核准的目录修订。只接受无数据用途的用户决策，网关收到额外字段或非空计划时返回 503，停止转发。
+
 进入上述中间件的用户和机器请求都会剥离客户端提供的主体证明、上游证明、委派证明和记录标识头。受控服务通过[单条记录委派](../../../../docs/iam/authorization/delegated-calls.md)独立取得证明，网关不发布此内部操作。
 
 ## 续期和隔离
