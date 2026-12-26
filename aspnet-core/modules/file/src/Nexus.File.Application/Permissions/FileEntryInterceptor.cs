@@ -45,7 +45,7 @@ internal sealed class FileEntryInterceptor : AbpInterceptor
             return invocation.ProceedAsync();
         var expected = invocation.TargetObject switch
         {
-            Nexus.File.FileReads.IFileReadAppService when name is "CheckAsync" or "ContentAsync" or "MetadataAsync"
+            Nexus.File.FileReads.IFileReadAppService when name is "CheckAsync" or "ContentAsync" or "MetadataAsync" or "LinesAsync"
                 => "FileRead." + name[..^5],
             Nexus.File.VersionGrants.IVersionGrantAppService when name is "CurrentAsync" or "VersionsAsync" or "LaunchAsync"
                 => "File.Qa." + name[..^5],

@@ -6,7 +6,7 @@
 
 依照[联合约定](../../ai/assistant/file-qa-review.md)配置 File:Authorization:Authority、Revision 和 FileQaSite。OnlineTarget 保存目标执行器凭据，OnlineClientId 与 OnlineRoleId 固定受信在线服务客户端及角色。生产及共享环境保持关闭。
 
-全局授权管理员在 File:Authorization:ServiceGrantAdministrators 中逐项配置 RoleId、Scope=global、FileId、Principal=online、VersionScope=fixed、VersionId 与 Purposes 数组。整件需另配 VersionScope=wholeFile 并省略 VersionId。仅在获准范围内授予 qa。独立授予来源查看、服务授予与撤销功能、行范围及字段。发布者必须核对已有角色和操作覆盖，新增操作默认关闭。
+全局授权管理员在 File:Authorization:ServiceGrantAdministrators 中逐项配置 RoleId、Scope=global、FileId、Principal=online、VersionScope=fixed、VersionId 与 Purposes 数组。整件需另配 VersionScope=wholeFile 并省略 VersionId。仅在获准范围内分开授予 qa 或 preview。独立授予来源查看、服务授予与撤销功能、行范围及字段。发布者必须核对已有角色和操作覆盖，新增操作默认关闭。
 
 | 实际操作 | 业务入口 | 功能 |
 | --- | --- | --- |
@@ -54,3 +54,9 @@ Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从�
 仅在不可恢复的隔离资料环境配置 File:Authorization:Retirement。ClientId 和 Machine 分别绑定专用机器与独立 IAM 复核执行器，Tenant 必须与数据库租户完全一致，Files 为明确允许清理的文件 UUID 列表。只有恢复流程和备份策略均已排除恢复，才分别设 RestoreExcluded 与 BackupExcluded 为 true。存在可用副本、数据回滚或备份恢复可能时不得设置。
 
 成功响应仅含原双 ID 和 retired。仅当存在同租户同版的永久删除凭据、文件和版本关系均不存在、且上述范围和策略均满足时返回 true。回收站、撤权、共享 Blob、物理清理进度和查询无结果均不能证明永久删除。依赖错误时保留账本，禁止把 404 当作确认。
+
+## 受控行预览
+
+按 [FileRead](file-read.json) 的当前基线单独确认启用 FileRead.Lines，绑定 [IAM 在线委派](../../iam/authorization/file-qa-online.md#在线行预览)。管理员只在明确配置的 Purposes 中加入 preview。用户角色需先有 File.Eligibility.Preview 对应的 VersionPreview，再单独授予版本的 preview 许可。online 角色也需按上文的 delegate-grants 入口独立授予 preview。两方都必须命中相同版本的对应用途和 lines 字段，worker 不得获此用途。问答、预览和下载各自独立。
+
+助手经受信 HTTPS 向 POST /internal/file/files/{fileId}/versions/{versionId}/preview/lines 提交 first、last。禁止查询参数和 Range。按 [契约](file-qa.draft.yaml)复核一次性证明后，仅从该版本读取不超过 1 MiB 的 UTF-8 text/plain 或 text/markdown。去掉开头 BOM，按 CR、LF 或 CRLF 切行，保留空行，从 1 起算且包含两端。仅返回 first 和 lines，最多 100 行，行内容合计不超过 64 KiB。越界、编码异常、缺少局部交付能力或授权不可确认时停止，不交付原件、地址或附件头。

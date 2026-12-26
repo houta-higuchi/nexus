@@ -43,17 +43,30 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
         return await reader.OpenAsync(fileId, versionId, ct);
     }
 
-    private async Task AuthorizeAsync(Guid file, Guid version, bool current, string operation, string[] fields, CancellationToken ct)
+    [UnitOfWork(true, IsolationLevel.RepeatableRead)]
+    public virtual async Task<PreviewLinesDto> LinesAsync(Guid fileId, Guid versionId, LineRangeInput input, CancellationToken ct)
+    {
+        await AuthorizeAsync(fileId, versionId, false, "FileRead.Lines", ["lines"], ct, input);
+        return await reader.LinesAsync(fileId, versionId, input, ct);
+    }
+
+    private async Task AuthorizeAsync(Guid file, Guid version, bool current, string operation, string[] fields, CancellationToken ct,
+        LineRangeInput? range = null)
     {
         var decision = request.Require(file, version, current, operation);
+        var call = decision.GetProperty("call");
+        var purpose = call.GetProperty("purpose").GetString()!;
+        if (range != null && (purpose != "preview" || call.GetProperty("first").GetInt32() != range.First ||
+            call.GetProperty("last").GetInt32() != range.Last || decision.GetProperty("mode").GetString() != "delegated"))
+            throw new VersionGrantFailure(403);
         var matches = new HashSet<Guid>();
         var subject = decision.GetProperty("subject");
         var service = decision.GetProperty("service");
         if (!await grants.ExistsAsync(file, version, false, ct) ||
             !await AllowsAsync(subject, "user") || !await AllowsAsync(service, decision.GetProperty("mode").GetString() == "onBehalfTask" ? "worker" : "online"))
             throw new VersionGrantFailure(404);
-        log.LogInformation("File qa authorized {Operation} {FileId} {VersionId} actor {Actor} machine {Machine} grants {GrantIds} chain {ChainId} decision {DecisionId} call {CallId}",
-            operation, file, version, subject.GetProperty("subjectId").GetGuid(), service.GetProperty("subjectId").GetGuid(),
+        log.LogInformation("File authorized {Purpose} {Operation} {FileId} {VersionId} actor {Actor} machine {Machine} grants {GrantIds} chain {ChainId} decision {DecisionId} call {CallId}",
+            purpose, operation, file, version, subject.GetProperty("subjectId").GetGuid(), service.GetProperty("subjectId").GetGuid(),
             string.Join(",", matches), decision.GetProperty("chainId").GetString(), decision.GetProperty("decisionId").GetString(),
             decision.GetProperty("call").GetProperty("callId").GetGuid());
 
@@ -64,7 +77,7 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
             foreach (var row in party.GetProperty("assignments").EnumerateArray())
             {
                 var items = await grants.MatchAsync(file, version, row.GetProperty("roleId").GetGuid(),
-                    row.GetProperty("organizationId").Deserialize<Guid?>(), "qa", principal, ct);
+                    row.GetProperty("organizationId").Deserialize<Guid?>(), purpose, principal, ct);
                 if (items.Count == 0) continue;
                 found = true;
                 matches.UnionWith(items.Select(x => x.Id));

@@ -8,12 +8,13 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.WebUtilities;
 using Nexus.File.VersionGrants;
+using Nexus.File.FileReads;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Tracing;
 
 namespace Nexus.File.HttpApi;
 
-public sealed class FileReadFilter : IAsyncActionFilter
+public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
 {
     private readonly IConfiguration settings;
     private readonly IHttpClientFactory clients;
@@ -36,6 +37,34 @@ public sealed class FileReadFilter : IAsyncActionFilter
         return JsonSerializer.Deserialize<JsonElement>(stream).GetProperty("apis");
     }
 
+    public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
+    {
+        var http = context.HttpContext;
+        var request = http.Request;
+        if (((ControllerActionDescriptor)context.ActionDescriptor).MethodInfo.Name == "LinesAsync")
+        {
+            try
+            {
+                if (!request.HasJsonContentType()) throw new JsonException();
+                request.EnableBuffering();
+                var value = await request.ReadFromJsonAsync<JsonElement>(
+                    new JsonSerializerOptions { AllowDuplicateProperties = false }, http.RequestAborted);
+                var first = value.GetProperty("first").GetInt32();
+                var last = value.GetProperty("last").GetInt32();
+                if (value.EnumerateObject().Count() != 2 || first <= 0 || last < first || last - first >= 100)
+                    throw new JsonException();
+                request.Body.Position = 0;
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+            {
+                context.Result = new JsonResult(new { code = "Request", correlationId = correlations.Get() ?? http.TraceIdentifier })
+                    { StatusCode = 400 };
+                return;
+            }
+        }
+        await next();
+    }
+
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var http = context.HttpContext;
@@ -44,6 +73,7 @@ public sealed class FileReadFilter : IAsyncActionFilter
         var ct = http.RequestAborted;
         var operation = ((ControllerActionDescriptor)context.ActionDescriptor).MethodInfo.Name switch
         {
+            "LinesAsync" => "FileRead.Lines",
             "CheckAsync" => "FileRead.Check", "MetadataAsync" => "FileRead.Metadata", "StreamAsync" => "FileRead.Content",
             _ => throw new InvalidOperationException()
         };
@@ -73,12 +103,17 @@ public sealed class FileReadFilter : IAsyncActionFilter
             Reject(401);
             return;
         }
+        var range = context.ActionArguments.TryGetValue("input", out var input) ? input as LineRangeInput : null;
+        var preview = operation == "FileRead.Lines";
         if (context.ActionArguments["fileId"] is not Guid fileId || fileId == Guid.Empty ||
             context.ActionArguments["versionId"] is not Guid versionId || versionId == Guid.Empty ||
             !Guid.TryParseExact(request.Headers["X-Nexus-Call-Id"], "D", out callId) || callId == Guid.Empty ||
-            http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true ||
-            request.QueryString.Value != "?requireCurrent=false" || request.Headers.ContainsKey("Range") ||
-            request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/qa/{operation[9..].ToLowerInvariant()}")
+            request.Headers.ContainsKey("Range") ||
+            (preview ? range == null || request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
+                request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/preview/lines" :
+                http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true ||
+                request.QueryString.Value != "?requireCurrent=false" ||
+                request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/qa/{operation[9..].ToLowerInvariant()}"))
         {
             Reject(400);
             return;
@@ -100,7 +135,8 @@ public sealed class FileReadFilter : IAsyncActionFilter
             return;
         }
         var mode = task ? "onBehalfTask" : "delegated";
-        object call = task ? new { callId, taskId, fileId, versionId, purpose = "qa", requireCurrent = false }
+        object call = preview ? new { callId, fileId, versionId, purpose = "preview", first = range!.First, last = range.Last } :
+            task ? new { callId, taskId, fileId, versionId, purpose = "qa", requireCurrent = false }
             : new { callId, fileId, versionId, purpose = "qa", requireCurrent = false };
         var entry = new { application = "File", api = operation, operation, revision };
         try
@@ -185,7 +221,7 @@ public sealed class FileReadFilter : IAsyncActionFilter
                 row.GetProperty("sourceId").GetString() is not { Length: > 0 } key || string.IsNullOrWhiteSpace(key) || !ids.Add(key) ||
                 row.GetProperty("feature").GetString() != api.GetProperty("linkedFeatures").GetString() ||
                 row.GetProperty("resource").GetString() != "FileVersion" || row.GetProperty("action").GetString() != "Read" ||
-                row.GetProperty("purpose").GetString() != "qa" || row.GetProperty("mandatory").EnumerateObject().Count() != 1 ||
+                row.GetProperty("purpose").GetString() != api.GetProperty("uses")[0].GetProperty("purpose").GetString() || row.GetProperty("mandatory").EnumerateObject().Count() != 1 ||
                 row.GetProperty("mandatory").GetProperty("type").GetString() != "all" ||
                 fields.EnumerateObject().Count() != ceiling.EnumerateObject().Count()) throw new JsonException();
             foreach (var field in fields.EnumerateObject())

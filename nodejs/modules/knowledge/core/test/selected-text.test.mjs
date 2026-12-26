@@ -62,3 +62,33 @@ test('温度关键词可命中唯一独立条款，额外限定和歧义均不�
   assert.equal((await searchSelectedText(doc, '电机温度上限', permit)).source, undefined);
   assert.equal((await searchSelectedText(manual(clause + '\nE002 上限为 80℃。'), '温度上限', permit)).source, undefined);
 });
+
+test('Markdown 只引用正文，邻接标题和原始空行仍有可靠行号，不采纳代码或伪标题', async () => {
+  const { textParser } = await import('@nexus/knowledge-core');
+  const read = text => textParser.parse({ ...version, title: '手册.md', type: 'text/markdown', bytes: Buffer.from(text) });
+  const doc = read('# 旧章节\r\n~~~txt\n# 示例\rE001 上限为 99℃。\n~~~\r\n## 泵组\r\n\r\nE001 上限为 75℃。\n');
+  assert.deepEqual(doc.lines.slice(5), ['## 泵组', '', 'E001 上限为 75℃。', '']);
+  const result = (await searchSelectedText(doc, 'E001 上限', permit)).source;
+  assert.equal(result.line, 8);
+  assert.equal(result.first, 6);
+  assert.equal(result.excerpt, 'E001 上限为 75℃。');
+  assert.equal((await searchSelectedText(read('```\nE001 上限为 99℃。'), 'E001 上限', permit)).source, undefined);
+  const distant = read('# 过远的标题\n其他内容\nE001 上限为 75℃。');
+  assert.equal((await searchSelectedText(distant, 'E001 上限', permit)).source.first, 3);
+});
+
+test('标题到条款超过百行或 64 KiB 时仅标出条款，TXT 中的井号没有标题语义', async () => {
+  const { textParser } = await import('@nexus/knowledge-core');
+  const excerpt = 'E001 上限为 75℃。';
+  async function position(text, type = 'text/markdown') {
+    const doc = textParser.parse({ ...version, title: '手册', type, bytes: Buffer.from(text + excerpt) });
+    const { first, line } = (await searchSelectedText(doc, 'E001 上限', permit)).source;
+    return [first, line];
+  }
+  assert.deepEqual(await position('# 阈值\n', 'text/plain'), [2, 2]);
+  assert.deepEqual(await position('# 阈值' + '\n'.repeat(99)), [1, 100]);
+  assert.deepEqual(await position('# 阈值' + '\n'.repeat(100)), [101, 101]);
+  const title = '# ' + 'x'.repeat(65536 - 2 - Buffer.byteLength(excerpt));
+  assert.deepEqual(await position(title + '\n'), [1, 2]);
+  assert.deepEqual(await position(title + '℃\n'), [2, 2]);
+});

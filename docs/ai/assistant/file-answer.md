@@ -1,6 +1,6 @@
 # 指定文本版本问答
 
-[可信启动](file-launch.md)后，已就绪的隔离 TXT 可以按报警编号核验温度上限。问题如「E001 的温度上限是多少？」。答复标出实际获准的版本和原始行号。没有可靠条款时提示缺证。默认交付可独立核验的事实与结构位置。启用计量后可从原始依据补充短摘录，问答不提供整页复刻、预览或下载。
+[可信启动](file-launch.md)后，已就绪的隔离 TXT 与 Markdown 可以按报警编号核验温度上限。问题如「E001 的温度上限是多少？」。答复标出实际获准的版本和原始行号。没有可靠条款时提示缺证。默认交付可独立核验的事实与结构位置。启用计量后可从原始依据补充短摘录，问答不内嵌整页或原件。获准预览的用户可点击引用打开原始行。
 
 ## 发布与授权
 
@@ -16,6 +16,7 @@
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
 | GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
+| GET /runs/{runId}/evidence/{evidenceId}/preview | FileQa.Preview | 读取本人采纳的同版证据原始行，另核对 FileQa.Evidence 和 File 的问答及预览资格 |
 
 受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Expand、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
 
@@ -27,7 +28,7 @@
 
 ## 装配与数据
 
-对启动存储调用 migrate 后，以最小权限运行。在 createAssistantApp 的 fileLaunches 下显式注入 answers，提供 Knowledge 的 processing.get 和 Model 的受信路由、部署、授权与发送配置。默认不启用。隔离[测试宿主](../../../nodejs/services/ai-api/test/file-launch.mjs)在兑换后用受控 prepare 向 Knowledge 的统一处理器登记已授权输入，实际从 File 取得 UTF-8 文本，保留空行。使用租户、用户、用途、策略、原版双 ID 和解析器修订隔离。未写共享索引。提问只读取已就绪结果，不从模型或用户接受候选。未配置后台任务时未就绪资料停止处理。启用[等待与恢复](file-jobs.md#指定文本等待与恢复)后，受支持的未就绪版本提交到同一条处理队列。
+对启动存储调用 migrate 后，以最小权限运行。在 createAssistantApp 的 fileLaunches 下显式注入 answers，提供 Knowledge 的 processing.get 和 Model 的受信路由、部署、授权与发送配置。默认不启用。隔离[测试宿主](../../../nodejs/services/ai-api/test/file-launch.mjs)在兑换后用受控 prepare 向 Knowledge 的统一处理器登记已授权输入，实际从 File 取得 UTF-8 文本，保留空行。使用租户、用户、用途、策略、原版双 ID 和解析器修订隔离。未写共享索引。提问只读取已就绪结果，不从模型或用户接受候选。未配置后台任务时未就绪资料停止处理。启用[等待与恢复](file-jobs.md#指定文本等待与恢复)后，未就绪的 TXT 与 Markdown 版本提交到同一条处理队列，Worker 只按问答用途获取原文，预览仍须本人在线重新申请。
 
 每轮在当前执行登记真实调用、解析修订、原始行、内容指纹和证据。问题和最小候选均以 Restricted 进入 Model。出站前再查当前授权。部署不适用时停止，不切换到普通模型。数字、单位和证据归属一致才向用户交付结构化事实。原始陈述和未采纳证据不进入快照与回放。
 
@@ -46,3 +47,9 @@
 独立[授权](../../iam/authorization/file-qa-online.md#披露记录清理)后，隔离任务宿主以 [fileDisclosureWorker](../../../nodejs/services/ai-api/src/file-job-execution.ts) 装配 [cleanupDisclosures](../../../nodejs/modules/assistant/core/src/disclosure-cleanup.ts)，传入受限账本数据库、可信租户和 [retirementAuthority](../../../nodejs/packages/file-access/src/retirement.ts)。执行器配置含固定 HTTPS 根地址 issuer、authority、origin，可信 tenant、Assistant 目录 revision，清理客户端 clientId、secret 以及独立的 admission、data 执行器凭据。默认不启动。清理角色仅需该租户账本中 tenant、file、version 的查询与对应行的删除权限。不得将配置或凭据交给浏览器、模型或其他任务。
 
 任务按账本已有双 ID 分页读取，在数据库事务外逐版请求[永久删除确认](../../file/authorization/file-qa-online.md#永久删除确认)。只有返回双 ID 完全一致、retired 为 true 且再次获准时，单次原子删除该租户该版全部主体记录。超时、拒绝或异常停止本轮，保留未确认记录。新一轮从头复查，重复删除幂等。回退先停调度，保留账本和 File 凭据。
+
+## 原版行预览
+
+在隔离助手站点的执行器 Operations 登记 FileQa.Preview。按本人 self 授予 Assistant.FileQa.Preview 与 lines 读取权，并完成 [IAM 委派](../../iam/authorization/file-qa-online.md#在线行预览)和 [File 版本授权](../../file/authorization/file-qa-online.md#受控行预览)。静态清单默认关闭。会话的 X-Nexus-Actions 返回操作提示。点击时重新核对本人、原执行、证据归属、原范围和双方当前资格。服务端只从已采纳证据取版本、起止行，拒绝额外路径参数或查询条件。
+
+侧边阅读器显示原始行号，高亮温度条款。Markdown 的相邻标题由 File 随预览范围交付。未取得预览资格时不会把标题原文写入引用定位。关闭后清空，重开重新读取。预览失败仍可查看另行获准的独立事实和结构定位。预览不授予原件下载，也不能阻止截图。回退时停用 FileQa.Preview 和委派与目标操作，保留问答历史和独立计量。

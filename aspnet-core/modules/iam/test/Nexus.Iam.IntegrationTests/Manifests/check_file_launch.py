@@ -125,3 +125,13 @@ check('ai/assistant/file-qa.json', {
 })
 assert entries['FileQa.Tasks']['uses'][0]['fieldCeiling']['createdAt'] == dict(read='hidden', permissions=['sort'])
 assert entries['FileQa.Ack']['uses'][0]['fieldCeiling'] == {'unread': {'read': 'hidden', 'permissions': ['write']}}
+
+check("file/authorization/file-read.json", {"FileRead.Lines": ("POST", "", "preview")})
+check("ai/assistant/file-qa.json", {
+    "FileQa.Preview": ("GET", "/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/preview", "preview")
+})
+assert entries['FileQa.Preview']['uses'][0]['fieldCeiling']['lines'] == dict(read='plain', permissions=[])
+assert '"FileRead.Lines"' in delegation and '"FileQa.DelegatePreview"' in delegation
+for path in [iam/'FileQaDecision.cs', root/'modules/iam/src/Nexus.Iam.Application/Authorization/FileQaDelegationPolicy.cs',
+             app/'src/file-launch.ts']:
+    assert 'FileQa.Preview' in path.read_text(), path

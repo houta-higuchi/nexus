@@ -25,27 +25,30 @@ function updateHeading(path: string[], level: number, title: string) {
   path.push(shortLabel(title));
 }
 
+export function markdownClassifier() {
+  let fence: string | undefined;
+  return (value: string) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(value);
+    if (fence || marker) {
+      if (!fence) fence = marker![1];
+      else if (marker?.[1]?.startsWith(fence) && !marker[2]?.trim()) fence = undefined;
+      return { kind: 'code' as const };
+    }
+    const heading = /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(value);
+    return heading ? { kind: 'heading' as const, heading } : { kind: 'text' as const };
+  };
+}
+
 function* textBlocks(bytes: Uint8Array, markdown: boolean): Generator<Block> {
   if (bytes.length > 1_048_576) throw Error('文本过大');
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (text.includes('\0')) throw Error('文本无效');
   const headings: string[] = [];
-  let fence: string | undefined;
+  const classify = markdownClassifier();
   for (const [index, value] of text.split(/\r\n?|\n/).entries()) {
     if (!value) continue;
-    let kind: Block['kind'] = 'text';
-    if (markdown) {
-      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(value);
-      const heading = /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(value);
-      if (fence || marker) {
-        kind = 'code';
-        if (!fence) fence = marker![1];
-        else if (marker?.[1]?.startsWith(fence) && !marker[2]?.trim()) fence = undefined;
-      } else if (heading) {
-        kind = 'heading';
-        updateHeading(headings, heading[1]!.length, heading[2]!);
-      }
-    }
+    const { kind, heading } = markdown ? classify(value) : { kind: 'text' as const, heading: undefined };
+    if (heading) updateHeading(headings, heading[1]!.length, heading[2]!);
     yield { kind, text: value, position: { kind: 'lines', line: index + 1, headings: headings.filter(Boolean) } };
   }
 }

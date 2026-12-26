@@ -20,6 +20,11 @@ public class FileReadController : ControllerBase, IFileReadAppService
         this.service = service;
     }
 
+    [HttpPost("~/internal/file/files/{fileId:guid}/versions/{versionId:guid}/preview/lines")]
+    [RequestSizeLimit(1024)]
+    public Task<PreviewLinesDto> LinesAsync(Guid fileId, Guid versionId, [FromBody] LineRangeInput input, CancellationToken ct) =>
+        service.LinesAsync(fileId, versionId, input, ct);
+
     [HttpPost("check")]
     public async Task CheckAsync(Guid fileId, Guid versionId, [FromQuery] bool requireCurrent, CancellationToken ct)
     {

@@ -1,5 +1,5 @@
 import { limitCode } from './alarm.js';
-import { findAlarmLimit, type parseText } from './text.js';
+import { findAlarmLimit, selectedLines, type parseText } from './text.js';
 
 type Document = ReturnType<typeof parseText>;
 type Version = Pick<Document, 'fileId' | 'versionId'>;
@@ -20,7 +20,7 @@ export async function searchSelectedText(document: Document, original: string,
 
   const none = { original, source: undefined };
   if (/事故|原因|图纸/.test(original)) return none;
-  const { lines, ...file } = document;
+  const { lines, source } = selectedLines(document);
   if (!terms.length && !ids.length) {
     if (!/上限|阈值|限值/.test(original)) return none;
     let line = 0;
@@ -29,7 +29,7 @@ export async function searchSelectedText(document: Document, original: string,
       if (line) return none;
       line = index + 1;
     }
-    return line ? { original, source: { ...file, line, blockId: 'line-' + line, excerpt: lines[line - 1]! } } : none;
+    return line ? { original, source: source(line) } : none;
   }
 
   let match: { index: number; code: string } | undefined;
@@ -44,11 +44,10 @@ export async function searchSelectedText(document: Document, original: string,
   }
   if (!match) return none;
   const permitted = await expand();
-  if (!permitted.some(v => v.fileId === file.fileId && v.versionId === file.versionId)) {
+  if (!permitted.some(v => v.fileId === document.fileId && v.versionId === document.versionId)) {
     throw new Error('补全权限不可确认');
   }
   const excerpt = lines[match.index + 1];
   if (!excerpt || limitCode(excerpt) !== match.code) return none;
-  const line = match.index + 2;
-  return { original, source: { ...file, line, blockId: 'line-' + line, excerpt } };
+  return { original, source: source(match.index + 2) };
 }

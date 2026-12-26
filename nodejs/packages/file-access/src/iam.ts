@@ -20,7 +20,7 @@ export function endpoint(origin: string, path: string) {
 }
 
 // 只处理小型准入响应。分块、压缩传输也以实际读取的字节数为限。
-export async function json(response: Response, unique = false): Promise<Record<string, unknown>> {
+export async function json(response: Response, unique = false, maxBytes = 65536): Promise<Record<string, unknown>> {
   if (response.status !== 200 || !response.body ||
       !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
     await response.body?.cancel();
@@ -30,7 +30,7 @@ export async function json(response: Response, unique = false): Promise<Record<s
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > 65536) throw Error('IAM unavailable');
+    if (size > maxBytes) throw Error('IAM unavailable');
     chunks.push(chunk);
   }
   const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));

@@ -152,3 +152,28 @@ test('文件任务通知按服务端许可显示，已读后仍回到原文件�
   const [ack] = await Promise.all([page.waitForRequest('**' + tasks + '/' + answer.runId + '/ack'), back.click()]);
   assert.equal(ack.headers()['x-nexus-csrf'], '1');
 });
+
+test('小屏按获准范围阅读，关闭时清空，重开不接受带原件的响应', async t => {
+  const view = { actions: 'FileQa.Evidence,FileQa.Preview', turns: [] };
+  const page = await open(t, view);
+  const citation = '**' + run + '/evidence/' + evidenceId;
+  await page.route(citation, route => route.fulfill({ json: {
+    source, evidenceId, locator: { kind: 'lines', first: 4, last: 4 },
+  } }));
+  let reply = { first: 4, lines: ['E001 上限为 75℃。'] };
+  await page.route(citation + '/preview', route => route.fulfill({ json: reply }));
+  view.turns = [{ ...snapshot, text, scope }];
+  await page.reload();
+  const button = page.getByRole('button', { name: 'sample.txt · V3 · 第 4 行' });
+  await button.click();
+  const panel = page.getByRole('dialog', { name: '原文预览' });
+  await panel.getByText('E001 上限为 75℃。').waitFor();
+  assert.ok((await panel.boundingBox()).width <= 375);
+  await page.keyboard.press('Escape');
+  await page.locator('mark').waitFor({ state: 'detached' });
+  reply = { ...reply, content: '原件' };
+  await button.click();
+  await panel.getByRole('status').filter({ hasText: '正在读取' }).waitFor({ state: 'hidden' });
+  assert.match(await panel.innerText(), /无法预览原文/);
+  assert.equal(await panel.locator('mark').count(), 0);
+});

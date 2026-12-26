@@ -79,3 +79,31 @@ test('a worker presents the relation only to IAM and sends a bound task and call
   assert.ok(await reader.check({ taskId, callId, proof: 'relation', selection: session.selection }, { fileId, versionId }));
   assert.equal(steps, 2);
 });
+
+test('online preview binds both ends and refuses a widened, malformed or oversized response', async () => {
+  const target = { fileId, versionId };
+  let output = { first: 3, lines: ['# 温度', '', '上限'] };
+  const reader = onlineFileReader(config, async () => 'machine-token', async request => {
+    const body = await request.json();
+    if (request.url.startsWith(config.authority)) {
+      assert.equal(body.source.api, 'FileQa.DelegatePreview');
+      assert.equal(body.target.api, 'FileRead.Lines');
+      const { callId } = body.call;
+      assert.deepEqual(body.call, { callId, fileId, versionId, purpose: 'preview', first: 3, last: 5 });
+      return Response.json({ callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+        { headers: { 'x-nexus-delegation-proof': 'single-use' } });
+    }
+    assert.equal(request.url, config.file + '/internal/file/files/' + fileId + '/versions/' + versionId + '/preview/lines');
+    assert.deepEqual(body, { first: 3, last: 5 });
+    return Response.json(output);
+  });
+  const open = () => reader.lines(session, target, 3, 5);
+  assert.deepEqual((await open()).value, output);
+  for (const bad of [{ ...output, first: 2 }, { ...output, content: 'file' },
+    { first: 3, lines: ['a', '', 'b', 'extra'] }, { first: 3, lines: ['a\nb', '', 'b'] },
+    { first: 3, lines: ['水'.repeat(22000), '', 'b'] }]) {
+    output = bad;
+    await assert.rejects(open(), { message: 'File unavailable' });
+  }
+  assert.equal(await reader.lines(session, target, 1, 101), null);
+});

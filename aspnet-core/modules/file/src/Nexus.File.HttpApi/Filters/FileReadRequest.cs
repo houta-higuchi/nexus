@@ -20,7 +20,8 @@ internal sealed class FileReadRequest : IFileReadRequest
             decision.GetProperty("entry").GetProperty("operation").GetString() != operation ||
             decision.GetProperty("call").GetProperty("fileId").GetGuid() != fileId ||
             decision.GetProperty("call").GetProperty("versionId").GetGuid() != versionId ||
-            decision.GetProperty("call").GetProperty("requireCurrent").GetBoolean() != requireCurrent)
+            (operation == "FileRead.Lines" ? requireCurrent :
+                decision.GetProperty("call").GetProperty("requireCurrent").GetBoolean() != requireCurrent))
             throw new AbpAuthorizationException();
         return decision;
     }

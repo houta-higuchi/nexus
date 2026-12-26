@@ -285,3 +285,7 @@ python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.
 2. 对每个新上下文调用 `AskWaitingAsync(context, "bob")`，从 File Admin 实际选择并返回页面、Run 路径和原请求。需要别的文本问题或版本时传入 question 和 label。已就绪版本应直接在页面提问，不走等待断言。
 3. 在 `WorkerAsync("pending")` 返回任务号后，可以先断开订阅、撤回 `AllowAnswerTaskAsync(false)` 或执行 `PublishNextAsync()`。对同一批任务调用 `WorkerAsync("wake", messages)` 测试并发，对 `WorkerAsync("reconcile")` 测试漏发补查。每次仅重启 Node 执行器，SSO、IAM、File、站点和持久库均保留。
 4. 通过页面原 Run 的快照、事件和任务 API 核验结果。用 WorkerReads、ModelCalls 和 ExecutionSteps 区分读取、模型外发和回查状态。日志仅用于本轮隔离资料，不能代替真实授权审计。重新运行同一构建可给上述 dotnet test 指令加 `--no-build`，改动 .NET 代码或内嵌清单后必须重建。
+
+## 原版行预览
+
+沿用指定文本版本问答的隔离环境，构建 Node AI API、助手和站点后，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FilePreviewBrowserTests`。[浏览器测试](Gateway/FilePreviewBrowserTests.cs)验证换版后 TXT 原始行、Markdown 标题及空行、篡改与撤权。仅使用隔离手册，按[预览说明](../../../../../docs/ai/assistant/file-answer.md#原版行预览)复核各入口。
