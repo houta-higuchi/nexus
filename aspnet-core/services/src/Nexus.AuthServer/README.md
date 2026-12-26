@@ -6,6 +6,8 @@ ABP 模块入口为 [NexusAuthServerModule](NexusAuthServerModule.cs)。
 
 [通用外层管道](../../../framework/src/Nexus.AspNetCore/README.md)在认证和事务之前建立关联并记录请求。登录失败计数随用例提交，登录成功提交后才写 Cookie。其余端点认证仍在 AuthTransactionMiddleware 的事务内，未处理异常先退出事务再返回空 500。
 
+可按 [Nacos 启动约定](../../../framework/src/Nexus.Configuration.Nacos/README.md) 单独指定 auth-server.json，在装配 ABP 前读取。部署端提供 Issuer、密钥环与签名和加密证书。远端不可覆盖这些引导项。
+
 ## 构建与启动
 
 先用 [DbMigrator](../Nexus.DbMigrator/README.md) 初始化 PostgreSQL，再按[部署指南](../../../../docs/iam/login/deployment.md)构建 SSO 并配置 HTTPS。注入 `ConnectionStrings__Default` 和带尾斜线的 `Issuer`。认证中心与 SSO 页面同源，启动后可通过 `/.well-known/openid-configuration` 检查颁发者及协议端点。

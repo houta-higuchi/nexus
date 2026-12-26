@@ -4,6 +4,8 @@ ABP 模块入口为 [NexusWebGatewayModule](NexusWebGatewayModule.cs)。
 
 IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。
 
+两站共用本工程。启用 [Nacos](../../../framework/src/Nexus.Configuration.Nacos/README.md) 时，部署端按 Site 分别设置 Nacos__DataId 为 iam-gateway.json 或 file-gateway.json，并分配各自的只读身份。快照在解析 Site 前读取，远端不得设置 Site、Home、Api 或密钥。宿主依赖部署端正确配对站点与文档。
+
 ## 构建与启动
 
 在 `aspnet-core/` 下执行。专项测试需要 Docker。

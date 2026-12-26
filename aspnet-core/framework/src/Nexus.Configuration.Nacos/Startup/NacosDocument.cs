@@ -4,6 +4,25 @@ namespace Nexus.Configuration.Nacos.Startup;
 
 internal static class NacosDocument
 {
+    private static readonly HashSet<string> LocalSettings = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "Nacos", "Site", "Issuer", "Home", "Api", "ClientId", "ClientSecret", "ConnectionStrings",
+        "DataProtection", "KeyDirectory", "WebRoot", "ContentRoot", "Kestrel", "Urls", "Environment",
+        "DiskRoot", "AccessKey", "PrivateKey", "ApiKey", "Credentials", "SigningKey", "EncryptionKey"
+    };
+
+    private static bool IsLocalSetting(string name)
+    {
+        var normalized = name.Replace("-", "").Replace(".", "").Replace("_", "");
+        return LocalSettings.Contains(normalized) ||
+            normalized.StartsWith("ASPNETCORE", StringComparison.OrdinalIgnoreCase) ||
+            normalized.StartsWith("DOTNET", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Contains("Certificate", StringComparison.OrdinalIgnoreCase) ||
+            normalized.Contains("Password", StringComparison.OrdinalIgnoreCase) ||
+            normalized.EndsWith("Secret", StringComparison.OrdinalIgnoreCase) ||
+            normalized.EndsWith("Token", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static Dictionary<string, string?> Parse(string content)
     {
         using var document = JsonDocument.Parse(content);
@@ -24,7 +43,7 @@ internal static class NacosDocument
                 {
                     var name = property.Name;
                     if (string.IsNullOrWhiteSpace(name) || name.Contains(':') || name.Contains("__") ||
-                        !names.Add(name) || path == null && name.Equals("Nacos", StringComparison.OrdinalIgnoreCase))
+                        !names.Add(name) || IsLocalSetting(name))
                         throw new JsonException();
                     Visit(property.Value, path == null ? name : $"{path}:{name}", values);
                 }

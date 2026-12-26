@@ -1,3 +1,4 @@
+using Nexus.Observability.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,6 +23,7 @@ public static class FileWorker
         await builder.Configuration.AddNacosAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("File")))
             throw new InvalidOperationException("Required setting ConnectionStrings:File");
+        builder.Services.AddNexusObservability(builder.Configuration, builder.Environment.EnvironmentName);
         builder.ConfigureContainer(builder.Services.AddAutofacServiceProviderFactory());
         await builder.Services.AddApplicationAsync<NexusFileWorkerModule>();
         configure?.Invoke(builder.Services);

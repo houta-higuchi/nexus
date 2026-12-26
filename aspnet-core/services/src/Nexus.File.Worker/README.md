@@ -2,6 +2,8 @@
 
 独立 Generic Host。先执行 [File 迁移](../Nexus.DbMigrator/README.md)，配置与 [API](../Nexus.File.HttpApi.Host/README.md) 相同的 `ConnectionStrings__File`、存储配置（共享磁盘绝对路径 `File__DiskRoot` 或 [S3 配置](../../../modules/file/src/Nexus.File.Storage/README.md)） 和 `File__UploadRetention` 各项。在 aspnet-core 下执行 `dotnet run --project services/src/Nexus.File.Worker`。启动不执行迁移，不提供 HTTP 端点。
 
+Worker 在读取 Nacos 后、装配任务前注册[独立宿主监测](../../../framework/src/Nexus.Observability/README.md)。默认关闭远程导出。启用后按实例检查实际采集结果。
+
 ## 任务组
 
 按 [Nacos 约定](../../../framework/src/Nexus.Configuration.Nacos/README.md) 为 API 和 Worker 分别指定 Data ID。同一 Worker 部署的副本共用一份配置，重启加载。以下 JSON 适用于只承担合并的实例。

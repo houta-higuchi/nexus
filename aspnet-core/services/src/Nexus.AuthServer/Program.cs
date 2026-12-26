@@ -1,3 +1,4 @@
+using Nexus.Configuration.Nacos.Extensions;
 using System.Security.Cryptography.X509Certificates;
 using Nexus.AuthServer.Authentication;
 using Nexus.AuthServer.Middleware;
@@ -23,6 +24,7 @@ public static class AuthServer
         configure?.Invoke(builder.WebHost);
         var config = builder.Configuration;
         if (settings != null) config.AddConfiguration(settings);
+        await builder.Configuration.AddNacosAsync();
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusAuthServerModule>();
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning);

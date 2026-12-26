@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.HttpApi.Host;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Xunit;
@@ -141,6 +142,13 @@ public class NacosStartupTests
     [InlineData("read", "invalid-result-code")]
     [InlineData("read", "nonzero-error-code")]
     [InlineData("read", "empty-response")]
+    [InlineData("document", """{"Site":"File"}""")]
+    [InlineData("document", """{"File":{"Home":"secret-canary"}}""")]
+    [InlineData("document", """{"IAM":{"secret":"secret-canary"}}""")]
+    [InlineData("document", """{"Nexus":{"DataProtection":{"Keys":"secret-canary"}}}""")]
+    [InlineData("document", """{"Nexus":{"HttpClients":{"Issuer":{"ClientCertificate":"secret-canary"}}}}""")]
+    [InlineData("document", """{"ConnectionStrings":{"Default":"secret-canary"}}""")]
+    [InlineData("document", """{"ASPNETCORE_URLS":"secret-canary"}""")]
     [InlineData("document", "")]
     [InlineData("document", "  ")]
     [InlineData("document", "[]")]
@@ -333,6 +341,52 @@ public class NacosStartupTests
         Assert.Equal("14", next.Configuration[Retention]);
         Assert.Equal("7", host.Configuration[Retention]);
         Assert.Equal(2, reads);
+    }
+
+    [Theory]
+    [InlineData("auth-server")]
+    [InlineData("iam-gateway")]
+    [InlineData("file-gateway")]
+    [InlineData("iam-api")]
+    [InlineData("file-api")]
+    [InlineData("file-worker")]
+    public async Task EachProcessReadsItsOwnSnapshotBeforeOperatingAsync(string name)
+    {
+        var requests = 0;
+        await using var endpoint = await ListenAsync(context =>
+        {
+            Interlocked.Increment(ref requests);
+            return context.Request.Query["dataId"] == name + ".json"
+                ? WriteConfigAsync(context, Document)
+                : FailAsync(context, 403);
+        });
+        var config = Bootstrap(endpoint);
+        config["Nacos:DataId"] = name + ".json";
+        config["Issuer"] = "https://auth.example.org/";
+        config["ConnectionStrings:File"] = "Host=127.0.0.1;Database=fixture";
+        config["ConnectionStrings:Redis"] = "127.0.0.1:1,connectRetry=0,connectTimeout=500";
+        var site = name == "file-gateway" ? "File" : "IAM";
+        config["Site"] = site;
+        config[site + ":Home"] = $"https://{site}.example.org/";
+        config[site + ":Secret"] = Guid.NewGuid().ToString("N");
+        string[] args = ["--environment=Testing"];
+        if (name == "file-worker")
+        {
+            using var worker = await Nexus.File.Worker.FileWorker.CreateAsync(args, config);
+            Assert.Equal("7", worker.Services.GetRequiredService<IConfiguration>()[Retention]);
+        }
+        else
+        {
+            await using var app = name switch
+            {
+                "auth-server" => await Nexus.AuthServer.AuthServer.CreateAsync(args, config),
+                "file-api" => await Nexus.File.HttpApi.Host.FileHost.CreateAsync(args, config),
+                "iam-api" => await IamHost.CreateAsync(args, config),
+                _ => await Nexus.WebGateway.WebGateway.CreateAsync(args, config)
+            };
+            Assert.Equal("7", app.Configuration[Retention]);
+        }
+        Assert.Equal(1, requests);
     }
 
     private static IConfiguration Bootstrap(WebApplication endpoint)
