@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
-from packages import ROLES, compare_packages
-from preflight import pinned_ssh, preflight
+from packages import compare_packages
+from preflight import host_report, pinned_ssh, preflight
 from projects import InventoryError
 
 VERSIONS = {
@@ -33,11 +33,14 @@ def selection(node: str, facts: dict[str, Any]) -> dict[str, str]:
     if any(row["action"] == "conflict" for row in rows.values()):
         raise InventoryError("软件版本或渠道冲突")
     missing = {}
-    for name in ("docker.io", "docker-compose-v2", "restic", ROLES[node]):
-        if name not in rows:
+    for name, row in rows.items():
+        if row["action"] == "reuse":
+            continue
+        if name in ("docker-ce", "docker-compose-plugin"):
             raise InventoryError("未锁定的软件渠道")
-        if rows[name]["action"] == "missing":
-            missing[name] = VERSIONS[name]
+        if name not in VERSIONS:
+            continue
+        missing[name] = VERSIONS[name]
     return missing
 
 
@@ -59,6 +62,7 @@ sudo -n -k /bin/bash -s <<'NEXUS_BASE'
 set -euo pipefail
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 stage() { printf 'stage=%s\n' "$1"; }
+pending=/var/lib/nexus-certbot-timer.pending
 stage guard
 . /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 26.04 && $(dpkg --print-architecture) == amd64 ]]
@@ -98,11 +102,18 @@ if (( $# )); then
     apt-get -y --download-only "${options[@]}" install "$@" </dev/null >/dev/null
     if [[ @ACTION@ == apply ]]; then
         stage install
+        if [[ @CERT@ == new && ! -d $pending ]]; then mkdir -m 700 "$pending"; fi
         apt-get -y "${options[@]}" install "$@" </dev/null >/dev/null
-        if [[ @CERT@ == new ]]; then systemctl disable --now certbot.timer; fi
     fi
 fi
 if [[ @ACTION@ == apply ]]; then
+    if [[ @NODE@ == B && -d $pending ]]; then
+        stage timer
+        [[ ! -L $pending && $(stat -c %u:%a "$pending") == 0:700 ]]
+        [[ ! -e /etc/letsencrypt/live && ! -L /etc/letsencrypt/live ]]
+        systemctl disable --now certbot.timer
+        rmdir "$pending"
+    fi
     stage verify
     systemctl is-active --quiet docker.service
     systemctl is-enabled --quiet docker.service
@@ -151,56 +162,74 @@ def build_script(node: str, facts: dict[str, Any], apply: bool, client: Path | N
             .replace("@LOCKS@", locks).replace("@CLIENT@", stage))
 
 
+def execute_host(target: dict[str, Any], peer: str, script: str, current: dict[str, Any]) -> None:
+    current["stage"] = "connect"
+    try:
+        process = pinned_ssh(target, peer, script, 600)
+        for line in process.stdout.splitlines():
+            if line in ("stage=guard", "stage=client", "stage=sources", "stage=resolve", "stage=download",
+                        "stage=install", "stage=timer", "stage=verify", "stage=done"):
+                current["stage"] = line[6:]
+        if process.returncode or current["stage"] != "done":
+            current["blocked"].append("基础软件步骤失败，请先核对当前阶段")
+    except (InventoryError, OSError, subprocess.SubprocessError, ValueError):
+        current["blocked"].append("连接或操作中断，复核主机状态后重试")
+
+
+def verify_versions(node: str, before: dict[str, Any], current: dict[str, Any]) -> None:
+    if current["blocked"]:
+        return
+    current["stage"] = "verify"
+    current["verifiedServices"] = {
+        "docker": "active-enabled", "containerd": "active-enabled", "logrotate.timer": "active-enabled",
+        "ufw": "inactive", "ntp": "synchronized",
+        **({"pg_dump": "16.x", "pg_restore": "16.x"} if node == "A" else {"certbot.timer": "inactive-disabled"}),
+    }
+    if before["packages"].keys() != current["packages"].keys():
+        current["blocked"].append("软件来源发生变化")
+        return
+    for name, row in current["packages"].items():
+        old = before["packages"][name]
+        row["expected"] = old["detected"] or VERSIONS[name]
+        if row["detected"] != row["expected"]:
+            current["blocked"].append("安装后版本不符 " + name)
+        elif not old["detected"]:
+            row["action"] = "installed"
+
+
 def install_base(targets: dict[str, Any], plan: dict[str, Any], apply: bool, client: Path | None) -> dict[str, Any]:
     report = preflight(targets, plan)
     if not report["ok"]:
         return report
     nodes = report["nodes"]
-    for node in "AB":
-        if any(name not in VERSIONS and row["action"] != "reuse"
-               for name, row in nodes[node]["packages"].items()):
-            raise InventoryError("当前安装器缺少已锁定的系统前置软件")
-    scripts = {n: build_script(n, nodes[n]["facts"], apply, client) for n in "AB"}
+    scripts = {}
+    for node, current in nodes.items():
+        current["stage"] = "prerequisites"
+        current["snapshot"] = "before"
+        try:
+            if any(name not in VERSIONS and row["action"] != "reuse"
+                   for name, row in current["packages"].items()):
+                raise InventoryError("当前安装器缺少已锁定的系统前置软件")
+            if CLIENT in selection(node, current["facts"]):
+                current["stage"] = "client"
+            scripts[node] = build_script(node, current["facts"], apply, client)
+        except InventoryError as error:
+            current["blocked"].append(str(error))
+        except (OSError, ValueError):
+            current["blocked"].append("无法读取锁定的软件包")
+        if current["blocked"]:
+            return {**report, "ok": False}
     for node, peer in (("A", "B"), ("B", "A")):
         current = nodes[node]
-        current["stage"] = "connect"
-        try:
-            process = pinned_ssh(targets[node], targets[peer]["private"], scripts[node], 600)
-            for line in process.stdout.splitlines():
-                if line in ("stage=guard", "stage=client", "stage=sources", "stage=resolve", "stage=download",
-                            "stage=install", "stage=verify", "stage=done"):
-                    current["stage"] = line[6:]
-            if process.returncode or current["stage"] != "done":
-                current["blocked"].append("基础软件步骤失败，请先核对当前阶段")
-        except (InventoryError, OSError, subprocess.SubprocessError, ValueError):
-            current["blocked"].append("连接或操作中断，复核主机状态后重试")
+        address = targets[peer]["private"]
+        execute_host(targets[node], address, scripts[node], current)
         if current["blocked"]:
-            report["ok"] = False
-            return report
-    if not apply:
-        return {**report, "action": "prepared"}
-    after = preflight(targets, plan)
-    for node in "AB":
-        current = after["nodes"][node]
-        if current["blocked"]:
-            continue
-        current["stage"] = "verify"
-        current["verifiedServices"] = {
-            "docker": "active-enabled", "containerd": "active-enabled", "logrotate.timer": "active-enabled",
-            "ufw": "inactive", "ntp": "synchronized",
-            **({"pg_dump": "16.x", "pg_restore": "16.x"} if node == "A" else {"certbot.timer": "inactive-disabled"}),
-        }
-        for name, row in current["packages"].items():
-            old = nodes[node]["packages"].get(name)
-            if old is None:
-                current["blocked"].append("软件来源发生变化 " + name)
-                after["ok"] = False
-                continue
-            expected = old["detected"] or VERSIONS[name]
-            row["expected"] = expected
-            if row["detected"] != expected:
-                current["blocked"].append("安装后版本不符 " + name)
-                after["ok"] = False
-            elif not old["detected"]:
-                row["action"] = "installed"
-    return {**after, "action": "checked"}
+            return {**report, "ok": False}
+        if apply:
+            after = host_report(node, targets[node], address, plan)
+            after["snapshot"] = "after"
+            nodes[node] = after
+            verify_versions(node, current, after)
+            if after["blocked"]:
+                return {**report, "ok": False}
+    return {**report, "action": "checked" if apply else "prepared"}

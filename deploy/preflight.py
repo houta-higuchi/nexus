@@ -71,15 +71,18 @@ echo apt="$(connect "$mirror" "$port")"
 echo registry="$(connect registry-1.docker.io 443)"
 echo ghcr="$(connect ghcr.io 443)"
 if command -v curl >/dev/null; then
+    manifest_hash() {
+        curl -q --connect-timeout 4 --max-time 10 -fs "$@" | sha256sum
+    }
     http_status() {
         curl -q --connect-timeout 3 --max-time 5 -s -o /dev/null -w '%{http_code}' "$1" || :
     }
     echo registryHttp="$(http_status https://registry-1.docker.io/v2/)"
     echo ghcrHttp="$(http_status https://ghcr.io/v2/)"
     if [ "$mirror" = mirrors.tencentyun.com ]; then
-        result=$(curl -q --connect-timeout 4 --max-time 10 -fs \
+        result=$(manifest_hash \
             -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
-            https://mirror.ccs.tencentyun.com/v2/library/haproxy/manifests/sha256:@HAPROXY@ | sha256sum)
+            https://mirror.ccs.tencentyun.com/v2/library/haproxy/manifests/sha256:@HAPROXY@)
         [ "${result%% *}" = "@HAPROXY@" ] && echo mirrorVerified=1 || echo mirrorVerified=0
     fi
     if command -v gpgv >/dev/null && [ -r /usr/share/keyrings/ubuntu-archive-keyring.gpg ]; then
@@ -90,8 +93,8 @@ if command -v curl >/dev/null; then
             echo aptSigned=0
         fi
     fi
-    manifest=$(curl -q --connect-timeout 4 --max-time 10 -fs \
-        https://mcr.microsoft.com/v2/dotnet/aspnet/manifests/sha256:@INDEX@ | sha256sum)
+    manifest=$(manifest_hash \
+        https://mcr.microsoft.com/v2/dotnet/aspnet/manifests/sha256:@INDEX@)
     [ "${manifest%% *}" = "@INDEX@" ] && echo mcr=1 || echo mcr=0
 fi
 if [ -r /var/cache/nexus/bundle.json ]; then echo offline=1; else echo offline=0; fi
@@ -229,27 +232,31 @@ def pinned_ssh(target: dict[str, Any], peer: str, script: str, timeout: int) -> 
             "sh", "-s", "--", peer, local], input=script, text=True, capture_output=True, timeout=timeout)
 
 
+def host_report(node: str, target: dict[str, Any], peer: str, plan: dict[str, Any]) -> dict[str, Any]:
+    try:
+        facts = inspect_host(target, peer)
+        services = plan["nodes"][node]["services"]
+        occupied = {p for service in services.values() for p in service["ports"]}
+        errors = assess(facts, occupied, int(time.time()))
+        packages = compare_packages(node, facts["software"])
+        if any(row["action"] == "conflict" for row in packages.values()):
+            errors.append("package-conflict")
+        return {"facts": facts, "packages": packages, "blocked": errors, "stage": "preflight",
+                "registryPath": registry_path(facts),
+                "conflictingPorts": sorted(occupied.intersection(facts["occupied"]))}
+    except IdentityError as error:
+        return {"stage": "identity", "blocked": [str(error)]}
+    except InventoryError as error:
+        return {"stage": "probe", "blocked": [str(error)]}
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, AttributeError):
+        return {"stage": "probe", "blocked": ["连接、输入或探测结果无效"]}
+
+
 def preflight(targets: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     validate_pair(targets)
     reports: dict[str, Any] = {}
     for node, peer in (("A", "B"), ("B", "A")):
-        try:
-            facts = inspect_host(targets[node], targets[peer]["private"])
-            services = plan["nodes"][node]["services"]
-            occupied = {p for service in services.values() for p in service["ports"]}
-            errors = assess(facts, occupied, int(time.time()))
-            packages = compare_packages(node, facts["software"])
-            if any(row["action"] == "conflict" for row in packages.values()):
-                errors.append("package-conflict")
-            reports[node] = {"facts": facts, "packages": packages, "blocked": errors, "stage": "preflight",
-                             "registryPath": registry_path(facts),
-                             "conflictingPorts": sorted(occupied.intersection(facts["occupied"]))}
-        except IdentityError as error:
-            reports[node] = {"stage": "identity", "blocked": [str(error)]}
-        except InventoryError as error:
-            reports[node] = {"stage": "probe", "blocked": [str(error)]}
-        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, AttributeError):
-            reports[node] = {"stage": "probe", "blocked": ["连接、输入或探测结果无效"]}
+        reports[node] = host_report(node, targets[node], targets[peer]["private"], plan)
     return {"ok": all(not result["blocked"] for result in reports.values()), "nodes": reports}
 
 
