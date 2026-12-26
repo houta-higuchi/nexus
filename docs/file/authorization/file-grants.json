@@ -18,6 +18,14 @@
     {
       "code": "GrantInspect",
       "name": "分析指定用户剩余资格"
+    },
+    {
+      "code": "GrantCaller",
+      "name": "授予调用服务许可"
+    },
+    {
+      "code": "RevokeCaller",
+      "name": "撤回调用服务许可"
     }
   ],
   "resources": [
@@ -70,6 +78,11 @@
         {
           "code": "allowed",
           "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
           "classification": "controlled"
         }
       ]
@@ -234,7 +247,9 @@
           "previewOperations": [
             "File.VersionGrant.GrantAll",
             "File.VersionGrant.RevokeAll",
-            "File.VersionGrant.Remaining"
+            "File.VersionGrant.Remaining",
+            "File.VersionGrant.GrantService",
+            "File.VersionGrant.RevokeService"
           ]
         }
       ]
@@ -310,6 +325,102 @@
               "permissions": []
             }
           }
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.GrantService",
+      "name": "授予调用服务许可",
+      "operation": "File.VersionGrant.GrantService",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "GrantCaller",
+      "requiredFeatures": "GrantCaller",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/delegate-grants",
+          "parameterTypes": {
+            "fileId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "GrantSource",
+          "action": "Create",
+          "purpose": "caller",
+          "contributingFeatures": [
+            "GrantCaller"
+          ],
+          "fieldCeiling": {
+            "principal": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "versionScope": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "versionId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "roleId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "purpose": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.RevokeService",
+      "name": "撤回调用服务许可",
+      "operation": "File.VersionGrant.RevokeService",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "RevokeCaller",
+      "requiredFeatures": "RevokeCaller",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/api/file/files/{fileId}/delegate-grants/{grantId}",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "grantId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "GrantSource",
+          "action": "Delete",
+          "purpose": "caller",
+          "contributingFeatures": [
+            "RevokeCaller"
+          ],
+          "fieldCeiling": {}
         }
       ]
     }

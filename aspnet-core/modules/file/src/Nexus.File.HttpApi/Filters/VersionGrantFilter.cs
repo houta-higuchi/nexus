@@ -72,8 +72,9 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         var request = http.Request;
         var operation = http.Items[typeof(Permissions.IFileEntry)] as string;
         var whole = operation == "File.VersionGrant.GrantAll";
+        var service = operation == "File.VersionGrant.GrantService";
         var inspect = operation == "File.VersionGrant.Remaining";
-        var create = inspect || whole || operation == "File.VersionGrant.Create";
+        var create = service || inspect || whole || operation == "File.VersionGrant.Create";
         if (request.Query.Count != 0 || !create && http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
             context.Result = Error(http, 400);
@@ -87,7 +88,16 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                 request.EnableBuffering();
                 var value = await request.ReadFromJsonAsync<JsonElement>(
                     new JsonSerializerOptions { AllowDuplicateProperties = false }, http.RequestAborted);
-                if (inspect)
+                if (service)
+                {
+                    var fixedVersion = value.GetProperty("versionScope").GetString() == "fixed";
+                    if (value.EnumerateObject().Count() != (fixedVersion ? 5 : 4) ||
+                        value.GetProperty("roleId").GetGuid() == Guid.Empty || value.GetProperty("principal").GetString() != "online" ||
+                        value.GetProperty("purpose").GetString() != "qa" ||
+                        (fixedVersion ? value.GetProperty("versionId").GetGuid() == Guid.Empty :
+                            value.GetProperty("versionScope").GetString() != "wholeFile")) throw new JsonException();
+                }
+                else if (inspect)
                 {
                     if (value.EnumerateObject().Count() != 2 ||
                         !value.GetProperty("userId").TryGetGuid(out var user) || user == Guid.Empty ||
@@ -101,7 +111,7 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                     !value.GetProperty("organizationId").TryGetGuid(out _)) throw new JsonException();
                 request.Body.Position = 0;
             }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
             {
                 context.Result = Error(http, 400);
                 return;
@@ -151,6 +161,14 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                 ["entry"] = new { application = "File", api = operation, operation, revision },
                 ["capabilities"] = new[] { "fileQaAssignment" }
             };
+        if (context.ActionArguments.TryGetValue("input", out var raw) && raw is ServiceGrantInput serviceGrant)
+        {
+            body["target"] = new
+            {
+                serviceGrant.RoleId, organizationId = (Guid?)null, scope = "global", serviceGrant.Purpose, serviceGrant.Principal
+            };
+            http.Items[typeof(VersionGrantInput)] = serviceGrant;
+        }
         if (context.ActionArguments.TryGetValue("input", out var value) && value is VersionGrantInput input)
         {
             if (input.OrganizationId == Guid.Empty || (input.Scope == "global") != (input.OrganizationId == null) ||

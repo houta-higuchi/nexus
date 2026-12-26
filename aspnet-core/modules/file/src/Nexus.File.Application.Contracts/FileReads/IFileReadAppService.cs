@@ -1,0 +1,11 @@
+using Volo.Abp.Application.Services;
+using Volo.Abp.Content;
+
+namespace Nexus.File.FileReads;
+
+public interface IFileReadAppService : IApplicationService
+{
+    Task CheckAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct);
+    Task<FileMetadataDto> MetadataAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct);
+    Task<IRemoteStreamContent> ContentAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct);
+}

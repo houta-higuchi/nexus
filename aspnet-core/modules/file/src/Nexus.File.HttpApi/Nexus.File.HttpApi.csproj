@@ -2,8 +2,8 @@
   <PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
-    <EmbeddedResource Include="../../../../../docs/file/authorization/file-grants.json" LogicalName="File.FileGrants" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-read.json" LogicalName="File.Read" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-grants.json" LogicalName="File.FileGrants" />
     <ProjectReference Include="../Nexus.File.Application.Contracts/Nexus.File.Application.Contracts.csproj" />
     <ProjectReference Include="../../../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj" />
   </ItemGroup>

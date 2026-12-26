@@ -18,6 +18,14 @@ public class VersionGrantController : ControllerBase, IVersionGrantAppService
         this.service = service;
     }
 
+    [HttpPost("~/api/file/files/{fileId:guid}/delegate-grants")]
+    public Task GrantServiceAsync(Guid fileId, [FromBody] ServiceGrantInput input, CancellationToken ct) =>
+        EmptyAsync(service.GrantServiceAsync(fileId, input, ct));
+
+    [HttpDelete("~/api/file/files/{fileId:guid}/delegate-grants/{grantId:guid}")]
+    public Task RevokeServiceAsync(Guid fileId, Guid grantId, CancellationToken ct) =>
+        EmptyAsync(service.RevokeServiceAsync(fileId, grantId, ct));
+
     [HttpGet("grants")]
     public Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
         service.ListAsync(fileId, versionId, ct);

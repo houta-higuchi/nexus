@@ -28,7 +28,7 @@ public static class IamHost
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         await builder.Configuration.AddNacosAsync(cancellationToken);
         if (builder.Configuration.GetSection("Authorization:MachineExecutors").GetChildren()
-            .Any(e => e["Delegation"] != null || e["TaskApi"] != null && (e["Worker"] != null || e["Source"] != null)))
+            .Any(e => e["FileQaProfile"] is "issue" or "target" || e["Delegation"] != null || e["TaskApi"] != null && (e["Worker"] != null || e["Source"] != null)))
             builder.AddNexusDataProtection("Nexus.Iam.UserTasks");
         builder.Host.UseAutofac();
         builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10), bufferResponse: true)

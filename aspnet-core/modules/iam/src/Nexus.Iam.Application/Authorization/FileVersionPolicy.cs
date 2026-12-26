@@ -16,6 +16,7 @@ namespace Nexus.Iam.Authorization;
 
 public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
 {
+    private readonly IFileQaDelegationPolicy delegation;
     private readonly IManifestRepository manifests;
     private readonly IRoleRepository roles;
     private readonly IScopedRoleRepository scoped;
@@ -28,10 +29,11 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
     private static readonly JsonElement sources = Contract("File.FileGrants");
     private static readonly JsonElement indexReads = Contract("File.Read");
 
-    public FileVersionPolicy(IManifestRepository manifests, IRoleRepository roles, IScopedRoleRepository scoped,
+    public FileVersionPolicy(IFileQaDelegationPolicy delegation, IManifestRepository manifests, IRoleRepository roles, IScopedRoleRepository scoped,
         IdentitySecurityLogManager audit, MachineManager machines, IDelegationRepository delegations, IConfiguration settings,
         IMachineRepository identities)
     {
+        this.delegation = delegation;
         this.manifests = manifests;
         this.roles = roles;
         this.scoped = scoped;
@@ -180,13 +182,19 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         if (!await roles.IsActiveAsync(actor, ct)) return await FinishAsync(false);
         var grants = await scoped.SourcesAsync(actor, ct);
         var restricted = management && await delegations.FindAsync(actor, ct) != null;
+        if (restricted && operation is "File.VersionGrant.GrantService" or "File.VersionGrant.RevokeService")
+            return await FinishAsync(false);
         bool CanInspect(Guid role, Guid? user) => !restricted &&
             settings.GetSection("Authorization:FileQa:Inspectors").GetChildren().Any(b =>
                 Guid.TryParse(b["RoleId"], out var configured) && configured == role &&
                 b.GetSection("UserIds").GetChildren().Any(item =>
                     Guid.TryParse(item.Value, out var allowed) && allowed != Guid.Empty && (!user.HasValue || allowed == user)));
         if (!Collect(grants, entry, rows, decisionId)) return await FinishAsync(false);
-        if (target.HasValue &&
+        if (target.HasValue && operation == "File.VersionGrant.GrantService")
+        {
+            if (!await delegation.IsGrantTargetAsync(target.Value, actor, ct)) return await FinishAsync(false);
+        }
+        else if (target.HasValue &&
             (active.SingleOrDefault(m => m.Module == "VersionGrants")?.Effective() is not { } versions ||
              !await TargetAsync(target.Value, versions, grants, clientId, ct))) return await FinishAsync(false);
         if (inspect is { } request && rows.Count > 0)
@@ -242,6 +250,8 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
                     foreach (var code in use.GetProperty("previewOperations").EnumerateArray())
                     {
                         if (!Approved(module, code.GetString()!, out var preview)) continue;
+                        if ((restricted || grant.Organization.HasValue) &&
+                            code.GetString() is "File.VersionGrant.GrantService" or "File.VersionGrant.RevokeService") continue;
                         if (code.GetString() == "File.VersionGrant.Remaining" &&
                             (grant.Organization.HasValue || !CanInspect(roleId, null))) continue;
                         var linked = "File:" + preview.GetProperty("linkedFeatures").GetString();
