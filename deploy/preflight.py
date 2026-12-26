@@ -92,10 +92,10 @@ class IdentityError(InventoryError):
     """No authentication has been attempted."""
 
 
-def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
+def validate_target(target: dict[str, Any], peer: str) -> Path:
     if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", str(target.get("fingerprint", ""))):
         raise IdentityError("缺失主机指纹")
-    host = str(ipaddress.IPv4Address(target["address"]))
+    ipaddress.IPv4Address(target["address"])
     port = target["port"]
     user = target["user"]
     local = private(target["private"])
@@ -106,6 +106,27 @@ def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
     key = Path(target["key"]).expanduser()
     if not key.is_absolute() or key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:
         raise InventoryError("密钥路径或权限无效")
+    return key
+
+
+def validate_pair(targets: dict[str, Any]) -> None:
+    if not isinstance(targets, dict) or set(targets) != {"A", "B"}:
+        raise InventoryError("必须提供两个已授权目标")
+    try:
+        first, second = targets["A"], targets["B"]
+        validate_target(first, second["private"])
+        validate_target(second, first["private"])
+        if (first["fingerprint"] == second["fingerprint"] or
+                (first["address"], first["port"]) == (second["address"], second["port"])):
+            raise InventoryError("两节点主机指纹及连接端点必须独立")
+    except (KeyError, TypeError, AttributeError):
+        raise InventoryError("节点字段缺失或格式错误") from None
+
+
+def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
+    key = validate_target(target, peer)
+    host, port, user = target["address"], target["port"], target["user"]
+    local = target["private"]
     scan = subprocess.run(["ssh-keyscan", "-T", "6", "-t", "ed25519", "-p", str(port), host],
                           capture_output=True, text=True, timeout=10)
     if scan.returncode or not scan.stdout:
@@ -136,8 +157,7 @@ def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
 
 
 def preflight(targets: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(targets, dict) or set(targets) != {"A", "B"}:
-        raise InventoryError("必须提供两个已授权目标")
+    validate_pair(targets)
     reports: dict[str, Any] = {}
     for node, peer in (("A", "B"), ("B", "A")):
         try:
@@ -180,15 +200,10 @@ def access_table(path: Path) -> dict[str, Any]:
         key = Path(field("密钥文件路径", index)).expanduser()
         if not key.is_absolute():
             key = Path.cwd() / key
-        if key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:
-            raise InventoryError(f"{node} 密钥文件路径或权限无效")
         port = int(field("SSH 端口", index))
         user = field("SSH 登录用户名", index)
-        if not 1 <= port <= 65535 or not re.fullmatch("[a-z_][a-z0-9_-]*", user):
-            raise InventoryError(f"{node} 用户名或端口无效")
         targets[node] = dict(address=str(ipaddress.IPv4Address(field("公网 IPv4", index))),
                              private=private(field("私网 IPv4", index)), port=port, user=user,
                              key=str(key), fingerprint=matched[1])
-    if any(targets["A"][key] == targets["B"][key] for key in ("private", "fingerprint")):
-        raise InventoryError("两节点主机指纹及私网地址必须独立")
+    validate_pair(targets)
     return targets

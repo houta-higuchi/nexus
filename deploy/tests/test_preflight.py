@@ -50,3 +50,15 @@ class PreflightTests(unittest.TestCase):
             sample.write_text(sample.read_text().replace("ED25519", "RSA"))
             with self.assertRaisesRegex(ValueError, "指纹"):
                 access_table(sample)
+
+    def test_two_nodes_cannot_share_the_same_host_identity(self):
+        from preflight import preflight
+        from unittest.mock import patch
+        with TemporaryDirectory() as folder, patch("preflight.subprocess.run") as run:
+            path = Path(folder) / "key"
+            path.touch(mode=0o600)
+            target = dict(address="127.0.0.1", port=22, user="ubuntu", key=str(path),
+                          private="10.1.1.2", fingerprint="SHA256:" + "A"*43)
+            with self.assertRaisesRegex(ValueError, "指纹"):
+                preflight({"A": target, "B": {**target, "port": 23, "private": "10.1.1.3"}}, {})
+            run.assert_not_called()

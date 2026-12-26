@@ -45,7 +45,7 @@ python3 -m unittest discover -s deploy/tests -v
 ./deploy/nexus impact deploy iam-admin < active-components.json
 ```
 
-状态 JSON 按站点目录名和 .NET 工程名索引，值包含 source（40 位 SHA）、digest（sha256 摘要）、available（已核验为 true）。首次部署传入空对象。输出 verify、build、restart 和 reasons。静态切换无需重启。缺少历史、制品或已知工程依赖图时全量处理。删除已登记入口需先确认部署和持久数据归属。单独交付在未能证明其他变化可以独立发布时保守拒绝。
+状态 JSON 按站点目录名和 .NET 工程名索引，值包含 source（40 位 SHA）、digest（sha256 摘要）、available（已核验为 true）。首次部署传入空对象。输出 verify、build、restart 和 reasons。静态切换无需重启。缺少历史、制品或已知工程依赖图时全量处理。删除已登记入口需先确认部署和持久数据归属。对于两站各自的独立页面变更可只交付指定站点，涉及登录、共享输入或其他实例重启时会提示共同更新范围。配置单独交付后，在状态顶层 configSources 按服务名记录已生效的源 SHA，省略时沿用其宿主制品来源。
 
 ## 只读预检和验证
 
@@ -72,6 +72,10 @@ python3 deploy/tests/ssh_pair.py
 
 本地签名与暂存验证依赖 OpenSSL 3。测试使用临时 Ed25519 密钥，检查内容摘要、签名、平台、保留规则与静态归档路径。CLI 打包不会签发正式版本或写入 GHCR。签名清单中静态包 size 是归档字节数，OCI 的 size 是镜像清单字节数。暂存验证逐层检查目录、摘要、大小和平台，不切换生效版本。
 
+签名清单的 config 按六个 Data ID 记录 SHA-256，inventory 为拓扑摘要。migrations 分别保存 iam、file 的 from 和 to 版本。compatibility 保存兼容证据摘要 evidence、恢复点标识 recoveryPoint 和共同更新组件列表 together。生成、签名前和验签后均检查结构。真实凭据、证据来源和发布身份仍需由受信执行端校验。
+
+在完成 Release 构建后，从仓库根目录运行 `python3 deploy/tests/worker_linux.py`。使用 Docker 和相同摘要的 Linux amd64 运行镜像，在禁用网络的容器中以 1654 身份加载 Worker 发布目录。通过实际依赖注入取得缩略图编码器，检查两个输出尺寸。该项只验证已发布编码器，不连接业务数据库。
+
 ## 配置核对
 
-[配置计算](configuration.py) 比较基线、控制台和候选文档。临时变更可按配置路径附带工单号 ticket 和 UTC 到期时间 expiresAt。冲突、敏感键和缩短保留期都会中止。条件更新与重启接口暂用隔离测试实现，真实控制台及副本尚未接入。详见[工单进度](../docs/platform/cicd/progress.md)。
+[配置计算](configuration.py) 比较基线、控制台和候选文档。保留控制台临时变更时必须逐路径附带工单号 ticket 和 UTC 到期时间 expiresAt。冲突、敏感键和缩短保留期都会中止。条件更新与重启接口暂用隔离测试实现，真实控制台及副本尚未接入。详见[工单进度](../docs/platform/cicd/progress.md)。

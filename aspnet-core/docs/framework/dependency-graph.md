@@ -41,7 +41,7 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Observability](../../framework/src/Nexus.Observability/Nexus.Observability.csproj) | 无 |
 | [Nexus.Redis](../../framework/src/Nexus.Redis/Nexus.Redis.csproj) | 无 |
 | [Nexus.Sample.IntegrationTests](../../framework/test/Nexus.Sample.IntegrationTests/Nexus.Sample.IntegrationTests.csproj) | Nexus.Application, Nexus.Application.Contracts, Nexus.AspNetCore, Nexus.EntityFrameworkCore.PostgreSql, Nexus.HttpApi, Nexus.Integration.TestBase, Nexus.TestBase |
-| [Nexus.WebGateway](../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj) | Nexus.AspNetCore, Nexus.Bff, Nexus.DataProtection, Nexus.HttpClients |
+| [Nexus.WebGateway](../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj) | Nexus.AspNetCore, Nexus.Bff, Nexus.Configuration.Nacos, Nexus.DataProtection, Nexus.HttpClients |
 | [Nexus.File.Application](../../modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj) | Nexus.Application, Nexus.File.Application.Contracts, Nexus.File.Domain |
 | [Nexus.File.Application.Contracts](../../modules/file/src/Nexus.File.Application.Contracts/Nexus.File.Application.Contracts.csproj) | Nexus.File.Domain.Shared |
 | [Nexus.File.Domain](../../modules/file/src/Nexus.File.Domain/Nexus.File.Domain.csproj) | Nexus.File.Domain.Shared |
@@ -55,10 +55,10 @@ ProjectReference 解决编译引用，DependsOn 声明需要加载的模块。�
 | [Nexus.Iam.Domain.Shared](../../modules/iam/src/Nexus.Iam.Domain.Shared/Nexus.Iam.Domain.Shared.csproj) | Nexus.Domain.Shared |
 | [Nexus.Iam.EntityFrameworkCore](../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/Nexus.Iam.EntityFrameworkCore.csproj) | Nexus.EntityFrameworkCore.PostgreSql, Nexus.Iam.Domain |
 | [Nexus.Iam.HttpApi](../../modules/iam/src/Nexus.Iam.HttpApi/Nexus.Iam.HttpApi.csproj) | Nexus.HttpApi, Nexus.Iam.Application.Contracts |
-| [Nexus.AuthServer](../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj) | Nexus.AspNetCore, Nexus.Core, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore |
+| [Nexus.AuthServer](../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj) | Nexus.AspNetCore, Nexus.Configuration.Nacos, Nexus.Core, Nexus.DataProtection, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore |
 | [Nexus.DbMigrator](../../services/src/Nexus.DbMigrator/Nexus.DbMigrator.csproj) | Nexus.EntityFrameworkCore, Nexus.File.EntityFrameworkCore, Nexus.Iam.Application.Contracts, Nexus.Iam.EntityFrameworkCore |
 | [Nexus.File.HttpApi.Host](../../services/src/Nexus.File.HttpApi.Host/Nexus.File.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.HttpApi, Nexus.File.Storage |
-| [Nexus.File.Worker](../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj) | Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.Storage |
+| [Nexus.File.Worker](../../services/src/Nexus.File.Worker/Nexus.File.Worker.csproj) | Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.File.Application, Nexus.File.EntityFrameworkCore, Nexus.File.Storage, Nexus.Observability |
 | [Nexus.Iam.HttpApi.Host](../../services/src/Nexus.Iam.HttpApi.Host/Nexus.Iam.HttpApi.Host.csproj) | Nexus.AspNetCore, Nexus.BackgroundWorkers, Nexus.Configuration.Nacos, Nexus.HttpClients, Nexus.Iam.Application, Nexus.Iam.EntityFrameworkCore, Nexus.Iam.HttpApi |
 
 ## 自动检查

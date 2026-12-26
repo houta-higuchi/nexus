@@ -9,7 +9,7 @@ from projects import InventoryError
 
 ABSENT = object()
 BLOCKED = re.compile(r"nacos|password|token|credential|secret|connectionstring|certificate|keydirectory|"
-                     r"dataprotection|privatekey|accesskey|apikey|issuer|webroot|kestrel|clientid|"
+                     r"dataprotection|signingkey|encryptionkey|contentroot|privatekey|accesskey|apikey|issuer|webroot|kestrel|clientid|"
                      r"^(site|home|api|urls|environment|diskroot|aspnetcore.*|dotnet.*)$", re.I)
 
 
@@ -76,6 +76,8 @@ def reconcile(base: dict, current: dict, candidate: dict,
     validate(value)
     guard_retention(base, value)
     guard_retention(current, value)
+    if set(overrides or {}) != set(report["preserved"]):
+        raise InventoryError("每项临时配置均需工单和到期说明")
     preserved = {}
     for path, note in (overrides or {}).items():
         try:

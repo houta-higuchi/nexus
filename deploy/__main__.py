@@ -6,8 +6,8 @@ from typing import Any
 from xml.etree.ElementTree import ParseError
 
 from preflight import access_table, preflight
-from impact import analyze
-from projects import DependencyError, InventoryError, inventory
+from impact import analyze, impact_projects
+from projects import InventoryError, inventory
 from topology import installation, read_environment, unique_fields
 
 root = Path(__file__).resolve().parent.parent
@@ -37,10 +37,7 @@ def run(args: list[str]) -> dict[str, Any]:
                 raise InventoryError("期望逐组件成功状态")
         elif event not in ("push", "pr") or not arg:
             raise InventoryError("非法操作，需提供比较基线")
-        try:
-            projects = inventory(root)["projects"]
-        except (DependencyError, ParseError):
-            projects = {}
+        projects = impact_projects(root)
         return analyze(root, projects, event, arg, state, arg if event == "deploy" else "")
     raise InventoryError("非法操作，参见 deploy/README.md")
 

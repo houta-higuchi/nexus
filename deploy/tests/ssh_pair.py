@@ -74,7 +74,7 @@ class SshPair(unittest.TestCase):
                 self.assertEqual(report[node]["facts"]["freeMB"] < 10240, "disk" in report[node]["blocked"])
                 self.assertTrue(set(report[node]["blocked"]) <= {"registry", "ghcr", "packages", "dns", "disk"})
             self.assertEqual(before, snapshot())
-            targets["A"]["fingerprint"] = targets["B"]["fingerprint"]
+            targets["A"]["fingerprint"] = "SHA256:" + "A" * 43
             docker("exec", containers[1], "sh", "-ec",
                    "mkdir /opt/nexus; touch /opt/nexus/existing; "
                    "gpasswd -d ubuntu sudo >/dev/null 2>&1 || true; "

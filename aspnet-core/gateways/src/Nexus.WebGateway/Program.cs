@@ -21,12 +21,12 @@ public static class WebGateway
     }
 
     public static async Task<WebApplication> CreateAsync(string[] args, IConfiguration? settings = null,
-        Action<IWebHostBuilder>? configure = null)
+        Action<IWebHostBuilder>? configure = null, CancellationToken cancellationToken = default)
     {
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder.WebHost);
         if (settings != null) builder.Configuration.AddConfiguration(settings);
-        await builder.Configuration.AddNacosAsync();
+        await builder.Configuration.AddNacosAsync(cancellationToken);
         var site = builder.Configuration["Site"] ?? "IAM";
         if (!System.Text.RegularExpressions.Regex.IsMatch(site, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z"))
             throw new InvalidOperationException("Invalid gateway site");

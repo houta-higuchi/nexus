@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from impact import COMPONENTS
-from inventory.projects import SITES
+from inventory.projects import IMAGES, SITES
 from projects import InventoryError
 from topology import unique_fields
 
@@ -25,6 +25,10 @@ def digest(path: Path) -> str:
     return "sha256:" + checksum.hexdigest()
 
 
+def credential_file(path: Path) -> bool:
+    return path.name.lower().startswith(".env") or path.suffix.lower() in (".pem", ".key", ".pfx", ".p12")
+
+
 def archive_site(dist: Path, output: Path) -> None:
     if dist.is_symlink() or not (dist / "index.html").is_file():
         raise InventoryError("静态制品缺少入口")
@@ -35,7 +39,7 @@ def archive_site(dist: Path, output: Path) -> None:
             if path.is_dir():
                 continue
             name = path.relative_to(dist).as_posix()
-            if path.name.startswith(".env") or path.suffix.lower() in (".key", ".pem", ".pfx"):
+            if credential_file(path):
                 raise InventoryError("静态目录含凭据文件")
             info = tarfile.TarInfo(name)
             info.size = path.stat().st_size
@@ -55,7 +59,7 @@ def unpack_site(archive: Path, destination: Path) -> None:
                 raise InventoryError("非法归档路径或类型")
             target = folder.joinpath(*parts)
             stream = source.extractfile(item)
-            if stream is None or target.exists():
+            if stream is None or target.exists() or credential_file(target):
                 raise InventoryError("归档条目无效")
             target.parent.mkdir(parents=True, exist_ok=True)
             with stream, target.open("xb") as out:
@@ -69,20 +73,45 @@ def manifest(source: str, release: str, previous: Optional[str], components: dic
              report: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any]:
     if not re.fullmatch("[a-f0-9]{40}", source) or report.get("ok") is not True or report.get("source") != source:
         raise InventoryError("验证未通过或来源不一致")
-    if (not re.fullmatch("[A-Za-z0-9_-]{1,96}", release) or set(components) != COMPONENTS
-            or set(metadata) != {"config", "inventory", "keyRefs", "migrations", "compatibility"}):
-        raise InventoryError("清单不完整")
-    if previous is not None and not re.fullmatch("[A-Za-z0-9_-]{1,96}", previous):
-        raise InventoryError("前版标识无效")
-    for key in ("inventory", "config"):
-        if not isinstance(metadata[key], str) or not re.fullmatch("[A-Za-z0-9_.-]{1,96}", metadata[key]):
-            raise InventoryError("配置或清单版本无效")
-    for key in ("migrations", "compatibility"):
-        if not isinstance(metadata[key], dict) or any(
-                name not in COMPONENTS | {"iam", "file"} or not isinstance(version, str)
-                or not re.fullmatch("[A-Za-z0-9_.-]{1,96}", version)
-                for name, version in metadata[key].items()):
-            raise InventoryError("迁移或兼容版本无效")
+    value = {"source": source, "releaseId": release, "previous": previous, "components": components,
+             "createdAt": datetime.now(timezone.utc).isoformat()}
+    if value.keys() & metadata.keys():
+        raise InventoryError("清单字段冲突")
+    value.update(metadata)
+    check_manifest(value)
+    return value
+
+
+def check_manifest(value: dict[str, Any]) -> None:
+    def identifier(name: Any) -> bool:
+        return isinstance(name, str) and bool(re.fullmatch("[A-Za-z0-9_.-]{1,96}", name)) and name not in (".", "..")
+
+    def checksum(name: Any) -> bool:
+        return isinstance(name, str) and bool(re.fullmatch("sha256:[a-f0-9]{64}", name))
+
+    if set(value) != {"source", "releaseId", "previous", "components", "createdAt",
+                       "config", "inventory", "keyRefs", "migrations", "compatibility"}:
+        raise InventoryError("清单字段不完整")
+    components = value["components"]
+    if (not re.fullmatch("[a-f0-9]{40}", value["source"]) or not identifier(value["releaseId"])
+            or set(components) != COMPONENTS or not checksum(value["inventory"])
+            or (value["previous"] is not None and not identifier(value["previous"]))
+            or datetime.fromisoformat(value["createdAt"]).tzinfo != timezone.utc):
+        raise InventoryError("清单标识或拓扑摘要无效")
+    documents = {s + ".json" for services in IMAGES.values() for s in services if s != "db-migrator"}
+    config = value["config"]
+    if not isinstance(config, dict) or config.keys() != documents or not all(map(checksum, config.values())):
+        raise InventoryError("缺少启动快照摘要")
+    migrations = value["migrations"]
+    if (not isinstance(migrations, dict) or set(migrations) != {"iam", "file"} or any(
+            not isinstance(pair, dict) or set(pair) != {"from", "to"} or not all(map(identifier, pair.values()))
+            for pair in migrations.values())):
+        raise InventoryError("缺少双库起止版本")
+    compatibility = value["compatibility"]
+    if (not isinstance(compatibility, dict) or set(compatibility) != {"evidence", "recoveryPoint", "together"}
+            or not checksum(compatibility["evidence"]) or not identifier(compatibility["recoveryPoint"])
+            or not isinstance(compatibility["together"], list) or set(compatibility["together"]) - COMPONENTS):
+        raise InventoryError("缺少兼容证据、恢复点或成组更新要求")
     for descriptor in components.values():
         if (set(descriptor) != {"source", "digest", "size", "build", "platform"}
                 or not re.fullmatch("sha256:[a-f0-9]{64}", descriptor["digest"])
@@ -91,14 +120,13 @@ def manifest(source: str, release: str, previous: Optional[str], components: dic
                 or descriptor["platform"] not in ("linux/amd64", "linux/arm64")
                 or not re.fullmatch("[A-Za-z0-9_-]{1,96}", descriptor["build"])):
             raise InventoryError("组件描述符错误")
-    if not metadata["keyRefs"] or not all(re.fullmatch("cloud-dev/[a-z0-9-]+/v[0-9]+", ref)
-                                         for ref in metadata["keyRefs"]):
+    if not isinstance(value["keyRefs"], list) or not value["keyRefs"] or not all(re.fullmatch("cloud-dev/[a-z0-9-]+/v[0-9]+", ref)
+                                         for ref in value["keyRefs"]):
         raise InventoryError("缺少密钥版本引用")
-    return {"source": source, "releaseId": release, "previous": previous, "components": components,
-            "createdAt": datetime.now(timezone.utc).isoformat(), **metadata}
 
 
 def sign(value: dict[str, Any], key: Path, folder: Path) -> None:
+    check_manifest(value)
     path = folder / "manifest.json"
     with path.open("x", encoding="utf-8") as out:
         json.dump(value, out, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -152,8 +180,7 @@ def stage(incoming: Path, public: Path, dest: Path, platform: str) -> dict[str, 
         if check.returncode:
             raise InventoryError("清单验签失败")
         value = json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
-        if set(value["components"]) != COMPONENTS:
-            raise InventoryError("制品集合缺失")
+        check_manifest(value)
         for component, descriptor in value["components"].items():
             sha = descriptor["digest"]
             if descriptor["platform"] != platform or not re.fullmatch("sha256:[a-f0-9]{64}", sha):

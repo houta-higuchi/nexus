@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 from artifacts import archive_site, unpack_site, digest, stage, sign, collectable, manifest
 from impact import COMPONENTS
-from inventory.projects import SITES
+from inventory.projects import SITES, IMAGES
 from pack import assemble
 
 
@@ -71,9 +71,21 @@ class ArtifactTests(unittest.TestCase):
                 blob.rename(incoming / sha[7:])
                 desc[name] = {"digest": sha, "size": size, "source": source,
                               "build": "test-1", "platform": "linux/amd64"}
-            value = manifest(source, "r1", None, desc, {"ok": True, "source": source},
-                             {"config": "c1", "inventory": "v1", "keyRefs": ["cloud-dev/iam-api/v1"],
-                              "migrations": {}, "compatibility": {}})
+            sha = "sha256:" + "c"*64
+            services = {service + ".json" for names in IMAGES.values() for service in names
+                        if service != "db-migrator"}
+            meta = {"config": {key: sha for key in services}, "inventory": sha,
+                    "keyRefs": ["cloud-dev/iam-api/v1"],
+                    "migrations": {db: {"from": "v1", "to": "v2"} for db in ("iam", "file")},
+                    "compatibility": {"evidence": sha, "recoveryPoint": "backup-1",
+                                      "together": ["Nexus.AuthServer", "sso"]}}
+            report = {"ok": True, "source": source}
+            for key, invalid in [("inventory", "v1"), ("config", {}), ("migrations", {}), ("compatibility", {})]:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    manifest(source, "r1", None, desc, report, {**meta, key: invalid})
+            value = manifest(source, "r1", None, desc, report, meta)
+            with self.assertRaises(ValueError):
+                sign({**value, "extra": "sentinel"}, private, incoming)
             sign(value, private, incoming)
             dest = root / "target"
             dest.mkdir()

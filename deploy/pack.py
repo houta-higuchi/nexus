@@ -9,11 +9,12 @@ import tempfile
 from pathlib import Path
 from typing import Any, IO
 
-from artifacts import archive_site, digest
+from artifacts import archive_site, credential_file, digest
 from inventory.projects import IMAGES, SITES
 from projects import InventoryError
 from topology import unique_fields
 
+RUNTIME_INDEX = "482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb"
 MEDIA = "application/vnd.oci.image."
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -62,33 +63,9 @@ def inspect_layout(layout: Path, platform: str) -> str:
     return entry["digest"]
 
 
-def oci_layout(export: Path, layout: Path) -> str:
-    from io import BytesIO
-    (layout / "blobs/sha256").mkdir(parents=True)
-    with tarfile.open(export, "r:") as archive:
-        def stream(name: str) -> IO[bytes]:
-            entry = archive.getmember(name)
-            if not entry.isfile():
-                raise InventoryError("镜像归档包含非法条目")
-            body = archive.extractfile(entry)
-            if body is None:
-                raise InventoryError("镜像归档缺少数据")
-            return body
-
-        [entry] = json.load(stream("manifest.json"))
-        manifest = {"schemaVersion": 2, "mediaType": MEDIA + "manifest.v1+json",
-                    "config": blob(layout, stream(entry["Config"]), "config.v1+json"),
-                    "layers": [blob(layout, stream(name), "layer.v1.tar") for name in entry["Layers"]]}
-    descriptor = blob(layout, BytesIO(json.dumps(manifest, sort_keys=True).encode()), "manifest.v1+json")
-    (layout / "index.json").write_text(json.dumps({"schemaVersion": 2, "manifests": [descriptor]}))
-    (layout / "oci-layout").write_text('{"imageLayoutVersion":"1.0.0"}')
-    return descriptor["digest"]
-
-
 def base_layout(cache: Path, work: Path) -> Path:
     """Materialize a pinned Microsoft amd64 runtime without using Docker disk."""
     import gzip
-    pinned = "482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb"
     cache.mkdir(parents=True, exist_ok=True)
 
     def get(kind: str, sha: str, dest: Path) -> Path:
@@ -107,7 +84,7 @@ def base_layout(cache: Path, work: Path) -> Path:
             raise InventoryError("基础镜像缓存摘要错误")
         return dest
 
-    index = read_json(get("manifests", "sha256:" + pinned, cache / "index.json"))
+    index = read_json(get("manifests", "sha256:" + RUNTIME_INDEX, cache / "index.json"))
     [sha] = [m["digest"] for m in index["manifests"]
              if m["platform"]["os"] == "linux" and m["platform"]["architecture"] == "amd64"]
     image = read_json(get("manifests", sha, cache / sha[7:]))
@@ -172,7 +149,7 @@ def publish_project(root: Path, project: Path, name: str, publish: Path) -> None
                    stdout=subprocess.DEVNULL, check=True)
     if name == "Nexus.File.Worker" and not (publish / "runtimes/linux-x64/native/libSkiaSharp.so").is_file():
         raise InventoryError("Worker 缺少 Linux SkiaSharp")
-    if any(p.is_symlink() or p.suffix.lower() in (".pem", ".key", ".pfx") or p.name.startswith(".env")
+    if any(p.is_symlink() or credential_file(p)
            for p in publish.rglob("*")):
         raise InventoryError("发布目录包含链接或凭据")
 

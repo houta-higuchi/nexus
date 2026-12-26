@@ -343,6 +343,16 @@ public class NacosStartupTests
         Assert.Equal(2, reads);
     }
 
+    [Fact]
+    public async Task AuthenticationAndGatewayStartupHonorCancellationAsync()
+    {
+        var token = new CancellationToken(canceled: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Nexus.AuthServer.AuthServer.CreateAsync(["--environment=Testing"], cancellationToken: token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Nexus.WebGateway.WebGateway.CreateAsync(["--environment=Testing"], cancellationToken: token));
+    }
+
     [Theory]
     [InlineData("auth-server")]
     [InlineData("iam-gateway")]

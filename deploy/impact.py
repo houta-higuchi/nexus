@@ -7,7 +7,8 @@ from typing import Any, Optional
 
 from inventory.projects import IMAGES, SITES
 from inventory.services import SERVICES
-from projects import InventoryError, is_entry
+from projects import DependencyError, InventoryError, inventory, is_entry
+from xml.etree.ElementTree import ParseError
 
 COMPONENTS = set(IMAGES) | set(SITES)
 ALL_CHECKS = {"docs", "deploy", "dotnet", "browser", "storage", "capacity", "preview", "monitoring", *SITES}
@@ -15,6 +16,13 @@ ALL_CHECKS = {"docs", "deploy", "dotnet", "browser", "storage", "capacity", "pre
 
 def git(root: Path, *args: str) -> str:
     return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.DEVNULL).decode()
+
+
+def impact_projects(root: Path) -> dict[str, Any]:
+    try:
+        return inventory(root)["projects"]
+    except (DependencyError, ParseError):
+        return {}
 
 
 def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set[str]]:
@@ -25,7 +33,7 @@ def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set
     if parts[0] == "apps" and len(parts) > 2 and parts[1] in SITES:
         site = parts[1]
         tests = {site}
-        if site == "sso" or "login" in path.lower():
+        if site == "sso" or re.search(r"login|logout|(?:^|/)(?:auth|sso)(?:/|[.])", path, re.I):
             tests.update(["dotnet", "browser", *SITES])
         return ({site} if parts[2] != "tests" else set()), tests, set()
     if path.startswith("aspnet-core/observability/"):
@@ -46,6 +54,8 @@ def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set
         if "Observability" in path:
             tests.add("monitoring")
         return builds, tests, set()
+    if path in {"deploy/pack.py", "deploy/artifacts.py"}:
+        return COMPONENTS, ALL_CHECKS, set()
     if path.startswith("deploy/config/") and Path(path).stem in SERVICES:
         return set(), {"deploy"}, {Path(path).stem}
     if path.startswith(("deploy/", ".github/")) and Path(path).name != "Dockerfile":
@@ -80,6 +90,21 @@ def analyze(root: Path, projects: dict[str, Any], event: str, base: str = "",
             fallback = True
             continue
         baselines[source].add(name)
+    config_sources: dict[str, str] = {}
+    if event == "deploy":
+        config = (deployed or {}).get("configSources", {})
+        if not isinstance(config, dict) or config.keys() - SERVICES.keys():
+            raise InventoryError("配置基线服务未登记")
+        for sha, names in baselines.items():
+            for name in names.intersection(IMAGES):
+                for service in IMAGES[name]:
+                    config_sources[service] = sha
+        for service, sha in config.items():
+            if not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{40}", sha):
+                fallback = True
+                continue
+            config_sources[service] = sha
+            baselines.setdefault(sha, set())
     if event == "pr" and baselines:
         try:
             common = git(root, "merge-base", head, base).strip()
@@ -103,6 +128,10 @@ def analyze(root: Path, projects: dict[str, Any], event: str, base: str = "",
             selected = group.intersection(artifacts)
             if artifacts and not selected:
                 continue
+            if reloads and event == "deploy":
+                reloads = {service for service in reloads if config_sources.get(service, source) == source}
+                if not reloads:
+                    continue
             verify.update(tests)
             build.update(selected)
             restart.update(reloads)
@@ -113,13 +142,23 @@ def analyze(root: Path, projects: dict[str, Any], event: str, base: str = "",
         verify = set(ALL_CHECKS)
         for key in build | verify:
             reasons[key].add("基线、制品或依赖图不可用")
+    if component:
+        others = build - {component}
+        required = restart - set(IMAGES.get(component, []))
+        independent = (component in SITES and build <= SITES.keys() and "browser" not in verify
+                       and "sso" not in build)
+        if required or (others and not independent):
+            raise InventoryError("无法单独发布，需共同更新 " + ", ".join(sorted(others | required)))
+        if independent:
+            build.difference_update(others)
+            verify.difference_update(others)
+            for site in others:
+                reasons.pop(site, None)
     for image in build.intersection(IMAGES):
         for service in IMAGES[image]:
             if SERVICES[service].mode == "resident":
                 restart.add(service)
                 reasons[service].update(reasons[image])
-    if component and build - {component}:
-        raise InventoryError("无法单独发布，需共同更新 " + ", ".join(sorted(build - {component})))
     return {"source": head, "baselines": sorted(baselines), "full": fallback,
             "build": sorted(build), "restart": sorted(restart), "verify": sorted(verify),
             "reasons": {k: sorted(v) for k, v in reasons.items()}}

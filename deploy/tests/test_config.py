@@ -12,9 +12,12 @@ class ConfigurationTests(unittest.TestCase):
         console = {**base, "File": {"Limit": 2}}
         candidate = {**base, "Audit": {"RetentionDays": 100}}
         self.assertEqual(reconcile(base, base, candidate)[0], candidate)
-        self.assertEqual(reconcile(base, console, base)[0], console)
+        note = {"File:Limit": {"ticket": "OPS-45", "expiresAt": "2027-01-01T01:00:00Z"}}
+        with self.assertRaisesRegex(ValueError, "到期"):
+            reconcile(base, console, base)
+        self.assertEqual(reconcile(base, console, base, note)[0], console)
         self.assertEqual(reconcile(base, base, base)[0], base)
-        value, report = reconcile(base, console, candidate)
+        value, report = reconcile(base, console, candidate, note)
         self.assertEqual(value, {"Audit": {"RetentionDays": 100}, "File": {"Limit": 2}})
         self.assertEqual(report["preserved"], ["File:Limit"])
         with self.assertRaisesRegex(ValueError, "冲突.*File:Limit") as failure:
@@ -78,3 +81,8 @@ class ConfigurationTests(unittest.TestCase):
                 return True
         with self.assertRaisesRegex(ValueError, "写后"):
             apply_snapshot(Store(), {"Limit": 1}, {"Limit": 2}, 1, ["v1"], ["v2"], self.fail)
+
+    def test_reject_host_owned_keys_before_any_write(self):
+        for name in ("SigningKey", "EncryptionKey", "ContentRoot", "Signing-Key", "Encryption.Key"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "敏感"):
+                apply_snapshot(None, {}, {"Service": {name: "canary"}}, 1, ["v1"], ["v1"], self.fail)

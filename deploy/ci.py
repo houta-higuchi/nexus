@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from xml.etree import ElementTree
 
-from impact import ALL_CHECKS, analyze, git
+from impact import ALL_CHECKS, analyze, git, impact_projects
 from inventory.projects import SITES
-from projects import InventoryError, inventory
+from projects import InventoryError
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "aspnet-core"
@@ -28,7 +28,7 @@ def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
     rows = [row for path in folder.glob("*.trx")
             for row in ElementTree.parse(path).findall(".//{*}UnitTestResult")]
     tests = [r.get("testName", "") for r in rows if r.get("outcome") == "Passed"]
-    missing = [key for key in required if not any(key in name for name in tests)]
+    missing = [key for key in required if not any(key in name.partition("(")[0].split(".") for name in tests)]
     skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
@@ -47,6 +47,10 @@ def check_docs(source: str, base: str = "") -> None:
     for entry in sorted(current):
         if not entry.endswith(".md"):
             continue
+        parts = Path(entry).parts
+        if (entry not in previous and len(parts) == 3 and parts[0] == "docs"
+                and parts[-1] in {"requirements.md", "design.md", "domain-model.md", "tasks.md"}):
+            raise InventoryError("功能文档缺少功能目录 " + entry)
         doc = ROOT / entry
         if doc.is_symlink():
             raise InventoryError("文档不能是符号链接 " + entry)
@@ -55,8 +59,18 @@ def check_docs(source: str, base: str = "") -> None:
             if not href or ":" in href or href.startswith("/") or "{" in href:
                 continue
             target = posixpath.normpath(posixpath.join(posixpath.dirname(entry), href))
-            if target != "." and target not in current and (entry in changed or target in previous):
-                raise InventoryError("文档链接无效 " + entry)
+            if target == "." or target in current or (entry not in changed and target not in previous):
+                continue
+            # Immutable change records may link to files moved after that record was written.
+            if len(parts) >= 2 and parts[-2] == "changes" and not target.startswith("../"):
+                revision = git(ROOT, "log", "-1", "--format=%H", source, "--", entry).strip()
+                if revision:
+                    try:
+                        git(ROOT, "cat-file", "-e", revision + ":" + target)
+                        continue
+                    except subprocess.CalledProcessError:
+                        pass
+            raise InventoryError("文档链接无效 " + entry)
 
 
 def run_checks(checks: set[str], report: dict[str, Any]) -> None:
@@ -87,6 +101,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         execute("restore", BACKEND, ["dotnet", "restore", "Nexus.slnx"])
         execute("release", BACKEND, ["dotnet", "build", "Nexus.slnx", "--no-restore", "-c", "Release"])
     if "dotnet" in checks:
+        execute("worker-thumbnail", ROOT, [sys.executable, "deploy/tests/worker_linux.py"])
         # The opt-in renderer and capacity fixtures have independent dependency gates.
         selection = "FullyQualifiedName!~CapacityTests&FullyQualifiedName!~Isolated_renderer"
         required = ["ArchitectureTests", "WorkerTests", "NacosStartupTests"]
@@ -96,10 +111,12 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         else:
             selection += "&(FullyQualifiedName!~Nexus.Iam.IntegrationTests|FullyQualifiedName~NacosStartupTests)"
         with TemporaryDirectory() as results:
-            execute("dotnet", BACKEND, ["dotnet", "test", "Nexus.slnx", "--no-build", "-c", "Release",
-                    "-m:1", "--logger", "trx", "--results-directory", results, "--filter", selection],
-                    NEXUS_BROWSER="1" if "browser" in checks else "0")
-            report["trx"] = verify_results(Path(results), required)
+            try:
+                execute("dotnet", BACKEND, ["dotnet", "test", "Nexus.slnx", "--no-build", "-c", "Release",
+                        "-m:1", "--logger", "trx", "--results-directory", results, "--filter", selection],
+                        NEXUS_BROWSER="1" if "browser" in checks else "0")
+            finally:
+                report["trx"] = verify_results(Path(results), required)
             if not report["trx"]["ok"]:
                 raise InventoryError("必测用例未通过或缺失")
     if checks.intersection({"storage", "capacity", "monitoring"}):
@@ -114,7 +131,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         with TemporaryDirectory() as results:
             execute("preview", BACKEND, ["dotnet", "test", FILE, "--no-build", "-c", "Release",
                     "--logger", "trx", "--results-directory", results, "--filter", "FullyQualifiedName~Isolated_renderer"])
-            if not verify_results(Path(results), ["Isolated_renderer"])["ok"]:
+            if not verify_results(Path(results), ["Isolated_renderer_keeps_same_name_and_revisions_separate"])["ok"]:
                 raise InventoryError("预览专项缺少成功证据")
     if "capacity" in checks:
         execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "full"])
@@ -128,7 +145,7 @@ def main() -> int:
     try:
         budget(os.environ.get("CI_MINUTES", ""))
         report["stage"] = "inventory"
-        projects = inventory(ROOT)["projects"]
+        projects = impact_projects(ROOT)
         event = os.environ["GITHUB_EVENT_NAME"]
         if event in ("push", "pull_request"):
             plan = analyze(ROOT, projects, "pr" if event == "pull_request" else "push",

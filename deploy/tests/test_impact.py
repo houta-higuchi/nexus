@@ -67,7 +67,10 @@ class ChangeTests(unittest.TestCase):
         self.change("docs/skip.md")
         self.assertEqual(analyze(self.repo, self.projects, "deploy", deployed=state)["build"], ["file-admin"])
         state["iam-admin"]["source"] = self.base
-        with self.assertRaisesRegex(ValueError, "file-admin"):
+        self.assertEqual(["iam-admin"], analyze(self.repo, self.projects, "deploy", deployed=state,
+                                                 component="iam-admin")["build"])
+        self.change("aspnet-core/framework/src/Nexus.Bff/Contract.cs")
+        with self.assertRaisesRegex(ValueError, "Nexus.WebGateway"):
             analyze(self.repo, self.projects, "deploy", deployed=state, component="iam-admin")
         state["iam-admin"]["available"] = False
         self.assertEqual(set(analyze(self.repo, self.projects, "deploy", deployed=state)["build"]), COMPONENTS)
@@ -93,3 +96,36 @@ class ChangeTests(unittest.TestCase):
         self.assertIn("browser", analyze(self.repo, self.projects, "push", self.base)["verify"])
         self.change("aspnet-core/Directory.Build.props")
         self.assertEqual(len(analyze(self.repo, self.projects, "push", before)["build"]), 6)
+
+    def test_packaging_code_changes_invalidate_previously_built_layers(self):
+        from impact import COMPONENTS
+        self.change("deploy/pack.py")
+        result = analyze(self.repo, self.projects, "push", self.base)
+        self.assertEqual(set(result["build"]), COMPONENTS)
+        self.assertIn("dotnet", result["verify"])
+        self.assertIn("deploy", result["verify"])
+
+    def test_deployment_tool_update_does_not_pack_all_images(self):
+        self.change("deploy/preflight.py")
+        result = analyze(self.repo, self.projects, "push", self.base)
+        self.assertEqual(result["build"], [])
+        self.assertEqual(result["verify"], ["deploy"])
+
+    def test_admin_login_contracts_verify_all_sites(self):
+        for path in ("utils/sso.ts", "api/core/auth.ts", "store/auth.ts"):
+            base = self.git("rev-parse", "HEAD")
+            self.change("apps/iam-admin/src/" + path)
+            result = analyze(self.repo, self.projects, "pr", base)
+            self.assertTrue({"sso", "file-admin", "iam-admin", "browser", "dotnet"} <= set(result["verify"]))
+
+    def test_an_older_site_does_not_repeat_an_applied_configuration_restart(self):
+        from impact import COMPONENTS
+        updated = self.change("deploy/config/file-api.json")
+        old = {"source": self.base, "digest": "sha256:" + "b"*64, "available": True}
+        state = {key: dict(old) for key in COMPONENTS}
+        self.assertEqual(["file-api"], analyze(self.repo, self.projects, "deploy", deployed=state)["restart"])
+        state["Nexus.File.HttpApi.Host"]["source"] = updated
+        self.assertEqual([], analyze(self.repo, self.projects, "deploy", deployed=state)["restart"])
+        state["Nexus.File.HttpApi.Host"]["source"] = self.base
+        state["configSources"] = {"file-api": updated}
+        self.assertEqual([], analyze(self.repo, self.projects, "deploy", deployed=state)["restart"])

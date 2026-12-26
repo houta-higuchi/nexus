@@ -39,6 +39,19 @@ class GateTests(unittest.TestCase):
                 git("add", "-A")
                 git("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "test")
                 return git("rev-parse", "HEAD")
+            historical = root / "docs/test/module/changes/0001-test.md"
+            historical.parent.mkdir(parents=True)
+            historical.write_text("[former](../../../../former.md)")
+            former = root / "former.md"
+            former.touch()
+            commit()
+            former.unlink()
+            check_docs(commit())
+            misplaced = root / "docs/test/design.md"
+            misplaced.touch()
+            with self.assertRaisesRegex(ValueError, "目录"):
+                check_docs(commit())
+            misplaced.unlink()
             (root / "old.md").write_text("[history](no-longer-present)")
             (root / "guide.md").write_text("[target](target.txt#title)")
             (root / "target.txt").touch()
@@ -53,3 +66,11 @@ class GateTests(unittest.TestCase):
             (root / "target.txt").unlink()
             with self.assertRaisesRegex(ValueError, "guide.md"):
                 check_docs(commit(), base)
+
+    def test_similarly_named_classes_do_not_count_as_mandatory(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "result.trx").write_text(
+                '<TestRun><Results><UnitTestResult testName="test.PeriodicWorkerTests.Run" outcome="Passed"/>'
+                '<UnitTestResult testName="test.SampleArchitectureTests.Check" outcome="Passed"/></Results></TestRun>')
+            self.assertFalse(verify_results(root, ["WorkerTests", "ArchitectureTests"])["ok"])

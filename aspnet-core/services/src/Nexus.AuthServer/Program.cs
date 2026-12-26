@@ -18,13 +18,13 @@ public static class AuthServer
     }
 
     public static async Task<WebApplication> CreateAsync(string[] args, IConfiguration? settings = null,
-        Action<IWebHostBuilder>? configure = null)
+        Action<IWebHostBuilder>? configure = null, CancellationToken cancellationToken = default)
     {
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder.WebHost);
         var config = builder.Configuration;
         if (settings != null) config.AddConfiguration(settings);
-        await builder.Configuration.AddNacosAsync();
+        await builder.Configuration.AddNacosAsync(cancellationToken);
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusAuthServerModule>();
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning);

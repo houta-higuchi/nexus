@@ -71,3 +71,10 @@ class InventoryTests(unittest.TestCase):
                 entry.touch()
             with self.assertRaisesRegex(ValueError, "缺失.*keeper.xml"):
                 inventory(root)
+
+    def test_unregistered_variant_of_dockerfile_is_discovered(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "Dockerfile.other").touch()
+            with self.assertRaisesRegex(ValueError, "未登记.*Dockerfile.other"):
+                inventory(root)

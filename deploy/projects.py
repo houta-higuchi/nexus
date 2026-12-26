@@ -102,7 +102,7 @@ def inventory(root: Path) -> dict[str, Any]:
         add(path, "development")
     for path in ("nexus", "__main__.py", "impact.py", "ci.py", "preflight.py", "packages.py", "artifacts.py", "pack.py", "configuration.py", "projects.py", "inventory/__init__.py", "inventory/projects.py", "inventory/services.py", "topology.py"):
         add("deploy/" + path, "tool")
-    for path in ("test_inventory.py", "test_plan.py", "test_impact.py", "test_ci.py", "test_preflight.py", "test_packages.py", "ssh_pair.py", "test_artifacts.py", "test_pack.py", "test_config.py", "Dockerfile.preflight"):
+    for path in ("test_inventory.py", "test_plan.py", "test_impact.py", "test_ci.py", "test_preflight.py", "test_packages.py", "ssh_pair.py", "worker_linux.py", "test_artifacts.py", "test_pack.py", "test_config.py", "Dockerfile.preflight"):
         add("deploy/tests/" + path, "test")
     for site, host in SITES.items():
         add(f"apps/{site}/src/main.ts", "bundled", host)
