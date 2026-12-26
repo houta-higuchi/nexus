@@ -72,10 +72,7 @@ public static class WebGateway
             app.MapGet("/bff/user/workbench", (HttpContext ctx) =>
             {
                 var user = (JsonElement)ctx.Items["user"]!;
-                var grants = user.GetProperty("permissions").EnumerateArray();
-                var allowed = ctx.Items["File.Workbench"] is bool current
-                    ? current : grants.Any(g => g.GetString() == "File.Workbench");
-                if (!allowed) return Results.StatusCode(403);
+                if (ctx.Items["File.Workbench"] is not true) return Results.StatusCode(403);
                 return Results.Ok(new { username = user.GetProperty("userName") });
             });
         }

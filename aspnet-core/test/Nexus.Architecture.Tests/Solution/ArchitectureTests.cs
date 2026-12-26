@@ -28,6 +28,48 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Admin_access_cannot_accept_permission_names_as_a_substitute_for_an_operation()
+    {
+        var contract = Assembly.Load("Nexus.Iam.Application.Contracts").GetType("Nexus.Iam.Authorization.IAdminAccess", true)!;
+        Assert.DoesNotContain(contract.GetMethods(), method =>
+            method.GetParameters().Any(parameter => parameter.ParameterType == typeof(string[])));
+    }
+
+    [Fact]
+    public void Online_entry_points_cannot_use_the_frozen_matrix_or_migration_switch()
+    {
+        var violations = new List<string>();
+        foreach (var project in projects.Where(p => p.Contains("/src/")))
+        {
+            var folder = Path.GetDirectoryName(Path.Combine(root, project))!;
+            foreach (var source in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
+            {
+                var path = RelativePath(root, source);
+                if (path.Split('/').Any(p => p is "bin" or "obj" or "Migrations") ||
+                    path is "modules/iam/src/Nexus.Iam.Domain/Authorization/Policies/LegacyOperations.cs"
+                        or "modules/iam/src/Nexus.Iam.Domain/Authorization/DomainServices/GrantComparison.cs") continue;
+                var text = System.IO.File.ReadAllText(source);
+                if (!text.Contains("LegacyOperations") && !text.Contains("GrantComparison") &&
+                    !text.Contains("File:Authorization:Migration")) continue;
+                var syntax = CSharpSyntaxTree.ParseText(text).GetCompilationUnitRoot();
+                foreach (var key in syntax.DescendantNodes().OfType<LiteralExpressionSyntax>()
+                    .Where(t => t.Token.ValueText == "File:Authorization:Migration"))
+                {
+                    // The removed setting can only trigger a startup error.
+                    if (key.Ancestors().OfType<IfStatementSyntax>().FirstOrDefault()?.Statement is not ThrowStatementSyntax)
+                        violations.Add(path);
+                }
+                var names = syntax.DescendantNodes().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText);
+                if (names.Contains("LegacyOperations") || names.Contains("GrantComparison") &&
+                    path is not ("services/src/Nexus.DbMigrator/Commands/MigrationCommand.cs"
+                        or "modules/iam/src/Nexus.Iam.Domain/Authorization/DomainServices/IamMigration.cs"))
+                    violations.Add(path);
+            }
+        }
+        Assert.Empty(violations);
+    }
+
+    [Fact]
     public void Product_business_methods_use_the_repository_without_authorization_or_tenant_overrides()
     {
         var path = Path.Combine(root, "modules/iam/test/Nexus.Iam.IntegrationTests/Products/ProductService.cs");

@@ -1,3 +1,4 @@
+using Nexus.File.Permissions;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -9,6 +10,7 @@ namespace Nexus.File.Tasks;
 
 public sealed class BatchAuthorization
 {
+    private readonly IConfiguration _configuration;
     private readonly bool _enabled;
     private readonly HttpClient _client;
     private readonly IConfiguration _settings;
@@ -16,6 +18,7 @@ public sealed class BatchAuthorization
 
     public BatchAuthorization(HttpClient client, IConfiguration settings, IEnumerable<IFileBatchGrants> grants)
     {
+        _configuration = settings;
         _client = client;
         _settings = settings.GetSection("File:Authorization");
         _enabled = client.BaseAddress != null || _settings.GetChildren().Any();
@@ -44,7 +47,7 @@ public sealed class BatchAuthorization
     public async Task RunAsync(FileTask task, BatchFilesInput input, Func<Guid[]?, Task> execute, CancellationToken ct)
     {
         var proof = task.InitiatorProof();
-        if (!Enabled && proof == null)
+        if (!Enabled && proof == null && !FileCutover.IsRetired(_configuration))
         {
             await execute(null);
             return;

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using Volo.Abp;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -15,6 +17,35 @@ public sealed class FileBatchAuthorizationTests
 
     public FileBatchAuthorizationTests()
     {
+    }
+
+    [Fact]
+    public async Task A_worker_without_settings_cannot_execute_unproven_tasks_after_retirement()
+    {
+        var root = Directory.CreateTempSubdirectory("file-retirement-");
+        try
+        {
+            var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+            config["File:DiskRoot"] = root.FullName;
+            using var client = new HttpClient();
+            var worker = new BatchAuthorization(client, config, []);
+            var task = FileTask.Batch(Guid.NewGuid(), "{}");
+            var executions = 0;
+            Task RunAsync() => worker.RunAsync(task, new BatchFilesInput(), _ =>
+            {
+                executions++;
+                return Task.CompletedTask;
+            }, CancellationToken.None);
+            await RunAsync();
+            root.CreateSubdirectory(".nexus-file-cutover");
+            var denied = await Assert.ThrowsAsync<BusinessException>(RunAsync);
+            Assert.Equal("Nexus.File:BatchDenied", denied.Code);
+            Assert.Equal(1, executions);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
     }
 
     [Fact]

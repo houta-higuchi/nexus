@@ -22,6 +22,27 @@ public sealed class FileMigrationTests
     }
 
     [Fact]
+    public async Task Published_cutover_blocks_old_tickets_and_restarts_without_migration_settings()
+    {
+        await using var site = new FileAuthorizationFixture();
+        await site.StartAsync(true, "Workbench");
+        Assert.Equal(HttpStatusCode.OK, (await site.Gateway.GetAsync(Workbench)).StatusCode);
+        var actor = (await site.CompareAsync()).UserId;
+        using var old = await site.DirectAsync();
+        await site.PublishCutoverAsync("2.0.0", "r1");
+        await site.GrantAsync("View");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await site.Gateway.GetAsync(Workbench)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await UploadAsync(old)).StatusCode);
+        await site.DeployAsync(null);
+        using var direct = await site.DirectAsync();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await UploadAsync(direct)).StatusCode);
+        await CheckDirectAccessAsync(site, actor);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await site.Gateway.GetAsync(Workbench)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await UploadAsync(site.Gateway)).StatusCode);
+        Assert.Equal(0, site.Arrivals);
+    }
+
+    [Fact]
     public async Task Reviewed_workbench_never_restores_legacy_permission_after_a_revocation_or_rollback()
     {
         await using var site = new FileAuthorizationFixture();
@@ -36,16 +57,17 @@ public sealed class FileMigrationTests
         Assert.True(report.CanSwitch(user, "File", "Batch", 1, "File.Workbench", "File.Workbench"));
         var audit = await AuditAsync(site.Admin);
         var before = await ReaderAsync(site.Admin);
-        await site.DeployAsync("Workbench");
+        await site.PublishCutoverAsync("1.0.0", "r1");
+        await site.DeployAsync("r2");
         Assert.Equal(HttpStatusCode.OK, (await site.Gateway.GetAsync(Workbench)).StatusCode);
         await site.GrantAsync("View");
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync(Workbench)).StatusCode);
         var profile = await site.Gateway.GetFromJsonAsync<JsonElement>("/bff/user");
         Assert.DoesNotContain("File.Workbench", profile.GetProperty("permissions").ToString());
 
-        await site.DeployAsync("Workbench", "r2");
+        await site.DeployAsync("r9");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await site.Gateway.GetAsync(Workbench)).StatusCode);
-        await site.DeployAsync("Workbench");
+        await site.DeployAsync("r2");
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync(Workbench)).StatusCode);
         Assert.Equal(before, await ReaderAsync(site.Admin));
         var after = await AuditAsync(site.Admin);
@@ -77,10 +99,12 @@ public sealed class FileMigrationTests
     {
         await using var site = new FileAuthorizationFixture();
         await site.StartAsync(true, "Upload", "Workbench", "Delete");
-        await site.DeployAsync("Workbench");
+        await site.PublishCutoverAsync("1.0.0", "r1");
+        await site.DeployAsync("r2");
         using var previous = await site.DirectAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(previous)).StatusCode);
-        await site.DeployAsync("Transfer");
+        await site.PublishCutoverAsync("2.0.0", "r2");
+        await site.DeployAsync("r3");
         var gateway = site.Gateway;
         using var direct = await site.DirectAsync();
         using var allowed = await UploadAsync(gateway);
@@ -136,21 +160,14 @@ public sealed class FileMigrationTests
         const string list = "File.File.List";
         Assert.False(report.CanSwitch(actor, "File", "Batch", 1, list, list));
         var grants = new ReadGrants(actor, id);
-        await site.DeployAsync("Transfer");
+        await site.PublishCutoverAsync("2.0.0", "r1");
+        await site.DeployAsync("r2");
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync(Files)).StatusCode);
 
         var review = new GrantReview(actor, "File", "Batch", 1, list, "READ-43");
         Assert.True(report.CanSwitch(actor, "File", "Batch", 1, list, list, review));
-        await site.DeployAsync("Transfer", grants: grants, anonymous: true);
-        using (var scope = site.FileScope())
-        {
-            var principal = new ClaimsPrincipal(new ClaimsIdentity([
-                new Claim(AbpClaimTypes.UserId, actor.ToString()), FileAccessGrant.Verified(actor)], "Bearer"));
-            using var change = scope.ServiceProvider.GetRequiredService<ICurrentPrincipalAccessor>().Change(principal);
-            var service = scope.ServiceProvider.GetRequiredService<IFileAppService>();
-            await Assert.ThrowsAsync<AbpAuthorizationException>(() =>
-                service.GetListAsync(new FileListInput(), CancellationToken.None));
-        }
+        await site.DeployAsync("r2", grants: grants, anonymous: true);
+        await CheckDirectAccessAsync(site, actor);
         using var anonymous = site.Anonymous();
         (await UploadAsync(anonymous)).EnsureSuccessStatusCode();
         (await anonymous.PostAsJsonAsync(Uploads, new { originalFileName = "test", fileSize = 1 })).EnsureSuccessStatusCode();
@@ -173,13 +190,27 @@ public sealed class FileMigrationTests
         Assert.Equal(arrivals, site.Arrivals);
         Assert.False((await site.CompareAsync()).CanSwitch(actor, "File", "Batch", 1,
             "File.Version.Download", "File.Version.Download"));
-        await site.DeployAsync("Workbench");
+        await site.PublishCutoverAsync("1.0.1", "r2");
+        await site.DeployAsync("r3");
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync($"{Files}/{id}/download")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await site.Gateway.GetAsync(Workbench)).StatusCode);
         (await site.Admin.PutAsJsonAsync($"/api/iam/roles/{Assert.Single(report.Roles)}",
             new { permissions = new[] { "IAM.Access" } })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync("/bff/user")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync(Workbench)).StatusCode);
+    }
+
+    private static async Task CheckDirectAccessAsync(FileAuthorizationFixture site, Guid actor)
+    {
+        using (var scope = site.FileScope())
+        {
+            var principal = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim(AbpClaimTypes.UserId, actor.ToString()), FileAccessGrant.Verified(actor)], "Bearer"));
+            using var change = scope.ServiceProvider.GetRequiredService<ICurrentPrincipalAccessor>().Change(principal);
+            var service = scope.ServiceProvider.GetRequiredService<IFileAppService>();
+            await Assert.ThrowsAsync<AbpAuthorizationException>(() =>
+                service.GetListAsync(new FileListInput(), CancellationToken.None));
+        }
     }
 
     private sealed class ReadGrants : IFileReadGrants

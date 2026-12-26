@@ -84,8 +84,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
             .Select(api =>
             {
                 var code = api.GetProperty("code").GetString()!;
-                var permissions = application != "IAM" ? [] : code == "IAM.User.Get"
-                    ? new[] { ApplicationGrants.Users } : IamMigration.Required(code);
+                var permissions = application != "IAM" ? [] : AdminAccess.Required(code);
                 return new FeatureApiDto(code, api.GetProperty("name").GetString()!,
                     api.GetProperty("enabled").GetBoolean() &&
                     api.GetProperty("subjects").EnumerateArray().Any(s => s.GetString() == "user"),

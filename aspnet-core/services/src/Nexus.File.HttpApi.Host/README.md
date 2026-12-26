@@ -6,7 +6,7 @@
 
 S3 实例的宿主配置见[存储适配器](../../../modules/file/src/Nexus.File.Storage/README.md)。两种存储共用以下传输接口，Worker 与 API 使用相同的实例配置。
 
-[批量任务授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)使用独立的 IAM 决策地址和执行器凭据。与网关、Worker 一起配置。未确定文件范围的操作不能仅凭应用准入执行。
+[批量任务授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)使用独立的 IAM 决策地址和执行器凭据。与网关、Worker 一起配置。已接管的隔离副本按[退役步骤](../../../../docs/iam/authorization/file-migration.md#分批启动)同步目录版本和共享磁盘标记。未确定文件范围的操作不能仅凭应用准入执行。
 
 ## 磁盘普通上传联调
 

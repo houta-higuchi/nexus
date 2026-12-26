@@ -11,15 +11,19 @@ internal sealed class SessionMiddleware
     private readonly RequestDelegate next;
     private readonly string code;
     private readonly RedisConnection redis;
+    private readonly string? fileRevision;
     private readonly IOptionsMonitor<OpenIdConnectOptions> options;
 
     public SessionMiddleware(RequestDelegate next, string code, IOptionsMonitor<OpenIdConnectOptions> options,
-        RedisConnection redis)
+        RedisConnection redis, IConfiguration settings, IHostEnvironment environment)
     {
         this.next = next;
         this.code = code;
         this.redis = redis;
         this.options = options;
+        if (code == "File" && environment.IsEnvironment("Testing") &&
+            settings["File:Api"] != null && settings["File:Authorization:Authority"] != null)
+            fileRevision = settings["File:Authorization:Revision"];
     }
 
     public async Task InvokeAsync(HttpContext ctx)
@@ -72,6 +76,22 @@ internal sealed class SessionMiddleware
         {
             ctx.Response.StatusCode = 401;
             return;
+        }
+        if (code == "File" && (isApi || ctx.Request.Path.StartsWithSegments("/bff/user")))
+        {
+            var permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).ToArray();
+            var marker = permissions.SingleOrDefault(p => p?.StartsWith("File.Cutover.", StringComparison.Ordinal) == true);
+            if (marker == null)
+                ctx.Items["File.Workbench"] = permissions.Contains("File.Workbench");
+            else if (!string.IsNullOrWhiteSpace(fileRevision) && marker == $"File.Cutover.Transfer.{fileRevision}")
+                ctx.Items["File.Cutover"] = "Transfer";
+            else if (!string.IsNullOrWhiteSpace(fileRevision) && marker == $"File.Cutover.Workbench.{fileRevision}")
+                ctx.Items["File.Cutover"] = "Workbench";
+            else
+            {
+                ctx.Response.StatusCode = 503;
+                return;
+            }
         }
         if (isApi)
         {

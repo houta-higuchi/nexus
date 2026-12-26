@@ -15,7 +15,6 @@ internal sealed class GatewayAuthorizationMiddleware
     private readonly IConfiguration configuration;
     private readonly HttpMessageInvoker client;
     private volatile DirectorySnapshot? directory;
-    private readonly string? fileBatch;
     private readonly string? fileRevision;
 
     private sealed class DirectorySnapshot
@@ -40,7 +39,6 @@ internal sealed class GatewayAuthorizationMiddleware
         this.configuration = configuration;
         if (application == "File" && !machine)
         {
-            fileBatch = configuration["File:Authorization:Migration"];
             fileRevision = configuration["File:Authorization:Revision"];
         }
         client = factory.CreateClient(new ForwarderHttpClientContext { ClusterId = "authorization", NewConfig = new() });
@@ -51,6 +49,7 @@ internal sealed class GatewayAuthorizationMiddleware
     {
         var request = http.Request;
         var path = request.Path.Value?.TrimEnd('/');
+        var fileBatch = http.Items["File.Cutover"] as string;
         var profile = fileBatch != null && string.Equals(path, "/bff/user", StringComparison.OrdinalIgnoreCase);
         var workbench = fileBatch != null && string.Equals(path, "/bff/user/workbench", StringComparison.OrdinalIgnoreCase);
         if (!profile && !workbench && !request.Path.StartsWithSegments("/api"))
@@ -137,6 +136,7 @@ internal sealed class GatewayAuthorizationMiddleware
     private async Task<int> DecideAsync(HttpRequest request, AuthenticationHeaderValue caller,
         DirectorySnapshot snapshot, CancellationToken ct)
     {
+        var fileBatch = request.HttpContext.Items["File.Cutover"] as string;
         var revision = snapshot.Revision;
         if (fileBatch != null && revision != fileRevision) return 503;
         var (status, entry) = await OperationRoutes.MatchAsync(request, snapshot.Apis, ct);
@@ -179,7 +179,7 @@ internal sealed class GatewayAuthorizationMiddleware
             || string.IsNullOrWhiteSpace(result.GetProperty("decisionId").GetString())
             || string.IsNullOrWhiteSpace(result.GetProperty("snapshot").GetString())
             || result.GetProperty("plans").GetArrayLength() != 0) return 503;
-        if (operation == "File.Workbench" && fileBatch != null)
+        if (operation == "File.Workbench" && request.HttpContext.Items.ContainsKey("File.Cutover"))
             request.HttpContext.Items["File.Workbench"] = true;
         request.Headers["X-Nexus-Operation"] = operation;
         return 200;
