@@ -81,3 +81,32 @@ header select { width: auto; max-width: 50%; margin: 0 0 0 12px; padding: 4px; f
 .selection span { background: var(--soft); border-radius: 8px; padding: 4px 8px; overflow-wrap: anywhere }
 .claim { display: block; margin-bottom: 6px }
 .bases { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 6px; max-height: 15vh; overflow: auto }
+
+@media (max-width: 760px) {
+  .feed:has(.welcome) { background: radial-gradient(ellipse closest-side at 50% 36%, var(--soft), transparent 92%) }
+  .welcome { padding-block: 24px; max-width: 350px }
+  .welcome > svg { display: block; margin: 0 auto 14px; transform: translateX(-8%) }
+  .wordmark { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: .02em }
+  .welcome h1 { font-size: 26px; letter-spacing: -.015em; margin: 4px 0 30px }
+  .suggestions { flex-direction: column; align-items: stretch; margin-inline: 6% }
+  .suggestions button { display: flex; gap: 14px; align-items: center; background: var(--surface); color: var(--ink); border-radius: 16px; font-size: 15px; padding: 13px 16px }
+  .suggestions svg { fill: none; stroke: var(--accent); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+  .suggestions span { margin-left: auto; color: var(--muted); font-size: 18px; line-height: 1 }
+  article { font-size: 16px; padding-bottom: 24px }
+  article > div:focus { outline: none }
+  .question { margin-top: 18px; padding: 10px 16px; border-radius: 18px 18px 4px; line-height: 1.65 }
+  .author { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 15px; color: var(--ink) }
+  .author svg { color: var(--accent) }
+  .author small { margin: 0 3px; font-size: 12px; background: var(--side); border-radius: 6px; padding: 1px 6px }
+  .reply { padding: 10px 0; line-height: 1.85 }
+  .reply + .actions { display: inline-flex; margin-right: 4px }
+  article .actions button, article .report { min-height: 36px; color: var(--muted); padding: 4px 10px 4px 0 }
+  main > form { width: calc(100% - 28px); padding-top: 8px }
+  main > form p { margin: 10px 0 12px; font-size: 11px }
+  .composer { border-radius: 22px; padding: 12px 12px 12px 16px; box-shadow: 0 3px 22px #133a3412 }
+  .composer textarea { line-height: 1.55; padding: 0; min-height: 46px; max-height: 18dvh; field-sizing: content }
+  .composer textarea::placeholder { color: var(--muted) }
+  .composer button[type=submit] { width: 44px; height: 44px; border: 0 }
+  .composer button:disabled { opacity: 1; background: var(--soft); color: var(--accent) }
+  .composer svg { display: block }
+}
