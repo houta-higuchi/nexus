@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { disclosureLedger, fileExcerpts, migrateDisclosures } from './disclosure.js';
+import { summarizeTurns } from './library.js';
 import postgres from 'postgres';
 import type { DerivedQuestion, FileQuestion, verifyFileAnswer } from './file-answer.js';
 
@@ -55,6 +56,8 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       await tx`CREATE UNIQUE INDEX IF NOT EXISTS file_latest_request
         ON assistant.file_launches (tenant,actor,latest_from,latest_request)`;
       await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS delivered boolean NOT NULL DEFAULT false`;
+      await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS updated_at timestamptz`;
+      await tx`ALTER TABLE assistant.file_runs ALTER COLUMN updated_at SET DEFAULT now()`;
       await migrateDisclosures(tx);
       await tx`REVOKE ALL ON assistant.file_launches, assistant.file_runs FROM PUBLIC`;
     });
@@ -140,6 +143,35 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
     return { conversationId, assistantId, temporary: row.temporary, mode: 'selectedOnly', launchFiles: row.files, turns };
   }
 
+  async function search(actor: string, query: string, visible: (items: Version[]) => Promise<boolean>) {
+    if (!fileUuid(actor)) return [];
+    const bindings = await sql<{ conversation: string; items: Version[] }[]>`
+      SELECT conversation, items FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor}
+        AND assistant=${assistantId} AND source='File' AND target='Assistant' AND NOT temporary AND NOT deleted`;
+    // Every turn, including a derived answer, has the same immutable selection as its launch.
+    // Check it before reading titles, snippets or ordering keys. Never search evidence or excerpts.
+    const allowed: string[] = [];
+    for (const { conversation, items } of bindings) {
+      if (isFileLaunch({ requestId: conversation, assistantId, items }) && await visible(items)) allowed.push(conversation);
+    }
+    if (!allowed.length) return [];
+    type Hit = Pick<Turn, 'runId' | 'outputMessageId' | 'parentMessageId' | 'text' | 'segments'>;
+    const rows = await sql<{ conversationId: string; updated: Date; turns: Hit[] }[]>`
+      SELECT conversation AS "conversationId", max(coalesce(updated_at, expires - interval '120 seconds')) AS updated,
+        jsonb_agg(jsonb_build_object('runId', run, 'text', question->>'text',
+          'outputMessageId', snapshot->>'outputMessageId', 'parentMessageId', question->>'parentMessageId',
+          'segments', snapshot->'segments') ORDER BY ordinal) AS turns
+      FROM assistant.file_launches JOIN assistant.file_runs USING(conversation)
+      WHERE conversation IN ${sql(allowed)} AND tenant=${tenant} AND actor=${actor} AND assistant=${assistantId}
+        AND NOT deleted AND NOT temporary AND snapshot IS NOT NULL
+        AND (latest_from IS NULL OR delivered)
+      GROUP BY conversation HAVING bool_and((question->'scope'->'files' = items) IS TRUE)
+      ORDER BY updated DESC, conversation`;
+    const keyword = query.trim().toLowerCase();
+    return rows.flatMap(({ conversationId, updated, turns }) =>
+      summarizeTurns({ conversationId, updatedAt: updated.getTime() }, turns, keyword) ?? []);
+  }
+
   // Claim before model output, with no open transaction while invoking a remote dependency.
   async function answer(actor: string, conversation: string, question: FileQuestion | DerivedQuestion,
     execute: (runId: string) => Promise<Answer>) {
@@ -162,7 +194,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       const { segments, sources } = await execute(runId);
       const snapshot: Snapshot = { runId, inputMessageId, outputMessageId: randomUUID(),
         state: 'Completed', segments, sequence: String(segments.length + 1) };
-      const result = await sql`UPDATE assistant.file_runs SET snapshot=${sql.json(JSON.parse(JSON.stringify(snapshot)))},
+      const result = await sql`UPDATE assistant.file_runs SET updated_at=now(), snapshot=${sql.json(JSON.parse(JSON.stringify(snapshot)))},
         sources=${sql.json(JSON.parse(JSON.stringify(sources)))} WHERE run=${runId} AND snapshot IS NULL`;
       return result.count ? { runId, inputMessageId } : null;
     } catch (error) {
@@ -202,5 +234,5 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       return true;
     });
   }
-  return { tenant, assistantId, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, latest, delivered, redeem, read, answer, run, migrate, close: () => sql.end() };
+  return { tenant, assistantId, search, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, latest, delivered, redeem, read, answer, run, migrate, close: () => sql.end() };
 }

@@ -6,7 +6,7 @@ type Entry = {
   conversationId: string; title: string; pinned: boolean; archived: boolean;
   updatedAt: number; snippet?: string; branch?: string;
 };
-const props = defineProps<{ current: string }>();
+const props = defineProps<{ current: string; fileChat?: boolean }>();
 const emit = defineEmits<{ removed: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const entries = ref<Entry[]>([]);
@@ -32,7 +32,7 @@ const groups = computed(() => {
 });
 
 function link(item: Entry) {
-  const params = new URLSearchParams({ conversation: item.conversationId });
+  const params = new URLSearchParams({ [props.fileChat ? 'fileConversation' : 'conversation']: item.conversationId });
   if (item.branch) params.set('branch', item.branch);
   return '?' + params;
 }
@@ -42,9 +42,11 @@ async function load() {
   editing.value = removing.value = error.value = '';
   entries.value = [];
   loading.value = true;
-  const params = new URLSearchParams({ q: query.value, archived: String(archived.value) });
+  const params = new URLSearchParams({ q: query.value });
+  if (!props.fileChat) params.set('archived', String(archived.value));
   try {
-    const rows = await request<Entry[]>('/api/ai/conversations?' + params);
+    const path = props.fileChat ? '/api/ai/file-qa/conversations?' : '/api/ai/conversations?';
+    const rows = await request<Entry[]>(path + params);
     if (revision === ticket) entries.value = rows;
   } catch {
     if (revision === ticket) error.value = '无法读取会话，请稍后重试。';
@@ -81,11 +83,11 @@ async function update(id: string, patch?: Partial<Pick<Entry, 'title' | 'pinned'
 
 <template>
   <button class="history" :disabled="saving" @click="open">历史会话</button>
-  <dialog ref="dialog" aria-label="历史会话" @close="entries = []; revision++">
+  <dialog ref="dialog" aria-label="历史会话" @close="entries = []; query = ''; revision++">
     <div class="heading"><strong>历史会话</strong><button @click="dialog?.close()">关闭</button></div>
     <input v-model="query" autofocus aria-label="搜索会话" type="search" placeholder="搜索标题、问题或回答"
       maxlength="128" :disabled="saving" @input="load">
-    <div class="tabs">
+    <div v-if="!fileChat" class="tabs">
       <button :aria-pressed="!archived" :disabled="saving" @click="archived = false; load()">最近</button>
       <button :aria-pressed="archived" :disabled="saving" @click="archived = true; load()">已归档</button>
     </div>
@@ -108,7 +110,7 @@ async function update(id: string, patch?: Partial<Pick<Entry, 'title' | 'pinned'
           <button class="danger" :disabled="saving" @click="update(item.conversationId)">确认删除</button>
           <button @click="removing = ''">取消</button>
         </div>
-        <div v-else>
+        <div v-else-if="!fileChat">
           <button @click="editing = item.conversationId; title = item.title; removing = ''">重命名</button>
           <button :disabled="saving" @click="update(item.conversationId, { pinned: !item.pinned })">{{ item.pinned ? '取消置顶' : '置顶' }}</button>
           <button :disabled="saving" @click="update(item.conversationId, { archived: !archived })">{{ archived ? '取消归档' : '归档' }}</button>

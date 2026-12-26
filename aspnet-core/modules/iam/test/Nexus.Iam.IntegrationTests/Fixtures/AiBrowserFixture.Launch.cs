@@ -59,6 +59,7 @@ internal sealed partial class AiBrowserFixture
             return modelDirectory == null ? [] :
                 ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
                     "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
+                    .. (historySearch ? new[] { "FileQa.Search" } : []),
                     .. (derivation ? new[] { "FileQa.Regenerate", "FileQa.Reanalyze" } : []),
                     .. (download ? new[] { "FileQa.Download" } : []),
                     .. (preview ? new[] { "FileQa.Preview" } : []),
@@ -204,7 +205,7 @@ internal sealed partial class AiBrowserFixture
             .GetProperty("id").GetGuid();
     }
 
-    private async Task PermitAsync(Guid id, string app, string[] features, bool machine = false, bool taskSort = true)
+    private async Task PermitAsync(Guid id, string app, string[] features, bool machine = false, bool taskSort = true, bool searchText = true)
     {
         var path = $"roles/{id}/features/{app}";
         var data = await AdminAsync(path);
@@ -216,7 +217,8 @@ internal sealed partial class AiBrowserFixture
         await AdminAsync(path, "PUT", new
         {
             revision = data.GetProperty("revision"), features, scopes, reads, writes = Select("writeOptions"),
-            queries = Select("queryOptions").Where(key => taskSort || !key.EndsWith("/tasks/createdAt/sort", StringComparison.Ordinal)).ToArray(),
+            queries = Select("queryOptions").Where(key => taskSort || !key.EndsWith("/tasks/createdAt/sort", StringComparison.Ordinal))
+                .Where(key => searchText || !key.EndsWith("/search/text/filter", StringComparison.Ordinal)).ToArray(),
             machineSubjects = machine ? new[] { "service" } : Array.Empty<string>()
         });
     }
@@ -227,7 +229,7 @@ internal sealed partial class AiBrowserFixture
         {
             return ["FileQa.DelegateQa", .. (download ? new[] { "FileQa.DelegateDownload" } : []), .. (preview ? new[] { "FileQa.DelegatePreview" } : []), "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
                 "Assistant.FileQa.Read", .. waiting ? new[] { "RunFileQa" } : Array.Empty<string>(), .. AnswerEntries.Select(code =>
-                    code is "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
+                    code is "FileQa.Search" or "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
         }
     }
 
@@ -245,7 +247,7 @@ internal sealed partial class AiBrowserFixture
         await PublishAsync("FileCutover", "r1", null);
         await PublishAsync("VersionGrants", "r2", "version-grants", download ? ["File.Eligibility.Qa", "File.Eligibility.Download"] : preview ? ["File.Eligibility.Qa", "File.Eligibility.Preview"] : ["File.Eligibility.Qa"]);
         string[] grantEntries = ["File.VersionGrant.GrantAll", "File.VersionGrant.GrantService"];
-        if (download) grantEntries = [.. grantEntries, "File.VersionGrant.Sources", "File.VersionGrant.RevokeAll"];
+        if (download || historySearch) grantEntries = [.. grantEntries, "File.VersionGrant.Sources", "File.VersionGrant.RevokeAll"];
         await PublishAsync("FileGrants", "r3", "file-grants", grantEntries);
         await PublishAsync("FileRead", "r4", "file-read", download ? [.. OnlineEntries, "FileRead.Download"] : preview ? [.. OnlineEntries, "FileRead.Lines"] : OnlineEntries);
         await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
@@ -257,7 +259,7 @@ internal sealed partial class AiBrowserFixture
         await PermitAsync(owner, "Assistant", AssistantFeatures);
         manager = await RoleAsync("Publisher", "File.Access");
         await PermitAsync(manager, "File", ["Workbench", "Upload", "GrantWhole", "GrantCaller",
-            .. (download ? new[] { "GrantSources", "RevokeWhole" } : [])]);
+            .. (download || historySearch ? new[] { "GrantSources", "RevokeWhole" } : [])]);
         await AdminAsync("users", "POST", new { userName = "editor", name = "editor", password = site.Password });
         var editor = (await AdminAsync("users?userName=editor")).GetProperty("items")[0].GetProperty("id");
         await AdminAsync($"users/{editor}/roles", "PUT", new { roles = new[] { "Publisher" } });

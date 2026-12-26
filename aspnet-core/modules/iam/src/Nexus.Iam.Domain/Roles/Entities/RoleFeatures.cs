@@ -84,6 +84,9 @@ public sealed class RoleFeatures
             {
                 var fileGrant = manifest.Application == "File" && manifest.Module == "FileGrants" &&
                     use.GetProperty("resource").GetString() == "GrantSource";
+                var searchFilter = manifest.Application == "Assistant" && manifest.Module == "FileQa" &&
+                    api.GetProperty("operation").GetString() == "FileQa.Search" && permission == "filter" &&
+                    use.GetProperty("resource").GetString() == "QaConversation" && use.GetProperty("purpose").GetString() == "search";
                 var taskSort = manifest.Application == "Assistant" && manifest.Module == "FileQa" &&
                     api.GetProperty("operation").GetString() == "FileQa.Tasks" && permission == "sort" &&
                     use.GetProperty("resource").GetString() == "QaConversation" && use.GetProperty("purpose").GetString() == "tasks";
@@ -103,6 +106,7 @@ public sealed class RoleFeatures
                     if (field.Classification is not ("controlled" or "sensitive") ||
                         permission == "export" && field.Ceiling == "hidden" ||
                         action == "Read" && field.Ceiling != "plain" &&
+                            !(searchFilter && field.Code == "text" && field.Ceiling == "hidden") &&
                             !(taskSort && field.Code == "createdAt" && field.Ceiling == "hidden") && !(fileGrant && permission == "filter" &&
                             field.Code == "userId" && api.GetProperty("operation").GetString() == "File.VersionGrant.Remaining") ||
                         !Allows(use, field.Code, permission)) continue;

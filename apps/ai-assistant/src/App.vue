@@ -84,6 +84,9 @@ function label(choice: Model) {
 function reselect(reason?: unknown) {
   closeStream?.();
   blocked.value = true;
+  fileActions.value = [];
+  question.value = '';
+  pending = undefined;
   editing.value = undefined;
   launchFiles.value = undefined;
   turns.value = [];
@@ -92,7 +95,8 @@ function reselect(reason?: unknown) {
 }
 
 function fail(reason: unknown) {
-  if (launchFiles.value && reason instanceof HttpError && [400, 401, 403, 404].includes(reason.status)) {
+  if (fileChat.value && (!(reason instanceof HttpError) || reason.status !== 409) ||
+      launchFiles.value && reason instanceof HttpError && [400, 401, 403, 404].includes(reason.status)) {
     reselect();
     return;
   }
@@ -168,6 +172,10 @@ function watchTurn(queued = 0) {
       if (turn.state === 'Running') sync();
       else refresh();
     }, reason => {
+      if (fileChat.value) {
+        turn.segments = [];
+        if (reason instanceof HttpError && reason.status !== 410) return reselect(reason);
+      }
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) commandError(reason);
       else refresh(250);
     }, api.value);
@@ -177,6 +185,19 @@ function watchTurn(queued = 0) {
     connection.value = '正在核验排队追问…';
     refresh(300);
   }
+}
+
+function switchBranch(turn?: Turn) {
+  if (!fileChat.value || !turn) return selectBranch(turn);
+  // Re-enter through FileQa.Read before showing another branch, even if its turns are in memory.
+  const url = new URL(location.href);
+  url.searchParams.set('branch', turn.runId);
+  closeStream?.();
+  busy.value = true;
+  turns.value = [];
+  launchFiles.value = undefined;
+  question.value = '';
+  location.replace(url);
 }
 
 function selectBranch(turn?: Turn) {
@@ -430,8 +451,23 @@ async function logout() {
   }
 }
 
-onMounted(load);
-onUnmounted(() => closeStream?.());
+// Browser back/forward cache can restore an entire document without a new HTTP request.
+function cachedPage(event: PageTransitionEvent) {
+  if (!event.persisted || !fileChat.value) return;
+  if (event.type === 'pagehide') reselect();
+  else location.reload();
+}
+
+onMounted(() => {
+  window.addEventListener('pagehide', cachedPage);
+  window.addEventListener('pageshow', cachedPage);
+  void load();
+});
+onUnmounted(() => {
+  closeStream?.();
+  window.removeEventListener('pagehide', cachedPage);
+  window.removeEventListener('pageshow', cachedPage);
+});
 </script>
 
 <template>
@@ -444,7 +480,8 @@ onUnmounted(() => closeStream?.());
         Nexus <small>AI 助手</small>
       </div>
       <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
-      <ConversationLibrary v-if="demo" :current="conversationId" @removed="newChat" />
+      <ConversationLibrary v-if="demo || (!blocked && fileChat && fileActions.includes('FileQa.Search'))"
+        :file-chat="fileChat" :current="conversationId" @removed="newChat" />
       <section v-if="!fileChat">
         <label>选择助手
           <select v-model="assistantId" :disabled="!!conversationId || busy" @change="skill = ''; model = 'auto'; scope = { mode: 'auto' }">
@@ -495,7 +532,7 @@ onUnmounted(() => closeStream?.());
       <header>
         {{ temporary ? '临时会话' : fileChat ? '文件问答' : '个人会话' }}
         <select v-if="leaves.length > 1" aria-label="会话分支" :value="selected" :disabled="busy"
-          @change="selectBranch(leaves[($event.target as HTMLSelectElement).selectedIndex])">
+          @change="switchBranch(leaves[($event.target as HTMLSelectElement).selectedIndex])">
           <option v-for="(leaf, index) in leaves" :key="leaf.runId" :value="leaf.runId">
             分支 {{ index + 1 }} · {{ leaf.text.slice(0, 18) }}
           </option>

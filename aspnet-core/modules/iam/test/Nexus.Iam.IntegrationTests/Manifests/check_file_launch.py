@@ -173,3 +173,14 @@ assert entries['FileQa.Latest']['uses'][0]['fieldCeiling'] == {
 check('file/authorization/file-read.json', {
     'FileRead.Current': ('GET', '', 'qa'),
 })
+
+check('ai/assistant/file-qa.json', {
+    'FileQa.Search': ('GET', '/api/ai/file-qa/conversations', 'search'),
+})
+search = entries['FileQa.Search']
+assert search['linkedFeatures'] == search['requiredFeatures'] == 'Assistant.FileQa.Search'
+assert search['uses'] == [dict(resource='QaConversation', action='Read', purpose='search',
+    contributingFeatures=['Assistant.FileQa.Search'], fieldCeiling={
+        key: dict(read='hidden' if key == 'text' else 'plain', permissions=
+            ['filter'] if key in ('title', 'text') else ['sort'] if key in ('updatedAt', 'pinned') else [])
+        for key in ('conversationId', 'title', 'text', 'snippet', 'updatedAt', 'pinned', 'archived', 'branch')})]

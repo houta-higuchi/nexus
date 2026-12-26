@@ -41,6 +41,12 @@ Current 使用 FileQa.DelegateQa 签发，call 仅含 callId、purpose=qa、file
 
 FileQa.Expand 仅供在同一条目中补充邻段。它与 Retrieve 独立授权，默认关闭，实际补全还须复查所有选定版本的 FileRead.Check。按本次决策的 ApiAllowed 与 ApiDenied 审计核对申请和撤权。
 
+### 本人文件历史搜索
+
+在 [Assistant / FileQa](../../ai/assistant/file-qa.json) 完整清单中单独启用 FileQa.Search，登记到 service / site 的 Operations。网关和目标服务分别核验 GET /api/ai/file-qa/conversations，使用者须在同一全局角色中取得 Assistant.FileQa.Search、QaConversation 的 Read / search 和 self。title 需 plain 和 filter，text 只允许 filter 且保持 hidden，pinned 与 updatedAt 需 plain 和 sort，conversationId、snippet、archived、branch 需 plain。缺少任一项均拒绝。核对 ApiAllowed 和 ApiDenied 审计。回退停用该操作并撤回独立功能。
+
+[文件搜索](../../ai/assistant/file-answer.md#文件历史和撤权)不授予打开历史、快照、事件、引用、预览或下载的权限。每次搜索还须取得当前在线委派及所选各版 FileRead.Check。旧个人会话的 History 和 Personal 与本入口隔离。
+
 ### 指定版回答派生
 
 在 Assistant 的 FileQa 完整清单和 service / site 执行器 Operations 逐项登记 FileQa.Regenerate 和 FileQa.Reanalyze。前者申请 QaConversation 的 Create / reuse，后者申请 Create / analyze。两项均默认关闭，仅由本人角色独立取得对应 Assistant.FileQa 功能、self 范围、parentMessageId 写权及 runId、inputMessageId 明文读取权。POST messages 按 JSON 的 intent 区分，最大 65536 字节，网关和服务分别复核。

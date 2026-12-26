@@ -162,3 +162,7 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 ### 隔离文件会话另询最新版本
 
 [另询最新版本](../../docs/ai/assistant/file-answer.md#另询最新版本)只在响应头允许 FileQa.Latest 时显示。点击后进入新会话，核对文件版本再输入问题。收到重查提示时，可用浏览器返回原会话重新发起。执行 `node --test test/file-qa.test.mjs` 核对小屏交互，真实授权另做[联调](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#另询最新版本)。
+
+### 文件会话搜索
+
+服务端授予 FileQa.Search 后，从文件问答打开「历史会话」，输入问题或回答中的关键词，选择命中分支。切换分支时重新核对整组原版，失去问答许可后清除原视图。仅预览被拒时，仍可查阅已授权的回答。详见[搜索与撤权](../../docs/ai/assistant/file-answer.md#文件历史和撤权)。

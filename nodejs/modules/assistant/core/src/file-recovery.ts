@@ -68,7 +68,7 @@ export function fileRecovery(sql: postgres.Sql) {
       const commandId = randomUUID();
       await tx`UPDATE assistant.file_jobs SET cancelled=true,cancellation=${request},command=${commandId},
         proof=NULL,verification=NULL,lease=NULL WHERE run_id=${runId}`;
-      await tx`UPDATE assistant.file_runs SET snapshot=snapshot || '{"state":"Cancelled","sequence":"2"}'::jsonb
+      await tx`UPDATE assistant.file_runs SET updated_at=now(), snapshot=snapshot || '{"state":"Cancelled","sequence":"2"}'::jsonb
         WHERE run=${runId}`;
       return { commandId };
     });
@@ -132,7 +132,7 @@ export function fileRecovery(sql: postgres.Sql) {
         const done = await tx`UPDATE assistant.file_jobs SET proof=NULL,verification=NULL,lease=NULL,results='[]'
           WHERE id=${taskId} AND lease=${lease} AND expires>now() AND NOT cancelled`;
         if (!done.count) return false;
-        await tx`UPDATE assistant.file_runs SET snapshot=${tx.json(JSON.parse(JSON.stringify(snapshot)))},
+        await tx`UPDATE assistant.file_runs SET updated_at=now(), snapshot=${tx.json(JSON.parse(JSON.stringify(snapshot)))},
           sources=${tx.json(JSON.parse(JSON.stringify(completed ? completed.sources : [])))} WHERE run=${runId}`;
         return true;
       });
