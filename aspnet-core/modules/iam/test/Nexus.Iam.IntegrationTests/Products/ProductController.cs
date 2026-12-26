@@ -82,6 +82,14 @@ public class ProductController : ControllerBase, IProductAppService
     public async Task<ProductFields?> PartAsync(int id, CancellationToken ct) =>
         await service.PartAsync(id, ct) ?? throw new Volo.Abp.BusinessException(Errors.IamErrorCodes.Missing);
 
+    [HttpPost("customers")]
+    [Volo.Abp.Auditing.DisableAuditing]
+    public Task CreateCustomerAsync([FromBody] ProductInput input, CancellationToken ct) =>
+        service.CreateCustomerAsync(input, ct);
+
+    [HttpDelete("customers/{id:int}")]
+    public Task DeleteCustomerAsync(int id, CancellationToken ct) => service.DeleteCustomerAsync(id, ct);
+
     [HttpGet("customers/{id:int}")]
     public Task<ProductFields> CustomerAsync(int id, CancellationToken ct) => service.CustomerAsync(id, ct);
 

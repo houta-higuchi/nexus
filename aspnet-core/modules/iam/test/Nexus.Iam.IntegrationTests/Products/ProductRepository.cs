@@ -351,6 +351,39 @@ public sealed class ProductRepository
             p.OrganizationId, p.OwnerId, new() { ["label"] = p.Label }, (p.OrganizationId, p.Level)).Fields)).ToArray();
     }
 
+    internal async Task CreateCustomerAsync(ProductInput input, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var target = rows.Create(actor.Id, tenant.Id, "OrderingCustomer", input.Fields.Keys);
+        database.Add(new OrderingCustomer(0, input.Code(), input.Name(), "", target.Organization, target.Owner, tenant.Id));
+        try
+        {
+            await database.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is System.Data.Common.DbException { SqlState: "23505" })
+        {
+            throw new BusinessException(IamErrorCodes.DuplicateRecord);
+        }
+    }
+
+    internal async Task DeleteCustomerAsync(int id, CancellationToken ct)
+    {
+        var rows = execution.Current ?? throw new AbpAuthorizationException();
+        var customer = await rows.Original(database.Set<OrderingCustomer>(), actor.Id, tenant.Id,
+                "OrderingCustomer", "Delete", c => c.OrganizationId, c => c.OwnerId)
+            .SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new BusinessException(IamErrorCodes.Missing);
+
+        database.Remove(customer);
+        try
+        {
+            await database.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is System.Data.Common.DbException { SqlState: "23503" })
+        {
+            throw new BusinessException(IamErrorCodes.RecordInUse);
+        }
+    }
+
     internal async Task<ProductFields> CustomerAsync(int id, string purpose, CancellationToken ct,
         ProductFields? changes = null)
     {

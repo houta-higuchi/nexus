@@ -39,6 +39,17 @@ public sealed class ProtectedQueryRuleTests
         Assert.NotNull(CheckProduct(body));
     }
 
+    [Theory]
+    [InlineData("internal class Read { object Run() => db.Set<OrderingCustomer>().AnyAsync(c => c.Code == code); }")]
+    [InlineData("internal class Read { object Run() => db.Set<ProductOrder>().Select(o => o.CustomerId); }")]
+    [InlineData("internal class Read { object Run() => rows.Filter(db.Set<OrderingCustomer>().Where(predicate)); }")]
+    [InlineData("internal class Read { object Run(DbSet<OrderingCustomer> customers) => customers.ToListAsync(); }")]
+    [InlineData("using Alias = OrderingCustomer; internal class Read { object Run() => db.Set<Alias>(); }")]
+    public void Integrity_checks_cannot_open_a_customer_or_order_query(string body)
+    {
+        Assert.NotNull(CheckProduct(body));
+    }
+
     [Fact]
     public void Scoped_search_and_public_contracts_are_allowed()
     {
