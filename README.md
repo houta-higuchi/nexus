@@ -65,8 +65,11 @@ Nexus/
 ├── fast-api/               # Python AI 后端
 │   └── knowledgebase/
 │
+├── deploy/                 # 全仓交付清单与上海双机安装计划
 └── docs/                   # 使用指南与 Excalidraw 图纸
 ```
+
+运行 `./deploy/nexus plan` 可在本地核对工程归属与节点安排。详见[部署计划说明](deploy/README.md)。
 
 ## 5. 技术栈
 

@@ -18,7 +18,7 @@
 
 ## 新增工程时
 
-1. [入口盘点](projects.py) 独立遍历工程文件。包含 .NET 工程、package.json、前端 main.ts、Node.js 目录中的 TypeScript、Python 项目及脚本、Shell 和 JavaScript 任务、Compose 和监测入口。忽略 Git 元数据、依赖、虚拟环境、缓存和构建目录。新类型的入口要同时添加识别规则和拒绝漏登的用例。
+1. [入口盘点](projects.py) 独立遍历工程文件。包含 .NET 工程、package.json、前端 main.ts、Node.js 目录中的 TypeScript、Python 项目及脚本、Shell 和 JavaScript 任务、无后缀可执行文件、Compose 和监测配置。部署工具及 scripts、jobs 目录中的无后缀任务也纳入检查。忽略 Git 元数据、依赖、虚拟环境、缓存和构建目录。新类型的入口要同时添加识别规则和拒绝漏登的用例。
 2. 按用途更新[工程登记](inventory/projects.py)。.NET 通过仓库内 ProjectReference 反向关联所有使用宿主。支持当前工程的显式相对路径和单层通配符，未运行 MSBuild。前端内部包按各站私有工作区归属。删除或改名时先核对原部署与数据归属。
 3. 需要独立运行时，在[服务登记](inventory/services.py)明确服务、角色、卷、必要依赖和就绪判据，并更新[上海样本](environments/shanghai.json)。只填引用名，不填写真实地址或凭据。
 

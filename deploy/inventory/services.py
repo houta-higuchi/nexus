@@ -7,6 +7,7 @@ class Service(NamedTuple):
     ready: str
     volumes: tuple[str, ...] = ()
     bind: str = "internal"
+    mode: str = "resident"
 
 
 SERVICES = {
@@ -17,11 +18,11 @@ SERVICES = {
     "signoz-postgres": Service("observability", "独立 PostgreSQL 16 可用", ("data/signoz-postgres",)),
     "keeper": Service("observability", "Keeper 可查询", ("data/keeper",)),
     "clickhouse": Service("observability", "ClickHouse ping", ("data/clickhouse",)),
-    "signoz-migrate": Service("observability", "监测迁移成功退出"),
+    "signoz-migrate": Service("observability", "监测迁移成功退出", mode="on-demand"),
     "signoz": Service("observability", "可查询已写入的三类信号", bind="loopback"),
     "collector": Service("observability", "mTLS 接收并导出"),
     "haproxy": Service("observability", "OTLP 透传及未授权拒绝", bind="private"),
-    "db-migrator": Service("application", "逐库核验迁移历史和种子，成功退出"),
+    "db-migrator": Service("application", "逐库核验迁移历史和种子，成功退出", mode="on-demand"),
     "auth-server": Service("application", "发现文档 issuer 与 SSO 静态版本匹配"),
     "iam-api": Service("application", "授权身份查询成功"),
     "file-api": Service("application", "授权上传下载及摘要校验", ("data/file",)),

@@ -117,7 +117,10 @@ VBEN = (
 MONITORING = {
     "signoz": ("platform.yaml", "compose.yaml", "alerts.py", "dashboards.py", "dependency_dashboards.py",
                "http_metrics.py", "retention.py", "service_dashboards.py", "signoz.py"),
-    "haproxy": ("ingestion.yaml",),
+    "haproxy": ("ingestion.yaml", "edge.cfg"),
+    "signoz-postgres": ("bootstrap.sql",),
+    "keeper": ("keeper.xml",),
+    "clickhouse": ("cluster.xml", "function.xml"),
     "collector": ("secure.yaml",),
 }
 
@@ -152,6 +155,12 @@ VALIDATION = (
 
 DEVELOPMENT = (
     "aspnet-core/compose.yaml",
+    "aspnet-core/observability/collector.yaml",
+    "aspnet-core/observability/grafana.yaml",
+    "aspnet-core/observability/loki.yaml",
+    "aspnet-core/observability/mounted.yaml",
+    "aspnet-core/observability/prometheus.yaml",
+    "aspnet-core/observability/tempo.yaml",
     "aspnet-core/observability/prepare.sh",
     "aspnet-core/observability/grafana.py",
     "aspnet-core/observability/prepare-grafana.sh",

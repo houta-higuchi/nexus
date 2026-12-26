@@ -6,13 +6,26 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
+from inventory.services import SERVICES
 from inventory.projects import DEVELOPMENT, VALIDATION, IMAGES, LIBRARIES, MONITORING, PLANNED, SITES, TESTS, VBEN
 
 
 EXCLUDED = {".git", ".nitro", "node_modules", "bin", "obj", "dist", "__pycache__", ".venv", "venv", ".mypy_cache"}
 ENTRY_NAMES = {"package.json", "pyproject.toml", "setup.cfg", "requirements.txt", "Pipfile",
                "Dockerfile", "compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml",
-               "platform.yaml", "ingestion.yaml", "secure.yaml", "main.ts"}
+               "main.ts"}
+TASK_EXTENSIONS = (".py", ".sh", ".bash", ".zsh", ".ps1", ".mjs", ".js", ".cjs", ".mts", ".cts")
+
+
+def is_entry(path: Path) -> bool:
+    if path.name in ENTRY_NAMES or path.suffix in TASK_EXTENSIONS + (".csproj", ".fsproj", ".vbproj"):
+        return True
+    if path.parts[0] == "nodejs" and path.suffix == ".ts":
+        return True
+    if path.parts[:2] == ("aspnet-core", "observability"):
+        return path.suffix in (".xml", ".cfg", ".sql", ".yaml", ".yml")
+    return not path.suffix and not path.name.startswith(".") and (
+        path.parts[0] == "deploy" or "scripts" in path.parts or "jobs" in path.parts)
 
 
 class InventoryError(ValueError):
@@ -31,13 +44,11 @@ def discovery(root: Path) -> set[str]:
             if (base / name).is_symlink():
                 raise InventoryError("工程路径禁止符号链接")
         for name in files:
-            path = (base / name).relative_to(root).as_posix()
-            if (name in ENTRY_NAMES or path == "deploy/nexus"
-                    or name.endswith((".csproj", ".fsproj", ".vbproj", ".py", ".sh", ".mjs", ".js", ".cjs"))
-                    or (path.startswith("nodejs/") and name.endswith(".ts"))):
+            path = (base / name).relative_to(root)
+            if is_entry(path) or ("." not in name and os.access(base / name, os.X_OK)):
                 if (base / name).is_symlink() or not (base / name).is_file():
                     raise InventoryError("工程入口必须是仓库内普通文件")
-                found.add(path)
+                found.add(path.as_posix())
     return found
 
 
@@ -45,6 +56,8 @@ def inventory(root: Path) -> dict[str, Any]:
     projects: dict[str, Any] = {}
 
     def add(path: str, delivery: str, *services: str) -> None:
+        if path in projects:
+            raise InventoryError(f"工程重复登记 {path}")
         projects[path] = {"delivery": delivery, "services": list(services)}
 
     for site, host in SITES.items():
@@ -64,13 +77,21 @@ def inventory(root: Path) -> dict[str, Any]:
         add(path, "bundled")
     for image, services in IMAGES.items():
         area = "gateways" if image == "Nexus.WebGateway" else "services"
-        add(f"aspnet-core/{area}/src/{image}/{image}.csproj",
-            "job" if image == "Nexus.DbMigrator" else "image", *services)
+        if any(name not in SERVICES for name in services):
+            raise InventoryError(f"{image} 关联未知服务")
+        modes = {SERVICES[name].mode for name in services}
+        if len(modes) != 1:
+            raise InventoryError(f"{image} 实例缺失或运行模式不一致")
+        delivery = "job" if "on-demand" in modes else "image"
+        add(f"aspnet-core/{area}/src/{image}/{image}.csproj", delivery, *services)
 
     for service, files in MONITORING.items():
         for name in files:
             add("aspnet-core/observability/" + name, "infrastructure", service)
 
+    agents = sorted(name for name, spec in SERVICES.items()
+                    if spec.role == "application" and spec.mode == "resident")
+    add("aspnet-core/observability/client.cfg", "infrastructure", *agents)
     for path in VALIDATION:
         add(path, "test")
     for path in DEVELOPMENT:

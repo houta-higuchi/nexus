@@ -95,6 +95,20 @@ class TopologyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "未知服务"):
             self.plan(self.config)
 
+    def test_each_gateway_must_have_an_image_and_its_own_site(self):
+        from unittest.mock import patch
+        from inventory.projects import IMAGES, SITES
+
+        with patch.dict(IMAGES, {"Nexus.WebGateway": ["iam-gateway"]}):
+            with self.assertRaisesRegex(ValueError, "file-gateway.*镜像"):
+                self.plan(self.config)
+        with patch.dict(IMAGES, {"Nexus.File.Worker": ["file-worker", "iam-gateway"]}):
+            with self.assertRaisesRegex(ValueError, "iam-gateway.*镜像"):
+                self.plan(self.config)
+        with patch.dict(SITES, {"file-admin": "iam-gateway"}):
+            with self.assertRaisesRegex(ValueError, "站点"):
+                self.plan(self.config)
+
     def test_file_storage_requires_same_host(self):
         self.services["file-worker"]["node"] = "A"
         with self.assertRaisesRegex(ValueError, "本地卷.*同机"):

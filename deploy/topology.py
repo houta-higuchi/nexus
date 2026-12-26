@@ -90,10 +90,33 @@ def startup_order(services: dict[str, Any]) -> list[str]:
     return sorted(order, key=lambda name: services[name]["node"])
 
 
+def application_images() -> dict[str, str]:
+    images: dict[str, str] = {}
+    for image, names in IMAGES.items():
+        for name in names:
+            if name in images:
+                raise InventoryError(f"{name} 重复登记镜像")
+            if name not in SERVICES or SERVICES[name].role != "application":
+                raise InventoryError("镜像指向未知业务服务")
+            images[name] = image
+    for name, spec in SERVICES.items():
+        if spec.role == "application" and name not in images:
+            raise InventoryError(f"{name} 缺少镜像")
+    for site in ("iam", "file"):
+        gateway = f"{site}-gateway"
+        if images.get(gateway) != "Nexus.WebGateway":
+            raise InventoryError(f"{gateway} 必须使用 WebGateway 镜像")
+        if SITES.get(f"{site}-admin") != gateway:
+            raise InventoryError(f"{gateway} 缺少对应站点")
+    if SITES.get("sso") != "auth-server" or len(SITES) != 3:
+        raise InventoryError("上海三站的站点登记不符")
+    return images
+
+
 def installation(config: dict[str, Any]) -> dict[str, Any]:
     validate_environment(config)
     nodes: dict[str, Any] = {}
-    images = {name: image for image, names in IMAGES.items() for name in names}
+    images = application_images()
     sites = {name: site for site, name in SITES.items()}
     order = startup_order(config["services"])
     for node, profile in NODES.items():
@@ -107,14 +130,13 @@ def installation(config: dict[str, Any]) -> dict[str, Any]:
             if name in sites:
                 mounts.extend(["releases/" + sites[name], "data-protection/" + name])
             volumes.update(mounts)
-            job = name in ("db-migrator", "signoz-migrate")
             project = "business" if spec.role == "application" else spec.role
             service = {**entry, "project": "nexus-" + project, "ready": spec.ready,
-                       "mode": "on-demand" if job else "resident", "bind": spec.bind,
+                       "mode": spec.mode, "bind": spec.bind,
                        "replicas": 1, "maxConcurrentUpdates": 1, "volumes": mounts}
             if name in images:
                 service["image"] = images[name]
-                if not job:
+                if spec.mode == "resident":
                     service["telemetryAgent"] = "mtls/" + name
                     service["dataId"] = name + ".json"
             if name == "db-migrator":
