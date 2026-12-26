@@ -1,6 +1,6 @@
 # Nexus.File.Worker
 
-独立 Generic Host。先执行 [File 迁移](../Nexus.DbMigrator/README.md)，配置与 [API](../Nexus.File.HttpApi.Host/README.md) 相同的 `ConnectionStrings__File`、存储配置（共享磁盘绝对路径 `File__DiskRoot` 或 [S3 配置](../../../modules/file/src/Nexus.File.Storage/README.md)） 和 `File__UploadRetention` 各项。在 aspnet-core 下执行 `dotnet run --project services/src/Nexus.File.Worker`。启动不执行迁移，不提供 HTTP 端点。
+独立 Generic Host。先执行 [File 迁移](../Nexus.DbMigrator/README.md)，配置与 [API](../Nexus.File.HttpApi.Host/README.md) 相同的 `ConnectionStrings__File`、存储配置（共享磁盘绝对路径 `File__DiskRoot` 或 [S3 配置](../../../modules/file/src/Nexus.File.Storage/README.md)） 和 `File__UploadRetention` 各项。在 aspnet-core 下执行 `dotnet run --project services/src/Nexus.File.Worker`。启动不执行迁移，不提供 HTTP 端点。[File 接管演练](../../../../docs/iam/authorization/file-migration.md#分批启动)还需与 API 共享磁盘退役标记，禁止删除授权配置恢复旧任务执行。
 
 ## 任务组
 

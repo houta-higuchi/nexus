@@ -137,7 +137,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         settings["Nacos:Enabled"] = "false";
         settings["Issuer"] = iam.Settings["Issuer"];
         await DbMigrator.Bootstrap.RunAsync(settings, "file");
-        await DeployAsync(null);
+        await DeployAsync("r1");
     }
 
     public async Task<GrantReport> CompareAsync()
@@ -148,15 +148,25 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
             .CompareAsync(user, "File", "Batch", 1, CancellationToken.None);
     }
 
-    public async Task DeployAsync(string? batch, string revision = "r1", IFileReadGrants? grants = null, bool anonymous = false)
+    public async Task PublishCutoverAsync(string version, string baseline)
     {
-        var settings = new ConfigurationBuilder().AddConfiguration(hosts.Settings)
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["File:AllowAnonymousUpload"] = anonymous.ToString(),
-                ["File:Authorization:Migration"] = batch,
-                ["File:Authorization:Revision"] = revision
-            }).Build();
+        root.CreateSubdirectory(".nexus-file-cutover");
+        using var publisher = ManifestTests.Publisher(iam, "cutover", "FileCutover", "File");
+        (await publisher.PutAsJsonAsync("/authorization/v1/applications/File/modules/FileCutover/manifest", new
+        {
+            schemaVersion = "1.0", moduleVersion = version, baseRevision = baseline,
+            resources = Array.Empty<object>(), features = Array.Empty<object>(), apis = Array.Empty<object>()
+        })).EnsureSuccessStatusCode();
+    }
+
+    public async Task DeployAsync(string? revision, IFileReadGrants? grants = null, bool anonymous = false)
+    {
+        var deployment = hosts.Settings.AsEnumerable().Where(pair => revision != null ||
+            !pair.Key.StartsWith("File:Authorization", StringComparison.OrdinalIgnoreCase) &&
+            pair.Key != "File:GatewayCredential");
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(deployment).Build();
+        settings["File:AllowAnonymousUpload"] = anonymous.ToString();
+        if (revision != null) settings["File:Authorization:Revision"] = revision;
         target = await FileHost.CreateAsync(["--environment=Testing"], settings, web =>
             web.UseTestServer().ConfigureServices(s =>
             {

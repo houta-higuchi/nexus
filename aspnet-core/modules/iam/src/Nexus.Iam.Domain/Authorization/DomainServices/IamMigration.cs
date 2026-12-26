@@ -13,7 +13,7 @@ public sealed class IamMigration : DomainService
     public const string RollbackVersion = "1.0.1";
     public const string Profiles = "IamProfiles";
     public const string Management = "IamManagement";
-    private static readonly Dictionary<string, string[]> Baseline = LegacyOperations.For("IAM");
+    private static readonly HashSet<string> ManagementApis = ReadManagementApis();
     private readonly AdministratorGuard guard;
     private readonly IUserDirectoryRepository directory;
     private readonly GrantComparison comparison;
@@ -37,11 +37,18 @@ public sealed class IamMigration : DomainService
         this.users = users;
     }
 
-    public static string[] Required(string operation) => Baseline.TryGetValue(operation, out var names) ? [.. names] : [];
+    private static HashSet<string> ReadManagementApis()
+    {
+        using var stream = typeof(IamMigration).Assembly.GetManifestResourceStream(Management + ".json")!;
+        using var manifest = JsonDocument.Parse(stream);
+        return manifest.RootElement.GetProperty("apis").EnumerateArray()
+            .Select(api => api.GetProperty("code").GetString()!).ToHashSet(StringComparer.Ordinal);
+    }
 
-    // AssignRoles and profile actions already support opt-in manifests from the earlier pilots.
-    public static bool Reserved(string code) => Baseline.ContainsKey(code) &&
-        code is not ("IAM.User.List" or "IAM.User.Update" or "IAM.User.AssignRoles");
+    public static bool Manages(string code) => ManagementApis.Contains(code);
+
+    // The role assignment pilot can be published before switching the management batch.
+    public static bool Reserved(string code) => Manages(code) && code != "IAM.User.AssignRoles";
 
     public static HashSet<string> ProfileFeatures(List<RoleScope> sources) =>
         RoleScope.Features(sources, null).Keys.Where(k => k.StartsWith("IAM:", StringComparison.Ordinal))

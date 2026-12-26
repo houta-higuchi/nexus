@@ -42,7 +42,8 @@ public static class BffEndpoints
             var permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString());
             if (ctx.Items["File.Workbench"] is bool allowed)
             {
-                permissions = permissions.Where(p => p != "File.Workbench");
+                permissions = permissions.Where(p => p != "File.Workbench" &&
+                    p?.StartsWith("File.Cutover.", StringComparison.Ordinal) != true);
                 if (allowed) permissions = permissions.Append("File.Workbench");
             }
             return Results.Ok(new
@@ -52,10 +53,8 @@ public static class BffEndpoints
                 roles = Array.Empty<string>(), homePath = "/workspace"
             });
         });
-        var migration = code == "File" ? app.Configuration["File:Authorization:Migration"] : null;
-        if (migration != null && (!app.Environment.IsEnvironment("Testing") ||
-            migration is not ("Workbench" or "Transfer") || app.Configuration["File:Api"] == null))
-            throw new InvalidOperationException("File migration requires an isolated Testing deployment");
+        if (code == "File" && app.Configuration["File:Authorization:Migration"] != null)
+            throw new InvalidOperationException("File migration settings were retired. Publish FileCutover first.");
         if (app.Configuration[code + ":Api"] is { } target)
         {
             var api = new Uri(target);
@@ -69,7 +68,7 @@ public static class BffEndpoints
                     authority.UserInfo + authority.Query + authority.Fragment != "")
                     throw new InvalidOperationException("File authorization requires a trusted HTTPS origin");
                 app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api/file/tasks/batch") ||
-                    migration != null && (ctx.Request.Path.StartsWithSegments("/bff/user") ||
+                    ctx.Items.ContainsKey("File.Cutover") && (ctx.Request.Path.StartsWithSegments("/bff/user") ||
                         ctx.Request.Path.StartsWithSegments("/api")),
                     branch => branch.UseMiddleware<GatewayAuthorizationMiddleware>(authority, code, false));
             }

@@ -20,7 +20,6 @@ public class NexusFileApplicationModule : AbpModule
     public override void PreConfigureServices(ServiceConfigurationContext context)
     {
         var services = context.Services;
-        if (services.GetConfiguration()["File:Authorization:Migration"] == null) return;
         services.AddTransient<FileEntryInterceptor>();
         services.OnRegistered(registration =>
         {

@@ -104,6 +104,18 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                 context.Result = new UnauthorizedResult();
                 return;
             }
+            var markers = identity.GetProperty("permissions").EnumerateArray().Select(p => p.GetString())
+                .Where(p => p?.StartsWith("File.Cutover.", StringComparison.Ordinal) == true).ToArray();
+            var revision = _configuration["File:Authorization:Revision"];
+            var transfer = markers.Length == 1 && markers[0] == $"File.Cutover.Transfer.{revision}";
+            if (_uploads.NewFilesOnly
+                ? markers.Length != 1 || string.IsNullOrWhiteSpace(revision) ||
+                  !transfer && markers[0] != $"File.Cutover.Workbench.{revision}"
+                : markers.Length != 0)
+            {
+                context.Result = Unavailable();
+                return;
+            }
             if (context.ActionDescriptor is ControllerActionDescriptor endpoint &&
                 endpoint.ControllerTypeInfo.AsType() == typeof(Tasks.FileTaskController) &&
                 endpoint.MethodInfo.Name == nameof(Tasks.FileTaskController.BatchAsync) &&
@@ -116,10 +128,10 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                     return;
                 }
             }
-            if (_configuration["File:Authorization:Migration"] != null)
+            if (_uploads.NewFilesOnly)
             {
                 var status = context.ActionDescriptor is ControllerActionDescriptor descriptor
-                    ? await FileEntry.CheckAsync(http, descriptor, id, token.Parameter, _clients, _configuration, _readers) : 403;
+                    ? await FileEntry.CheckAsync(http, descriptor, id, token.Parameter, _clients, _configuration, _readers, transfer) : 403;
                 if (status != 200)
                 {
                     context.Result = status == 503 ? Unavailable() : new StatusCodeResult(status);

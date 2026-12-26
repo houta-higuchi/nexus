@@ -30,7 +30,7 @@ internal sealed class FileEntry : IFileEntry
     }
 
     internal static async Task<int> CheckAsync(HttpContext http, ControllerActionDescriptor action, Guid actor,
-        string token, IHttpClientFactory clients, IConfiguration settings, IEnumerable<IFileReadGrants> readers)
+        string token, IHttpClientFactory clients, IConfiguration settings, IEnumerable<IFileReadGrants> readers, bool transfer)
     {
         if (action.ControllerTypeInfo.AsType() == typeof(FileTaskController) &&
             action.MethodInfo.Name == nameof(FileTaskController.BatchAsync))
@@ -39,7 +39,7 @@ internal sealed class FileEntry : IFileEntry
             Bind(http, actor, "File.FileTask.Batch");
             return 200;
         }
-        if (settings["File:Authorization:Migration"] != "Transfer") return 403;
+        if (!transfer) return 403;
         var method = action.MethodInfo.Name;
         var controller = action.ControllerTypeInfo.AsType();
         string? operation = null;

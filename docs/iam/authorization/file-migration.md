@@ -1,6 +1,6 @@
 # File 存量入口切换与相容回退
 
-[工单 43](changes/0143-file-migration.md) 仅在 Testing 隔离环境演练。沿用 [File 资源规则暂缓决定](../../file/authorization/changes/0002-defer.md)。没有配置迁移批次的原部署保持原有行为，已接管的部署不得通过删除配置回退。
+[工单 43](changes/0143-file-migration.md) 仅在 Testing 隔离环境演练。沿用 [File 资源规则暂缓决定](../../file/authorization/changes/0002-defer.md)。[工单 44](changes/0144-retire-legacy.md) 将接管批次保存在 IAM 清单中。未迁移部署保留原有行为，已接管后删除授权配置会关闭受影响的入口。
 
 ## 发布前核对
 
@@ -10,12 +10,29 @@
 
 ## 分批启动
 
-在停止该隔离站点转发后，在网关及 File API 设置相同的 `File__Authorization__Migration` 并重启。配置只接受下列两个值。其他值或非 Testing 环境会阻止启动。先验证受保护的目标，再恢复相容的网关。
+以下步骤只适用于使用共享磁盘的 Testing 隔离副本。在前述比对、资源范围和管理员核对全部通过后执行。保留每个批次的审批依据和发布版本。
+
+1. 停止转发，暂停直接调用与 Worker，确认无遗留的不带发起证明的待执行任务。备份 File 数据库和存储。确认 API、Worker 的 `File__DiskRoot` 是同一个已挂载的绝对路径，目录由部署方控制。执行 `mkdir "${File__DiskRoot:?}/.nexus-file-cutover"` 一次。这个目录随原有存储保留，供没有站点会话的直接调用和 Worker 识别退役状态。禁止删除、切换或丢弃磁盘根目录。仅使用 S3 的部署没有这个前提，暂不接管。
+2. 使用仅能向应用 File、模块 FileCutover 发布的[发布者](registration.md)，向 `PUT /authorization/v1/applications/File/modules/FileCutover/manifest` 发布以下空清单。它不定义功能或新许可。示例中现有业务清单的目录版本为 r1，工作台接管后为 r2。按实际目录替换基线。
+3. 移除已停用的 `File__Authorization__Migration`，携带该设置的网关和 File API 拒绝启动。把返回的新目录版本固定到三端 `File__Authorization__Revision`，核对执行器后重启。先验证受保护的目标，再恢复相容的网关。升级工单 43 的隔离副本时，须在停止转发期间完成整个步骤，禁止只移除旧设置。
+
+```json
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "r1",
+  "resources": [],
+  "features": [],
+  "apis": []
+}
+```
+
+IAM 根据当前 FileCutover 发布记录从站点会话中移除旧工作台授权，返回 `File.Cutover.<批次>.<目录版本>`。标记只约束执行，不能授予工作台或业务权限。网关和 File API 每次重新读取受信会话，旧票据同样适用。版本缺失、未知批次或目标未就绪时拒绝。工作台展示资格取自当次决策。批次升级继续向同一模块发布，使用当前目录为基线。
 
 | 批次 | 功能要求 |
 | --- | --- |
-| Workbench | `GET /bff/user/workbench` 固定检查 `File.Workbench`，`/bff/user` 同步反映该结果。保留工单 41 已接管的批量提交。其他登录业务请求关闭。 |
-| Transfer | 继续校验工作台和批量提交。再按下表逐项接入已登记的传输、浏览、下载与批量任务状态。未接入的业务请求保持关闭。 |
+| Workbench · `1.0.0` 或相容回退 `1.0.1` | `GET /bff/user/workbench` 固定检查 `File.Workbench`，`/bff/user` 同步反映该结果。保留工单 41 已接管的批量提交。其他登录业务请求关闭。 |
+| Transfer · `2.0.0` | 继续校验工作台和批量提交。再按下表逐项接入已登记的传输、浏览、下载与批量任务状态。未接入的业务请求保持关闭。 |
 
 每个 HTTP 操作用下表的稳定操作作为 code 和 operation，声明 mode 为 feature、subjects 仅 user、uses 为空。通过 linkedFeatures 声明分别批准的功能。每个请求仍须有效的 File 站点会话。服务按实际控制器、方法和版本路由独立复核，伪造转发头或只携带旧准入不能取得权限。
 
@@ -31,6 +48,6 @@ File API 只接受一个 [IFileReadGrants](../../../aspnet-core/modules/file/src
 
 ## 撤权与回退
 
-停止受影响入口转发，保留最新授权、审计、任务和发起证明。对回退版本重新发布和比对，不回滚数据。原许可仍在而当前用户已撤权时，不得恢复原许可。Transfer 可退到保留当前工作台决策和批量授权的 Workbench，相应传输和读取入口关闭。目录不一致时停止访问，修复版本并核对当前权限后再恢复。不得切回只检查旧准入的二进制或使用旧报告证明当前授权。
+停止受影响入口转发，保留最新授权、审计、任务和发起证明。对回退版本重新发布和比对，不回滚数据。原许可仍在而当前用户已撤权时，不得恢复原许可。Transfer 可向同一模块发布 `1.0.1` 并同步三端目录版本，退到保留当前工作台决策和批量授权的 Workbench。传输和读取入口关闭。始终保留共享根目录下的退役标记。目录不一致时停止访问，修复版本并核对当前权限后再恢复。不得切回只检查旧准入的二进制或使用旧报告证明当前授权。
 
 在 aspnet-core 执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileMigrationTests|FullyQualifiedName~GrantComparisonTests|FullyQualifiedName~FileBatchAuthorizationTests'`，另用 File 集成工程的 DiskUploadTests 复核匿名边界。使用本机 Docker 临时实例，不需要生产连接串。

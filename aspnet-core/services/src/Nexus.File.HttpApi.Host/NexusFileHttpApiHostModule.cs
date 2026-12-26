@@ -1,3 +1,4 @@
+using Nexus.File.Permissions;
 using Nexus.File.Uploads;
 using Nexus.AspNetCore;
 using Nexus.Configuration.Nacos;
@@ -25,14 +26,15 @@ public class NexusFileHttpApiHostModule : AbpModule
     {
         var environment = context.Services.GetHostingEnvironment();
         var settings = context.Services.GetConfiguration();
-        var migration = settings["File:Authorization:Migration"];
-        if (migration != null && (!environment.IsEnvironment("Testing") ||
-            migration is not ("Workbench" or "Transfer")))
+        if (settings["File:Authorization:Migration"] != null)
+            throw new InvalidOperationException("File migration settings were retired. Publish FileCutover first.");
+        var retired = FileCutover.IsRetired(settings);
+        if (retired && !environment.IsEnvironment("Testing"))
             throw new InvalidOperationException("File migration requires an isolated Testing deployment");
         Configure<UploadOptions>(options =>
         {
-            options.NewFilesOnly = migration != null;
-            options.AsyncCompletion = migration == null && settings.GetValue<bool>("File:AsyncUploadCompletion");
+            options.NewFilesOnly = retired;
+            options.AsyncCompletion = !retired && settings.GetValue<bool>("File:AsyncUploadCompletion");
             options.AllowAnonymous =
                 (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
                 settings.GetValue<bool>("File:AllowAnonymousUpload");

@@ -46,7 +46,7 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
     internal async Task<IReadOnlySet<string>?> DecideAsync(Guid userId, OperationPermissionAttribute requirement,
         MethodInfo? contract, CancellationToken ct, Guid? organization, ExplanationTrace? trace, SimulationCandidate? candidate = null)
     {
-        if (!await roles.IsActiveAsync(userId, ct)) return null;
+        if (contract == null || !await roles.IsActiveAsync(userId, ct)) return null;
         // Explanations and both sides of a simulation observe the same database snapshot.
         var grants = trace == null ? await access.PermissionsAsync(userId, "IAM", ct) :
             ApplicationAccess.ForApplication("IAM", await roles.GrantsAsync(userId, "IAM", ct, cacheable: false));
@@ -76,16 +76,19 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             .SelectMany(m => m.Content.GetProperty("apis").EnumerateArray().Select(entry => (m.Module, m.Content, entry)))
             .SingleOrDefault(x => x.entry.GetProperty("code").GetString() == declaration.Code);
         var batch = profile ? IamMigration.Profiles : IamMigration.Management;
-        if ((profile || IamMigration.Required(declaration.Code).Length != 0) &&
-            active.Any(m => m.Module == batch) && moduleName != batch)
-            return null;
-        // Once any profile action is published, missing actions cannot fall back to full contacts or full writes.
-        if (profile && api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&
-            declaration.Code is "IAM.User.List" or "IAM.User.Update" &&
-            !active.Any(x => x.Effective().GetProperty("apis").EnumerateArray().Any(a =>
-                IsProfile(a.GetProperty("code").GetString())) ||
-                x.Retired?.Any(key => key.StartsWith("apis:") && IsProfile(key[5..])) == true))
+        var migrated = (profile || IamMigration.Manages(declaration.Code)) && active.Any(m => m.Module == batch);
+        if (migrated && moduleName != batch) return null;
+        if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+        {
+            // Only unregistered, pre-cutover contracts retain their original admission checks.
+            if (migrated || active.Any(x => x.Retired?.Contains("apis:" + declaration.Code) == true)) return null;
+            if (!profile) return IamMigration.Manages(declaration.Code) ? grants : null;
+            if (declaration.Code is not ("IAM.User.List" or "IAM.User.Update") ||
+                active.Any(x => x.Effective().GetProperty("apis").EnumerateArray().Any(a =>
+                    IsProfile(a.GetProperty("code").GetString())) ||
+                    x.Retired?.Any(key => key.StartsWith("apis:") && IsProfile(key[5..])) == true)) return null;
             return grants;
+        }
 
         static bool IsProfile(string? code) => code is "IAM.User.List" or "IAM.User.Get" or "IAM.User.Update";
 
@@ -93,7 +96,6 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         {
             if (organization.HasValue && !(await scoped.OrganizationsAsync(userId, ct)).ContainsKey(organization.Value))
                 return null;
-            if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined) return null;
             var primary = (await organizations.GetMembershipAsync(userId, ct)).PrimaryId;
             var hierarchy = await scoped.HierarchyAsync(ct);
             var context = new RowContext(userId, primary, hierarchy, clock);
@@ -122,11 +124,6 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
             return RowGrants.Create(userId, tenant.Id, organization, grants, module, api, declaration.Operation, uses,
                 sources, context, policies, limits, moduleName == IamMigration.Profiles);
         }
-        // Only original contracts remain available before the first cutover.
-        if (api.ValueKind == System.Text.Json.JsonValueKind.Undefined &&
-            IamMigration.Required(declaration.Code).Length > 0 &&
-            !active.Any(x => x.Retired?.Contains("apis:" + declaration.Code) == true))
-            return grants;
         var features = await roles.DirectFeaturesAsync(userId, "IAM", ct);
         if (!FeatureRule.Allows(api, declaration.Operation, features)) return null;
         grants.UnionWith(features.Select(feature => "IAM:" + feature));

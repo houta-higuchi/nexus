@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Nexus.File.Errors;
 using Nexus.File.Files;
 using Volo.Abp;
@@ -11,17 +12,20 @@ namespace Nexus.File.Permissions;
 
 internal sealed class FileEntryInterceptor : AbpInterceptor
 {
+    private readonly IConfiguration _settings;
     private readonly IFileEntry _entry;
     private readonly ICurrentUser _user;
 
-    public FileEntryInterceptor(IFileEntry entry, ICurrentUser user)
+    public FileEntryInterceptor(IFileEntry entry, ICurrentUser user, IConfiguration settings)
     {
+        _settings = settings;
         _entry = entry;
         _user = user;
     }
 
     public override Task InterceptAsync(IAbpMethodInvocation invocation)
     {
+        if (!FileCutover.IsRetired(_settings)) return invocation.ProceedAsync();
         var name = invocation.Method.Name;
         var operation = _entry.GetOperation();
         // Internal preview uses its own single-purpose ticket.

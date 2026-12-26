@@ -93,4 +93,4 @@ IAM 在 `Authorization__MachineExecutors` 下为 File 配置四类独立执行�
 
 Worker 需要且仅接受一个 [IFileBatchGrants](../../../aspnet-core/modules/file/src/Nexus.File.Application/Tasks/IFileBatchGrants.cs) 实现。在已核验的任务回调中，用真实发起人和完整请求解析明确许可，复制去重后的 ID 集合供本次执行使用。参数含目录、标签或筛选条件时，适配器必须确认整个操作均获准，缺少依据时返回 null。每次条件查询先按动作许可收窄，再排序并取页。显式 ID 和重试失败项进入单文件事务后先核对同一许可，原有行锁、状态检查和租约校验仍然适用。ID 范围只适用于明确授权且文件标识不可复用的场景。不能用目录、组织或其他可变归属预先计算一次 ID 来替代实际写入时的检查。
 
-仓库只在[隔离集成用例](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Tasks/FileBatchAuthorizationTests.cs)提供有限许可。没有审批通过的来源时，Worker 终止受控任务。不要在生产环境启用测试授权。首次接入须同步更新 API 和 Worker 二进制、核对目录版本，并处理无证明的旧任务。只有既未配置批量授权又未携带证明的旧任务保留原有流程。启用后无证明、关闭后仍有证明都不能走旧路径。
+仓库只在[隔离集成用例](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Tasks/FileBatchAuthorizationTests.cs)提供有限许可。没有审批通过的来源时，Worker 终止受控任务。不要在生产环境启用测试授权。首次接入须同步更新 API 和 Worker 二进制、核对目录版本，并处理无证明的旧任务。只有未配置批量授权、未携带证明且未[退役旧路径](file-migration.md#分批启动)的旧任务保留原有流程。已退役的隔离副本由 API 与 Worker 共享磁盘标记。缺配置、缺证明或无法核实范围时拒绝执行。

@@ -55,9 +55,6 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
         this.mapper = mapper;
     }
 
-    public Task RequireAsync(CancellationToken ct, params string[] operations) =>
-        CheckAsync(new OperationPermissionAttribute(operations), null, ct);
-
     public Task<IReadOnlySet<string>> RequireEndpointAsync(MethodInfo action, Guid? target, CancellationToken ct) =>
         CheckAsync(OperationPermissionAttribute.FindForImplementation<IApplicationService>(action), target, ct,
             OperationPermissionAttribute.FindContract<IApplicationService>(action));
@@ -125,10 +122,10 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
     }
 
     private async Task<IReadOnlySet<string>> CheckAsync(OperationPermissionAttribute? requirement, Guid? target,
-        CancellationToken ct, MethodInfo? contract = null, Guid? organization = null)
+        CancellationToken ct, MethodInfo? contract, Guid? organization = null)
     {
         var id = RequireActor();
-        if (requirement == null) throw new AbpAuthorizationException();
+        if (requirement == null || contract == null) throw new AbpAuthorizationException();
 
         var grants = await decisions.DecideAsync(id, requirement, contract, ct, organization);
         if (grants != null) return grants;
@@ -163,9 +160,37 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
             .Select(mapper.Map<BusinessApplication, ApplicationSummaryDto>).ToList();
     }
 
+    private static readonly Dictionary<string, OperationPermissionAttribute> Requirements =
+        typeof(IAdminAccess).Assembly.GetExportedTypes()
+            .Where(t => t.IsInterface && typeof(IApplicationService).IsAssignableFrom(t))
+            .SelectMany(t => t.GetMethods())
+            .Where(m => m.IsDefined(typeof(PermissionApiAttribute)))
+            .ToDictionary(m => m.GetCustomAttribute<PermissionApiAttribute>()!.Code,
+                m => m.GetCustomAttribute<OperationPermissionAttribute>()!, StringComparer.Ordinal);
+
+    internal static string[] Required(string code) =>
+        Requirements.TryGetValue(code, out var requirement) ? [.. requirement.Permissions] : [];
+
     public async Task<HashSet<string>> PermissionsAsync(Guid userId, string code, CancellationToken ct = default)
     {
         var grants = await access.PermissionsAsync(userId, code, ct);
+        if (code == "File" && grants.Contains("File.Access"))
+        {
+            var published = await manifests.CurrentAsync(code, ct);
+            if (published.SingleOrDefault(m => m.Module == "FileCutover") is { } cutover)
+            {
+                // This is a deployment constraint. It never grants an operation.
+                grants.Remove(ApplicationGrants.FileWorkbench);
+                var batch = cutover.ModuleVersion switch
+                {
+                    "1.0.0" or "1.0.1" => "Workbench",
+                    "2.0.0" => "Transfer",
+                    _ => "Closed"
+                };
+                grants.Add($"File.Cutover.{batch}.{PermissionManifest.CatalogRevision(published)}");
+            }
+            return grants;
+        }
         if (code != "IAM" || !grants.Contains("IAM.Access")) return grants;
         foreach (var manifest in (await manifests.CurrentAsync(code, ct)).Where(IamMigration.IsActive))
         {
@@ -176,8 +201,8 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
             foreach (var api in manifest.Effective().GetProperty("apis").EnumerateArray())
             {
                 var operation = api.GetProperty("operation").GetString()!;
-                var required = profiles ? new[] { ApplicationGrants.Users } : IamMigration.Required(operation);
-                if (required.Length > 0 && required.All(grants.Contains) && FeatureRule.Allows(api, operation, features))
+                if (Requirements.TryGetValue(operation, out var requirement) &&
+                    requirement.IsGranted(grants) && FeatureRule.Allows(api, operation, features))
                     grants.Add(operation);
             }
         }
