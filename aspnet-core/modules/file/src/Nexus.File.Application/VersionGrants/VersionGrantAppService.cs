@@ -103,7 +103,7 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
                 preview.EnumerateArray().Any(value => value.GetString() == code);
             foreach (var range in settings.GetSection("File:Authorization:ServiceGrantAdministrators").GetChildren())
             {
-                if (range["Scope"] != "global" || range["OrganizationId"] != null || range["Principal"] != "online" ||
+                if (range["Scope"] != "global" || range["OrganizationId"] != null || range["Principal"] is not ("online" or "worker") ||
                     !Guid.TryParseExact(range["FileId"], "D", out var f) || file != f ||
                     !Guid.TryParseExact(range["RoleId"], "D", out var r) || r != row.GetProperty("roleId").GetGuid()) continue;
                 Guid? version = null;
@@ -115,7 +115,7 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
                 else if (range["VersionScope"] != "wholeFile" || range["VersionId"] != null) continue;
                 foreach (var purpose in range.GetSection("Purposes").GetChildren())
                     if (purpose.Value == "qa")
-                        yield return (version, "online", purpose.Value, Hint("File.VersionGrant.GrantService"),
+                        yield return (version, range["Principal"]!, purpose.Value, Hint("File.VersionGrant.GrantService"),
                             Hint("File.VersionGrant.RevokeService"));
             }
         }

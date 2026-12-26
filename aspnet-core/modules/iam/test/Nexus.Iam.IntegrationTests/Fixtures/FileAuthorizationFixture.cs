@@ -79,6 +79,8 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
 
     public Task GrantAsync(params string[] features) => PermitAsync(admin, role, "File", features);
 
+    internal Action<IServiceCollection>? ConfigureIam;
+
     public Task StartAsync(params string[] features) => StartAsync(false, features);
 
     public async Task StartAsync(bool rehearsal, params string[] features)
@@ -136,7 +138,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
             Route("File.Version.DownloadVersion", "GET", "/api/file/files/{fileId:guid}/versions/{versionId:guid}/download", "Download");
             Route("File.Workbench", "GET", "/bff/user/workbench", "Workbench");
         }
-        await iam.StartAsync();
+        await iam.StartAsync(configureApi: ConfigureIam);
         admin = (await iam.LoginAsync("admin", iam.Settings["AdminPassword"], newPassword: "New!" + Guid.NewGuid())).Api;
         using var publisher = ManifestTests.Publisher(iam, "release", "Batch", "File");
         (await publisher.PutAsJsonAsync("/authorization/v1/applications/File/modules/Batch/manifest", new

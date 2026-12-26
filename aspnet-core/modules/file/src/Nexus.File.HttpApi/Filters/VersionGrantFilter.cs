@@ -92,7 +92,7 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                 {
                     var fixedVersion = value.GetProperty("versionScope").GetString() == "fixed";
                     if (value.EnumerateObject().Count() != (fixedVersion ? 5 : 4) ||
-                        value.GetProperty("roleId").GetGuid() == Guid.Empty || value.GetProperty("principal").GetString() != "online" ||
+                        value.GetProperty("roleId").GetGuid() == Guid.Empty || value.GetProperty("principal").GetString() is not ("online" or "worker") ||
                         value.GetProperty("purpose").GetString() != "qa" ||
                         (fixedVersion ? value.GetProperty("versionId").GetGuid() == Guid.Empty :
                             value.GetProperty("versionScope").GetString() != "wholeFile")) throw new JsonException();

@@ -34,3 +34,9 @@
 ```
 
 对同一有效许可重复授权返回 204。撤销前从当前版本的 grant-sources 取得 principal=online 且 canRevoke=true 的原 grantId，只向专用撤销地址提交。停用调用机器后仍可撤销。撤销后重新授权生成新的 grantId。端点仅在执行时按最新决定写入，允许提示本身不授予权限。
+
+## 任务委派
+
+[后台任务](../../ai/assistant/file-jobs.md)复用以上三个 qa 读取和两项管理入口。另配 WorkerTarget、WorkerClientId、WorkerRoleId，分别固定任务目标执行器、独立 Worker 客户端和独占机器角色。服务管理范围另列 Principal=worker，仅限 qa。管理请求使用 principal=worker，人员和 online 的记录均不授予 Worker 许可。管理员可按原 grantId 撤回。
+
+Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从实际路径、查询和头构造含 taskId 的 call，使用 onBehalfTask 请求 [IAM 复核](../../iam/authorization/file-qa-jobs.md)。任务号缺失时只能按在线路径核验，不接受任务证明。核验通过后仍逐项检查用户和 worker 的同租户同版许可。任一方失权都不交付。

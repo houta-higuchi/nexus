@@ -67,7 +67,7 @@ public sealed class FileReadFilter : IAsyncActionFilter
             token.Contains(',') || request.Headers["X-Nexus-Upstream-Proof"].ToString() is not { Length: > 0 } proof ||
             proof.Contains(',') || request.Headers.ContainsKey("Cookie") ||
             request.Headers.ContainsKey("X-Nexus-Subject-Proof") || request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
-            request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Task-Proof") ||
+            request.Headers.ContainsKey("X-Nexus-Task-Actor") || request.Headers.ContainsKey("X-Nexus-Task-Proof") ||
             request.Headers.ContainsKey("X-Nexus-User") || request.Headers.ContainsKey("X-Nexus-Operation"))
         {
             Reject(401);
@@ -83,15 +83,25 @@ public sealed class FileReadFilter : IAsyncActionFilter
             Reject(400);
             return;
         }
-        if (settings["File:Authorization:OnlineTarget"] is not { Length: >= 32 } executor ||
+        var task = request.Headers.ContainsKey("X-Nexus-Task-Id");
+        Guid taskId = default;
+        if (task && (!Guid.TryParseExact(request.Headers["X-Nexus-Task-Id"], "D", out taskId) || taskId == Guid.Empty))
+        {
+            Reject(400);
+            return;
+        }
+        var prefix = task ? "File:Authorization:Worker" : "File:Authorization:Online";
+        if (settings[prefix + "Target"] is not { Length: >= 32 } executor ||
             settings["File:Authorization:Revision"] is not { Length: > 0 } revision ||
-            settings["File:Authorization:OnlineClientId"] is not { Length: > 0 } clientId ||
-            !Guid.TryParseExact(settings["File:Authorization:OnlineRoleId"], "D", out var role) || role == Guid.Empty)
+            settings[prefix + "ClientId"] is not { Length: > 0 } clientId ||
+            !Guid.TryParseExact(settings[prefix + "RoleId"], "D", out var role) || role == Guid.Empty)
         {
             Reject(503);
             return;
         }
-        var call = new { callId, fileId, versionId, purpose = "qa", requireCurrent = false };
+        var mode = task ? "onBehalfTask" : "delegated";
+        object call = task ? new { callId, taskId, fileId, versionId, purpose = "qa", requireCurrent = false }
+            : new { callId, fileId, versionId, purpose = "qa", requireCurrent = false };
         var entry = new { application = "File", api = operation, operation, revision };
         try
         {
@@ -102,7 +112,7 @@ public sealed class FileReadFilter : IAsyncActionFilter
             query.Headers.Add("X-Nexus-Upstream-Proof", proof);
             query.Content = JsonContent.Create(new
             {
-                schemaVersion = "1.0", stage = "service", mode = "delegated", entry, call, capabilities = new[] { "fileQaAssignment" }
+                schemaVersion = "1.0", stage = "service", mode, entry, call, capabilities = new[] { "fileQaAssignment" }
             });
             using var response = await client.SendAsync(query, ct);
             var result = await response.Content.ReadFromJsonAsync<JsonElement>(
@@ -117,7 +127,7 @@ public sealed class FileReadFilter : IAsyncActionFilter
             }
 
             if (result.EnumerateObject().Count() != 10 || result.GetProperty("schemaVersion").GetString() != "1.0" ||
-                result.GetProperty("stage").GetString() != "service" || result.GetProperty("mode").GetString() != "delegated" ||
+                result.GetProperty("stage").GetString() != "service" || result.GetProperty("mode").GetString() != mode ||
                 !JsonElement.DeepEquals(result.GetProperty("entry"), JsonSerializer.SerializeToElement(entry)) ||
                 !JsonElement.DeepEquals(result.GetProperty("call"), JsonSerializer.SerializeToElement(call)) ||
                 !Guid.TryParseExact(result.GetProperty("decisionId").GetString(), "N", out var d) || d == Guid.Empty ||

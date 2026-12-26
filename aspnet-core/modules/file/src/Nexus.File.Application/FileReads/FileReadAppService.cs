@@ -50,7 +50,7 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
         var subject = decision.GetProperty("subject");
         var service = decision.GetProperty("service");
         if (!await grants.ExistsAsync(file, version, false, ct) ||
-            !await AllowsAsync(subject, "user") || !await AllowsAsync(service, "online"))
+            !await AllowsAsync(subject, "user") || !await AllowsAsync(service, decision.GetProperty("mode").GetString() == "onBehalfTask" ? "worker" : "online"))
             throw new VersionGrantFailure(404);
         log.LogInformation("File qa authorized {Operation} {FileId} {VersionId} actor {Actor} machine {Machine} grants {GrantIds} chain {ChainId} decision {DecisionId} call {CallId}",
             operation, file, version, subject.GetProperty("subjectId").GetGuid(), service.GetProperty("subjectId").GetGuid(),
