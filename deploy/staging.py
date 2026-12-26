@@ -66,13 +66,27 @@ def current() -> str:
     return source
 
 
-def tip() -> str:
-    req = urllib.request.Request("https://api.github.com/repos/houta-higuchi/nexus/git/ref/heads/staging",
+def github(path: str) -> dict[str, Any]:
+    req = urllib.request.Request("https://api.github.com/repos/houta-higuchi/nexus/" + path,
                                  headers={"Cache-Control": "no-cache", "User-Agent": "nexus-staging"})
     with urllib.request.urlopen(req, timeout=20) as response:
-        result = json.load(response)
+        return dict(json.load(response))
+
+
+def docs_only(comparison: dict[str, Any]) -> bool:
+    files = comparison["files"]
+    return (comparison["status"] == "ahead" and 0 < len(files) < 300 and
+            all(name.lower().endswith((".md", ".excalidraw")) for row in files
+                for name in (row["filename"], row.get("previous_filename", row["filename"]))))
+
+
+def confirm_revision(source: str) -> None:
+    result = github("git/ref/heads/staging")
     require(result["ref"] == "refs/heads/staging" and result["object"]["type"] == "commit")
-    return str(result["object"]["sha"])
+    head = result["object"]["sha"]
+    require(re.fullmatch("[a-f0-9]{40}", head) is not None)
+    if source != head:
+        require(docs_only(github(f"compare/{source}...{head}")))
 
 
 def check_running(source: str) -> None:
@@ -82,6 +96,17 @@ def check_running(source: str) -> None:
         container = compose(APPS, "ps", "--status", "running", "-q", name).decode().strip()
         image = run("docker", "inspect", "--format", "{{.Image}}", container)
         require(image == run("docker", "image", "inspect", "--format", "{{.Id}}", service["image"]))
+        if name in ("iam-api", "file-api"):
+            address = run("docker", "inspect", "--format",
+                          '{{(index .NetworkSettings.Networks "nexus-apps_backend").IPAddress}}', container)
+            endpoint = "/api/iam/users" if name == "iam-api" else "/api/file/files"
+            args = ["curl", "-qsS", "--max-time", "10", "--retry", "8", "--retry-delay", "2",
+                    "--retry-connrefused", "--cacert", str(CERTS / "trust.pem"), "--resolve",
+                    name + ":8443:" + address.decode().strip()]
+            url = "https://" + name + ":8443"
+            require(run(*args, "-o", "/dev/null", "-w", "%{http_code}", url + endpoint) == b"401")
+            if name == "file-api":
+                require(run(*args, url + "/health") == b"Healthy")
         if name in PROJECT:
             require(service["image"] == "nexus/" + PROJECT[name].lower() + ":" + source)
     for site, name in SITES.items():
@@ -126,7 +151,8 @@ def deliver(stream: BinaryIO) -> str:
     require(shutil.disk_usage(ROOT).free > 10 * 1024**3 + 4 * size)
     archive = RELEASES / "staging.tar.gz"
     try:
-        with archive.open("wb") as f:
+        archive.unlink(missing_ok=True)
+        with archive.open("xb") as f:
             remaining = size
             while remaining:
                 data = stream.read(min(1024 ** 2, remaining))
@@ -135,7 +161,7 @@ def deliver(stream: BinaryIO) -> str:
                 f.write(data)
                 remaining -= len(data)
         require(not stream.read(1))
-        require(source == tip())
+        confirm_revision(source)
         import_candidate({"source": source, "sha": sha, "signature": signature}, staging=True)
     finally:
         archive.unlink(missing_ok=True)
@@ -146,7 +172,7 @@ def deliver(stream: BinaryIO) -> str:
     request = {"migrations": info["migrations"], "images": json.loads((CONFIG / "staging-images.json").read_text())}
     for app in ("iam", "file"):
         require(not pending(request, app))
-    require(source == tip())
+    confirm_revision(source)
     if current() != source:
         switch(source, proposed(APPS.read_bytes(), release, images))
     else:

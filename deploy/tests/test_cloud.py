@@ -264,3 +264,33 @@ class CloudTests(unittest.TestCase):
                 self.assertEqual("a"*40, staging.current())
                 self.assertFalse((root/"pending").exists())
                 apply.assert_called_with("a"*40, b"original")
+
+    def test_docker_import_requires_exact_tags_configs_and_layers(self):
+        from cloud_receive import validate_manifest
+        from cloud_apps import PROJECT
+        import copy
+        source = "f"*40
+        configs = {name: "sha256:" + str(i)*64
+                   for i, name in enumerate(sorted(set(PROJECT.values()) | {"Nexus.DbMigrator"}), 1)}
+        release = {"source": source, "configs": configs}
+        manifest = [{"Config": digest[7:], "RepoTags": ["nexus/"+name.lower()+":"+source],
+                     "Layers": ["a"*64]} for name, digest in configs.items()]
+        names = {"a"*64} | {v[7:] for v in configs.values()}
+        validate_manifest(manifest, release, names)
+        for row in ({"Config": "e"*64}, {"RepoTags": ["nexus/a:old"]},
+                    {"RepoTags": manifest[1]["RepoTags"]}, {"Layers": ["../escape"]}):
+            bad = copy.deepcopy(manifest)
+            bad[0].update(row)
+            with self.assertRaises(ValueError):
+                validate_manifest(bad, release, names)
+        with self.assertRaises(ValueError):
+            validate_manifest(manifest + [manifest[0]], release, names)
+
+    def test_only_docs_can_overtake_a_verified_code_release(self):
+        from staging import docs_only
+        comparison = {"status": "ahead", "files": [{"filename": "new.md"}]}
+        self.assertTrue(docs_only(comparison))
+        for row in [{"filename": "old.py"}, {"filename": "new.md", "previous_filename": "old.py"}]:
+            self.assertFalse(docs_only({**comparison, "files": [row]}))
+        self.assertFalse(docs_only({**comparison, "status": "diverged"}))
+        self.assertFalse(docs_only({**comparison, "files": comparison["files"] * 300}))

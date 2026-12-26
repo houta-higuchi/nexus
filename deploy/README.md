@@ -67,8 +67,8 @@ python3 -m unittest discover -s deploy/tests -v
 
 - 仓库环境 staging 仅允许同名分支。环境密钥包括 NEXUS_HOST、NEXUS_PORT、NEXUS_HOST_KEY、NEXUS_DEPLOY_KEY、NEXUS_SIGNING_KEY。保留主机指纹校验，不使用安装或日常运维身份。不要在日志中输出密钥或接入信息。
 - B 使用[固定命令](staging_gate.py)限制已登记的本地出口和 GitHub Actions 地址段。仅允许 status 和 publish，不允许转发或执行任意命令。初次安装在受信工作站设置 NEXUS_ACCESS_ROOT 后运行 `python3 -B deploy/staging_setup.py`。入口代码和来源按安装时版本固定，后续变更需单独复核。云主机不直接执行仓库中提交的宿主机脚本。
-- [接收服务](staging.py)使用本地套接字和发布锁，校验签名、分支、制品和两库迁移记录。只更换应用镜像和站点文件，不自动迁移数据库。它检查七个容器镜像和三个首页，失败时尝试恢复旧版应用配置并复查。原配置留在服务器受限目录，不写入 Actions。自动更新期间单副本可能短暂不可用。
-- 排查时核对 GitHub Actions 的 verify 和 deploy 步骤及环境记录。使用安装权限可在 B 查看 nexus-staging.socket 和 nexus-staging@ 实例状态。先核对当前分支、迁移记录和活动版本再决定重试。服务返回与本次提交一致的 active 回执并二次查询通过，才算完成服务器发布。
+- [接收服务](staging.py)使用本地套接字和发布锁，校验签名、分支、制品和两库迁移记录。只更换应用镜像和站点文件，不自动迁移数据库。它检查七个容器镜像、三个首页、授权边界和 File 健康接口，失败时尝试恢复旧版应用配置并复查。原配置留在服务器受限目录，不写入 Actions。自动更新期间单副本可能短暂不可用。
+- 排查时核对 GitHub Actions 的 verify 和 deploy 步骤及环境记录。使用安装权限可在 B 查看 nexus-staging.socket 和 nexus-staging@ 实例状态。先核对当前分支、迁移记录和活动版本再决定重试。已导入的同一提交不允许替换归档。网络故障或切换失败后只重试原运行的 deploy 作业以复用原制品，重新构建可能产生不同的压缩包摘要。仅当后续提交全为文档变更且比较结果完整时，允许前一个已经验证的代码版本继续交付。服务返回与本次提交一致的 active 回执并二次查询通过，才算完成服务器发布。
 
 CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 

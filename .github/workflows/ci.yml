@@ -126,12 +126,10 @@ jobs:
       - name: Check the exact revision and package
         working-directory: candidate
         env:
-          GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ needs.verify.outputs.source }}
         run: |
           set -euo pipefail
           test "$(cat commit)" = "$SOURCE"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/staging" --jq .object.sha)" = "$SOURCE"
           test "$(sha256sum delivery.tar.gz)" = "$(cat SHA256SUMS)"
           jq -e 'type == "object" and length == 9' built.json >/dev/null
       - name: Sign, activate and confirm the running release

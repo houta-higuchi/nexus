@@ -73,6 +73,23 @@ def verify_staged(release: Path, *, staging: bool = False) -> dict[str, Any]:
     return info
 
 
+def validate_manifest(rows: list[dict[str, Any]], release: dict[str, Any], blobs: set[str]) -> None:
+    from cloud_apps import PROJECT
+    configs = release["configs"]
+    require(set(configs) == set(PROJECT.values()) | {"Nexus.DbMigrator"})
+    expected = {"nexus/" + name.lower() + ":" + release["source"]: digest
+                for name, digest in configs.items()}
+    require(len(rows) == len(expected))
+    used = set()
+    for row in rows:
+        require(set(row) == {"Config", "RepoTags", "Layers"})
+        [tag] = row["RepoTags"]
+        require(tag in expected and expected.pop(tag) == "sha256:" + row["Config"])
+        require(isinstance(row["Layers"], list) and bool(row["Layers"]))
+        used.update([row["Config"], *row["Layers"]])
+    require(not expected and used == blobs)
+
+
 def receive(request: dict[str, Any]) -> None:
     with (ROOT / "releases/.receive-lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -107,12 +124,17 @@ def import_candidate(request: dict[str, Any], *, staging: bool = False) -> None:
             "-in", str(message), "-sigfile", str(signature))
         print("stage=verify", flush=True)
         with tarfile.open(archive, "r:gz") as tar:
+            seen: set[str] = set()
             for entry in tar:
+                require(entry.name not in seen and not entry.issparse())
+                seen.add(entry.name)
                 require(entry.isfile() and re.fullmatch(r"[a-f0-9]{64}|(manifest|release)[.]json|(sso|iam-admin|file-admin)[.]tar", entry.name) is not None)
-                if entry.name.endswith(".tar") or entry.name == "release.json":
+                if entry.name.endswith(".tar") or entry.name.endswith(".json"):
                     tar.extract(entry, work, filter="data")
         release = json.loads((Path(work) / "release.json").read_bytes())
         require(release["source"] == source and len(release["configs"]) == 6)
+        validate_manifest(json.loads((Path(work) / "manifest.json").read_bytes()), release,
+                          {name for name in seen if re.fullmatch("[a-f0-9]{64}", name)})
         for site in ("sso", "iam-admin", "file-admin"):
             path = Path(work) / (site + ".tar")
             require("sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() == release["components"][site])

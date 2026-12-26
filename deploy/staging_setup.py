@@ -61,8 +61,17 @@ directory(home / ".ssh", 0o755)
 restricted_account(name, home)
 lib = Path("/usr/local/lib/nexus-staging")
 directory(lib)
+previous = {'staging.py': '4c06a0cb935c14ea5c93d9219ff00404e5be0120025a8c5c68769e4877ed1d4b', 'cloud_receive.py': '31478c8b45cc8c93633dd77137def9527f25e5029eebb185b7cca3d30b93f01a'}
 for filename, data in files.items():
-    fixed(lib / filename, data.encode())
+    path = lib / filename
+    if filename in previous and path.exists() and path.read_bytes() != data.encode():
+        old = path.read_bytes()
+        require(hashlib.sha256(old).hexdigest() == previous[filename])
+        fixed(path, old)
+        staged = path.with_suffix(".new")
+        fixed(staged, data.encode())
+        staged.replace(path)
+    fixed(path, data.encode())
 fixed(Path("/usr/local/bin/nexus-staging-gate"), gate.encode(), 0o755)
 fixed(ROOT / "certificates/staging.pub", signing.encode())
 fixed(ROOT / "config/staging-images.json", images.encode())
