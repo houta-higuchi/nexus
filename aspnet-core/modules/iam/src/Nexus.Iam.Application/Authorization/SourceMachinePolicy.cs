@@ -129,7 +129,9 @@ public sealed class SourceMachinePolicy : ISourceMachinePolicy, ITransientDepend
         var catalog = await manifests.CurrentAsync(application, ct);
         if (PermissionManifest.CatalogRevision(catalog) != revision) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var rows = new List<JsonElement>();
-        if (catalog.SingleOrDefault(m => m.Module == jobs)?.Effective() is { } admission &&
+        if ((application, operation) is (("File", "FileSource.Send") or
+                ("Assistant", "Knowledge.Consume" or "Knowledge.Reconcile")) &&
+            catalog.SingleOrDefault(m => m.Module == jobs)?.Effective() is { } admission &&
             catalog.SingleOrDefault(m => m.Module == module)?.Effective() is { } data &&
             Approved(dispatch ? "file-source-jobs" : "knowledge-jobs", admission, task).ValueKind == JsonValueKind.Object &&
             Approved(dispatch ? "file-source" : "knowledge-sync", data, operation) is { ValueKind: JsonValueKind.Object } api &&
@@ -139,7 +141,9 @@ public sealed class SourceMachinePolicy : ISourceMachinePolicy, ITransientDepend
             machine.Identity.Kind == "service" && machine.Roles.Count == 1)
         {
             var role = machine.Roles.Single();
-            if (role.Features.ToHashSet().SetEquals([task, operation]) && Allows(role, api) &&
+            if (role.Features.Contains(task) && role.Features.All(code => code == task || code == operation ||
+                    !dispatch && code is "Knowledge.Consume" or "Knowledge.Reconcile") &&
+                Allows(role, api) &&
                 await identities.IsDedicatedAsync(role.RoleId, actor, ct))
             {
                 var use = api.GetProperty("uses")[0];

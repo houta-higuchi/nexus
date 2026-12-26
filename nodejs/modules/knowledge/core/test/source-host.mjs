@@ -5,7 +5,7 @@ import { openSourceConsumer } from '@nexus/knowledge-core';
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const receive = async () => JSON.parse((await lines.next()).value);
 const send = frame => process.stdout.write(JSON.stringify(frame) + '\n');
-const { database, config } = await receive();
+const { database, config, command } = await receive();
 const consumer = openSourceConsumer(database, config, async request => {
   send({
     url: request.url, method: request.method, headers: Object.fromEntries(request.headers),
@@ -17,7 +17,27 @@ const consumer = openSourceConsumer(database, config, async request => {
 });
 try {
   await consumer.migrate();
-  send({ result: await consumer.consume() });
+  if (command === 'resolve') {
+    const versions = await consumer.resolve('history', {
+      allowsBase: async id => id === 'history',
+      async allowsVersion(fileId, versionId) {
+        send({ fileId, versionId });
+        return (await receive()).allowed;
+      },
+    });
+    send({ result: versions ? { status: 'ready', versions } : { status: 'paused' } });
+  } else if (command === 'periodic') {
+    const result = await new Promise((resolve, reject) => {
+      const stop = consumer.schedule(10, value => {
+        stop();
+        if (value) resolve(value);
+        else reject(Error('periodic'));
+      });
+    });
+    send({ result });
+  } else {
+    send({ result: command === 'start' ? await consumer.start() : await consumer.consume() });
+  }
 } catch (failure) {
   // Only stage and code, never token-bearing requests, connection strings or response bodies.
   const position = failure.stack?.split('\n').slice(1).find(line => line.includes('/knowledge/core/'));

@@ -224,4 +224,4 @@ NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests
 NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~SourceEventTests
 ```
 
-完整验收必须开启上述开关。关闭时只验证 .NET 端。Node 进程经匿名管道调用 AuthServer、IAM 与 File TestServer，直接连接隔离 RabbitMQ 和 Knowledge 数据库。测试覆盖 [File 订阅](../../../../../docs/file/authorization/source-events.md)和[消费](../../../../../docs/ai/knowledge/design.md#隔离来源事件消费)。不接入企业资料或生产网络。
+完整验收必须开启上述开关。关闭时只验证 .NET 端。Node 进程经匿名管道调用 AuthServer、IAM 与 File TestServer，直接连接隔离 RabbitMQ 和 Knowledge 数据库。测试覆盖 [File 订阅](../../../../../docs/file/authorization/source-events.md)和[消费与完整对账](../../../../../docs/ai/knowledge/design.md#隔离来源事件消费)。在 File 中用原始样本建立 101 个获准文件，注入第二页不可用、页间换版和末页后权限变化，分别使用用户 QA 许可与独立索引许可核对版本。不接入企业资料或生产网络。

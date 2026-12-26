@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.File.Files;
+using Nexus.File.VersionGrants;
 using Volo.Abp.Uow;
 
 namespace Nexus.File.IntegrationTests.Fixtures;
@@ -23,6 +24,39 @@ internal static class VersionPublication
                 current.OriginalFileName, current.ContentType, null, default);
             await unit.CompleteAsync();
             return revision.Id;
+        }
+    }
+
+    // Seed an approved second page in File itself. All observations go through HTTP.
+    internal static async Task CopyPageAsync(IServiceScope scope, Guid sample, Guid role)
+    {
+        using (scope)
+        {
+            var services = scope.ServiceProvider;
+            using var unit = services.GetRequiredService<IUnitOfWorkManager>().Begin(isTransactional: true);
+            var versions = services.GetRequiredService<VersionManager>();
+            var grants = services.GetRequiredService<IVersionGrantRepository>();
+            var actor = Guid.NewGuid();
+            for (var i = 0; i < 100; i++)
+            {
+                var copy = await versions.CopyAsync(sample, default);
+                await grants.GrantAsync(new VersionGrant(Guid.NewGuid(), copy.Id, copy.CurrentVersionId,
+                    role, null, "index", actor, DateTime.UtcNow), default);
+            }
+            await unit.CompleteAsync();
+        }
+    }
+
+    internal static async Task RecycleAsync(IServiceScope scope, Guid file, bool restore)
+    {
+        using (scope)
+        {
+            var services = scope.ServiceProvider;
+            using var unit = services.GetRequiredService<IUnitOfWorkManager>().Begin(isTransactional: true);
+            var bin = services.GetRequiredService<IRecycleRepository>();
+            if (restore) await bin.RestoreAsync(file, default);
+            else await bin.DeleteAsync(file, null, DateTime.UtcNow, default);
+            await unit.CompleteAsync();
         }
     }
 }

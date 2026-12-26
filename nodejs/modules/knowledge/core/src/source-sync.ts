@@ -48,17 +48,9 @@ export function createSourceSync(source: {
   }
 
   function schedule(intervalMs: number, onFailure: () => void) {
-    if (!Number.isSafeInteger(intervalMs) || intervalMs < 1 || intervalMs > 2_147_483_647) {
-      throw new RangeError('对账间隔无效');
-    }
-    let stopped = false;
-    let timer = setTimeout(tick, intervalMs);
-    async function tick() {
-      try { await reconcile(); }
-      catch { onFailure(); }
-      finally { if (!stopped) timer = setTimeout(tick, intervalMs); }
-    }
-    return () => { stopped = true; clearTimeout(timer); };
+    return scheduleReconciliation(intervalMs, reconcile, result => {
+      if (result === undefined) onFailure();
+    });
   }
 
   const directory = createKnowledgeDirectory(() => ({
@@ -71,4 +63,19 @@ export function createSourceSync(source: {
     return members?.find(file => file.fileId === fileId && file.versionId === current);
   }
   return { directory: { ...directory, latest }, notify, reconcile, schedule };
+}
+
+export function scheduleReconciliation<T>(intervalMs: number, reconcile: () => Promise<T>,
+                                           done: (result?: T) => void) {
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1 || intervalMs > 2_147_483_647) {
+    throw new RangeError('对账间隔无效');
+  }
+  let stopped = false;
+  let timer = setTimeout(tick, intervalMs);
+  async function tick() {
+    const result = await reconcile().catch(() => undefined);
+    try { done(result); }
+    finally { if (!stopped) timer = setTimeout(tick, intervalMs); }
+  }
+  return () => { stopped = true; clearTimeout(timer); };
 }

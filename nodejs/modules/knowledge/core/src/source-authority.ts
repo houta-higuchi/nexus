@@ -13,9 +13,11 @@ export interface SourceAccess {
   revision: string;
   admission: string;
   data: string;
+  reconcileData: string;
   worker: Machine;
   index: Machine;
 }
+type Operation = 'Knowledge.Consume' | 'Knowledge.Reconcile';
 type Revision = { revision: number; authorizationVersion: string };
 
 function valid(ok: unknown): asserts ok {
@@ -41,13 +43,14 @@ function checkMember(file: KnowledgeFile) {
 
 export function sourceAuthority(config: SourceAccess, send: (r: Request) => Promise<Response>) {
   const { issuer, authority, origin, revision, scopeId, index, worker } = config;
+  const credentials = [config.admission, config.data, config.reconcileData, index.secret, worker.secret];
   if (![issuer, authority, origin].every(value => {
     const url = URL.parse(value);
     return url && url.protocol === 'https:' && url.href === url.origin + '/';
   }) || !uuid(scopeId) || !nonempty(config.tenant) || !nonempty(revision) ||
     !nonempty(index.clientId) || !nonempty(worker.clientId) || index.clientId === worker.clientId ||
-    new Set([config.admission, config.data, index.secret, worker.secret]).size !== 4 ||
-    ![config.admission, config.data, index.secret, worker.secret].every(v => nonempty(v) && v.length >= 32)) {
+    new Set(credentials).size !== credentials.length ||
+    !credentials.every(v => nonempty(v) && v.length >= 32)) {
     throw Error('来源绑定无效');
   }
   const taskToken = machineToken({ origin: issuer, ...worker, targetApplication: 'Assistant' }, send);
@@ -66,7 +69,7 @@ export function sourceAuthority(config: SourceAccess, send: (r: Request) => Prom
     return { json: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)), headers: response.headers };
   }
 
-  async function authorize(taskId: string, signal: AbortSignal) {
+  async function authorize(taskId: string, signal: AbortSignal, operation: Operation) {
     const application = 'Assistant';
     const common = { schemaVersion: '1.0', mode: 'machine', stage: 'task' };
     const task = 'Knowledge.Sync';
@@ -80,10 +83,10 @@ export function sourceAuthority(config: SourceAccess, send: (r: Request) => Prom
         schemaVersion: '1.0', stage: 'task', api: task, operation: task, revision,
         decisionId: json.decisionId, snapshot: json.snapshot, plans: [],
       }));
-    const operation = 'Knowledge.Consume';
     const entry = { application, api: operation, operation, revision };
     const { json: decision } = await call(new URL('/authorization/v1/file-qa-decisions', authority),
-      config.data, signal, { ...common, entry, taskId, capabilities: ['fileQaAssignment'] }, proof);
+      operation === 'Knowledge.Consume' ? config.data : config.reconcileData, signal,
+      { ...common, entry, taskId, capabilities: ['fileQaAssignment'] }, proof);
     const { decisionId, snapshot, subject } = decision;
     const { sourceId, roleId } = subject.assignments[0];
     const fields = Object.fromEntries(['scopeId', 'revision', 'members'].map(key =>
@@ -128,8 +131,8 @@ export function sourceAuthority(config: SourceAccess, send: (r: Request) => Prom
     }
     return { current, read };
   }
-  return async (taskId: string, signal: AbortSignal) => {
-    await authorize(taskId, signal);
+  return async (taskId: string, signal: AbortSignal, operation: Operation) => {
+    await authorize(taskId, signal, operation);
     return session(await indexToken(signal), signal);
   };
 }
