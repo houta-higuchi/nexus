@@ -10,6 +10,7 @@
 
 | 入口 | 操作 | 用途 |
 | --- | --- | --- |
+| GET /conversations?q= | FileQa.Search | 仅检索本人获准的普通文件会话，按最近活动倒序返回标题、命中片段与分支 |
 | GET /conversations/{conversationId} | FileQa.Read | 复核选择与历史，响应头 X-Nexus-Actions 给出逗号分隔的提示，实际操作重新鉴权 |
 | DELETE /conversations/{conversationId} | FileQa.Delete | 删除本人非活动会话或结束临时会话，成功 204，活跃任务冲突 409 |
 | POST /conversations/{conversationId}/messages | FileQa.Ask | intent 为 ask，新增、编辑或追问，scope 只接受与持久绑定完全一致的 selectedOnly 和有序双 ID |
@@ -23,6 +24,14 @@
 | GET /runs/{runId}/evidence/{evidenceId}/preview | FileQa.Preview | 读取本人采纳的同版证据原始行，另核对 FileQa.Evidence 和 File 的问答及预览资格 |
 
 受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Expand、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
+
+## 文件历史和撤权
+
+获准 [FileQa.Search](../../iam/authorization/file-qa-online.md#本人文件历史搜索) 后，用户可从文件会话打开「历史会话」。只接受单个可选 q，最多 128 个字符。空白显示已提问的普通会话。按问题及已核验回答的字面子串查找，标题取首问前 40 个字符，命中摘要最多在关键词两侧各保留 24 个字符。跳转到包含命中轮次的最近分支。不提供置顶、归档、重命名或临时会话检索。
+
+每次查询先按租户、本人、助手和应用筛选，再逐版向 File 核验 qa。所有轮次和派生回答只能沿用该会话的整组固定选择。任何一版撤权时，无法独立分离的整组结果一并隐藏，其他独立会话仍按各自版本核验。授权服务不可用时请求失败，不复用旧结果。搜索只读受限执行快照的事实和说明，不读证据簿或追加原文，不持久化标题、派生摘要、检索结果或授权决定。另询最新版的回答只有在完成首次合规交付后才进入搜索，检索时按交付的固定版复核。启动迁移为 assistant.file_runs 增加 updated_at，记录提交与终态时间。旧记录用启动签发时间近似排序。
+
+打开会话、切换分支、重生成、快照、引用和回放各自复核。回放按同一执行和同一组来源核验后在一次响应内返回水位之后的帧，重连重新鉴权。浏览器在搜索或关闭对话框时丢弃先前结果，进入浏览器往返缓存时清空原视图，恢复时重新加载。断流重同步时先清空旧帧，不能确认问答许可时移除原会话视图。仅撤销预览时保留合法的事实、摘要和结构定位。回退先停用 Search 并撤回专属授权，保留既有会话、计量和审计记录。
 
 ## 重新生成与重新分析
 

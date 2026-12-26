@@ -303,3 +303,72 @@ test('文件换版停止轮询并提示重查，不展示过期回答', async t 
   await page.getByText(/请重新查询/).waitFor({ timeout: 6000 });
   assert.doesNotMatch(await page.locator('body').innerText(), /75℃|正在解析资料/);
 });
+
+test('搜索仅显示当前允许的文件分支，重开后丢弃缓存，换分支先核验', async t => {
+  const original = { ...snapshot, text, scope };
+  const derived = { ...original, runId: crypto.randomUUID(), outputMessageId: crypto.randomUUID() };
+  const page = await open(t, { actions: 'FileQa.Search', turns: [original, derived] });
+  const history = page.getByRole('button', { name: '历史会话' });
+  assert.equal(await history.count(), 1);
+  const dialog = page.getByRole('dialog', { name: '历史会话' });
+  let rows = [{ conversationId, branch: derived.runId, title: text, snippet: fact.text, updatedAt: Date.now(),
+    pinned: false, archived: false }];
+  await page.route('**/api/ai/file-qa/conversations?*', route => {
+    assert.equal(new URL(route.request().url()).searchParams.size, 1);
+    return route.fulfill({ json: rows });
+  });
+  await history.click();
+  const link = dialog.getByRole('link');
+  assert.equal(await link.getAttribute('href'), '?fileConversation=' + conversationId + '&branch=' + derived.runId);
+  assert.equal(await dialog.getByText('重命名').count(), 0);
+  rows = [];
+  await dialog.getByLabel('搜索会话').fill('其他');
+  await dialog.getByText('没有找到相关会话').waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /75℃/);
+  await dialog.getByText('关闭').click();
+  await page.route('**' + conversation, route => route.fulfill({ status: 404, json: { code: 'NotFound' } }));
+  await page.getByLabel('会话分支').selectOption(original.runId);
+  await page.getByRole('alert').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /sample\.txt|75℃|E001/);
+});
+
+test('文件回放要求重新同步时先清除旧帧，快照拒绝后清空资料', async t => {
+  const page = await open(t, { actions: 'FileQa.Ask' });
+  await page.route('**' + conversation + '/messages', route => route.fulfill({ status: 202, json: answer }));
+  await page.route('**' + run + '/events', route => route.fulfill({
+    contentType: 'text/event-stream',
+    body: 'id: 1\nevent: answer\ndata: ' + JSON.stringify({ state: 'Running', segment: fact }) +
+      '\n\nevent: resync\ndata: {}\n\n',
+  }));
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**' + run, async route => {
+    await gate;
+    await route.fulfill({ status: 403, json: { code: 'Operation' } });
+  });
+  const input = page.getByLabel('输入问题');
+  await input.fill(text);
+  await Promise.all([page.waitForRequest('**' + run), input.press('Enter')]);
+  try {
+    assert.doesNotMatch(await page.locator('body').innerText(), /75℃/);
+  } finally {
+    release();
+  }
+  await page.getByRole('alert').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /sample\.txt|75℃|E001/);
+});
+
+test('从浏览器页面缓存返回时不能复用离开前的回答和搜索结果', async t => {
+  const page = await open(t, { actions: 'FileQa.Search', turns: [{ ...snapshot, text, scope }] });
+  await page.route('**/api/ai/file-qa/conversations?*', route => route.fulfill({
+    json: [{ conversationId, title: text, snippet: fact.text, updatedAt: Date.now(), pinned: false, archived: false }],
+  }));
+  await page.getByRole('button', { name: '历史会话' }).click();
+  await page.getByRole('link', { name: text }).waitFor();
+  await page.route('**' + conversation, route => route.fulfill({ status: 404, json: { code: 'NotFound' } }));
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  assert.doesNotMatch(await page.locator('body').innerText(), /sample\.txt|75℃|E001/);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await page.getByRole('alert').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /sample\.txt|75℃|E001/);
+});

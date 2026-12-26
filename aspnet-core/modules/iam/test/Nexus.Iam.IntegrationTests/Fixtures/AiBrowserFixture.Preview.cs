@@ -25,7 +25,9 @@ internal sealed partial class AiBrowserFixture
     public Task RestoreDownloadCallerAsync() =>
         PermitAsync(onlineRole, "File", ["QaMetadata", "QaCheck", "QaContent", "OriginalDownload"], true);
 
-    public async Task RevokeDownloadGrantAsync(Guid version)
+    public Task RevokeDownloadGrantAsync(Guid version) => RevokeManualGrantAsync(version, "download");
+
+    public async Task RevokeManualGrantAsync(Guid version, string purpose)
     {
         await using var author = await site.NewContextAsync();
         var page = await author.NewPageAsync();
@@ -37,17 +39,17 @@ internal sealed partial class AiBrowserFixture
             () => page.Locator("#password").PressAsync("Enter"), FileHome + "bff/user");
         Assert.Equal(200, profile.Status);
         var result = await page.EvaluateAsync<int>("""
-            async ([file, version]) => {
+            async ([file, version, purpose]) => {
                 const path = '/api/file/files/' + file;
                 const sources = await fetch(path + '/versions/' + version + '/grant-sources');
                 if (!sources.ok) return sources.status;
                 const grant = (await sources.json()).items.find(row =>
-                    row.purpose === 'download' && row.principal === 'user' && row.canRevoke);
+                    row.purpose === purpose && row.principal === 'user' && row.canRevoke);
                 if (!grant) return 0;
                 return (await fetch(path + '/grants/' + grant.grantId,
                     {method:'DELETE', headers:{'X-Nexus-CSRF':'1'}})).status;
             }
-            """, new[] { document.ToString(), version.ToString() });
+            """, new[] { document.ToString(), version.ToString(), purpose });
         Assert.Equal(204, result);
     }
 

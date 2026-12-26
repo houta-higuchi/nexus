@@ -24,6 +24,10 @@
       "name": "查看本人文件问答会话"
     },
     {
+      "code": "Assistant.FileQa.Search",
+      "name": "搜索本人文件问答会话"
+    },
+    {
       "code": "Assistant.FileQa.Ask",
       "name": "向所选文件提问"
     },
@@ -165,6 +169,36 @@
         },
         {
           "code": "conversationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "title",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "snippet",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "updatedAt",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "pinned",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "archived",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "branch",
           "type": "id",
           "classification": "controlled"
         },
@@ -582,6 +616,76 @@
               "permissions": []
             },
             "turns": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Search",
+      "name": "搜索本人文件问答会话",
+      "operation": "FileQa.Search",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Search",
+      "linkedFeatures": "Assistant.FileQa.Search",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/conversations"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "search",
+          "contributingFeatures": [
+            "Assistant.FileQa.Search"
+          ],
+          "fieldCeiling": {
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "title": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "text": {
+              "read": "hidden",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "snippet": {
+              "read": "plain",
+              "permissions": []
+            },
+            "updatedAt": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "pinned": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "archived": {
+              "read": "plain",
+              "permissions": []
+            },
+            "branch": {
               "read": "plain",
               "permissions": []
             }

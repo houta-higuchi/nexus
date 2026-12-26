@@ -325,3 +325,18 @@ python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.
 使用“等待与恢复”的环境，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileLatestBrowserTests`。运行 `python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py` 核对清单。
 
 [浏览器测试](Gateway/FileLatestBrowserTests.cs)从 File Admin 选择 V3。发布 V4 后在助手另询，等待真实执行器。保持部分回答未交付，在另一个任务即将请求模型出站许可时发布 V5。通过同源请求核对历史、事件、拒绝响应和未自动读取新版，并测试撤销当前版核验功能和目标响应缺字段。
+
+## 文件历史与回放撤权
+
+沿用[指定文本版本问答](#指定文本版本问答)的站点、Node、前端构建和隔离运行条件。在 aspnet-core 执行以下命令。
+
+```sh
+python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileHistoryBrowserTests
+```
+
+[真实站点用例](Gateway/FileHistoryBrowserTests.cs)使用以下夹具。每次运行新建站点、数据库、原件和浏览器上下文，不得跨测试复用令牌。
+
+- [StartFileHistoryAsync](Fixtures/AiBrowserFixture.Derivation.cs) 开启问答、派生、计量、搜索和行预览。RestrictHistoryReaderAsync 将 alice 改为仅能查看本人历史、搜索、快照、事件和引用的助手用户。UnavailableOperation 只在 IAM 请求入口注入某一操作的 503，恢复时设回 null。
+- [AskAsync 和 FetchAsync](Fixtures/FileHistoryRequests.cs) 从真实 File Admin 选版，返回会话路径。在已登录助手页面发起同源 fetch，指定预期状态、十进制回放水位或已序列化的 JSON 命令。先验证允许，再用同一路径检查拒绝和 [DirectAsync](Fixtures/AiBrowserFixture.cs) 服务直调。
+- [RevokeManualGrantAsync](Fixtures/AiBrowserFixture.Preview.cs) 使用独立管理账号从受控来源查到原版手册的用户整件授权，分别撤销 preview 或 qa。用另一份 pump.md 验证独立结果仍可访问。

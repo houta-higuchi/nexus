@@ -29,6 +29,9 @@ export const contracts = {
     fields: { fileId: write, conversationId: plain } },
   Ask: { resource: 'QaConversation', action: 'Create', purpose: 'ask',
     fields: { text: write, scope: write, editMessageId: write, parentMessageId: write, runId: plain, inputMessageId: plain } },
+  Search: local('search', { conversationId: plain, title: { read: 'plain', permissions: ['filter'] },
+    text: { read: 'hidden', permissions: ['filter'] }, snippet: plain, updatedAt: { read: 'plain', permissions: ['sort'] },
+    pinned: { read: 'plain', permissions: ['sort'] }, archived: plain, branch: plain }),
   Tasks: local('tasks', { runId: plain, conversationId: plain, text: plain, state: plain, unread: plain,
     retryable: plain, stage: plain, reason: plain, result: plain, createdAt: { read: 'hidden', permissions: ['sort'] } }),
   Ack: { resource: 'QaConversation', action: 'Edit', purpose: 'receipt', fields: { unread: write } },
@@ -152,7 +155,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     });
     routes.setErrorHandler((_, req, reply) => reply.code(400).send({ code: 'Request', correlationId: req.id }));
     const route = (url: string, routeAction: Action) => routes.route({
-      method: routeAction === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview', 'Download'].includes(routeAction) ? 'GET' : 'POST', url,
+      method: routeAction === 'Delete' ? 'DELETE' : ['Search', 'Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview', 'Download'].includes(routeAction) ? 'GET' : 'POST', url,
       exposeHeadRoute: false,
       async handler(req, reply) {
         reply.header('cache-control', 'no-store');
@@ -165,12 +168,16 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
         const { conversationId: id, runId, evidenceId } = req.params as Record<string, string>;
         const expectedUrl = url.replace(':conversationId', id ?? '').replace(':runId', runId ?? '')
           .replace(':evidenceId', evidenceId ?? '');
-        if (req.url !== expectedUrl || (action === 'Issue' ? !isFileLaunch(body) :
+        const { q = '' } = req.query as { q?: string };
+        const path = action === 'Search' ? req.url.split('?')[0] : req.url;
+        if (path !== expectedUrl || (action === 'Issue' ? !isFileLaunch(body) :
             action === 'Redeem' ? !fileUuid(body?.launchId) || !fileUuid(body.requestId) ||
               !Object.keys(body).every(k => ['launchId','requestId','temporary'].includes(k)) ||
               'temporary' in body && typeof body.temporary !== 'boolean' :
             action === 'Latest' ? !fileUuid(id) || !fileUuid(body?.requestId) || !fileUuid(body.fileId) ||
               Object.keys(body).length !== 2 :
+            action === 'Search' ? req.body !== undefined || !Object.keys(req.query as object).every(k => k === 'q') ||
+              typeof q !== 'string' || Array.from(q).length > 128 || q.includes('\0') :
             action === 'Tasks' ? req.body !== undefined :
             action === 'Cancel' ? !fileUuid(runId) || !fileUuid(body?.requestId) || Object.keys(body).length !== 2 ||
               (body as { action?: string }).action !== 'cancel' :
@@ -220,18 +227,21 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             if (citation) return delivery.quotes.get(citation);
             for (const turn of turns) delivery.annotate(turn.segments);
           };
-          if (action === 'Tasks') {
-            if (!tasks || !answers) return deny(403, 'Operation');
-            return await tasks.jobs.notifications(store, actor, async (items, requireCurrent) => {
-              if (!requireCurrent) {
-                try { await fixed.check(items); return true; }
-                catch (error) { if (error instanceof AccessDenied) return false; throw error; }
+          if (action === 'Tasks' || action === 'Search') {
+            if (!answers) return deny(403, 'Operation');
+            const visible = async (items: Version[], requireCurrent = false) => {
+              if (requireCurrent) {
+                for (const item of items) {
+                  if (!await reader.check({ userToken: token, selection: items, requireCurrent }, item)) return false;
+                }
+                return true;
               }
-              for (const item of items) {
-                if (!await reader.check({ userToken: token, selection: items, requireCurrent }, item)) return false;
-              }
-              return true;
-            });
+              try { await fixed.check(items); return true; }
+              catch (error) { if (error instanceof AccessDenied) return false; throw error; }
+            };
+            if (action === 'Search') return await store.search(actor, q, visible);
+            if (!tasks) return deny(403, 'Operation');
+            return await tasks.jobs.notifications(store, actor, visible);
           }
           if (action === 'Redeem') {
             const result = await store.redeem(actor, body.launchId, body.temporary ?? false, metadata);
@@ -277,6 +287,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                   if (await permit('Reanalyze') === actor) allowed.push('FileQa.Reanalyze');
                 }
                 if (tasks && await permit('Latest') === actor) allowed.push('FileQa.Latest');
+                if (await permit('Search').catch(() => null) === actor) allowed.push('FileQa.Search');
                 if (tasks && await permit('Tasks') === actor) {
                   allowed.push('FileQa.Tasks');
                   if (await permit('Ack') === actor) allowed.push('FileQa.Ack');
@@ -413,6 +424,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId/preview', 'Preview');
     route('/internal/ai/file-launches', 'Issue');
     route('/api/ai/file-qa/launches/redeem', 'Redeem');
+    route('/api/ai/file-qa/conversations', 'Search');
     route('/api/ai/file-qa/conversations/:conversationId', 'Read');
     route('/api/ai/file-qa/conversations/:conversationId', 'Delete');
   });

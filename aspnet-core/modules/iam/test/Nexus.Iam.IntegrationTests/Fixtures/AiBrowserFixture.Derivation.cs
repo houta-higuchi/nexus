@@ -9,6 +9,29 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal sealed partial class AiBrowserFixture
 {
+    private bool historySearch;
+    public volatile string? UnavailableOperation;
+
+    public Task StartFileHistoryAsync()
+    {
+        historySearch = true;
+        preview = true;
+        return StartDerivationAsync();
+    }
+
+    public Task RevokeSearchFilterAsync() => PermitAsync(member, "Assistant", AssistantFeatures, searchText: false);
+
+    public async Task RestrictHistoryReaderAsync()
+    {
+        await AdminAsync("roles", "POST", new { name = "Reader", permissions = new[] { "IAM.Access", "Assistant.Access" } });
+        var id = (await AdminAsync("roles")).EnumerateArray().Single(row => row.GetProperty("name").GetString() == "Reader")
+            .GetProperty("id").GetGuid();
+        await PermitAsync(id, "Assistant", ["Assistant.FileQa.Read", "Assistant.FileQa.Search", "Assistant.FileQa.RunRead",
+            "Assistant.FileQa.Events", "Assistant.FileQa.Evidence"]);
+        var user = (await AdminAsync("users?userName=alice")).GetProperty("items")[0].GetProperty("id");
+        await AdminAsync($"users/{user}/roles", "PUT", new { roles = new[] { "Reader" } });
+    }
+
     private bool derivation;
     private readonly ConcurrentQueue<string> decisions = new ConcurrentQueue<string>();
     private volatile string? derivationRequest;
@@ -77,7 +100,12 @@ internal sealed partial class AiBrowserFixture
                             fixture.invalidateBeforeModel = false;
                             await fixture.InvalidateDocumentAsync();
                         }
-                        if (operation == "FileQa.Regenerate" || fixture.comparison && operation == "FileQa.Model")
+                        if (operation == fixture.UnavailableOperation)
+                        {
+                            context.Response.StatusCode = 503;
+                            return;
+                        }
+                        if (operation == "FileQa.Search" || operation == "FileQa.Regenerate" || fixture.comparison && operation == "FileQa.Model")
                         {
                             context.Response.OnStarting(() =>
                             {
