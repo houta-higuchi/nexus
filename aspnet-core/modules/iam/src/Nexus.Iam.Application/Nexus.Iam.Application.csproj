@@ -3,6 +3,8 @@
     <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-read.json" LogicalName="File.Read" />
     <EmbeddedResource Include="../../../../../docs/ai/assistant/file-bridge.json" LogicalName="Assistant.FileBridge" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/file-qa.json" LogicalName="Assistant.FileQa" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/file-jobs.json" LogicalName="Assistant.FileJobs" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-grants.json" LogicalName="File.FileGrants" />
     <ProjectReference Include="../../../../framework/src/Nexus.Application/Nexus.Application.csproj" />
     <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />

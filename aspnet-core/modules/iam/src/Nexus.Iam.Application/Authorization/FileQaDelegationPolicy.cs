@@ -29,6 +29,8 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     private readonly TimeProvider time;
     private readonly IConfiguration settings;
     private static readonly JsonElement bridge = Contract("Assistant.FileBridge");
+    private static readonly JsonElement jobs = Contract("Assistant.FileJobs");
+    private static readonly JsonElement qa = Contract("Assistant.FileQa");
     private static readonly JsonElement reads = Contract("File.Read");
 
     public FileQaDelegationPolicy(IManifestRepository manifests, IRoleRepository roles, IScopedRoleRepository scoped,
@@ -72,6 +74,35 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             contract.GetProperty("apis").EnumerateArray().Any(x => JsonElement.DeepEquals(api, x)) ? api : null;
     }
 
+    public async Task<(string Snapshot, JsonElement[] Assignments)?> VerifyMachineAsync(Guid machine, string clientId,
+        JsonElement entry, string decisionId, string executor, CancellationToken ct)
+    {
+        const string feature = "Assistant.FileQa.VerifyTask";
+        if (settings["Authorization:FileQa:Verification:ClientId"] != clientId ||
+            !Guid.TryParseExact(settings["Authorization:FileQa:Verification:RoleId"], "D", out var id) || id == Guid.Empty ||
+            await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
+            await machines.ResolveAsync(clientId, "Assistant", ct) is not { } caller ||
+            caller.Identity is not { Kind: "service", Application: "IAM", Enabled: true } ||
+            caller.Identity.Id != machine || caller.Identity.RoleIds is not [var only] || only != id ||
+            caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
+            role.Features is not [feature] || !await identities.IsDedicatedAsync(id, machine, ct) ||
+            role.ReadScopes().GetValueOrDefault(RoleFeatures.ScopeKey(feature, "FileQa.VerifyTask", api.GetProperty("uses")[0])) != "all")
+            return null;
+        var assignment = JsonSerializer.SerializeToElement(new
+        {
+            source = "machine", sourceId = decisionId, roleId = id, organizationId = (Guid?)null, feature,
+            resource = "QaTask", action = "Read", purpose = "verify", boundary = "global", mandatory = new { type = "all" },
+            fields = new Dictionary<string, string>()
+        });
+        var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { entry, machine, assignment })));
+        await audit.SaveAsync(new AdminSecurityLogContext(false)
+        {
+            Action = "ApiAllowed", ClientId = "Assistant", UserName = machine.ToString("D"),
+            ExtraProperties = { ["TargetId"] = "FileQa.VerifyTask", ["After"] = $"{executor} {decisionId} {clientId} {snapshot}" }
+        });
+        return (snapshot, [assignment]);
+    }
+
     private async Task<(Guid Id, RoleFeatures Role)?> ServiceAsync(string clientId, Guid roleId, CancellationToken ct)
     {
         if (await machines.ResolveAsync(clientId, "File", ct) is not { } caller ||
@@ -86,11 +117,13 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     public async Task<bool> IsGrantTargetAsync(JsonElement target, Guid actor, CancellationToken ct)
     {
         var id = target.GetProperty("roleId").GetGuid();
-        if (target.GetProperty("principal").GetString() != "online" || target.GetProperty("scope").GetString() != "global" ||
+        var principal = target.GetProperty("principal").GetString();
+        if (principal is not ("online" or "worker") || target.GetProperty("scope").GetString() != "global" ||
             target.GetProperty("organizationId").ValueKind != JsonValueKind.Null || target.GetProperty("purpose").GetString() != "qa" ||
             (await scoped.SourcesAsync(actor, ct)).Any(x => x.RoleId == id)) return false;
         var binding = settings.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(x =>
-            Guid.TryParse(x["RoleId"], out var configured) && configured == id && x["Mode"] == "delegated" && x["Purpose"] == "qa");
+            Guid.TryParse(x["RoleId"], out var configured) && configured == id && x["Purpose"] == "qa");
+        if (binding?["Mode"] != (principal == "worker" ? "onBehalfTask" : "delegated")) return false;
         if (binding?["ClientId"] is not { Length: > 0 } client ||
             await ServiceAsync(client, id, ct) is not { } service) return false;
         foreach (var op in binding.GetSection("Operations").GetChildren())
@@ -144,16 +177,19 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         var issue = chain == decision;
         if (expiresAt <= now || !issue && !await calls.ConsumeAsync(callId, chain, now, ct))
             return await FinishAsync("Replay");
-        if (await sessions.ValidateAsync(actor, session, false, ct) != SessionState.Active ||
-            !await login.ClientEnabledAsync(presenter, "Assistant", ct) ||
+        var task = call.TryGetProperty("taskId", out _);
+        if (task != (source.GetProperty("api").GetString() == "FileQa.Run")) return await FinishAsync("Source");
+        if (!task && (await sessions.ValidateAsync(actor, session, false, ct) != SessionState.Active ||
+            !await login.ClientEnabledAsync(presenter, "Assistant", ct)) ||
+            task && !await roles.IsActiveAsync(actor, ct) ||
             await login.FindAuthorizedAsync(actor.ToString("D"), "Assistant", ct) == null)
             return await FinishAsync("Session");
-        if (await EntryAsync(source, "FileBridge", bridge, ct) == null ||
+        if (await EntryAsync(source, task ? "FileJobs" : "FileBridge", task ? jobs : bridge, ct) == null ||
             await EntryAsync(target, "FileRead", reads, ct) is not { } entry)
             return await FinishAsync("Operation");
         var grants = await scoped.SourcesAsync(actor, ct);
         if (!grants.Any(g => g.Feature == "Assistant.Access" && g.Organization == null) ||
-            !grants.Any(g => g.Feature == "Assistant:FileQa.DelegateQa" && g.Organization == null))
+            !grants.Any(g => g.Feature == (task ? "Assistant:RunFileQa" : "Assistant:FileQa.DelegateQa") && g.Organization == null))
             return await FinishAsync("Source");
         var feature = entry.GetProperty("linkedFeatures").GetString()!;
         var use = entry.GetProperty("uses")[0];
@@ -199,7 +235,8 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
                         source = source.GetProperty("application"), sourceApi = source.GetProperty("api"),
                         sourceOperation = source.GetProperty("operation"), sourceRevision = source.GetProperty("revision"),
                         application = target.GetProperty("application"), api = target.GetProperty("api"), operation,
-                        revision = target.GetProperty("revision"), resource = "FileVersion", callId, purpose = "qa", result
+                        revision = target.GetProperty("revision"), resource = "FileVersion", callId, purpose = "qa", result,
+                        taskId = call.TryGetProperty("taskId", out var job) ? job.GetGuid() : (Guid?)null
                     })
                 }
             });

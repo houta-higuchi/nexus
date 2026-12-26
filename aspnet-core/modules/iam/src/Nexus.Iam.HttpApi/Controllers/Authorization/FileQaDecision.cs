@@ -84,7 +84,9 @@ internal sealed class FileQaDecision
                 if (value.EnumerateObject().Count() != 5 || value.GetProperty("roleId").GetGuid() == Guid.Empty ||
                     organization == Guid.Empty || value.GetProperty("scope").GetString() != (organization.HasValue ? "organization" : "global") ||
                     purpose is not ("preview" or "download" or "qa" or "index") ||
-                    value.GetProperty("principal").GetString() != (api == "File.VersionGrant.GrantService" ? "online" : purpose == "index" ? "index" : "user"))
+                    (api == "File.VersionGrant.GrantService"
+                        ? value.GetProperty("principal").GetString() is not ("online" or "worker")
+                        : value.GetProperty("principal").GetString() != (purpose == "index" ? "index" : "user")))
                     return Error(400, "Request");
             }
             if (api == "File.VersionGrant.Remaining")

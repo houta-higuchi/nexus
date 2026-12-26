@@ -387,13 +387,13 @@ public sealed class OnlineDelegationTests
         }
     }
 
-    private static async Task SuccessAsync(HttpResponseMessage response)
+    internal static async Task SuccessAsync(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)
             Assert.Fail(response.StatusCode + " " + await response.Content.ReadAsStringAsync());
     }
 
-    private static string Credential(IConfiguration config, string name, string profile, string application)
+    internal static string Credential(IConfiguration config, string name, string profile, string application)
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var prefix = $"Authorization:MachineExecutors:{name}:";

@@ -77,4 +77,4 @@ export function fileAccess<T>(ports: FilePorts<T>) {
       run({ mode: 'onBehalfTask', actor: task.actor, taskId: task.taskId }, op, target, signal, task.proof),
   };
 }
-export { onlineFileReader } from './online.js';
+export { onlineFileReader, workerFileReader } from './online.js';

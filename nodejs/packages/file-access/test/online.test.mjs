@@ -54,3 +54,28 @@ test('an expired or mismatched receipt stops a metadata lookup before File', asy
     assert.equal(calls, 1);
   }
 });
+
+test('a worker presents the relation only to IAM and sends a bound task and call to File', async () => {
+  const { workerFileReader } = await import('@nexus/file-access');
+  const taskId = crypto.randomUUID();
+  const callId = crypto.randomUUID();
+  let steps = 0;
+  const reader = workerFileReader(config, async () => 'worker-token', async request => {
+    if (++steps === 1) {
+      const body = await request.json();
+      assert.equal(body.mode, 'onBehalfTask');
+      assert.equal(body.source.api, 'FileQa.Run');
+      assert.deepEqual(body.call, { callId, taskId, purpose: 'qa', fileId, versionId, requireCurrent: false });
+      assert.equal(request.headers.get('x-nexus-upstream-proof'), 'relation');
+      return Response.json({ callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+        { headers: { 'x-nexus-delegation-proof': 'one-call' } });
+    }
+    assert.equal(request.headers.get('x-nexus-upstream-proof'), 'one-call');
+    assert.equal(request.headers.get('x-nexus-task-id'), taskId);
+    assert.equal(request.headers.get('x-nexus-call-id'), callId);
+    assert.ok(!JSON.stringify([...request.headers]).includes('relation'));
+    return new Response(null, { status: 204 });
+  });
+  assert.ok(await reader.check({ taskId, callId, proof: 'relation', selection: session.selection }, { fileId, versionId }));
+  assert.equal(steps, 2);
+});
