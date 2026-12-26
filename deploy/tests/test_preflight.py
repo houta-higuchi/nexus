@@ -28,3 +28,25 @@ class PreflightTests(unittest.TestCase):
                                      ("route", 0, "private-route"), ("epoch", 2400, "clock")]:
             self.assertIn(reason, assess({**data, key: invalid}, {443}, 2000))
         self.assertIn("ghcr", assess({**data, "ghcr": 0, "offline": 1}, {443}, 2000))
+
+    def test_access_table_accepts_console_output_without_echoing_keys(self):
+        from preflight import access_table
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            sample = folder / 'ssh-access.local.md'
+            for name in "AB":
+                path = folder / name
+                path.touch(mode=0o600)
+            sample.write_text(f"""
+| 公网 IPv4 | 192.0.2.1 | 192.0.2.2 |
+| 私网 IPv4 | 10.0.1.1 | 10.0.1.2 |
+| SSH 登录用户名 | ubuntu | ubuntu |
+| SSH 端口 | 22 | 22 |
+| 本机 SSH 密钥文件路径 | {folder}/A | {folder}/B |
+| SSH 主机公钥指纹 | 256 SHA256:{'a'*43} root@A (ED25519) | SHA256:{'b'*43} |
+""")
+            sample.chmod(0o600)
+            self.assertEqual(access_table(sample)["A"]["fingerprint"], "SHA256:"+"a"*43)
+            sample.write_text(sample.read_text().replace("ED25519", "RSA"))
+            with self.assertRaisesRegex(ValueError, "指纹"):
+                access_table(sample)

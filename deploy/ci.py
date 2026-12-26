@@ -1,6 +1,7 @@
 """Execute a verification plan in a clean CI checkout. Keep credentials out of reports."""
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -35,16 +36,26 @@ def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
             "skipReason": "TRX NotExecuted" if skipped else ""}
 
 
-def check_docs(source: str) -> None:
-    for entry in git(ROOT, "ls-tree", "-r", "--name-only", "-z", source).split("\0"):
+def check_docs(source: str, base: str = "") -> None:
+    def tree(revision: str) -> set[str]:
+        return set(git(ROOT, "ls-tree", "-rt", "--name-only", "-z", revision).split("\0"))
+
+    current = tree(source)
+    previous = tree(base) if base else set()
+    changed = (set(git(ROOT, "diff", "--name-only", "-z", base, source).split("\0"))
+               if base else current)
+    for entry in sorted(current):
         if not entry.endswith(".md"):
             continue
         doc = ROOT / entry
+        if doc.is_symlink():
+            raise InventoryError("文档不能是符号链接 " + entry)
         for link in re.findall(r"\]\(([^\s)]+)\)", doc.read_text(encoding="utf-8")):
             href = link.split("#")[0]
             if not href or ":" in href or href.startswith("/") or "{" in href:
                 continue
-            if not (doc.parent / href).exists():
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(entry), href))
+            if target != "." and target not in current and (entry in changed or target in previous):
                 raise InventoryError("文档链接无效 " + entry)
 
 
@@ -59,7 +70,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
 
     if "docs" in checks:
         report["stage"] = "docs"
-        check_docs(report["source"])
+        check_docs(report["source"], report.get("base", ""))
         report["executed"].append({"name": "docs", "exit": 0})
     if "deploy" in checks:
         execute("deploy", ROOT, [sys.executable, "-m", "unittest", "discover", "-s", "deploy/tests"])
@@ -83,7 +94,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             required += ["DeliveryTests", "FileSsoTests", "FileTransferTests"]
             execute("https", BACKEND, ["dotnet", "dev-certs", "https"])
         else:
-            selection += "&FullyQualifiedName!~Nexus.Iam.IntegrationTests"
+            selection += "&(FullyQualifiedName!~Nexus.Iam.IntegrationTests|FullyQualifiedName~NacosStartupTests)"
         with TemporaryDirectory() as results:
             execute("dotnet", BACKEND, ["dotnet", "test", "Nexus.slnx", "--no-build", "-c", "Release",
                     "-m:1", "--logger", "trx", "--results-directory", results, "--filter", selection],
@@ -122,6 +133,8 @@ def main() -> int:
         if event in ("push", "pull_request"):
             plan = analyze(ROOT, projects, "pr" if event == "pull_request" else "push",
                            os.environ["BASE_SHA"])
+            if plan["baselines"] and not plan["full"]:
+                report["base"] = plan["baselines"][0]
             checks = set(plan["verify"])
             if checks - {"docs"}:
                 checks.add("deploy")

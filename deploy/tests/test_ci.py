@@ -25,3 +25,31 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 budget(credits)
         budget("25")
+
+    def test_changed_docs_block_missing_links_and_deletions_breaking_inbound_links(self):
+        from ci import check_docs
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as directory, patch("ci.ROOT", Path(directory)):
+            root = Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root).decode().strip()
+            git("init", "-q")
+            def commit():
+                git("add", "-A")
+                git("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "test")
+                return git("rev-parse", "HEAD")
+            (root / "old.md").write_text("[history](no-longer-present)")
+            (root / "guide.md").write_text("[target](target.txt#title)")
+            (root / "target.txt").touch()
+            base = commit()
+            doc = root / "new.md"
+            doc.write_text("[guide](guide.md)")
+            check_docs(commit(), base)
+            doc.write_text("[missing](missing)")
+            with self.assertRaisesRegex(ValueError, "new.md"):
+                check_docs(commit(), base)
+            doc.unlink()
+            (root / "target.txt").unlink()
+            with self.assertRaisesRegex(ValueError, "guide.md"):
+                check_docs(commit(), base)

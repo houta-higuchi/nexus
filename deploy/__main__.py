@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree.ElementTree import ParseError
 
-from preflight import preflight
+from preflight import access_table, preflight
 from impact import analyze
 from projects import DependencyError, InventoryError, inventory
 from topology import installation, read_environment, unique_fields
@@ -14,6 +14,14 @@ root = Path(__file__).resolve().parent.parent
 
 
 def run(args: list[str]) -> dict[str, Any]:
+    if len(args) == 2 and args[0] == "package":
+        from pack import package
+        return package(Path(args[1]).absolute(), inventory(root)["projects"])
+    if args in (["check-access"], ["preflight", "--access-table"]):
+        targets = access_table(root / "docs/platform/cicd/ssh-access.local.md")
+        if args == ["check-access"]:
+            return {"localFormat": "ok", "nodes": sorted(targets), "connected": False}
+        return preflight(targets, installation(read_environment(root)))
     if args == ["preflight"]:
         targets = json.load(sys.stdin, object_pairs_hook=unique_fields)
         return preflight(targets, installation(read_environment(root)))

@@ -24,7 +24,7 @@
 
 ## 验证
 
-在仓库根目录执行。测试不依赖 Docker、.NET SDK、前端依赖或云端凭据。
+在仓库根目录执行。单元测试使用 Git 和 OpenSSL 3，无需 Docker、.NET SDK、前端依赖或云端凭据。
 
 ```sh
 sh -n deploy/nexus
@@ -49,6 +49,29 @@ python3 -m unittest discover -s deploy/tests -v
 
 ## 只读预检和验证
 
+`./deploy/nexus check-access` 离线检查本机私有表 docs/platform/cicd/ssh-access.local.md 的地址、端口、用户名、主机指纹格式、密钥路径与文件权限。接受控制台的完整 ED25519 指纹行。不会联网，无法确认远端身份或私钥能否登录。此表和密钥不得提交。仅在目标已获授权且满足工单前置后才运行会建立 SSH 连接的 `./deploy/nexus preflight --access-table`。
+
+首次预检按节点输出冲突端口和软件比对。missing 表示缺包，reuse 表示已装且符合现有版本约束，conflict 阻止继续。只约束 Compose v2 和 PostgreSQL 客户端 16 的主版本，其他包只核对存在性与来源组合。采集程序、服务自启、防火墙规则和授权撤回仍须单独验收。当前 1 GiB 可用内存和 10 GiB 可用磁盘只用于初筛，无法证明全栈容量。
+
 `./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。外网连接仅证明指定端口可达，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
 
 CI 使用只读工作流和隔离运行器。仓库变量 NEXUS_CI_MINUTES 由额度管理方设置为已批准的可用分钟，缺失或耗尽时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
+
+## 隔离 SSH 验证
+
+```sh
+docker build -t nexus-preflight:offline -f deploy/tests/Dockerfile.preflight deploy/tests
+python3 deploy/tests/ssh_pair.py
+```
+
+使用两个临时 Ubuntu 容器及其专属网络。SSH 只绑定本机回环，凭据临时生成，主机指纹从容器控制面取得。测试前后比对软件清单、密钥和网络状态，另行在临时节点制造主机身份及已有数据冲突。容器无法代替整机启动、磁盘和防火墙验收。
+
+## 制品构建
+
+完成三个站点构建与 .NET Release 构建后，在相同干净提交运行 `./deploy/nexus package /path/to/new-directory`。使用新的输出目录，三个静态 tar 只收录各站 dist，六个 .NET 工程按 Release 发布到临时目录，生成 Linux amd64 镜像并校验单平台 OCI 布局。使用 curl 从 MCR 获取按摘要固定的 ASP.NET 10 运行层，NEXUS_BASE_CACHE 可指定复用目录。校验下载及解压摘要后用硬链接复用基础层，以非 root 身份启动。输出目录需支持硬链接。三个静态包按文件摘要命名，六个 OCI 目录按镜像清单摘要命名。downloads 与 base 是本地缓存，不随包交付。打包失败需要另选新目录，禁止将部分输出标为成功。
+
+本地签名与暂存验证依赖 OpenSSL 3。测试使用临时 Ed25519 密钥，检查内容摘要、签名、平台、保留规则与静态归档路径。CLI 打包不会签发正式版本或写入 GHCR。签名清单中静态包 size 是归档字节数，OCI 的 size 是镜像清单字节数。暂存验证逐层检查目录、摘要、大小和平台，不切换生效版本。
+
+## 配置核对
+
+[配置计算](configuration.py) 比较基线、控制台和候选文档。临时变更可按配置路径附带工单号 ticket 和 UTC 到期时间 expiresAt。冲突、敏感键和缩短保留期都会中止。条件更新与重启接口暂用隔离测试实现，真实控制台及副本尚未接入。详见[工单进度](../docs/platform/cicd/progress.md)。

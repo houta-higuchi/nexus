@@ -2,7 +2,6 @@
 import base64
 import hashlib
 import ipaddress
-import os
 import re
 import subprocess
 import tempfile
@@ -11,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from projects import InventoryError
+from packages import PROBE_PACKAGES, compare_packages
 
 PROBE = r"""
 set -eu
@@ -42,10 +42,10 @@ echo apt="$(connect archive.ubuntu.com)"
 echo registry="$(connect registry-1.docker.io)"
 echo ghcr="$(connect ghcr.io)"
 if [ -r /var/cache/nexus/bundle.json ]; then echo offline=1; else echo offline=0; fi
-for pkg in ca-certificates curl gnupg docker-ce docker.io docker-compose-v2 docker-compose-plugin restic systemd ufw logrotate chrony postgresql-client-16 certbot; do
+for pkg in @PACKAGES@; do
   dpkg-query -W -f='pkg=${Package} ${db:Status-Status} ${Version}\n' "$pkg" 2>/dev/null || :
 done
-"""
+""".replace("@PACKAGES@", " ".join(PROBE_PACKAGES))
 
 
 def assess(data: dict[str, Any], ports: set[int], now: int) -> list[str]:
@@ -88,9 +88,13 @@ def private(value: str) -> str:
     return str(address)
 
 
+class IdentityError(InventoryError):
+    """No authentication has been attempted."""
+
+
 def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
     if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", str(target.get("fingerprint", ""))):
-        raise InventoryError("缺失主机指纹")
+        raise IdentityError("缺失主机指纹")
     host = str(ipaddress.IPv4Address(target["address"]))
     port = target["port"]
     user = target["user"]
@@ -105,15 +109,20 @@ def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
     scan = subprocess.run(["ssh-keyscan", "-T", "6", "-t", "ed25519", "-p", str(port), host],
                           capture_output=True, text=True, timeout=10)
     if scan.returncode or not scan.stdout:
-        raise InventoryError("无法读取主机身份")
-    parts = scan.stdout.strip().split()
+        raise IdentityError("无法读取主机身份")
+    keys = [line.split() for line in scan.stdout.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if len(keys) != 1:
+        raise IdentityError("主机密钥数量无效")
+    parts = keys[0]
     if len(parts) != 3 or parts[1] != "ssh-ed25519":
-        raise InventoryError("主机密钥格式无效")
+        raise IdentityError("主机密钥格式无效")
     digest = hashlib.sha256(base64.b64decode(parts[2], validate=True)).digest()
     if "SHA256:" + base64.b64encode(digest).decode().rstrip("=") != target["fingerprint"]:
-        raise InventoryError("主机指纹不匹配")
+        raise IdentityError("主机指纹不匹配")
     with tempfile.NamedTemporaryFile() as known:
-        known.write(scan.stdout.encode())
+        alias = host if port == 22 else f"[{host}]:{port}"
+        known.write(f"{alias} ssh-ed25519 {parts[2]}\n".encode())
         known.flush()
         result = subprocess.run([
             "ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oIdentitiesOnly=yes",
@@ -136,9 +145,50 @@ def preflight(targets: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
             services = plan["nodes"][node]["services"]
             occupied = {p for service in services.values() for p in service["ports"]}
             errors = assess(facts, occupied, int(time.time()))
-            reports[node] = {"facts": facts, "blocked": errors}
+            packages = compare_packages(node, facts["software"])
+            if any(row["action"] == "conflict" for row in packages.values()):
+                errors.append("package-conflict")
+            reports[node] = {"facts": facts, "packages": packages, "blocked": errors, "stage": "preflight",
+                             "conflictingPorts": sorted(occupied.intersection(facts["occupied"]))}
+        except IdentityError as error:
+            reports[node] = {"stage": "identity", "blocked": [str(error)]}
         except InventoryError as error:
-            reports[node] = {"blocked": [str(error)]}
+            reports[node] = {"stage": "probe", "blocked": [str(error)]}
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, AttributeError):
-            reports[node] = {"blocked": ["连接、输入或探测结果无效"]}
+            reports[node] = {"stage": "probe", "blocked": ["连接、输入或探测结果无效"]}
     return {"ok": all(not result["blocked"] for result in reports.values()), "nodes": reports}
+
+
+def access_table(path: Path) -> dict[str, Any]:
+    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
+        raise InventoryError("接入表必须为本机私有普通文件")
+    rows = [line.split("|")[1:-1] for line in path.read_text(encoding="utf-8").splitlines()
+            if line.startswith("|") and line.rstrip().endswith("|")]
+
+    def field(label: str, index: int) -> str:
+        matches = [row[index].strip().strip("`") for row in rows if len(row) == 3 and label in row[0]]
+        if len(matches) != 1:
+            raise InventoryError("缺少或重复的接入表字段")
+        return matches[0]
+
+    targets: dict[str, Any] = {}
+    for index, node in enumerate("AB", 1):
+        fp = field("主机公钥指纹", index)
+        matched = re.fullmatch(r"(?:256\s+)?(SHA256:[A-Za-z0-9+/]{43})(?:\s+.*\(ED25519\))?", fp)
+        if not matched:
+            raise InventoryError(f"{node} 主机指纹无效")
+        key = Path(field("密钥文件路径", index)).expanduser()
+        if not key.is_absolute():
+            key = Path.cwd() / key
+        if key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:
+            raise InventoryError(f"{node} 密钥文件路径或权限无效")
+        port = int(field("SSH 端口", index))
+        user = field("SSH 登录用户名", index)
+        if not 1 <= port <= 65535 or not re.fullmatch("[a-z_][a-z0-9_-]*", user):
+            raise InventoryError(f"{node} 用户名或端口无效")
+        targets[node] = dict(address=str(ipaddress.IPv4Address(field("公网 IPv4", index))),
+                             private=private(field("私网 IPv4", index)), port=port, user=user,
+                             key=str(key), fingerprint=matched[1])
+    if any(targets["A"][key] == targets["B"][key] for key in ("private", "fingerprint")):
+        raise InventoryError("两节点主机指纹及私网地址必须独立")
+    return targets
