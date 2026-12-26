@@ -23,3 +23,9 @@
 [问答执行器](../../ai/assistant/file-jobs.md#指定文本等待与恢复)按 FileQa.Run 逐次重新准入。站点另行登记并授权 FileQa.Tasks、FileQa.Ack 和 FileQa.Cancel，独立发布 [FileQa 模板](../../ai/assistant/file-qa.json)。在隔离首次发布前明确选择启用项，并分别配置 self、字段、创建或变更写入以及任务顺序所需的排序权限。FileQa.Tasks 的 createdAt 只能单独授予 sort，不可读。撤回排序许可后不再列出任务。取消和确认已读只影响本人记录。
 
 在 Authorization:MachineExecutors 下另配高熵凭据的 Sha256。Application=Assistant、Stage=task、FileQaProfile=taskData、Admission=FileQa.Run，Worker 必须与 Authorization:FileQa:Bindings:worker 中配对的任务执行器同名。Operations 仅显式允许 FileQa.Parse、FileQa.Retrieve、FileQa.Tool、FileQa.Model、FileQa.Publish 的所需项。需要邻段时另行授权 FileQa.Expand。仅在[隔离重排](file-qa-online.md#隔离重排的任务用途)验证中另行允许 FileQa.Rerank。两者默认不装配。不要设置 TaskApi 或 ClientId。POST /authorization/v1/file-qa-decisions 使用 stage=task、mode=onBehalfTask、taskId 和本次 internal 入口。X-Nexus-Subject-Proof 传受保护发起关系。IAM 校验绑定、当前准入与该用途的数据字段，通过后返回本人分配。委派读取仍经两次机器回查，用户或 Worker 失权即停止。
+
+## 等待时立即补充
+
+用户在等待期间调用 POST /api/ai/file-qa/runs/{runId}/commands。JSON 的 action=steer 选择 FileQa.Steer，action=cancel 仍选择 FileQa.Cancel。两者独立授权。按[助手清单](../../ai/assistant/file-qa.json)在应用当前基线下检查既有覆盖和角色影响，隔离环境首次完整发布前单独确认启用项。给站点执行器增加 FileQa.Steer，用户另需 Assistant 准入和 Assistant.FileQa.Steer，只允许本人 QaConversation 的 Edit / steer、写入 text、读取 commandId。不要把补充操作加入任务执行器或委派给 File。
+
+网关按实际路径和选择器预判，站点直调独立复核。补充不改变原选择或服务身份。撤权后重试原回执也须拒绝。缺少可信操作、字段或有效分配时保持关闭。验证见 [IAM 0169](changes/0169-file-qa-steer.md)。

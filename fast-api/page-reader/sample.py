@@ -24,7 +24,7 @@ def picture(kind: str) -> bytes:
         return page.get_pixmap().tobytes("jpeg")
 
 
-def sample(kind: str, version: int = 3, limit: int = 75) -> bytes:
+def sample(kind: str, version: int = 3, limit: int = 75, *, heading: str = "") -> bytes:
     with pdf.open() as doc:
         if kind == "scan":
             page = doc.new_page(width=480, height=320)
@@ -36,6 +36,8 @@ def sample(kind: str, version: int = 3, limit: int = 75) -> bytes:
                 page.insert_text((30, 40), f"V{version} / {number}", fontsize=16)
             page.insert_text((30, 90), "E002 上限为 85℃。", fontname="china-s", fontsize=20)
             page.insert_text((30, 150), f"E001 上限为 {limit}℃。", fontname="china-s", fontsize=20)
+            if heading:
+                page.insert_text((30, 210), heading, fontname="china-s", fontsize=20)
             if kind == "drawing":
                 page.draw_line((30, 240), (300, 240))
                 page.draw_circle((310, 240), 10)
@@ -60,7 +62,7 @@ if __name__ == "__main__":
             **{kind + "/v3": sample(kind) for kind in PDF_KINDS},
             "pdf/v4": sample("pdf", 4, 80),
             "pdf/v5": sample("pdf", 5, 55),
-            "private/v3": sample("pdf", 3, 95),
+            "private/v3": sample("pdf", 3, 95, heading="E001 上限是多少"),
             "png/v3": sample("png"),
             "jpeg/v3": sample("jpeg"),
         }

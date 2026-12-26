@@ -59,6 +59,7 @@ internal sealed partial class AiBrowserFixture
             return modelDirectory == null ? [] :
                 ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
                     "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
+                    .. (steering ? new[] { "FileQa.Steer" } : []),
                     .. (verifyRevocation ? new[] { "FileQa.Rerank" } : []),
                     .. (historySearch ? new[] { "FileQa.Search" } : []),
                     .. (derivation ? new[] { "FileQa.Regenerate", "FileQa.Reanalyze" } : []),
@@ -231,7 +232,7 @@ internal sealed partial class AiBrowserFixture
         {
             return ["FileQa.DelegateQa", .. (download ? new[] { "FileQa.DelegateDownload" } : []), .. (preview ? new[] { "FileQa.DelegatePreview" } : []), "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
                 "Assistant.FileQa.Read", .. waiting ? new[] { "RunFileQa" } : Array.Empty<string>(), .. AnswerEntries.Select(code =>
-                    code is "FileQa.Search" or "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
+                    code is "FileQa.Search" or "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Steer" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
         }
     }
 
@@ -243,15 +244,21 @@ internal sealed partial class AiBrowserFixture
     {
         member = owner;
         var settings = site.Settings;
-        await PublishAsync("FileBridge", "r1", "file-bridge", download ? ["FileQa.DelegateQa", "FileQa.DelegateDownload"] : preview ? ["FileQa.DelegateQa", "FileQa.DelegatePreview"] : ["FileQa.DelegateQa"]);
+        await PublishAsync("FileBridge", "r1", "file-bridge", ["FileQa.DelegateQa",
+            .. (download ? new[] { "FileQa.DelegateDownload" } : []),
+            .. (preview ? new[] { "FileQa.DelegatePreview" } : [])]);
         if (waiting) await PublishAsync("FileJobs", "r2", "file-jobs", "FileQa.Run");
         await PublishAsync("Batch", "0", null);
         await PublishAsync("FileCutover", "r1", null);
-        await PublishAsync("VersionGrants", "r2", "version-grants", download ? ["File.Eligibility.Qa", "File.Eligibility.Download"] : preview ? ["File.Eligibility.Qa", "File.Eligibility.Preview"] : ["File.Eligibility.Qa"]);
+        await PublishAsync("VersionGrants", "r2", "version-grants", ["File.Eligibility.Qa",
+            .. (download ? new[] { "File.Eligibility.Download" } : []),
+            .. (preview ? new[] { "File.Eligibility.Preview" } : [])]);
         string[] grantEntries = ["File.VersionGrant.GrantAll", "File.VersionGrant.GrantService"];
         if (download || historySearch || verifyRevocation) grantEntries = [.. grantEntries, "File.VersionGrant.Sources", "File.VersionGrant.RevokeAll"];
         await PublishAsync("FileGrants", "r3", "file-grants", grantEntries);
-        await PublishAsync("FileRead", "r4", "file-read", download ? [.. OnlineEntries, "FileRead.Download"] : preview ? [.. OnlineEntries, pdf == null ? "FileRead.Lines" : "FileRead.Page"] : OnlineEntries);
+        await PublishAsync("FileRead", "r4", "file-read", [.. OnlineEntries,
+            .. (download ? new[] { "FileRead.Download" } : []),
+            .. (preview ? new[] { pdf == null ? "FileRead.Lines" : "FileRead.Page" } : [])]);
         await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
         string[] read = modelDirectory == null ? ["QaMetadata"] : ["QaMetadata", "QaCheck", "QaContent"];
         var workerRead = read;
@@ -462,7 +469,9 @@ internal sealed partial class AiBrowserFixture
         if (pdf != null)
         {
             await UploadAsync(10);
-            for (var n = 6; n <= 9; n++) await AuthorizeAsync(await UploadAsync(n), n);
+            // Only the coverage test needs the additional mixed and scanned PDFs.
+            if (!download)
+                for (var n = 6; n <= 9; n++) await AuthorizeAsync(await UploadAsync(n), n);
         }
         else if (preview) await AuthorizeAsync(await UploadAsync(5), 1);
         if (comparison)
@@ -491,7 +500,7 @@ internal sealed partial class AiBrowserFixture
                 settings[path + "FileId"] = file.ToString();
                 settings[path + "Purposes:0"] = "qa";
                 if (download) settings[path + "Purposes:1"] = "download";
-                if (preview) settings[path + "Purposes:1"] = "preview";
+                if (preview) settings[path + (download ? "Purposes:2" : "Purposes:1")] = "preview";
                 if (group == "ServiceGrantAdministrators")
                 {
                     settings[path + "Principal"] = "online";

@@ -58,7 +58,7 @@ pnpm test
 
 在 `nodejs/` 使用 `node services/ai-api/test/demo.mjs 3001 files` 启动回环演示，助手应用仍在本目录执行 `pnpm dev`。打开 http://127.0.0.1:5669/bff/file-demo ，勾选设备手册 v3、维修记录 v1，点击“询问 AI”。登录选择“林舟”，核对输入框上方的“仅选中资料”再提问。另用全新浏览器会话选择“陈晨”可复现重选提示。
 
-来源页面仅模拟 File Admin，固定使用林舟的合成身份。启动链接两分钟有效。会话只显示和提交这次选定的文件版本，不提供正文或真实文件问答。生产宿主关闭启动功能，真实 File Admin、SSO 和 File 逐版本授权联调仍为 BLOCKED。见[启动设计](../../docs/ai/assistant/design.md)。
+来源页面仅模拟 File Admin，固定使用林舟的合成身份。启动链接两分钟有效。会话只显示和提交这次选定的文件版本，不提供正文或真实文件问答。生产宿主关闭启动功能。真实 File Admin、SSO 和逐版授权使用[独立的隔离站点](../../docs/ai/assistant/file-launch.md)。
 
 ## 执行中的操作
 
@@ -90,7 +90,7 @@ pnpm test
 
 同一演示可选择压力表 v2 和测量明细 v7，提问“E001 读数？”。运行 Worker 后，分别打开 [1] 和 [2]，核对压力工作表 A5:D5 的过期公式提示和 CSV 第 4 行。追问“E003 读数？”并再次运行 Worker，核对缺失缓存的提示。见[表格样本](../../docs/ai/knowledge/tables.md)。
 
-在本应用使用相同 `ASSISTANT_TEST_DB` 运行 `node --test test/tasks.test.mjs`，覆盖浏览器刷新与独立 Worker 重启。仅使用合成来源、合成登录与临时数据库，真实 File 和 IAM 联调仍为 BLOCKED。
+在本应用使用相同 `ASSISTANT_TEST_DB` 运行 `node --test test/tasks.test.mjs`，覆盖浏览器刷新与独立 Worker 重启。此命令仅使用合成来源、合成登录与临时数据库。真实 File 和 IAM 联调见[等待与恢复](../../docs/ai/assistant/changes/0083-wait-recovery.md)。
 
 ## 反馈一条回答
 
@@ -129,7 +129,7 @@ pnpm test
 node --test --test-concurrency=1 --test-name-pattern 'T16|从同版引用' test/tasks.test.mjs
 ```
 
-Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker，发布 v4，重复唤醒处理，再从同一会话核验第 32 页。追问事故原因时显示缺证提示。点击资料旁的“新会话询问最新版”，确认知识库范围并提问。新会话提交 `latestFileId`，等 v4 就绪后按新版本核验。原会话仍固定 v3。测试通过父进程控制版本、通知和撤权，未提供 HTTP 控制入口。缺少数据库或解析器时测试会跳过。真实 File Admin、IAM 和下载依赖仍见[验收记录](../../docs/ai/assistant/changes/0036-32-file-qa-milestone.md)。
+Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker，发布 v4，重复唤醒处理，再从同一会话核验第 32 页。追问事故原因时显示缺证提示。点击资料旁的“新会话询问最新版”，确认知识库范围并提问。新会话提交 `latestFileId`，等 v4 就绪后按新版本核验。原会话仍固定 v3。测试通过父进程控制版本、通知和撤权，未提供 HTTP 控制入口。缺少数据库或解析器时测试会跳过。[原演示](../../docs/ai/assistant/changes/0036-32-file-qa-milestone.md)和[真实 File Admin、IAM、下载与撤权联调](../../docs/ai/assistant/changes/0095-milestone-t16.md)分别记录。
 
 ## 管理个人记忆
 
@@ -159,7 +159,7 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 
 ### 指定文本等待
 
-隔离站点启用[后台任务](../../docs/ai/assistant/file-jobs.md#指定文本等待与恢复)后，提问时可能显示“正在解析资料，可关闭页面”。等候期间可按当前许可停止本人任务。关闭页面或退出登录后，已正式提交的任务仍按当前权限运行。重新登录回到原文件会话，在“我的任务”查看完成通知。具有确认许可时点击“返回会话”标为已读。运行 `node --test test/file-qa.test.mjs` 验证页面与 HTTP 契约。
+隔离站点启用[后台任务](../../docs/ai/assistant/file-jobs.md#指定文本等待与恢复)后，提问时可能显示“正在解析资料，可关闭页面”。等候期间，获准 FileQa.Steer 后可输入「更正为 E001」并点击「立即补充」。收到「补充已受理」后，页面同步同一任务的生效问题。若响应丢失，在原页面保留输入重试即可。任务已开始发送模型请求时无法再补充。获准 FileQa.Cancel 后可独立停止本人任务。关闭页面或退出登录后，已正式提交的任务仍按当前权限运行。重新登录回到原文件会话，在“我的任务”查看完成通知。具有确认许可时点击“返回会话”标为已读。运行 `node --test test/file-qa.test.mjs` 验证页面与 HTTP 契约。
 
 ### 隔离文件会话另询最新版本
 

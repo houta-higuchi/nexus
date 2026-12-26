@@ -1,6 +1,6 @@
 # 指定文件问答跨模块实施交接
 
-**[真实 T10 与 R0](changes/0094-revocation-t10.md)已通过隔离联调。正式 T16 仍为 BLOCKED。** [决策 Q220～Q245](requirements.md)对应访谈 Q1～Q26。[联合契约](changes/0073-file-qa-approval.md)已获隔离实施批准。继续使用隔离资料验证正式里程碑，不接入企业资料。
+**[真实 T10 与 R0](changes/0094-revocation-t10.md)和[正式 T16 与 R4](changes/0095-milestone-t16.md)已通过隔离联调。** [决策 Q220～Q245](requirements.md)对应访谈 Q1～Q26。[联合契约](changes/0073-file-qa-approval.md)已获隔离实施批准。仅验证指定版本与获准用途，未接入企业资料或生产环境。
 
 ## 基线与证据
 
@@ -13,7 +13,7 @@
 
 ## 最小公开契约与责任
 
-以下是三方需要交付的语义。现有协议的适用范围见 [IAM 接入指南](../../iam/authorization/integration.md)、[File 站点迁移](../../iam/authorization/file-migration.md)及[版本下载](../../file/upload/openapi.yaml)。具体操作编码、方法、路由、请求响应、错误映射与权限清单见[联合评审稿](file-qa-review.md)。
+以下是三方已确认的语义。现有协议的适用范围见 [IAM 接入指南](../../iam/authorization/integration.md)、[File 站点迁移](../../iam/authorization/file-migration.md)及[版本下载](../../file/upload/openapi.yaml)。具体操作编码、方法、路由、请求响应、错误映射与权限清单见[联合评审稿](file-qa-review.md)。
 
 | 身份 | 发起方应提供的证明 | 目标复核 |
 | --- | --- | --- |
@@ -47,11 +47,11 @@ IAM 在 File 逐次请求决策时只返回本次适用的有效分配，保留�
 
 以上链路使用 Integration Test，解析与证据规则补 Unit Test。各受影响工程按自身说明执行 Static Analysis 和 Build Verification。不得以合成结果、勾选数或单条端到端用例替代专项。
 
-## 独立验收与待评审事项
+## 独立验收与后续范围
 
 - [24～25 来源同步专项](changes/0080-source-reconciliation.md)在真实单租户隔离环境已验证重复、乱序、遗漏、删除还原、修订变化、缺页暂停与对账收敛。30 的私有附件需独立验证创建、跨账号隔离、到期清理及搜索和自动入库排除。附件未通过时，相关入口关闭，完整 Phase 2 保持未完成。40 的稳定清单属于 Phase 4，缺失时禁止全量结论。
 - 工单依赖和历史记录保留。指定文件问答独立验收只拆分放行范围，不删减真实 T10、适用 T11～T15、工单 29 真实 SSO 验证、完整 T16 或 [R4](../evaluation/design.md)。
-- IAM 与 File 先评审有效分配的协议表示、三类证明的签发与复核、操作与资源用途映射及执行器配置。File 与 AI 评审选版、启动兑换、版本读取、局部预览、来源修订和完整对账的具体接口。AI 补齐权限清单、等待与撤权边界、披露计量和关联验证。各方按已确认的设计范围实施，未通过专项的能力保持关闭。
+- [联合评审](changes/0073-file-qa-approval.md)限定隔离实施。后续接入仍需核对完整清单、执行器、独立发布与实际授权，未通过专项的能力保持关闭。
 
 ## 决策追溯
 

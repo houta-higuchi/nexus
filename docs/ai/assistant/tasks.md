@@ -2,9 +2,9 @@
 
 [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
-**正式文件问答里程碑仍为 BLOCKED。** 真实资料接入须先通过 T10，再由 T16 贯通 File Admin 选版、等待、回答、原版核验与撤权。[本轮集成记录](changes/0061-integration.md)分别列出合成回归、真实 IAM 隔离联调和评审修正。
+**[指定文件问答里程碑](changes/0095-milestone-t16.md)通过隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。模型为受控接收端。仅限获准文字层 PDF、TXT 和 Markdown，不接入企业资料，不发布生产。完整 Phase 2 仍为 BLOCKED。
 
-[47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，剩余 7 张的 16 项见下表。勾选范围以各工单 Comments 为准。工单条件、T01～T25 场景和测试执行次数分别统计。
+[原始集成记录](changes/0061-integration.md)的 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，剩余 7 张的 16 项见下表。勾选范围以各工单 Comments 为准。工单条件、T01～T25 场景和测试执行次数分别统计。
 
 ## 隔离登录及授权
 
@@ -30,13 +30,13 @@
 | [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
 | [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结带有效期的版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
 
-[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。[三类身份的逐版读取](changes/0079-same-version-access.md)、[PDF 单页预览](changes/0088-pdf-preview.md)和[引用原件下载](changes/0089-original-download.md)另有独立契约与隔离验证。[增量工单 22](changes/0094-revocation-t10.md)已在隔离环境复验原工单 17、31 的真实 T10 与 R0 条件。上表保留原勾选。正式里程碑仍须按下文 T16 验收。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
+[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。[三类身份的逐版读取](changes/0079-same-version-access.md)、[PDF 单页预览](changes/0088-pdf-preview.md)和[引用原件下载](changes/0089-original-download.md)另有独立契约与隔离验证。[增量工单 22](changes/0094-revocation-t10.md)已在隔离环境复验原工单 17、31 的真实 T10 与 R0 条件。[增量工单 23](changes/0095-milestone-t16.md)汇合 18、20、29、32 的真实链路。上表保留原勾选。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
 
-[工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 拆分为 [File 来源修订通知与增量消费](../../../.scratch/ai-file-qa/issues/24-source-events.md)和[来源完整对账](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)，两项均已通过[单租户隔离联调](changes/0080-source-reconciliation.md)。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
+[工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 拆分为 [File 来源修订通知与增量消费](../../../.scratch/ai-file-qa/issues/24-source-events.md)和[来源完整对账](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)，两项均已通过[单租户隔离联调](changes/0080-source-reconciliation.md)。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。真实业务服务、模型供应商和生产留存须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
 
 ## 指定文件问答的独立验收
 
-[Q242](requirements.md)允许指定文件问答在完整 Phase 2 前独立验收。当前仍为 **BLOCKED**。详见[跨模块交接](file-qa-handoff.md)。下列条件须同时满足。
+[Q242](requirements.md)允许指定文件问答在完整 Phase 2 前独立验收。[验收证据与基线](changes/0095-milestone-t16.md#验收证据范围)按[跨模块交接](file-qa-handoff.md)逐项核对了下列条件。
 
 - 工单 17 及真实 T10 通过后方可接入企业资料。工单 18、20 贯通真实选版、等待、恢复和同版原文读取。工单 31 贯通逐环节撤权。
 - 按实际开放范围验证 T11～T15。T11 验证启动并确认私有附件入口关闭。T12 验证共享等待、独立取消、恢复、指定版本与另询最新。T13 按[首批格式](../knowledge/processing.md)逐项运行。T14 按[首批检索范围](../knowledge/retrieval.md)验证获准候选、版本和邻段补全。完整混合检索和换代回退另行验收。[T10](changes/0094-revocation-t10.md)已独立验证重排前撤权。T15 检验事实、引用和撤权后的派生内容。
@@ -45,7 +45,7 @@
 - 工单 29 用真实 SSO、IAM、File 下获准的隔离手册重生成。验证原分支保留、新证据标识、无重复检索计算、相同原文位置不重复计量和撤权后拒绝。无需为此额外开放业务工具。
 - 工单 32 完整执行 T16 并重跑 R4。按同一 Run 关联浏览器、File、模型和事件，核对恢复、唯一终态及无重复副作用。
 
-工单 25 的知识库真实来源同步及完整对账、30 的私有附件正向流程独立验收。两者尚未通过时不得声称完整 Phase 2 通过。仅指定文件问答获准时，这些未通过的入口保持关闭。工单 40 保留在 Phase 4，缺少稳定清单时禁止发布全量结论。
+工单 25 的知识库真实来源同步及完整对账、30 的私有附件正向流程独立验收。来源同步仅完成单租户隔离联调。私有附件及完整混合检索仍待验收。仅指定文件问答获准时，这些未通过的入口保持关闭。工单 40 保留在 Phase 4，缺少稳定清单时禁止发布全量结论。
 
 ## 路径与并行依赖
 

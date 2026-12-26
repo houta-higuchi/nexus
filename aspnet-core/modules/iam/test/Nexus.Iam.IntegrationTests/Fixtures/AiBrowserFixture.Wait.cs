@@ -37,6 +37,22 @@ internal sealed partial class AiBrowserFixture
         return System.IO.File.Exists(path) ? System.IO.File.ReadAllLines(path) : [];
     }
 
+    private bool steering;
+
+    public Task StartSteeringAsync()
+    {
+        steering = true;
+        return StartWaitAsync();
+    }
+
+    public Task RevokeSteeringAsync() =>
+        PermitAsync(member, "Assistant", AssistantFeatures.Except(["Assistant.FileQa.Steer"]).ToArray());
+
+    public JsonElement[] WorkerModelReceipts
+    {
+        get { return ReadLines("worker-model").Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray(); }
+    }
+
     public string[] ExecutionSteps { get { return ReadLines("steps"); } }
     public string[] WorkerReads { get { return ReadLines("reads"); } }
     public string[] ModelCalls { get { return ReadLines("input"); } }
