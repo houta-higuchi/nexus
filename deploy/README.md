@@ -22,7 +22,9 @@
 2. 按用途更新[工程登记](inventory/projects.py)。.NET 通过仓库内 ProjectReference 反向关联所有使用宿主。支持当前工程的显式相对路径和单层通配符，未运行 MSBuild。前端内部包按各站私有工作区归属。删除或改名时先核对原部署与数据归属。
 3. 需要独立运行时，在[服务登记](inventory/services.py)明确服务、角色、卷、必要依赖和就绪判据，并更新[上海样本](environments/shanghai.json)。只填引用名，不填写真实地址或凭据。
 
-## 验证
+## 本地功能验收
+
+开发笔记本按改动范围验证功能，无需复现云端部署链路。安装、服务自启和整体业务验收随已购 A、B 的首次部署进行，详见[验收调整](../docs/platform/cicd/changes/0016-acceptance.md)。
 
 在仓库根目录执行。单元测试使用 Git 和 OpenSSL 3，无需 Docker、.NET SDK、前端依赖或云端凭据。
 
@@ -57,7 +59,9 @@ python3 -m unittest discover -s deploy/tests -v
 
 CI 使用只读工作流和隔离运行器。仓库变量 NEXUS_CI_MINUTES 由额度管理方设置为已批准的可用分钟，缺失或耗尽时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
-## 隔离 SSH 验证
+## 可选的 SSH 预检排障
+
+以下命令仅用于排查 SSH 探测代码。默认本地测试和 CI 均不调用该脚本，云端安装也不以运行此脚本为前提。
 
 ```sh
 docker build -t nexus-preflight:offline -f deploy/tests/Dockerfile.preflight deploy/tests
