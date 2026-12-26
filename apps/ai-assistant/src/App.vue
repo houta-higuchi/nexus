@@ -4,6 +4,7 @@ import { Button as VanButton } from 'vant';
 import 'vant/es/button/style';
 import { useViewport } from './stores/viewport';
 import { preference, remember, themes } from './composables/preferences';
+import SourcePicker from './views/mobile/SourcePicker.vue';
 import MobileNavigation from './views/mobile/Navigation.vue';
 import PrivateAttachments from './PrivateAttachments.vue';
 import PersonalMemory from './PersonalMemory.vue';
@@ -32,17 +33,22 @@ const model = ref<Model>('auto');
 const scope = ref<Scope>({ mode: 'auto' });
 const bases = computed(() => assistant.value?.knowledgeBases ?? []);
 const selectedBases = computed({
-  get: () => scope.value.mode === 'knowledgeBases' ? scope.value.knowledgeBaseIds : [],
+  get() {
+    const ids = scope.value.mode === 'knowledgeBases' ? scope.value.knowledgeBaseIds : [];
+    // 一项撤权就作废整次选择，不能把其余库当成用户确认的范围。
+    return ids.every(id => bases.value.some(base => base.id === id)) ? ids : [];
+  },
   set: (ids: string[]) => {
     const latestFileId = scope.value.mode === 'knowledgeBases' ? scope.value.latestFileId : undefined;
     scope.value = { mode: 'knowledgeBases', knowledgeBaseIds: ids, latestFileId };
   },
 });
 const emptyScope = computed(() => scope.value.mode === 'knowledgeBases' && !selectedBases.value.length);
+const selectedNames = computed(() => bases.value.filter(base => selectedBases.value.includes(base.id)).map(base => base.name));
 const scopeChoice = computed<Scope | 'all' | 'custom'>({
   get() {
     if (scope.value.mode !== 'knowledgeBases') return scope.value;
-    return selectedBases.value.length === bases.value.length ? 'all' : 'custom';
+    return bases.value.length && selectedBases.value.length === bases.value.length ? 'all' : 'custom';
   },
   set(choice) {
     if (choice === 'all') selectedBases.value = bases.value.map(item => item.id);
@@ -56,7 +62,7 @@ const pinned = computed<Scope | undefined>(() => launchFiles.value && ({
   mode: 'selectedOnly',
   files: launchFiles.value.map(({ fileId, versionId }) => ({ fileId, versionId })),
 }));
-const selections = [['A'], ['B'], ['A', 'B']].map(ids => ({
+const selections: { label: string; scope: Scope }[] = [['A'], ['B'], ['A', 'B']].map(ids => ({
   label: '仅 ' + ids.join('、'),
   scope: { mode: 'selectedOnly', files: ids.map(fileId => ({ fileId, versionId: 'v1' })) },
 }));
@@ -64,6 +70,7 @@ selections.push({
   label: '仅合成设备手册 V3',
   scope: { mode: 'selectedOnly', files: [{ fileId: 'sample-manual', versionId: 'v3' }] },
 });
+const sourceOptions = computed(() => selections.map(({ scope }) => ({ scope, label: describeScope(scope) })));
 const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
@@ -94,6 +101,13 @@ function label(choice: Model) {
   return typeof choice === 'object' ? choice.model : { auto: '自动', fast: '快速', deep: '深度' }[choice];
 }
 
+function validLaunch(files?: LaunchFile[], original?: LaunchFile[]) {
+  return demo.value && Array.isArray(files) && files.length > 0 &&
+    (!original || original.length === files.length) &&
+    files.every((file, index) => file?.title && file.fileId && file.versionId &&
+      (!original || file.fileId === original[index].fileId && file.versionId === original[index].versionId));
+}
+
 function reselect() {
   closeStream?.();
   blocked.value = true;
@@ -104,9 +118,18 @@ function reselect() {
   busy.value = false;
 }
 
+function sourceUnavailable(reason: unknown) {
+  return (launchFiles.value || scope.value.mode !== 'auto') && reason instanceof HttpError &&
+    ([400, 401, 403, 404].includes(reason.status) || reason.status >= 500);
+}
+
 function fail(reason: unknown) {
-  if (launchFiles.value && reason instanceof HttpError && [400, 401, 403, 404].includes(reason.status)) {
+  if (sourceUnavailable(reason)) {
+    const launched = !!launchFiles.value;
     reselect();
+    question.value = '';
+    scope.value = { mode: 'auto' };
+    if (!launched) error.value = '无法确认当前资料范围，请刷新后重新选择获准资料。';
     return;
   }
   if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) turns.value = [];
@@ -138,6 +161,7 @@ function refresh(delay = 0) {
   const id = conversationId.value;
   let closed = false;
   const timer = setTimeout(async () => {
+    let readingConversation = false;
     try {
       if (suspended.value) {
         const user = await request<{ userId: string; demo?: boolean }>('/bff/user');
@@ -154,14 +178,16 @@ function refresh(delay = 0) {
           return;
         }
       }
+      readingConversation = true;
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
       if (closed) return;
-      if (suspended.value) {
-        if (view.assistantId !== assistantId.value || view.conversationId !== id) return location.replace('/');
-        launchFiles.value = view.launchFiles;
-      }
+      if (suspended.value && (view.assistantId !== assistantId.value || view.conversationId !== id)) return location.replace('/');
       suspended.value = false;
       connection.value = '';
+      if (launchFiles.value || view.launchFiles !== undefined) {
+        if (!launchFiles.value || !validLaunch(view.launchFiles, launchFiles.value)) return reselect();
+        launchFiles.value = view.launchFiles;
+      }
       const previous = current.value?.runId;
       turns.value = view.turns;
       if (current.value && current.value.runId !== previous) {
@@ -173,6 +199,11 @@ function refresh(delay = 0) {
       watchTurn(view.queued);
     } catch (reason) {
       if (closed) return;
+      if (readingConversation && sourceUnavailable(reason)) {
+        suspended.value = false;
+        connection.value = '';
+        return fail(reason);
+      }
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) {
         if (suspended.value) return location.replace('/');
         connection.value = '';
@@ -303,6 +334,7 @@ async function load() {
       }
     }
     if (opening) {
+      if (!demo.value) return reselect();
       const created = await request<{ conversationId: string }>('/api/ai/conversations', {
         requestId: creating, assistantId: assistantId.value, launchId,
       });
@@ -312,11 +344,8 @@ async function load() {
     if (id) {
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
       if (opening || view.launchFiles !== undefined) {
-        const files = view.launchFiles;
-        if (!Array.isArray(files) || !files.length || !files.every(f => f.title && f.fileId && f.versionId)) {
-          return reselect();
-        }
-        launchFiles.value = files;
+        if (!validLaunch(view.launchFiles)) return reselect();
+        launchFiles.value = view.launchFiles;
       }
       conversationId.value = view.conversationId;
       assistantId.value = view.assistantId;
@@ -537,7 +566,7 @@ onUnmounted(() => {
         <label class="temp">
           <input v-model="temporary" type="checkbox" :disabled="!!conversationId || busy">临时会话
         </label>
-        <label v-if="demo && !blocked && !launchFiles" class="scope">合成资料范围
+        <label v-if="!viewport.mobile && demo && !blocked && !launchFiles" class="scope">合成资料范围
           <select v-model="scopeChoice" :disabled="busy" @change="skill = ''">
             <option :value="{ mode: 'auto' }">自动</option>
             <option v-if="bases.length" value="all">全局（获准知识库）</option>
@@ -545,12 +574,12 @@ onUnmounted(() => {
             <option v-for="item in selections" :key="item.label" :value="item.scope">{{ item.label }}</option>
           </select>
         </label>
-        <div v-if="!blocked && !launchFiles && scope.mode === 'knowledgeBases'" role="group"
+        <div v-if="!viewport.mobile && demo && !blocked && !launchFiles && scope.mode === 'knowledgeBases'" role="group"
           aria-label="获准知识库" class="bases">
           <label v-for="base in bases" :key="base.id">
             <input v-model="selectedBases" type="checkbox" :value="base.id" :disabled="busy">{{ base.name }}
           </label>
-          <small v-if="emptyScope">请至少选择一个知识库。</small>
+          <small v-if="emptyScope">请重新选择获准知识库。</small>
         </div>
         <PersonalMemory v-if="!blocked && !temporary && assistant?.personalMemory"
           :assistant="assistant.name" :busy="busy" :ensure-conversation="ensureConversation" />
@@ -640,7 +669,15 @@ onUnmounted(() => {
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
+        <div v-if="viewport.mobile && demo && !blocked && !launchFiles && scope.mode !== 'auto'"
+          class="selection" role="region" aria-label="当前资料范围">
+          <span v-if="scope.mode === 'selectedOnly'">仅选中资料 · {{ describeScope(scope) }}</span>
+          <span v-else-if="emptyScope">请重新选择获准知识库。</span>
+          <span v-else>{{ scopeChoice === 'all' ? '全部获准知识库' : '指定知识库' }} · {{ selectedNames.join('、') }}</span>
+        </div>
         <div v-if="!blocked" class="composer">
+          <SourcePicker v-if="viewport.mobile && demo && assistant && !busy && !launchFiles" v-model="scopeChoice"
+            v-model:selected="selectedBases" :files="sourceOptions" :bases="bases" @update:model-value="skill = ''" />
           <textarea ref="input" v-model="question" aria-label="输入问题" :placeholder="viewport.mobile ? '输入你的问题…' : '输入问题，Shift + Enter 换行'"
             rows="2" maxlength="8000" @keydown.enter.exact="enter"></textarea>
           <template v-if="!activeId">
