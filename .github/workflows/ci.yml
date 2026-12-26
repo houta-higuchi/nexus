@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
+      npm_config_registry: https://registry.npmjs.org/
       CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
       PUBLIC_STANDARD_RUNNER: ${{ github.event.repository.visibility == 'public' }}
     steps:
@@ -44,6 +45,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Enable workspace pnpm for postinstall scripts
+        run: corepack enable pnpm
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: aspnet-core/global.json

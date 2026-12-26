@@ -78,8 +78,19 @@ def check_docs(source: str, base: str = "") -> None:
 def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     def execute(name: str, cwd: Path, args: list[str], **env: str) -> None:
         report["stage"] = name
-        result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Only this credential-free verification job emits build diagnostics.
+        with TemporaryDirectory() as temp:
+            log = Path(temp) / "build.log"
+            with log.open("wb") as stream:
+                result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
+                                        stdout=stream, stderr=subprocess.STDOUT)
+            if result.returncode:
+                lines = log.read_text(errors="replace").splitlines()
+                patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
+                errors = [line for line in lines if re.search(patterns, line)]
+                for line in errors[:15]:
+                    if not re.search("password|secret|token|bearer|connectionstring|credential|://", line, re.I):
+                        print("check: " + line[:220], file=sys.stderr)
         report["executed"].append({"name": name, "exit": result.returncode})
         if result.returncode:
             raise InventoryError(f"{name} 验证失败")
@@ -182,7 +193,8 @@ def main() -> int:
             plan = analyze(ROOT, projects, "pr" if event == "pull_request" and not merged else "push", base)
             if plan["baselines"] and not plan["full"]:
                 report["base"] = plan["baselines"][0]
-            checks = checks_for(set(plan["verify"]), merged)
+            staging_pr = event == "pull_request" and payload["pull_request"]["base"]["ref"] == "staging"
+            checks = checks_for(set(plan["verify"]), staging_pr)
         else:
             checks = ALL_CHECKS
         report["expected"] = sorted(checks)
