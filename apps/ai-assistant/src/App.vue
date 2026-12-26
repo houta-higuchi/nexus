@@ -369,6 +369,13 @@ async function submit(data: object) {
   return result;
 }
 
+function evidenceUnavailable() {
+  reselect();
+  question.value = '';
+  scope.value = { mode: 'auto' };
+  error.value = '暂时无法核验原依据，请刷新会话或重新选择获准资料后重新分析。';
+}
+
 function describeScope(source: Scope) {
   if (source.mode === 'auto') return '自动范围（仅重新执行获准的只读查询）';
   if (source.mode === 'knowledgeBases') {
@@ -391,10 +398,9 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
     await submit({ intent, parentMessageId: turn.outputMessageId });
     refresh();
   } catch (reason) {
-    fail(reason);
-    if (intent === 'regenerate' && reason instanceof HttpError && reason.status === 403) {
-      error.value = '无法确认原依据的访问权限，请重新选择获准资料后重新分析。';
-    }
+    if (reason instanceof HttpError && ([401, 403, 404].includes(reason.status) || reason.status >= 500)) {
+      evidenceUnavailable();
+    } else fail(reason);
   }
 }
 
@@ -580,7 +586,7 @@ onUnmounted(() => {
                 <path fill="currentColor" d="M2 10 16 2l14 8-14 8zM2 14l14 8 14-8v7l-14 8L2 21z"/>
               </svg>{{ assistant?.name }}<small>{{ label(turn.model) }}</small>
               <small v-for="used in turn.skills" :key="used.name">{{ used.name }} · v{{ used.version }}</small></strong>
-            <AnswerBody :turn="turn" />
+            <AnswerBody :turn="turn" @unavailable="evidenceUnavailable" />
             <template v-if="demo && turn.state === 'Completed' && turn.outputMessageId">
               <div class="actions">
                 <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>

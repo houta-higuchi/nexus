@@ -3,25 +3,24 @@ import { ref } from 'vue';
 import { request, type Citation, type Evidence } from './api';
 
 const props = defineProps<{ runId: string; citation: Citation }>();
+const emit = defineEmits<{ unavailable: [] }>();
 const reader = ref<HTMLDialogElement>();
 const evidence = ref<Evidence>();
-const failed = ref(false);
 let revision = 0;
 
 async function open() {
   const current = ++revision;
   const id = props.citation.evidenceId;
   evidence.value = undefined;
-  failed.value = false;
   reader.value?.showModal();
   try {
     const source = await request<Evidence>(
       '/api/ai/runs/' + encodeURIComponent(props.runId) + '/evidence/' + encodeURIComponent(id),
     );
     if (source.evidenceId !== id) throw new Error();
-    if (current === revision) evidence.value = source;
+    if (current === revision && reader.value?.open) evidence.value = source;
   } catch {
-    if (current === revision) failed.value = true;
+    if (current === revision && reader.value?.open) emit('unavailable');
   }
 }
 
@@ -49,9 +48,10 @@ function clear() {
         <span v-if="evidence.locator.precision === 'region' && evidence.locator.rect"
           aria-label="引用区域" role="region" :style="region(evidence.locator.rect)" />
       </figure>
+      <small v-else-if="'fileId' in evidence.source" class="limit">仅展示原文片段，请按上方位置对照原件。</small>
       <p><mark>{{ evidence.excerpt }}</mark></p>
     </template>
-    <p v-else role="status">{{ failed ? '暂时无法核验此引用。' : '正在读取原文…' }}</p>
+    <p v-else role="status">正在读取原文…</p>
   </dialog>
 </template>
 
@@ -64,4 +64,21 @@ figure { position: relative; margin: 12px 0; background: white }
 figure img { display: block; width: 100% }
 figure span { position: absolute; outline: 2px solid #c05a04; background: #ffc40033 }
 mark { background: var(--soft); color: var(--ink); padding: 4px 0 }
+.limit { display: block; margin-top: 8px }
+@media (max-width: 760px) {
+  .citation { min-width: 36px; min-height: 36px }
+  dialog {
+    width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0;
+    padding: env(safe-area-inset-top) calc(16px + env(safe-area-inset-right))
+      calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    border: 0; border-radius: 0; overscroll-behavior: contain; overflow-wrap: anywhere
+  }
+  dialog div {
+    position: sticky; top: 0; z-index: 1; background: var(--surface);
+    padding-block: 8px; border-bottom: 1px solid var(--line); margin-bottom: 16px
+  }
+  dialog button { color: var(--accent); background: var(--soft) }
+  dialog small { font-size: 14px }
+  dialog p { white-space: pre-wrap }
+}
 </style>

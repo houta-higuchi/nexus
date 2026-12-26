@@ -25,3 +25,11 @@ Phase 2 · 规格用户故事 7、10、20、21、39、40、86、100、101 · 验
 实施前登记变更。仅在同一助手工程实现前端与自动化测试，复用公开契约。按 H5 验收环境分别记录结果，执行应用类型检查、构建和相关回归。
 
 ## Comments
+
+2026-12-27 · 按[实施登记](../../../docs/ai/assistant/changes/0100-h5-implementation.md)，仅在助手前端沿用 Assistant 本人会话的引用读取和派生消息权限。无新契约、清单、角色或发布配置。重新分析沿用原问题的范围确认。仅在合成演示中开放，重开按原执行与证据读取，授权故障隐藏旧会话，不自动切换版本或重新分析。
+
+基于 636fc614 在助手应用执行 `corepack pnpm typecheck` 和 `corepack pnpm build` 通过。桌面 Chrome 159 合成回归。在 `apps/ai-assistant` 执行 `node --test test/h5-evidence.test.mjs` 的三项用例，分别通过。电脑首问后追问，独立手机视口登录首问地址，阅读器由 337.5×163.5 调整到 375×560 全屏。核对 v3 第 3 行、片段限制、关闭后原地址及引用坐标。重开引用或重新生成返回 503 时隐藏来源与原回答。合成 PostgreSQL、页区解析进程与 `test/tasks.test.mjs` 在 375×800 验证 PDF 第 32 页、PNG、JPG 原图的实际区域与 OCR 复核提示。
+
+待集成复核。按[助手说明](../../../apps/ai-assistant/README.md)配置独立临时库、页区解析进程，在应用根目录执行 `node --test --test-concurrency=1 test/h5-evidence.test.mjs test/chat.test.mjs test/tasks.test.mjs`。核对 Word、PPTX、TXT、Markdown、XLSX、CSV 的来源位置，T16 发布 V4 后 V3 第 32 页、撤权后重开和快照、SSE、资源响应，派生分支和取消、确认重新分析。切后台后换号依赖 49 的前台复核。
+
+T28 真实联调 BLOCKED。iOS Safari 缺设备，Android Chrome 缺测试设备或可用镜像，企业微信和钉钉各缺移动宿主与隔离账号，均未取得系统与宿主版本。真实 IAM 委派和 File 逐版本阅读与资源授权尚未接通，网关拦截、服务直调拒绝、越权写入与拒绝审计待联调。
