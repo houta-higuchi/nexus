@@ -146,3 +146,21 @@ assert '"FileRead.Lines"' in delegation and '"FileQa.DelegatePreview"' in delega
 for path in [iam/'FileQaDecision.cs', root/'modules/iam/src/Nexus.Iam.Application/Authorization/FileQaDelegationPolicy.cs',
              app/'src/file-launch.ts']:
     assert 'FileQa.Preview' in path.read_text(), path
+
+check('file/authorization/file-read.json', {'FileRead.Download': ('GET', '', 'download')})
+check('ai/assistant/file-qa.json', {
+    'FileQa.Download': ('GET', '/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/download', 'download')
+})
+read = json.loads((docs / 'file/authorization/file-read.json').read_text())
+download = next(a for a in read['apis'] if a['code'] == 'FileRead.Download')
+for api, feature in [(download, 'OriginalDownload'), (entries['FileQa.Download'], 'Assistant.FileQa.Download')]:
+    assert api['linkedFeatures'] == api['requiredFeatures'] == feature
+    assert api['uses'][0]['contributingFeatures'] == [feature]
+    assert api['uses'][0]['fieldCeiling'] == {name: dict(read='plain', permissions=[]) for name in ['fileName', 'content']}
+assert '"FileRead.Download"' in delegation and '"FileQa.DelegateDownload"' in delegation
+assert 'DownloadOperations' in delegation
+for path in [iam/'FileQaDecision.cs', root/'modules/iam/src/Nexus.Iam.Application/Authorization/FileQaDelegationPolicy.cs',
+             app/'src/file-launch.ts']:
+    assert 'FileQa.Download' in path.read_text(), path
+assert '/internal/file/files/{fileId:guid}/versions/{versionId:guid}/download' in (
+    root / 'modules/file/src/Nexus.File.HttpApi/Controllers/FileReads/FileReadController.cs').read_text()

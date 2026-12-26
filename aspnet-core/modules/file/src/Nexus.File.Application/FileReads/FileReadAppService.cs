@@ -25,6 +25,13 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
     }
 
     [UnitOfWork(true, IsolationLevel.RepeatableRead)]
+    public virtual async Task<IRemoteStreamContent> DownloadAsync(Guid fileId, Guid versionId, CancellationToken ct)
+    {
+        await AuthorizeAsync(fileId, versionId, false, "FileRead.Download", ["fileName", "content"], ct);
+        return await reader.OpenAsync(fileId, versionId, ct, attachment: true);
+    }
+
+    [UnitOfWork(true, IsolationLevel.RepeatableRead)]
     public virtual Task CheckAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct) =>
         AuthorizeAsync(fileId, versionId, requireCurrent, "FileRead.Check", [], ct);
 
@@ -56,6 +63,8 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
         var decision = request.Require(file, version, current, operation);
         var call = decision.GetProperty("call");
         var purpose = call.GetProperty("purpose").GetString()!;
+        if (operation == "FileRead.Download" && (purpose != "download" || decision.GetProperty("mode").GetString() != "delegated"))
+            throw new VersionGrantFailure(403);
         if (range != null && (purpose != "preview" || call.GetProperty("first").GetInt32() != range.First ||
             call.GetProperty("last").GetInt32() != range.Last || decision.GetProperty("mode").GetString() != "delegated"))
             throw new VersionGrantFailure(403);

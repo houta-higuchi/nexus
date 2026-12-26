@@ -33,6 +33,7 @@ export const contracts = {
   Cancel: { resource: 'QaConversation', action: 'Edit', purpose: 'cancel', fields: { commandId: plain } },
   RunRead: local('snapshot', { snapshot: plain }),
   Events: local('replay', { sequence: plain, event: plain, data: plain }),
+  Download: local('download', { fileName: plain, content: plain }),
   Preview: local('preview', { lines: plain }),
   Evidence: local('evidence', { evidenceId: plain, source: plain, locator: plain, excerpt: plain }),
   Meter: { resource: 'Disclosure', action: 'Edit', purpose: 'FileQa.Meter', fields: { positions: metered, count: metered } },
@@ -149,7 +150,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     });
     routes.setErrorHandler((_, req, reply) => reply.code(400).send({ code: 'Request', correlationId: req.id }));
     const route = (url: string, routeAction: Action) => routes.route({
-      method: routeAction === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview'].includes(routeAction) ? 'GET' : 'POST', url,
+      method: routeAction === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview', 'Download'].includes(routeAction) ? 'GET' : 'POST', url,
       exposeHeadRoute: false,
       async handler(req, reply) {
         reply.header('cache-control', 'no-store');
@@ -171,7 +172,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
               (body as { action?: string }).action !== 'cancel' :
             routeAction === 'Ask' ? !fileUuid(id) || body?.intent !== action.toLowerCase() :
             req.body !== undefined || !fileUuid(id ?? runId) ||
-              (action === 'Evidence' || action === 'Preview') && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
+              (action === 'Evidence' || action === 'Preview' || action === 'Download') && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
           return deny(400, 'Request');
         try {
           const actor = await authorize(req, action, token);
@@ -252,6 +253,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                 if (tasks && await permit('Cancel') === actor) allowed.push('FileQa.Cancel');
                 if (await permit('Evidence') === actor) {
                   allowed.push('FileQa.Evidence');
+                  if (await permit('Download').catch(() => null) === actor) allowed.push('FileQa.Download');
                   if (await permit('Preview').catch(() => null) === actor) allowed.push('FileQa.Preview');
                 }
                 reply.header('X-Nexus-Actions', allowed.join(','));
@@ -309,12 +311,22 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             await disclose([snapshot]);
             return snapshot;
           }
-          if (action === 'Evidence' || action === 'Preview') {
+          if (action === 'Evidence' || action === 'Preview' || action === 'Download') {
             if (action !== 'Evidence' && await permit('Evidence') !== actor) return deny(403, 'Operation');
             const entry = sources.find(([key, source]) => key === evidenceId && source.runId === runId)?.[1];
             if (!entry || !('fileId' in entry.source)) return deny(404, 'NotFound');
             const { fileId, versionId, line } = entry.source;
             if (!items.some(item => item.fileId === fileId && item.versionId === versionId)) return deny(404, 'NotFound');
+            if (action === 'Download') {
+              if (snapshot.state !== 'Completed' || !snapshot.segments.some(segment =>
+                segment.kind === 'fact' && segment.evidenceIds.includes(evidenceId!))) return deny(404, 'NotFound');
+              const result = await reader.download({ userToken: token, selection: items }, { fileId, versionId });
+              if (!result) return deny(403, 'Operation');
+              const { content, fileName } = result.value;
+              const name = encodeURIComponent(fileName).replace(/['()*!]/g, ch => '%' + ch.charCodeAt(0).toString(16));
+              return reply.type('application/octet-stream').header('Content-Disposition', "attachment; filename*=UTF-8''" + name)
+                .send(content);
+            }
             const first = entry.source.first ?? line;
             if (action === 'Preview') {
               if (entry.source.parser !== 'text-lines-v1' && entry.source.parser !== 'markdown-lines-v1')
@@ -358,6 +370,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     route('/api/ai/file-qa/runs/:runId/commands', 'Cancel');
     route('/api/ai/file-qa/runs/:runId/events', 'Events');
     route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId', 'Evidence');
+    route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId/download', 'Download');
     route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId/preview', 'Preview');
     route('/internal/ai/file-launches', 'Issue');
     route('/api/ai/file-qa/launches/redeem', 'Redeem');

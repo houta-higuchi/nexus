@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue';
+import OriginalDownload from './OriginalDownload.vue';
 import { request, type LaunchFile } from './api';
 
-const props = defineProps<{ answer: string; runId: string; evidenceId: string; files: LaunchFile[]; canPreview: boolean }>();
+const props = defineProps<{ answer: string; runId: string; evidenceId: string; files: LaunchFile[]; canDownload: boolean; canPreview: boolean }>();
 const emit = defineEmits<{ denied: [] }>();
 const quote = ref('');
 const label = ref('');
@@ -66,6 +67,7 @@ onMounted(async () => {
   <q v-if="quote" class="excerpt">{{ quote }}</q>
   <button v-if="label && canPreview" class="location" @click="open">{{ label }}</button>
   <small v-else-if="label" class="location">{{ label }}</small>
+  <OriginalDownload v-if="label && canDownload" :key="url" :url="url + '/download'" />
   <dialog v-if="canPreview && range" ref="reader" aria-label="原文预览" @close="clear">
     <header><strong>原文预览</strong><button autofocus @click="reader?.close()">关闭</button></header>
     <p>{{ label }}</p>

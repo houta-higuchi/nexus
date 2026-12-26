@@ -107,3 +107,34 @@ test('online preview binds both ends and refuses a widened, malformed or oversiz
   }
   assert.equal(await reader.lines(session, target, 1, 101), null);
 });
+
+test('only a bound online download accepts a complete attachment with a safe name', async () => {
+  const target = { fileId, versionId };
+  const headers = { 'content-type': 'application/octet-stream', 'content-length': '3',
+    'content-disposition': "attachment; filename*=UTF-8''%E6%B3%B5.txt" };
+  let extra = {};
+  const reader = onlineFileReader(config, async () => 'machine-token', async request => {
+    if (request.url.startsWith(config.authority)) {
+      const body = await request.json();
+      assert.equal(body.source.api, 'FileQa.DelegateDownload');
+      assert.equal(body.target.api, 'FileRead.Download');
+      const { callId } = body.call;
+      assert.deepEqual(body.call, { callId, fileId, versionId, purpose: 'download' });
+      return Response.json({ callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+        { headers: { 'x-nexus-delegation-proof': 'single-use' } });
+    }
+    assert.equal(request.method, 'GET');
+    assert.equal(request.url, config.file + '/internal/file/files/' + fileId + '/versions/' + versionId + '/download');
+    return new Response('abc', { headers: { ...headers, ...extra } });
+  });
+  const download = () => reader.download(session, target);
+  assert.equal(await reader.download(session, { fileId, versionId: fileId }), null);
+  const { value } = await download();
+  assert.equal(value.fileName, '泵.txt');
+  assert.equal(await new Response(value.content).text(), 'abc');
+  for (extra of [{ location: 'https://other.test' }, { 'content-length': '30' }, { 'content-type': 'text/html' },
+    { 'content-disposition': 'inline' }, { 'content-disposition': "attachment; filename*=UTF-8''..%2Ffile" },
+    { 'content-disposition': "attachment; filename*=UTF-8''evil%0A.txt" }]) {
+    await assert.rejects(download(), { message: 'File unavailable' });
+  }
+});

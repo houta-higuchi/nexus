@@ -18,6 +18,7 @@
 | SourceRevision、TargetRevision | 两应用当前完整目录版本 |
 | Operations | 问答用途允许的 FileRead 操作编码数组 |
 | PreviewOperations | 可选，另行批准的预览操作数组，支持 FileRead.Lines |
+| DownloadOperations | 可选，在线原件下载单独配置数组，仅 FileRead.Download |
 | LifetimeSeconds | 1 到 60 秒，且不超过两份原凭据到期时间 |
 
 IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令牌。只从验证成功的原令牌提取会话、客户端和有效期，使用[共享密钥环](task-identity.md#密钥与实例)的独立保护用途签发证明。证明不含登录令牌。目标重新检查实际受众、服务身份与令牌指纹、原会话、双方当前准入和授权，按操作、用途、调用号、版本及参数逐项核对。只返回当前分配，组织授权限本级，不将机器授权借给用户。强制条件无法解释时拒绝。
@@ -61,3 +62,9 @@ FileQa.Expand 仅供在同一条目中补充邻段。它与 Retrieve 独立授�
 [助手引用](../../ai/assistant/file-answer.md#原版行预览)由用户网关与 service / site 执行器分别复核 FileQa.Preview。仅当独立发布者按完整基线确认启用 FileQa.DelegatePreview、FileRead.Lines 时，才可在既有 online 绑定中按上表配置 PreviewOperations。用户需单独获 FileQa.DelegatePreview。用户和在线机器的 File 角色分别获 PreviewLines、适用范围和 lines 字段。另在 [File 授予版本许可](../../file/authorization/file-qa-online.md#受控行预览)。
 
 IAM 在签发和 File 目标复核时都检查专属映射及本次授权。Call 固定 purpose=preview、callId、fileId、versionId、first 和 last。使用独立预览来源和目标操作，不接收 requireCurrent、taskId 或页码，问答和下载资格不产生预览许可。用 chainId 核对两跳审计。
+
+## 在线原件下载
+
+[助手下载](../../ai/assistant/file-answer.md#原版下载)需要用户网关与 service / site 执行器分别核验 FileQa.Download。单独核准 FileQa.DelegateDownload、FileRead.Download，并在 online 绑定显式配置 DownloadOperations。人员角色需 FileQa.DelegateDownload，用户和在线服务分别需要 OriginalDownload、适用范围与 fileName、content 明文权限。另由 [File 授予版本许可](../../file/authorization/file-qa-online.md#同版原件下载)。不向任务或索引开放。
+
+签发和目标复核使用同一来源和目标映射。Call 只含 callId、fileId、versionId 和 purpose=download，不允许 requireCurrent、位置或任务号。用 chainId、callId 及不同 decisionId 核对 DelegatedCallAllowed。两跳之间撤销机器下载功能时，目标复核记为 DelegatedCallDenied。IAM 允许后仍需 File 本地授权。

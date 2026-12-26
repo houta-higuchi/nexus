@@ -18,6 +18,7 @@
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
 | GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
+| GET /runs/{runId}/evidence/{evidenceId}/download | FileQa.Download | 下载本人已完成回答采纳的原版文件，另查证据、全部问答来源及目标版本的下载许可 |
 | GET /runs/{runId}/evidence/{evidenceId}/preview | FileQa.Preview | 读取本人采纳的同版证据原始行，另核对 FileQa.Evidence 和 File 的问答及预览资格 |
 
 受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Expand、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
@@ -71,3 +72,11 @@
 在隔离助手站点的执行器 Operations 登记 FileQa.Preview。按本人 self 授予 Assistant.FileQa.Preview 与 lines 读取权，并完成 [IAM 委派](../../iam/authorization/file-qa-online.md#在线行预览)和 [File 版本授权](../../file/authorization/file-qa-online.md#受控行预览)。静态清单默认关闭。会话的 X-Nexus-Actions 返回操作提示。点击时重新核对本人、原执行、证据归属、原范围和双方当前资格。服务端只从已采纳证据取版本、起止行，拒绝额外路径参数或查询条件。
 
 侧边阅读器显示原始行号，高亮温度条款。Markdown 的相邻标题由 File 随预览范围交付。未取得预览资格时不会把标题原文写入引用定位。关闭后清空，重开重新读取。预览失败仍可查看另行获准的独立事实和结构定位。预览不授予原件下载，也不能阻止截图。回退时停用 FileQa.Preview 和委派与目标操作，保留问答历史和独立计量。
+
+## 原版下载
+
+在隔离助手站点 Operations 登记 FileQa.Download，为本人角色授予 Assistant.FileQa.Download、QaConversation 的 Read / download、self 范围以及 fileName 和 content 的 plain 权限。另按 [IAM 委派](../../iam/authorization/file-qa-online.md#在线原件下载)和 [File 许可](../../file/authorization/file-qa-online.md#同版原件下载)分别配置。清单默认关闭。回退先停用下载入口，再撤销专用委派和目标许可。
+
+X-Nexus-Actions 仅提示助手操作。页面在引用旁显示「下载原件」。每次点击按当次在线身份重新核验 FileQa.Download、本人 Run、所选各版问答资格和 FileQa.Evidence。文件与版本只取自已完成回答实际采纳的证据，不能从请求传入。换版或再次打开旧会话仍取同一原版。预览和下载各自独立。
+
+助手校验成功状态、附件名、类型和完整长度后才返回原始字节。沿用隔离问答支持的最大文件范围，缓冲上限 16 MiB。失败不附带下载头、地址或部分内容。浏览器仅用临时对象地址保存成功响应，随后释放。拒绝后移除本次引用的下载按钮。

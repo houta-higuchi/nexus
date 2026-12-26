@@ -243,3 +243,34 @@ test('同名手册比较按原版逐项定位，差异说明复用编号且不�
   assert.match(await segments.nth(2).innerText(), /\[1\].*\[2\]/);
   assert.equal(calls, 2);
 });
+
+test('引用下载只按下载操作展示，撤权拒绝后不再保留下载能力', async t => {
+  const view = { actions: 'FileQa.Evidence,FileQa.Preview', turns: [] };
+  const page = await open(t, view);
+  const citation = '**' + run + '/evidence/' + evidenceId;
+  await page.route(citation, route => route.fulfill({ json: {
+    source, evidenceId, locator: { kind: 'lines', first: 4, last: 4 },
+  } }));
+  view.turns = [{ ...snapshot, text, scope }];
+  await page.reload();
+  const label = page.getByText('sample.txt · V3 · 第 4 行').first();
+  await label.waitFor();
+  const button = page.getByRole('button', { name: '下载原件' });
+  assert.equal(await button.count(), 0);
+  view.actions = 'FileQa.Evidence,FileQa.Download';
+  await page.reload();
+  await label.waitFor();
+  assert.equal(await button.count(), 1);
+  let allowed = true;
+  await page.route(citation + '/download', route => allowed ? route.fulfill({
+    contentType: 'application/octet-stream', headers: { 'content-disposition': "attachment; filename*=UTF-8''sample.txt" },
+    body: 'manual 3',
+  }) : route.fulfill({ status: 403, json: { code: 'Operation', correlationId: crypto.randomUUID() } }));
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  assert.equal(download.suggestedFilename(), 'sample.txt');
+  allowed = false;
+  await button.click();
+  await page.getByText('无法下载原件').waitFor();
+  assert.equal(await button.count(), 0);
+  assert.ok(await label.isVisible());
+});

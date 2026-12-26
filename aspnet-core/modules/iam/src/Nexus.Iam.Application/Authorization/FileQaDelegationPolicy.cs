@@ -109,7 +109,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             caller.Identity is not { Kind: "service", Application: "Assistant", Enabled: true } ||
             caller.Identity.RoleIds is not [var only] || only != roleId ||
             caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
-            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f != "PreviewLines")) ||
+            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f is not ("PreviewLines" or "OriginalDownload"))) ||
             !await identities.IsDedicatedAsync(roleId, caller.Identity.Id, ct)) return null;
         return (caller.Identity.Id, role);
     }
@@ -120,14 +120,14 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         var principal = target.GetProperty("principal").GetString();
         var purpose = target.GetProperty("purpose").GetString();
         if (principal is not ("online" or "worker") || target.GetProperty("scope").GetString() != "global" ||
-            target.GetProperty("organizationId").ValueKind != JsonValueKind.Null || purpose != "qa" && !(principal == "online" && purpose == "preview") ||
+            target.GetProperty("organizationId").ValueKind != JsonValueKind.Null || purpose != "qa" && !(principal == "online" && purpose is "preview" or "download") ||
             (await scoped.SourcesAsync(actor, ct)).Any(x => x.RoleId == id)) return false;
         var binding = settings.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(x =>
             Guid.TryParse(x["RoleId"], out var configured) && configured == id && x["Purpose"] == "qa");
         if (binding?["Mode"] != (principal == "worker" ? "onBehalfTask" : "delegated")) return false;
         if (binding?["ClientId"] is not { Length: > 0 } client ||
             await ServiceAsync(client, id, principal == "worker", ct) is not { } service) return false;
-        foreach (var op in binding.GetSection(purpose == "preview" ? "PreviewOperations" : "Operations").GetChildren())
+        foreach (var op in binding.GetSection(purpose == "download" ? "DownloadOperations" : purpose == "preview" ? "PreviewOperations" : "Operations").GetChildren())
         {
             var entry = JsonSerializer.SerializeToElement(new { application = "File", api = op.Value, revision = binding["TargetRevision"] });
             if (await EntryAsync(entry, "FileRead", reads, ct) is { } api &&
@@ -199,7 +199,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     {
         if (entry.GetProperty("application").GetString() != "Assistant" ||
             entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read" or "FileQa.Delete" or
-                "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack" or
+                "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack" or
                 "FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter") ||
             await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
             !await roles.IsActiveAsync(actor, ct)) return [];
