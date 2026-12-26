@@ -8,6 +8,8 @@ button:disabled { cursor: default; opacity: .55 }
 .workspace {
   --surface: #fff; --side: #f3f7f6; --ink: #182e32; --muted: #586d6f;
   --line: #dbe6e4; --accent: #0c725d; --soft: #e2f4ec;
+  position: fixed; inset-inline: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   height: 100dvh; display: grid; grid-template-columns: 264px minmax(0,1fr);
   background: var(--surface); color: var(--ink)
 }
@@ -53,7 +55,7 @@ textarea { flex: 1; min-width: 0; resize: none; outline: none; border: 0; backgr
 button[type=submit] { font-size: 24px; width: 40px; height: 40px; padding: 0; border-radius: 50% }
 form p { text-align: center; color: var(--muted); font-size: 12px; margin: 12px 0 18px }
 @media (max-width: 760px) {
-  .workspace { grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr) }
+  .workspace { grid-template-columns: 100%; grid-template-rows: minmax(0, max-content) minmax(min(200px, 100%), 1fr) }
   aside { padding: 10px 14px; display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; border-right: none }
   .brand { font-size: 17px; gap: 6px }
   .brand svg { width: 22px }

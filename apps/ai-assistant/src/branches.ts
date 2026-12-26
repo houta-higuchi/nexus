@@ -1,7 +1,9 @@
 import { computed, ref, type Ref } from 'vue';
+import { useRouter } from 'vue-router';
 import type { Turn } from './api';
 
-export function useBranches(turns: Ref<Turn[]>) {
+export function useBranches(turns: Ref<Turn[]>, conversationId: Ref<string>) {
+  const router = useRouter();
   const selected = ref('');
   const editing = ref<Turn>();
   const leaves = computed(() => {
@@ -22,13 +24,13 @@ export function useBranches(turns: Ref<Turn[]>) {
   }
   const visible = computed(() =>
     pathTo(leaves.value.find(item => item.runId === selected.value) ?? leaves.value.at(-1)));
-  function select(turn?: Turn) {
+  function locate(branch?: string) {
+    return router.replace({ query: { conversation: conversationId.value || undefined, branch } });
+  }
+  function select(turn?: Turn, anchor = turn?.runId) {
     editing.value = undefined;
     selected.value = turn?.runId ?? '';
-    const url = new URL(location.href);
-    if (turn) url.searchParams.set('branch', turn.runId);
-    else url.searchParams.delete('branch');
-    history.replaceState(null, '', url);
+    void locate(anchor);
   }
-  return { selected, editing, leaves, visible, branchFor, select };
+  return { selected, editing, leaves, visible, branchFor, locate, select };
 }

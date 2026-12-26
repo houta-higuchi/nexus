@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Button as VanButton } from 'vant';
+import 'vant/es/button/style';
+import { useViewport } from './stores/viewport';
 import PrivateAttachments from './PrivateAttachments.vue';
 import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
@@ -10,6 +13,9 @@ import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
 import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
+const viewport = useViewport();
+const suspended = ref(false);
+let userId = '';
 const username = ref('');
 const demo = ref(false);
 const assistants = ref<Assistant[]>([]);
@@ -59,7 +65,7 @@ const turns = ref<Turn[]>([]);
 const current = computed(() => turns.value.at(-1));
 const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
 const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
-const { selected, editing, leaves, visible, branchFor, select } = useBranches(turns);
+const { selected, editing, leaves, visible, branchFor, locate, select } = useBranches(turns, conversationId);
 const question = ref('');
 const connection = ref('');
 const busy = ref(true);
@@ -114,13 +120,20 @@ function commandError(reason: unknown) {
 
 function refresh(delay = 0) {
   closeStream?.();
+  if (document.hidden && suspended.value) return;
   busy.value = true;
   const id = conversationId.value;
   let closed = false;
   const timer = setTimeout(async () => {
     try {
+      if (suspended.value) {
+        const user = await request<{ userId: string }>('/bff/user');
+        if (closed) return;
+        if (!user.userId || user.userId !== userId) return location.replace('/');
+      }
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
       if (closed) return;
+      suspended.value = false;
       connection.value = '';
       const previous = current.value?.runId;
       turns.value = view.turns;
@@ -134,6 +147,7 @@ function refresh(delay = 0) {
     } catch (reason) {
       if (closed) return;
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) {
+        if (suspended.value) return location.replace('/');
         connection.value = '';
         fail(reason);
       } else {
@@ -145,7 +159,18 @@ function refresh(delay = 0) {
   closeStream = () => { closed = true; clearTimeout(timer); };
 }
 
+function visibilityChanged() {
+  if (document.hidden && activeId.value) {
+    closeStream?.();
+    suspended.value = true;
+  } else if (!document.hidden && suspended.value) {
+    refresh();
+  }
+}
+
 function watchTurn(queued = 0) {
+  if (document.hidden && activeId.value) return visibilityChanged();
+  if (suspended.value) return;
   sync();
   const turn = turns.value.at(-1);
   if (turn?.state === 'Running') {
@@ -164,8 +189,8 @@ function watchTurn(queued = 0) {
   }
 }
 
-function selectBranch(turn?: Turn) {
-  select(turn);
+function selectBranch(turn?: Turn, anchor?: string) {
+  select(turn, anchor);
   question.value = '';
   error.value = '';
   scope.value = pinned.value ?? turn?.scope ?? { mode: 'auto' };
@@ -186,14 +211,13 @@ function newChat() {
   skill.value = '';
   launchFiles.value = undefined;
   blocked.value = false;
+  conversationId.value = '';
   select();
   scope.value = { mode: 'auto' };
   closeStream?.();
   creating = crypto.randomUUID();
   pending = undefined;
-  history.replaceState(null, '', location.pathname);
   turns.value = [];
-  conversationId.value = '';
   question.value = '';
   error.value = '';
   busy.value = false;
@@ -218,7 +242,8 @@ async function load() {
     return;
   }
   try {
-    const user = await request<{ username: string; demo?: boolean }>('/bff/user');
+    const user = await request<{ userId: string; username: string; demo?: boolean }>('/bff/user');
+    userId = user.userId;
     username.value = user.username;
     demo.value = user.demo === true;
     assistants.value = await request('/api/ai/assistants');
@@ -239,7 +264,6 @@ async function load() {
           return reselect();
         }
         launchFiles.value = files;
-        if (opening) history.replaceState(null, '', '?conversation=' + encodeURIComponent(id));
       }
       conversationId.value = view.conversationId;
       assistantId.value = view.assistantId;
@@ -247,14 +271,14 @@ async function load() {
       turns.value = view.turns;
       const branch = new URLSearchParams(location.search).get('branch');
       const target = branchFor(branch);
-      selectBranch(target ?? (activeId.value ? current.value : leaves.value.at(-1)));
+      selectBranch(target ?? (activeId.value ? current.value : leaves.value.at(-1)), target && branch || undefined);
       if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
       if (branch && target) {
         await nextTick();
         const message = document.getElementById('message-' + branch);
         message?.focus({ preventScroll: true });
-        message?.scrollIntoView({ block: 'center' });
+        message?.scrollIntoView({ block: 'start' });
       }
     } else busy.value = false;
   } catch (reason) {
@@ -276,7 +300,7 @@ async function ensureConversation() {
       requestId: creating, assistantId: assistantId.value, temporary: temporary.value,
     });
     conversationId.value = created.conversationId;
-    history.replaceState(null, '', '?conversation=' + encodeURIComponent(created.conversationId));
+    await locate();
   }
   return conversationId.value;
 }
@@ -356,12 +380,24 @@ async function logout() {
   }
 }
 
-onMounted(load);
-onUnmounted(() => closeStream?.());
+watch(() => [viewport.width, viewport.height], () => {
+  const branch = new URLSearchParams(location.search).get('branch');
+  if (branch) document.getElementById('message-' + branch)?.scrollIntoView({ block: 'start' });
+}, { flush: 'post' });
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', visibilityChanged);
+  void load();
+});
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', visibilityChanged);
+  closeStream?.();
+});
 </script>
 
 <template>
-  <div class="workspace" :class="{ dark }">
+  <p v-if="suspended" role="status">{{ connection || '正在重新核对会话…' }}</p>
+  <div v-show="!suspended" class="workspace" :class="{ dark }" :style="viewport.style">
     <aside>
       <div class="brand">
         <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
@@ -492,7 +528,11 @@ onUnmounted(() => closeStream?.());
         <div v-if="!blocked" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
-          <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
+          <template v-if="!activeId">
+            <VanButton v-if="viewport.mobile" round native-type="submit" aria-label="发送"
+              :disabled="busy || emptyScope || !assistant || !question.trim()">↑</VanButton>
+            <button v-else type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
+          </template>
         </div>
         <p>合成模型演示 · 请勿输入真实资料 · <PrivateAttachments /></p>
       </form>
