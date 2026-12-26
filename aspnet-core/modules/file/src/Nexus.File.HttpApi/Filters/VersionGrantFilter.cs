@@ -251,7 +251,6 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
     private static void Validate(JsonElement decision, string actor, string revision, JsonElement api)
     {
         var operation = api.GetProperty("operation").GetString();
-        var use = api.GetProperty("uses")[0];
         var index = operation == "File.Eligibility.Index";
         if (decision.EnumerateObject().Count() != 11 || decision.GetProperty("schemaVersion").GetString() != "1.0" ||
             decision.GetProperty("application").GetString() != "File" || decision.GetProperty("stage").GetString() != "service" ||
@@ -266,7 +265,6 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
     private static void ValidateRows(JsonElement rows, JsonElement api, bool index, HashSet<string> ids)
     {
         var use = api.GetProperty("uses")[0];
-        var operation = api.GetProperty("operation").GetString();
         foreach (var row in rows.EnumerateArray())
         {
             var hasHints = row.TryGetProperty("previewOperations", out var hints);
