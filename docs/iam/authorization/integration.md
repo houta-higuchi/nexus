@@ -2,6 +2,24 @@
 
 [OpenAPI 3.0.3 评审稿](openapi.yaml) · [清单样例](registration.md) · [执行规则](policy-engine.md)
 
+## 新增或修改功能的接入示例
+
+以 IAM Admin 的用户列表和资料编辑为例。以下代码展示本地执行路径，清单切换限于[隔离迁移演练](iam-migration.md)。新模块使用本模块契约和执行器，不能复制旧入口未切换时的兼容放行逻辑。跨语言接入先核对下文[只读服务决策的限制](#iam-用户服务决策)，不支持的用途保持关闭。
+
+1. **列出入口和用途**。对照 [IUserAppService](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs)、[UserController](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/Users/UserController.cs) 与[完整清单](user-profiles.json)。列表的 `GetListAsync` 用 `OperationPermission` 保留原门槛，`PermissionApi` 标识 API 和操作，`ResourceUse` 指定贡献功能、用途及字段上限。列表、详情和保存分别登记，不能凭列表资格直接更新。
+
+   | 路由 | API 与操作 | 贡献功能 | 资源 / 动作 / 用途 |
+   | --- | --- | --- | --- |
+   | GET /api/iam/users | IAM.User.List | User.View | User/Read/List |
+   | GET /api/iam/users/{id} | IAM.User.Get | User.View | User/Read/Detail |
+   | PUT /api/iam/users/{id} | IAM.User.Update | User.Edit | User/Read/Visibility 和 User/Edit/Save |
+
+2. **生成、发布和授权**。一般模块按[注册约定](registration.md)提交完整 JSON，或由宿主向 [PermissionManifest.Discover](../../../aspnet-core/framework/src/Nexus.HttpApi/Authorization/PermissionManifest.cs) 提供最终端点、前缀、版本、功能名称和实体映射。核对可信上游、发布身份和执行器配置，由独立发布者用当前基线和新模块版本调用 [ManifestPublisher.PublishAsync](../../../aspnet-core/framework/src/Nexus.HttpClients/Authorization/ManifestPublisher.cs) 或等价协议。检查已有覆盖和角色影响，确认启用并分别配置应用准入、角色功能、行范围和字段许可。特性声明不会自动发布或授权。上述 IAM 迁移批次只能走专用离线流程。
+3. **防止绕过入口**。[GatewayAuthorizationMiddleware.InvokeAsync](../../../aspnet-core/framework/src/Nexus.Bff/Middleware/GatewayAuthorizationMiddleware.cs) 用 `OperationRoutes.MatchAsync` 按实际请求匹配目录并检查准入。IAM HTTP 入口由 [AdminFilter](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Filters/AdminFilter.cs) 复核，应用服务通过 [AdminAccess](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application/Authorization/AdminAccess.cs) 的 `RequireOperationAsync` 或 `RequireRowsAsync` 校验实际操作，直接调用也要鉴权。
+4. **实施数据限制**。参照 [UserAppService](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application/Users/UserAppService.cs) 的 `ListAsync`，将范围下推到分页和计数之前，再逐行投影字段。按用途独立检查筛选、排序、统计、派生值和导出。参照 `UpdateAsync` 用 `SubmittedFields()` 区分省略与显式清空，用 `RequireChange` 校验前后范围与写入字段。批量逐项检查，越界整批拒绝。
+5. **连接页面**。[用户路由](../../../apps/iam-admin/src/router/routes/modules/users.ts) 的 `meta.authority` 使用 `IAM.User.List`，结合[菜单与操作判断](../../../apps/iam-admin/src/utils/iam-operations.ts)中的 `menuPermissions` 和 `canOperate`。受控模式下，[用户页](../../../apps/iam-admin/src/views/users/index.vue) 的 `canEdit` 检查 `allowedActions` 中的详情和更新操作及 `writableFields`。按详情许可提交变更，避免回写 `maskedFields` 中的占位值。服务端仍须独立校验。
+6. **验证并自检**。参照 [GatewayAuthorizationTests](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/GatewayAuthorizationTests.cs) 断言网关拒绝时目标请求数为零并测试直调，按 [UserFieldTests](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Users/UserFieldTests.cs) 和[页面测试](../../../apps/iam-admin/tests/users.test.mjs) 核对脱敏、不可编辑及越权提交无写入。提交或 PR 列出入口、清单与配置变化、授权影响及验证结果，覆盖正常访问、撤权后下一次请求、决策不可用及拒绝审计。
+
 ## 接入流程
 
 1. 业务模块从 .NET 特性、Java 注解、Python 装饰器、Go 显式配置或直接编写 JSON 生成相同清单。没有专用 SDK 也可按协议实现。接入方验证真实路由、资源及 ORM 映射，IAM 无需编译模块代码。

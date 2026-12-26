@@ -31,7 +31,7 @@
 以“停用用户”为例，按以下职责定位改动和测试。
 
 1. **契约**　在 Contracts 中表达用户 ID、必要的并发信息和返回结果。输入 DTO 只开放调用方可写字段，校验格式、长度和范围。
-2. **授权**　在应用服务入口用 `[Authorize]` 或 `IAuthorizationService` 校验操作权限。涉及特定资源时再检查租户、归属和数据范围。匿名入口须明确用途。
+2. **授权**　按[统一授权接入指南](../../docs/iam/authorization/integration.md#新增或修改功能的接入示例)核对契约操作、实际路由、清单和执行器。应用服务入口独立校验操作及适用的租户、行与字段范围。仅有 `[Authorize]` 或网关放行不足以保护业务用例。匿名入口须明确用途。
 3. **业务规则**　由聚合方法（如 `user.Disable()`）维护合法状态变化。涉及多个对象且无法自然归属某个实体的规则交给领域服务。避免让 DTO 映射直接改写受保护状态。
 4. **应用服务**　通过仓储加载聚合、调用领域方法、按需持久化并返回 DTO。控制器只负责协议适配。使用 ABP 约定式控制器时，检查公开方法和路由，避免重复暴露或意外公开内部操作。
 5. **验收**　覆盖允许停用、无权停用、重复请求以及并发修改时约定的行为。涉及会话失效等额外效果时，以已确认的业务规则为准。
@@ -73,7 +73,9 @@
 
 ### 权限与准入
 
-权限名称和 PermissionDefinitionProvider 由 Contracts 发布。可在契约方法上用 [OperationPermission](../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明联合权限，由入口和应用层分别校验。应用层检查调用者可执行的操作和数据归属。角色约束与应用准入归 Domain。若领域规则需要共享标识，先明确其业务含义，由领域模型或 Domain.Shared 提供，禁止 Domain 反向引用 Contracts。初始化授权由 DbMigrator 等上层执行。迁移 IAM 时分别验证内置权限、动态应用准入标识和初始授权。
+按[统一授权接入指南](../../docs/iam/authorization/integration.md#新增或修改功能的接入示例)核对当前执行器支持的主体和用途。新受控用例缺少计划时拒绝，不能复制存量未切换路径的空计划兼容逻辑或跨模块引用 IAM 内部服务。
+
+权限名称和 PermissionDefinitionProvider 由 Contracts 发布。可在契约方法上用 [OperationPermission](../framework/src/Nexus.Application.Contracts/README.md#操作权限) 声明联合权限，由入口和应用层分别校验。角色约束与应用准入归 Domain。若领域规则需要共享标识，先明确其业务含义，由领域模型或 Domain.Shared 提供，禁止 Domain 反向引用 Contracts。初始化授权由 DbMigrator 等上层执行。迁移 IAM 时分别验证内置权限、动态应用准入标识和初始授权。
 
 ### 对象映射
 
