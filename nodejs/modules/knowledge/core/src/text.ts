@@ -1,4 +1,4 @@
-import { alarmCode } from './alarm.js';
+import { alarmCode, limitCode } from './alarm.js';
 import type { FileInput } from './processing.js';
 import { createHash } from 'node:crypto';
 
@@ -23,7 +23,7 @@ export function findAlarmLimit(document: ReturnType<typeof parseText>, question:
   if (!requested) return;
   const { lines, ...file } = document;
   const matches = lines.flatMap((excerpt, index) => {
-    const code = /^(E\d{3}) 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.exec(excerpt)?.[1];
+    const code = limitCode(excerpt);
     return code === requested ? [{ ...file, line: index + 1, blockId: 'line-' + (index + 1), excerpt }] : [];
   });
   if (matches.length === 1) return matches[0];

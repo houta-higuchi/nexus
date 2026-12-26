@@ -1,5 +1,5 @@
 import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, type FileQuestion } from '@nexus/assistant-core';
-import { findAlarmLimit, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
+import { searchSelectedText, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
@@ -15,7 +15,7 @@ export class AccessDenied extends Error {}
 export class NotReady extends Error {}
 
 export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToken: string,
-  actor: string, tenant: string, authorize: (action: 'Parse' | 'Retrieve' | 'Tool' | 'Model' | 'Publish') => Promise<string | null>) {
+  actor: string, tenant: string, authorize: (action: 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Model' | 'Publish') => Promise<string | null>) {
   const job = ({ fileId, versionId }: Version) => ({
     fileId, versionId, share: JSON.stringify([tenant, actor, 'qa', 'restricted-v1']),
   });
@@ -66,9 +66,14 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
       await required('Retrieve');
       const document = await config.processing.get(job(item));
       if (!document || document.fileId !== item.fileId || document.versionId !== item.versionId) throw new NotReady();
-      const source = findAlarmLimit(document, text);
+      let proof = proofs[index]!;
+      const { source } = await searchSelectedText(document, text, async () => {
+        await required('Expand');
+        proof = (await check(files))[index]!;
+        return files;
+      });
       if (!source) continue;
-      const evidence = book.register(proofs[index]!.callId, {
+      const evidence = book.register(proof.callId, {
         ...source, position: textPosition(document.lines, source.line, source.excerpt),
       });
       parts.push({ kind: 'document' as const, level: 'Restricted' as const,

@@ -198,7 +198,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         if (entry.GetProperty("application").GetString() != "Assistant" ||
             entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read" or
                 "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or
-                "FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter") ||
+                "FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter") ||
             await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
             !await roles.IsActiveAsync(actor, ct)) return [];
         var grants = await scoped.SourcesAsync(actor, ct);

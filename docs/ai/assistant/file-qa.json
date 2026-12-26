@@ -44,6 +44,10 @@
       "name": "查找指定版本条款"
     },
     {
+      "code": "FileQa.Expand",
+      "name": "补全同条目邻段"
+    },
+    {
       "code": "FileQa.Tool",
       "name": "从所选资料取证"
     },
@@ -696,6 +700,40 @@
           "purpose": "FileQa.Retrieve",
           "contributingFeatures": [
             "FileQa.Retrieve"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Expand",
+      "name": "补全同条目邻段",
+      "operation": "FileQa.Expand",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Expand",
+      "linkedFeatures": "FileQa.Expand",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Expand",
+          "contributingFeatures": [
+            "FileQa.Expand"
           ],
           "fieldCeiling": {
             "scope": {
