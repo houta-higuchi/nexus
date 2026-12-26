@@ -67,6 +67,7 @@ python3 -m unittest discover -s deploy/tests -v
 
 - 仓库环境 staging 仅允许同名分支。环境密钥包括 NEXUS_HOST、NEXUS_PORT、NEXUS_HOST_KEY、NEXUS_DEPLOY_KEY、NEXUS_SIGNING_KEY。保留主机指纹校验，不使用安装或日常运维身份。不要在日志中输出密钥或接入信息。
 - B 使用[固定命令](staging_gate.py)限制已登记的本地出口和 GitHub Actions 地址段。仅允许 status 和 publish，不允许转发或执行任意命令。初次安装在受信工作站设置 NEXUS_ACCESS_ROOT 后运行 `python3 -B deploy/staging_setup.py`。入口代码和来源按安装时版本固定，后续变更需单独复核。云主机不直接执行仓库中提交的宿主机脚本。
+- 发布作业使用 SSH 发送签名、提交与只读制品短期地址。B 通过 [分段下载器](staging_pull.py)直接从 GitHub 制品存储读取 ZIP，最多 48 个并发分段。临时地址随签名校验，仅接受 HTTPS 的 Azure Blob 地址，拒绝重定向。校验 ZIP 摘要、提交、归档大小与签名。GitHub 令牌只在托管作业使用。短期地址过期后使用原运行的 deploy 重试取得新地址。
 - [接收服务](staging.py)使用本地套接字和发布锁，校验签名、分支、制品和两库迁移记录。只更换应用镜像和站点文件，不自动迁移数据库。它检查七个容器镜像、三个首页、授权边界和 File 健康接口，失败时尝试恢复旧版应用配置并复查。原配置留在服务器受限目录，不写入 Actions。自动更新期间单副本可能短暂不可用。
 - 排查时核对 GitHub Actions 的 verify 和 deploy 步骤及环境记录。使用安装权限可在 B 查看 nexus-staging.socket 和 nexus-staging@ 实例状态。先核对当前分支、迁移记录和活动版本再决定重试。已导入的同一提交不允许替换归档。网络故障或切换失败后只重试原运行的 deploy 作业以复用原制品，重新构建可能产生不同的压缩包摘要。仅当后续提交全为文档变更且比较结果完整时，允许前一个已经验证的代码版本继续交付。服务返回与本次提交一致的 active 回执并二次查询通过，才算完成服务器发布。
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -146,21 +147,45 @@ def switch(source: str, candidate: bytes) -> None:
         raise
 
 
+def pull_request(stream: BinaryIO, key: Path) -> tuple[bytes, bytes]:
+    signature = stream.readline(96)
+    require(re.fullmatch(rb"[A-Za-z0-9+/]{86}==\n", signature) is not None)
+    header = stream.readline(256)
+    metadata = stream.readline(4260)
+    require(not stream.read(1))
+    with tempfile.TemporaryDirectory() as work:
+        message = Path(work) / "message"
+        proof = Path(work) / "signature"
+        message.write_bytes(hashlib.sha256(header + metadata).hexdigest().encode())
+        proof.write_bytes(base64.b64decode(signature.strip(), validate=True))
+        run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(key), "-rawin",
+            "-in", str(message), "-sigfile", str(proof))
+    return header, metadata
+
+
 def deliver(stream: BinaryIO) -> str:
-    source, size, sha, signature = parse_header(stream.readline(256))
+    header = stream.readline(256)
+    metadata = None
+    if header == b"fetch-v1\n":
+        header, metadata = pull_request(stream, CERTS / "staging.pub")
+    source, size, sha, signature = parse_header(header)
     require(shutil.disk_usage(ROOT).free > 10 * 1024**3 + 4 * size)
     archive = RELEASES / "staging.tar.gz"
     try:
         archive.unlink(missing_ok=True)
-        with archive.open("xb") as f:
-            remaining = size
-            while remaining:
-                data = stream.read(min(1024 ** 2, remaining))
-                if not data:
-                    raise ValueError("incomplete transfer")
-                f.write(data)
-                remaining -= len(data)
-        require(not stream.read(1))
+        if metadata is not None:
+            from staging_pull import fetch
+            fetch(metadata, archive, source, size)
+        else:
+            with archive.open("xb") as f:
+                remaining = size
+                while remaining:
+                    data = stream.read(min(1024 ** 2, remaining))
+                    if not data:
+                        raise ValueError("incomplete transfer")
+                    f.write(data)
+                    remaining -= len(data)
+            require(not stream.read(1))
         confirm_revision(source)
         import_candidate({"source": source, "sha": sha, "signature": signature}, staging=True)
     finally:

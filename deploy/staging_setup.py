@@ -61,7 +61,7 @@ directory(home / ".ssh", 0o755)
 restricted_account(name, home)
 lib = Path("/usr/local/lib/nexus-staging")
 directory(lib)
-previous = {'staging.py': '4c06a0cb935c14ea5c93d9219ff00404e5be0120025a8c5c68769e4877ed1d4b', 'cloud_receive.py': '31478c8b45cc8c93633dd77137def9527f25e5029eebb185b7cca3d30b93f01a'}
+previous = {'staging.py': '1db355f414c4b8925406db7cc13ce4f399e45051702bc5b115f379d280ea23e4', 'cloud_receive.py': '31478c8b45cc8c93633dd77137def9527f25e5029eebb185b7cca3d30b93f01a'}
 for filename, data in files.items():
     path = lib / filename
     if filename in previous and path.exists() and path.read_bytes() != data.encode():
@@ -110,7 +110,7 @@ def install() -> None:
     if private.is_symlink() or private.stat().st_mode & 0o077:
         raise InventoryError("签名密钥权限无效")
     files = {name + ".py": (HERE / (name + ".py")).read_text() for name in
-             ("staging", "cloud_host", "cloud_data", "cloud_apps", "cloud_config", "cloud_receive")}
+             ("staging_pull", "staging", "cloud_host", "cloud_data", "cloud_apps", "cloud_config", "cloud_receive")}
     files["__main__.py"] = 'import runpy\nrunpy.run_module("staging", run_name="__main__")\n'
     values = dict(files=files, key=public_key(keys / "B-staging"), prefixes=actions_sources(),
                   gate=(HERE / "staging_gate.py").read_text(), service=SERVICE, unit=SOCKET,
