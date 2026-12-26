@@ -50,8 +50,24 @@ public class ThirdClientTests
 
         var roles = (await (await context.APIRequest.GetAsync(api + "roles")).JsonAsync())!.Value;
         var reader = roles.EnumerateArray().Single(r => r.GetProperty("name").GetString() == "Reader");
-        Assert.Equal(204, (await context.APIRequest.PutAsync(api + "roles/" + reader.GetProperty("id"),
-            new() { Headers = headers, DataObject = new { permissions = grants.Append("Desk.Access").ToArray() } })).Status);
+        var role = api + "roles/" + reader.GetProperty("id");
+        var update = new { permissions = grants.Append("Desk.Access").ToArray() };
+        Assert.Equal(403, (await context.APIRequest.PutAsync(role, new() { Headers = headers, DataObject = update })).Status);
+        Assert.Equal(403, (await desk.ReloadAsync())!.Status);
+
+        // Keep the applicant's session open while an independent administrator grants access.
+        await using var administrator = await site.NewContextAsync();
+        var approval = await administrator.NewPageAsync();
+        approval.SetDefaultTimeout(60000);
+        await approval.GotoAsync(site.Home);
+        await approval.GetByLabel("用户名").FillAsync("admin");
+        await approval.Locator("#password").FillAsync(site.Settings["AdminPassword"]!);
+        await approval.Locator("#password").PressAsync("Enter");
+        await approval.GetByLabel("新密码").FillAsync("Z!" + Guid.NewGuid());
+        await approval.GetByLabel("新密码").PressAsync("Enter");
+        await approval.WaitForURLAsync(site.Home + "#/workspace");
+        Assert.Equal(204, (await administrator.APIRequest.PutAsync(role,
+            new() { Headers = headers, DataObject = update })).Status);
         await desk.GotoAsync(link);
         await Expect(desk.Locator("output")).ToHaveTextAsync("reader · Desk.Access", new() { Timeout = 30000 });
         Assert.Equal(link, desk.Url);
