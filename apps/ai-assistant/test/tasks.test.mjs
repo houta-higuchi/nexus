@@ -36,7 +36,7 @@ test('等待时离开并重启独立 Worker，从唯一通知返回原会话', {
   const { start, context, home, page } = await host(t, 'tasks');
   await page.goto(home);
   await page.getByRole('button', { name: '林舟' }).click();
-  await page.getByLabel('选择助手').locator('option').first().waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: '切换助手，通用助手' }).waitFor();
   await page.getByLabel('输入问题').fill('等待读取 A 和 B');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await page.getByRole('article').getByText('正在解析资料，可关闭页面').waitFor();
@@ -52,6 +52,7 @@ test('等待时离开并重启独立 Worker，从唯一通知返回原会话', {
   assert.equal(completed, 'completed');
   const next = await context.newPage();
   await next.goto(home);
+  await next.getByRole('button', { name: '打开菜单' }).click();
   await next.getByRole('button', { name: /我的任务.*1/ }).click();
   const unread = next.getByText('任务已完成', { exact: true });
   await unread.waitFor();
@@ -60,6 +61,7 @@ test('等待时离开并重启独立 Worker，从唯一通知返回原会话', {
   await next.locator('.reply').filter({ hasText: '合成会议清单' }).waitFor();
   assert.equal(new URL(next.url()).searchParams.get('conversation'), conversation);
   assert.equal(await next.locator('.reply').count(), 1);
+  await next.getByRole('button', { name: '打开菜单' }).click();
   await next.getByRole('button', { name: '我的任务', exact: true }).click();
   await next.getByRole('link', { name: '返回会话' }).waitFor();
   assert.equal(await unread.count(), 0);
