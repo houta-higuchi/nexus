@@ -49,3 +49,5 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 ```sh
 NEXUS_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~VersionGrantTests'
 ```
+
+[FileRead 索引操作](../../../../docs/file/authorization/index-machine.md)沿用独立机器站点和固定目录修订。只有预判成功且 plans 为空时转发，目标服务重新复核。

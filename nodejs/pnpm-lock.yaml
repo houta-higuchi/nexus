@@ -31,6 +31,9 @@ importers:
 
   modules/knowledge/core:
     dependencies:
+      '@nexus/file-access':
+        specifier: workspace:*
+        version: link:../../../packages/file-access
       '@nexus/model-contracts':
         specifier: workspace:*
         version: link:../../model/contracts

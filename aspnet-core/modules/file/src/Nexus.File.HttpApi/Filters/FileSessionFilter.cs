@@ -86,7 +86,9 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
         var ct = http.RequestAborted;
         try
         {
-            var index = context.ActionDescriptor is ControllerActionDescriptor route &&
+            var actionDescriptor = context.ActionDescriptor as ControllerActionDescriptor;
+            var indexRead = actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexReadController);
+            var index = indexRead || context.ActionDescriptor is ControllerActionDescriptor route &&
                 route.ControllerTypeInfo.AsType() == typeof(VersionGrants.VersionGrantController) &&
                 route.MethodInfo.Name == nameof(VersionGrants.VersionGrantController.IndexAsync);
             using var client = _clients.CreateClient("Issuer");
@@ -111,7 +113,17 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                     context.Result = new StatusCodeResult(403);
                     return;
                 }
-                FileEntry.Bind(http, machine, "File.Eligibility.Index");
+                var operation = "File.Eligibility.Index";
+                if (indexRead)
+                {
+                    operation = actionDescriptor!.MethodInfo.Name switch
+                    {
+                        nameof(FileReads.IndexReadController.MetadataAsync) => "FileRead.IndexMetadata",
+                        nameof(FileReads.IndexReadController.StreamAsync) => "FileRead.IndexContent",
+                        _ => throw new InvalidOperationException()
+                    };
+                }
+                FileEntry.Bind(http, machine, operation);
                 http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId,
                     machine.ToString())], "Bearer"));
                 return;

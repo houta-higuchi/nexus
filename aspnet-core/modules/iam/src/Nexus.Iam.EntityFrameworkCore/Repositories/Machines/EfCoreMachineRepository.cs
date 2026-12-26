@@ -74,6 +74,16 @@ public sealed class EfCoreMachineRepository : IMachineRepository, ITransientDepe
         await (await databases.GetDbContextAsync()).Organizations.AnyAsync(
             node => node.Id == organizationId && node.Kind == "工厂" && node.Enabled, ct);
 
+    public async Task<bool> IsDedicatedAsync(Guid roleId, Guid machine, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Machines.AnyAsync(m => m.Id == machine && m.Enabled && m.RoleIds.Contains(roleId) &&
+            !db.Machines.Any(other => other.Id != machine && other.RoleIds.Contains(roleId)) &&
+            !db.Set<IdentityUserRole>().Any(grant => grant.RoleId == roleId) &&
+            !db.ScopedRoleAssignments.Any(grant => grant.RoleId == roleId && grant.RevokedAt == null) &&
+            !db.Positions.Any(position => position.RoleIds.Contains(roleId)), ct);
+    }
+
     public async Task<bool> EligibleAsync(string kind, Guid[] roleIds, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();

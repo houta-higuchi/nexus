@@ -15,6 +15,7 @@ public class NexusIamHttpApiModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        context.Services.AddScoped<FileQaMachineDecision>();
         context.Services.AddScoped<Machines.MachineDecision>();
         context.Services.AddScoped<AdminSession>();
         context.Services.AddScoped<UserTaskDecision>();
