@@ -117,7 +117,7 @@ server.post('/bff/login', async (req, res) => {
 server.get('/bff/user', async (req, res) => {
   const row = sessions.get(req.headers.authorization?.slice(7));
   if (!row || row.until < Date.now()) return res.code(401).send();
-  return { userId: row.sub, username: users.get(row.sub), permissions: row.permissions };
+  return { demo: true, userId: row.sub, username: users.get(row.sub), permissions: row.permissions };
 });
 server.post('/bff/logout', async (req, res) => {
   sessions.delete(req.headers.authorization?.slice(7));

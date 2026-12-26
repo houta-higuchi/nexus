@@ -78,7 +78,7 @@ export function createApp(probe: Probe = syntheticProbe, setup: SetupAgent | nul
 
 export { createAgentModel } from './model.js';
 export { createAssistantApp } from './assistant.js';
-export { assistantSession } from './session.js';
+export { assistantSession, iamSession, personalSession } from './session.js';
 export { createAdminApp } from './admin.js';
 export { catalogToolChat } from './catalog-tools.js';
 export { syntheticChatTools } from './query-tools.js';

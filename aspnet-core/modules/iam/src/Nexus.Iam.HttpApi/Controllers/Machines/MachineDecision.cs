@@ -107,7 +107,7 @@ internal sealed class MachineDecision
             var context = new Authorization.TaskDecisionContext(application, api, operation, stage, revision);
             if (executor["UserHttp"] == "true")
             {
-                if (application != "File" || delegated || executor["TaskApi"] != null || executor["ClientId"] != null ||
+                if (application is not ("File" or "Assistant" or "AiAdmin") || delegated || executor["TaskApi"] != null || executor["ClientId"] != null ||
                     stage is not ("gateway" or "service") || mode != "user")
                     return Failure(http, 403, "Operation");
                 return await tasks.DecideHttpAsync(http, executor.Key, context);

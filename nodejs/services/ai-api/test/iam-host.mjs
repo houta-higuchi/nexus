@@ -1,0 +1,12 @@
+// 由隔离测试通过标准输入提供一次性密钥。
+import { readFileSync } from 'node:fs';
+
+const { settings, key, cert } = JSON.parse(readFileSync(0, 'utf8'));
+const { application } = settings;
+if (!['Assistant', 'AiAdmin'].includes(application)) throw Error('站点未登记');
+const { default: start } = await import('./' + application + '.mjs');
+const app = await start({
+  settings, https: { key: Buffer.from(key), cert: Buffer.from(cert) },
+});
+await app.listen(0, '127.0.0.1');
+console.log(app.getHttpServer().address().port);

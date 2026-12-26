@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "Assistant.Personal",
+      "name": "个人会话"
+    }
+  ],
+  "resources": [],
+  "apis": [
+    {
+      "code": "Personal.List",
+      "operation": "Personal.List",
+      "name": "助手目录",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": true,
+      "uses": [],
+      "requiredFeatures": "Assistant.Personal",
+      "linkedFeatures": "Assistant.Personal",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/assistants"
+        }
+      ]
+    },
+    {
+      "code": "Personal.Create",
+      "operation": "Personal.Create",
+      "name": "创建会话",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": true,
+      "uses": [],
+      "requiredFeatures": "Assistant.Personal",
+      "linkedFeatures": "Assistant.Personal",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/conversations"
+        }
+      ]
+    },
+    {
+      "code": "Personal.Read",
+      "operation": "Personal.Read",
+      "name": "会话快照",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": true,
+      "uses": [],
+      "requiredFeatures": "Assistant.Personal",
+      "linkedFeatures": "Assistant.Personal",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/conversations/{id}"
+        }
+      ]
+    },
+    {
+      "code": "Personal.Ask",
+      "operation": "Personal.Ask",
+      "name": "发问",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": true,
+      "uses": [],
+      "requiredFeatures": "Assistant.Personal",
+      "linkedFeatures": "Assistant.Personal",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/conversations/{id}/messages"
+        }
+      ]
+    },
+    {
+      "code": "Personal.Events",
+      "operation": "Personal.Events",
+      "name": "订阅回答",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": true,
+      "uses": [],
+      "requiredFeatures": "Assistant.Personal",
+      "linkedFeatures": "Assistant.Personal",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/runs/{id}/events"
+        }
+      ]
+    }
+  ]
+}

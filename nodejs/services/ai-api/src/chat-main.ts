@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { createAssistantApp, assistantSession } from './index.js';
+import { createAssistantApp, personalSession } from './index.js';
 
-const { ASSISTANT_ISSUER, ASSISTANT_CERT, ASSISTANT_KEY } = process.env;
-if (!ASSISTANT_ISSUER || !ASSISTANT_CERT || !ASSISTANT_KEY) {
-  throw new Error('需配置 ASSISTANT_ISSUER、ASSISTANT_CERT 和 ASSISTANT_KEY');
+function required(name: string) {
+  const value = process.env[name];
+  if (!value?.trim()) throw new Error('需配置 ' + name);
+  return value;
 }
+
 const app = await createAssistantApp({
-  session: assistantSession(ASSISTANT_ISSUER),
-  https: { cert: readFileSync(ASSISTANT_CERT), key: readFileSync(ASSISTANT_KEY) },
+  session: personalSession({
+    issuer: required('ASSISTANT_ISSUER'), authority: required('ASSISTANT_AUTHORITY'),
+    credential: required('ASSISTANT_SERVICE_CREDENTIAL'), revision: required('ASSISTANT_REVISION'),
+  }),
+  https: { cert: readFileSync(required('ASSISTANT_CERT')), key: readFileSync(required('ASSISTANT_KEY')) },
 });
 await app.listen(3001, '127.0.0.1');

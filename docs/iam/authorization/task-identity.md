@@ -12,6 +12,8 @@
 
 开始执行时重新检查发起关系、用户和最新授权。只有同次执行可以沿用快照。中途撤权无需打断之前已获准的各批次。进程重启、失败重试、重新执行、跨服务调用和结果下载均需独立鉴权。不得自动重放写入，业务任务自行维护幂等键、并发校验和已提交进度。
 
+代用户任务的授权决策产生 `TaskAllowed` 或 `TaskDenied` 事件。共享决策组件也用于显式接入的 File 和 [AI 用户 HTTP 入口](../../ai/assistant/sso.md)，对应 `ApiAllowed` 或 `ApiDenied`。修正标签前的历史事件保留原值，排查时须结合当时的决策快照与业务结果。
+
 ## 任务执行器
 
 使用 HTTPS 专用 HttpClient，基地址为 IAM API 的受信任地址。按 [Nexus.HttpClients](../../../aspnet-core/framework/src/Nexus.HttpClients/README.md) 配置受信源、超时、禁用重定向、日志和 Cookie 隔离。用例从宿主注入各自的执行器，禁止从入站请求或队列参数读取凭据、目标地址、操作或版本。
