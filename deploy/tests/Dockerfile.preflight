@@ -1,0 +1,6 @@
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server iproute2 sudo ca-certificates \
+    && mkdir -p /run/sshd /home/ubuntu/.ssh && chown ubuntu:ubuntu /home/ubuntu/.ssh \
+    && printf 'ubuntu ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/test-ubuntu \
+    && find /etc/ssh -name 'ssh_host_*key*' -delete
+CMD ["sh","-ec","ssh-keygen -A && exec /usr/sbin/sshd -D -e -o PasswordAuthentication=no -o PermitRootLogin=no"]

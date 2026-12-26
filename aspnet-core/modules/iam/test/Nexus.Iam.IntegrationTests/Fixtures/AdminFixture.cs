@@ -35,7 +35,7 @@ public sealed class AdminFixture : IAsyncDisposable
     }
 
     public async Task StartAsync(TimeProvider? time = null, IConfiguration? authOverrides = null,
-        HttpMessageHandler? logout = null)
+        HttpMessageHandler? logout = null, Action<IServiceCollection>? configureApi = null)
     {
         await _environment.StartPostgreSqlAsync(IamDatabase.InitializeAsync);
         await LoginFixture.CreateReaderAsync(Settings, Password);
@@ -50,22 +50,25 @@ public sealed class AdminFixture : IAsyncDisposable
                         options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = logout));
             }));
         await _environment.StartHostAsync(_auth);
-        _api = await StartApiAsync();
+        _api = await StartApiAsync(configureApi);
     }
 
-    public async Task<HttpClient> ReplicaAsync(HttpClient original)
+    public async Task<HttpClient> ReplicaAsync(HttpClient original, Action<IServiceCollection>? configureApi = null)
     {
-        var replica = await StartApiAsync();
+        var replica = await StartApiAsync(configureApi);
         var client = replica.GetTestClient();
         client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
         return client;
     }
 
-    private async Task<WebApplication> StartApiAsync()
+    private async Task<WebApplication> StartApiAsync(Action<IServiceCollection>? configure = null)
     {
         var api = await IamHost.CreateAsync(["--environment=Testing"], Settings, web =>
-            web.UseTestServer().ConfigureServices(s => s.AddHttpClient("Issuer")
-                .ConfigurePrimaryHttpMessageHandler(() => _auth.GetTestServer().CreateHandler())));
+            web.UseTestServer().ConfigureServices(s =>
+            {
+                s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => _auth.GetTestServer().CreateHandler());
+                configure?.Invoke(s);
+            }));
         await _environment.StartHostAsync(api);
         return api;
     }
@@ -73,8 +76,12 @@ public sealed class AdminFixture : IAsyncDisposable
     public Task GrantAsync(params string[] permissions) => Inspection.RunAsync<IdentityFixture>(Settings, services =>
         services.Permissions.SeedAsync("R", "Reader", permissions));
 
+    internal IEndpointRouteBuilder Routes() => _api;
+
     public IEnumerable<RouteEndpoint> ApiEndpoints() =>
         ((IEndpointRouteBuilder)_api).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
+
+    public HttpMessageHandler ApiHandler() => _api.GetTestServer().CreateHandler();
 
     public HttpClient Api() => _api.GetTestClient();
 
@@ -85,10 +92,11 @@ public sealed class AdminFixture : IAsyncDisposable
         });
 
     public async Task<(HttpClient Api, string Refresh)> LoginAsync(string userName = "reader", string? secret = null,
-        string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback")
+        string clientId = "iam-web", string? clientSecret = null, string callback = "https://iam.example.org/bff/callback",
+        string? newPassword = null)
     {
         using var client = Auth();
-        var path = await LoginSessionAsync(client, userName, secret, clientId, callback);
+        var path = await LoginSessionAsync(client, userName, secret, clientId, callback, newPassword);
         var code = QueryHelpers.ParseQuery((await client.GetAsync(path)).Headers.Location!.Query)["code"].Single()!;
         var tokens = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -104,7 +112,8 @@ public sealed class AdminFixture : IAsyncDisposable
     }
 
     public async Task<string> LoginSessionAsync(HttpClient client, string userName, string? secret = null,
-        string clientId = "iam-web", string callback = "https://iam.example.org/bff/callback")
+        string clientId = "iam-web", string callback = "https://iam.example.org/bff/callback",
+        string? newPassword = null)
     {
         var path = $"/connect/authorize?response_type=code&scope=openid%20offline_access&state=abc&nonce=test&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&client_id={clientId}&redirect_uri={callback}";
         var context = await client.GetAsync("/auth/context?returnUrl=" + Uri.EscapeDataString(path));
@@ -112,7 +121,7 @@ public sealed class AdminFixture : IAsyncDisposable
         var csrf = context.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
         client.DefaultRequestHeaders.Add("Cookie", csrf);
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", data.GetProperty("csrfToken").GetString());
-        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, returnUrl = path });
+        var login = await client.PostAsJsonAsync("/auth/login", new { userName, password = secret ?? Password, newPassword, returnUrl = path });
         login.EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Remove("Cookie");
         client.DefaultRequestHeaders.Add("Cookie", csrf + "; " + login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);

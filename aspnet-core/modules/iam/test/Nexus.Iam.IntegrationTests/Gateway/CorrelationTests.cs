@@ -127,6 +127,7 @@ public sealed class CorrelationTests
         await using var hosts = new TestEnvironment();
         await hosts.StartRedisAsync();
         var apiOverrides = new ConfigurationManager();
+        var credential = GatewayLogin.ConfigureCredential(apiOverrides);
         receiver.Configure(apiOverrides, "nexus-iam-api" + suffix);
         apiOverrides["Nexus:Web:TrustedClientCertificateSha256"] = gateway.GetCertHashString(HashAlgorithmName.SHA256);
         var apiSettings = new ConfigurationBuilder().AddConfiguration(admin.Settings).AddConfiguration(apiOverrides).Build();
@@ -143,6 +144,7 @@ public sealed class CorrelationTests
         receiver.Configure(settings, "nexus-iam-gateway" + suffix);
         settings["Issuer"] = admin.Settings["Issuer"];
         settings["IAM:Home"] = admin.Settings["IAM:Home"];
+        settings["IAM:GatewayCredential"] = credential;
         settings["IAM:Secret"] = admin.Settings["IAM:Secret"];
         var proxy = await StartGatewayAsync(hosts, api, server, gateway,
             web => web.ConfigureLogging(log => Capture(log, gatewayLog)).ConfigureServices(services =>
@@ -213,7 +215,7 @@ public sealed class CorrelationTests
             ["allowed"] = allowedId,
             ["outage"] = Assert.Single(outage.Headers.GetValues(header)),
             ["logout"] = Assert.Single(ended.Headers.GetValues(header))
-        }, [accessToken, token, ticket.Split('=', 2)[1], forged, admin.Password, settings["IAM:Secret"]!,
+        }, [credential, accessToken, token, ticket.Split('=', 2)[1], forged, admin.Password, settings["IAM:Secret"]!,
             "private-query", "private-state", "private-baggage", "private-issuer", "iam-web:ticket:", "iam-web:session:"]);
 
         IEnumerable<OtlpSpan> Spans(string service) => receiver.Traces
@@ -223,23 +225,36 @@ public sealed class CorrelationTests
         async Task VerifyAsync(ActivityTraceId traceId, ActivitySpanId root, int status)
         {
             bool Matches(OtlpSpan s) => Convert.ToHexStringLower(s.TraceId.Span) == traceId.ToString();
-            await receiver.WaitAsync(() => receiver.Spans.Count(s => Matches(s) && s.Kind is 2 or 3 && s.Name.StartsWith("http.")) >= 7, 45);
+            // The denied request loads the directory and asks for a decision. The allowed request
+            // reuses the directory, asks for a fresh decision and reaches the business endpoint.
+            const int expectedProxies = 2;
+            var expectedSessions = status == 403 ? 2 : 3;
+            await receiver.WaitAsync(() => Spans("nexus-iam-api").Count(s => Matches(s) && s.Kind == 2) >= expectedProxies &&
+                Spans("nexus-auth-server").Count(s => Matches(s) && s.Kind == 2) >= expectedSessions, 45);
             var gatewaySpans = Spans("nexus-iam-gateway").Where(Matches).ToArray();
             var apiSpans = Spans("nexus-iam-api").Where(Matches).ToArray();
             var sessions = Spans("nexus-auth-server").Where(s => Matches(s) && s.Kind == 2).ToArray();
             var entry = Assert.Single(gatewaySpans, s => s.Kind == 2);
             Assert.Empty(entry.ParentSpanId);
             Assert.Equal(root.ToString(), Convert.ToHexStringLower(entry.SpanId.Span));
-            var proxy = Assert.Single(gatewaySpans, s => s.Name == "http.proxy" && s.ParentSpanId == entry.SpanId);
-            var apiEntry = Assert.Single(apiSpans, s => s.Kind == 2);
-            Assert.Equal(proxy.SpanId, apiEntry.ParentSpanId);
-            foreach (var serverSpan in new[] { entry, apiEntry })
-                Assert.Equal(status, Assert.Single(serverSpan.Attributes, a => a.Key == "http.response.status_code").Value.Integer);
+            var proxies = gatewaySpans.Where(s => s.Name == "http.proxy" && s.ParentSpanId == entry.SpanId).ToArray();
+            var arrivals = apiSpans.Where(s => s.Kind == 2).ToArray();
+            Assert.Equal(expectedProxies, proxies.Length);
+            Assert.Equal(expectedProxies, arrivals.Length);
+            Assert.All(proxies, proxy => Assert.Single(arrivals, arrival => arrival.ParentSpanId == proxy.SpanId));
+            Assert.Equal(status, Assert.Single(entry.Attributes, a => a.Key == "http.response.status_code").Value.Integer);
+            Assert.Equal(status == 403 ? 1 : 0, arrivals.Count(s =>
+                Assert.Single(s.Attributes, a => a.Key == "http.response.status_code").Value.Integer == 403));
             var oidc = Assert.Single(gatewaySpans, s => s.Name == "http.oidc" && s.ParentSpanId == entry.SpanId);
-            var issuer = Assert.Single(apiSpans, s => s.Name == "http.client" && s.ParentSpanId == apiEntry.SpanId);
-            Assert.Equal(2, sessions.Length);
+            Assert.Equal(expectedSessions, sessions.Length);
             Assert.Single(sessions, s => s.ParentSpanId == oidc.SpanId);
-            Assert.Single(sessions, s => s.ParentSpanId == issuer.SpanId);
+            var issuers = apiSpans.Where(s => s.Name == "http.client").ToArray();
+            Assert.Equal(expectedSessions - 1, issuers.Length);
+            Assert.All(issuers, issuer =>
+            {
+                Assert.Single(arrivals, arrival => arrival.SpanId == issuer.ParentSpanId);
+                Assert.Single(sessions, s => s.ParentSpanId == issuer.SpanId);
+            });
         }
     }
 
@@ -309,7 +324,7 @@ public sealed class CorrelationTests
 
     private static (ActivityTraceId TraceId, ActivitySpanId SpanId) Trace(CapturedLogs logs, string id, int status = 403)
     {
-        var request = Assert.Single(logs.Records, record => record.Any(v => v.Key == "StatusCode") &&
+        var request = Assert.Single(logs.Records, record => record.Any(v => v.Key == "StatusCode" && Equals(v.Value, status)) &&
             record.Any(v => v.Key == "CorrelationId" && Equals(v.Value, id)));
         var fields = request.ToDictionary();
         Assert.Equal(status, fields["StatusCode"]);

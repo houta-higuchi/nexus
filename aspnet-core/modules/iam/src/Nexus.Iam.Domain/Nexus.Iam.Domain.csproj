@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/iam/authorization/user-profiles.json" LogicalName="IamProfiles.json" />
+    <EmbeddedResource Include="../../../../../docs/iam/authorization/iam-management.json" LogicalName="IamManagement.json" />
     <PackageReference Include="Volo.Abp.Identity.Domain" />
     <PackageReference Include="Volo.Abp.OpenIddict.Domain" />
     <PackageReference Include="Volo.Abp.PermissionManagement.Domain" />

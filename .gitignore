@@ -24,3 +24,6 @@ venv/
 # .NET
 bin/
 obj/
+
+# 本机服务器接入材料
+/pems/

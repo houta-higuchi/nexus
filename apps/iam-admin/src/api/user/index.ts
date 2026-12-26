@@ -1,17 +1,22 @@
 import { adminApi, listAll } from '#/api/admin';
 
 export interface User {
-  creationTime: string;
-  email: null | string;
+  canDelegate?: boolean;
+  delegated?: boolean;
+  creationTime?: string;
+  allowedActions?: string[];
+  maskedFields?: string[];
+  writableFields?: string[];
+  email?: null | string;
   id: string;
-  isActive: boolean;
-  isLocked: boolean;
-  lastLoginTime: null | string;
-  lastModificationTime: null | string;
+  isActive?: boolean;
+  isLocked?: boolean;
+  lastLoginTime?: null | string;
+  lastModificationTime?: null | string;
   name: string;
-  phoneNumber: null | string;
-  roles: string[];
-  userName: string;
+  phoneNumber?: null | string;
+  roles?: string[];
+  userName?: string;
 }
 
 export interface UpdateUserInput {
@@ -40,7 +45,11 @@ export function getUserList({ page, pageSize, userName }: UserListQuery) {
   return adminApi<{ items: User[]; total: number }>(`users?${query}`);
 }
 
-function profile({ email, name, phoneNumber, userName }: UpdateUserInput) {
+export function getUser(id: string) {
+  return adminApi<User>(`users/${id}`);
+}
+
+function profile({ email, name, phoneNumber, userName }: Partial<UpdateUserInput>) {
   return { email, name, phoneNumber, userName };
 }
 
@@ -48,7 +57,7 @@ export function createUser(input: CreateUserInput) {
   return adminApi('users', 'POST', { ...profile(input), password: input.password });
 }
 
-export function updateUser(id: string, input: UpdateUserInput) {
+export function updateUser(id: string, input: Partial<UpdateUserInput>) {
   return adminApi(`users/${id}`, 'PUT', profile(input));
 }
 

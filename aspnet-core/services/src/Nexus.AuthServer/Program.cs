@@ -1,3 +1,4 @@
+using Nexus.Configuration.Nacos.Extensions;
 using System.Security.Cryptography.X509Certificates;
 using Nexus.AuthServer.Authentication;
 using Nexus.AuthServer.Middleware;
@@ -17,12 +18,13 @@ public static class AuthServer
     }
 
     public static async Task<WebApplication> CreateAsync(string[] args, IConfiguration? settings = null,
-        Action<IWebHostBuilder>? configure = null)
+        Action<IWebHostBuilder>? configure = null, CancellationToken cancellationToken = default)
     {
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder.WebHost);
         var config = builder.Configuration;
         if (settings != null) config.AddConfiguration(settings);
+        await builder.Configuration.AddNacosAsync(cancellationToken);
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusAuthServerModule>();
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning);
@@ -33,6 +35,7 @@ public static class AuthServer
             options.SetIssuer(new Uri(config["Issuer"]!))
                 .SetAuthorizationEndpointUris("connect/authorize").SetTokenEndpointUris("connect/token")
                 .SetUserInfoEndpointUris("auth/session")
+                .AllowClientCredentialsFlow()
                 .AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().RequireProofKeyForCodeExchange()
                 .DisableAccessTokenEncryption()
                 .SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(1))

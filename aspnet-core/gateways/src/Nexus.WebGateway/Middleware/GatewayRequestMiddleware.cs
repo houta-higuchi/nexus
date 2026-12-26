@@ -8,11 +8,13 @@ internal sealed class GatewayRequestMiddleware
 {
     private readonly RequestDelegate next;
     private readonly Uri home;
+    private readonly bool machine;
 
-    public GatewayRequestMiddleware(RequestDelegate next, Uri home)
+    public GatewayRequestMiddleware(RequestDelegate next, Uri home, bool machine)
     {
         this.next = next;
         this.home = home;
+        this.machine = machine;
     }
 
     public async Task InvokeAsync(HttpContext ctx)
@@ -23,7 +25,7 @@ internal sealed class GatewayRequestMiddleware
             ctx.Response.StatusCode = 400;
             return;
         }
-        if (request.Path != BackchannelEndpoint.Path && !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
+        if (!machine && request.Path != BackchannelEndpoint.Path && !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
             (request.Headers.Origin != home.GetLeftPart(UriPartial.Authority) ||
              request.Headers["X-Nexus-CSRF"] != "1"))
         {

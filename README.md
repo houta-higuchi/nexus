@@ -67,8 +67,11 @@ Nexus/
 ├── nodejs/                 # 企业 AI 平台工作区
 ├── fast-api/               # Python 文档解析与隔离计算实验
 │
+├── deploy/                 # 全仓交付清单与上海双机安装计划
 └── docs/                   # 使用指南与 Excalidraw 图纸
 ```
+
+运行 `./deploy/nexus plan` 可在本地核对工程归属与节点安排。详见[部署计划说明](deploy/README.md)。
 
 ## 5. 技术栈
 
@@ -112,6 +115,7 @@ Nexus/
 | 文档 | 说明 |
 | --- | --- |
 | [IAM 统一登录与应用授权](docs/iam/login/requirements.md) | 已确认的需求、设计和分阶段验收计划 |
+| [IAM 统一授权与数据权限](docs/iam/authorization/design.md) | 九阶段已在隔离环境实施，尚未切换生产。参见[验证结果与接入限制](docs/iam/authorization/changes/0002-implementation.md) |
 | [企业 AI 助手](docs/ai/architecture.md) | [需求与决策](docs/ai/assistant/requirements.md) · [阶段与验收](docs/ai/assistant/tasks.md) · [Node.js 规范](nodejs/AGENTS.md) |
 | [Matt Pocock Skills 使用指南](docs/mattpocock-skills.md) | Codex 提示词示例和技能速查 |
 | [工作流与架构图](docs/excalidraw/) | Excalidraw 源文件 |

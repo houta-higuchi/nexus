@@ -661,3 +661,172 @@ for (const { change, start, updated, total, target } of deleteScenarios) {
     assert.deepEqual(writes, [['DELETE', path, null]]);
   });
 }
+
+test('临时代理校验起止时间并提交带时区的期限，历史中可以提前撤销指定来源', async (t) => {
+  const { page, row } = await openUsers(t, {
+    permissions: ['IAM.Access', 'IAM.Users', 'IAM.Roles', 'IAM.Organizations'],
+  });
+  const member = `**/api/iam/organizations/members/${user.id}`;
+  const recorded = [];
+  const grants = [];
+  await page.route('**/api/iam/organizations?*', route => route.fulfill({
+    json: { items: [{ id: 'org', enabled: true, name: '一厂' }], total: 1 },
+  }));
+  await page.route(member, route => route.fulfill({ json: { version: 3, organizationIds: ['org'] } }));
+  await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [{ id: 'role', name: '主管' }] }));
+  await page.route(`${member}/roles**`, route => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      const json = request.url().includes('/history') ? { total: grants.length, items: grants } : grants;
+      return route.fulfill({ json });
+    }
+    recorded.push([request.method(), new URL(request.url()).pathname, request.postDataJSON()]);
+    if (request.method() === 'POST') grants.push({
+      ...request.postDataJSON(), id: 'grant', source: 'Temporary', grantedBy: 'admin',
+      grantedAt: '2026-01-01T00:00:00Z',
+    });
+    return route.fulfill({ status: 204 });
+  });
+
+  await row.getByText('组织角色').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('分配原因').fill('代理班长');
+  await dialog.getByRole('switch').click({ timeout: 5000 });
+  for (const [i, value] of ['一厂', '主管'].entries()) {
+    const field = dialog.getByRole('combobox').nth(i);
+    await field.click();
+    await field.fill(value);
+    await field.press('Enter');
+  }
+  const confirm = dialog.getByRole('button', { name: /确\s*认/ });
+  const dates = dialog.locator('input[type="datetime-local"]');
+  await dates.first().fill('2099-01-03T10:00');
+  await dates.last().fill('2099-01-03T09:00');
+  await confirm.click();
+  await dialog.getByText('结束时间必须晚于开始时间').waitFor();
+  assert.equal(recorded.length, 0);
+  await dates.last().fill('2099-01-03T11:00');
+  await confirm.click();
+  await dialog.waitFor({ state: 'hidden' });
+  const path = `/api/iam/organizations/members/${user.id}/roles`;
+  assert.deepEqual(recorded[0], ['POST', path, {
+    organizationId: 'org', roleId: 'role', reason: '代理班长', version: 3,
+    startsAt: new Date(2099, 0, 3, 10).toISOString(), endsAt: new Date(2099, 0, 3, 11).toISOString(),
+  }]);
+
+  await row.getByText('组织角色').click();
+  await dialog.getByText(/待生效/).waitFor();
+  await dialog.getByText(/admin/).waitFor();
+  await dialog.getByText('撤销分配').click();
+  await confirm.click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(recorded[1].slice(0, 2), ['DELETE', `${path}/grant`]);
+});
+
+test('管理委派分别保存可维护和可代授角色，加载和校验失败时不会覆盖已有配置', async (t) => {
+  const { page, row } = await openUsers(t, {
+    items: [{ ...user, canDelegate: true }, other],
+    permissions: ['IAM.Access', 'IAM.Users', 'IAM.Roles', 'IAM.Applications', 'IAM.Organizations'],
+  });
+  const input = {
+    version: 2, userIds: [other.id], organizationIds: ['org'], roleIds: ['editor'],
+    assignableRoleIds: ['operator'], applications: ['File'], policyIds: ['policy'],
+    startsAt: null, endsAt: null,
+  };
+  const submissions = [];
+  await page.route('**/api/iam/delegations/policies?*', route =>
+    route.fulfill({ json: { items: [{ id: 'policy', name: '工厂规则', application: 'File' }], total: 1 } }));
+  await page.route('**/api/iam/applications?*', route =>
+    route.fulfill({ json: [{ code: 'File', name: '文件' }] }));
+  await page.route('**/api/iam/organizations?*', route =>
+    route.fulfill({ json: { items: [{ id: 'org', enabled: true, name: '一厂' }], total: 1 } }));
+  await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [
+    { id: 'editor', name: '编辑', permissions: [] }, { id: 'operator', name: '操作员', permissions: [] },
+  ] }));
+  const url = '**/api/iam/delegations/' + user.id;
+  await page.route(url, route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: input });
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(url, route => route.fulfill({ status: 503, json: { message: '读取委派失败' } }), { times: 1 });
+  const entry = row.getByText('管理委派');
+  assert.equal(await entry.count(), 1);
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: /保\s*存/ });
+  await dialog.getByText('读取委派失败').waitFor();
+  assert.equal(await confirm.isDisabled(), true);
+  await dialog.getByRole('button', { name: /取\s*消/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await entry.click();
+  await dialog.getByText('操作员', { exact: true }).first().waitFor();
+  const dates = dialog.locator('input[type=datetime-local]');
+  await dates.first().fill('2099-01-03T10:00');
+  await confirm.click();
+  await dialog.getByText(/请同时填写/).waitFor();
+  assert.equal(submissions.length, 0);
+  await dates.first().fill('');
+  await confirm.click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(submissions, [input]);
+});
+
+test('试点用户的表格、详情和编辑分别按本次授权展示，保存不发送掩码或隐藏字段', async (t) => {
+  const record = {
+    ...user, phoneNumber: '138****5678', maskedFields: ['phoneNumber'], writableFields: ['name'],
+    allowedActions: ['IAM.User.Get', 'IAM.User.Update'],
+  };
+  delete record.email;
+  const hidden = { ...record, ...other, allowedActions: [], writableFields: [], maskedFields: [] };
+  delete hidden.email;
+  delete hidden.phoneNumber;
+  const { page, row, writes } = await openUsers(t, { items: [record, hidden] });
+  assert.match(await row.innerText(), /138\*{4}5678/);
+  const otherRow = page.getByRole('row').filter({ hasText: 'brian' });
+  assert.doesNotMatch(await otherRow.innerText(), /138\*{4}|编辑|详情/);
+  let reads = 0;
+  await page.route(`**/api/iam/users/${user.id}`, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    reads++;
+    if (reads === 3) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: {
+      ...record, name: '本次详情', phoneNumber: reads === 1 ? null : '139****1234',
+      allowedActions: ['IAM.User.Update'],
+    } });
+  });
+  const dialog = page.getByRole('dialog');
+  await row.getByRole('button', { name: '详情' }).click();
+  await dialog.getByText('本次详情').waitFor();
+  assert.match(await dialog.innerText(), /手机号.*空值/s);
+  assert.doesNotMatch(await dialog.innerText(), /138\*{4}|邮箱/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await row.getByRole('button', { name: '编辑' }).click();
+  const name = dialog.getByLabel('姓名');
+  await name.waitFor();
+  assert.equal(await name.inputValue(), '本次详情');
+  assert.match(await dialog.innerText(), /139\*{4}1234/);
+  assert.equal(await dialog.getByRole('textbox').count(), 1);
+  await name.fill('只改姓名');
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(writes.filter(([method]) => method !== 'GET'),
+    [['PUT', `/api/iam/users/${user.id}`, { name: '只改姓名' }]]);
+  await row.getByRole('button', { name: '编辑' }).click();
+  await dialog.getByText('无权执行该操作').waitFor();
+  assert.ok(await dialog.getByRole('button', { name: /保\s*存/ }).isDisabled());
+  assert.doesNotMatch(await dialog.innerText(), /139\*{4}|138\*{4}/);
+  assert.equal(reads, 3);
+});
+
+test('迁移后只展示当次会话有资格的用户操作', async (t) => {
+  const { page, row } = await openUsers(t, {
+    permissions: ['IAM.Access', 'IAM.Users', 'IAM.Roles', 'IAM.Management.Active', 'IAM.User.Unlock'],
+  });
+  assert.equal(await row.getByRole('button', { name: /解\s*锁/ }).count(), 1);
+  for (const label of ['停用', '重置密码', '强制下线', '删除', '分配角色']) {
+    assert.equal(await row.getByRole('button', { name: new RegExp([...label].join('\\s*')) }).count(), 0);
+  }
+  assert.equal(await page.getByRole('button', { name: '新增用户' }).count(), 0);
+});

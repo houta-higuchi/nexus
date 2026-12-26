@@ -172,7 +172,7 @@ class BackendSwitch(unittest.TestCase):
         def get(name, result=None, le=None, token=None):
             return readings[(agent if name.startswith("nexus.ai.") else iam, name, result, le, token)]
 
-        for result, status, count in (("success", 200, 3), ("forbidden", 403, 1), ("error", 503, 1)):
+        for result, status, count in (("success", 200, 11), ("forbidden", 403, 1), ("error", 503, 1)):
             self.assertEqual(get("nexus.http.server.requests", result), count)
             name = "http.server.request.duration."
             self.assertEqual(get(name + "count", result), count)
@@ -192,7 +192,7 @@ class BackendSwitch(unittest.TestCase):
             self.assertEqual(get("nexus.ai.tokens", token=kind), count)
         for le in (0, 1, 2, 3, 4, 8, 16, float("inf")):
             self.assertEqual(get("nexus.ai.agent.iterations.bucket", le=le), int(le >= 3))
-        print("HTTP 3/1/1，AI 3/4/1/2，Token 360/90/60", flush=True)
+        print("HTTP 11/1/1，AI 3/4/1/2，Token 360/90/60", flush=True)
 
     def check_isolation(self, original, first, second, last):
         self.assertLess(first[1], second[0])

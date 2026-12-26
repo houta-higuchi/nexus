@@ -23,10 +23,17 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     private readonly IRepository<TaskFailure> _failures;
     private readonly IRepository<ArchiveException> _exceptions;
     private readonly IClock _clock;
+    private readonly BatchAuthorization _authorization;
+    private readonly IFileBatchRequest _request;
+    private readonly IFileEntry _entry;
 
     public FileTaskAppService(ICurrentUser user, IRepository<FileTask, Guid> tasks, IFileTaskRepository locks,
-        IClock clock, IGuidGenerator ids, IRepository<TaskFailure> failures, IRepository<ArchiveException> exceptions)
+        IClock clock, IGuidGenerator ids, IRepository<TaskFailure> failures, IRepository<ArchiveException> exceptions,
+        BatchAuthorization authorization, IFileBatchRequest request, IFileEntry entry)
     {
+        _authorization = authorization;
+        _request = request;
+        _entry = entry;
         _ids = ids;
         _failures = failures;
         _exceptions = exceptions;
@@ -83,15 +90,38 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
     public virtual async Task<FileTaskDto> GetAsync(Guid id, CancellationToken ct)
     {
         _user.RequireFileAccess();
-        return Describe(await _tasks.FindAsync(id, cancellationToken: ct)
-            ?? throw new BusinessException(FileTaskErrorCodes.Missing));
+        var task = await _tasks.FindAsync(id, cancellationToken: ct);
+        if (task == null || _entry.GetOperation() != null &&
+            (task.CreatorId != _user.Id || task.Type != "BatchFiles" || task.InitiatorProof() == null))
+            throw new BusinessException(FileTaskErrorCodes.Missing);
+        return Describe(task);
     }
 
     [UnitOfWork(isTransactional: true)]
     public virtual async Task ControlAsync(Guid id, string operation, CancellationToken ct)
     {
         _user.RequireFileAccess();
+        // Do not hold the task's lease row lock during a remote decision. Recheck its binding after locking.
+        string? authorizedPayload = null;
+        var restart = operation is "retry" or "resume";
+        if (_authorization.Enabled && restart)
+        {
+            var candidates = (await _tasks.GetQueryableAsync())
+                .Where(t => t.Id == id && t.Type == "BatchFiles" && t.CreatorId == _user.Id);
+            authorizedPayload = (await AsyncExecuter.ToArrayAsync(candidates.Select(t => t.Payload), ct)).SingleOrDefault();
+            if (authorizedPayload != null)
+            {
+                var action = JsonSerializer.Deserialize<BatchFilesInput>(authorizedPayload)!.Operation;
+                await _request.RequireAsync(_user.GetId(), action, id, ct);
+            }
+        }
+
         var task = await _locks.LockAsync(id, ct) ?? throw new BusinessException(FileTaskErrorCodes.Missing);
+        if (task.Type == "BatchFiles" && task.Payload != null &&
+            (_authorization.Enabled || task.InitiatorProof() != null) &&
+            (!_authorization.Enabled || task.CreatorId != _user.Id || task.InitiatorProof() == null ||
+                restart && task.Payload != authorizedPayload))
+            throw new BusinessException(FileTaskErrorCodes.Denied);
         task.Control(operation, _clock.Now);
     }
 
@@ -102,6 +132,11 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
         input.ValidateRequest();
         input.FileIds = input.FileIds?.Distinct().Order().ToArray();
         var task = FileTask.Batch(_ids.Create(), JsonSerializer.Serialize(input));
+        if (_authorization.Enabled)
+        {
+            var token = await _request.RequireAsync(_user.GetId(), input.Operation, null, ct);
+            await _authorization.BindAsync(task, input.Operation, token, ct);
+        }
         await _tasks.InsertAsync(task, cancellationToken: ct);
         return new TaskReceiptDto(task.Id);
     }
@@ -112,11 +147,15 @@ public class FileTaskAppService : ApplicationService, IFileTaskAppService
         var offset = input.GetOffset();
         var task = await _tasks.FindAsync(id, cancellationToken: ct)
             ?? throw new BusinessException(FileTaskErrorCodes.Missing);
+        var restricted = task.Type == "BatchFiles" && task.Payload != null &&
+            (_authorization.Enabled || task.InitiatorProof() != null);
+        if (restricted && task.CreatorId != _user.Id) throw new BusinessException(FileTaskErrorCodes.Denied);
         var query = task.Type is "Recalculate" or "Archive"
             ? (await _exceptions.GetQueryableAsync()).Where(e => e.TaskId == id).OrderBy(e => e.FileId)
                 .ThenBy(e => e.RuleId).Select(e => new TaskFailureDto(e.FileId, e.Error, e.RuleId))
             : (await _failures.GetQueryableAsync()).Where(f => f.TaskId == id).OrderBy(f => f.FileId)
-                .Select(f => new TaskFailureDto(f.FileId, f.Error, null));
+                .Select(f => new TaskFailureDto(restricted ? Guid.Empty : f.FileId,
+                    restricted ? FileTaskErrorCodes.Partial : f.Error, null));
         return new PageResultDto<TaskFailureDto>(await AsyncExecuter.LongCountAsync(query, ct),
             await AsyncExecuter.ToListAsync(query.Skip(offset).Take(input.PageSize), ct));
     }

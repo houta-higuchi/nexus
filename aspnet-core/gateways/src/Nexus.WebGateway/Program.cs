@@ -1,3 +1,4 @@
+using Nexus.Configuration.Nacos.Extensions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Nexus.HttpClients.Requests;
 using System.Text.Json;
@@ -20,11 +21,12 @@ public static class WebGateway
     }
 
     public static async Task<WebApplication> CreateAsync(string[] args, IConfiguration? settings = null,
-        Action<IWebHostBuilder>? configure = null)
+        Action<IWebHostBuilder>? configure = null, CancellationToken cancellationToken = default)
     {
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder.WebHost);
         if (settings != null) builder.Configuration.AddConfiguration(settings);
+        await builder.Configuration.AddNacosAsync(cancellationToken);
         var site = builder.Configuration["Site"] ?? "IAM";
         if (!System.Text.RegularExpressions.Regex.IsMatch(site, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z"))
             throw new InvalidOperationException("Invalid gateway site");
@@ -37,7 +39,8 @@ public static class WebGateway
             builder.Services.TryAddSingleton<IForwarderHttpClientFactory, ApiForwarderFactory>();
         builder.Host.UseAutofac();
         await builder.AddApplicationAsync<NexusWebGatewayModule>();
-        builder.AddBff(site);
+        var machine = config[site + ":MachineAuthority"] != null;
+        if (!machine) builder.AddBff(site);
         builder.Services.Configure<OpenIdConnectOptions>("oidc", options =>
         {
             var issuer = new Uri(options.Authority!);
@@ -54,7 +57,12 @@ public static class WebGateway
         });
         var app = builder.Build();
         await app.InitializeApplicationAsync();
-        app.UseMiddleware<GatewayRequestMiddleware>(home);
+        app.UseMiddleware<GatewayRequestMiddleware>(home, machine);
+        if (machine)
+        {
+            app.MapMachineGateway(site);
+            return app;
+        }
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseAuthentication();
@@ -66,8 +74,7 @@ public static class WebGateway
             app.MapGet("/bff/user/workbench", (HttpContext ctx) =>
             {
                 var user = (JsonElement)ctx.Items["user"]!;
-                var grants = user.GetProperty("permissions").EnumerateArray();
-                if (!grants.Any(g => g.GetString() == "File.Workbench")) return Results.StatusCode(403);
+                if (ctx.Items["File.Workbench"] is not true) return Results.StatusCode(403);
                 return Results.Ok(new { username = user.GetProperty("userName") });
             });
         }

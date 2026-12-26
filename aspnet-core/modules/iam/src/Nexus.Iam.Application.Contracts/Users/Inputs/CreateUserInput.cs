@@ -40,6 +40,7 @@ public sealed class CreateUserInput
         get { return _email; }
     }
 
+    [Volo.Abp.Auditing.DisableAuditing]
     public string? PhoneNumber
     {
         get { return _phoneNumber; }

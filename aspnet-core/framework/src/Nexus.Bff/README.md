@@ -15,7 +15,11 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 ## 配置边界
 
-宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
+宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
+
+[网关授权中间件](Middleware/GatewayAuthorizationMiddleware.cs) 在当前站点的受信 IAM 目标下保留路由目录。已匹配的请求每次携带目录版本发起预判，不缓存准入结果。已缓存目录未命中、判别值无效或决策返回版本冲突时，重新读取一次目录并重新匹配。更新后仍冲突返回 503，未登记路径返回 404。带[操作选择器](../../../../docs/iam/authorization/api-permission.md#兼容入口的选择器)的路径按声明检查路径、查询或有字节上限的 JSON 枚举。
+
+进入上述中间件的用户和机器请求都会剥离客户端提供的主体证明、上游证明、委派证明和记录标识头。受控服务通过[单条记录委派](../../../../docs/iam/authorization/delegated-calls.md)独立取得证明，网关不发布此内部操作。
 
 ## 续期和隔离
 

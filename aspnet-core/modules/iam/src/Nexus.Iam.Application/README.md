@@ -10,11 +10,15 @@
 
 [AdminAccess](Authorization/AdminAccess.cs) 使用契约方法上的权限声明。HTTP 通过控制器接口映射定位声明，应用服务通过 RequireOperationAsync 和 CallerMemberName 定位。委托给本地服务的查询显式传入原契约的方法名。新操作须在契约声明权限，在应用层执行检查，缺失声明一律拒绝。
 
+HTTP 入口独立复核后，通过 [AuthorizationExecution](../../../../framework/src/Nexus.Application/Authorization/AuthorizationExecution.cs) 传递当前用户、租户、操作声明、目标及只读权限集。应用层验证快照绑定的实际声明，即使权限名称相同也不能跨方法使用。没有本次快照的应用服务直调会重新鉴权。当前执行通过后发生撤权，仍允许按本次权限完成，领域校验与并发控制照常执行。
+
 授权服务从当前身份取得用户标识。管理操作复核账号和 IAM 的启用状态及全部所需权限，个人操作校验数据归属。认证中心完成会话校验后，使用已验证的用户标识查询应用列表及有效权限。应用访问权和功能权限的过滤由领域层 ApplicationAccess 负责。
 
 | 操作 | 入口与职责 |
 | --- | --- |
+| 清单发布与查询 | [ManifestAppService](Manifests/ManifestAppService.cs) 通过限定发布凭据核对应用和模块归属。目录、版本历史与预检需要 `IAM.Applications`。覆盖另需 `IAM.Roles`。 |
 | 用户管理 | [UserAppService](Users/UserAppService.cs) 检查 `IAM.Users`，分配角色还需 `IAM.Roles`。用户、角色和应用注册共用 [AdministrationResultMapper](Errors/AdministrationResultMapper.cs) 将领域失败结果映射为业务异常。 |
+| 组织与人员 | [OrganizationAppService](Organizations/OrganizationAppService.cs) 通过组织仓储修改树及成员，检查操作权限和版本。 |
 | 个人资料 | [ProfileAppService](Users/ProfileAppService.cs) 限本人修改资料和密码。 |
 | 在线设备 | [SessionAppService](Sessions/SessionAppService.cs) 校验页码后通过接口调用 [SessionLifecycleAppService](Sessions/SessionLifecycleAppService.cs) 的 OnlineAsync。查询全部会话需 `IAM.Sessions`，个人查询只允许本人。 |
 | 安全历史 | [AuditAppService](Auditing/AuditAppService.cs) 校验请求 ID 和页码后通过接口调用 [SecurityHistoryAppService](Auditing/SecurityHistoryAppService.cs) 的 ListAsync，需 `IAM.Audit`。RecentAsync 仅向本人返回近期登录摘要。PurgeAsync 按保留期清理，工作单元由宿主管理。 |

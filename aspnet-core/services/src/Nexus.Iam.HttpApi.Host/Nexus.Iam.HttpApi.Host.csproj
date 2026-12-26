@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <ProjectReference Include="../../../framework/src/Nexus.DataProtection/Nexus.DataProtection.csproj" />
     <ProjectReference Include="../../../framework/src/Nexus.AspNetCore/Nexus.AspNetCore.csproj" />
     <PackageReference Include="Volo.Abp.AspNetCore" />
     <PackageReference Include="Volo.Abp.Autofac" />
+    <PackageReference Include="Volo.Abp.EventBus.RabbitMQ" />
     <ProjectReference Include="../../../framework/src/Nexus.BackgroundWorkers/Nexus.BackgroundWorkers.csproj" />
     <ProjectReference Include="../../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj" />

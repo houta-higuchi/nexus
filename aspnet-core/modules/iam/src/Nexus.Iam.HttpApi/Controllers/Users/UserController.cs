@@ -23,6 +23,9 @@ public class UserController : AbpControllerBase, IUserAppService
     public Task<PageResultDto<UserSummaryDto>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct) =>
         service.GetListAsync(userName, page, pageSize, ct);
 
+    [HttpGet("users/{id:guid}")]
+    public Task<UserSummaryDto> GetAsync(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
+
     [HttpPost("users")]
     public Task CreateAsync([FromBody] CreateUserInput input, CancellationToken ct) =>
         service.CreateAsync(input, ct);

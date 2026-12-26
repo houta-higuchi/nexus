@@ -47,7 +47,7 @@ internal sealed class SessionHandler
     internal async Task<IResult> LogoutAsync(HttpContext ctx, string application)
     {
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
-        if (principal == null || !principal.HasAudience(application)) return Results.Unauthorized();
+        if (principal == null || principal.GetClaim("machine_client") != null || !principal.HasAudience(application)) return Results.Unauthorized();
         if (ctx.GetOpenIddictServerRequest()!.GetParameter("action")?.ToString() != "logout")
             return Results.BadRequest();
         using var unit = units.Begin(requiresNew: true, isTransactional: true);
@@ -60,12 +60,21 @@ internal sealed class SessionHandler
         return Results.NoContent();
     }
 
-    internal async Task<IResult> SessionAsync(HttpContext ctx, string application, bool? listApps, int? page)
+    internal async Task<IResult> SessionAsync(HttpContext ctx, string application, bool? listApps, int? page, bool machine)
     {
         if (page is < 1 or > int.MaxValue / 50) return Results.BadRequest();
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetClaim("sub") is not { } subject || !principal.HasAudience(application))
             return Results.Unauthorized();
+        if (machine)
+        {
+            if (principal.GetClaim("machine_client") is not { } client || !principal.HasPresenter(client)
+                || !subject.StartsWith("machine:", StringComparison.Ordinal)
+                || !Guid.TryParseExact(subject.AsSpan(8), "D", out var machineId)) return Results.Unauthorized();
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { machineId, clientId = client });
+        }
+        if (principal.GetClaim("machine_client") != null) return Results.Unauthorized();
         var enabled = await service.ClientEnabledAsync(principal.GetPresenters().SingleOrDefault(), application, ctx.RequestAborted);
         var user = await service.FindAuthorizedAsync(subject, application, ctx.RequestAborted, enabled);
         if (!await sessions.ValidateAsync(SessionClaims.Read(principal), user != null && ctx.Request.Headers["X-Nexus-Activity"] == "1",

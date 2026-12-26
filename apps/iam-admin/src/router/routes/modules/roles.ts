@@ -4,7 +4,7 @@ export default [
   {
     component: () => import('#/views/roles/index.vue'),
     meta: {
-      authority: ['IAM.Roles'],
+      authority: ['IAM.Role.List'],
       icon: 'lucide:shield-check',
       title: '角色管理',
     },
