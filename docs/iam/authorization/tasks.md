@@ -2,7 +2,7 @@
 
 [设计入口](design.md) · [决策索引](requirements.md) · [设计记录](changes/0001-authorization.md) · [实施记录与 44 项工单](changes/0002-implementation.md)
 
-**2026-12-25 已批准九阶段实施，实施中，尚未完成工程验收。** 本文定义可自动化的验收条件。每期同步交付受影响的 IAM Admin 页面、审计、版本失效、故障处理和当前文档。每次工程变更先记录，涉及架构调整先评审，验证通过后才允许切换。
+**九阶段共 44 项工单已在隔离环境实施，真实 Python 接入仍为 BLOCKED，未执行生产切换。** 本文定义可自动化的验收条件。每期同步交付受影响的 IAM Admin 页面、审计、版本失效、故障处理和当前文档。每次工程变更先记录，涉及架构调整先评审，验证通过后才允许切换。
 
 ## 九阶段计划
 
@@ -58,4 +58,4 @@
 | T20 | Integration Test | 回放全部旧角色和功能矩阵，比较准入、操作、数据与管理员保护。冲突停止切换，回退后撤销不复活，其他模块不受影响 |
 | T21 | Build Verification | 受影响 .NET 工程还原、构建，前端各应用根目录按约定构建。配套 Static Analysis 执行类型检查和依赖检查 |
 
-工程实施采用[后端测试约定](../../../aspnet-core/docs/testing.md)和[前端命令](../../../apps/README.md)。必需验收无法归入四类时在测试设计阶段返回 `needs_input`。工程缺失记 `BLOCKED`，不以手工结论替代。当前没有 Python 工程，真实 Python 集成用例为 `BLOCKED`，与本次协议文档检查分开记录。
+工程实施采用[后端测试约定](../../../aspnet-core/docs/testing.md)和[前端命令](../../../apps/README.md)。必需验收无法归入四类时在测试设计阶段返回 `needs_input`。工程缺失记 `BLOCKED`，不以手工结论替代。当前没有 Python 工程，真实 Python 集成用例为 `BLOCKED`，与[隔离检索及协议验证](changes/0142-retrieval-scope.md)分开记录。
