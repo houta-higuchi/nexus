@@ -71,3 +71,18 @@ test('T28 重新生成未能复核授权时隐藏原回答，不自动改为重�
   assert.doesNotMatch(await phone.locator('body').textContent(), /75℃|E001/);
   assert.match(await error.innerText(), /重新选择.*重新分析/);
 });
+
+test('T28 关闭阅读器后收到迟到的撤权或故障仍清除当前受限回答', async t => {
+  const { phone, cite, reader } = await readOnPhone(t);
+  for (const status of [403, 503]) {
+    if (status === 503) await phone.reload();
+    const pending = Promise.withResolvers();
+    await phone.route('**/evidence/*', route => pending.resolve(route), { times: 1 });
+    await cite.tap();
+    const route = await pending.promise;
+    await button(reader, '关闭').tap();
+    await route.fulfill({ status });
+    await phone.getByRole('alert').filter({ hasText: /无法核验/ }).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await phone.locator('body').textContent(), /75℃|E001|合成设备手册 · v3/);
+  }
+});

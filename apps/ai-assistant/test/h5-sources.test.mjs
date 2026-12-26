@@ -143,3 +143,31 @@ test('T28 个人站点不显示选材入口，也不能接收仅演示获准的�
   await page.getByRole('alert').filter({ hasText: '重新选择' }).waitFor();
   assert.deepEqual(writes, []);
 });
+
+test('T28 电脑新增追问后手机编辑草稿仍按原分支和已选手册提交', async t => {
+  const { login } = await openAssistant(t, 'default');
+  const desktop = await login({ width: 1280 });
+  async function ask(text) {
+    await desktop.getByLabel('输入问题').fill(text);
+    await button(desktop, '发送').click();
+    await desktop.getByText(text, { exact: true }).waitFor();
+    await button(desktop, '发送').waitFor();
+  }
+  await ask('第一条原问题');
+  const phone = await login({ url: desktop.url() });
+  phone.setDefaultTimeout(5000);
+  await button(phone, '编辑提问').tap();
+  await phone.getByLabel('输入问题').fill('E001 上限是多少？');
+  await button(phone, '选择资料').tap();
+  await choice(phone, '合成设备手册 · v3').check();
+  await button(phone, '完成').tap();
+  await background(phone, true);
+  await ask('电脑另一条追问');
+  await background(phone, false);
+  assert.equal(await phone.getByLabel('输入问题').inputValue(), 'E001 上限是多少？');
+  assert.equal(await button(phone, '取消编辑').count(), 1);
+  assert.match(await summary(phone).innerText(), /合成设备手册 · v3/);
+  await button(phone, '发送').tap();
+  await phone.getByRole('article').getByText(/75℃/).first().waitFor();
+  assert.doesNotMatch(await phone.getByRole('article').innerText(), /第一条原问题|电脑另一条追问/);
+});

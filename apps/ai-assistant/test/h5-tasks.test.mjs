@@ -214,3 +214,65 @@ test('同一会话双端并发，独立请求明确冲突，丢回执后原请�
     assert.equal(await article(page).getByText('独立问题').count(), 0);
   }
 });
+
+test('已读被拒后清除任务详情，重开时等待新授权，关闭后迟到的已读回执不跳转', async t => {
+  const { login } = await openAssistant(t);
+  const phone = await login();
+  const task = {
+    conversationId: randomUUID(), runId: randomUUID(), unread: true, state: 'Completed',
+    text: '受限问题', result: '受限摘要', retryable: false,
+  };
+  await phone.route('**/api/ai/tasks', route => route.fulfill({ json: [task] }));
+  const dialog = await myTasks(phone);
+  const link = dialog.getByRole('link', { name: '返回会话' });
+  await dialog.getByText('结果摘要').tap();
+  await dialog.getByText(task.result).waitFor();
+  await phone.route('**/ack', route => route.fulfill({ status: 403 }), { times: 1 });
+  await link.tap();
+  await dialog.getByRole('alert').waitFor();
+  assert.doesNotMatch(await dialog.textContent(), /受限问题|受限摘要/);
+  await button(dialog, '刷新').tap();
+  await link.waitFor();
+  await button(dialog, '关闭').tap();
+
+  const loading = Promise.withResolvers();
+  await phone.route('**/api/ai/tasks', route => loading.resolve(route), { times: 1 });
+  await phone.getByRole('button', { name: /我的任务/ }).tap();
+  const read = await loading.promise;
+  assert.doesNotMatch(await dialog.textContent(), /受限问题|受限摘要/);
+  await read.fulfill({ json: [task] });
+  const pending = Promise.withResolvers();
+  await phone.route('**/ack', route => pending.resolve(route), { times: 1 });
+  await link.tap();
+  const ack = await pending.promise;
+  const url = phone.url();
+  await button(dialog, '关闭').tap();
+  const response = phone.waitForResponse('**/ack');
+  await ack.fulfill({ status: 204 });
+  await (await response).finished();
+  await button(phone, '关闭菜单').tap();
+  await button(phone, '打开菜单').tap();
+  assert.equal(phone.url(), url);
+});
+
+test('旧分支不显示另一分支的命令，返回执行中的分支后才可停止', async t => {
+  const { login } = await openAssistant(t);
+  const desktop = await login({ width: 1280 });
+  await submit(desktop, '原问题');
+  await button(desktop, '重新生成').waitFor();
+  const original = desktop.url();
+  await button(desktop, '编辑提问').click();
+  await submit(desktop, '等待新分支');
+  await button(desktop, '停止任务').waitFor();
+
+  const phone = await login({ url: original });
+  await article(phone).getByText('原问题', { exact: true }).waitFor();
+  assert.doesNotMatch(await article(phone).innerText(), /等待新分支/);
+  for (const action of ['停止任务', '立即补充', '完成后发送']) {
+    assert.equal(await button(phone, action).count(), 0, action);
+  }
+  await button(phone, '回到运行分支').tap();
+  await article(phone).getByText('等待新分支', { exact: true }).waitFor();
+  await button(phone, '停止任务').tap();
+  for (const page of [phone, desktop]) await article(page).getByText('任务已停止').waitFor();
+});

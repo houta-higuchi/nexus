@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useViewport } from './stores/viewport';
-import { HttpError, request } from './api';
+import { HttpError, isAccessDenied, request } from './api';
 
 const props = defineProps<{ runId: string }>();
 const emit = defineEmits<{ denied: [error: HttpError] }>();
@@ -37,7 +37,7 @@ async function submit() {
     correction.value = '';
     pending = undefined;
   } catch (reason) {
-    if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) emit('denied', reason);
+    if (isAccessDenied(reason)) emit('denied', reason);
     else error.value = '无法确认反馈是否已提交，请重试。';
   } finally {
     busy.value = false;

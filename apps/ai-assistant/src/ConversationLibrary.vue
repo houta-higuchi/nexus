@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { HttpError, manageConversation, request } from './api';
+import { HttpError, isAccessDenied, manageConversation, request } from './api';
 
 type Entry = {
   conversationId: string; title: string; pinned: boolean; archived: boolean;
@@ -40,8 +40,7 @@ function link(item: Entry) {
 }
 
 function checkAccess(reason: unknown, id?: string) {
-  if (!(reason instanceof HttpError)) return;
-  if (reason.status === 401 || reason.status === 403 || reason.status === 404) {
+  if (isAccessDenied(reason)) {
     query.value = title.value = '';
     if (!id || id === props.current || reason.status === 401) emit('denied', reason);
   }
