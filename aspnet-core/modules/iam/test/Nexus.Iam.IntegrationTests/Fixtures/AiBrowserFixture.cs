@@ -68,9 +68,12 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
         return page;
     }
 
+    public Task<IPage> LoginToIamAsync(IBrowserContext context, string name) =>
+        AuthenticateAsync(context, name, site.Password);
+
     public async Task<IPage> LoginAsync(IBrowserContext context, string name)
     {
-        var page = await AuthenticateAsync(context, name, site.Password);
+        var page = await LoginToIamAsync(context, name);
         await page.RunAndWaitForResponseAsync(() => page.GotoAsync(home),
             response => application == "Assistant" ? response.Url == home + "bff/user" && response.Status == 200
                 : response.Url == home + "api/ai-admin/tools" && response.Status != 401);
@@ -138,16 +141,32 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
         var revision = active.GetProperty("revision").GetString()!;
         var permissions = new[] { "IAM.Access", application + ".Access" };
         await AdminAsync("roles", "POST", new { name = "Member", permissions });
-        if (application == "AiAdmin") await AdminAsync("roles", "POST", new { name = "Visitor", permissions });
+        if (application == "AiAdmin")
+        {
+            await AdminAsync("applications", "POST", new
+            {
+                code = "Assistant", name = "Assistant", home = "https://assistant.test/", enabled = true
+            });
+            await AdminAsync("roles", "POST", new
+            {
+                name = "AssistantUser", permissions = new[] { "IAM.Access", "Assistant.Access" }
+            });
+            await AdminAsync("roles", "POST", new { name = "Visitor", permissions });
+        }
         var role = (await AdminAsync("roles")).EnumerateArray().Single(row => row.GetProperty("name").GetString() == "Member");
         roleFeatures = "roles/" + role.GetProperty("id") + "/features/" + application;
         if (features.Length > 0) await GrantAsync(features);
-        foreach (var userName in new[] { "alice", "bob" })
+        var assignments = new Dictionary<string, string> { ["alice"] = "Member", ["bob"] = "Member" };
+        if (application == "AiAdmin")
+        {
+            assignments["bob"] = "Visitor";
+            assignments["carol"] = "AssistantUser";
+        }
+        foreach (var (userName, assigned) in assignments)
         {
             await AdminAsync("users", "POST", new { userName, name = userName, password = site.Password });
             var users = await AdminAsync("users?userName=" + userName);
             var id = Assert.Single(users.GetProperty("items").EnumerateArray()).GetProperty("id");
-            var assigned = application == "AiAdmin" && userName == "bob" ? "Visitor" : "Member";
             await AdminAsync("users/" + id + "/roles", "PUT", new { roles = new[] { assigned } });
         }
         service = await StartServiceAsync(new

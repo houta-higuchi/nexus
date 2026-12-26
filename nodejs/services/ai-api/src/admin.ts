@@ -8,6 +8,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { ChatError, createAssistantReleases, type AssistantReleases } from '@nexus/assistant-core';
 import { createModelLedger, ModelConfigError, type ModelReleases } from '@nexus/model-core';
 import { experiment, replayManual, replayComparison } from './regression.js';
+import { iamSession, type IamOptions, type Session } from './session.js';
 import { chatExecutor } from './chat-model.js';
 import { createFeedbackStore } from '@nexus/evaluation-core';
 import { createToolCatalog, isReleaseCommand, createHttpTools, HttpToolError, type TrustedHttpService } from '@nexus/tool-core';
@@ -16,9 +17,17 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 type Knowledge = ReturnType<typeof createKnowledgeDirectory>;
 type Principal = { sub: string; permissions: readonly string[] };
-type AdminSession = (token: string) => Promise<Principal | null>;
+type AdminSession = (...args: Parameters<Session>) => Promise<Principal | null>;
 type Catalog = ReturnType<typeof createToolCatalog>;
 type Request = FastifyRequest & { principal: Principal };
+
+export function adminSession(options: Omit<IamOptions, 'application' | 'routes'>, request = fetch): Session {
+  const permission = 'AiAdmin.Tools.Read';
+  return iamSession({
+    ...options, application: 'AiAdmin',
+    routes: { 'GET /api/ai-admin/tools': { operation: permission, permission } },
+  }, request);
+}
 
 @Injectable()
 class AdminGuard {
@@ -28,7 +37,9 @@ class AdminGuard {
     const request = context.switchToHttp().getRequest<Request>();
     const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
     if (!token) throw new UnauthorizedException();
-    const user = await this.session(token).catch(error => {
+    const user = await this.session(
+      token, request.method, request.routeOptions.url, request.headers['x-nexus-operation'],
+    ).catch(error => {
       if (error instanceof ForbiddenException) throw error;
       throw new ServiceUnavailableException();
     });
@@ -201,7 +212,8 @@ class AdminController {
 @Module({})
 class AdminModule {}
 
-export function createAdminApp({ models, httpServices = [], session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+export function createAdminApp({ https, models, httpServices = [], session, knowledge, skills = createSkillReleases(), assistants = createAssistantReleases(), feedback = createFeedbackStore(), catalog = createToolCatalog() }: {
+  https?: { key: Buffer; cert: Buffer };
   models?: ModelReleases;
   httpServices?: TrustedHttpService[];
   skills?: SkillReleases;
@@ -209,7 +221,7 @@ export function createAdminApp({ models, httpServices = [], session, knowledge, 
   feedback?: ReturnType<typeof createFeedbackStore>;
   session: AdminSession; catalog?: Catalog; knowledge?: Knowledge;
 }) {
-  const adapter = new FastifyAdapter({ bodyLimit: 1024 });
+  const adapter = new FastifyAdapter({ bodyLimit: 1024, ...https && { https } });
   adapter.getInstance().addHook('onRoute', route => {
     if (route.url === '/api/ai-admin/models' && route.method === 'POST') route.bodyLimit = 16 * 1024;
     if (route.url === '/api/ai-admin/skills' && route.method === 'POST') route.bodyLimit = 128 * 1024;

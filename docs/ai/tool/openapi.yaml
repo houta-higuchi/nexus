@@ -9,6 +9,7 @@ paths:
   /api/ai-admin/tools:
     get:
       operationId: getToolDirectory
+      x-nexus-operation: AiAdmin.Tools.Read
       summary: 读取平台已登记的 Local 和 HTTP 工具版本
       description: 需要 AiAdmin.Access 和 AiAdmin.Tools.Read。可调用表示平台有已授权助手和健康实例，具体用户仍需业务授权。
       responses:
@@ -111,7 +112,8 @@ paths:
     get:
       operationId: getToolReleases
       summary: 查看按工具名称共享的发布修订、各版本审核和操作历史
-      description: 另需 AiAdmin.Tools.Manage。绑定范围使用预设标识和说明，不展示授权用户列表。
+      x-nexus-operation: AiAdmin.Tools.Releases
+      description: 隔离 IAM 清单中停用，返回 403。合成演示另需 AiAdmin.Tools.Manage。绑定范围使用预设标识和说明，不展示授权用户列表。
       responses:
         '200':
           description: 管理快照
