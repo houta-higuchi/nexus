@@ -26,6 +26,10 @@
     {
       "code": "ConfirmRetirement",
       "name": "确认版本不可恢复"
+    },
+    {
+      "code": "PreviewLines",
+      "name": "预览原始行"
     }
   ],
   "resources": [
@@ -67,6 +71,11 @@
         },
         {
           "code": "content",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "lines",
           "type": "string",
           "classification": "controlled"
         }
@@ -325,6 +334,37 @@
               "permissions": []
             },
             "retired": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Lines",
+      "name": "预览原始行",
+      "operation": "FileRead.Lines",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "PreviewLines",
+      "requiredFeatures": "PreviewLines",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "PreviewLines"
+          ],
+          "fieldCeiling": {
+            "lines": {
               "read": "plain",
               "permissions": []
             }

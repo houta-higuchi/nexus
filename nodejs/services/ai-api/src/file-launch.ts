@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { AccessDenied, fileAccess, NotReady, Reanalyze, type Answers } from './file-answer.js';
+import { AccessDenied, fileAccess, isTextSource, NotReady, Reanalyze, type Answers } from './file-answer.js';
 import { acceptsFileQuestion, deriveFileQuestion, fileUuid, isFileLaunch, type VerifiedClaim, type openFileJobs, type openFileLaunches } from '@nexus/assistant-core';
 import { machineToken, onlineFileReader, taskSubmitter, type Version } from '@nexus/file-access';
 import { assistantSession } from './session.js';
@@ -33,6 +33,7 @@ export const contracts = {
   Cancel: { resource: 'QaConversation', action: 'Edit', purpose: 'cancel', fields: { commandId: plain } },
   RunRead: local('snapshot', { snapshot: plain }),
   Events: local('replay', { sequence: plain, event: plain, data: plain }),
+  Preview: local('preview', { lines: plain }),
   Evidence: local('evidence', { evidenceId: plain, source: plain, locator: plain, excerpt: plain }),
   Meter: { resource: 'Disclosure', action: 'Edit', purpose: 'FileQa.Meter', fields: { positions: metered, count: metered } },
   Parse: local('FileQa.Parse'),
@@ -148,7 +149,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     });
     routes.setErrorHandler((_, req, reply) => reply.code(400).send({ code: 'Request', correlationId: req.id }));
     const route = (url: string, routeAction: Action) => routes.route({
-      method: routeAction === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence'].includes(routeAction) ? 'GET' : 'POST', url,
+      method: routeAction === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview'].includes(routeAction) ? 'GET' : 'POST', url,
       exposeHeadRoute: false,
       async handler(req, reply) {
         reply.header('cache-control', 'no-store');
@@ -170,7 +171,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
               (body as { action?: string }).action !== 'cancel' :
             routeAction === 'Ask' ? !fileUuid(id) || body?.intent !== action.toLowerCase() :
             req.body !== undefined || !fileUuid(id ?? runId) ||
-              action === 'Evidence' && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
+              (action === 'Evidence' || action === 'Preview') && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
           return deny(400, 'Request');
         try {
           const actor = await authorize(req, action, token);
@@ -238,7 +239,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                 const allowed = [];
                 await access.check(view.launchFiles.map(({ fileId, versionId }) => ({ fileId, versionId })));
                 if (await permit('Events') === actor && await permit('RunRead') === actor) {
-                  if (await permit('Ask') === actor && (tasks && view.launchFiles.every(item => item.type === 'text/plain') ||
+                  if (await permit('Ask') === actor && (tasks && view.launchFiles.every(isTextSource) ||
                       await access.ready(answers, view.launchFiles).catch(() => false)))
                     allowed.push('FileQa.Ask');
                   if (await permit('Regenerate') === actor) allowed.push('FileQa.Regenerate');
@@ -249,7 +250,10 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                   if (await permit('Ack') === actor) allowed.push('FileQa.Ack');
                 }
                 if (tasks && await permit('Cancel') === actor) allowed.push('FileQa.Cancel');
-                if (await permit('Evidence') === actor) allowed.push('FileQa.Evidence');
+                if (await permit('Evidence') === actor) {
+                  allowed.push('FileQa.Evidence');
+                  if (await permit('Preview').catch(() => null) === actor) allowed.push('FileQa.Preview');
+                }
                 reply.header('X-Nexus-Actions', allowed.join(','));
               }
               await disclose(view.turns);
@@ -276,7 +280,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             if (!acceptsFileQuestion(question, view)) return deny(400, 'Request');
             await access.check(question.scope.files);
             if (tasks && accept && !await access.ready(answers, question.scope.files)) {
-              if (!view.launchFiles.every(item => item.type === 'text/plain')) return deny(409, 'Conflict');
+              if (!view.launchFiles.every(isTextSource)) return deny(409, 'Conflict');
               const pending = await tasks.jobs.wait(store, actor, id, question, async taskId => {
                 const task = await accept(taskId, token);
                 if (!task || task.actor !== actor) throw new AccessDenied();
@@ -305,13 +309,22 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             await disclose([snapshot]);
             return snapshot;
           }
-          if (action === 'Evidence') {
+          if (action === 'Evidence' || action === 'Preview') {
+            if (action !== 'Evidence' && await permit('Evidence') !== actor) return deny(403, 'Operation');
             const entry = sources.find(([key, source]) => key === evidenceId && source.runId === runId)?.[1];
             if (!entry || !('fileId' in entry.source)) return deny(404, 'NotFound');
             const { fileId, versionId, line } = entry.source;
             if (!items.some(item => item.fileId === fileId && item.versionId === versionId)) return deny(404, 'NotFound');
+            const first = entry.source.first ?? line;
+            if (action === 'Preview') {
+              if (entry.source.parser !== 'text-lines-v1' && entry.source.parser !== 'markdown-lines-v1')
+                return deny(404, 'NotFound');
+              const result = await reader.lines({ userToken: token, selection: items }, { fileId, versionId }, first, line);
+              if (!result || result.value.lines.at(-1) !== entry.source.excerpt) return deny(403, 'Operation');
+              return result.value;
+            }
             const excerpt = await disclose([{ runId, segments: [] }], evidenceId!);
-            return { evidenceId, ...excerpt && { excerpt }, source: { fileId, versionId }, locator: { kind: 'lines', first: line, last: line } };
+            return { evidenceId, ...excerpt && { excerpt }, source: { fileId, versionId }, locator: { kind: 'lines', first, last: line } };
           }
           const after = req.headers['last-event-id'] ?? '0';
           if (typeof after !== 'string' || !/^\d+$/.test(after) || Number(after) > Number(snapshot.sequence))
@@ -345,6 +358,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     route('/api/ai/file-qa/runs/:runId/commands', 'Cancel');
     route('/api/ai/file-qa/runs/:runId/events', 'Events');
     route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId', 'Evidence');
+    route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId/preview', 'Preview');
     route('/internal/ai/file-launches', 'Issue');
     route('/api/ai/file-qa/launches/redeem', 'Redeem');
     route('/api/ai/file-qa/conversations/:conversationId', 'Read');

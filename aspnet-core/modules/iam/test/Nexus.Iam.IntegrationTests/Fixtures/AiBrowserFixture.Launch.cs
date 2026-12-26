@@ -59,6 +59,7 @@ internal sealed partial class AiBrowserFixture
                 ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
                     "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
                     .. (derivation ? new[] { "FileQa.Regenerate", "FileQa.Reanalyze" } : []),
+                    .. (preview ? new[] { "FileQa.Preview" } : []),
                     .. (lexical ? new[] { "FileQa.Expand" } : []),
                     .. (waiting ? new[] { "FileQa.Cancel", "FileQa.Tasks", "FileQa.Ack" } : Array.Empty<string>()),
                     .. (excerpts ? new[] { "FileQa.Meter", "FileQa.Delete" } : Array.Empty<string>())];
@@ -73,6 +74,16 @@ internal sealed partial class AiBrowserFixture
                 ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
         }
     }
+
+    private bool preview;
+
+    public Task StartPreviewAsync()
+    {
+        preview = true;
+        return StartAnswerAsync();
+    }
+
+    public Task RevokePreviewAsync() => PermitAsync(onlineRole, "File", ["QaMetadata", "QaCheck", "QaContent"], true);
 
     private bool excerpts;
 
@@ -199,9 +210,9 @@ internal sealed partial class AiBrowserFixture
     {
         get
         {
-            return ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
+            return ["FileQa.DelegateQa", .. (preview ? new[] { "FileQa.DelegatePreview" } : []), "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
                 "Assistant.FileQa.Read", .. waiting ? new[] { "RunFileQa" } : Array.Empty<string>(), .. AnswerEntries.Select(code =>
-                    code is "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
+                    code is "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
         }
     }
 
@@ -213,16 +224,17 @@ internal sealed partial class AiBrowserFixture
     {
         member = owner;
         var settings = site.Settings;
-        await PublishAsync("FileBridge", "r1", "file-bridge", "FileQa.DelegateQa");
+        await PublishAsync("FileBridge", "r1", "file-bridge", preview ? ["FileQa.DelegateQa", "FileQa.DelegatePreview"] : ["FileQa.DelegateQa"]);
         if (waiting) await PublishAsync("FileJobs", "r2", "file-jobs", "FileQa.Run");
         await PublishAsync("Batch", "0", null);
         await PublishAsync("FileCutover", "r1", null);
-        await PublishAsync("VersionGrants", "r2", "version-grants", "File.Eligibility.Qa");
+        await PublishAsync("VersionGrants", "r2", "version-grants", preview ? ["File.Eligibility.Qa", "File.Eligibility.Preview"] : ["File.Eligibility.Qa"]);
         await PublishAsync("FileGrants", "r3", "file-grants", "File.VersionGrant.GrantAll", "File.VersionGrant.GrantService");
-        await PublishAsync("FileRead", "r4", "file-read", FileEntries);
+        await PublishAsync("FileRead", "r4", "file-read", preview ? [.. FileEntries, "FileRead.Lines"] : FileEntries);
         await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
         string[] read = modelDirectory == null ? ["QaMetadata"] : ["QaMetadata", "QaCheck", "QaContent"];
-        await PermitAsync(owner, "File", ["Workbench", "SelectCurrent", "SelectVersions", "LaunchAssistant", "VersionQa", .. read]);
+        if (preview) read = [.. read, "PreviewLines"];
+        await PermitAsync(owner, "File", ["Workbench", "SelectCurrent", "SelectVersions", "LaunchAssistant", "VersionQa", .. (preview ? new[] { "VersionPreview" } : []), .. read]);
         await PermitAsync(owner, "Assistant", AssistantFeatures);
         manager = await RoleAsync("Publisher", "File.Access");
         await PermitAsync(manager, "File", ["Workbench", "Upload", "GrantWhole", "GrantCaller"]);
@@ -270,6 +282,7 @@ internal sealed partial class AiBrowserFixture
         Bind("online", onlineRole, "FileRead.Metadata");
         for (var i = 1; i < FileEntries.Length; i++)
             settings[$"Authorization:FileQa:Bindings:online:Operations:{i}"] = FileEntries[i];
+        if (preview) settings["Authorization:FileQa:Bindings:online:PreviewOperations:0"] = "FileRead.Lines";
         Bind("launch", callerRole, "FileQa.Issue");
         settings["Authorization:FileQa:Bindings:launch:AssistantId"] = "manual";
         file[prefix + "Authority"] = settings["IAM:Api"];
@@ -352,6 +365,7 @@ internal sealed partial class AiBrowserFixture
         fileApp = await FileHost.CreateAsync(["--environment=Testing", "--urls=" + site.Settings["File:Api"]], settings,
             web => web.ConfigureServices(s =>
             {
+                if (preview) s.AddSingleton<IStartupFilter>(new PreviewFilter(this));
                 foreach (var name in new[] { "Issuer", "FileAuthorization", "FileLauncher" })
                     s.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);
                 foreach (var name in new[] { "FileAuthorization", "FileLauncher" })
@@ -370,21 +384,22 @@ internal sealed partial class AiBrowserFixture
         async Task<Guid> UploadAsync(int n)
         {
             var response = await page.EvaluateAsync<JsonElement>("""
-                async ([n, lexical, excerpts, corrupt]) => {
+                async ([n, lexical, excerpts, preview, corrupt]) => {
                     const body = new FormData();
-                    const source = lexical
+                    const source = n === 5 && preview ? '# 隔离手册\n~~~\nE001 上限为 99℃。\n~~~\n## 泵组\r\n\r\nE001 上限为 73℃。\n尾注' : lexical
                         ? n === 3
                             ? 'BS-90 E003 冷却泵轴承\nE003 上限为 90℃。\nBS-9 E002 冷却泵轴承\nE002 上限为 85℃。\n\nBS-9 E003 轴承 冷却泵\nE003 上限为 73℃。'
                             : 'BS-9 E003 冷却泵轴承温度上限\nE003 上限为 ' + (n === 5 ? 99 : 67) + '℃。'
                         : '内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '');
-                    body.append('file', new File([corrupt ? new Uint8Array([0xff, 0xfe, 0]) : source], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
+                    if (n === 5 && preview) body.append('file', new File([source], 'pump.md', {type:'text/markdown'}));
+                    else body.append('file', new File([corrupt ? new Uint8Array([0xff, 0xfe, 0]) : source], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, new object[] { n, lexical, excerpts, corruptWaitVersion && n == 4 });
+                """, new object[] { n, lexical, excerpts, preview, corruptWaitVersion && n == 4 });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }
@@ -393,6 +408,7 @@ internal sealed partial class AiBrowserFixture
             await VersionPublication.AppendAsync(fileApp.Services.CreateScope(), document, n, await UploadAsync(n + 1));
         next = await UploadAsync(4);
         await AuthorizeAsync(document, 0);
+        if (preview) await AuthorizeAsync(await UploadAsync(5), 1);
         if (lexical) await UploadAsync(5); // 另一份更相似的手册，未授权给问答角色
         if (multiple)
         {
@@ -413,6 +429,7 @@ internal sealed partial class AiBrowserFixture
                 settings[path + "Scope"] = "global";
                 settings[path + "FileId"] = file.ToString();
                 settings[path + "Purposes:0"] = "qa";
+                if (preview) settings[path + "Purposes:1"] = "preview";
                 if (group == "ServiceGrantAdministrators")
                 {
                     settings[path + "Principal"] = "online";
@@ -437,6 +454,11 @@ internal sealed partial class AiBrowserFixture
                     settings[worker + suffix] = settings[first + suffix];
                 settings[worker + "Principal"] = "worker";
                 await GrantAsync("delegate-grants", new { roleId = workerRole, principal = "worker", purpose = "qa", versionScope = "wholeFile" });
+            }
+            if (preview)
+            {
+                await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "preview", versionScope = "wholeFile" });
+                await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "preview", versionScope = "wholeFile" });
             }
             await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
             await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "qa", versionScope = "wholeFile" });

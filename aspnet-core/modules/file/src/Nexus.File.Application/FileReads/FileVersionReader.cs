@@ -1,3 +1,5 @@
+using System.Text;
+using Nexus.File.VersionGrants;
 using Nexus.File.Files;
 using Nexus.File.Storage;
 using Volo.Abp.Content;
@@ -28,6 +30,48 @@ public sealed class FileVersionReader : ITransientDependency
         var file = await manager.RequireFileAsync(fileId, ct);
         var version = await manager.RequireVersionAsync(file, versionId, ct);
         return new FileMetadataDto(file.Id, version.Id, file.Name, version.VersionNumber, version.ContentType);
+    }
+
+    public async Task<PreviewLinesDto> LinesAsync(Guid fileId, Guid versionId, LineRangeInput range, CancellationToken ct)
+    {
+        if (range.First < 1 || range.Last < range.First || range.Last - range.First >= 100)
+            throw new VersionGrantFailure(400);
+        var metadata = await MetadataAsync(fileId, versionId, ct);
+        if (metadata.Type is not ("text/plain" or "text/markdown")) throw new VersionGrantFailure(404);
+        using var content = await OpenAsync(fileId, versionId, ct);
+        if (content.ContentLength is not (>= 1 and <= 1_048_576)) throw new VersionGrantFailure(404);
+        var bytes = new byte[content.ContentLength.Value];
+        await content.GetStream().ReadExactlyAsync(bytes, ct);
+        // Same UTF-8 BOM and CR/LF rules as the Knowledge parser. No replacement characters on decode failure.
+        var offset = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+        string text;
+        try
+        {
+            text = new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset);
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new VersionGrantFailure(404);
+        }
+        if (text.Length == 0 || text.Contains('\0')) throw new VersionGrantFailure(404);
+        var lines = new List<string>();
+        var total = 0;
+        var start = 0;
+        for (var line = 1; line <= range.Last; line++)
+        {
+            if (start > text.Length) throw new VersionGrantFailure(404);
+            var n = text.AsSpan(start).IndexOfAny('\r', '\n');
+            var end = n < 0 ? text.Length : start + n;
+            if (line >= range.First)
+            {
+                total += Encoding.UTF8.GetByteCount(text.AsSpan(start, end - start));
+                if (total > 65536) throw new VersionGrantFailure(404);
+                lines.Add(text[start..end]);
+            }
+            start = end + 1;
+            if (start < text.Length && text[end] == '\r' && text[start] == '\n') start++;
+        }
+        return new PreviewLinesDto(range.First, lines.ToArray());
     }
 
     public async Task<IRemoteStreamContent> OpenAsync(Guid fileId, Guid versionId, CancellationToken ct)

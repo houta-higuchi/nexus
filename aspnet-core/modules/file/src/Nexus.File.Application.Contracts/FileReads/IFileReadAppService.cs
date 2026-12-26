@@ -5,6 +5,7 @@ namespace Nexus.File.FileReads;
 
 public interface IFileReadAppService : IApplicationService
 {
+    Task<PreviewLinesDto> LinesAsync(Guid fileId, Guid versionId, LineRangeInput input, CancellationToken ct);
     Task CheckAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct);
     Task<FileMetadataDto> MetadataAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct);
     Task<IRemoteStreamContent> ContentAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct);

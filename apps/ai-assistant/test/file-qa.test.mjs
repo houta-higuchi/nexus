@@ -193,3 +193,28 @@ test('派生时无法确认依赖授权则清除原文件与回答', async t => 
   await page.getByRole('alert').waitFor();
   assert.doesNotMatch(await page.locator('body').innerText(), /75℃|sample\.txt/);
 });
+
+test('小屏按获准范围阅读，关闭时清空，重开不接受带原件的响应', async t => {
+  const view = { actions: 'FileQa.Evidence,FileQa.Preview', turns: [] };
+  const page = await open(t, view);
+  const citation = '**' + run + '/evidence/' + evidenceId;
+  await page.route(citation, route => route.fulfill({ json: {
+    source, evidenceId, locator: { kind: 'lines', first: 4, last: 4 },
+  } }));
+  let reply = { first: 4, lines: ['E001 上限为 75℃。'] };
+  await page.route(citation + '/preview', route => route.fulfill({ json: reply }));
+  view.turns = [{ ...snapshot, text, scope }];
+  await page.reload();
+  const button = page.getByRole('button', { name: 'sample.txt · V3 · 第 4 行' });
+  await button.click();
+  const panel = page.getByRole('dialog', { name: '原文预览' });
+  await panel.getByText('E001 上限为 75℃。').waitFor();
+  assert.ok((await panel.boundingBox()).width <= 375);
+  await page.keyboard.press('Escape');
+  await page.locator('mark').waitFor({ state: 'detached' });
+  reply = { ...reply, content: '原件' };
+  await button.click();
+  await panel.getByRole('status').filter({ hasText: '正在读取' }).waitFor({ state: 'hidden' });
+  assert.match(await panel.innerText(), /无法预览原文/);
+  assert.equal(await panel.locator('mark').count(), 0);
+});

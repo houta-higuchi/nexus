@@ -15,6 +15,7 @@ export interface PageLocator {
 
 export interface TextSource extends FileRef {
   title: string;
+  first?: number;
   position?: { start: number; visible: number; mapping: string };
   parser: string;
   parseId: string;
@@ -137,6 +138,8 @@ export class EvidenceBook {
     if (!toolCallId || toolCallId.length > 128 ||
         !this.files.some(f => f.fileId === source.fileId && f.versionId === source.versionId) ||
         !Number.isSafeInteger(source.line) || source.line < 1 ||
+        source.first !== undefined && (!Number.isSafeInteger(source.first) || source.first < 1 ||
+          source.first > source.line || source.line - source.first >= 100) ||
         !source.parseId || !source.parser || !source.blockId ||
         !source.excerpt || source.excerpt.length > 1024) throw new Error('来源无效');
     const { locator } = source;

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { fileUuid, type openFileJobs } from '@nexus/assistant-core';
 import { machineToken, taskExecutor, workerFileReader, type TaskRecord, type Version } from '@nexus/file-access';
-import { answerFile, AccessDenied, fileAnswerResource, type Answers, type Processing, type Usage } from './file-answer.js';
+import { answerFile, AccessDenied, fileAnswerResource, isTextSource, type Answers, type Processing, type Usage } from './file-answer.js';
 import { contracts, parse } from './file-launch.js';
 
 type Jobs = ReturnType<typeof openFileJobs>;
@@ -85,7 +85,7 @@ export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantI
             const meta = await call('Metadata', item, c => reader.metadata(c, item, signal));
             if (!meta) { denied = true; return; }
             const { type, fileName: title } = meta.value;
-            if (type !== 'text/plain') return { ...item, type, title, bytes: Buffer.alloc(0) };
+            if (!isTextSource(meta.value)) return { ...item, type, title, bytes: Buffer.alloc(0) };
             return call('Content', item, async c => {
               const response = await reader.content(c, item, signal);
               if (!response) { denied = true; return; }

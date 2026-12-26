@@ -172,7 +172,7 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
                 }
                 else if (range["VersionScope"] != "wholeFile" || range["VersionId"] != null) continue;
                 foreach (var purpose in range.GetSection("Purposes").GetChildren())
-                    if (purpose.Value == "qa")
+                    if (purpose.Value == "qa" || range["Principal"] == "online" && purpose.Value == "preview")
                         yield return (version, range["Principal"]!, purpose.Value, Hint("File.VersionGrant.GrantService"),
                             Hint("File.VersionGrant.RevokeService"));
             }

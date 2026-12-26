@@ -103,13 +103,13 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         return (snapshot, [assignment]);
     }
 
-    private async Task<(Guid Id, RoleFeatures Role)?> ServiceAsync(string clientId, Guid roleId, CancellationToken ct)
+    private async Task<(Guid Id, RoleFeatures Role)?> ServiceAsync(string clientId, Guid roleId, bool task, CancellationToken ct)
     {
         if (await machines.ResolveAsync(clientId, "File", ct) is not { } caller ||
             caller.Identity is not { Kind: "service", Application: "Assistant", Enabled: true } ||
             caller.Identity.RoleIds is not [var only] || only != roleId ||
             caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
-            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata")) ||
+            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f != "PreviewLines")) ||
             !await identities.IsDedicatedAsync(roleId, caller.Identity.Id, ct)) return null;
         return (caller.Identity.Id, role);
     }
@@ -118,18 +118,20 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     {
         var id = target.GetProperty("roleId").GetGuid();
         var principal = target.GetProperty("principal").GetString();
+        var purpose = target.GetProperty("purpose").GetString();
         if (principal is not ("online" or "worker") || target.GetProperty("scope").GetString() != "global" ||
-            target.GetProperty("organizationId").ValueKind != JsonValueKind.Null || target.GetProperty("purpose").GetString() != "qa" ||
+            target.GetProperty("organizationId").ValueKind != JsonValueKind.Null || purpose != "qa" && !(principal == "online" && purpose == "preview") ||
             (await scoped.SourcesAsync(actor, ct)).Any(x => x.RoleId == id)) return false;
         var binding = settings.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(x =>
             Guid.TryParse(x["RoleId"], out var configured) && configured == id && x["Purpose"] == "qa");
         if (binding?["Mode"] != (principal == "worker" ? "onBehalfTask" : "delegated")) return false;
         if (binding?["ClientId"] is not { Length: > 0 } client ||
-            await ServiceAsync(client, id, ct) is not { } service) return false;
-        foreach (var op in binding.GetSection("Operations").GetChildren())
+            await ServiceAsync(client, id, principal == "worker", ct) is not { } service) return false;
+        foreach (var op in binding.GetSection(purpose == "preview" ? "PreviewOperations" : "Operations").GetChildren())
         {
             var entry = JsonSerializer.SerializeToElement(new { application = "File", api = op.Value, revision = binding["TargetRevision"] });
             if (await EntryAsync(entry, "FileRead", reads, ct) is { } api &&
+                api.GetProperty("uses")[0].GetProperty("purpose").GetString() == purpose &&
                 ServiceRow(service.Role, api, "grant") is { } row && Covers([row], api.GetProperty("uses")[0])) return true;
         }
         return false;
@@ -158,7 +160,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         }
         return JsonSerializer.SerializeToElement(new
         {
-            source, sourceId, roleId, organizationId, feature, resource = "FileVersion", action = "Read", purpose = "qa",
+            source, sourceId, roleId, organizationId, feature, resource = "FileVersion", action = "Read", purpose = use.GetProperty("purpose"),
             boundary = organizationId.HasValue ? "organization" : "global", mandatory = new { type = "all" }, fields
         });
     }
@@ -197,7 +199,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     {
         if (entry.GetProperty("application").GetString() != "Assistant" ||
             entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read" or "FileQa.Delete" or
-                "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack" or
+                "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack" or
                 "FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter") ||
             await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
             !await roles.IsActiveAsync(actor, ct)) return [];
@@ -281,16 +283,18 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             return (stamp, JsonSerializer.SerializeToElement(new { subjectId = actor, kind = "user", assignments = launch.Rows }),
                 JsonSerializer.SerializeToElement(new { subjectId = machine, kind = "service", clientId, assignments = new[] { launch.Machine } }));
         }
-        if (await EntryAsync(source, task ? "FileJobs" : "FileBridge", task ? jobs : bridge, ct) == null ||
+        if (await EntryAsync(source, task ? "FileJobs" : "FileBridge", task ? jobs : bridge, ct) is not { } sourceEntry ||
             await EntryAsync(target, "FileRead", reads, ct) is not { } entry)
             return await FinishAsync("Operation");
         var grants = await scoped.SourcesAsync(actor, ct);
         if (!grants.Any(g => g.Feature == "Assistant.Access" && g.Organization == null) ||
-            !grants.Any(g => g.Feature == (task ? "Assistant:RunFileQa" : "Assistant:FileQa.DelegateQa") && g.Organization == null))
+            !grants.Any(g => g.Feature == ("Assistant:" + sourceEntry.GetProperty("linkedFeatures").GetString()) && g.Organization == null))
             return await FinishAsync("Source");
         var feature = entry.GetProperty("linkedFeatures").GetString()!;
         var use = entry.GetProperty("uses")[0];
-        if (await ServiceAsync(clientId, roleId, ct) is not { } caller || caller.Id != machine ||
+        if (use.GetProperty("purpose").GetString() != call.GetProperty("purpose").GetString())
+            return await FinishAsync("Purpose");
+        if (await ServiceAsync(clientId, roleId, task, ct) is not { } caller || caller.Id != machine ||
             ServiceRow(caller.Role, entry, $"{decision:N}-service") is not { } service ||
             !Covers([service], use)) return await FinishAsync("Service");
         var key = RoleFeatures.ScopeKey(feature, operation, use);

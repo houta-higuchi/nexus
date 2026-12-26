@@ -9,7 +9,7 @@ type Transport = (request: Request) => Promise<Response>;
 type Config = Readonly<{
   authority: string; file: string; credential: string; sourceRevision: string; targetRevision: string;
 }>;
-type Operation = 'Content' | 'Check' | 'Metadata';
+type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines';
 
 function single(value: unknown): value is string {
   return proof(value) && !value.includes(',');
@@ -21,18 +21,20 @@ export function onlineFileReader(config: Config, token: Token, send: Transport =
 }
 
 export function workerFileReader(config: Config, token: Token, send: Transport = fetch) {
-  return reader<Job>(config, token, send, true);
+  const { content, check, metadata } = reader<Job>(config, token, send, true);
+  return { content, check, metadata };
 }
 
 function reader<S extends Session | Job>(config: Config, token: Token, send: Transport, worker: boolean) {
-  const source = worker ? 'FileQa.Run' : 'FileQa.DelegateQa';
   const { credential, sourceRevision, targetRevision } = config;
   const issue = endpoint(config.authority, '/authorization/v1/file-qa-delegations');
   const file = endpoint(config.file, '/internal/file/files/');
   if (!single(credential) || credential.length < 32 || !proof(sourceRevision) || !proof(targetRevision)) {
     throw Error('invalid configuration');
   }
-  function operation<T>(kind: Operation, parse: (response: Response, target: Version) => Promise<T>) {
+  function operation<T>(kind: Operation, parse: (response: Response, target: Version) => Promise<T>,
+    interval?: { first: number; last: number }) {
+    const source = worker ? 'FileQa.Run' : interval ? 'FileQa.DelegatePreview' : 'FileQa.DelegateQa';
     return async (session: S, target: Version, signal = AbortSignal.timeout(30000)) => {
       const { fileId, versionId } = target;
       const { selection } = session;
@@ -59,7 +61,8 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
             schemaVersion: '1.0', mode: worker ? 'onBehalfTask' : 'delegated',
             source: { application: 'Assistant', api: source, operation: source, revision: sourceRevision },
             target: { application: 'File', api, operation: api, revision: targetRevision },
-            call: { callId, taskId: job?.taskId, purpose: 'qa', fileId, versionId, requireCurrent: false },
+            call: interval ? { callId, fileId, versionId, purpose: 'preview', ...interval }
+              : { callId, taskId: job?.taskId, purpose: 'qa', fileId, versionId, requireCurrent: false },
           }),
         }));
         if ([401, 403].includes(response.status)) {
@@ -73,11 +76,14 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
         if (!single(upstream) || upstream === userToken || upstream === machine || !single(chainId) ||
             !(remaining > 0 && remaining <= 60000) || receipt.callId !== callId || Object.keys(receipt).length !== 3) throw Error();
         timeout.throwIfAborted();
-        const path = fileId + '/versions/' + versionId + '/qa/' + kind.toLowerCase() + '?requireCurrent=false';
+        const path = fileId + '/versions/' + versionId +
+          (interval ? '/preview/lines' : '/qa/' + kind.toLowerCase() + '?requireCurrent=false');
         const reply = await send(new Request(new URL(path, file), {
-          ...common, method: kind === 'Check' ? 'POST' : 'GET', signal: timeout,
+          ...common, method: kind === 'Check' || interval ? 'POST' : 'GET', signal: timeout,
+          ...(interval && { body: JSON.stringify(interval) }),
           headers: {
             authorization: 'Bearer ' + machine, 'X-Nexus-Upstream-Proof': upstream, 'X-Nexus-Call-Id': callId,
+            ...(interval && { 'content-type': 'application/json' }),
             ...(job && { 'X-Nexus-Task-Id': job.taskId }),
           },
         }));
@@ -95,6 +101,19 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
   }
 
   return {
+    async lines(session: S, target: Version, first: number, last: number, signal?: AbortSignal) {
+      if (worker || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
+          first < 1 || last < first || last - first >= 100) return null;
+      return operation('Lines', async response => {
+        // JSON escaping can occupy up to six bytes per source byte.
+        const data = await json(response, true, 6 * 65536 + 1024);
+        const { lines } = data;
+        if (Object.keys(data).length !== 2 || data.first !== first || !Array.isArray(lines) ||
+            lines.length !== last - first + 1 || lines.some(line => typeof line !== 'string' || /[\r\n\0]/.test(line)) ||
+            Buffer.byteLength(lines.join('')) > 65536) throw Error();
+        return { first, lines: lines as string[] };
+      }, { first, last })(session, target, signal);
+    },
     content: operation('Content', async response => {
       if (response.status !== 200 || !response.body ||
           response.headers.get('content-type') !== 'application/octet-stream') throw Error();

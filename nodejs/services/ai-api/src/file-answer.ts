@@ -3,6 +3,10 @@ import { searchSelectedText, type openFileProcessing, type parseText } from '@ne
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
+export function isTextSource(item: { type: string }) {
+  return item.type === 'text/plain' || item.type === 'text/markdown';
+}
+
 export type Processing = ReturnType<typeof openFileProcessing<ReturnType<typeof parseText>>>;
 export type Answers = {
   processing: Pick<Processing, 'get'>;
@@ -53,7 +57,7 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
   async function prepare(config: Answers, selection: (Version & { type: string; fileName: string })[]) {
     if (!config.prepare) return;
     for (const item of selection) {
-      if (item.type !== 'text/plain') continue;
+      if (!isTextSource(item)) continue;
       await required('Parse');
       const signal = AbortSignal.timeout(25_000);
       const result = await config.prepare(job(item, config), async () => {

@@ -74,6 +74,16 @@ internal sealed class FileQaDelegatedDecision
         return true;
     }
 
+    private static bool ValidLines(JsonElement call)
+    {
+        if (call.EnumerateObject().Count() != 6 || call.GetProperty("purpose").GetString() != "preview" ||
+            new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty))
+            return false;
+        var first = call.GetProperty("first").GetInt32();
+        var last = call.GetProperty("last").GetInt32();
+        return first > 0 && last >= first && last - first < 100;
+    }
+
     public Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, JsonElement body) =>
         EvaluateAsync(http, executor, false, body);
 
@@ -108,6 +118,7 @@ internal sealed class FileQaDelegatedDecision
                     body.GetProperty("capabilities").GetArrayLength() != 1 ||
                     body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") ||
                 (operation == "FileQa.Issue" ? task || !ValidLaunch(call) :
+                operation == "FileRead.Lines" ? task || !ValidLines(call) :
                 operation is not ("FileRead.Check" or "FileRead.Metadata" or "FileRead.Content") ||
                 call.EnumerateObject().Count() != (task ? 6 : 5) ||
                 task && (!call.GetProperty("taskId").TryGetGuid(out var taskId) || taskId == Guid.Empty) ||
@@ -125,10 +136,12 @@ internal sealed class FileQaDelegatedDecision
             var reverse = operation == "FileQa.Issue";
             var origin = reverse ? "File" : "Assistant";
             var destination = reverse ? "Assistant" : "File";
-            var sourceApi = reverse ? "File.Qa.Launch" : task ? "FileQa.Run" : "FileQa.DelegateQa";
+            var preview = operation == "FileRead.Lines";
+            var sourceApi = reverse ? "File.Qa.Launch" : task ? "FileQa.Run" :
+                preview ? "FileQa.DelegatePreview" : "FileQa.DelegateQa";
             var binding = config.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(b =>
                 b[issue ? "Source" : "Target"] == executor.Key && b["Mode"] == mode && b["Purpose"] == (reverse ? "launch" : "qa") &&
-                b.GetSection("Operations").GetChildren().Any(x => x.Value == operation));
+                b.GetSection(preview ? "PreviewOperations" : "Operations").GetChildren().Any(x => x.Value == operation));
             if (binding?["Source"] is not { Length: > 0 } from || binding["Target"] is not { Length: > 0 } to ||
                 !Executor(config.GetSection("Authorization:MachineExecutors:" + from), origin, "issue") ||
                 !Executor(config.GetSection("Authorization:MachineExecutors:" + to), destination, "target") ||

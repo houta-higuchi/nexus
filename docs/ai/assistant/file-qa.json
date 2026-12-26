@@ -90,6 +90,10 @@
     {
       "code": "Assistant.FileQa.Reanalyze",
       "name": "按原范围重新分析文件"
+    },
+    {
+      "code": "Assistant.FileQa.Preview",
+      "name": "预览引用原文"
     }
   ],
   "resources": [
@@ -308,6 +312,11 @@
         },
         {
           "code": "createdAt",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "lines",
           "type": "string",
           "classification": "controlled"
         }
@@ -1296,6 +1305,44 @@
               "permissions": [
                 "write"
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Preview",
+      "name": "预览引用原文",
+      "operation": "FileQa.Preview",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Preview",
+      "linkedFeatures": "Assistant.FileQa.Preview",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/preview",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "Assistant.FileQa.Preview"
+          ],
+          "fieldCeiling": {
+            "lines": {
+              "read": "plain",
+              "permissions": []
             }
           }
         }
