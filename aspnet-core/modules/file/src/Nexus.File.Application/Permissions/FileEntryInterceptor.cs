@@ -47,6 +47,8 @@ internal sealed class FileEntryInterceptor : AbpInterceptor
         {
             Nexus.File.FileReads.IFileReadAppService when name is "CheckAsync" or "ContentAsync" or "MetadataAsync"
                 => "FileRead." + name[..^5],
+            Nexus.File.VersionGrants.IVersionGrantAppService when name is "CurrentAsync" or "VersionsAsync" or "LaunchAsync"
+                => "File.Qa." + name[..^5],
             Nexus.File.VersionGrants.IVersionGrantAppService when name is "GrantServiceAsync" or "RevokeServiceAsync" or
                 "SourcesAsync" or "RemainingAsync" or "RevokeAllAsync" or "GrantAllAsync" or "ListAsync" or "CreateAsync" or "RevokeAsync"
                 => "File.VersionGrant." + name[..^5],

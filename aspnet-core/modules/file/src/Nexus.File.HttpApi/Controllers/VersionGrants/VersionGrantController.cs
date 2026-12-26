@@ -18,6 +18,21 @@ public class VersionGrantController : ControllerBase, IVersionGrantAppService
         this.service = service;
     }
 
+    [Volo.Abp.Uow.UnitOfWork(IsDisabled = true)]
+    [Volo.Abp.Auditing.DisableAuditing]
+    [RequestSizeLimit(65536)]
+    [HttpPost("~/api/file/assistant-launches")]
+    public Task<LaunchReceiptDto> LaunchAsync([FromBody] FileSelectionInput input, CancellationToken ct) =>
+        service.LaunchAsync(input, ct);
+
+    [HttpGet("~/api/file/qa/files")]
+    public Task<FileChoicesDto> CurrentAsync([FromQuery] string? cursor, CancellationToken ct) =>
+        service.CurrentAsync(cursor, ct);
+
+    [HttpGet("~/api/file/files/{fileId:guid}/qa/versions")]
+    public Task<FileChoicesDto> VersionsAsync(Guid fileId, [FromQuery] string? cursor, CancellationToken ct) =>
+        service.VersionsAsync(fileId, cursor, ct);
+
     [HttpPost("~/api/file/files/{fileId:guid}/delegate-grants")]
     public Task GrantServiceAsync(Guid fileId, [FromBody] ServiceGrantInput input, CancellationToken ct) =>
         EmptyAsync(service.GrantServiceAsync(fileId, input, ct));

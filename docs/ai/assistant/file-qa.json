@@ -6,6 +6,18 @@
     {
       "code": "Assistant.FileQa.VerifyTask",
       "name": "核对任务调用"
+    },
+    {
+      "code": "Assistant.FileQa.Issue",
+      "name": "签发文件问答启动标识"
+    },
+    {
+      "code": "Assistant.FileQa.Redeem",
+      "name": "兑换文件问答启动标识"
+    },
+    {
+      "code": "Assistant.FileQa.Read",
+      "name": "查看本人文件问答会话"
     }
   ],
   "resources": [
@@ -14,6 +26,85 @@
       "name": "文件问答任务",
       "classification": "controlled",
       "fields": []
+    },
+    {
+      "code": "QaLaunch",
+      "name": "启动绑定",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "assistantId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "items",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "expiresAt",
+          "type": "instant",
+          "classification": "controlled"
+        }
+      ]
+    },
+    {
+      "code": "QaConversation",
+      "name": "问答会话",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "temporary",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "conversationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "assistantId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "mode",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchFiles",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "turns",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
     }
   ],
   "apis": [
@@ -39,6 +130,156 @@
             "Assistant.FileQa.VerifyTask"
           ],
           "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Issue",
+      "name": "签发文件问答启动标识",
+      "operation": "FileQa.Issue",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Issue",
+      "linkedFeatures": "Assistant.FileQa.Issue",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaLaunch",
+          "action": "Create",
+          "purpose": "launch",
+          "contributingFeatures": [
+            "Assistant.FileQa.Issue"
+          ],
+          "fieldCeiling": {
+            "assistantId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "items": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "launchId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Redeem",
+      "name": "兑换文件问答启动标识",
+      "operation": "FileQa.Redeem",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Redeem",
+      "linkedFeatures": "Assistant.FileQa.Redeem",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/launches/redeem"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "redeem",
+          "contributingFeatures": [
+            "Assistant.FileQa.Redeem"
+          ],
+          "fieldCeiling": {
+            "launchId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "temporary": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Read",
+      "name": "查看本人文件问答会话",
+      "operation": "FileQa.Read",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Read",
+      "linkedFeatures": "Assistant.FileQa.Read",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/conversations/{conversationId}",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "history",
+          "contributingFeatures": [
+            "Assistant.FileQa.Read"
+          ],
+          "fieldCeiling": {
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "assistantId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "temporary": {
+              "read": "plain",
+              "permissions": []
+            },
+            "mode": {
+              "read": "plain",
+              "permissions": []
+            },
+            "launchFiles": {
+              "read": "plain",
+              "permissions": []
+            },
+            "turns": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
         }
       ]
     }

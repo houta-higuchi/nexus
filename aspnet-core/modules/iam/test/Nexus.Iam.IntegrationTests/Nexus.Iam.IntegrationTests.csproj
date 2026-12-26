@@ -11,6 +11,7 @@
     <None Include="../../../../../docs/ai/assistant/file-qa.json" Link="TestData/file-qa.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/ai/assistant/file-jobs.json" Link="TestData/file-jobs.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/file/authorization/file-grants.json" Link="TestData/file-grants.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-selection.json" Link="TestData/file-selection.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/policy-vectors.json" Link="TestData/policy-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/user-profiles.json" Link="TestData/user-profiles.json" CopyToOutputDirectory="PreserveNewest" />

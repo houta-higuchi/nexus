@@ -54,6 +54,19 @@ internal sealed class FileQaDelegatedDecision
     private IResult Error(HttpContext http, int status, string code) =>
         Results.Json(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }, statusCode: status);
 
+    private static bool ValidLaunch(JsonElement call)
+    {
+        if (call.EnumerateObject().Count() != 3 || call.GetProperty("purpose").GetString() != "launch" ||
+            call.GetProperty("callId").GetGuid() == Guid.Empty) return false;
+        var launch = call.GetProperty("launch");
+        if (launch.EnumerateObject().Count() != 3 || launch.GetProperty("requestId").GetGuid() == Guid.Empty ||
+            launch.GetProperty("assistantId").GetString() is not { Length: > 0 and <= 128 } ||
+            launch.GetProperty("items").GetArrayLength() != 1) return false;
+        var item = launch.GetProperty("items")[0];
+        return item.EnumerateObject().Count() == 2 && item.GetProperty("fileId").GetGuid() != Guid.Empty &&
+            item.GetProperty("versionId").GetGuid() != Guid.Empty;
+    }
+
     public Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, JsonElement body) =>
         EvaluateAsync(http, executor, false, body);
 
@@ -87,48 +100,53 @@ internal sealed class FileQaDelegatedDecision
                 !issue && (body.GetProperty("stage").GetString() != "service" ||
                     body.GetProperty("capabilities").GetArrayLength() != 1 ||
                     body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") ||
+                (operation == "FileQa.Issue" ? task || !ValidLaunch(call) :
                 operation is not ("FileRead.Check" or "FileRead.Metadata" or "FileRead.Content") ||
                 call.EnumerateObject().Count() != (task ? 6 : 5) ||
                 task && (!call.GetProperty("taskId").TryGetGuid(out var taskId) || taskId == Guid.Empty) ||
                 call.GetProperty("purpose").GetString() != "qa" ||
                 call.GetProperty("requireCurrent").ValueKind != JsonValueKind.False ||
-                new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty))
+                new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty)))
                 return Error(http, 400, "Request");
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
             return Error(http, 400, "Request");
         }
         try
         {
+            var reverse = operation == "FileQa.Issue";
+            var origin = reverse ? "File" : "Assistant";
+            var destination = reverse ? "Assistant" : "File";
+            var sourceApi = reverse ? "File.Qa.Launch" : task ? "FileQa.Run" : "FileQa.DelegateQa";
             var binding = config.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(b =>
-                b[issue ? "Source" : "Target"] == executor.Key && b["Mode"] == mode && b["Purpose"] == "qa" &&
+                b[issue ? "Source" : "Target"] == executor.Key && b["Mode"] == mode && b["Purpose"] == (reverse ? "launch" : "qa") &&
                 b.GetSection("Operations").GetChildren().Any(x => x.Value == operation));
             if (binding?["Source"] is not { Length: > 0 } from || binding["Target"] is not { Length: > 0 } to ||
-                !Executor(config.GetSection("Authorization:MachineExecutors:" + from), "Assistant", "issue") ||
-                !Executor(config.GetSection("Authorization:MachineExecutors:" + to), "File", "target") ||
+                !Executor(config.GetSection("Authorization:MachineExecutors:" + from), origin, "issue") ||
+                !Executor(config.GetSection("Authorization:MachineExecutors:" + to), destination, "target") ||
+                reverse && binding["AssistantId"] != call.GetProperty("launch").GetProperty("assistantId").GetString() ||
                 binding["ClientId"] is not { Length: > 0 } clientId ||
                 !Guid.TryParseExact(binding["RoleId"], "D", out var role) || role == Guid.Empty ||
                 !int.TryParse(binding["LifetimeSeconds"], out var seconds) || seconds is < 1 or > 60 ||
                 binding["SourceRevision"] is not { Length: > 0 } sourceRevision ||
                 binding["TargetRevision"] is not { Length: > 0 } revision) return Error(http, 403, "Operation");
-            var sourceApi = task ? "FileQa.Run" : "FileQa.DelegateQa";
             var all = config.GetSection("Authorization:FileQa:Bindings").GetChildren();
             if (all.Any(x => x.Key != binding.Key && (x["Source"] == from || x["Target"] == to ||
                 x["ClientId"] == clientId || Guid.TryParse(x["RoleId"], out var other) && role == other)))
                 return Error(http, 403, "Operation");
             var source = JsonSerializer.SerializeToElement(new
             {
-                application = "Assistant", api = sourceApi, operation = sourceApi, revision = sourceRevision
+                application = origin, api = sourceApi, operation = sourceApi, revision = sourceRevision
             });
-            var target = JsonSerializer.SerializeToElement(new { application = "File", api = operation, operation, revision });
+            var target = JsonSerializer.SerializeToElement(new { application = destination, api = operation, operation, revision });
             if (!JsonElement.DeepEquals(target, entry) ||
                 issue && (!body.TryGetProperty("source", out var supplied) || !JsonElement.DeepEquals(source, supplied)))
                 return Error(http, 403, "Operation");
             if (!Uri.TryCreate(config["Issuer"], UriKind.Absolute, out var issuer) || issuer.Scheme != "https" || issuer.UserInfo.Length > 0)
                 return Error(http, 503, "Unavailable");
             using var client = clients.CreateClient("Issuer");
-            using var check = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?machine=true&application=File"));
+            using var check = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?machine=true&application=" + destination));
             check.Headers.Authorization = new("Bearer", subject);
             using var verified = await client.SendAsync(check, ct);
             if (!verified.IsSuccessStatusCode)
@@ -163,7 +181,7 @@ internal sealed class FileQaDelegatedDecision
             }
             else if (issue)
             {
-                var status = await session.AuthenticateAsync(http, "Bearer " + upstream, "Assistant");
+                var status = await session.AuthenticateAsync(http, "Bearer " + upstream, origin);
                 if (status != 200) return Error(http, status, status == 503 ? "Unavailable" : "Subject");
                 actor = Guid.Parse(http.User.FindFirst(AbpClaimTypes.UserId)!.Value);
                 var claims = Claims(upstream);

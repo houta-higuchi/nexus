@@ -8,6 +8,8 @@ namespace Nexus.Bff.Middleware;
 
 internal sealed class GatewayAuthorizationMiddleware
 {
+    internal const string Current = "File.Qa.Current";
+    internal const string Versions = "File.Qa.Versions";
     internal const string GrantSources = "File.VersionGrant.Sources";
     internal const string VersionGrantList = "File.VersionGrant.List";
     private readonly RequestDelegate next;
@@ -154,7 +156,7 @@ internal sealed class GatewayAuthorizationMiddleware
         if (featureOnlyRevisionKey != null && revision != configuration[featureOnlyRevisionKey]) return 503;
         if (fileProfile)
         {
-            foreach (var code in new[] { VersionGrantList, GrantSources })
+            foreach (var code in new[] { VersionGrantList, GrantSources, Current, Versions })
             {
                 var list = snapshot.Apis.EnumerateArray().SingleOrDefault(a => a.GetProperty("code").GetString() == code);
                 if (list.ValueKind == JsonValueKind.Undefined || !list.GetProperty("enabled").GetBoolean()) continue;
@@ -203,6 +205,7 @@ internal sealed class GatewayAuthorizationMiddleware
         if (response.StatusCode != HttpStatusCode.OK) return 503;
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         var versionDecision = application == "File" && (operation?.StartsWith("File.VersionGrant.", StringComparison.Ordinal) == true
+            || operation?.StartsWith("File.Qa.", StringComparison.Ordinal) == true
             || operation?.StartsWith("File.Eligibility.", StringComparison.Ordinal) == true
             || operation is "FileRead.IndexMetadata" or "FileRead.IndexContent");
         if (result.GetProperty("schemaVersion").GetString() != "1.0" || result.GetProperty("stage").GetString() != "gateway"

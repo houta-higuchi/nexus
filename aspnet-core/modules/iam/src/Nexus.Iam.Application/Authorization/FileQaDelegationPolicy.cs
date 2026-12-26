@@ -167,6 +167,86 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         rows.Count > 0 && use.GetProperty("fieldCeiling").EnumerateObject().All(field =>
             rows.Any(row => row.GetProperty("fields").GetProperty(field.Name).GetProperty("read").GetString() == "plain"));
 
+    private static readonly JsonElement selection = Contract("File.Selection");
+
+    private static bool Complete(JsonElement api, string range, Func<string, string?> setting)
+    {
+        var use = api.GetProperty("uses")[0];
+        var key = RoleFeatures.ScopeKey(api.GetProperty("linkedFeatures").GetString()!, api.GetProperty("operation").GetString()!, use);
+        return setting(key) == range && use.GetProperty("fieldCeiling").EnumerateObject().All(field =>
+        {
+            var name = RoleFeatures.FieldKey(key, field.Name);
+            return (field.Value.GetProperty("read").GetString() == "hidden" || setting(name) == "plain") &&
+                field.Value.GetProperty("permissions").EnumerateArray().All(p => setting(name + "/" + p.GetString()) == p.GetString());
+        });
+    }
+
+    private static JsonElement LaunchRow(JsonElement api, Guid id, string sourceId, bool machine)
+    {
+        var use = api.GetProperty("uses")[0];
+        return JsonSerializer.SerializeToElement(new
+        {
+            roleId = id, sourceId, source = machine ? "machine" : "global", organizationId = (Guid?)null,
+            boundary = machine ? "global" : "self", feature = api.GetProperty("linkedFeatures"),
+            resource = use.GetProperty("resource"), action = use.GetProperty("action"), purpose = use.GetProperty("purpose"),
+            mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
+        });
+    }
+
+    private async Task<JsonElement[]> OwnerAsync(Guid actor, JsonElement entry, string decisionId, CancellationToken ct)
+    {
+        if (entry.GetProperty("application").GetString() != "Assistant" ||
+            entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read") ||
+            await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
+            !await roles.IsActiveAsync(actor, ct)) return [];
+        var grants = await scoped.SourcesAsync(actor, ct);
+        if (!grants.Any(g => g.Feature == "Assistant.Access" && g.Organization == null)) return [];
+        var feature = "Assistant:" + api.GetProperty("linkedFeatures").GetString();
+        var rows = new List<JsonElement>();
+        foreach (var g in grants.Where(g => g.Feature == feature && g.Origin == "global" && g.Organization == null))
+        {
+            if (g.RoleId is Guid id && Complete(api, "self", key => g.Range(feature, key)) &&
+                await roles.FeaturesAsync(id, "Assistant", ct) is { MachineSubjects: not { Length: > 0 } })
+                rows.Add(LaunchRow(api, id, $"{decisionId}-{rows.Count}", false));
+        }
+        return rows.ToArray();
+    }
+
+    public async Task<(string Snapshot, JsonElement[] Rows)?> SiteAsync(Guid actor, JsonElement entry, string decisionId,
+        string executor, string stage, CancellationToken ct)
+    {
+        var rows = await OwnerAsync(actor, entry, decisionId, ct);
+        var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { actor, entry, rows, stage })));
+        await audit.SaveAsync(new AdminSecurityLogContext(rows.Length == 0)
+        {
+            Action = rows.Length == 0 ? "ApiDenied" : "ApiAllowed", ClientId = "Assistant", UserName = actor.ToString("D"),
+            ExtraProperties = { ["TargetId"] = entry.GetProperty("operation").GetString(), ["After"] = $"{stage} {executor} {decisionId} {snapshot}" }
+        });
+        return rows.Length == 0 ? null : (snapshot, rows);
+    }
+
+    private async Task<(JsonElement[] Rows, JsonElement Machine)?> LaunchAsync(Guid actor, Guid machine, string client,
+        Guid roleId, JsonElement source, JsonElement target, Guid decision, CancellationToken ct)
+    {
+        if (await EntryAsync(source, "FileSelection", selection, ct) is not { } launch ||
+            await EntryAsync(target, "FileQa", qa, ct) is not { } api ||
+            await machines.ResolveAsync(client, "Assistant", ct) is not { } caller ||
+            caller.Identity is not { Application: "File", Kind: "service", Enabled: true } || caller.Identity.Id != machine ||
+            caller.Identity.RoleIds is not [var only] || only != roleId ||
+            caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
+            role.Features is not ["Assistant.FileQa.Issue"] || !await identities.IsDedicatedAsync(roleId, machine, ct))
+            return null;
+        var scope = role.ReadScopes();
+        if (!Complete(api, "all", key => scope.GetValueOrDefault(key))) return null;
+        var grants = await scoped.SourcesAsync(actor, ct);
+        var access = RoleScope.Resolve(grants, "File.Access", "", "", "");
+        if (!grants.Any(g => g.Feature == "File:LaunchAssistant" && (access.Contains(null) || access.Contains(g.Organization)) &&
+            (Complete(launch, "all", key => g.Range(g.Feature, key)) ||
+             g.Organization.HasValue && Complete(launch, "organization", key => g.Range(g.Feature, key))))) return null;
+        var rows = await OwnerAsync(actor, target, decision.ToString("N"), ct);
+        return rows.Length > 0 ? (rows, LaunchRow(api, roleId, $"{decision:N}-service", true)) : null;
+    }
+
     public async Task<(string Snapshot, JsonElement Subject, JsonElement Service)?> EvaluateAsync(Guid actor, Guid session,
         string presenter, Guid machine, string clientId, Guid roleId, JsonElement source, JsonElement target,
         JsonElement call, Guid chain, Guid decision, string executor, DateTimeOffset expiresAt, CancellationToken ct)
@@ -177,13 +257,28 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         var issue = chain == decision;
         if (expiresAt <= now || !issue && !await calls.ConsumeAsync(callId, chain, now, ct))
             return await FinishAsync("Replay");
+        var reverse = operation == "FileQa.Issue";
+        var application = reverse ? "File" : "Assistant";
         var task = call.TryGetProperty("taskId", out _);
-        if (task != (source.GetProperty("api").GetString() == "FileQa.Run")) return await FinishAsync("Source");
+        if (reverse && task || task != (source.GetProperty("api").GetString() == "FileQa.Run")) return await FinishAsync("Source");
         if (!task && (await sessions.ValidateAsync(actor, session, false, ct) != SessionState.Active ||
-            !await login.ClientEnabledAsync(presenter, "Assistant", ct)) ||
+            !await login.ClientEnabledAsync(presenter, application, ct)) ||
             task && !await roles.IsActiveAsync(actor, ct) ||
-            await login.FindAuthorizedAsync(actor.ToString("D"), "Assistant", ct) == null)
+            await login.FindAuthorizedAsync(actor.ToString("D"), application, ct) == null)
             return await FinishAsync("Session");
+        if (reverse)
+        {
+            if (await LaunchAsync(actor, machine, clientId, roleId, source, target, decision, ct) is not { } launch)
+                return await FinishAsync("Launch");
+            if (issue && !await calls.IssueAsync(callId, chain, expiresAt, now, ct)) return await FinishAsync("Replay");
+            var stamp = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                actor, machine, clientId, source, target, call, launch.Rows, launch.Machine
+            })));
+            await FinishAsync("Allowed");
+            return (stamp, JsonSerializer.SerializeToElement(new { subjectId = actor, kind = "user", assignments = launch.Rows }),
+                JsonSerializer.SerializeToElement(new { subjectId = machine, kind = "service", clientId, assignments = new[] { launch.Machine } }));
+        }
         if (await EntryAsync(source, task ? "FileJobs" : "FileBridge", task ? jobs : bridge, ct) == null ||
             await EntryAsync(target, "FileRead", reads, ct) is not { } entry)
             return await FinishAsync("Operation");
@@ -225,7 +320,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             var denied = result != "Allowed";
             await audit.SaveAsync(new AdminSecurityLogContext(denied)
             {
-                Action = denied ? "DelegatedCallDenied" : "DelegatedCallAllowed", ClientId = "File", UserName = actor.ToString("D"),
+                Action = denied ? "DelegatedCallDenied" : "DelegatedCallAllowed", ClientId = target.GetProperty("application").GetString(), UserName = actor.ToString("D"),
                 ExtraProperties =
                 {
                     ["TargetId"] = operation,
@@ -235,7 +330,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
                         source = source.GetProperty("application"), sourceApi = source.GetProperty("api"),
                         sourceOperation = source.GetProperty("operation"), sourceRevision = source.GetProperty("revision"),
                         application = target.GetProperty("application"), api = target.GetProperty("api"), operation,
-                        revision = target.GetProperty("revision"), resource = "FileVersion", callId, purpose = "qa", result,
+                        revision = target.GetProperty("revision"), resource = operation == "FileQa.Issue" ? "QaLaunch" : "FileVersion", callId, purpose = call.GetProperty("purpose"), result,
                         taskId = call.TryGetProperty("taskId", out var job) ? job.GetGuid() : (Guid?)null
                     })
                 }

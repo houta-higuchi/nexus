@@ -225,3 +225,14 @@ NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests
 ```
 
 完整验收必须开启上述开关。关闭时只验证 .NET 端。Node 进程经匿名管道调用 AuthServer、IAM 与 File TestServer，直接连接隔离 RabbitMQ 和 Knowledge 数据库。测试覆盖 [File 订阅](../../../../../docs/file/authorization/source-events.md)和[消费与完整对账](../../../../../docs/ai/knowledge/design.md#隔离来源事件消费)。在 File 中用原始样本建立 101 个获准文件，注入第二页不可用、页间换版和末页后权限变化，分别使用用户 QA 许可与独立索引许可核对版本。不接入企业资料或生产网络。
+
+## 单文件可信启动
+
+按[启动说明](../../../../../docs/ai/assistant/file-launch.md)核对独立应用站点与凭据。Node 24 下构建 @nexus/ai-api，并在各应用根目录分别构建 sso、iam-admin、file-admin 和 ai-assistant。需本机 Chrome、Docker 和本地 HTTPS 开发证书。回到 aspnet-core 执行下列命令。
+
+```sh
+python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileSelectionTests|FullyQualifiedName~FileLaunchBrowserTests'
+```
+
+[选择投影](Gateway/FileSelectionTests.cs)验证网关预判、服务直调和许可可见性。[真实浏览器链路](Gateway/FileLaunchBrowserTests.cs)使用临时独立数据库、Redis、磁盘与回环站点，验证 V3 跳转期间发布 V4、历史版、小屏、双标签和撤权。不接入企业资料。

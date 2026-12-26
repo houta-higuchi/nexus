@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 const { settings, key, cert } = JSON.parse(readFileSync(0, 'utf8'));
 const { application } = settings;
 if (!['Assistant', 'AiAdmin'].includes(application)) throw Error('站点未登记');
-const { default: start } = application === 'Assistant' && settings.module === 'History'
+const { default: start } = settings.launch ? await import('./file-launch.mjs') : application === 'Assistant' && settings.module === 'History'
   ? await import('./history.mjs') : await import('./' + application + '.mjs');
 const app = await start({
   settings, https: { key: Buffer.from(key), cert: Buffer.from(cert) },

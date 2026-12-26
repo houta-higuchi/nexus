@@ -26,6 +26,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
     private readonly IConfiguration settings;
     private readonly IMachineRepository identities;
     private static readonly JsonElement contract = Contract("File.VersionGrants");
+    private static readonly JsonElement selection = Contract("File.Selection");
     private static readonly JsonElement sources = Contract("File.FileGrants");
     private static readonly JsonElement indexReads = Contract("File.Read");
 
@@ -53,6 +54,9 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         return JsonSerializer.SerializeToElement(document);
     }
 
+    private static bool IsSelection(string operation) =>
+        operation is "File.Qa.Current" or "File.Qa.Versions" or "File.Qa.Launch";
+
     private static bool IsManagement(string operation) =>
         sources.GetProperty("apis").EnumerateArray().Any(a => a.GetProperty("code").GetString() == operation);
 
@@ -61,7 +65,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         entry = module.GetProperty("apis").EnumerateArray().SingleOrDefault(a =>
             a.GetProperty("code").GetString() == operation);
         var actual = entry;
-        var contract = IsIndexRead(operation) ? indexReads : IsManagement(operation) ? sources : FileVersionPolicy.contract;
+        var contract = IsSelection(operation) ? selection : IsIndexRead(operation) ? indexReads : IsManagement(operation) ? sources : FileVersionPolicy.contract;
         return entry.ValueKind == JsonValueKind.Object &&
             JsonElement.DeepEquals(contract.GetProperty("resources"), module.GetProperty("resources")) &&
             contract.GetProperty("apis").EnumerateArray().Any(a => JsonElement.DeepEquals(a, actual));
@@ -120,7 +124,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         var range = grant.Range("File:" + feature, key);
         if (range == null || range == "organization" && grant.Organization == null) return false;
         unsupported = range is not ("all" or "organization");
-        if (IsManagement(operation))
+        if (IsManagement(operation) || IsSelection(operation))
             return !unsupported && use.GetProperty("fieldCeiling").EnumerateObject().All(field =>
             {
                 var fieldKey = RoleFeatures.FieldKey(key, field.Name);
@@ -147,8 +151,9 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
         var read = IsIndexRead(operation);
         var index = read || operation == "File.Eligibility.Index";
         var management = IsManagement(operation);
-        var moduleName = read ? "FileRead" : management ? "FileGrants" : "VersionGrants";
-        if (management && !gateway && !site ||
+        var moduleName = IsSelection(operation) ? "FileSelection" : read ? "FileRead" : management ? "FileGrants" : "VersionGrants";
+        if ((management || IsSelection(operation)) && !gateway && !site ||
+            IsSelection(operation) && active.SingleOrDefault(m => m.Module == "FileCutover")?.ModuleVersion != "2.0.0" ||
             active.SingleOrDefault(m => m.Module == moduleName)?.Effective() is not { } module ||
             !Approved(module, operation, out var entry) ||
             (await roles.MandatoryAsync("File", moduleName, ct)).Count != 0)
@@ -244,7 +249,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
                     boundary = grant.Organization == null ? "global" : "organization",
                     mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
                 })!;
-                if (operation is "File.VersionGrant.List" or "File.VersionGrant.Sources")
+                if (operation is "File.VersionGrant.List" or "File.VersionGrant.Sources" or "File.Qa.Current" or "File.Qa.Versions")
                 {
                     var previews = new JsonArray();
                     foreach (var code in use.GetProperty("previewOperations").EnumerateArray())

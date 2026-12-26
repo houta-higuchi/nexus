@@ -15,6 +15,7 @@ namespace Nexus.File.HttpApi;
 public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilter, IAlwaysRunResultFilter
 {
     private static readonly JsonElement contract = LoadContract("File.VersionGrants");
+    private static readonly JsonElement selection = LoadContract("File.Selection");
     private static readonly JsonElement management = LoadContract("File.FileGrants");
     private readonly IConfiguration settings;
     private readonly IHttpClientFactory clients;
@@ -74,8 +75,12 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         var whole = operation == "File.VersionGrant.GrantAll";
         var service = operation == "File.VersionGrant.GrantService";
         var inspect = operation == "File.VersionGrant.Remaining";
-        var create = service || inspect || whole || operation == "File.VersionGrant.Create";
-        if (request.Query.Count != 0 || !create && http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+        var launch = operation == "File.Qa.Launch";
+        var create = launch || service || inspect || whole || operation == "File.VersionGrant.Create";
+        var cursor = operation is "File.Qa.Current" or "File.Qa.Versions" && request.Query.Count == 1 &&
+            request.Query.Keys.Single() == "cursor" && request.Query["cursor"].Count == 1 &&
+            request.Query["cursor"][0] is { Length: > 0 and <= 256 };
+        if (request.Query.Count != 0 && !cursor || !create && http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
             context.Result = Error(http, 400);
             return;
@@ -88,7 +93,16 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                 request.EnableBuffering();
                 var value = await request.ReadFromJsonAsync<JsonElement>(
                     new JsonSerializerOptions { AllowDuplicateProperties = false }, http.RequestAborted);
-                if (service)
+                if (launch)
+                {
+                    if (value.EnumerateObject().Count() != 2 || value.GetProperty("requestId").GetGuid() == Guid.Empty ||
+                        value.GetProperty("items").GetArrayLength() != 1) throw new JsonException();
+                    var item = value.GetProperty("items")[0];
+                    if (item.EnumerateObject().Count() != 3 || item.GetProperty("fileId").GetGuid() == Guid.Empty ||
+                        item.GetProperty("versionId").GetGuid() == Guid.Empty ||
+                        item.GetProperty("selection").GetString() is not ("current" or "fixed")) throw new JsonException();
+                }
+                else if (service)
                 {
                     var fixedVersion = value.GetProperty("versionScope").GetString() == "fixed";
                     if (value.EnumerateObject().Count() != (fixedVersion ? 5 : 4) ||
@@ -128,14 +142,15 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         var actor = http.User.FindFirst(AbpClaimTypes.UserId)?.Value;
         var revision = settings["File:Authorization:Revision"];
         var index = operation == "File.Eligibility.Index";
-        var site = management.EnumerateArray().Any(a => a.GetProperty("operation").GetString() == operation);
-        var credential = settings[site ? "File:Authorization:FileQaSite" : index ? "File:Authorization:VersionGrantMachine" : "File:Authorization:VersionGrantUser"];
+        var choice = operation.StartsWith("File.Qa.", StringComparison.Ordinal);
+        var site = choice || management.EnumerateArray().Any(a => a.GetProperty("operation").GetString() == operation);
+        var credential = settings[choice ? "File:Authorization:Selection" : site ? "File:Authorization:FileQaSite" : index ? "File:Authorization:VersionGrantMachine" : "File:Authorization:VersionGrantUser"];
         if (string.IsNullOrWhiteSpace(revision) || credential is not { Length: >= 32 })
         {
             context.Result = Error(http, 503);
             return;
         }
-        var (status, api) = await OperationRoutes.MatchAsync(http.Request, site ? management : contract, ct);
+        var (status, api) = await OperationRoutes.MatchAsync(http.Request, choice ? selection : site ? management : contract, ct);
         if (status != 200 || api.GetProperty("operation").GetString() != operation || actor == null ||
             !AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization, out var token) ||
             http.Request.Headers.TryGetValue("X-Nexus-Operation", out var header) && (header.Count != 1 || header[0] != operation))
@@ -189,6 +204,7 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
             body["inspect"] = inspect;
             http.Items[typeof(VersionGrantInput)] = inspect;
         }
+        if (choice) http.Items[typeof(VersionGrantInput)] = value is FileSelectionInput ? value : context.ActionArguments.TryGetValue("cursor", out var cursor) ? cursor : null;
         try
         {
             using var client = clients.CreateClient("FileAuthorization");
@@ -210,6 +226,28 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
             }
             if (site) ValidateSite(result, actor, api, body);
             else Validate(result, actor, revision, api);
+            if (choice)
+            {
+                const string qa = "File.Eligibility.Qa";
+                using var check = new HttpRequestMessage(HttpMethod.Post, "/authorization/v1/file-version-decisions");
+                check.Headers.Authorization = new("Bearer", settings["File:Authorization:VersionGrantUser"]);
+                check.Headers.Add("X-Nexus-Subject-Proof", token.Parameter);
+                check.Content = JsonContent.Create(new
+                {
+                    schemaVersion = "1.0", stage = "service", application = "File", mode = "user", revision,
+                    api = qa, operation = qa, capabilities = new[] { "exactAssignment" }
+                });
+                using var eligibility = await client.SendAsync(check, ct);
+                if (!eligibility.IsSuccessStatusCode)
+                {
+                    context.Result = Error(http, (int)eligibility.StatusCode == 403 ? 403 : 503);
+                    return;
+                }
+                var verified = await eligibility.Content.ReadFromJsonAsync<JsonElement>(
+                    new JsonSerializerOptions { AllowDuplicateProperties = false }, ct);
+                Validate(verified, actor, revision, contract.EnumerateArray().Single(a => a.GetProperty("operation").GetString() == qa));
+                http.Items[typeof(FileChoicesDto)] = verified;
+            }
             http.Items[typeof(VersionGrantRequest)] = result;
             http.Items[typeof(VersionGrantFilter)] = result.GetProperty("decisionId").GetString();
         }
@@ -288,7 +326,8 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
             var hasHints = row.TryGetProperty("previewOperations", out var hints);
             var scoped = row.GetProperty("organizationId").ValueKind != JsonValueKind.Null;
             var source = row.GetProperty("source").GetString();
-            if (row.EnumerateObject().Count() != (hasHints ? 12 : 11) ||
+            if (!hasHints && api.GetProperty("operation").GetString() is "File.Qa.Current" or "File.Qa.Versions" ||
+                row.EnumerateObject().Count() != (hasHints ? 12 : 11) ||
                 (index ? scoped || source != "machine" : scoped ? source is not ("assignment" or "position") || row.GetProperty("organizationId").GetGuid() == Guid.Empty :
                     source != "global") || row.GetProperty("roleId").GetGuid() == Guid.Empty ||
                 row.GetProperty("sourceId").GetString() is not { Length: > 0 } id || string.IsNullOrWhiteSpace(id) || !ids.Add(id) ||

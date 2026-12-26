@@ -40,3 +40,7 @@
 [后台任务](../../ai/assistant/file-jobs.md)复用以上三个 qa 读取和两项管理入口。另配 WorkerTarget、WorkerClientId、WorkerRoleId，分别固定任务目标执行器、独立 Worker 客户端和独占机器角色。服务管理范围另列 Principal=worker，仅限 qa。管理请求使用 principal=worker，人员和 online 的记录均不授予 Worker 许可。管理员可按原 grantId 撤回。
 
 Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从实际路径、查询和头构造含 taskId 的 call，使用 onBehalfTask 请求 [IAM 复核](../../iam/authorization/file-qa-jobs.md)。任务号缺失时只能按在线路径核验，不接受任务证明。核验通过后仍逐项检查用户和 worker 的同租户同版许可。任一方失权都不交付。
+
+## 文件问答启动
+
+[单文件可信启动](../../ai/assistant/file-launch.md)在 FileCutover 2.0.0 下独立发布 [FileSelection](file-selection.json)。每次先核实选择操作和 File.Eligibility.Qa。仅显示有启动提示及有效问答许可的当前或历史版本。固定版不跟随新版，提交过时的当前版需重选。仅在 File 服务端使用专用 Assistant 受众凭据。

@@ -1,0 +1,80 @@
+"""Validate isolated launch routing against the approved cross-stack contract."""
+import json
+from pathlib import Path
+
+docs = Path(__file__).resolve().parents[6] / "docs"
+
+def check(template, expected):
+    manifest = json.loads((docs / template).read_text())
+    apis = {a["code"]: a for a in manifest["apis"]}
+    for code, (method, path, purpose) in expected.items():
+        api = apis[code]
+        assert not api["enabled"] and api["operation"] == code
+        assert [u["purpose"] for u in api["uses"]] == [purpose]
+        if path:
+            route, = api["routes"]
+            assert route["method"] == method and route["path"] == path
+            assert api["subjects"] == ["user"] and api["mode"] == "feature"
+        else:
+            assert api["entryKind"] == "internal" and not api["routes"]
+            assert api["mode"] == "delegated" and api["subjects"] == ["user", "service"]
+
+check("file/authorization/file-selection.json", {
+    "File.Qa.Current": ("GET", "/api/file/qa/files", "qa"),
+    "File.Qa.Versions": ("GET", "/api/file/files/{fileId}/qa/versions", "qa"),
+    "File.Qa.Launch": ("POST", "/api/file/assistant-launches", "qa")
+})
+
+def installed(template, *projects):
+    for project in projects:
+        assert template in (docs.parent / 'aspnet-core/modules' / project / (project.split('/')[-1]+'.csproj')).read_text(), project
+
+installed("file-selection.json", "iam/src/Nexus.Iam.Application", "file/src/Nexus.File.HttpApi")
+root = docs.parent / "aspnet-core"
+for path in ["modules/iam/src/Nexus.Iam.HttpApi/Controllers/Machines/MachineDecision.cs",
+             "modules/iam/src/Nexus.Iam.HttpApi/Controllers/Authorization/FileQaDecision.cs",
+             "framework/src/Nexus.Bff/Middleware/GatewayAuthorizationMiddleware.cs"]:
+    assert "File.Qa." in (root/path).read_text(), path
+def http_routes(template, path):
+    code = (root/path).read_text()
+    for api in json.loads((docs/template).read_text())['apis']:
+        for route in api["routes"]:
+            if route['method'] in ('GET', 'POST'):
+                assert route['path'].replace('{fileId}', '{fileId:guid}') in code, route["path"]
+
+for layer in ["Nexus.File.Application/Permissions/FileEntryInterceptor.cs",
+              "Nexus.File.HttpApi/Filters/VersionGrantRequest.cs"]:
+    source = (root / "modules/file/src" / layer).read_text()
+    assert '"File.Qa."' in source and all(name in source for name in ["CurrentAsync", "VersionsAsync", "LaunchAsync"])
+
+http_routes("file/authorization/file-selection.json", "modules/file/src/Nexus.File.HttpApi/Controllers/VersionGrants/VersionGrantController.cs")
+
+check("ai/assistant/file-qa.json", {
+    "FileQa.Issue": ("POST", "", "launch"),
+    "FileQa.Redeem": ("POST", "/api/ai/file-qa/launches/redeem", "redeem"),
+    "FileQa.Read": ("GET", "/api/ai/file-qa/conversations/{conversationId}", "history"),
+})
+installed("file-qa.json", "iam/src/Nexus.Iam.Application")
+iam = root / "modules/iam/src/Nexus.Iam.HttpApi/Controllers/Authorization"
+delegation = (iam / 'FileQaDelegatedDecision.cs').read_text()
+assert all(value in delegation for value in ['"FileQa.Issue"', '"File.Qa.Launch"', '"launch"'])
+assert all(code in (iam/'FileQaDecision.cs').read_text() for code in ['"FileQa.Redeem"', '"FileQa.Read"'])
+app = docs.parent/'nodejs/services/ai-api'
+assert '@nexus/file-access' in json.loads((app/'package.json').read_text())['dependencies']
+assert 'openFileLaunches' in (docs.parent/'nodejs/modules/assistant/core/src/index.ts').read_text()
+for route in ['/internal/ai/file-launches', '/api/ai/file-qa/launches/redeem', '/api/ai/file-qa/conversations/:conversationId']:
+    assert any(route in p.read_text() for p in (app/'src').glob('*.ts')), route
+
+apps = docs.parent/'apps'
+assert 'File.Qa.Current' in (apps/'file-admin/src/router/routes/modules/dashboard.ts').read_text()
+assert '/api/ai/file-qa/launches/redeem' in (apps/'ai-assistant/src/App.vue').read_text()
+
+# The web and delegated entries must not share a feature with ordinary Personal.
+template = json.loads((docs/'ai/assistant/file-qa.json').read_text())
+personal = json.loads((docs/'ai/assistant/Assistant.json').read_text())
+assert {x['code'] for x in template['features']}.isdisjoint(x['code'] for x in personal['features'])
+for api in template['apis']:
+    if api['code'] in ('FileQa.Issue', 'FileQa.Read', 'FileQa.Redeem'):
+        assert api['linkedFeatures'] == api['requiredFeatures'] == 'Assistant.' + api['code']
+        assert api['uses'][0]['contributingFeatures'] == [api['linkedFeatures']]
+assert not any(a['code'].startswith('FileQa.') for a in personal['apis'])

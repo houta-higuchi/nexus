@@ -1,0 +1,323 @@
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Nexus.File.HttpApi.Host;
+using Nexus.File.IntegrationTests.Fixtures;
+using Nexus.Iam.IntegrationTests.Gateway;
+using Nexus.Integration.TestBase.Fixtures;
+using Xunit;
+
+namespace Nexus.Iam.IntegrationTests.Fixtures;
+
+internal sealed partial class AiBrowserFixture
+{
+    private TestEnvironment? fileEnvironment;
+    private DirectoryInfo? storage;
+    private WebApplication fileApp = null!;
+    private Guid document;
+    private Guid next;
+    private Guid member;
+    private Guid manager;
+    private Guid onlineRole;
+    private bool published;
+    private readonly Dictionary<string, string> releases = new Dictionary<string, string>();
+    private const string FileRevision = "r6";
+
+    public bool Published { get { return published; } }
+    public string FileHome { get { return site.FileHome; } }
+
+    public Task StartLaunchAsync() => StartAsync();
+
+    private void PrepareFileGateway()
+    {
+        var settings = site.Settings;
+        settings["File:Api"] = $"https://localhost:{BrowserFixture.Port()}/";
+        settings["File:Authorization:Revision"] = FileRevision;
+        foreach (var stage in new[] { "gateway", "service" })
+        {
+            var prefix = $"Authorization:MachineExecutors:file-{stage}:";
+            var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            settings[prefix + "Application"] = "File";
+            settings[prefix + "Stage"] = stage;
+            settings[prefix + "UserHttp"] = "true";
+            settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+            settings[stage == "gateway" ? "File:GatewayCredential" : "File:Authorization:Service"] = key;
+        }
+        foreach (var name in new[] { "Batch", "FileCutover", "VersionGrants", "FileGrants", "FileRead", "FileSelection", "FileBridge" })
+        {
+            var prefix = $"Authorization:Publishers:launch-{name}:";
+            var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            settings[prefix + "Module"] = name;
+            settings[prefix + "Application"] = name == "FileBridge" ? "Assistant" : "File";
+            settings[prefix + "TokenHash"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+            releases[name] = key;
+        }
+    }
+
+    private static JsonElement Enabled(JsonElement manifest, string baseline, params string[] codes)
+    {
+        var doc = JsonNode.Parse(manifest.GetRawText())!;
+        doc["baseRevision"] = baseline;
+        foreach (var api in doc["apis"]!.AsArray())
+        {
+            Assert.False(api!["enabled"]!.GetValue<bool>());
+            api["enabled"] = codes.Contains(api["code"]!.GetValue<string>());
+        }
+        return JsonSerializer.SerializeToElement(doc);
+    }
+
+    private async Task PublishAsync(string name, string version, string? template, params string[] codes)
+    {
+        var app = name == "FileBridge" ? "Assistant" : "File";
+        using var client = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(site.Settings["IAM:Api"]!) };
+        client.DefaultRequestHeaders.Authorization = new("Bearer", releases[name]);
+        var features = name == "Batch" ? new[] { "Workbench", "Upload" } : Array.Empty<string>();
+        var body = template != null ? Enabled(JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "TestData", template + ".json"))), version, codes)
+            : JsonSerializer.SerializeToElement(new
+            {
+                schemaVersion = "1.0", baseRevision = version, moduleVersion = name == "Batch" ? "1.0.0" : "2.0.0",
+                resources = Array.Empty<object>(), features = features.Select(code => new { code, name = code }),
+                apis = features.Select(f =>
+                {
+                    var code = f == "Upload" ? "File.Upload.Upload" : "File.Workbench";
+                    return new
+                    {
+                        code, operation = code, name = f, mode = "feature", subjects = new[] { "user" }, enabled = true,
+                        linkedFeatures = f, uses = Array.Empty<object>(), routes = new[] { new
+                        {
+                            method = f == "Upload" ? "POST" : "GET", path = f == "Upload" ? "/api/file/files" : "/bff/user/workbench"
+                        } }
+                    };
+                })
+            });
+        var reply = await client.PutAsJsonAsync($"authorization/v1/applications/{app}/modules/{name}/manifest", body);
+        Assert.True(reply.IsSuccessStatusCode, name + " " + await reply.Content.ReadAsStringAsync());
+    }
+
+    private async Task<Guid> RoleAsync(string name, string permission)
+    {
+        await AdminAsync("roles", "POST", new { name, permissions = new[] { permission } });
+        return (await AdminAsync("roles")).EnumerateArray().Single(x => x.GetProperty("name").GetString() == name)
+            .GetProperty("id").GetGuid();
+    }
+
+    private async Task PermitAsync(Guid id, string app, string[] features, bool machine = false)
+    {
+        var path = $"roles/{id}/features/{app}";
+        var data = await AdminAsync(path);
+        var scopes = data.GetProperty("contributions").EnumerateObject().Where(x => features.Contains(x.Value.GetString()))
+            .ToDictionary(x => x.Name, _ => machine || app == "File" ? "all" : "self");
+        bool Use(string name) => scopes.Keys.Any(k => name.StartsWith(k + "/", StringComparison.Ordinal));
+        var reads = data.GetProperty("readOptions").EnumerateObject().Where(x => Use(x.Name)).ToDictionary(x => x.Name, _ => "plain");
+        string[] Select(string key) => data.GetProperty(key).EnumerateArray().Select(x => x.GetString()!).Where(Use).ToArray();
+        await AdminAsync(path, "PUT", new
+        {
+            revision = data.GetProperty("revision"), features, scopes, reads, writes = Select("writeOptions"),
+            queries = Select("queryOptions"), machineSubjects = machine ? new[] { "service" } : Array.Empty<string>()
+        });
+    }
+
+    public Task RevokeLaunchAsync() => PermitAsync(onlineRole, "File", [], true);
+
+    private async Task<object> PrepareLaunchAsync(Guid owner)
+    {
+        member = owner;
+        var settings = site.Settings;
+        await PublishAsync("FileBridge", "r1", "file-bridge", "FileQa.DelegateQa");
+        await PublishAsync("Batch", "0", null);
+        await PublishAsync("FileCutover", "r1", null);
+        await PublishAsync("VersionGrants", "r2", "version-grants", "File.Eligibility.Qa");
+        await PublishAsync("FileGrants", "r3", "file-grants", "File.VersionGrant.GrantAll", "File.VersionGrant.GrantService");
+        await PublishAsync("FileRead", "r4", "file-read", "FileRead.Metadata");
+        await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
+        await PermitAsync(owner, "File", ["Workbench", "SelectCurrent", "SelectVersions", "LaunchAssistant", "VersionQa", "QaMetadata"]);
+        await PermitAsync(owner, "Assistant", ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem", "Assistant.FileQa.Read"]);
+        manager = await RoleAsync("Publisher", "File.Access");
+        await PermitAsync(manager, "File", ["Workbench", "Upload", "GrantWhole", "GrantCaller"]);
+        await AdminAsync("users", "POST", new { userName = "editor", name = "editor", password = site.Password });
+        var editor = (await AdminAsync("users?userName=editor")).GetProperty("items")[0].GetProperty("id");
+        await AdminAsync($"users/{editor}/roles", "PUT", new { roles = new[] { "Publisher" } });
+        onlineRole = await RoleAsync("Online", "File.Access");
+        await PermitAsync(onlineRole, "File", ["QaMetadata"], true);
+        var callerRole = await RoleAsync("Launch", "Assistant.Access");
+        await PermitAsync(callerRole, "Assistant", ["Assistant.FileQa.Issue"], true);
+        async Task<string> MachineAsync(string clientId, string app, Guid role)
+        {
+            var result = await AdminAsync("machines", "POST", new
+            {
+                clientId, application = app, name = clientId, kind = "service", enabled = true, roleIds = new[] { role }
+            });
+            return result.GetProperty("secret").GetString()!;
+        }
+        var onlineSecret = await MachineAsync("online", "Assistant", onlineRole);
+        var secret = await MachineAsync("launch", "File", callerRole);
+        fileEnvironment = new TestEnvironment();
+        await fileEnvironment.StartPostgreSqlAsync();
+        var file = fileEnvironment.Settings;
+        const string prefix = "File:Authorization:";
+        string Executor(string key, string profile, string app, params string[] ops)
+        {
+            var token = OnlineDelegationTests.Credential(settings, key, profile, app);
+            for (var n = 0; n < ops.Length; n++) settings[$"Authorization:MachineExecutors:{key}:Operations:{n}"] = ops[n];
+            return token;
+        }
+        void Bind(string key, Guid roleId, string operation)
+        {
+            var path = $"Authorization:FileQa:Bindings:{key}:";
+            settings[path + "Source"] = key + "-issue";
+            settings[path + "Target"] = key + "-target";
+            settings[path + "ClientId"] = key;
+            settings[path + "RoleId"] = roleId.ToString();
+            settings[path + "SourceRevision"] = key == "online" ? "r2" : FileRevision;
+            settings[path + "TargetRevision"] = key == "online" ? FileRevision : "r2";
+            settings[path + "LifetimeSeconds"] = "60";
+            settings[path + "Mode"] = "delegated";
+            settings[path + "Purpose"] = key == "online" ? "qa" : "launch";
+            settings[path + "Operations:0"] = operation;
+        }
+        Bind("online", onlineRole, "FileRead.Metadata");
+        Bind("launch", callerRole, "FileQa.Issue");
+        settings["Authorization:FileQa:Bindings:launch:AssistantId"] = "manual";
+        file[prefix + "Authority"] = settings["IAM:Api"];
+        file[prefix + "Revision"] = FileRevision;
+        file[prefix + "Service"] = settings[prefix + "Service"];
+        file[prefix + "VersionGrantUser"] = VersionGrantTests.Credential(settings, "user");
+        file[prefix + "Selection"] = Executor("selection", "site", "File", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
+        file[prefix + "FileQaSite"] = Executor("manage", "site", "File", "File.VersionGrant.GrantAll", "File.VersionGrant.GrantService");
+        file[prefix + "OnlineClientId"] = "online";
+        file[prefix + "OnlineRoleId"] = onlineRole.ToString();
+        file[prefix + "OnlineTarget"] = Executor("online-target", "target", "File");
+        file[prefix + "Launch:Issue"] = Executor("launch-issue", "issue", "File");
+        file[prefix + "Launch:Revision"] = "r2";
+        file[prefix + "Launch:ClientId"] = "launch";
+        file[prefix + "Launch:Secret"] = secret;
+        file[prefix + "Launch:AssistantId"] = "manual";
+        return new
+        {
+            site = Executor("assistant-site", "site", "Assistant", "FileQa.Redeem", "FileQa.Read"),
+            target = Executor("launch-target", "target", "Assistant"), caller = "launch", callerRole,
+            fileRevision = FileRevision, file = settings["File:Api"],
+            online = new { credential = Executor("online-issue", "issue", "Assistant"), clientId = "online", secret = onlineSecret }
+        };
+    }
+
+    public volatile string? LaunchFault;
+    public volatile string? LaunchStage;
+
+    private sealed class Tamper : DelegatingHandler
+    {
+        private readonly AiBrowserFixture fixture;
+
+        public Tamper(AiBrowserFixture fixture)
+        {
+            this.fixture = fixture;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (fixture.LaunchFault is { } key &&
+                request.RequestUri!.AbsolutePath == "/authorization/v1/file-qa-delegations")
+            {
+                using var original = request.Content!;
+                var body = (await original.ReadFromJsonAsync<JsonObject>(ct))!;
+                if (key == "assistantId") body["call"]!["launch"]![key] = "other";
+                else body[key]!["application"] = "Other";
+                request.Content = JsonContent.Create(body);
+            }
+            var response = await base.SendAsync(request, ct);
+            if (request.RequestUri?.AbsolutePath is { } path && path is "/connect/token" or
+                "/internal/ai/file-launches" or "/authorization/v1/file-qa-delegations")
+                fixture.LaunchStage = path + " " + (int)response.StatusCode;
+            return response;
+        }
+    }
+
+    private async Task StartFileAsync()
+    {
+        var settings = fileEnvironment!.Settings;
+        storage = Directory.CreateTempSubdirectory("launch-");
+        storage.CreateSubdirectory(".nexus-file-cutover");
+        settings["ConnectionStrings:File"] = settings["ConnectionStrings:Default"];
+        settings["File:DiskRoot"] = storage.FullName;
+        settings["Nacos:Enabled"] = "false";
+        settings["Issuer"] = site.Settings["Issuer"];
+        settings["File:Authorization:Launch:Api"] = service;
+        await DbMigrator.Bootstrap.RunAsync(settings, "file");
+        fileApp = await FileHost.CreateAsync(["--environment=Testing", "--urls=" + site.Settings["File:Api"]], settings,
+            web => web.ConfigureServices(s =>
+            {
+                foreach (var name in new[] { "Issuer", "FileAuthorization", "FileLauncher" })
+                    s.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);
+                foreach (var name in new[] { "FileAuthorization", "FileLauncher" })
+                    s.AddHttpClient(name).AddHttpMessageHandler(() => new Tamper(this));
+            }));
+        await fileEnvironment.StartHostAsync(fileApp);
+        await using var author = await site.NewContextAsync();
+        var page = await author.NewPageAsync();
+        page.SetDefaultTimeout(60000);
+        await page.GotoAsync(FileHome);
+        await page.GetByLabel("用户名").FillAsync("editor");
+        await page.Locator("#password").FillAsync(site.Password);
+        var profile = await page.RunAndWaitForResponseAsync(
+            () => page.Locator("#password").PressAsync("Enter"), FileHome + "bff/user");
+        Assert.Equal(200, profile.Status);
+        async Task<Guid> UploadAsync(int n)
+        {
+            var response = await page.EvaluateAsync<JsonElement>("""
+                async n => {
+                    const body = new FormData();
+                    body.append('file', new File(['manual ' + n], 'sample.txt', {type:'text/plain'}));
+                    body.append('metadata', '{}');
+                    const result = await fetch('/api/file/files', {
+                        method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
+                    });
+                    return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
+                }
+                """, n);
+            Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
+            return id.GetGuid();
+        }
+        document = await UploadAsync(1);
+        for (var n = 1; n < 3; n++)
+            await VersionPublication.AppendAsync(fileApp.Services.CreateScope(), document, n, await UploadAsync(n + 1));
+        next = await UploadAsync(4);
+        foreach (var group in new[] { "WholeGrantAdministrators", "ServiceGrantAdministrators" })
+        {
+            var path = $"File:Authorization:{group}:0:";
+            settings[path + "RoleId"] = manager.ToString();
+            settings[path + "Scope"] = "global";
+            settings[path + "FileId"] = document.ToString();
+            settings[path + "Purposes:0"] = "qa";
+            if (group == "ServiceGrantAdministrators")
+            {
+                settings[path + "Principal"] = "online";
+                settings[path + "VersionScope"] = "wholeFile";
+            }
+        }
+        async Task GrantAsync(string route, object body)
+        {
+            var status = await page.EvaluateAsync<int>("""
+                async ([url, body]) => (await fetch(url, {
+                    method:'POST', headers:{'X-Nexus-CSRF':'1', 'Content-Type':'application/json'},
+                    body
+                })).status
+                """, new object[] { "/api/file/files/" + document + "/" + route, JsonSerializer.Serialize(body) });
+            Assert.True(status is >= 200 and < 300, route + " " + status);
+        }
+        await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
+        await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "qa", versionScope = "wholeFile" });
+    }
+
+    public async Task PublishNextAsync()
+    {
+        await VersionPublication.AppendAsync(fileApp.Services.CreateScope(), document, 3, next);
+        published = true;
+    }
+}

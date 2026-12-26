@@ -18,6 +18,7 @@ internal sealed class MachineDecision
     private readonly ICorrelationIdProvider correlations;
     private readonly IHttpClientFactory clients;
     private readonly IMachinePolicy policy;
+    private readonly Authorization.FileQaDecision assistant;
     private readonly Authorization.FileQaMachineDecision index;
     private readonly Authorization.FileVersionDecision versions;
     private readonly Authorization.UserTaskDecision tasks;
@@ -27,8 +28,9 @@ internal sealed class MachineDecision
     public MachineDecision(IConfiguration configuration, ICorrelationIdProvider correlations, IHttpClientFactory clients,
         IMachinePolicy policy, IUnitOfWorkManager units, Authorization.UserTaskDecision tasks,
         Authorization.DelegationDecision delegations, Authorization.FileVersionDecision versions,
-        Authorization.FileQaMachineDecision index)
+        Authorization.FileQaMachineDecision index, Authorization.FileQaDecision assistant)
     {
+        this.assistant = assistant;
         this.index = index;
         this.versions = versions;
         this.configuration = configuration;
@@ -109,8 +111,11 @@ internal sealed class MachineDecision
             var mode = body.GetProperty("mode").GetString();
             if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
                 return Failure(http, 403, "Operation");
+            if (application == "Assistant" && stage == "gateway" && api.StartsWith("FileQa.", StringComparison.Ordinal))
+                return await assistant.AssistantAsync(http, executor, body, true);
             if (application == "File" && stage == "gateway" &&
                 (api.StartsWith("File.VersionGrant.", StringComparison.Ordinal) ||
+                    api.StartsWith("File.Qa.", StringComparison.Ordinal) ||
                     api.StartsWith("File.Eligibility.", StringComparison.Ordinal)))
                 return await versions.DecideAsync(http, executor, body);
             if (application == "File" && stage == "gateway" && api is "FileRead.IndexMetadata" or "FileRead.IndexContent")

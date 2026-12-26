@@ -152,6 +152,8 @@ public sealed class BrowserFixture : IAsyncDisposable
         if (includeApi)
         {
             Settings["IAM:Api"] = $"https://localhost:{Port()}/";
+            if (includeFile && Settings["File:GatewayCredential"] != null)
+                Settings["File:Authorization:Authority"] = Settings["IAM:Api"];
             Settings["IAM:GatewayCredential"] = GatewayLogin.ConfigureCredential(Settings);
             await _environment.StartHostAsync(await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
                 ["--environment=Testing", "--urls=" + Settings["IAM:Api"]], Settings,

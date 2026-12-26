@@ -1,3 +1,4 @@
+import { registerFileLaunches } from './file-launch.js';
 import { modelAttempts } from './attempts.js';
 import { catalogSkills, type SkillCatalog } from './skills.js';
 import {
@@ -234,6 +235,7 @@ export function createAssistantApp(options: {
   retrieval?: ChatRetrieval;
   allowsSyntheticDevice?: (userId: string, assistantId: string, deviceId: string) => boolean;
   launches?: ReturnType<typeof syntheticLaunches>;
+  fileLaunches?: Parameters<typeof registerFileLaunches>[1];
   send?: ChatSend;
   tools?: ChatTools;
   skillCatalog?: SkillCatalog;
@@ -257,6 +259,7 @@ export function createAssistantApp(options: {
   adapter.getInstance().addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
   });
+  if (options.fileLaunches) registerFileLaunches(adapter.getInstance(), options.fileLaunches);
   return NestFactory.create<NestFastifyApplication>({
     module: AssistantModule,
     controllers: [AssistantController],

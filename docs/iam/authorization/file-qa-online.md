@@ -22,3 +22,5 @@
 IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令牌。只从验证成功的原令牌提取会话、客户端和有效期，使用[共享密钥环](task-identity.md#密钥与实例)的独立保护用途签发证明。证明不含登录令牌。目标重新检查实际受众、服务身份与令牌指纹、原会话、双方当前准入和授权，按操作、用途、调用号、版本及参数逐项核对。只返回当前分配，组织授权限本级，不将机器授权借给用户。强制条件无法解释时拒绝。
 
 先备份并用 IAM 迁移宿主应用 FileQaCalls，升级全部节点后再配置执行器。共享表仅保存调用号、链路号、过期时刻及是否已用。签发时清理过期行。消费以原子条件更新为准，重复、过期或记录缺失拒绝，重试使用新调用号。按 DelegatedCallAllowed 与 DelegatedCallDenied 事件中的 chainId 关联两跳。回退前关闭签发与调用，保留密钥、审计和防重记录，禁止使用旧报告证明代替。
+
+[反向在线委派](../../ai/assistant/file-launch.md)另设 File 到 Assistant 的 launch 绑定。仅限 File.Qa.Launch 到 FileQa.Issue。逐跳核对调用实参、当前 File 会话、双方资格和 Assistant 受众，兑换时另验 Assistant 会话和本人范围。

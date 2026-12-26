@@ -84,7 +84,14 @@ public sealed class RoleFeatures
             {
                 var fileGrant = manifest.Application == "File" && manifest.Module == "FileGrants" &&
                     use.GetProperty("resource").GetString() == "GrantSource";
-                var create = fileGrant && permission == "write" && use.GetProperty("action").GetString() == "Create" &&
+                var launch = manifest.Application == "File" && manifest.Module == "FileSelection" &&
+                    api.GetProperty("operation").GetString() == "File.Qa.Launch" &&
+                    use.GetProperty("resource").GetString() == "QaChoice";
+                var issue = manifest.Application == "Assistant" && manifest.Module == "FileQa" &&
+                    api.GetProperty("operation").GetString() is "FileQa.Issue" or "FileQa.Redeem" &&
+                    use.GetProperty("resource").GetString() is "QaLaunch" or "QaConversation";
+                var create = permission == "write" && use.GetProperty("action").GetString() == "Create" && (launch || issue) ||
+                    fileGrant && permission == "write" && use.GetProperty("action").GetString() == "Create" &&
                     api.GetProperty("operation").GetString() is "File.VersionGrant.GrantAll" or "File.VersionGrant.GrantService";
                 if (!create && use.GetProperty("action").GetString() != action ||
                     !use.TryGetProperty("contributingFeatures", out var features)) continue;
