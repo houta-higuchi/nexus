@@ -14,6 +14,8 @@ dotnet test Nexus.slnx --filter FullyQualifiedName~BootstrapTests
 dotnet test Nexus.slnx
 ```
 
+浏览器夹具为 localhost、file.test、desk.test 指定 IPv4 回环解析，与端口分配使用的地址一致。发生网络失败时仅记录测试站点代号、资源类别和错误码。
+
 默认运行会跳过使用 [BrowserFactAttribute](Fixtures/BrowserFactAttribute.cs) 标记的浏览器用例。要验证完整登录流程，先按[部署指南](../../../../../docs/iam/login/deployment.md)构建 SSO、IAM Admin、File Admin 的 `dist`，安装 Google Chrome 并确认本机有开发 HTTPS 证书。回到 `aspnet-core/` 执行以下命令。
 
 ```sh

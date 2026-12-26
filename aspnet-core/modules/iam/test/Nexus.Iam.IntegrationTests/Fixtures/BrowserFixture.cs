@@ -192,7 +192,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         browser = await playwright.Chromium.LaunchAsync(new()
         {
             Channel = "chrome",
-            Args = ["--host-resolver-rules=MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1", "--no-proxy-server"]
+            Args = ["--host-resolver-rules=MAP localhost 127.0.0.1, MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1", "--no-proxy-server"]
         });
     }
 
@@ -213,8 +213,41 @@ public sealed class BrowserFixture : IAsyncDisposable
             => new(LocalHandler());
     }
 
-    public Task<IBrowserContext> NewContextAsync() =>
-        browser!.NewContextAsync(new() { IgnoreHTTPSErrors = true, Permissions = ["clipboard-read", "clipboard-write"] });
+    public async Task<IBrowserContext> NewContextAsync()
+    {
+        var context = await browser!.NewContextAsync(new()
+        {
+            IgnoreHTTPSErrors = true,
+            Permissions = ["clipboard-read", "clipboard-write"]
+        });
+        context.RequestFailed += (_, request) =>
+        {
+            if (request.Failure is { } failure && failure.StartsWith("net::ERR_", StringComparison.Ordinal))
+                Report(request, failure[5..]);
+        };
+        context.Response += (_, response) =>
+        {
+            if (response.Status >= 400 && response.Request.ResourceType is "document" or "script")
+                Report(response.Request, response.Status.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        };
+        return context;
+    }
+
+    private static void Report(IRequest request, string code)
+    {
+        if (request.ResourceType is not ("document" or "script" or "fetch")) return;
+        if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var url)) return;
+        var site = url.Host switch
+        {
+            "localhost" => "issuer",
+            "127.0.0.1" => "iam",
+            "file.test" => "file",
+            "desk.test" => "desk",
+            _ => null
+        };
+        if (site != null && code.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '_'))
+            Console.WriteLine($"browser-check={site}/{request.ResourceType}/{code}");
+    }
 
     public async ValueTask DisposeAsync()
     {

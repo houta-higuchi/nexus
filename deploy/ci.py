@@ -39,13 +39,21 @@ def failure_location(row: ElementTree.Element) -> dict[str, str]:
 
 
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
-    rows = [row for path in folder.glob("*.trx")
-            for row in ElementTree.parse(path).findall(".//{*}UnitTestResult")]
+    rows = []
+    browser_errors = set()
+    for path in folder.glob("*.trx"):
+        test_run = ElementTree.parse(path)
+        rows.extend(test_run.findall(".//{*}UnitTestResult"))
+        output = test_run.findtext(".//{*}ResultSummary/{*}Output/{*}StdOut") or ""
+        browser_errors.update(re.findall(
+            r"^browser-check=((?:issuer|iam|file|desk)/(?:document|script|fetch)/(?:ERR_[A-Z0-9_]{1,60}|[45][0-9]{2}))$",
+            output, re.MULTILINE))
     tests = [r.get("testName", "") for r in rows if r.get("outcome") == "Passed"]
     missing = [key for key in required if not any(key in name.partition("(")[0].split(".") for name in tests)]
     skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
+            "browserErrors": sorted(browser_errors) if len(tests) != len(rows) else [],
             "failures": [failure_location(r) for r in rows if r.get("outcome") == "Failed"],
             "skipped": skipped, "missing": missing,
             "skipReason": "TRX NotExecuted" if skipped else ""}

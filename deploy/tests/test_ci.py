@@ -68,6 +68,18 @@ class GateTests(unittest.TestCase):
             self.assertEqual(report["storage"]["failures"][0]["test"], "Nexus.File.Tests.ResumableTests.Replay")
             self.assertFalse(report["storage"]["ok"])
 
+    def test_browser_diagnostics_exclude_urls_and_unknown_lines(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "run.trx").write_text(
+                '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.Tests.Open"/>'
+                '<ResultSummary><Output><StdOut>browser-check=issuer/document/ERR_CONNECTION_REFUSED\n'
+                'browser-check=iam/script/404\nbrowser-check=secret/document/403\n'
+                'browser-check=issuer/document/500?secret=example\n'
+                '</StdOut></Output></ResultSummary></TestRun>')
+            self.assertEqual(verify_results(root, [])["browserErrors"],
+                             ["iam/script/404", "issuer/document/ERR_CONNECTION_REFUSED"])
+
     def test_budget_exhausted_blocks_before_build(self):
         for credits in ("0", "-1", "unknown"):
             with self.assertRaises(ValueError):

@@ -22,4 +22,4 @@
 
 ## 最终实施结果
 
-[会话过期时间](../../../file/upload/changes/0020-session-time.md)已按数据库精度输出。本地部署工具通过 86 项测试，40 个源文件类型检查通过。已在隔离 Linux 容器复核 SeaweedFS 版本与下载摘要。托管检查仍在运行。
+[会话过期时间](../../../file/upload/changes/0020-session-time.md)已按数据库精度输出。本地部署工具通过 86 项测试，40 个源文件类型检查通过。已在隔离 Linux 容器复核 SeaweedFS 版本与下载摘要。[第二次完整检查](https://github.com/houta-higuchi/nexus/actions/runs/51941484707)的 8 个浏览器失败均发生在打开登录页或等待登录表单阶段。两轮失败名单不固定。准备在 BrowserFixture 中让 Chrome 对三个测试域名都使用夹具分配端口时使用的 IPv4 回环，记录有限的网络错误分类。保留 HTTPS、独立域名、原断言和超时，不修改应用登录语义。
