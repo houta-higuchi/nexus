@@ -15,11 +15,16 @@ using Nexus.Iam.IntegrationTests.Machines;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Volo.Abp.Identity;
 using Xunit;
+using static Nexus.Iam.IntegrationTests.Gateway.VersionGrantTests;
 
 namespace Nexus.Iam.IntegrationTests.Gateway;
 
-public sealed partial class VersionGrantTests
+public sealed class WholeGrantTests
 {
+    public WholeGrantTests()
+    {
+    }
+
     private static async Task PublishFileGrantsAsync(AdminFixture iam)
     {
         using var publisher = ManifestTests.Publisher(iam, "whole-grants", "FileGrants", "File");
@@ -184,6 +189,13 @@ public sealed partial class VersionGrantTests
         foreach (var id in new[] { v1, v2, v3, v5 })
             Assert.Equal(HttpStatusCode.NoContent, (await engineer.PostAsync(Version(id) + "/eligibility/qa", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await engineer.PostAsync(Version(v6) + "/eligibility/qa", null)).StatusCode);
+        if (Environment.GetEnvironmentVariable("NEXUS_BROWSER") == "1")
+        {
+            var profile = await site.Gateway.GetFromJsonAsync<JsonElement>("/bff/user");
+            Assert.Contains("File.VersionGrant.Sources", profile.GetProperty("permissions").ToString());
+            await VersionGrantBrowser.RunAsync(site.Gateway, file, v4, quality, Guid.Empty, person);
+            await CheckAsync();
+        }
         var audit = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
         Assert.Contains(audit!, entry => entry.GetProperty("action").GetString() == "ApiAllowed" &&
             entry.GetProperty("application").GetString() == "File");

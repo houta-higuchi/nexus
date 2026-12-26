@@ -10,10 +10,13 @@ ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsMod
 
 ## 选择测试范围
 
+[整件授权与余权](Gateway/WholeGrantTests.cs)沿用下方命令。Transfer 批次保持禁止追加版本的入口限制。先通过真实上传准备不同内容的隔离样本，再由 [File 测试夹具](../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs)按业务版本号发布后续版本。通过公开 HTTP 和浏览器复核相同及不同文件、撤销一处和最后一处、当前剩余用途、站点重启与授权失败，核对实际撤销审计。
+
+
 [指定版本许可测试](Gateway/VersionGrantTests.cs)启动真实 IAM、File、用户和机器网关，按当前基线独立发布，使用隔离数据库、Redis 和磁盘。仅对拒绝路径注入受损决策。依照 [File Admin](../../../../../apps/file-admin/README.MD) 安装依赖和浏览器后在 `aspnet-core/` 运行以下命令。设置 `NEXUS_BROWSER=1` 才会在浏览器完成授予、刷新和撤销。省略它时只通过 HTTP 验证同一授权链。
 
 ```sh
-NEXUS_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~VersionGrantTests
+NEXUS_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter "FullyQualifiedName~VersionGrantTests|FullyQualifiedName~WholeGrantTests"
 ```
 
 在 `aspnet-core/` 下使用 .NET 10 SDK。运行集成测试前启动 Docker，确保可获取容器镜像。

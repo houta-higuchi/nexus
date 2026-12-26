@@ -8,6 +8,7 @@ namespace Nexus.Bff.Middleware;
 
 internal sealed class GatewayAuthorizationMiddleware
 {
+    internal const string GrantSources = "File.VersionGrant.Sources";
     internal const string VersionGrantList = "File.VersionGrant.List";
     private readonly RequestDelegate next;
     private readonly Uri origin;
@@ -153,12 +154,16 @@ internal sealed class GatewayAuthorizationMiddleware
         if (featureOnlyRevisionKey != null && revision != configuration[featureOnlyRevisionKey]) return 503;
         if (fileProfile)
         {
-            var list = snapshot.Apis.EnumerateArray().SingleOrDefault(a => a.GetProperty("code").GetString() == VersionGrantList);
-            if (list.ValueKind == JsonValueKind.Undefined || !list.GetProperty("enabled").GetBoolean()) return 200;
-            if (list.GetProperty("operation").GetString() != VersionGrantList) return 503;
-            var result = await DecideOperationAsync(request, caller, revision, VersionGrantList, VersionGrantList, ct);
-            if (result == 200) request.HttpContext.Items[VersionGrantList] = true;
-            return result == 403 ? 200 : result;
+            foreach (var code in new[] { VersionGrantList, GrantSources })
+            {
+                var list = snapshot.Apis.EnumerateArray().SingleOrDefault(a => a.GetProperty("code").GetString() == code);
+                if (list.ValueKind == JsonValueKind.Undefined || !list.GetProperty("enabled").GetBoolean()) continue;
+                if (list.GetProperty("operation").GetString() != code) return 503;
+                var result = await DecideOperationAsync(request, caller, revision, code, code, ct);
+                if (result == 200) request.HttpContext.Items[code] = true;
+                else if (result != 403) return result;
+            }
+            return 200;
         }
         var (status, entry) = await OperationRoutes.MatchAsync(request, snapshot.Apis, ct);
         if (status != 200) return status;
