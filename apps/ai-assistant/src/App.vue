@@ -10,13 +10,16 @@ import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
 import ConversationLibrary from './ConversationLibrary.vue';
 import TaskList from './TaskList.vue';
-import CitationButton from './CitationButton.vue';
+import AnswerBody from './components/AnswerBody.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
 import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const viewport = useViewport();
 const suspended = ref(false);
+const ending = ref(false);
+const logoutError = ref('');
+const sessions = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('nexus.assistant.session');
 let userId = '';
 const username = ref('');
 const demo = ref(false);
@@ -60,7 +63,6 @@ selections.push({
   label: '仅合成设备手册 V3',
   scope: { mode: 'selectedOnly', files: [{ fileId: 'sample-manual', versionId: 'v3' }] },
 });
-const kinds = { fact: '事实', inference: '推断', gap: '缺证' };
 const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
@@ -129,6 +131,7 @@ function commandError(reason: unknown) {
 
 function refresh(delay = 0) {
   closeStream?.();
+  if (ending.value) return;
   if (document.hidden && suspended.value) return;
   busy.value = true;
   const id = conversationId.value;
@@ -136,12 +139,26 @@ function refresh(delay = 0) {
   const timer = setTimeout(async () => {
     try {
       if (suspended.value) {
-        const user = await request<{ userId: string }>('/bff/user');
+        const user = await request<{ userId: string; demo?: boolean }>('/bff/user');
         if (closed) return;
-        if (!user.userId || user.userId !== userId) return location.replace('/');
+        if (!user.userId || user.userId !== userId || (user.demo === true) !== demo.value) return location.replace('/');
+        const allowed = await request<Assistant[]>('/api/ai/assistants');
+        if (closed) return;
+        assistants.value = allowed;
+        if (!assistant.value) return location.replace('/');
+        if (!id) {
+          suspended.value = false;
+          busy.value = false;
+          connection.value = '';
+          return;
+        }
       }
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
       if (closed) return;
+      if (suspended.value) {
+        if (view.assistantId !== assistantId.value || view.conversationId !== id) return location.replace('/');
+        launchFiles.value = view.launchFiles;
+      }
       suspended.value = false;
       connection.value = '';
       const previous = current.value?.runId;
@@ -169,10 +186,13 @@ function refresh(delay = 0) {
 }
 
 function visibilityChanged() {
-  if (document.hidden && activeId.value) {
+  if (ending.value) return;
+  if (document.hidden) {
+    drawer.value = false;
     closeStream?.();
     suspended.value = true;
-  } else if (!document.hidden && suspended.value) {
+  } else if (suspended.value) {
+    if (!userId || blocked.value || (busy.value && !activeId.value)) return location.reload();
     refresh();
   }
 }
@@ -269,8 +289,8 @@ async function load() {
     if (!user.userId) throw new HttpError(403);
     userId = user.userId;
     username.value = user.username;
-    demo.value = user.demo === true;
     assistants.value = await request('/api/ai/assistants');
+    demo.value = user.demo === true;
     assistantId.value = assistants.value[0]?.assistantId ?? '';
     let id = params.get('conversation');
     if (!id && !opening) {
@@ -384,6 +404,12 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
   }
 }
 
+function enter(event: KeyboardEvent) {
+  if (viewport.mobile || matchMedia('(pointer: coarse)').matches || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  void send();
+}
+
 async function send() {
   const text = question.value.trim();
   if (!text || emptyScope.value || !assistant.value || busy.value || blocked.value) return;
@@ -391,6 +417,7 @@ async function send() {
   error.value = '';
   try {
     await ensureConversation();
+    if (ending.value || suspended.value) return;
     const parentMessageId = editing.value ? editing.value.parentMessageId :
       visible.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
     const data = {
@@ -399,6 +426,7 @@ async function send() {
       intent: 'ask', scope: pinned.value ?? scope.value,
     };
     const ref = await submit(data);
+    if (ending.value) return;
     remember('choice.' + userId, assistantId.value);
     turns.value.push({
       ...ref, text, parentMessageId, model: data.model, scope: data.scope,
@@ -411,12 +439,28 @@ async function send() {
   }
 }
 
+function leave() {
+  ending.value = true;
+  closeStream?.();
+  turns.value = [];
+  question.value = '';
+  launchFiles.value = undefined;
+  editing.value = undefined;
+  demo.value = false;
+  assistants.value = [];
+  username.value = '';
+  pending = undefined;
+}
+
 async function logout() {
+  leave();
+  logoutError.value = '';
   try {
     await signOut();
+    sessions?.postMessage('logout');
     location.replace('/');
-  } catch (reason) {
-    fail(reason);
+  } catch {
+    logoutError.value = '无法确认退出结果，请重试。';
   }
 }
 
@@ -426,11 +470,18 @@ watch(() => [viewport.width, viewport.height], () => {
 }, { flush: 'post' });
 
 onMounted(() => {
+  if (sessions) sessions.onmessage = event => {
+    if (event.data === 'logout') {
+      leave();
+      location.replace('/');
+    }
+  };
   scheme.addEventListener('change', updateScheme);
   document.addEventListener('visibilitychange', visibilityChanged);
   void load();
 });
 onUnmounted(() => {
+  sessions?.close();
   scheme.removeEventListener('change', updateScheme);
   document.removeEventListener('visibilitychange', visibilityChanged);
   closeStream?.();
@@ -438,8 +489,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p v-if="suspended" role="status">{{ connection || '正在重新核对会话…' }}</p>
-  <div v-show="!suspended" class="workspace" :class="{ dark }" :style="viewport.style">
+  <p v-if="ending" role="status">
+    {{ logoutError || '正在退出登录…' }}
+    <button v-if="logoutError" @click="logout">重试</button>
+  </p>
+  <p v-else-if="suspended" role="status">{{ connection || '正在重新核对会话…' }}</p>
+  <div v-else class="workspace" :class="{ dark }" :style="viewport.style">
     <component :is="viewport.mobile ? MobileNavigation : 'aside'"
       v-bind="viewport.mobile ? { assistant, assistants, disabled: busy && !activeId, modelValue: drawer,
         'onUpdate:modelValue': (value: boolean) => drawer = value, onChoose: chooseAssistant, onCreate: newChat } : {}">
@@ -526,14 +581,12 @@ onUnmounted(() => {
             <div class="question">{{ turn.text }}</div>
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
             <div v-if="demo" class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
-            <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small>
+            <strong class="author">
+              <svg v-if="viewport.mobile" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+                <path fill="currentColor" d="M2 10 16 2l14 8-14 8zM2 14l14 8 14-8v7l-14 8L2 21z"/>
+              </svg>{{ assistant?.name }}<small>{{ label(turn.model) }}</small>
               <small v-for="used in turn.skills" :key="used.name">{{ used.name }} · v{{ used.version }}</small></strong>
-            <div class="reply" :class="{ running: turn.state === 'Running' }">
-              <span v-for="(segment, index) in turn.segments" :key="index" data-segment :class="{ claim: segment.kind }">
-                <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<CitationButton
-                  v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" @unavailable="evidenceUnavailable" />
-              </span>
-            </div>
+            <AnswerBody :turn="turn" @unavailable="evidenceUnavailable" />
             <template v-if="demo && turn.state === 'Completed' && turn.outputMessageId">
               <div class="actions">
                 <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>
@@ -553,9 +606,17 @@ onUnmounted(() => {
             <path d="m88 46 51-40-39 44-10 14Z" fill="#147563"/>
             <path d="m100 50 39-44-22 65Z" fill="#55bc9b"/>
           </svg>
+          <div v-if="viewport.mobile" class="wordmark">Nexus AI</div>
           <h1>今天想聊点什么？</h1>
           <div class="suggestions">
-            <button v-for="text in suggestions" :key="text" @click="question = text; input?.focus()">{{ text }} ↗</button>
+            <button v-for="(text, index) in suggestions" :key="text" @click="question = text; input?.focus()">
+              <svg v-if="viewport.mobile" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+                <path v-if="index === 0" d="M14 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4a4 4 0 0 1 0 8m1 2a5 5 0 0 1 5 5v1"/>
+                <path v-else-if="index === 1" d="M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3ZM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5"/>
+                <path v-else d="M6 3h8l5 5v11q0 2-2 2H6q-2 0-2-2V5q0-2 2-2ZM13 3v6h6M8 13h7M8 17h4"/>
+              </svg>
+              {{ text }} <span aria-hidden="true">↗</span>
+            </button>
           </div>
         </div>
       </div>
@@ -580,11 +641,15 @@ onUnmounted(() => {
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
         <div v-if="!blocked" class="composer">
-          <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
-            rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
+          <textarea ref="input" v-model="question" aria-label="输入问题" :placeholder="viewport.mobile ? '输入你的问题…' : '输入问题，Shift + Enter 换行'"
+            rows="2" maxlength="8000" @keydown.enter.exact="enter"></textarea>
           <template v-if="!activeId">
             <VanButton v-if="viewport.mobile" round native-type="submit" aria-label="发送"
-              :disabled="busy || emptyScope || !assistant || !question.trim()">↑</VanButton>
+              :disabled="busy || emptyScope || !assistant || !question.trim()">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+              </svg>
+            </VanButton>
             <button v-else type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
           </template>
         </div>
