@@ -105,6 +105,7 @@ paths:
       operationId: FileQa.Message
       x-selector: { name: intent, source: json, maxBytes: 65536, operations: { ask: FileQa.Ask, regenerate: FileQa.Regenerate, reanalyze: FileQa.Reanalyze } }
       summary: 限制选定范围。按 intent 登记 Ask、Regenerate 和 Reanalyze
+      description: 派生只接受原回答标识和请求控制项。缺少可复用证据且仍获准访问时返回 409 reanalyze。确认原范围后由用户另行提交 reanalyze。
       parameters:
         - { $ref: '#/components/parameters/conversationId' }
       requestBody:

@@ -255,6 +255,10 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 
 [词法检索测试](Gateway/FileLexicalBrowserTests.cs)单独启用 FileQa.Expand，核对同型号编号与同编号型号的干扰、未选旧版、未授权手册、模型收到的唯一候选和原始行。通过隔离 IAM HTTP 入口在补全决策前撤回功能并检查审计。
 
+### 同版回答派生
+
+沿用本节构建和真实登录环境，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileRegenerationBrowserTests`。[派生联调](Gateway/FileRegenerationBrowserTests.cs)从 File Admin 选择 V3，在发布 V4 后重生成，检查分支、原文位置、模型出站、IAM 决策与审计、缺证和重新分析。拒绝探针使用同源 HTTP 与服务直调。只运行在隔离资料上。
+
 ### 原文首次披露
 
 沿用上节环境，在 aspnet-core 执行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileDisclosureBrowserTests`。[披露用例](Gateway/FileDisclosureBrowserTests.cs)只在独立测试资料上开启 Meter，验证未交付的水位、原句重复、额度耗尽及撤销计量。
@@ -289,3 +293,19 @@ python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.
 ## 原版行预览
 
 沿用指定文本版本问答的隔离环境，构建 Node AI API、助手和站点后，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FilePreviewBrowserTests`。[浏览器测试](Gateway/FilePreviewBrowserTests.cs)验证换版后 TXT 原始行、Markdown 标题及空行、篡改与撤权。仅使用隔离手册，按[预览说明](../../../../../docs/ai/assistant/file-answer.md#原版行预览)复核各入口。
+
+### 复用引用与授权联调
+
+在仓库根目录更新 Node 和助手产物，再执行清单、IAM 架构与原版预览回归。SSO、IAM Admin、File Admin 的构建和浏览器环境沿用[指定文本版本问答](#指定文本版本问答)。
+
+```sh
+(cd nodejs && pnpm --filter @nexus/ai-api build)
+(cd apps/ai-assistant && pnpm build && node --test test/file-qa.test.mjs)
+(cd aspnet-core && python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py && \
+ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 \
+ --filter 'FullyQualifiedName~FilePreviewBrowserTests|FullyQualifiedName~IntegrationTests.Architecture')
+```
+
+- [站点夹具](Fixtures/AiBrowserFixture.Launch.cs)的 `StartAnswerAsync` 只开问答，`StartPreviewAsync` 另外发布行预览、设置在线委派并给用户和服务分别授予版本许可。PDF 页面用独立目标操作和页码，新样本保持原版可区分。下载应使用独立发布和许可开关，保留仅问答、仅能预览两种拒绝路径。
+- 通过真实 File Admin 选版，在问题响应中取 runId，点击 [FileLocation](../../../../../apps/ai-assistant/src/FileLocation.vue) 取得实际引用路径。沿用[助手入口](../../../../../nodejs/services/ai-api/src/file-launch.ts)的本人、执行、证据及版本检查，定位取自已采纳证据。页图与行文本分别校验响应，不接受客户端指定的版本或位置。
+- `PublishNextAsync` 后仍请求原引用。同源浏览器 fetch 与 `DirectAsync` 分别验证网关及直调。参考[预览夹具](Fixtures/AiBrowserFixture.Preview.cs)在签发后只篡改 File 入站请求，按操作、用途及同一调用链核对签发和目标复核审计。撤销目标能力后重开，再单独撤销助手操作，核对拒绝响应及请求到达次数。

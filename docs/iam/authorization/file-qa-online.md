@@ -32,6 +32,12 @@ IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令�
 
 FileQa.Expand 仅供在同一条目中补充邻段。它与 Retrieve 独立授权，默认关闭，实际补全还须复查所有选定版本的 FileRead.Check。按本次决策的 ApiAllowed 与 ApiDenied 审计核对申请和撤权。
 
+### 指定版回答派生
+
+在 Assistant 的 FileQa 完整清单和 service / site 执行器 Operations 逐项登记 FileQa.Regenerate 和 FileQa.Reanalyze。前者申请 QaConversation 的 Create / reuse，后者申请 Create / analyze。两项均默认关闭，仅由本人角色独立取得对应 Assistant.FileQa 功能、self 范围、parentMessageId 写权及 runId、inputMessageId 明文读取权。POST messages 按 JSON 的 intent 区分，最大 65536 字节，网关和服务分别复核。
+
+[重新生成与重新分析](../../ai/assistant/file-answer.md#重新生成与重新分析)复用当前用户在线委派、Metadata、Check 及独立模型与发布授权。重新分析另核 Tool、Retrieve 和必要的 Expand。两项均不授予普通提问、个人历史、业务工具、机器或任务权限。页面另查 Events 和 RunRead。撤回某项派生功能时，网关拒绝且服务直调亦拒绝。回退按当前基线停用新增操作并撤销对应角色授权，保留既有执行及计量记录。
+
 ### 原文计量
 
 在隔离 Assistant 站点的 service / site 执行器 Operations 另行列出 FileQa.Meter。按[完整清单](../../ai/assistant/file-qa.json)独立启用并授予人员角色同名功能、Disclosure 的 self 范围、positions 和 count 的 plain 与 write。仅供服务按本人已采纳的原文位置计量。网关不提供计量路由。FileQa.Evidence 另需核对 excerpt 的 plain 权。撤销计量后，后续交付仅保留获准事实与定位，未结预占继续保留。见[摘录配置与限制](../../ai/assistant/file-answer.md#原文摘录)。

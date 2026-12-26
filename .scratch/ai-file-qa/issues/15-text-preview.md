@@ -29,3 +29,5 @@ Blocked by: 10
 ## Comments
 
 2026-12-27　[Assistant 0087](../../../docs/ai/assistant/changes/0087-text-preview.md)、[File 0019](../../../docs/file/authorization/changes/0019-text-preview.md)、[IAM 0161](../../../docs/iam/authorization/changes/0161-text-preview.md)记录[真实浏览器验证](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FilePreviewBrowserTests.cs)。集成基线 f74cb32f 上，隔离环境真实 SSO 和网关、IAM、File、助手联调 1/1 通过。发布 V4 后仍只读原版 TXT 与 Markdown 引用范围。篡改、越界、缺少能力和独立撤权均未交付原文，事实与定位仍按问答授权展示，预览未授予下载。Node 27/27、助手浏览器 6/6、IAM 架构 5/5、.NET 通用架构 183/183，构建、类型、依赖及清单检查通过。
+
+合并工单 20 的集成基线 8a3448ed 后，Node 29/29、助手浏览器 8/8、IAM 架构 5/5，增量构建、类型、依赖和清单检查通过。[复用与回归说明](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#复用引用与授权联调)列出后续页面预览及下载验证可用的夹具和命令。真实 SSO 的结果来自上文基线。

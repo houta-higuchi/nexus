@@ -58,6 +58,7 @@ internal sealed partial class AiBrowserFixture
             return modelDirectory == null ? [] :
                 ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
                     "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
+                    .. (derivation ? new[] { "FileQa.Regenerate", "FileQa.Reanalyze" } : []),
                     .. (preview ? new[] { "FileQa.Preview" } : []),
                     .. (lexical ? new[] { "FileQa.Expand" } : []),
                     .. (waiting ? new[] { "FileQa.Cancel", "FileQa.Tasks", "FileQa.Ack" } : Array.Empty<string>()),
@@ -211,7 +212,7 @@ internal sealed partial class AiBrowserFixture
         {
             return ["FileQa.DelegateQa", .. (preview ? new[] { "FileQa.DelegatePreview" } : []), "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
                 "Assistant.FileQa.Read", .. waiting ? new[] { "RunFileQa" } : Array.Empty<string>(), .. AnswerEntries.Select(code =>
-                    code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" or "FileQa.Preview" ? "Assistant." + code : code)];
+                    code is "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
         }
     }
 

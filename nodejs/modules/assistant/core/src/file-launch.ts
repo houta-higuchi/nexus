@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { disclosureLedger, fileExcerpts, migrateDisclosures } from './disclosure.js';
 import postgres from 'postgres';
-import type { FileQuestion, verifyFileAnswer } from './file-answer.js';
+import type { DerivedQuestion, FileQuestion, verifyFileAnswer } from './file-answer.js';
 
 type Answer = ReturnType<typeof verifyFileAnswer>;
 type Snapshot = {
@@ -117,10 +117,10 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
   }
 
   // Claim before model output, with no open transaction while invoking a remote dependency.
-  async function answer(actor: string, conversation: string, question: FileQuestion,
+  async function answer(actor: string, conversation: string, question: FileQuestion | DerivedQuestion,
     execute: (runId: string) => Promise<Answer>) {
     const runId = randomUUID();
-    const inputMessageId = randomUUID();
+    const inputMessageId = question.intent === 'ask' ? randomUUID() : question.inputMessageId;
     const claim = await sql`INSERT INTO assistant.file_runs (conversation,run,request,input,question)
       SELECT conversation,${runId},${question.requestId},${inputMessageId},${sql.json(question)}
       FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor} AND conversation=${conversation}

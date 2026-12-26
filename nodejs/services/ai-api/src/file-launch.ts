@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { AccessDenied, fileAccess, isTextSource, NotReady, type Answers } from './file-answer.js';
-import { acceptsFileQuestion, fileUuid, isFileLaunch, type VerifiedClaim, type openFileJobs, type openFileLaunches } from '@nexus/assistant-core';
+import { AccessDenied, fileAccess, isTextSource, NotReady, Reanalyze, type Answers } from './file-answer.js';
+import { acceptsFileQuestion, deriveFileQuestion, fileUuid, isFileLaunch, type VerifiedClaim, type openFileJobs, type openFileLaunches } from '@nexus/assistant-core';
 import { machineToken, onlineFileReader, taskSubmitter, type Version } from '@nexus/file-access';
 import { assistantSession } from './session.js';
 
@@ -18,7 +18,13 @@ const write = { read: 'hidden', permissions: ['write'] };
 const local = (purpose: string, fields = { scope: plain, content: plain } as Record<string, typeof plain | typeof write>) =>
   ({ resource: 'QaConversation', action: purpose === 'FileQa.Publish' ? 'Create' : 'Read', purpose, fields });
 const metered = { read: 'plain', permissions: ['write'] };
+const derive = (purpose: 'reuse' | 'analyze') => ({
+  resource: 'QaConversation', action: 'Create', purpose,
+  fields: { parentMessageId: write, runId: plain, inputMessageId: plain },
+});
 export const contracts = {
+  Regenerate: derive('reuse'),
+  Reanalyze: derive('analyze'),
   Ask: { resource: 'QaConversation', action: 'Create', purpose: 'ask',
     fields: { text: write, scope: write, editMessageId: write, parentMessageId: write, runId: plain, inputMessageId: plain } },
   Tasks: local('tasks', { runId: plain, conversationId: plain, text: plain, state: plain, unread: plain,
@@ -142,15 +148,17 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
       try { done(null, parse(String(raw))); } catch { done(Error('Request')); }
     });
     routes.setErrorHandler((_, req, reply) => reply.code(400).send({ code: 'Request', correlationId: req.id }));
-    const route = (url: string, action: Action) => routes.route({
-      method: action === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview'].includes(action) ? 'GET' : 'POST', url,
+    const route = (url: string, routeAction: Action) => routes.route({
+      method: routeAction === 'Delete' ? 'DELETE' : ['Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview'].includes(routeAction) ? 'GET' : 'POST', url,
       exposeHeadRoute: false,
       async handler(req, reply) {
         reply.header('cache-control', 'no-store');
         const deny = (status: number, code: string) => reply.code(status).send({ code, correlationId: req.id });
         const token = /^Bearer ([^\s,]+)$/.exec(req.headers.authorization ?? '')?.[1];
         if (!token || !req.raw.socket || req.protocol !== 'https') return deny(401, 'Subject');
-        const body = req.body as { launchId: string; requestId: string; temporary?: boolean };
+        const body = req.body as { launchId: string; requestId: string; temporary?: boolean; intent?: string; parentMessageId?: string };
+        const action = routeAction !== 'Ask' ? routeAction :
+          body?.intent === 'regenerate' ? 'Regenerate' : body?.intent === 'reanalyze' ? 'Reanalyze' : 'Ask';
         const { conversationId: id, runId, evidenceId } = req.params as Record<string, string>;
         const expectedUrl = url.replace(':conversationId', id ?? '').replace(':runId', runId ?? '')
           .replace(':evidenceId', evidenceId ?? '');
@@ -161,7 +169,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             action === 'Tasks' ? req.body !== undefined :
             action === 'Cancel' ? !fileUuid(runId) || !fileUuid(body?.requestId) || Object.keys(body).length !== 2 ||
               (body as { action?: string }).action !== 'cancel' :
-            action === 'Ask' ? !fileUuid(id) || (body as { intent?: string })?.intent !== 'ask' :
+            routeAction === 'Ask' ? !fileUuid(id) || body?.intent !== action.toLowerCase() :
             req.body !== undefined || !fileUuid(id ?? runId) ||
               (action === 'Evidence' || action === 'Preview') && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
           return deny(400, 'Request');
@@ -230,9 +238,13 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
               if (answers) {
                 const allowed = [];
                 await access.check(view.launchFiles.map(({ fileId, versionId }) => ({ fileId, versionId })));
-                if (await permit('Ask') === actor && await permit('Events') === actor && await permit('RunRead') === actor &&
-                    (tasks && view.launchFiles.every(isTextSource) ||
-                      await access.ready(answers, view.launchFiles).catch(() => false))) allowed.push('FileQa.Ask');
+                if (await permit('Events') === actor && await permit('RunRead') === actor) {
+                  if (await permit('Ask') === actor && (tasks && view.launchFiles.every(isTextSource) ||
+                      await access.ready(answers, view.launchFiles).catch(() => false)))
+                    allowed.push('FileQa.Ask');
+                  if (await permit('Regenerate') === actor) allowed.push('FileQa.Regenerate');
+                  if (await permit('Reanalyze') === actor) allowed.push('FileQa.Reanalyze');
+                }
                 if (tasks && await permit('Tasks') === actor) {
                   allowed.push('FileQa.Tasks');
                   if (await permit('Ack') === actor) allowed.push('FileQa.Ack');
@@ -248,6 +260,22 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
               return view;
             }
             if (!answers) return deny(403, 'Operation');
+            if (action === 'Regenerate' || action === 'Reanalyze') {
+              const question = deriveFileQuestion(req.body, view);
+              if (!question) return deny(400, 'Request');
+              await access.check(question.scope.files);
+              const result = await store.answer(actor, id, question, async run => {
+                if (question.intent === 'reanalyze') return access.answer(answers, run, question);
+                const prior = await store.run(actor, question.derivedFrom);
+                if (!prior || prior.snapshot.runId !== question.derivedFrom || prior.snapshot.state !== 'Completed' ||
+                    prior.snapshot.outputMessageId !== body.parentMessageId ||
+                    !isDeepStrictEqual(prior.items, question.scope.files)) throw new Reanalyze();
+                return access.regenerate(answers, run, question, {
+                  runId: question.derivedFrom, segments: prior.snapshot.segments, sources: prior.sources,
+                });
+              });
+              return result ? reply.code(202).send(result) : deny(409, 'Conflict');
+            }
             const question = req.body;
             if (!acceptsFileQuestion(question, view)) return deny(400, 'Request');
             await access.check(question.scope.files);
@@ -317,6 +345,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
           ).slice(Number(after)).join(''));
         } catch (error) {
           if (error instanceof AccessDenied) return deny(403, 'Operation');
+          if (error instanceof Reanalyze) return deny(409, 'reanalyze');
           if (error instanceof NotReady) return deny(409, 'Conflict');
           return deny(503, 'Unavailable');
         }
