@@ -194,8 +194,9 @@ def checked_launch(request: dict[str, Any]) -> None:
     require(re.fullmatch("[a-f0-9]{40}", source) is not None)
     release = ROOT / "releases" / source
     print("stage=release", flush=True)
-    info = verify_staged(release)
-    installed = ROOT / "state/first-release"
+    current = ROOT / "state/staging-active"
+    installed = current if current.exists() else ROOT / "state/first-release"
+    info = verify_staged(release, staging=current.exists())
     require(not installed.exists() or installed.read_text() == source)
     images = verified_images(info)
     required = {}

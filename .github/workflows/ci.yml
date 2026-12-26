@@ -19,6 +19,9 @@ jobs:
     if: >-
       github.event.action != 'closed' ||
       (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging')
+    outputs:
+      artifact: ${{ steps.delivery.outputs.artifact-id }}
+      source: ${{ steps.package.outputs.source }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -80,6 +83,7 @@ jobs:
           sha256sum --check SHA256SUMS
           echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
       - name: Deliver three sites and six Linux images
+        id: delivery
         if: steps.package.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -92,3 +96,68 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  deploy:
+    needs: verify
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging' &&
+      github.ref == 'refs/heads/staging' && needs.verify.outputs.artifact != '' &&
+      needs.verify.outputs.source == github.event.pull_request.merge_commit_sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: staging
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: nexus-staging-activation
+      cancel-in-progress: false
+    steps:
+      - name: Download the verified artifact from this run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - name: Check the exact revision and package
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.verify.outputs.source }}
+        run: |
+          set -euo pipefail
+          test "$(cat commit)" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/staging" --jq .object.sha)" = "$SOURCE"
+          test "$(sha256sum delivery.tar.gz)" = "$(cat SHA256SUMS)"
+          jq -e 'type == "object" and length == 9' built.json >/dev/null
+      - name: Sign, activate and confirm the running release
+        working-directory: candidate
+        env:
+          SOURCE: ${{ needs.verify.outputs.source }}
+          DEPLOY_HOST: ${{ secrets.NEXUS_HOST }}
+          DEPLOY_PORT: ${{ secrets.NEXUS_PORT }}
+          HOST_KEY: ${{ secrets.NEXUS_HOST_KEY }}
+          DEPLOY_KEY: ${{ secrets.NEXUS_DEPLOY_KEY }}
+          SIGNING_KEY: ${{ secrets.NEXUS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -f "$dir"/{known_hosts,id,sign,message}; rmdir "$dir"' EXIT
+          printf '%s\n' "$HOST_KEY" > "$dir/known_hosts"
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/id"
+          printf '%s\n' "$SIGNING_KEY" > "$dir/sign"
+          unset HOST_KEY DEPLOY_KEY SIGNING_KEY
+          peer=(ssh -4 -T -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes
+                -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$dir/known_hosts"
+                -o IdentitiesOnly=yes -o IdentityAgent=none -o ClearAllForwardings=yes
+                -o ConnectTimeout=20 -o ServerAliveInterval=25 -p "$DEPLOY_PORT"
+                -i "$dir/id" "nexus-ci@$DEPLOY_HOST")
+          digest="$(cut -d' ' -f1 SHA256SUMS)"
+          printf 'sha256:%s' "$digest" > "$dir/message"
+          sig="$(openssl pkeyutl -sign -rawin -inkey "$dir/sign" -in "$dir/message" | base64 -w0)"
+          receipt="$({ printf '%s %s %s %s\n' "$SOURCE" "$(stat -c %s delivery.tar.gz)" "$digest" "$sig"; cat delivery.tar.gz; } | "${peer[@]}" publish)"
+          test "$receipt" = "active=$SOURCE"
+          "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
+          echo "Verified staging deployment of $SOURCE" >> "$GITHUB_STEP_SUMMARY"

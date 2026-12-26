@@ -205,3 +205,62 @@ class CloudTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 install_command(path, content)
             self.assertEqual(b"unknown", path.read_bytes())
+
+    def test_staging_header_restricts_command_and_transfer(self):
+        from staging import parse_header
+        row = b"f"*40 + b" 512 " + b"a"*64 + b" " + b"A"*86 + b"==\n"
+        self.assertEqual(512, parse_header(row)[1])
+        for value in [row[:-1], row.replace(b"512", b"0"), row.replace(b"512", b"9999999999"),
+                      b"deploy " + row, row + b"extra", row.replace(b"fff", b"../")]:
+            with self.assertRaises(ValueError):
+                parse_header(value)
+
+    def test_staging_can_change_only_application_images_and_static_mounts(self):
+        from staging import proposed
+        from cloud_apps import PROJECT
+        from cloud_host import ROOT
+        import json
+        original = {name: {"image": "old", "volumes": ["/secrets:/config:ro"]} for name in PROJECT}
+        original["edge"] = {"image": "pinned"}
+        original["iam-gateway"]["volumes"].append(str(ROOT / "releases" / ("b"*40) / "iam-admin") + ":/www:ro")
+        original["auth-server"]["volumes"].append(str(ROOT / "releases" / ("b"*40) / "sso") + ":/www:ro")
+        original["file-gateway"]["volumes"].append(str(ROOT / "releases" / ("b"*40) / "file-admin") + ":/www:ro")
+        release = ROOT / "releases" / ("f"*40)
+        images = {project: "new" for project in PROJECT.values()}
+        def updated():
+            raw = json.dumps({"services": original}).encode()
+            return json.loads(proposed(raw, release, images))["services"]
+        after = updated()
+        self.assertEqual(original["edge"], after["edge"])
+        self.assertEqual(["/secrets:/config:ro", str(release / "iam-admin") + ":/www:ro"],
+                         after["iam-gateway"]["volumes"])
+        self.assertEqual("new", after["file-worker"]["image"])
+        original["auth-server"]["volumes"].pop()
+        with self.assertRaises(ValueError):
+            updated()
+
+    def test_gate_rejects_other_commands_and_sources(self):
+        from staging_gate import allowed
+        for op in ("status", "publish"):
+            self.assertTrue(allowed(op, "192.0.2.9", ["192.0.2.0/24"]))
+            self.assertFalse(allowed(op, "192.0.3.9", ["192.0.2.0/24"]))
+        for op in ("", "id", "publish x", "status;id"):
+            self.assertFalse(allowed(op, "192.0.2.9", ["192.0.2.0/24"]))
+
+    def test_failed_activation_restores_previous_application_config(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        import staging
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "state").mkdir()
+            (root / "first").write_text("a"*40)
+            (root / "apps").write_bytes(b"original")
+            with patch.multiple(staging, ROOT=root, ACTIVE=root/"active", FIRST=root/"first",
+                                APPS=root/"apps", PREVIOUS=root/"pending"), \
+                    patch("staging.apply", side_effect=[ValueError(), None]) as apply:
+                with self.assertRaises(ValueError):
+                    staging.switch("b"*40, b"candidate")
+                self.assertEqual("a"*40, staging.current())
+                self.assertFalse((root/"pending").exists())
+                apply.assert_called_with("a"*40, b"original")

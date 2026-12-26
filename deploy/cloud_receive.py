@@ -41,11 +41,12 @@ def checksum(path: Path) -> str:
     return "sha256:" + result.hexdigest()
 
 
-def verify_staged(release: Path) -> dict[str, Any]:
-    run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(ROOT / "certificates/release-signing.pub"),
+def verify_staged(release: Path, *, staging: bool = False) -> dict[str, Any]:
+    key = "staging.pub" if staging else "release-signing.pub"
+    run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(ROOT / "certificates" / key),
         "-rawin", "-in", str(release / "message"), "-sigfile", str(release / "signature"))
     archive = release / "candidate.tar.gz"
-    if not archive.exists():  # First installation predates the per-release hard link.
+    if not staging and not archive.exists():  # First installation predates the per-release hard link.
         archive = release.parent / archive.name
     require(not archive.is_symlink() and checksum(archive) == (release / "message").read_text())
     with tarfile.open(archive, "r:gz") as tar:
@@ -78,22 +79,26 @@ def receive(request: dict[str, Any]) -> None:
         import_candidate(request)
 
 
-def import_candidate(request: dict[str, Any]) -> None:
+def import_candidate(request: dict[str, Any], *, staging: bool = False) -> None:
     print("stage=signature", flush=True)
-    key = ROOT / "certificates/release-signing.pub"
-    fixed(key, request["public"].encode())
+    key = ROOT / "certificates" / ("staging.pub" if staging else "release-signing.pub")
+    if not staging:
+        fixed(key, request["public"].encode())
     folder = ROOT / "releases"
     source = request["source"]
     require(re.fullmatch("[a-f0-9]{40}", source) is not None)
     installed = ROOT / "state/first-release"
-    require(not installed.exists() or installed.read_text() == source)
+    if staging:
+        require(installed.is_file() and installed.read_text() != source)
+    else:
+        require(not installed.exists() or installed.read_text() == source)
     final = folder / source
     if final.exists():
         require((final / "message").read_text() == request["sha"])
-    archive = folder / "candidate.tar.gz"
+    archive = folder / ("staging.tar.gz" if staging else "candidate.tar.gz")
     require(not archive.is_symlink() and checksum(archive) == request["sha"])
     with tempfile.TemporaryDirectory(dir=folder) as work:
-        os.link(archive, Path(work) / archive.name)
+        os.link(archive, Path(work) / "candidate.tar.gz")
         signature = Path(work) / "signature"
         fixed(signature, base64.b64decode(request["signature"], validate=True))
         message = Path(work) / "message"
@@ -125,5 +130,5 @@ def import_candidate(request: dict[str, Any]) -> None:
         verified_images(release)
         if not final.exists():
             Path(work).rename(final)
-        elif not (final / archive.name).exists():
+        elif not staging and not (final / archive.name).exists():
             os.link(archive, final / archive.name)
