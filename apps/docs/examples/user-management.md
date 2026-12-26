@@ -1,13 +1,13 @@
 # IAM 用户管理页示例
 
-[用户管理页](../../iam-admin/src/views/users/index.vue)使用本应用的 [Grid 适配器](../../iam-admin/src/adapter/vxe-table.ts)查询用户。新增与编辑共用一组 [useForm 和 useModal](../form-and-modal.md) 实例，重置密码和分配角色各有一组。以下片段均摘自该页。
+[用户管理页](../../iam-admin/src/views/users/index.vue)使用本应用的 [Grid 适配器](../../iam-admin/src/adapter/vxe-table.ts)查询用户。新增与编辑共用一组 [useForm 和 useModal](../form-and-modal.md) 实例，重置密码和分配角色各有一组。以下片段展示主要操作，完整实现见页面源码。
 
 ## 配置查询、分页和列
 
 `useVbenVxeGrid<User>` 返回 `[UserGrid, gridApi]`。`formOptions` 接收[查询配置](../../iam-admin/src/views/users/config/search.ts)（`satisfies FormConfig`）。`gridOptions` 用 `satisfies VxeTableGridOptions<User>` 检查，按用户 ID 标识行，每页固定 20 条。
 
 ```ts
-columns,
+columns: columns([]),
 rowConfig: { keyField: 'id' },
 pagerConfig: {
   pageSize: 20,
@@ -31,7 +31,7 @@ Grid 自动读取第 1 页。点击搜索或按回车提交 `alex` 时只查询�
 ```ts
 while (id === requestId) {
   const read = getUserList({ page, pageSize, userName: userName?.trim() ?? '' });
-  const { total } = await read;
+  const { total, items } = await read;
   if (id !== requestId) return false;
   const lastPage = Math.ceil(total / pageSize);
   // VXE 只会修正越界页码。仅在有数据且页码严格减小时补读。
@@ -40,6 +40,7 @@ while (id === requestId) {
     await gridApi.grid.setCurrentPage(page);
     continue;
   }
+  gridApi.setGridOptions({ columns: columns(items) });
   reads.set(params, read);
   return true;
 }
@@ -68,57 +69,15 @@ return false;
 
 ## 从编辑切换到新增
 
-```ts
-const [UserForm, userFormApi] = useForm<UpdateUserInput & { password?: string }>(
-  computed(() => getUserFormConfig(editing.value)),
-);
-const [UserModal, userModalApi] = useModal<User>(userModalConfig, {
-  onOpened: handleUserOpened,
-  onConfirm: handleUserSave,
-  onBeforeClose: () => userFormApi.resetForm(),
-});
-
-function handleEditUser(user?: User) {
-  editing.value = !!user;
-  userError.value = '';
-  userReady.value = false;
-  userModalApi.setState({ title: user ? editUserTitle : userModalConfig.title });
-  userModalApi.open(user);
-}
-```
-
-[弹窗配置](../../iam-admin/src/views/users/config/modals.ts)提供各操作的标题，页面在重置密码和分配角色时追加用户名。新增调用 `handleEditUser()`，传给 `open` 的上下文为 `undefined`。[配置工厂](../../iam-admin/src/views/users/config/user-form.ts)只在新增时加入初始密码。编辑传入用户行，`handleUserOpened` 先重置表单，再确认本次操作仍有效，最后回填资料。模板用 `v-show` 保持表单挂载，准备完成后才展示。关闭前清理输入。
+[弹窗配置](../../iam-admin/src/views/users/config/modals.ts)提供各操作标题。新增调用 `handleEditUser()`，只在新增时显示初始密码。打开时重置表单，关闭前清理输入。编辑使用与新增相同的 Form 和 Modal。试点记录包含 `allowedActions`，点击详情或编辑时按用户 ID 重新请求详情，在 `scope.isCurrent()` 仍为真时应用最新结果。读取失败保持禁止提交，避免用列表中的旧值代替。
 
 ## 按操作选取请求字段
 
-```ts
-async function handleUserSave(scope: ModalScope<User>) {
-  userError.value = '';
-  const values = await userFormApi.validateAndGetValues();
-  if (!values || !scope.isCurrent()) return;
-  const user = scope.getData();
-  const { email, name, phoneNumber, userName, password } = values;
-  const profile = { email, name, phoneNumber, userName };
-  try {
-    if (user) await updateUser(user.id, profile);
-    else if (password) await createUser({ ...profile, password });
-    else return;
-  } catch (e) {
-    if (scope.isCurrent()) userError.value = (e as Error).message;
-    return;
-  }
-  if (!scope.isCurrent()) return;
-  await scope.close();
-  if (user) return gridApi.query({ refresh: true });
-  await gridApi.formApi.resetForm();
-  gridApi.formApi.setLatestSubmissionValues({ userName: '' });
-  await gridApi.reload({ refresh: true });
-}
-```
+`getUserFormConfig` 按 `writableFields` 过滤试点编辑字段。详情与只读内容独立展示。只回填可编辑的非掩码值。隐藏的联系方式没有回填值，可见空值在列表与详情显示「空值」。保存时逐个比较允许字段与初始输入，未改变的字段不提交。旧接口响应没有字段描述时，保留原有全量资料提交。
 
-邮箱和手机号可留空，格式校验与 IAM 保持一致，保留域名 `@nexus.invalid` 不可使用。校验失败不会写入。写入失败时弹窗保留输入并展示一次错误，确认按钮恢复后可重试。写入成功先关闭弹窗，再刷新列表。
+邮箱和手机号可留空，格式校验与 IAM 保持一致，保留域名 `@nexus.invalid` 不可使用。校验失败不会写入。写入失败时弹窗保留输入并展示一次错误。写入成功先关闭弹窗，再刷新列表。
 
-[用户 API](../../iam-admin/src/api/user/index.ts)在发出请求前再次选取允许的字段。编辑只发 `email`、`name`、`phoneNumber` 和 `userName`，新增额外发送 `password`。重置密码使用[单独的弹窗表单](../../iam-admin/src/views/users/config/password-form.ts)，`resetUserPassword(user.id, values)` 只给目标用户发送临时密码。两个表单复用字段定义，各自维护输入和错误。
+[用户 API](../../iam-admin/src/api/user/index.ts)在发出请求前再次选取允许的字段。编辑只接受 `email`、`name`、`phoneNumber` 和 `userName`，新增额外发送 `password`。重置密码使用[单独的弹窗表单](../../iam-admin/src/views/users/config/password-form.ts)，只发送临时密码。
 
 ## 角色加载失败后重试
 

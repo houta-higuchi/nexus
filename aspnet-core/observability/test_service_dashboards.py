@@ -42,14 +42,17 @@ class ServiceDashboards(unittest.TestCase):
         gateway, auth, iam = (name + suffix for name in ("nexus-iam-gateway", "nexus-auth-server", "nexus-iam-api"))
         board = boards["依赖拓扑"]
 
+        # 一次冷读目录、五次决策、三次获准的业务请求。
+        expected_calls = 1 + 5 + 3
+
         def edges():
             rows = query(api, board, "追踪样本 · HTTP 上下游", start, end)
-            return [row[1:] for row in rows if row[:3] == ["Testing", gateway, iam] and row[4] >= 5]
+            return [row[1:] for row in rows if row[:3] == ["Testing", gateway, iam] and row[4] >= expected_calls]
 
         edge, = wait_for("网关到 IAM 的代理转发", edges)
-        self.assertEqual(edge[:4], [gateway, iam, "http.proxy", 5])
+        self.assertEqual(edge[:4], [gateway, iam, "http.proxy", expected_calls])
         self.assertGreater(edge[4], 0)
-        self.assertAlmostEqual(edge[5], .2)
+        self.assertAlmostEqual(edge[5], 1 / expected_calls)
         rows = query(api, board, "追踪样本 · HTTP 上下游", start, end)
         self.assertIn([iam, auth, "http.client"], [row[1:4] for row in rows])
         samples = query(api, board, "追踪样本 · 最慢入口（秒）", start, end)

@@ -1,3 +1,6 @@
+using Nexus.File.Permissions;
+using Volo.Abp.Application.Services;
+using Volo.Abp.DependencyInjection;
 using Nexus.File.Uploads;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application;
@@ -12,6 +15,18 @@ public class NexusFileApplicationModule : AbpModule
 {
     public NexusFileApplicationModule()
     {
+    }
+
+    public override void PreConfigureServices(ServiceConfigurationContext context)
+    {
+        var services = context.Services;
+        services.AddTransient<FileEntryInterceptor>();
+        services.OnRegistered(registration =>
+        {
+            var type = registration.ImplementationType;
+            if (type.Assembly == typeof(NexusFileApplicationModule).Assembly && typeof(IApplicationService).IsAssignableFrom(type))
+                registration.Interceptors.TryAdd<FileEntryInterceptor>();
+        });
     }
 
     public override void ConfigureServices(ServiceConfigurationContext context)

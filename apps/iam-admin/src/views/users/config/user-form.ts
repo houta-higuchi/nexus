@@ -19,8 +19,8 @@ function validPhone(value: string) {
   return phone.length <= 16 && /\p{Nd}/u.test(number) && /^[\p{Nd}\s().-]+$/u.test(number);
 }
 
-export function getUserFormConfig(editing: boolean): FormConfig {
-  return {
+export function getUserFormConfig(editing: boolean, writable?: string[]): FormConfig {
+  const config: FormConfig = {
     layout: 'vertical',
     schema: [
       {
@@ -58,4 +58,6 @@ export function getUserFormConfig(editing: boolean): FormConfig {
       },
     ],
   };
+  if (editing && writable) config.schema = config.schema.filter(item => writable.includes(item.fieldName));
+  return config;
 }

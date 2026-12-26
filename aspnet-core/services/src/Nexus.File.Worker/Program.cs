@@ -1,4 +1,5 @@
 using Nexus.Observability.Extensions;
+using Nexus.HttpClients.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,6 +26,8 @@ public static class FileWorker
             throw new InvalidOperationException("Required setting ConnectionStrings:File");
         builder.Services.AddNexusObservability(builder.Configuration, builder.Environment.EnvironmentName);
         builder.ConfigureContainer(builder.Services.AddAutofacServiceProviderFactory());
+        builder.Services.AddAuthorizationClient<Nexus.File.Tasks.BatchAuthorization>(
+            "FileAuthorization", builder.Configuration["File:Authorization:Authority"]);
         await builder.Services.AddApplicationAsync<NexusFileWorkerModule>();
         configure?.Invoke(builder.Services);
         var host = builder.Build();

@@ -4,6 +4,10 @@ ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsMod
 
 本项目用 xUnit 验证 IAM 的公开行为，覆盖数据库初始化、认证中心、IAM 管理 API、网关和浏览器跨站登录。测试通过项目引用启动宿主，使用 [TestEnvironment](../../../../framework/test/Nexus.Integration.TestBase/README.md) 管理每个用例的 PostgreSQL、Redis 和 Web 宿主。测试模块引用 [Nexus.TestBase](../../../../framework/test/Nexus.TestBase/README.md) 复用配置、作用域与测试时钟。登录、迁移命令、种子和权限由本项目准备。无需启动日常开发数据库或预览服务。
 
+[临时角色测试](Roles/TemporaryRoleApiTests.cs) 使用两个 IAM API 宿主、同一可控时钟与独立 Redis。在缓存命中时观察开始点和结束点的首次决策，并验证提前撤销、重叠分配、来源和操作者。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TemporaryRoleApiTests`。
+
+[请求快照测试](Gateway/RequestSnapshotTests.cs) 在隔离 PostgreSQL、Redis、认证中心、IAM API 和真实网关上执行。测试在业务转发与服务鉴权后的公开边界插入撤权，通过实际用户查询验证提交结果。使用 `--filter 'FullyQualifiedName~RequestSnapshotTests|FullyQualifiedName~GatewayAuthorizationTests'` 验证热目录、决策次数与异常退出隔离。
+
 ## 选择测试范围
 
 在 `aspnet-core/` 下使用 .NET 10 SDK。运行集成测试前启动 Docker，确保可获取容器镜像。
@@ -36,7 +40,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~SiteSessionTests|FullyQualifiedName~CorrelationTests'
 ```
 
-[GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，网关转发到 IAM 的测试使用 Kestrel 和临时证书。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
+[GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，双向 TLS 关联场景使用 Kestrel 和临时证书，用户列表场景通过 TestServer 连接 IAM 并统计业务请求数。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
 
 ## Nacos 配置与审计清理
 
@@ -78,6 +82,7 @@ NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/tes
 | 个人设备归属、直接强制下线拒绝与事务回滚 | [DevicesTests](Sessions/DevicesTests.cs)、[DirectLogoutTests](Sessions/DirectLogoutTests.cs) |
 | Redis 故障、并发续期和站点隔离 | [GatewayTests](Gateway/GatewayTests.cs)、[TicketRenewalTests](Gateway/TicketRenewalTests.cs) |
 | 旧登录 Cookie、跨实例票据和站点密钥隔离 | [DataProtectionTests](Gateway/DataProtectionTests.cs)，无需 Docker |
+| IAM 管理入口预判、业务请求数、协议故障、直连及应用契约校验 | [GatewayAuthorizationTests](Gateway/GatewayAuthorizationTests.cs) |
 | 网关到 IAM 的双向 TLS、TraceId 与 SpanId、按响应关联值精确查询拒绝审计 | [CorrelationTests](Gateway/CorrelationTests.cs) |
 | 同一登录分别经过 IAM 和 File 的 OIDC 回调、票据互换与代理隔离 | [SiteSessionTests](Gateway/SiteSessionTests.cs) |
 | 深链、跨站免登与退出 | [BrowserFixture](Fixtures/BrowserFixture.cs)、[DeepLinkTests](Gateway/DeepLinkTests.cs)、[FileSsoTests](Gateway/FileSsoTests.cs) |
@@ -94,7 +99,7 @@ NEXUS_NACOS_WAIT_MINUTES=45 DOTNET_PROCESSOR_COUNT=1 dotnet test modules/iam/tes
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~CorrelationTests|FullyQualifiedName~SiteSessionTests|FullyQualifiedName~Only_registered_callbacks'
 ```
 
-[关联测试](Gateway/CorrelationTests.cs)在网关到 IAM API 间使用 Kestrel 双向 TLS。认证中心由 TestServer 承载，在内部会话请求上通过测试连接提供已验证的客户端证书，浏览器请求没有证书。成功与 403 路径各检查网关、代理、IAM API、两次独立的会话请求及相应的认证中心操作。检查响应关联值、审计、父子标识、服务归属及 OTLP 原始字节。
+[关联测试](Gateway/CorrelationTests.cs)在网关到 IAM API 间使用 Kestrel 双向 TLS。认证中心由 TestServer 承载，在内部会话请求上通过测试连接提供已验证的客户端证书，浏览器请求没有证书。成功与 403 路径均检查网关、目录、决策及相应的认证中心操作。拒绝时仅网关和决策端校验会话，成功时管理入口还需独立复核。检查响应关联值、审计、父子标识、服务归属及 OTLP 原始字节。
 
 [双站点测试](Gateway/SiteSessionTests.cs)核对独立的网关资源名。[授权测试](Authentication/AuthorizationTests.cs)验证登出入口返回 204、通知目标返回 503、回调不传播追踪头且令牌不进入遥测。生产证书配置见[跨服务追踪](../../../../gateways/src/Nexus.WebGateway/README.md#跨服务追踪)。
 
@@ -111,3 +116,51 @@ SigNoz 运行器在重放前记下 Unix 毫秒时间 `start`，调用 `test_iam.
 ## File Admin 文件夹传输
 
 [FileTransferTests](Gateway/FileTransferTests.cs) 复用登录夹具并在测试内装配 File API、Worker 及单独迁移的 File PostgreSQL。浏览器通过 HTTPS 同源网关向 File API 传输文件。测试环境本地证书处理仅适用于回环地址。按 [File 回归说明](../../../file/test/Nexus.File.IntegrationTests/README.md#传输进程中断与真实站点)分别运行磁盘和隔离 S3。
+
+## 首发权限清单
+
+在 `aspnet-core/` 运行。静态检查使用隔离 Python 环境，核对 [OpenAPI](../../../../../docs/iam/authorization/openapi.yaml)、[注册说明](../../../../../docs/iam/authorization/registration.md)与[商品清单](TestData/product-manifest.json)。[协议测试](Manifests/ManifestTests.cs)通过临时凭据与隔离 IAM 宿主发布，不依赖生产业务部署。
+
+```sh
+uv run --with openapi-spec-validator --with openapi-schema-validator --with pyyaml modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_contract.py
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ManifestTests|FullyQualifiedName~Architecture'
+```
+
+## 跨语言策略一致性
+
+上面的静态检查也核对[固定向量](../../../../../docs/iam/authorization/policy-vectors.json)与协议文档，验证清单、请求和响应的正反例。以下命令从 `aspnet-core/` 执行。首项为离线单元测试，第二项使用隔离 PostgreSQL、Redis、认证中心、IAM 和 WebGateway。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~PolicyVectorTests
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~PolicyConformanceTests
+```
+
+[样例读取器](Authorization/PolicyReader.cs)仅实现测试所需的单分支 Read 子集。[商品测试](Products/PolicyConformanceTests.cs)把同一份发布清单和初始化记录交给公开服务计划及本地商品执行，按可见标识和响应字段比较。不能将样例或任一测试凭据用于生产。
+
+## 跨实例授权失效
+
+[授权集成测试](Authorization/) 使用额外的独立 Redis 以及 `rabbitmq:4.2.9-management`，容器通过随机映射端口与临时凭据隔离，测试不使用外部代理。验证缓存命中、共享角色和成员撤权、应用停用、授权缓存故障、权威版本不可用、事务回滚及消息载荷。在 `aspnet-core/` 下执行以下专项。
+
+```sh
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~IntegrationTests.Authorization|FullyQualifiedName~SiteSessionTests|FullyQualifiedName~GatewayAuthorizationTests'
+```
+
+## 隔离商品服务
+
+在 aspnet-core 下执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~IntegrationTests.Products`。测试先通过 IAM 管理接口设置任职和范围，再从真实 WebGateway 发起用户请求。[ProductFixture](Fixtures/ProductFixture.cs) 只在测试中装配商品控制器、应用服务和仓储。商品记录与 IAM 数据位于独立的 PostgreSQL 容器，使用同一站点的 IAM 认证和授权。清单从实际路由和商品数据库映射发现。原 Framework 示例无需启动 IAM。
+
+[查询能力测试](Products/ProductQueryPermissionTests.cs) 通过隔离商品列表验证筛选、排序和分组统计独立授权，跨组织时按全范围校验。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProductQueryPermissionTests`。
+
+[缓存和特殊查询测试](Products/ProtectedQueryTests.cs) 通过同一网关上的两名用户验证缓存预热、预加载对象、字段与行许可撤销。用相同参数对比普通查询和受控搜索，并验证拒绝未知命令。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProtectedQueryTests`。
+
+[检索权限测试](Products/RetrievalScopeTests.cs) 通过 AuthServer 和 IAM 决策启动独立合成索引，再由真实 WebGateway 的用户请求验证候选、重排、上下文、答案、缓存和引用。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~RetrievalScopeTests`。详见[隔离检索示例](../../../../../docs/iam/authorization/integration.md#隔离检索示例)。
+
+[客户完整性测试](Products/CustomerIntegrityTests.cs) 从真实网关验证隐藏编码、跨租户同码、并发写入及不可见订单对删除的约束。并发用例让第二个请求在第一个请求保存前提交，断言一笔成功、一笔冲突。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~CustomerIntegrityTests|FullyQualifiedName~ResourcePurposeTests'`。
+
+[商品写入测试](Products/ProductWriteTests.cs) 通过同一网关和隔离数据库验证默认归属、实际提交字段、原记录与转移目的地。运行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~ProductWriteTests`。并发用例在保存前通过独立 HTTP 请求转移商品，随后从目标组织的列表读取结果。
+
+[任务身份测试](Tasks/TaskIdentityTests.cs) 在隔离 PostgreSQL、AuthServer 与 IAM API 实例上验证排队撤权、执行中撤权、发起关系、系统任务和退出清理。执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TaskIdentityTests`。
+
+## 异步导出结果
+
+在 `aspnet-core/` 执行 `dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~ExportDownloadTests|FullyQualifiedName~ProductExportTests|FullyQualifiedName~TaskIdentityTests'`。使用 [ProductExportQueue](Fixtures/ProductExportQueue.cs) 的提交和执行入口、[真实网关下载测试](Tasks/ExportDownloadTests.cs)与隔离数据库。工单场景和交付约束见[任务身份](../../../../../docs/iam/authorization/task-identity.md#异步导出)。

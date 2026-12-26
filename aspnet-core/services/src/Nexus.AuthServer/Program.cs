@@ -35,6 +35,7 @@ public static class AuthServer
             options.SetIssuer(new Uri(config["Issuer"]!))
                 .SetAuthorizationEndpointUris("connect/authorize").SetTokenEndpointUris("connect/token")
                 .SetUserInfoEndpointUris("auth/session")
+                .AllowClientCredentialsFlow()
                 .AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().RequireProofKeyForCodeExchange()
                 .DisableAccessTokenEncryption()
                 .SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(1))

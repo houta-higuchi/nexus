@@ -2,6 +2,8 @@ namespace Nexus.Iam.Users;
 
 public sealed class UserDirectoryEntry
 {
+    private readonly Guid _primaryId;
+    public Guid PrimaryId { get { return _primaryId; } }
     private readonly Guid _id;
     private readonly string _userName;
     private readonly string? _name;
@@ -16,6 +18,7 @@ public sealed class UserDirectoryEntry
     private readonly string[] _roles;
 
     public UserDirectoryEntry(
+        Guid primaryId,
         Guid id,
         string userName,
         string? name,
@@ -29,6 +32,7 @@ public sealed class UserDirectoryEntry
         bool lockoutEnabled,
         string[] roles)
     {
+        _primaryId = primaryId;
         _id = id;
         _userName = userName;
         _name = name;

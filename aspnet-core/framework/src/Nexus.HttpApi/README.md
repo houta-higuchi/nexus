@@ -35,3 +35,16 @@ Configure<AbpExceptionHttpStatusCodeOptions>(options =>
 宿主须配置默认认证方案。应用服务拒绝访问时抛出 AbpAuthorizationException，沿用认证方案的 Challenge 和 Forbid。未开始输出且未指定长度的 401、403 补充 ABP 错误体。已有协议优先。IAM 的 AdminFilter 保留裸状态、业务码和管理端 409，个人资料接口保留空 412。OAuth 与下载协议不在此组件内处理。
 
 验证见[独立 HTTP 测试](../../test/Nexus.HttpApi.Tests/README.md)及[架构检查](../../../docs/testing.md)。
+
+## 权限清单发现
+
+在宿主完成路由注册后调用 [PermissionManifest.Discover](Authorization/PermissionManifest.cs)。典型输入是模块路径前缀、模块版本、基线、功能编码到名称的字典、模块内所有实体及其已映射属性。宿主可从 EF Core 模型生成最后一项，HTTP 项目无需依赖 EF。
+
+```csharp
+var mappings = db.Model.GetEntityTypes().Select(e =>
+    (e.ClrType, e.GetProperties().Select(p => p.Name)));
+var manifest = PermissionManifest.Discover(app, "/api/app", "1.0.0", "0",
+    new Dictionary<string, string> { ["Product.View"] = "查看商品" }, mappings);
+```
+
+使用模块独占的路径段和完整模块模型。只传已标注的端点或实体会漏掉未登记项。显式控制器使用应用契约的方法声明，Minimal API 使用实际端点元数据。示例见[商品契约](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/GoodsController.cs)和[模型映射检查](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/MetadataDiscoveryTests.cs)。继承资源须按[逻辑资源声明](../Nexus.Domain.Shared/README.md#逻辑资源声明)指定关联键。发现时检查两侧属性都已映射且类型匹配，清单仅传递逻辑父资源编码。发现只生成声明，不启用访问权限。发布及身份限制见[注册说明](../../../../docs/iam/authorization/registration.md)。

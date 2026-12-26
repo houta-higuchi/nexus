@@ -66,8 +66,8 @@ internal static class LoginEndpoints
 
     internal static void Map(WebApplication app)
     {
-        app.MapGet("/auth/session", (SessionHandler handler, HttpContext ctx, string application, bool? listApps, int? page) =>
-            handler.SessionAsync(ctx, application, listApps, page));
+        app.MapGet("/auth/session", (SessionHandler handler, HttpContext ctx, string application, bool? listApps, int? page, bool? machine) =>
+            handler.SessionAsync(ctx, application, listApps, page, machine == true));
         app.MapPost("/auth/session", (SessionHandler handler, HttpContext ctx, string application) =>
             handler.LogoutAsync(ctx, application));
         app.MapGet("/auth/apps", (SessionHandler handler, HttpContext ctx, int? page) => handler.AppsAsync(ctx, page));

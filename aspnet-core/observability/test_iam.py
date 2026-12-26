@@ -133,12 +133,27 @@ class IamPlatform(unittest.TestCase):
         self.assertTrue(any(s["attributes"].get("nexus.redis.command") == "GET" and
                             s["attributes"]["nexus.redis.result"] == "success" and
                             s["duration_nano"] > 0 for s in cache))
-        proxy = one(gateway, "http.proxy", root)
-        self.assertEqual(proxy["attributes"]["http.response.status_code"], status)
-        api = one(iam, "http.server", proxy, status)
+        # 首个拒绝请求冷读目录，后续复用目录。每次重新决策，许可后才调用业务入口。
+        proxies = children(gateway, "http.proxy", root)
+        self.assertEqual(len(proxies), 1 if scenario == "outage" else 2)
+        arrivals = [one(iam, "http.server", proxy, proxy["attributes"]["http.response.status_code"])
+                    for proxy in proxies]
+        if scenario == "denied":
+            directory, = [span for span in arrivals if not children(iam, "http.client", span)]
+            self.assertEqual(directory["attributes"]["http.response.status_code"], 200)
+            arrivals.remove(directory)
+        if scenario == "allowed":
+            api, = [span for span in arrivals if children(iam, "AuditAppService.GetListAsync", span)]
+            decision, = [span for span in arrivals if span != api]
+            self.assertEqual(decision["attributes"]["http.response.status_code"], 200)
+            session(one(iam, "http.client", decision, 200))
+        else:
+            api, = arrivals
+        self.assertEqual(api["attributes"]["http.response.status_code"], status)
         summary(iam, api)
         issuer = one(iam, "http.client", api)
-        self.assertEqual(sum(s["name"] == "http.server" for s in spans), 3 if scenario == "outage" else 4)
+        servers = {"allowed": 6, "denied": 5, "outage": 3}
+        self.assertEqual(sum(s["name"] == "http.server" for s in spans), servers[scenario])
         if scenario == "outage":
             self.assertTrue(issuer["has_error"])
             self.assertFalse(children(auth, "http.server", issuer))
@@ -166,7 +181,9 @@ class IamPlatform(unittest.TestCase):
             self.assertFalse(any("AppService." in name for name in operations))
             self.assertEqual(operations.count("INSERT"), 1 if scenario == "denied" else 0)
             if scenario == "outage":
-                self.assertCountEqual(operations, ["http.server", "http.client"])
+                # 决策先查路由目录版本，再校验会话。依赖故障时没有业务调用。
+                self.assertCountEqual(operations, ["http.server", "SELECT", "http.client"])
+                one(iam, "SELECT", api)
 
 
 def request_logs(api, start, service, expected):

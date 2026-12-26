@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Nexus.AuthServer.Logout;
@@ -53,6 +54,20 @@ internal sealed class AuthorizationHandler
 
     internal async Task<IResult> ExchangeAsync(HttpContext ctx)
     {
+        var request = ctx.GetOpenIddictServerRequest()!;
+        if (request.IsClientCredentialsGrantType())
+        {
+            if (request.ClientId is not { } client || (string?)request.GetParameter("target_application") is not { Length: > 0 and <= 64 } audience
+                || request.Scope != null || request.GetAudiences().Length != 0 || request.GetResources().Length != 0
+                || await service.MachineAsync(client, audience, ctx.RequestAborted) is not { } id)
+                return Results.Forbid(authenticationSchemes: [Scheme]);
+            var machine = new ClaimsPrincipal(new ClaimsIdentity(Scheme));
+            machine.SetClaim("sub", $"machine:{id:D}").SetClaim("machine_client", client)
+                .SetResources(audience).SetPresenters(client);
+            machine.SetDestinations(c => c.Type is "sub" or "machine_client" ? ["access_token"] : []);
+            return Results.SignIn(machine, authenticationScheme: Scheme);
+        }
+
         var principal = (await ctx.AuthenticateAsync(Scheme)).Principal;
         if (principal?.GetExpirationDate() is not { } expiry || expiry <= time.GetUtcNow()
             || !await sessions.ValidateAsync(SessionClaims.Read(principal), false, ctx.RequestAborted)

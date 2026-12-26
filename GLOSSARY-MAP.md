@@ -5,6 +5,7 @@
 | 功能 | 术语表 |
 | --- | --- |
 | 统一登录与应用授权 | [GLOSSARY.md](docs/iam/login/GLOSSARY.md) |
+| 统一授权与数据权限 | [GLOSSARY.md](docs/iam/authorization/GLOSSARY.md) |
 
 ## File
 

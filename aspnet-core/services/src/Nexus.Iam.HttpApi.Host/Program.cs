@@ -1,3 +1,5 @@
+using Nexus.DataProtection.Configuration;
+using Nexus.Iam.HttpApi.Authorization;
 using Nexus.HttpClients.Requests;
 using Nexus.BackgroundWorkers.Configuration;
 using Nexus.Configuration.Nacos.Extensions;
@@ -6,6 +8,8 @@ using Nexus.Iam.HttpApi.Host.BackgroundServices;
 using Volo.Abp.AspNetCore;
 using Volo.Abp.Autofac;
 using Volo.Abp.Tracing;
+using Volo.Abp.EventBus.RabbitMq;
+using Volo.Abp.Modularity.PlugIns;
 
 namespace Nexus.Iam.HttpApi.Host;
 
@@ -23,6 +27,9 @@ public static class IamHost
         var builder = WebApplication.CreateBuilder(args);
         if (configuration != null) builder.Configuration.AddConfiguration(configuration);
         await builder.Configuration.AddNacosAsync(cancellationToken);
+        if (builder.Configuration.GetSection("Authorization:MachineExecutors").GetChildren()
+            .Any(e => e["Delegation"] != null || e["TaskApi"] != null && (e["Worker"] != null || e["Source"] != null)))
+            builder.AddNexusDataProtection("Nexus.Iam.UserTasks");
         builder.Host.UseAutofac();
         builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10), bufferResponse: true)
             .ConfigurePrimaryHttpMessageHandler(() =>
@@ -39,7 +46,14 @@ public static class IamHost
                 options.TrustOrigin(issuer, () => correlations.Get());
             });
         configure?.Invoke(builder.WebHost);
-        await builder.AddApplicationAsync<NexusIamHttpApiHostModule>();
+        var notify = builder.Configuration.GetValue<bool>("Authorization:Notifications:Enabled");
+        await builder.AddApplicationAsync<NexusIamHttpApiHostModule>(options =>
+        {
+            if (notify) options.PlugInSources.AddTypes(typeof(AbpEventBusRabbitMqModule));
+        });
+        if (notify)
+            builder.Services.AddNexusPeriodicWorker<PermissionChangeJob>(options =>
+                options.Period = TimeSpan.FromSeconds(5));
         // 监测服务先启动、后停止，覆盖清理任务的首轮执行和停机取消。
         builder.Services.AddNexusPeriodicWorker<AuditCleanupJob>(options =>
         {
@@ -50,6 +64,7 @@ public static class IamHost
         var app = builder.Build();
         await app.InitializeApplicationAsync();
         app.MapControllers();
+        app.MapGatewayDecisions();
         return app;
     }
 }

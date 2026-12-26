@@ -1,0 +1,628 @@
+openapi: 3.0.3
+info:
+  title: Nexus IAM 统一授权公开协议（评审稿）
+  version: 1.0.0-draft
+  description: |
+    面向可信发布者、网关和服务端执行组件。部署地址由环境提供，已实现范围见 registration.md。
+    每次调用验证客户端身份及允许的应用、模块和用途，主体凭据独立验证。
+    业务入口的拒绝与协议的调用失败分开处理。应用 DTO 和 IAM 管理界面 CRUD 不属于本契约。
+security:
+  - caller: []
+paths:
+  /authorization/v1/applications/{application}/modules/{module}/manifest:
+    parameters:
+      - $ref: '#/components/parameters/Application'
+      - name: module
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: publishPermissionManifest
+      summary: 发布本模块完整清单，同版同内容重放幂等
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Manifest' }
+      responses:
+        '200':
+          description: 已激活或重复提交当前版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /authorization/v1/applications/{application}/routes:
+    parameters:
+      - $ref: '#/components/parameters/Application'
+    get:
+      operationId: getPermissionRoutes
+      summary: 获取目标应用已激活的入口目录，转发地址由部署配置决定
+      responses:
+        '200':
+          description: 一致版本的路由、允许模式和操作映射
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, apis]
+                properties:
+                  revision: { type: string, minLength: 1 }
+                  apis:
+                    type: array
+                    items: { $ref: '#/components/schemas/Api' }
+        default: { $ref: '#/components/responses/Error' }
+  /authorization/v1/decisions:
+    post:
+      operationId: evaluatePermission
+      summary: 每个独立入口确认当前资格，服务阶段返回资源策略
+      parameters:
+        - name: X-Nexus-Subject-Proof
+          in: header
+          required: false
+          description: 用户或受委派主体的可验证凭据。委派请求传机器访问令牌，原用户或受保护证明另传。机器请求由网关和服务以独立执行器身份提交，此头传递目标受众的机器访问令牌。用户任务提交时传目标用户访问令牌，执行时传受保护的发起关系。系统任务只传独立机器访问令牌。禁止记录此头。
+          schema: { type: string, minLength: 1 }
+        - name: X-Nexus-Upstream-Proof
+          in: header
+          required: false
+          description: 委派时必填。源端传当前用户访问令牌，目标端传 IAM 返回的受保护证明。禁止记录。
+          schema: { type: string, minLength: 1 }
+        - name: X-Nexus-Record-Id
+          in: header
+          required: false
+          description: 单记录委派读取时必填。由源端从业务关联确定，目标端根据实际访问的记录独立绑定。
+          schema: { type: string, format: uuid }
+        - name: X-Nexus-Task-Id
+          in: header
+          required: false
+          description: 提交和启动任务时必填。服务端生成，来自受信任任务记录。
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecisionRequest' }
+      responses:
+        '200':
+          description: 仅在明确允许时返回。网关只取得准入，服务端必须验证用途完整性。
+          headers:
+            X-Nexus-Delegation-Proof:
+              description: 仅返回给受信委派源端，绑定原会话、机器、两端执行器、应用、操作、用途、版本及记录。禁止记录。
+              schema: { type: string, minLength: 1 }
+            X-Nexus-Task-Id:
+              description: 任务提交和启动的受信任任务标识
+              schema: { type: string, format: uuid }
+            X-Nexus-Task-Actor:
+              description: 任务提交和启动时验证的用户或机器标识
+              schema: { type: string, format: uuid }
+            X-Nexus-Task-Proof:
+              description: 仅在用户任务提交成功时返回，保存到受限任务记录。禁止记录或转发给外部调用方。
+              schema: { type: string, minLength: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        default: { $ref: '#/components/responses/Error' }
+  /authorization/v1/providers/{provider}/options:
+    post:
+      operationId: listPermissionOptions
+      summary: IAM 请求已登记提供者返回可委派的业务选项，由提供者实现
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: X-Nexus-Subject-Proof
+          in: header
+          required: true
+          description: 受限的管理委派凭据
+          schema: { type: string, minLength: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resource, field, limit]
+              properties:
+                resource: { type: string }
+                field: { type: string }
+                search: { type: string }
+                cursor: { type: string }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: 标识及显示名，省略 nextCursor 表示最后一页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Named' }
+                  nextCursor: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /authorization/v1/explanations:
+    post:
+      operationId: explainPermission
+      summary: 有权管理员查询当前有效权限和记录的授权来源
+      description: 本阶段按有效用户、已登记操作和具体记录解释。无业务适配或依赖不可用返回 indeterminate。仅供分析，不能用作执行许可。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExplanationInput' }
+      responses:
+        '200':
+          description: 经管理范围裁剪的解释，不能用作执行许可
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Explanation' }
+        '400': { description: 输入错误或不支持的候选版本与时点 }
+        '403': { description: 缺少解释资格或超出管理委派 }
+        '404': { description: 记录或主体不可见或不存在 }
+        default: { $ref: '#/components/responses/Error' }
+  /authorization/v1/simulations:
+    post:
+      operationId: simulatePermissionChange
+      summary: 在角色功能和共享策略保存前比较授权影响
+      description: 校验操作、委派、角色与主体的可见性。样本与结果顺序一致，仅分析，不能用于实际访问。总请求不超过 64 KiB。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SimulationInput' }
+      responses:
+        '200':
+          description: 预览基线、受影响角色和可见成员，以及逐条样本的前后解释
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Simulation' }
+        '400': { description: 请求、候选配置或样本无效 }
+        '403': { description: 缺少权限、超出委派或触发防自我提权 }
+        '404': { description: 不可见或不存在 }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    caller:
+      type: http
+      scheme: bearer
+      description: 面向协议受众的调用凭据，服务端验证发布者、执行器或管理员资格和调用用途。
+  parameters:
+    Application:
+      name: application
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+  responses:
+    Error:
+      description: 非成功响应一律不得作为许可，400 表示请求或协议无效，404 表示不可见或不存在
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+    Conflict:
+      description: 目录冲突、基线不符或本地路由版本过期，不能沿用旧许可
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+    Unauthenticated:
+      description: 凭据缺失、过期或无效
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+    Denied:
+      description: 有效身份但没有目标操作权限
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+    Unavailable:
+      description: 无法证明当前资格
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+  schemas:
+    ExplanationInput:
+      type: object
+      additionalProperties: false
+      required: [subject, application, api, operation]
+      properties:
+        subject: { type: string, format: uuid }
+        application: { type: string }
+        api: { type: string }
+        operation: { type: string }
+        organization: { type: string, format: uuid }
+        resource: { type: string }
+        record: { type: string, maxLength: 256 }
+        candidateRevision: { type: string, description: 保留字段，模拟请使用 simulations 入口并省略本字段 }
+        at: { type: string, format: date-time, description: 仅支持当前时点，本阶段省略 }
+    Explanation:
+      type: object
+      required: [outcome, reasons, revision, fields, writableFields]
+      properties:
+        outcome: { type: string, enum: [allow, deny, indeterminate] }
+        revision: { type: string }
+        fields:
+          description: 本行字段读取级别，不含原值
+          type: object
+          additionalProperties: { type: string, enum: [plain, masked, hidden] }
+        queryFields:
+          description: 仅描述本行的查询能力，实际查询须满足整个可见范围
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string, enum: [filter, sort, aggregate] }
+        writableFields:
+          type: array
+          items: { type: string }
+        reasons:
+          type: array
+          items:
+            type: object
+            required: [stage, code]
+            properties:
+              stage: { type: string }
+              code: { type: string }
+              assignment: { type: string, nullable: true, description: 可查看的角色名 }
+              source: { type: string, nullable: true, enum: [global, assignment, position, null] }
+              organization: { type: string, format: uuid, nullable: true }
+              feature: { type: string, nullable: true }
+              rule: { type: string, nullable: true, description: 预置范围或可查看的具名策略引用 }
+    SimulationInput:
+      type: object
+      additionalProperties: false
+      required: [role, application, change, samples]
+      properties:
+        role: { type: string, format: uuid }
+        application: { type: string, minLength: 1 }
+        samples:
+          description: 与候选相同的应用，空数组只查看引用和成员
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ExplanationInput' }
+        change:
+          type: object
+          required: [revision, features]
+          additionalProperties: false
+          properties:
+            revision: { type: string, description: 角色功能编辑版本 }
+            features: { type: array, items: { type: string } }
+            scopes: { type: object, additionalProperties: { type: string } }
+            reads: { type: object, additionalProperties: { type: string, enum: [hidden, masked, plain] } }
+            writes: { type: array, items: { type: string } }
+            exports: { type: array, items: { type: string } }
+            queries: { type: array, items: { type: string } }
+            machineSubjects: { type: array, items: { type: string } }
+            policy:
+              type: object
+              nullable: true
+              additionalProperties: false
+              required: [name, version, condition]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                version: { type: integer, format: int64, minimum: 0 }
+                condition:
+                  type: object
+                  description: IAM 角色编辑器的共享条件组，最多 6 层、64 个节点，按现有用途和业务选项校验。
+                  required: [type, children]
+                  additionalProperties: false
+                  properties:
+                    type: { type: string, enum: [and, or] }
+                    children: { type: array, minItems: 1, items: { type: object } }
+    Simulation:
+      type: object
+      required: [baseline, incomplete, roles, members, records]
+      properties:
+        baseline: { type: string, description: 供管理端重新比较的基线摘要，不是访问凭据 }
+        incomplete: { type: boolean, description: 存在未覆盖的成员或范围，样本不能代表所有记录 }
+        roles:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        members:
+          type: array
+          items:
+            type: object
+            required: [subject, role, source]
+            properties:
+              subject: { type: string, format: uuid }
+              role: { type: string, format: uuid }
+              organization: { type: string, format: uuid, nullable: true }
+              source: { type: string, enum: [global, assignment, position] }
+        records:
+          type: array
+          items:
+            type: object
+            required: [change, before, after]
+            properties:
+              change: { type: string, enum: [added, removed, changed, unchanged, indeterminate] }
+              before: { $ref: '#/components/schemas/Explanation' }
+              after: { $ref: '#/components/schemas/Explanation' }
+    Failure:
+      type: object
+      required: [code, correlationId]
+      properties:
+        code: { type: string }
+        correlationId: { type: string }
+    Revision:
+      type: object
+      required: [revision, moduleVersion]
+      properties:
+        revision: { type: string, minLength: 1 }
+        moduleVersion: { type: string, minLength: 1 }
+    Named:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+    Codes:
+      type: array
+      uniqueItems: true
+      items: { type: string, minLength: 1 }
+    Manifest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, moduleVersion, baseRevision, features, resources, apis]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        moduleVersion: { type: string, minLength: 1 }
+        baseRevision: { type: string, minLength: 1, description: 首次发布使用空目录版本 0 }
+        features:
+          type: array
+          items: { $ref: '#/components/schemas/Named' }
+        resources:
+          type: array
+          items: { $ref: '#/components/schemas/Resource' }
+        apis:
+          type: array
+          items: { $ref: '#/components/schemas/Api' }
+        providers: { $ref: '#/components/schemas/Codes' }
+        variables: { $ref: '#/components/schemas/Codes' }
+        masks: { $ref: '#/components/schemas/Codes' }
+        executors: { $ref: '#/components/schemas/Codes' }
+    Resource:
+      type: object
+      additionalProperties: false
+      required: [code, name, classification, fields]
+      properties:
+        code: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        classification: { type: string, enum: [controlled, shared, internal, inherited] }
+        parent: { type: string }
+        organizationField: { type: string }
+        relations: { $ref: '#/components/schemas/Codes' }
+        mandatoryBindings:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/Value' }
+        mandatory: { $ref: '#/components/schemas/Condition' }
+        fields:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, type, classification]
+            properties:
+              code: { type: string, minLength: 1 }
+              type: { type: string, enum: [id, string, decimal, integer, boolean, instant, date] }
+              classification: { type: string, enum: [ordinary, controlled, sensitive, protected] }
+              provider: { type: string }
+              sourceFields: { $ref: '#/components/schemas/Codes' }
+              mask: { type: string }
+              capabilities: { $ref: '#/components/schemas/Codes' }
+    Api:
+      type: object
+      additionalProperties: false
+      required: [code, name, operation, mode, subjects, enabled, routes, uses]
+      properties:
+        code: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        operation: { type: string, minLength: 1 }
+        mode: { type: string, enum: [public, authenticated, application, feature, service, delegated] }
+        subjects:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          items: { type: string, enum: [anonymous, user, service, external, factoryGateway, device] }
+        enabled: { type: boolean }
+        description: { type: string }
+        group: { type: string }
+        contractRef: { type: string, description: 已登记的 API 契约操作引用 }
+        requiredFeatures: { $ref: '#/components/schemas/FeatureRule' }
+        linkedFeatures: { $ref: '#/components/schemas/FeatureRule' }
+        entryKind: { type: string, enum: [http, task, internal], default: http }
+        routes:
+          type: array
+          description: HTTP 入口必须有路由，任务和进程内入口使用空数组且不可出现在网关目录
+          items:
+            type: object
+            additionalProperties: false
+            required: [method, path]
+            properties:
+              method: { type: string, enum: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS] }
+              path: { type: string, pattern: '^/' }
+              parameterTypes:
+                type: object
+                additionalProperties: { type: string, enum: [uuid, integer, segment] }
+              selector:
+                type: object
+                required: [source, name, value]
+                additionalProperties: false
+                properties:
+                  source: { type: string, enum: [path, query, json] }
+                  name: { type: string }
+                  value: { type: string }
+                  maxBytes: { type: integer, minimum: 1 }
+        uses:
+          type: array
+          items:
+            type: object
+            required: [resource, action, purpose, fieldCeiling]
+            additionalProperties: false
+            properties:
+              resource: { type: string }
+              action: { type: string }
+              purpose: { type: string }
+              contributingFeatures: { $ref: '#/components/schemas/Codes' }
+              previewOperations: { $ref: '#/components/schemas/Codes' }
+              fieldCeiling:
+                type: object
+                description: 按逻辑字段编码声明本用途可用的最大能力，未列出字段关闭所有能力
+                additionalProperties: { $ref: '#/components/schemas/FieldAccess' }
+    FeatureRule:
+      oneOf:
+        - type: string
+          minLength: 1
+        - type: object
+          required: [operator, children]
+          additionalProperties: false
+          properties:
+            operator: { type: string, enum: [and, or] }
+            children:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/FeatureRule' }
+    DecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, application, stage, api, operation, revision, mode, capabilities]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        application: { type: string, minLength: 1 }
+        stage: { type: string, enum: [gateway, service, task] }
+        api: { type: string, minLength: 1, description: 非 HTTP 任务使用预登记的受控执行入口编码 }
+        operation: { type: string, minLength: 1 }
+        revision: { type: string, minLength: 1 }
+        organization: { type: string, description: 工厂上报填入与设备台账核对后的目标工厂 UUID }
+        sourceDevice:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 仅限机器上报的服务阶段。与 organization 同时提交，填入目标台账确认的设备编号。
+        mode: { type: string, enum: [public, user, machine, delegated, onBehalfTask] }
+        capabilities: { $ref: '#/components/schemas/Codes' }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, decisionId, revision, snapshot, stage, api, operation, plans]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        decisionId: { type: string, minLength: 1 }
+        revision: { type: string, minLength: 1 }
+        snapshot: { type: string, minLength: 1, description: 本次执行的版本指纹，不能用作凭据 }
+        stage: { type: string, enum: [gateway, service, task] }
+        api: { type: string, minLength: 1 }
+        operation: { type: string, minLength: 1 }
+        organization: { type: string, format: uuid, description: 工厂上报服务决策核准的工厂 }
+        sourceDevice: { type: string, minLength: 1, maxLength: 100, description: 工厂上报服务决策核准的设备编号 }
+        previews:
+          type: array
+          description: 按登记的列表用途附加的行操作提示策略，不能充当其他操作的许可
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, plan]
+            properties:
+              operation: { type: string, minLength: 1 }
+              plan: { $ref: '#/components/schemas/Plan' }
+        plans:
+          type: array
+          items: { $ref: '#/components/schemas/Plan' }
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [resource, action, purpose, mandatory, branches, bindings]
+      properties:
+        resource: { type: string }
+        action: { type: string }
+        purpose: { type: string }
+        mandatory: { $ref: '#/components/schemas/Condition' }
+        bindings:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/Value' }
+        branches:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, condition, fields]
+            properties:
+              id: { type: string, minLength: 1 }
+              condition: { $ref: '#/components/schemas/Condition' }
+              fields:
+                type: object
+                additionalProperties: { $ref: '#/components/schemas/FieldAccess' }
+    FieldAccess:
+      type: object
+      additionalProperties: false
+      required: [read, permissions]
+      properties:
+        read: { type: string, enum: [hidden, masked, plain] }
+        mask: { type: string }
+        permissions:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [write, filter, sort, aggregate, export] }
+    Value:
+      type: object
+      additionalProperties: false
+      required: [type, values]
+      properties:
+        type: { type: string, enum: [id, string, decimal, integer, boolean, instant, date] }
+        values:
+          type: array
+          description: 按 type 解析的规范字符串，标量必须恰好一项
+          items: { type: string }
+    Condition:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: { type: string, enum: [all, none] }
+        - type: object
+          additionalProperties: false
+          required: [type, children]
+          properties:
+            type: { type: string, enum: [and, or] }
+            children:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/Condition' }
+        - type: object
+          additionalProperties: false
+          required: [type, field, operator]
+          properties:
+            type: { type: string, enum: [comparison] }
+            field: { type: string, minLength: 1 }
+            operator: { type: string, enum: [eq, ne, in, lt, le, gt, ge, isNull, isNotNull] }
+            binding: { type: string, minLength: 1 }
+        - type: object
+          additionalProperties: false
+          required: [type, name]
+          properties:
+            type: { type: string, enum: [relation] }
+            name: { type: string, minLength: 1 }
+    PermissionChanged:
+      type: object
+      additionalProperties: false
+      required: [eventId, tenant, kind, objectId, version, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        tenant: { type: string, minLength: 1 }
+        kind: { type: string, enum: [UserAuthorizationChanged, RoleChanged, OrganizationChanged, PositionChanged, ApiPermissionChanged, DataPolicyChanged] }
+        objectId: { type: string, minLength: 1 }
+        version: { type: integer, format: int64, minimum: 1 }
+        occurredAt: { type: string, format: date-time }
