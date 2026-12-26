@@ -9,6 +9,11 @@ export const pageParser = root && createPageParser({
 });
 export const pageSamples = pageParser ? [
   { fileId: 'pdf', versionId: 'v3', title: '图文手册' },
+  { fileId: 'logo', versionId: 'v3', title: '标志手册' },
+  { fileId: 'photo', versionId: 'v3', title: '设备照片手册' },
+  { fileId: 'drawing', versionId: 'v3', title: '接线图手册' },
+  { fileId: 'partial', versionId: 'v3', title: '部分扫描手册' },
+  { fileId: 'scan', versionId: 'v3', title: '纯扫描手册' },
   { fileId: 'png', versionId: 'v3', title: '扫描条 PNG' },
   { fileId: 'jpeg', versionId: 'v3', title: '扫描条 JPG' },
 ] : [];
@@ -25,7 +30,7 @@ export async function preparePageSamples() {
     const { fileId, versionId } = version;
     const bytes = files[fileId + '/' + versionId];
     if (!bytes) return;
-    const type = fileId === 'pdf' || fileId === 'private' ? 'application/pdf' : 'image/' + fileId;
+    const type = ['png', 'jpeg'].includes(fileId) ? 'image/' + fileId : 'application/pdf';
     return { ...version, bytes: Buffer.from(bytes, 'base64'), type };
   };
 }

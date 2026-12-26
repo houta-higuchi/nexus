@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { retrievalTool, type ChatRetrieval } from './retrieval.js';
-import { IndexPending } from '@nexus/knowledge-core';
+import { IndexPending, pdfCoverage } from '@nexus/knowledge-core';
 import { modelAttempts } from './attempts.js';
 import { revisedQuestion, type KnowledgeDirectory } from '@nexus/assistant-core';
 import { continueRead, type Call } from '@nexus/agent-runtime';
@@ -23,7 +23,7 @@ interface FileReads<T extends ParsedFile> {
   check: ReadWorker['check'];
   read(task: ReadTask, file: { fileId: string; versionId: string }, signal: AbortSignal): Promise<FileInput | undefined>;
   find(document: T, question: string): TextSource | undefined;
-  preview?(document: T, page: number): string | undefined;
+  preview?(document: T, page: number): string | null | undefined;
   models?: ModelReleases;
   retrieval?: ChatRetrieval;
   knowledge?: KnowledgeDirectory;
@@ -148,13 +148,17 @@ export function createFileReads<T extends ParsedFile>(options: FileReads<T>) {
         const document = await processing.get(call);
         if (!document || document.parseId !== result.text || document.versionId !== call.versionId ||
             document.fileId !== call.fileId) return { reason: 'version' };
+        const coverage = pdfCoverage(document);
+        if (coverage) evidence.noteCoverage(coverage);
         const source = options.find(document, question);
         if (source && (source.fileId !== call.fileId || source.versionId !== call.versionId ||
             source.parseId !== result.text)) return { reason: 'version' };
         const item = source ? evidence.register(call.id, source) : null;
         results.push({ id: call.id, text: JSON.stringify(item) });
       }
-      if (results.every(r => r.text === 'null')) return { reason: 'noMatch' };
+      if (results.every(r => r.text === 'null')) {
+        return evidence.hasCoverageGaps ? { draft: '[]' } : { reason: 'noMatch' };
+      }
       const binding = models.bind('inference', task.model, task.modelRevision);
       const model = createAgentModel({
         ...binding, selection: task.model, classify: () => 'Restricted', notify() {},

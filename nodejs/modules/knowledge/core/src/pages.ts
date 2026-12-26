@@ -1,11 +1,12 @@
 import { alarmCode } from './alarm.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import type { FileParser, ParsedFile } from './processing.js';
+import { UnsupportedFormat, type FileParser, type ParsedFile } from './processing.js';
 
 type Rect = [number, number, number, number];
 interface Block { text: string; method: 'ocr' | 'text'; rect?: Rect }
-interface Page { blocks: Block[]; preview: string }
+const coverageKinds = ['none', 'graphics', 'scan', 'unreliable'] as const;
+interface Page { blocks: Block[]; preview: string; coverage: typeof coverageKinds[number] }
 interface Pages extends ParsedFile {
   title: string;
   parser: string;
@@ -18,7 +19,7 @@ function validRect(rect: unknown): rect is Rect {
     rect.every(c => Number.isFinite(c) && c >= 0 && c <= 1) && rect[0] < rect[2] && rect[1] < rect[3];
 }
 
-function decode(output: string): Page[] {
+function decode(output: string, pdf: boolean): Page[] {
   const pages = JSON.parse(output);
   if (!Array.isArray(pages) || !pages.length || pages.length > 128) throw Error('页数无效');
   return pages.map(page => {
@@ -26,17 +27,22 @@ function decode(output: string): Page[] {
         typeof page.preview !== 'string' || !/^iVBOR[a-zA-Z0-9+/]+=*$/.test(page.preview)) {
       throw Error('页面无效');
     }
+    if (pdf && !coverageKinds.includes(page.coverage)) throw Error('缺少页面覆盖信息');
     const blocks = page.blocks.map((b: Block) => {
       if (!['text','ocr'].includes(b?.method) || typeof b.text !== 'string' ||
           !b.text || b.text.length > 1024 || b.text.includes('\0')) throw Error('提取结果无效');
+      if (pdf && (b.method !== 'text' || !validRect(b.rect) || page.coverage === 'scan')) {
+        throw Error('文字层无效');
+      }
       return { method: b.method, text: b.text, rect: validRect(b.rect) ? b.rect : undefined };
     });
-    return { preview: page.preview, blocks };
+    return { preview: page.preview, coverage: page.coverage, blocks };
   });
 }
 
+const revision = 'pages-pymupdf-1.26.5-pdf-text-eng-chi_sim-v2';
+
 export function createPageParser(config: { python: string; script: string; tessdata: string }): FileParser<Pages> {
-  const revision = 'pages-pymupdf-1.26.5-eng-chi_sim-v1';
   return {
     revision,
     async parse({ fileId, versionId, type, title, bytes }, signal) {
@@ -53,26 +59,51 @@ export function createPageParser(config: { python: string; script: string; tessd
         }, (error, stdout) => error ? reject(Error('页面解析失败')) : resolve(stdout));
         child.stdin!.on('error', reject).end(bytes);
       });
-      const pages = decode(output);
+      const pages = decode(output, type === 'application/pdf');
       const kind = type === 'application/pdf' ? 'page' : 'image';
+      if (kind === 'page' && !pages.some(page => page.blocks.length)) {
+        throw new UnsupportedFormat('没有可定位的文字层');
+      }
       if (kind === 'image' && pages.length !== 1) throw Error('图片解析失败');
       return { fileId, versionId, title, parser: revision, parseId, kind, pages };
     },
   };
 }
 
+export function pdfCoverage(document: ParsedFile) {
+  if (!('parser' in document) || document.parser !== revision) return;
+  const pdf = document as Pages;
+  if (pdf.kind !== 'page') return;
+  const notes = [];
+  for (const [kind, content] of [
+    ['graphics', '图片或图纸'], ['scan', '扫描页或纯图片'], ['unreliable', '定位不可靠的文字'],
+  ] as const) {
+    const pages = pdf.pages.flatMap((page, i) => page.coverage === kind ? [i + 1] : []);
+    if (pages.length) notes.push('第 ' + pages.join('、') + ' 页的' + content + '未分析');
+  }
+  if (notes.length) return pdf.title + ' · ' + pdf.versionId + ' 仅分析可定位的文字。' + notes.join('，') + '。';
+}
+
 export function pagePreview(document: Pages, page: number) {
+  if (document.pages[page - 1] && pdfCoverage(document)) return null;
   return document.pages[page - 1]?.preview;
 }
 
 export function findPageLimit(document: Pages, question: string) {
   const requested = alarmCode(question);
   if (!requested) return;
+  // 图纸与接线问题即使提到上限，也不能用无关的阈值代答。
+  if (document.kind === 'page' && /图纸|接线|照片|图片|图中|扫描页/.test(question)) return;
+  // 只有覆盖不完整的 PDF 需要限定为能独立核验的文字阈值问题。
+  if (pdfCoverage(document) &&
+      !/^(?:请问)?(?:最新)?E\d{3}(?:的?(?:温度)?(?:上限|阈值|限值)(?:是|为)?(?:多少(?:度)?|什么)?)?[?？。]?$/i
+        .test(question.replace(/\s/g, ''))) return;
   const { pages, kind, ...file } = document;
-  const matches = pages.flatMap(({ blocks }, index) => blocks.flatMap(({ method, text, rect }, i) => {
+  const matches = pages.flatMap(({ blocks, coverage }, index) => blocks.flatMap(({ method, text, rect }, i) => {
     if (method === 'text') {
+      if (!coverageKinds.includes(coverage) || coverage === 'scan' || !validRect(rect)) return [];
       if (!/^E\d{3} 上限为 \d{1,4}(?:\.\d{1,3})?℃。$/.test(text) || !text.startsWith(requested)) return [];
-    } else if (method === 'ocr') {
+    } else if (method === 'ocr' && (kind === 'image' || coverage === undefined)) {
       // 常见编号混淆只用于找到待复核区域，禁止修正原始识别内容。
       const candidate = text.toUpperCase().match(/^E[0-9OIL]{3}(?![A-Z0-9])/)?.[0];
       if (candidate?.replace(/O/g,'0').replace(/[IL]/g,'1') !== requested) return [];

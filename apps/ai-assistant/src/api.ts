@@ -119,7 +119,7 @@ export function observe(turn: Turn, changed: () => void, disconnected: (error?: 
 
 const reasons = {
   unavailable: '服务暂不可用，请稍后重试',
-  unsupported: '暂不支持此文件格式，请选择其他资料',
+  unsupported: '暂不支持此文件格式。纯扫描 PDF 无法分析，请选择有可靠文字层的版本或其他资料。',
   processing: '资料处理失败，请检查资料后重新提问',
   noMatch: '证据不足。所选资料中没有匹配的依据，请调整条件或补充相关条款、现场记录。',
   revoked: '无权继续读取',

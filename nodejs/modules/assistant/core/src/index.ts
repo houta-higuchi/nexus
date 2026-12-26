@@ -569,6 +569,7 @@ export function personalChat(
       const { locator } = result;
       if (result.source.fileId !== undefined && (locator.kind === 'page' || locator.kind === 'image')) {
         const preview = await tasks?.preview?.(result.source, locator.parseId, locator.page);
+        if (preview === null) return result;
         if (!preview) throw new ChatError(404);
         return { ...result, preview };
       }
