@@ -31,3 +31,27 @@ test('同版 PDF 可重复定位到第 32 页，图片保留原图区域和识�
     }
   }
 });
+
+test('首批 PDF 解析拒绝没有可靠文字的纯扫描件', { skip: !root && '需要本地解析进程' }, async () => {
+  const python = root + '/.venv/bin/python';
+  const parser = knowledge.createPageParser({ python, script: root + '/reader.py', tessdata: '' });
+  const bytes = execFileSync(python, ['-I', root + '/sample.py', 'scan']);
+  await assert.rejects(parser.parse({ fileId: 'file', versionId: 'v3', title: '扫描件',
+    type: 'application/pdf', bytes }, AbortSignal.timeout(15000)), knowledge.UnsupportedFormat);
+});
+
+test('首批 PDF 只有可定位的文字能成为依据，缺少覆盖信息时拒绝使用', () => {
+  const doc = {
+    fileId: 'manual', versionId: 'v3', title: '设备手册', kind: 'page', parseId: 'p',
+    pages: [{ blocks: [{ text: 'E001 上限为 75℃。', method: 'text', rect: [0, 0, 1, 1] }] }],
+  };
+  const page = doc.pages[0];
+  assert.equal(knowledge.findPageLimit(doc, 'E001'), undefined);
+  page.coverage = 'none';
+  assert.equal(knowledge.findPageLimit(doc, 'E001').excerpt, 'E001 上限为 75℃。');
+  assert.equal(knowledge.findPageLimit(doc, '图纸上 E001 上限开关接线方式？'), undefined);
+  assert.equal(knowledge.findPageLimit(doc, '最新 E001 上限？\n仅列出条款')?.excerpt, 'E001 上限为 75℃。');
+  assert.equal(knowledge.findPageLimit(doc, '请核实手册中 E001 的上限，简短回答')?.excerpt, 'E001 上限为 75℃。');
+  page.blocks[0].rect = [-1, 0, 1, 1];
+  assert.equal(knowledge.findPageLimit(doc, 'E001'), undefined);
+});

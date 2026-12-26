@@ -15,10 +15,12 @@ uv run --frozen python -m unittest -v
 
 [Knowledge Worker](../../nodejs/modules/knowledge/core/src/pages.ts)核对授权和文件版本后，使用固定解释器和脚本启动独立进程。唯一参数是 MIME 类型，标准输入为一个文件的原始字节。接受 application/pdf、image/png、image/jpeg。成功时标准输出为 JSON 页面数组，顺序即从 1 开始的物理页序，图片视作一页。失败退出码非零，不写正文和堆栈。版本、共享范围和持久化由 Node 负责。
 
-- 每页含 preview 和 blocks。preview 为实际页的 PNG 预览，以 Base64 编码，长边至多 1600 像素。每块含 text、method 和可选 rect。method 为 text 或 ocr。rect 为旋转显示后以左上角为原点的左、上、右、下四个比例值，缺省时只能定位整页。
+- 每页含 preview、blocks 和 coverage。preview 为实际页的 PNG 预览，以 Base64 编码，长边至多 1600 像素。每块含 text、method 和可选 rect。method 为 text 或 ocr。rect 为旋转显示后以左上角为原点的左、上、右、下四个比例值，缺省时只能定位整页。
+- PDF 使用文字层，拒绝 OCR 块、替换字符和无法稳定定位的文字。coverage 表示本页观察到的缺口。none 表示未检测到缺口，graphics 表示嵌图或矢量图形，scan 表示有图片但没有可用文字，unreliable 表示剔除了不可靠的文字。图形与文字异常并存时优先提示图形。这里只识别结构，不判断图意、照片类别或装饰用途。调用端验证覆盖字段与区域，整份 PDF 没有可用文字时返回 unsupported。
+- 启动脚本不接受 PDF 的 OCR 开关。独立 PNG/JPEG 和 Python 专项测试中的显式 `ocr_probe=True` 保留原隔离 OCR 验证。
 - Worker 限制输入 16 MiB、输出 16 MiB 和单进程 20 秒，取消时终止子进程。最多 128 页，每页检查嵌图累计 1600 万像素和 512 行，单行至多 1024 个字符，预览编码合计至多 12 MiB。
 - 无外发、宏执行或 URL 参数。上述上限不能保证对恶意 PDF 的内部展开和峰值内存实现硬隔离。生产接入前仍需资源隔离及依赖审查。详见[处理限制](../../docs/ai/knowledge/processing.md)。
 
 ## 隔离样本
 
-执行 `.venv/bin/python -I sample.py bundle` 可一次生成回环演示所需样本。标准输出是以 `文件标识/版本` 为键、原文件 Base64 为值的 JSON 对象。包含图文手册 PDF 的 v2、v3、v4，受限手册 PDF 的 v3 和两种图片。Worker 启动时准备样本，领取任务后仍按版本与权限取原始字节并启动上述解析进程。原有单样本命令保持可用。
+执行 `.venv/bin/python -I sample.py bundle` 可一次生成回环演示所需样本。标准输出是以 `文件标识/版本` 为键、原文件 Base64 为值的 JSON 对象。包含图文手册 PDF 的 v2、v3、v4，受限手册 PDF 的 v3、两种图片和五份 v3 合成 PDF。可单独执行 `.venv/bin/python -I sample.py drawing` 输出图纸样本，另有 logo、photo（以合成 JPEG 模拟设备照片）、partial（第 33 页为扫描页）和 scan（纯扫描）。Worker 启动时准备样本，领取任务后仍按版本与权限取原始字节并启动上述解析进程。原有单样本命令保持可用。

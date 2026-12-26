@@ -394,3 +394,60 @@ integration('重启后反馈仍含独立 Worker 的模型尝试，不保存模�
   assert.equal(trace.models[0]?.deployment, 'sample-fast');
   assert.doesNotMatch(JSON.stringify(trace.models), /75℃|E001/);
 });
+
+if (process.env.NEXUS_PAGE_READER) {
+  integration('隔离 PDF 中仅使用文字层核对 E001，附未分析的页码，引用不交付混合原页', async ({ state, start, owner }) => {
+    const { pageParser } = await import('./page-demo.mjs');
+    const { execFileSync } = await import('node:child_process');
+    const root = process.env.NEXUS_PAGE_READER;
+    state.available = true;
+    state.parser = pageParser;
+    state.find = findPageLimit;
+    state.preview = pagePreview;
+    state.content.type = 'application/pdf';
+    state.content.bytes = execFileSync(root + '/.venv/bin/python', ['-I', root + '/sample.py', 'partial']);
+    const { ask, wake, request } = await start();
+    const { runId, path } = await ask();
+    await wake(runId);
+    const turn = await request(path);
+    assert.equal(turn.state, 'Completed');
+    assert.equal(turn.segments[0].text, 'E001 上限为 75℃。');
+    assert.equal(turn.segments[1]?.kind, 'gap');
+    assert.match(turn.segments[1].text, /第 33 页.*扫描.*未分析/);
+    assert.doesNotMatch(JSON.stringify([state.model, turn, await request(path + '/events')]), /85℃|95 C|iVBOR/);
+    const route = path + '/evidence/' + turn.segments[0].citations[0].evidenceId;
+    const origin = await (await start()).request(route);
+    assert.deepEqual(origin.source, version);
+    assert.equal(origin.locator.page, 32);
+    assert.equal(origin.locator.precision, 'region');
+    assert.equal(origin.preview, undefined);
+    state.revoked.add(owner);
+    for (const target of [path, path + '/events', route]) {
+      const denied = await request(target, undefined, owner, 403);
+      assert.deepEqual(denied, { statusCode: 403 });
+    }
+    assert.deepEqual(await request('conversations?q=' + encodeURIComponent('扫描')), []);
+  });
+
+  integration('图纸问题即使提到上限也不能用文字代答或声称手册没有记载', async ({ state, start, owner }) => {
+    const { pageParser } = await import('./page-demo.mjs');
+    const { execFileSync } = await import('node:child_process');
+    const root = process.env.NEXUS_PAGE_READER;
+    state.available = true;
+    state.parser = pageParser;
+    state.find = findPageLimit;
+    state.content.type = 'application/pdf';
+    state.content.bytes = execFileSync(root + '/.venv/bin/python', ['-I', root + '/sample.py', 'drawing']);
+    const { ask, wake, request } = await start();
+    for (const question of ['图纸上 E001 上限开关接线方式？', '接线方式是什么？']) {
+      const { runId, path } = await ask(owner, question);
+      await wake(runId);
+      const turn = await request(path);
+      assert.deepEqual(state.model, []);
+      assert.equal(turn.segments.length, 1);
+      assert.equal(turn.segments[0].kind, 'gap');
+      assert.match(turn.segments[0].text, /第 32 页.*图纸未分析.*无法判断/);
+      assert.doesNotMatch(JSON.stringify([turn, await request(path + '/events')]), /没有记载|没有匹配|75℃/);
+    }
+  });
+}

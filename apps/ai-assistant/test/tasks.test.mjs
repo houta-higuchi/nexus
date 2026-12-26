@@ -406,3 +406,46 @@ test('T16 仅选 V3，断开 SSE、重启 Worker 并发布 V4 后，仍只交付
   assert.doesNotMatch(await page.locator('body').textContent(), /75℃|图文手册|事故原因/);
   assert.deepEqual(await get(active), current);
 });
+
+test('首批 PDF 的文字结论、图纸和扫描页覆盖提示与纯扫描拒绝', {
+  skip: (!process.env.NEXUS_PAGE_READER || !process.env.ASSISTANT_TEST_DB) && '需要本地解析进程与隔离 PostgreSQL',
+  timeout: 180000,
+}, async t => {
+  const { start, home, page } = await host(t, 'file-wait');
+  const cases = [
+    ['标志手册', /第 32 页.*图片或图纸未分析/],
+    ['设备照片手册', /第 32 页.*图片或图纸未分析/],
+    ['接线图手册', /第 32 页.*图纸未分析/],
+    ['部分扫描手册', /第 33 页.*扫描.*未分析/],
+    ['纯扫描手册', /纯扫描.*无法分析/],
+  ];
+  for (const [i, [name, notice]] of cases.entries()) {
+    await page.goto(home + 'bff/file-demo');
+    const file = page.getByLabel(name + ' v3');
+    assert.equal(await file.count(), 1, name);
+    await file.check();
+    await page.getByRole('button', { name: '询问 AI' }).click();
+    if (!i) await page.getByRole('button', { name: '林舟' }).click();
+    await page.getByRole('region', { name: '仅选中资料' }).getByText(name + ' · v3').waitFor();
+    await page.getByLabel('输入问题').fill('E001 温度上限是多少？');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    const reply = page.getByRole('article');
+    await reply.getByText('正在解析资料，可关闭页面').waitFor();
+    assert.deepEqual(await once(start('file-wait.mjs'), 'exit'), [0, null]);
+    await reply.getByText(notice).waitFor();
+    assert.doesNotMatch(await reply.textContent(), /85℃|95 C/);
+    const citation = reply.getByRole('button', { name: '核验引用 1' });
+    if (name === '纯扫描手册') {
+      assert.equal(await citation.count(), 0);
+      assert.doesNotMatch(await reply.textContent(), /75℃/);
+      continue;
+    }
+    assert.match(await reply.textContent(), /E001 上限为 75℃/);
+    await citation.click();
+    const reader = page.getByRole('dialog', { name: '核验原文' });
+    await reader.locator('mark').waitFor();
+    assert.match(await reader.textContent(), /v3.*第 32 页.*区域.*75℃/);
+    assert.equal(await reader.getByRole('img').count(), 0);
+    await reader.getByRole('button', { name: '关闭' }).click();
+  }
+});

@@ -26,15 +26,16 @@ def reading_order(lines: list[dict]) -> list[dict]:
     return rows
 
 
-def extract(page: pdf.Page) -> dict:
+def extract(page: pdf.Page, *, allow_ocr: bool) -> dict:
     images = page.get_image_info()
     if (sum(i["width"] * i["height"] for i in images) > 16_000_000
             or max(page.rect.width, page.rect.height) > 16_384):
         raise ValueError("oversized page")
-    use_ocr = bool(images)
+    use_ocr = allow_ocr and bool(images)
     text_page = (page.get_textpage_ocr(language="eng+chi_sim", full=False)
                  if use_ocr else page.get_textpage())
     lines = []
+    coverage = "none"
     for block in text_page.extractDICT()["blocks"]:
         for line in block.get("lines", []):
             spans = line["spans"]
@@ -44,6 +45,11 @@ def extract(page: pdf.Page) -> dict:
             box = pdf.Rect(line["bbox"])
             method = "ocr" if any(s["font"] == "GlyphLessFont" for s in spans) else "text"
             if method == "text" and any(s["alpha"] == 0 for s in spans):
+                continue
+            displayed = box * page.rotation_matrix
+            if not allow_ocr and (method == "ocr" or "\ufffd" in text or displayed.is_empty
+                                  or not page.rect.contains(displayed)):
+                coverage = "unreliable"
                 continue
             if any(item["text"] == text and abs(item["box"] & box) >= 0.7 * abs(box)
                    for item in lines):
@@ -57,16 +63,22 @@ def extract(page: pdf.Page) -> dict:
         if not rect.is_empty and page.rect.contains(rect):
             item["rect"] = [rect.x0 / page.rect.width, rect.y0 / page.rect.height,
                             rect.x1 / page.rect.width, rect.y1 / page.rect.height]
+    if not allow_ocr:
+        # Without visual analysis we cannot safely classify an image as decoration.
+        if images and not blocks:
+            coverage = "scan"
+        elif images or page.get_cdrawings():
+            coverage = "graphics"
     zoom = min(2, 1600 / max(page.rect.width, page.rect.height))
     preview = page.get_pixmap(matrix=pdf.Matrix(zoom, zoom)).tobytes("png")
-    return {"blocks": blocks, "preview": base64.b64encode(preview).decode("ascii")}
+    return {"blocks": blocks, "coverage": coverage, "preview": base64.b64encode(preview).decode("ascii")}
 
 
 MAX_INPUT = 16 * 1024**2
 MAGIC = {"application/pdf": b"%PDF-", "image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
 
 
-def parse(mime: str, data: bytes) -> list[dict]:
+def parse(mime: str, data: bytes, *, ocr_probe: bool = False) -> list[dict]:
     if mime not in MAGIC or len(data) > MAX_INPUT or not data.startswith(MAGIC[mime]):
         raise ValueError("invalid input")
     if mime != "application/pdf":
@@ -79,7 +91,7 @@ def parse(mime: str, data: bytes) -> list[dict]:
             raise ValueError("invalid document")
         pages = []
         for page in doc:
-            pages.append(extract(page))
+            pages.append(extract(page, allow_ocr=mime != "application/pdf" or ocr_probe))
             if sum(len(p["preview"]) for p in pages) > 12 * 1024**2:
                 raise ValueError("oversized preview")
         return pages

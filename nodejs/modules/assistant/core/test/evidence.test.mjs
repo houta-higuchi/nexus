@@ -114,3 +114,19 @@ test('Word 引用不登记推测页码或残缺表格位置，幻灯片必须有
     assert.throws(() => book.register('read', { ...source, locator }));
   }
 });
+
+test('连续复用文字依据时保留原覆盖限制', () => {
+  let book = new EvidenceBook('first', [file]);
+  let { evidenceId } = book.register('read', source);
+  const note = '第 33 页扫描内容未分析。';
+  book.noteCoverage(note);
+  const draft = () => JSON.stringify([{ kind: 'fact', text: source.excerpt, evidenceIds: [evidenceId] }]);
+  book.verifyForStorage(draft());
+  for (const id of ['second', 'third']) {
+    const next = new EvidenceBook(id, [file]);
+    [{ evidenceId }] = next.rebind(book, [evidenceId]);
+    const result = next.verify(draft());
+    assert.deepEqual(result.map(claim => claim.text), [source.excerpt, note]);
+    book = next;
+  }
+});
