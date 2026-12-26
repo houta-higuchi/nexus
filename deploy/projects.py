@@ -14,7 +14,7 @@ EXCLUDED = {".git", ".nitro", "node_modules", "bin", "obj", "dist", "__pycache__
 ENTRY_NAMES = {"package.json", "pyproject.toml", "setup.cfg", "requirements.txt", "Pipfile",
                "Dockerfile", "compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml",
                "main.ts"}
-TASK_EXTENSIONS = (".py", ".sh", ".bash", ".zsh", ".ps1", ".mjs", ".js", ".cjs", ".mts", ".cts")
+TASK_EXTENSIONS = (".py", ".command", ".sh", ".bash", ".zsh", ".ps1", ".mjs", ".js", ".cjs", ".mts", ".cts")
 
 
 def is_entry(path: Path) -> bool:
@@ -100,7 +100,7 @@ def inventory(root: Path) -> dict[str, Any]:
         add(path, "test")
     for path in DEVELOPMENT:
         add(path, "development")
-    for path in ("nexus", "__main__.py", "impact.py", "ci.py", "preflight.py", "bootstrap.py", "cloud.py", "cloud_host.py", "cloud_data.py", "cloud_config.py", "private_site.py", "cloud_apps.py", "cloud_monitor.py", "cloud_receive.py", "cloud_release.py", "scripts/restricted.py", "scripts/build-private.sh", "packages.py", "artifacts.py", "pack.py", "configuration.py", "projects.py", "inventory/__init__.py", "inventory/projects.py", "inventory/services.py", "topology.py"):
+    for path in ("nexus", "open-private.command", "__main__.py", "impact.py", "ci.py", "preflight.py", "bootstrap.py", "cloud.py", "cloud_host.py", "cloud_data.py", "cloud_config.py", "private_site.py", "cloud_apps.py", "cloud_monitor.py", "cloud_receive.py", "cloud_release.py", "firefox_profile.py", "scripts/restricted.py", "scripts/build-private.sh", "packages.py", "artifacts.py", "pack.py", "configuration.py", "projects.py", "inventory/__init__.py", "inventory/projects.py", "inventory/services.py", "topology.py"):
         add("deploy/" + path, "tool")
     for path in ("test_inventory.py", "test_plan.py", "test_impact.py", "test_ci.py", "test_preflight.py", "test_cloud.py", "private_browser.cjs", "test_packages.py", "ssh_pair.py", "worker_linux.py", "test_artifacts.py", "test_pack.py", "test_config.py", "Dockerfile.preflight"):
         add("deploy/tests/" + path, "test")

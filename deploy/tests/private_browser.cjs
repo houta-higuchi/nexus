@@ -1,21 +1,22 @@
 // Explicit integration check. Only against a freshly delivered private environment.
-// Credentials and vetted SPKI pins arrive on stdin and never appear in output.
+// Credentials arrive on stdin and never appear in output.
 const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const { readFileSync } = require('node:fs');
-const { chromium } = createRequire(resolve(process.argv[2], 'apps/iam-admin/package.json'))('playwright-core');
-const { user, initial, current, pins } = JSON.parse(readFileSync(0, 'utf8'));
+const { firefox } = createRequire(resolve(process.argv[2], 'apps/iam-admin/package.json'))('playwright-core');
+const { user, initial, current, ca } = JSON.parse(readFileSync(0, 'utf8'));
 const iam = 'https://iam.localhost:18443/';
 const file = 'https://file.localhost:18443/';
 let stage = 'launch';
 let browser;
 async function main() {
-  if (!user || !current || pins.length !== 3) throw Error();
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
-    '--ignore-certificate-errors-spki-list=' + pins.join(','),
-    '--disable-background-networking', '--no-proxy-server'
-  ] });
-  const context = await browser.newContext();
+  if (!user || !current || !process.argv[3]) throw Error();
+  const context = await firefox.launchPersistentContext(process.argv[3], {
+    headless: true, timeout: 180000,
+    firefoxUserPrefs: {'network.proxy.type': 0, 'network.dns.disableIPv6': true,
+                       'network.dns.localDomains': 'iam.localhost,sso.localhost,file.localhost'}
+  });
+  browser = context;
   const page = await context.newPage();
   page.setDefaultTimeout(60000);
   page.on('response', r => {
@@ -59,6 +60,35 @@ async function main() {
   const authorized = await second.evaluate(async () => (await fetch('/bff/user')).status);
   if (authorized !== 200) throw Error();
   console.log('file-sso ok');
+  stage = 'cookies';
+  const cookies = [];
+  for (const [site, url] of [['iam', iam], ['file', file]]) {
+    const cookie = (await context.cookies(url)).find(c => c.name === '__Host-Nexus.' + site + '-web');
+    if (!cookie || !cookie.httpOnly || !cookie.secure || cookie.sameSite !== 'Lax' ||
+        cookie.domain !== site + '.localhost' || cookie.path !== '/') throw Error();
+    cookies.push(cookie);
+  }
+  if (cookies[0].value === cookies[1].value) throw Error();
+  async function checkSessions(values, expected) {
+    for (const [index, cookie] of cookies.entries()) {
+      const status = await new Promise((resolveStatus, reject) => {
+        const req = require('node:https').get({
+          hostname: '127.0.0.1', port: 18443, servername: cookie.domain, ca,
+          path: '/bff/user', agent: false,
+          headers: {Host: cookie.domain + ':18443', Cookie: cookie.name + '=' + values[index].value}
+        }, res => {
+          res.resume();
+          resolveStatus(res.statusCode);
+        });
+        req.setTimeout(30000, () => req.destroy(new Error()));
+        req.on('error', reject);
+      });
+      if (status !== expected) throw Error();
+    }
+  }
+  await checkSessions(cookies, 200);
+  await checkSessions([cookies[1], cookies[0]], 401);
+  console.log('cookie isolation ok');
   stage = 'file-transfer';
   const result = await second.evaluate(async () => {
     const headers = {'X-Nexus-CSRF':'1'};
@@ -142,6 +172,8 @@ async function main() {
   console.log('worker', JSON.stringify(thumb));
   if (!(thumb.width === 48 && thumb.height === 24)) throw Error();
   stage = 'logout';
+  const beforeLogout = (await context.cookies([iam, file])).filter(c => cookies.some(x => x.name === c.name));
+  if (beforeLogout.length !== 2) throw Error();
   await second.evaluate(async () => {
     const response = await fetch('/bff/logout', {method:'POST',headers:{'X-Nexus-CSRF':'1'}});
     if (!response.ok) throw Error();
@@ -151,6 +183,9 @@ async function main() {
     console.log('after-logout', code);
     if (code !== 401) throw Error();
   }
+  stage = 'replay';
+  await checkSessions(cookies.map(c => beforeLogout.find(x => x.name === c.name)), 401);
+  console.log('old sessions rejected');
 }
 main().catch(error => {
   console.error('failed', stage, error.name);

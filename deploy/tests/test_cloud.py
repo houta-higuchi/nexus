@@ -54,6 +54,10 @@ class CloudTests(unittest.TestCase):
         from cloud_apps import ingress
         config = ingress().decode()
         self.assertIn("ssl_reject_handshake on", config)
+        self.assertEqual(config.count("client_max_body_size 32m;"), 1)
+        self.assertEqual(config.count("proxy_request_buffering off;"), 1)
+        self.assertIn("client_max_body_size 1m;", config)
+        self.assertIn("location ~ ^/api/file/", config)
         for site in ("sso", "iam", "file"):
             self.assertIn("server_name " + site + ".localhost;", config)
         self.assertIn("proxy_ssl_verify on", config)
@@ -82,6 +86,28 @@ class CloudTests(unittest.TestCase):
             self.assertNotIn("StrictHostKeyChecking=no", source)
             self.assertIsNotNone(re.search("StrictHostKeyChecking=yes", source))
 
+    def test_receive_respects_the_upload_lock(self):
+        import fcntl
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from cloud_receive import receive
+        with TemporaryDirectory() as tmp, patch("cloud_receive.ROOT", Path(tmp)):
+            folder = Path(tmp) / "releases"
+            folder.mkdir()
+            with (folder / ".receive-lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                with self.assertRaises(BlockingIOError):
+                    receive({})
+
+    def test_refuse_migration_retries_for_inconsistent_databases(self):
+        from cloud_apps import needs_migration
+        expected = ["001", "002"]
+        self.assertTrue(needs_migration([], expected, False))
+        self.assertFalse(needs_migration(["001", "002"], expected, True))
+        for history, seeded in [(["001"], True), (["003"], False), (expected, False), ([], True)]:
+            with self.assertRaises(ValueError):
+                needs_migration(history, expected, seeded)
+
     def test_wrong_signature_cannot_import_or_publish_a_candidate(self):
         import base64
         import hashlib
@@ -101,7 +127,7 @@ class CloudTests(unittest.TestCase):
             with patch("cloud_receive.ROOT", root), self.assertRaises(subprocess.CalledProcessError):
                 receive({"public": public, "source": "1"*40, "signature": base64.b64encode(b"invalid").decode(),
                          "sha": "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()})
-            self.assertEqual([archive], list(archive.parent.iterdir()))
+            self.assertEqual({archive.name, ".receive-lock"}, {p.name for p in archive.parent.iterdir()})
 
     def test_containerd_manifest_and_config_ids_must_resolve_to_same_layers(self):
         import hashlib
@@ -123,3 +149,42 @@ class CloudTests(unittest.TestCase):
             with patch("cloud_receive.run", side_effect=[inspect(layer), content, settings]):
                 with self.assertRaises(ValueError):
                     verified_images(release)
+
+    def test_staged_files_must_match_signed_release(self):
+        import json
+        import tarfile
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from cloud_receive import checksum, verify_staged
+        with TemporaryDirectory() as tmp, patch("cloud_receive.run"):
+            root = Path(tmp) / ("f" * 40)
+            root.mkdir()
+            components = {}
+            for name in ("iam-admin", "sso", "file-admin"):
+                (root / name).mkdir()
+                index = root / name / "index.html"
+                index.write_text(name)
+                bundle = root / (name + ".tar")
+                with tarfile.open(bundle, "w") as tar:
+                    tar.add(index, "index.html")
+                components[name] = checksum(bundle)
+            release = root / "release.json"
+            release.write_text(json.dumps({"source": root.name, "configs": dict.fromkeys("abcdef"),
+                                           "components": components}))
+            archive = root / "candidate.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(release, "release.json")
+            (root / "message").write_text(checksum(archive))
+            self.assertEqual(root.name, verify_staged(root)["source"])
+            for item in (release, index, bundle, archive):
+                original = item.read_bytes()
+                item.write_bytes(original + b" ")
+                with self.assertRaises(ValueError):
+                    verify_staged(root)
+                item.write_bytes(original)
+
+    def test_firefox_trust_helper_refuses_an_existing_profile(self):
+        from firefox_profile import initialize
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp, self.assertRaises(FileExistsError):
+            initialize(Path(tmp), Path(tmp) / "missing.crt")

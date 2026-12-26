@@ -1,6 +1,8 @@
 """Verify the signed transport and the loaded image IDs before allowing deployment."""
 import base64
+import fcntl
 import hashlib
+import os
 import json
 import re
 import tarfile
@@ -31,21 +33,67 @@ def verified_images(release: dict[str, Any]) -> dict[str, str]:
     return result
 
 
+def checksum(path: Path) -> str:
+    result = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(chunk)
+    return "sha256:" + result.hexdigest()
+
+
+def verify_staged(release: Path) -> dict[str, Any]:
+    run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(ROOT / "certificates/release-signing.pub"),
+        "-rawin", "-in", str(release / "message"), "-sigfile", str(release / "signature"))
+    archive = release / "candidate.tar.gz"
+    if not archive.exists():  # First installation predates the per-release hard link.
+        archive = release.parent / archive.name
+    require(not archive.is_symlink() and checksum(archive) == (release / "message").read_text())
+    with tarfile.open(archive, "r:gz") as tar:
+        data = tar.extractfile("release.json")
+        if data is None or data.read() != (release / "release.json").read_bytes():
+            raise ValueError("release metadata mismatch")
+    info: dict[str, Any] = json.loads((release / "release.json").read_bytes())
+    require(info["source"] == release.name and len(info["configs"]) == 6)
+    for site in ("sso", "iam-admin", "file-admin"):
+        bundle = release / (site + ".tar")
+        require(checksum(bundle) == info["components"][site])
+        root = release / site
+        require(root.is_dir() and not root.is_symlink())
+        expected = set()
+        with tarfile.open(bundle, "r:") as assets:
+            for entry in assets:
+                item = root / entry.name
+                require(entry.isfile() and not entry.name.startswith("/") and ".." not in Path(entry.name).parts)
+                stream = assets.extractfile(entry)
+                if stream is None or stream.read() != item.read_bytes():
+                    raise ValueError("site content mismatch")
+                expected.add(item)
+        require(all(not p.is_symlink() and (p.is_dir() or p in expected) for p in root.rglob("*")))
+    return info
+
+
 def receive(request: dict[str, Any]) -> None:
+    with (ROOT / "releases/.receive-lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        import_candidate(request)
+
+
+def import_candidate(request: dict[str, Any]) -> None:
     print("stage=signature", flush=True)
     key = ROOT / "certificates/release-signing.pub"
     fixed(key, request["public"].encode())
     folder = ROOT / "releases"
     source = request["source"]
     require(re.fullmatch("[a-f0-9]{40}", source) is not None)
+    installed = ROOT / "state/first-release"
+    require(not installed.exists() or installed.read_text() == source)
+    final = folder / source
+    if final.exists():
+        require((final / "message").read_text() == request["sha"])
     archive = folder / "candidate.tar.gz"
-    with archive.open("rb") as f:
-        checksum = hashlib.sha256()
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            checksum.update(chunk)
-        sha = checksum.hexdigest()
-    require("sha256:" + sha == request["sha"])
+    require(not archive.is_symlink() and checksum(archive) == request["sha"])
     with tempfile.TemporaryDirectory(dir=folder) as work:
+        os.link(archive, Path(work) / archive.name)
         signature = Path(work) / "signature"
         fixed(signature, base64.b64decode(request["signature"], validate=True))
         message = Path(work) / "message"
@@ -75,8 +123,7 @@ def receive(request: dict[str, Any]) -> None:
         print("stage=import", flush=True)
         run("docker", "load", "-i", str(archive))
         verified_images(release)
-        final = folder / source
-        if final.exists():
-            require((final / "message").read_text() == request["sha"])
-        else:
+        if not final.exists():
             Path(work).rename(final)
+        elif not (final / archive.name).exists():
+            os.link(archive, final / archive.name)

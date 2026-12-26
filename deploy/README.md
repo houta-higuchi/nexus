@@ -126,4 +126,20 @@ NEXUS_SOURCE="$(cat "$out/commit")" ./deploy/nexus cloud launch
 
 send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 main 增量更新、生产回退与完整备份验收。不要用这个命令覆盖已有版本。
 
-在原受信出口使用 `./deploy/nexus private-site` 建立回环通道，按 Ctrl+C 关闭。证书根位于 NEXUS_ACCESS_ROOT 下的 pems/cloud-dev/private-ca.crt。Mac 上也可用 `./deploy/nexus private-browser` 启动独立临时 Chrome 窗口，执行端先核验三站 CA、有效期和主机名，仅向该临时进程传入三个叶证书的公钥摘要，不改系统钥匙串。窗口关闭后停止隧道。地址分别为 [IAM](https://iam.localhost:18443/)、[File](https://file.localhost:18443/) 和 [SSO](https://sso.localhost:18443/)。使用受控测试数据。
+上传、验签导入和启动复核共用接收锁。新接收的归档在版本目录中保留硬链接。首发重试会对照 Git 中的迁移清单，仅空库可启动迁移，记录不完整、版本不同或必要种子表为空时停止。已有成功标记时只复核，不重复启动。执行端有本轮安装权限时，可单独复核签名包、静态目录、运行镜像、迁移及站点健康。使用实际发布的提交。
+
+```sh
+NEXUS_SOURCE=8f9e16827c72f2a6d1b347db9c3880aff84f4038 ./deploy/nexus cloud verify
+```
+
+## Mac 访问已发布的私有站点
+
+在本机原受信网络双击 [open-private.command](open-private.command)，也可以在工作树根目录运行 `./deploy/open-private.command`。脚本默认从主仓库定位接入表和密钥。只使用站点专用密钥连接，登录不需要 sudo。若 SSH 出口已变化、18443 端口被占用或主机指纹无法核对，先确认接入条件。
+
+脚本核验三个站点独立的公钥、主机名、有效期和证书链，在临时 Firefox 配置中导入主仓库 pems/cloud-dev/private-ca.crt，不修改系统钥匙串。在打开的独立窗口使用 [IAM](https://iam.localhost:18443/)、[File](https://file.localhost:18443/) 和 [SSO](https://sso.localhost:18443/)。只用于受控测试数据。使用完毕按 ⌘Q 退出该浏览器，隧道随之关闭。单独运行 `./deploy/nexus private-site` 只提供回环通道，需预设 NEXUS_ACCESS_ROOT，按 Ctrl+C 关闭。
+
+本机已准备 playwright-core 1.56.1 配套的 Firefox 1495。若浏览器缓存丢失，在 apps/iam-admin 下按锁文件恢复依赖后执行下列命令。保留其他项目已安装的浏览器版本。
+
+```sh
+PLAYWRIGHT_SKIP_BROWSER_GC=1 node node_modules/playwright-core/cli.js install firefox
+```

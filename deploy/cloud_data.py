@@ -1,6 +1,5 @@
 """Private database initialization. Only a restricted client bundle leaves A."""
 import hashlib
-import pwd
 import re
 import ipaddress
 import json
@@ -11,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from cloud_host import ROOT, directory, fixed, require, run
+from cloud_host import ROOT, directory, fixed, require, restricted_account, run
 
 SECRETS = ROOT / "secrets"
 CONFIG = ROOT / "config"
@@ -193,13 +192,7 @@ def allow_link(peer: str, keys: dict[str, str]) -> str:
     lines = "".join(relay_grant(peer, keys[str(p)], p) for p in PORTS)
     directory(home, 0o755)
     directory(home / ".ssh", 0o755)
-    try:
-        user = pwd.getpwnam(name)
-    except KeyError:
-        run("useradd", "--system", "--no-create-home", "--user-group", "--home-dir", str(home),
-            "--shell", "/bin/sh", name)
-        user = pwd.getpwnam(name)
-    require(user.pw_dir == str(home) and user.pw_uid != 0 and run("id", "-Gn", name).decode().strip() == name)
+    restricted_account(name, home)
     grants = home / ".ssh/authorized_keys"
     if grants.exists() and grants.read_text() != lines:
         previous = "".join(relay_grant(peer, keys[str(p)], p) for p in PORTS[:2])

@@ -78,6 +78,10 @@ http {
             time.sleep(2)
     else:
         raise ValueError("readiness")
+    return configure_readers()
+
+
+def configure_readers() -> dict[str, str]:
     print("stage=namespace", flush=True)
     admin = password("nacos-admin")
     token = login("nacos", admin)

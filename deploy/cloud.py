@@ -5,6 +5,7 @@ import base64
 import json
 import hashlib
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,20 @@ CLOUD
     return result.stdout
 
 
+def migrations(source: str) -> dict[str, list[str]]:
+    if not re.fullmatch("[a-f0-9]{40}", source):
+        raise InventoryError("需要完整的发布提交")
+    result = {}
+    for app in ("iam", "file"):
+        listing = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", source, "--",
+                                           f"aspnet-core/modules/{app}/src"], cwd=HERE.parent, text=True)
+        ids = sorted(re.findall(r"/Migrations/([0-9]{14}_[a-zA-Z0-9_]+)[.]cs$", listing, re.MULTILINE))
+        if not ids or len(set(ids)) != len(ids):
+            raise InventoryError("迁移清单无效")
+        result[app] = ids
+    return result
+
+
 def execute(action: str) -> dict[str, Any]:
     if action == "images":
         targets, _ = locations()
@@ -75,10 +90,14 @@ def execute(action: str) -> dict[str, Any]:
         remote(targets, "B", {"action": action, "public": public_key(keys / "B-site"),
                               "ops": public_key(keys / "B-ops")})
         return {"ok": True, "action": action}
-    if action == "launch":
+    if action in ("launch", "verify"):
         targets, keys = locations()
         images = json.loads((HERE / "inventory/cloud-images.json").read_text())
-        result = remote(targets, "B", {"action": action, "images": images, "source": os.getenv("NEXUS_SOURCE", "")})
+        source = os.getenv("NEXUS_SOURCE", "")
+        result = remote(targets, "B", {"action": action, "images": images, "source": source,
+                                       "migrations": migrations(source)})
+        if action == "verify":
+            return {"ok": True, "action": action, "source": source}
         [ca] = [s[3:] for s in result.splitlines() if s.startswith("ca=")]
         path = keys / "private-ca.crt"
         if not path.exists():

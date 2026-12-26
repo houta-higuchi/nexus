@@ -56,6 +56,17 @@ def site_grant(source: str, key: str) -> str:
     return grant("ops", source, key).replace("/usr/local/bin/nexus-ops", "/usr/bin/nc -N 127.0.0.1 18443")
 
 
+def restricted_account(name: str, home: Path) -> None:
+    try:
+        user = pwd.getpwnam(name)
+    except KeyError:
+        run("useradd", "--system", "--no-create-home", "--user-group", "--home-dir", str(home),
+            "--shell", "/bin/sh", name)
+        user = pwd.getpwnam(name)
+    require(user.pw_dir == str(home) and user.pw_shell == "/bin/sh" and user.pw_uid != 0
+            and run("id", "-Gn", name).decode().strip() == name)
+
+
 def setup(node: str, source: str, keys: dict[str, str], command: str) -> None:
     for role, key in keys.items():
         grant(role, source, key)
@@ -75,14 +86,7 @@ def setup(node: str, source: str, keys: dict[str, str], command: str) -> None:
         directory(home, 0o755)
         directory(home / ".ssh", 0o755)
         fixed(Path("/usr/local/bin") / name, command.encode(), 0o755)
-        try:
-            user = pwd.getpwnam(name)
-        except KeyError:
-            run("useradd", "--system", "--no-create-home", "--user-group", "--home-dir", str(home),
-                "--shell", "/bin/sh", name)
-            user = pwd.getpwnam(name)
-        require(user.pw_dir == str(home) and user.pw_shell == "/bin/sh" and user.pw_uid != 0
-                and run("id", "-Gn", name).decode().strip() == name)
+        restricted_account(name, home)
         file = home / ".ssh/authorized_keys"
         desired = grant(role, source, key)
         if node == "B" and role == "ops" and file.exists():
@@ -122,7 +126,7 @@ def main(request: dict[str, Any]) -> None:
             staged = file.with_suffix(".new")
             fixed(staged, expected.encode(), 0o644)
             staged.replace(file)
-    elif request["action"] == "launch" and node == "B":
+    elif request["action"] in ("launch", "verify") and node == "B":
         from cloud_apps import launch
         launch(request)
     elif request["action"] == "monitor" and node == "A":

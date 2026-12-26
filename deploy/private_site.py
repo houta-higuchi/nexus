@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cloud import locations
 from preflight import pinned_command
+from projects import InventoryError
 
 BIND = ("127.0.0.1", 18443)
 
@@ -47,8 +48,8 @@ def serve() -> None:
             master.wait(timeout=10)
 
 
-def pins(folder: Path) -> list[str]:
-    """Require normal CA, expiry and hostname validation before pinning each leaf to a disposable profile."""
+def verify_sites(folder: Path) -> None:
+    """Require normal CA, expiry and hostname validation and independent site keys."""
     import base64
     import hashlib
     import socket
@@ -67,24 +68,44 @@ def pins(folder: Path) -> list[str]:
         values.append(base64.b64encode(hashlib.sha256(spki).digest()).decode())
     if len(set(values)) != 3:
         raise ValueError("站点证书不独立")
-    return values
 
 
 def browser() -> None:
     import sys
     import time
 
+    from firefox_profile import APP
+
     _, folder = locations()
-    with tempfile.TemporaryDirectory() as profile:
-        tunnel = subprocess.Popen([sys.executable, "-I", "-B", "-S", str(Path(__file__).parent), "private-site"])
+    firefox = APP / "firefox"
+    if not firefox.is_file():
+        raise InventoryError("缺少 Playwright Firefox 1495，参见 deploy/README.md")
+    with tempfile.TemporaryDirectory() as tmp:
+        profile = Path(tmp) / "profile"
+        root = Path(__file__).resolve().parent
+        subprocess.run([sys.executable, "-I", "-B", "-S", root / "firefox_profile.py", profile,
+                        folder / "private-ca.crt"], check=True)
+        (profile / "user.js").write_text(
+            'user_pref("network.proxy.type", 0);\n'
+            'user_pref("network.dns.disableIPv6", true);\n'
+            'user_pref("network.dns.localDomains", "iam.localhost,sso.localhost,file.localhost");\n'
+            'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+            'user_pref("signon.rememberSignons", false);\n'
+            'user_pref("browser.aboutwelcome.enabled", false);\n')
+        tunnel = subprocess.Popen([sys.executable, "-I", "-B", "-S", root, "private-site"])
         try:
-            time.sleep(2)
-            if tunnel.poll() is not None:
-                raise ValueError("无法打开本地隧道")
-            approved = pins(folder)
-            subprocess.run(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                            "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
-                            "--ignore-certificate-errors-spki-list=" + ",".join(approved),
+            deadline = time.monotonic() + 20
+            while True:
+                if tunnel.poll() is not None:
+                    raise InventoryError("无法打开本地隧道，请检查 SSH 出口和 18443 端口")
+                try:
+                    verify_sites(folder)
+                    break
+                except ConnectionRefusedError:
+                    if time.monotonic() >= deadline:
+                        raise InventoryError("本地隧道未就绪") from None
+                    time.sleep(0.3)
+            subprocess.run([firefox, "-no-remote", "-profile", profile,
                             "https://iam.localhost:18443/"], check=True)
         finally:
             if tunnel.poll() is None:
