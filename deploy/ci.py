@@ -1,4 +1,5 @@
 """Execute a verification plan in a clean CI checkout. Keep credentials out of reports."""
+import hashlib
 import json
 import os
 import posixpath
@@ -87,6 +88,20 @@ def check_docs(source: str, base: str = "") -> None:
             raise InventoryError("文档链接无效 " + entry)
 
 
+def storage_tool(folder: Path) -> str:
+    archive = folder / "weed.tar.gz"
+    binary = folder / "weed"
+    url = "https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_amd64.tar.gz"
+    subprocess.run(["curl", "--proto", "=https", "-fsSL", "--max-time", "180", "--retry", "2",
+                    "-o", str(archive), url], check=True)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != "6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab":
+        raise InventoryError("SeaweedFS 4.59 摘要不符")
+    with binary.open("xb") as output:
+        subprocess.run(["tar", "-xOzf", str(archive), "weed"], stdout=output, check=True)
+    binary.chmod(0o700)
+    return str(binary)
+
+
 def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     def execute(name: str, cwd: Path, args: list[str], **env: str) -> None:
         report["stage"] = name
@@ -96,7 +111,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             with log.open("wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
                                         stdout=stream, stderr=subprocess.STDOUT)
-            if result.returncode and name != "dotnet":
+            if result.returncode and name not in {"dotnet", "storage"}:
                 lines = log.read_text(errors="replace").splitlines()
                 patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
                 errors = [line for line in lines if re.search(patterns, line)]
@@ -147,8 +162,16 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     if checks.intersection({"storage", "capacity", "monitoring"}):
         execute("fixture-build", BACKEND, ["dotnet", "build", "Nexus.slnx", "--no-restore"])
     if "storage" in checks:
-        execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"])
-        if not verify_results(BACKEND / FILE / "obj/s3-results", ["ResumableTests", "VersionTests"])["ok"]:
+        report["stage"] = "storage-tool"
+        with TemporaryDirectory() as folder_name:
+            tool = storage_tool(Path(folder_name)) if os.getenv("GITHUB_ACTIONS") == "true" else os.getenv("WEED_BIN", "weed")
+            try:
+                execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"], WEED_BIN=tool,
+                        DOTNET_PROCESSOR_COUNT="2")
+            finally:
+                report["storage"] = verify_results(BACKEND / FILE / "obj/s3-results", [
+                    "ResumableTests", "VersionTests", "Request_replay_finds_the_same_session_and_its_independent_completed_result"])
+        if not report["storage"]["ok"]:
             raise InventoryError("存储专项缺少成功证据")
     if "preview" in checks:
         if not all(os.getenv(key) for key in ("NEXUS_FILE_KK", "NEXUS_FILE_SAMPLES", "NEXUS_FILE_PORT")):

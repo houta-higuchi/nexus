@@ -37,6 +37,37 @@ class GateTests(unittest.TestCase):
             for field in ("abc", "confidential", "/private/"):
                 self.assertNotIn(field, str(result))
 
+    def test_storage_tool_rejects_changed_archive_before_unpacking(self):
+        from ci import storage_tool
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp, patch.object(subprocess, "run") as run:
+            folder = Path(tmp)
+            (folder / "weed.tar.gz").write_bytes(b"unverified archive")
+            with self.assertRaisesRegex(ValueError, "SeaweedFS"):
+                storage_tool(folder)
+            self.assertEqual(run.call_count, 1)
+            self.assertFalse((folder / "weed").exists())
+
+    def test_storage_failure_keeps_sanitized_trx_report_and_blocks_release(self):
+        import ci
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            results = root / ci.FILE / "obj/s3-results"
+            results.mkdir(parents=True)
+            (results / "failed.trx").write_text('<TestRun><UnitTestResult outcome="Failed" '
+                                                 'testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
+            report = {"executed": []}
+            def command(args, **kwargs):
+                return subprocess.CompletedProcess(args, int(args[0] == "bash"))
+            with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
+                    patch.object(subprocess, "run", side_effect=command), self.assertRaises(ValueError):
+                ci.run_checks({"storage"}, report)
+            self.assertEqual(report["storage"]["failures"][0]["test"], "Nexus.File.Tests.ResumableTests.Replay")
+            self.assertFalse(report["storage"]["ok"])
+
     def test_budget_exhausted_blocks_before_build(self):
         for credits in ("0", "-1", "unknown"):
             with self.assertRaises(ValueError):
