@@ -21,6 +21,7 @@ const viewport = useViewport();
 const suspended = ref(false);
 const ending = ref(false);
 const logoutError = ref('');
+const feedbackDenied = ref('');
 const sessions = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('nexus.assistant.session');
 let userId = '';
 const username = ref('');
@@ -151,6 +152,19 @@ function commandError(reason: unknown) {
     return;
   }
   error.value = reason instanceof HttpError ? reason.message : '无法确认命令是否受理，请重试。';
+}
+
+function historyDenied(reason: HttpError) {
+  if (reason.status === 401) {
+    leave();
+    location.replace('/');
+  } else if (conversationId.value) {
+    blocked.value = true;
+    editing.value = undefined;
+    question.value = '';
+    scope.value = { mode: 'auto' };
+    commandError(reason);
+  }
 }
 
 function refresh(delay = 0) {
@@ -287,6 +301,11 @@ function newChat() {
   input.value?.focus();
 }
 
+// 删除回执可能晚于抽屉关闭。仅清掉仍在显示的同一会话。
+function clearDeleted(id: string) {
+  if (!ending.value && !suspended.value && conversationId.value === id) newChat();
+}
+
 function chooseAssistant(id: string) {
   if (assistantId.value === id || (busy.value && !activeId.value)) return;
   if (!assistants.value.some(item => item.assistantId === id)) return;
@@ -352,9 +371,10 @@ async function load() {
       if (!assistant.value) throw new HttpError(403);
       temporary.value = view.temporary;
       turns.value = view.turns;
-      const branch = new URLSearchParams(location.search).get('branch');
+      const branch = params.get('branch');
       const target = branchFor(branch);
-      selectBranch(target ?? (activeId.value ? current.value : leaves.value.at(-1)), target && branch || undefined);
+      if (branch !== null && !target) throw new HttpError(404);
+      selectBranch(target ?? (activeId.value ? current.value : leaves.value.at(-1)), branch ?? undefined);
       if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
       if (branch && target) {
@@ -456,7 +476,7 @@ async function send() {
       intent: 'ask', scope: pinned.value ?? scope.value,
     };
     const ref = await submit(data);
-    if (ending.value) return;
+    if (ending.value || blocked.value) return;
     remember('choice.' + userId, assistantId.value);
     turns.value.push({
       ...ref, text, parentMessageId, model: data.model, scope: data.scope,
@@ -480,6 +500,11 @@ function leave() {
   assistants.value = [];
   username.value = '';
   pending = undefined;
+}
+
+function denyFeedback(reason: HttpError) {
+  leave();
+  feedbackDenied.value = reason.message;
 }
 
 async function logout() {
@@ -519,7 +544,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p v-if="ending" role="status">
+  <p v-if="feedbackDenied" role="alert">{{ feedbackDenied }} <a href="">刷新</a></p>
+  <p v-else-if="ending" role="status">
     {{ logoutError || '正在退出登录…' }}
     <button v-if="logoutError" @click="logout">重试</button>
   </p>
@@ -535,9 +561,10 @@ onUnmounted(() => {
         Nexus <small>AI 助手</small>
       </div>
       <button class="new" :disabled="(busy && !activeId) || !assistant" @click="newChat">＋ 新建会话</button>
-      <ConversationLibrary v-if="demo" :current="conversationId" @removed="newChat" />
       <TaskList v-if="viewport.mobile && demo" :state="current?.state" />
-      <section>
+      <ConversationLibrary v-if="demo && (!viewport.mobile || drawer)" :inline="viewport.mobile"
+        :current="conversationId" :clear-deleted="clearDeleted" @denied="historyDenied" />
+      <section :aria-label="viewport.mobile ? '个人设置' : undefined">
         <template v-if="viewport.mobile">
           <b>个人设置</b>
           <div class="themes" role="group" aria-label="主题">
@@ -622,7 +649,7 @@ onUnmounted(() => {
                 <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>
                 <button :disabled="busy || !!editing" @click="derive(turn, 'reanalyze')">重新分析</button>
               </div>
-              <AnswerFeedback :run-id="turn.runId" @denied="commandError" />
+              <AnswerFeedback :run-id="turn.runId" @denied="denyFeedback" />
             </template>
             <RunProgress :turn="turn" />
           </div>
