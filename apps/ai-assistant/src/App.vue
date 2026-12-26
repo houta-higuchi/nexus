@@ -11,9 +11,10 @@ import AnswerFeedback from './AnswerFeedback.vue';
 import ConversationLibrary from './ConversationLibrary.vue';
 import TaskList from './TaskList.vue';
 import AnswerBody from './components/AnswerBody.vue';
+import RunProgress from './RunProgress.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
-import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
+import { HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const viewport = useViewport();
 const suspended = ref(false);
@@ -594,8 +595,7 @@ onUnmounted(() => {
               </div>
               <AnswerFeedback :run-id="turn.runId" @denied="commandError" />
             </template>
-            <small v-if="progress(turn)" role="status">{{ progress(turn) }}</small>
-            <small v-if="turn.state === 'Cancelled'">任务已停止</small>
+            <RunProgress :turn="turn" />
           </div>
         </article>
         <div v-else-if="!blocked" class="welcome">

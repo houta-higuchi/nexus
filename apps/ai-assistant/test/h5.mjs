@@ -3,9 +3,9 @@ import { once } from 'node:events';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-export async function openAssistant(t, mode = 'controlled') {
+export async function openAssistant(t, mode = 'controlled', env = process.env) {
   const backend = fork('services/ai-api/test/demo.mjs', ['0', mode], {
-    cwd: new URL('../../../nodejs/', import.meta.url), execArgv: [],
+    env, cwd: new URL('../../../nodejs/', import.meta.url), execArgv: [],
     stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
   });
   t.after(() => backend.kill());
