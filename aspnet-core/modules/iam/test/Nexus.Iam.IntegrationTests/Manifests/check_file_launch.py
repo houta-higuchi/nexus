@@ -112,3 +112,16 @@ assert expand['uses'] == [{
     'contributingFeatures': ['FileQa.Expand'],
     'fieldCeiling': {field: {'read': 'plain', 'permissions': []} for field in ('scope', 'content')}
 }]
+
+check('ai/assistant/file-qa.json', {
+    'FileQa.Cancel': ('POST', '/api/ai/file-qa/runs/{runId}/commands', 'cancel'),
+})
+assert entries['FileQa.Cancel']['routes'][0]['selector'] == dict(source='json', name='action', value='cancel', maxBytes=65536)
+assert entries['FileQa.Cancel']['uses'][0]['fieldCeiling'] == {'commandId': {'read': 'plain', 'permissions': []}}
+
+check('ai/assistant/file-qa.json', {
+    'FileQa.Tasks': ('GET', '/api/ai/file-qa/tasks', 'tasks'),
+    'FileQa.Ack': ('POST', '/api/ai/file-qa/tasks/{runId}/ack', 'receipt'),
+})
+assert entries['FileQa.Tasks']['uses'][0]['fieldCeiling']['createdAt'] == dict(read='hidden', permissions=['sort'])
+assert entries['FileQa.Ack']['uses'][0]['fieldCeiling'] == {'unread': {'read': 'hidden', 'permissions': ['write']}}

@@ -27,7 +27,7 @@
 
 ## 装配与数据
 
-对启动存储调用 migrate 后，以最小权限运行。在 createAssistantApp 的 fileLaunches 下显式注入 answers，提供 Knowledge 的 processing.get 和 Model 的受信路由、部署、授权与发送配置。默认不启用。隔离[测试宿主](../../../nodejs/services/ai-api/test/file-launch.mjs)在兑换后用受控 prepare 向 Knowledge 的统一处理器登记已授权输入，实际从 File 取得 UTF-8 文本，保留空行。使用租户、用户、用途、策略、原版双 ID 和解析器修订隔离。未写共享索引。提问只读取已就绪结果，不从模型或用户接受候选。未就绪时停止，等待恢复另行实施。
+对启动存储调用 migrate 后，以最小权限运行。在 createAssistantApp 的 fileLaunches 下显式注入 answers，提供 Knowledge 的 processing.get 和 Model 的受信路由、部署、授权与发送配置。默认不启用。隔离[测试宿主](../../../nodejs/services/ai-api/test/file-launch.mjs)在兑换后用受控 prepare 向 Knowledge 的统一处理器登记已授权输入，实际从 File 取得 UTF-8 文本，保留空行。使用租户、用户、用途、策略、原版双 ID 和解析器修订隔离。未写共享索引。提问只读取已就绪结果，不从模型或用户接受候选。未配置后台任务时未就绪资料停止处理。启用[等待与恢复](file-jobs.md#指定文本等待与恢复)后，受支持的未就绪版本提交到同一条处理队列。
 
 每轮在当前执行登记真实调用、解析修订、原始行、内容指纹和证据。问题和最小候选均以 Restricted 进入 Model。出站前再查当前授权。部署不适用时停止，不切换到普通模型。数字、单位和证据归属一致才向用户交付结构化事实。原始陈述和未采纳证据不进入快照与回放。
 

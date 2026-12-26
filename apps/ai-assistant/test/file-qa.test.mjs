@@ -26,6 +26,7 @@ async function open(t, view) {
       launchFiles: view.launchFiles ?? [manual], turns: view.turns ?? [],
     },
   }));
+  if (view.tasks) await page.route('**/api/ai/file-qa/tasks', route => route.fulfill({ json: view.tasks }));
   await page.goto(server.resolvedUrls.local[0] + '?fileConversation=' + conversationId);
   await page.getByRole('region', { name: '仅选中资料' }).getByText('sample.txt · V3').waitFor();
   return page;
@@ -112,4 +113,42 @@ test('刷新后追问沿用原版，编辑追问保留原父消息，撤权后�
   await page.getByRole('alert').filter({ hasText: '重新选择' }).waitFor();
   assert.doesNotMatch(await page.locator('body').innerText(), /75℃|sample\.txt|事故原因/);
   assert.equal(await input.count(), 0);
+});
+
+test('恢复文件等待只显示获准的停止操作，并按原 Run 提交取消命令', async t => {
+  const waiting = { ...answer, text, scope, state: 'WaitingForTask', stage: 'parse', sequence: '1', segments: [] };
+  const view = { actions: 'FileQa.Cancel', turns: [waiting] };
+  const page = await open(t, view);
+  await page.route('**' + run, route => route.fulfill({ json: waiting }));
+  await page.route('**' + run + '/commands', route => route.fulfill({
+    status: 202, json: { commandId: crypto.randomUUID() },
+  }));
+  const stop = page.getByRole('button', { name: '停止任务' });
+  assert.ok(await stop.isVisible());
+  assert.equal(await page.getByRole('button', { name: '立即补充' }).count(), 0);
+  const [command] = await Promise.all([page.waitForRequest('**' + run + '/commands'), stop.click()]);
+  assert.equal(command.postDataJSON().action, 'cancel');
+  assert.equal(command.headers()['x-nexus-csrf'], '1');
+  view.actions = '';
+  await page.reload();
+  await page.getByText('正在解析资料，可关闭页面').waitFor();
+  assert.equal(await stop.count(), 0);
+});
+
+test('文件任务通知按服务端许可显示，已读后仍回到原文件会话', async t => {
+  const view = { actions: 'FileQa.Tasks,FileQa.Ack', turns: [{ ...snapshot, text, scope }], tasks: [
+    { runId: answer.runId, conversationId, text, state: 'Completed', unread: true, retryable: false },
+  ] };
+  const page = await open(t, view);
+  const tasks = '/api/ai/file-qa/tasks';
+  await page.route('**' + tasks + '/' + answer.runId + '/ack', route => route.fulfill({ status: 204 }));
+  const list = page.getByRole('button', { name: /我的任务/ });
+  assert.ok(await list.isVisible());
+  await list.click();
+  const dialog = page.getByRole('dialog', { name: '我的任务' });
+  await dialog.getByText('任务已完成').waitFor();
+  const back = dialog.getByText('返回会话');
+  assert.ok((await back.getAttribute('href')).startsWith('?fileConversation='));
+  const [ack] = await Promise.all([page.waitForRequest('**' + tasks + '/' + answer.runId + '/ack'), back.click()]);
+  assert.equal(ack.headers()['x-nexus-csrf'], '1');
 });

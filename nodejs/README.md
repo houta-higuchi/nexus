@@ -291,3 +291,13 @@ pnpm --filter @nexus/model-probe test
 ### 披露记录生命周期
 
 按[计量与清理](../docs/ai/assistant/file-answer.md#披露记录清理)配置独立受信任务。先执行 `pnpm --filter @nexus/ai-api build`。在可丢弃的隔离环境中将 FILE_JOBS_TEST_URL 与 ASSISTANT_TEST_DB 指向 Assistant 测试 PostgreSQL，将 NEXUS_R2_TEST_URL 指向独立 pgvector 测试库。运行 `node --test modules/assistant/core/test/disclosure*.test.mjs packages/file-access/test/retirement.test.mjs services/ai-api/test/disclosure-rebuild.test.mjs`，以及[真实 IAM 和 File 联调](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#披露记录生命周期)。索引重建仅验证重建前后计量保持，不为指定版本问答写入索引。
+
+### 指定文本等待
+
+按[后台处理说明](../docs/ai/assistant/file-jobs.md#指定文本等待与恢复)配置。仅在专用临时 PostgreSQL 设置 FILE_JOBS_TEST_URL 与 ASSISTANT_TEST_DB，在已安装 vector 扩展的专用临时 PostgreSQL 设置 FILE_WAIT_VECTOR_TEST_URL。构建 AI API 后执行以下命令。
+
+```sh
+node --test --test-concurrency=1 modules/assistant/core/test/file-*.test.mjs modules/knowledge/core/test/processing.test.mjs services/ai-api/test/file-answer-processing.test.mjs services/ai-api/test/file-job-verify.test.mjs
+```
+
+未设置相应变量时跳过对应专项。退出后恢复、两人等待与独立取消还须执行[真实服务联调](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#等待与恢复)。

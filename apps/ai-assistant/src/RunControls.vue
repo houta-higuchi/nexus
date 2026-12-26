@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { request } from './api';
 
 const labels = { steer: '补充已受理', followUp: '追问已排队', cancel: '停止请求已受理' };
-const props = defineProps<{ runId?: string; waiting?: boolean; text: string }>();
+const props = defineProps<{ fileChat?: boolean; runId?: string; waiting?: boolean; text: string }>();
 const emit = defineEmits<{ sent: [text: string]; failed: [reason: unknown] }>();
 const sending = ref(false);
 const receipt = ref('');
@@ -18,7 +18,7 @@ async function command(action: keyof typeof labels) {
   sending.value = true;
   receipt.value = '';
   try {
-    await request('/api/ai/runs/' + encodeURIComponent(runId) + '/commands', {
+    await request((props.fileChat ? '/api/ai/file-qa/runs/' : '/api/ai/runs/') + encodeURIComponent(runId) + '/commands', {
       action, text, requestId: pending.id,
     });
     pending = undefined;
@@ -35,8 +35,8 @@ async function command(action: keyof typeof labels) {
 <template>
   <small role="status">{{ receipt }}</small>
   <div v-if="runId" class="controls">
-    <button type="button" :disabled="sending || !text.trim()" @click="command('steer')">立即补充</button>
-    <button v-if="!waiting" type="button" :disabled="sending || !text.trim()" @click="command('followUp')">完成后发送</button>
+    <button v-if="!fileChat" type="button" :disabled="sending || !text.trim()" @click="command('steer')">立即补充</button>
+    <button v-if="!fileChat && !waiting" type="button" :disabled="sending || !text.trim()" @click="command('followUp')">完成后发送</button>
     <button type="button" :disabled="sending" @click="command('cancel')">停止任务</button>
   </div>
 </template>

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fileRecovery } from './file-recovery.js';
 import postgres from 'postgres';
 
 type Version = Readonly<{ fileId: string; versionId: string }>;
@@ -40,19 +41,23 @@ export function openFileJobs(url: string) {
         selection jsonb NOT NULL, cancelled boolean NOT NULL DEFAULT false,
         lease uuid, expires timestamptz, verification jsonb, results jsonb
       )`;
+      await tx`ALTER TABLE assistant.file_jobs ADD COLUMN IF NOT EXISTS answer boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS acknowledged boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS model_sent boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS cancellation uuid, ADD COLUMN IF NOT EXISTS command uuid`;
       await tx`REVOKE ALL ON assistant.file_jobs FROM PUBLIC`;
     });
   }
 
   async function pending() {
     return sql<{ taskId: string }[]>`SELECT id AS "taskId" FROM assistant.file_jobs
-      WHERE NOT cancelled AND results IS NULL AND (lease IS NULL OR expires <= now()) ORDER BY id LIMIT 100`;
+      WHERE NOT answer AND NOT cancelled AND results IS NULL AND (lease IS NULL OR expires <= now()) ORDER BY id LIMIT 100`;
   }
 
   async function cancel(taskId: string, actor: string) {
     if (!uuid(taskId) || !uuid(actor)) return false;
     const changed = await sql`UPDATE assistant.file_jobs SET cancelled=true, proof=NULL, verification=NULL, lease=NULL
-      WHERE id=${taskId} AND actor=${actor} AND results IS NULL`;
+      WHERE id=${taskId} AND actor=${actor} AND NOT answer AND results IS NULL`;
     return changed.count === 1;
   }
 
@@ -76,7 +81,7 @@ export function openFileJobs(url: string) {
     const lease = randomUUID();
     const [row] = await sql<{ actor: string; proof: string; selection: Version[] }[]>`
       UPDATE assistant.file_jobs SET lease=${lease}, expires=now()+interval '1 minute', verification=NULL
-      WHERE id=${taskId} AND NOT cancelled AND results IS NULL AND (lease IS NULL OR expires<=now())
+      WHERE id=${taskId} AND NOT cancelled AND NOT answer AND results IS NULL AND (lease IS NULL OR expires<=now())
       RETURNING actor, proof, selection`;
     if (!row) return false;
     try {
@@ -116,7 +121,7 @@ export function openFileJobs(url: string) {
   async function result(taskId: string, actor: string, check: (version: Version) => Promise<boolean>) {
     if (!uuid(taskId) || !uuid(actor)) return null;
     const [row] = await sql<{ selection: Version[]; run_id: string }[]>`SELECT selection, run_id FROM assistant.file_jobs
-      WHERE id=${taskId} AND actor=${actor} AND NOT cancelled AND results IS NOT NULL`;
+      WHERE id=${taskId} AND actor=${actor} AND NOT answer AND NOT cancelled AND results IS NOT NULL`;
     if (!row || !valid(row.selection)) return null;
     for (const version of row.selection) if (await check(version) !== true) return null;
     const [value] = await sql<{ results: string[] }[]>`SELECT results FROM assistant.file_jobs
@@ -124,5 +129,5 @@ export function openFileJobs(url: string) {
     return value ? { runId: row.run_id, results: value.results } : null;
   }
 
-  return { submit, run, verify, pending, cancel, result, migrate, close: () => sql.end() };
+  return { ...fileRecovery(sql), submit, run, verify, pending, cancel, result, migrate, close: () => sql.end() };
 }

@@ -150,3 +150,7 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 刷新后可继续追问，点击“编辑提问”另开分支，原分支可在页首切回。文件会话只发送原选择的有序文件与版本标识、问题及必要的请求和分支标识。模型选择、技能、工具、记忆、附件、原文预览和下载均未开放。运行 `node --test test/file-qa.test.mjs` 可用公开 HTTP 与 SSE 样例回归浏览器交互。真实 SSO、授权和文件交付另由 [FileAnswerBrowserTests](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FileAnswerBrowserTests.cs) 验证。
 
 启用[短摘录](../../docs/ai/assistant/file-answer.md#原文摘录)后，引用会显示服务端交付的可选原文。正文已经包含同一句时不重复显示。额度不足或原文位置不明时仍可查看获准事实与行号。
+
+### 指定文本等待
+
+隔离站点启用[后台任务](../../docs/ai/assistant/file-jobs.md#指定文本等待与恢复)后，提问时可能显示“正在解析资料，可关闭页面”。等候期间可按当前许可停止本人任务。关闭页面或退出登录后，已正式提交的任务仍按当前权限运行。重新登录回到原文件会话，在“我的任务”查看完成通知。具有确认许可时点击“返回会话”标为已读。运行 `node --test test/file-qa.test.mjs` 验证页面与 HTTP 契约。

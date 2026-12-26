@@ -123,6 +123,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         var executor = Credential("service");
         var files = module == "FileQa";
         if (files) PrepareFileGateway();
+        if (waiting) site.Settings["Authorization:FileQa:Verification:Origin"] = $"https://localhost:{verificationPort}/";
         await site.StartAsync(includeApi: true, seedReader: false, includeFile: files);
         admin = await site.NewContextAsync();
         await AuthenticateAsync(admin, "admin", site.Settings["AdminPassword"]!);
@@ -141,7 +142,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
             ? Path.Combine(AppContext.BaseDirectory, "TestData", "assistant-history.json")
             : Path.Combine(root, "docs", "ai", "assistant", application + ".json");
         var manifest = JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(manifestPath));
-        if (files) manifest = Enabled(manifest, "0", ["FileQa.Read", "FileQa.Redeem", "FileQa.Issue", .. AnswerEntries]);
+        if (files) manifest = Enabled(manifest, "0", ["FileQa.Read", "FileQa.Redeem", "FileQa.Issue", .. AnswerEntries, .. waiting ? new[] { "FileQa.VerifyTask" } : Array.Empty<string>()]);
         var catalog = $"applications/{application}/modules/{module}/manifest";
         (await publisher.PutAsJsonAsync("authorization/v1/" + catalog, manifest)).EnsureSuccessStatusCode();
         var active = await AdminAsync(catalog);
@@ -189,12 +190,13 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
                 UserName = db.Username, Password = db.Password
             }.Uri.AbsoluteUri;
         }
-        var launch = files ? await PrepareLaunchAsync(role.GetProperty("id").GetGuid()) : null;
-        if (files) revision = "r2";
+        var launch = files ? await PrepareLaunchAsync(role.GetProperty("id").GetGuid(), database!) : null;
+        if (files) revision = AssistantRevision;
         service = await StartServiceAsync(new
         {
             application, module, database, issuer = site.Settings["Issuer"], authority, credential = executor, revision, launch
         });
+        if (waiting) Assert.Equal(site.Settings["Authorization:FileQa:Verification:Origin"], service);
         if (files) await StartFileAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {

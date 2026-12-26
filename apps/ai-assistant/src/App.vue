@@ -475,7 +475,8 @@ onUnmounted(() => closeStream?.());
           </option>
         </select>
         <small v-else>仅自己可见</small>
-        <TaskList v-if="demo" :state="current?.state" />
+        <TaskList v-if="demo || (fileChat && !blocked && fileActions.includes('FileQa.Tasks'))" :state="current?.state"
+          :file-chat="fileChat" :can-ack="fileActions.includes('FileQa.Ack')" />
         <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
       </header>
       <div ref="feed" class="feed">
@@ -545,7 +546,8 @@ onUnmounted(() => closeStream?.());
           <strong>仅查询 {{ scope.latestFileId }} 最新版</strong>
           <button type="button" :disabled="busy" @click="scope = { mode: 'auto' }">取消最新版选择</button>
         </div>
-        <RunControls v-if="demo && !blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
+        <RunControls v-if="!blocked && conversationId && (demo || (fileChat && waiting && fileActions.includes('FileQa.Cancel')))"
+          :key="conversationId" :file-chat="fileChat" :run-id="activeId" :waiting="waiting" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>

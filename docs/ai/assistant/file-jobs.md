@@ -1,6 +1,6 @@
 # 指定版本后台任务
 
-[工单 06](../../../.scratch/ai-file-qa/issues/06-task-delegation.md)只开放隔离装配。在真实 SSO、IAM 和 File 上使用测试手册。普通个人会话、合成任务和旧 Worker 不能恢复这里的任务。正式问答、历史及下载入口仍按各自工单接入。
+[工单 06](../../../.scratch/ai-file-qa/issues/06-task-delegation.md)只开放隔离装配。在真实 SSO、IAM 和 File 上使用测试手册。普通个人会话、合成任务和旧 Worker 不能恢复这里的任务。指定文本等待按下文独立装配，正式问答、历史及下载入口仍按各自工单接入。
 
 ## 提交、恢复与结果
 
@@ -13,3 +13,21 @@
 ## 部署与回退
 
 按 [IAM 绑定](../../iam/authorization/file-qa-jobs.md) 和 [File 配置](../../file/authorization/file-qa-online.md) 分别配置 authority、issuer、file 的固定 HTTPS 根地址与 sourceRevision、targetRevision。站点持有 submit 和 online，任务端持有 worker 和 issue，服务各自使用独立的 clientId、secret、credential。核对端只持有 Assistant 服务执行器凭据、IAM 专机客户端标识和 Assistant 目录版本。默认关闭，不提供共享凭据或通用回退路径。回退先停提交、任务领取及委派绑定，保留未完成记录、防重状态与审计，隔离未升级节点。
+
+## 指定文本等待与恢复
+
+[工单 11](../../../.scratch/ai-file-qa/issues/11-wait-recovery.md)在[文件会话](file-answer.md)显式配置 `fileLaunches.tasks`。传入同租户的 openFileJobs 和独立 submit 凭据。先用迁移身份对启动和任务存储分别运行 migrate。未就绪问题通过 FileQa.Ask 后，IAM 按 FileQa.Run 绑定正式任务。任务号、原有序版本、受保护关系、等待状态和 Run 在 Assistant 同事务提交。按请求编号返回同一 Run。旧文件读取 Worker 与问答 Worker 各自只处理本类任务。
+
+助手应用以 `/api/ai/file-qa` 为前缀。新增用户站点 API 默认关闭，模板见 [FileQa](file-qa.json)。功能取 Assistant. 加操作编码，均限定本人 QaConversation。网关预判后服务根据本人和原版重新核对。GET 会话的 X-Nexus-Actions 控制按钮，不能替代逐次授权。
+
+| 入口 | 操作 | 用途与约束 |
+| --- | --- | --- |
+| POST /runs/{runId}/commands | FileQa.Cancel | Edit / cancel。仅接受 action=cancel 与 requestId。重复请求返回原 commandId，不能恢复已取消任务 |
+| GET /tasks | FileQa.Tasks | Read / tasks。按登记顺序倒序列出本人当前可读的文件任务。每项复核原选择，隐藏失权项，不返回正文、证据或排序字段 |
+| POST /tasks/{runId}/ack | FileQa.Ack | Edit / receipt。空请求体，只把本人已完成任务标为已读，可重复确认 |
+
+[执行器](../../../nodejs/services/ai-api/src/file-answer-worker.ts)独立装配 worker、data、issue 三类凭据。使用与站点相同的租户、助手和分享策略。通知仅投递 taskId，执行器启动时和定期以 pending 补查，逐项调用 wake。领取有时间限制的任务租约，按[任务授权](../../iam/authorization/file-qa-jobs.md)重新准入。复核全部资料后才向 Knowledge 统一处理器提交需求或复查已有任务。默认按用户隔离。只有受信策略显式返回同一共享范围才能共享同租户、原版、用途、解析修订与阶段的产物。没有机器索引许可时可用代用户资格解析，不能写入企业索引。回收同范围产物可使用 fileAnswerResource 生成的键。
+
+任务冻结在原版，与登录会话和 SSE 断开独立。解析等待显示 WaitingForTask，格式错误显示 Failed / processing，缺证返回已核验的限制说明。取消清除本任务关系和租约，其他等待者继续。模型外发前持久登记，若结果不明则以 unavailable 结束，不自动重发。核验后的证据、快照和完成状态一次提交。等待、事实片段和终态按水位回放。每个完成 Run 只有一个站内通知，已读状态跨设备保留。退出后取回结果须重新登录，历史、事件和操作重新鉴权。
+
+回退时先停新提交和执行器，保留受限等待记录、外发登记与通知。不得用旧 Worker 恢复新增任务。隔离验证命令见[集成测试](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#等待与恢复)。

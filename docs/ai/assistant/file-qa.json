@@ -70,6 +70,18 @@
     {
       "code": "FileQa.Retire",
       "name": "清理永久删除版本的披露记录"
+    },
+    {
+      "code": "Assistant.FileQa.Cancel",
+      "name": "停止本人文件问答任务"
+    },
+    {
+      "code": "Assistant.FileQa.Tasks",
+      "name": "查看本人文件问答任务"
+    },
+    {
+      "code": "Assistant.FileQa.Ack",
+      "name": "确认本人文件任务已读"
     }
   ],
   "resources": [
@@ -248,6 +260,46 @@
         },
         {
           "code": "excerpt",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "commandId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "state",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "unread",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "retryable",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "stage",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "reason",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "result",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "createdAt",
           "type": "string",
           "classification": "controlled"
         }
@@ -976,6 +1028,160 @@
             "versionId": {
               "read": "plain",
               "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Cancel",
+      "name": "停止本人文件问答任务",
+      "operation": "FileQa.Cancel",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Cancel",
+      "linkedFeatures": "Assistant.FileQa.Cancel",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/runs/{runId}/commands",
+          "parameterTypes": {
+            "runId": "segment"
+          },
+          "selector": {
+            "name": "action",
+            "value": "cancel",
+            "source": "json",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Edit",
+          "purpose": "cancel",
+          "contributingFeatures": [
+            "Assistant.FileQa.Cancel"
+          ],
+          "fieldCeiling": {
+            "commandId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Tasks",
+      "name": "查看本人文件问答任务",
+      "operation": "FileQa.Tasks",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Tasks",
+      "linkedFeatures": "Assistant.FileQa.Tasks",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/tasks"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "tasks",
+          "contributingFeatures": [
+            "Assistant.FileQa.Tasks"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "text": {
+              "read": "plain",
+              "permissions": []
+            },
+            "state": {
+              "read": "plain",
+              "permissions": []
+            },
+            "unread": {
+              "read": "plain",
+              "permissions": []
+            },
+            "retryable": {
+              "read": "plain",
+              "permissions": []
+            },
+            "stage": {
+              "read": "plain",
+              "permissions": []
+            },
+            "reason": {
+              "read": "plain",
+              "permissions": []
+            },
+            "result": {
+              "read": "plain",
+              "permissions": []
+            },
+            "createdAt": {
+              "read": "hidden",
+              "permissions": [
+                "sort"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Ack",
+      "name": "确认本人文件任务已读",
+      "operation": "FileQa.Ack",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Ack",
+      "linkedFeatures": "Assistant.FileQa.Ack",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/tasks/{runId}/ack",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Edit",
+          "purpose": "receipt",
+          "contributingFeatures": [
+            "Assistant.FileQa.Ack"
+          ],
+          "fieldCeiling": {
+            "unread": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
             }
           }
         }

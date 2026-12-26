@@ -82,7 +82,14 @@ export async function manageConversation(id: string, patch?: { title?: string; a
   else await call(path, null);
 }
 
-export async function markRead(id: string) {
+export async function markRead(id: string, fileChat = false) {
+  if (fileChat) {
+    const response = await fetch('/api/ai/file-qa/tasks/' + encodeURIComponent(id) + '/ack', {
+      method: 'POST', headers: { 'X-Nexus-CSRF': '1' },
+    });
+    if (!response.ok) throw new HttpError(response.status);
+    return;
+  }
   await call('/api/ai/tasks/' + encodeURIComponent(id) + '/ack', {});
 }
 
