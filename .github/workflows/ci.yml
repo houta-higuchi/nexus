@@ -152,6 +152,8 @@ jobs:
         working-directory: candidate
         env:
           SOURCE: ${{ needs.verify.outputs.source }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
+          GH_TOKEN: ${{ github.token }}
           DEPLOY_HOST: ${{ secrets.NEXUS_HOST }}
           DEPLOY_PORT: ${{ secrets.NEXUS_PORT }}
           HOST_KEY: ${{ secrets.NEXUS_HOST_KEY }}
@@ -174,7 +176,19 @@ jobs:
           digest="$(cut -d' ' -f1 SHA256SUMS)"
           printf 'sha256:%s' "$digest" > "$dir/message"
           sig="$(openssl pkeyutl -sign -rawin -inkey "$dir/sign" -in "$dir/message" | base64 -w0)"
-          receipt="$({ printf '%s %s %s %s\n' "$SOURCE" "$(stat -c %s delivery.tar.gz)" "$digest" "$sig"; cat delivery.tar.gz; } | "${peer[@]}" publish)"
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+          meta="$(gh api "$api" --jq '"\(.size_in_bytes) \(.digest | sub("^sha256:";""))"')"
+          [[ "$meta" =~ ^[0-9]+\ [a-f0-9]{64}$ ]]
+          url="$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+            curl -qfsS --max-time 20 --config - -o /dev/null -D - "$GITHUB_API_URL/$api/zip" |
+            awk 'tolower($1) == "location:" {sub(/\r$/, "", $2); print $2}')"
+          unset GH_TOKEN
+          [[ "$url" == https://*.blob.core.windows.net/* ]]
+          header="$SOURCE $(stat -c %s delivery.tar.gz) $digest $sig"
+          printf '%s\n%s %s\n' "$header" "$meta" "$url" | sha256sum | cut -d' ' -f1 | tr -d '\n' > "$dir/message"
+          proof="$(openssl pkeyutl -sign -rawin -inkey "$dir/sign" -in "$dir/message" | base64 -w0)"
+          receipt="$(printf 'fetch-v1\n%s\n%s\n%s %s\n' "$proof" "$header" "$meta" "$url" | "${peer[@]}" publish)"
+          unset url
           test "$receipt" = "active=$SOURCE"
           "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
           echo "Verified staging deployment of $SOURCE" >> "$GITHUB_STEP_SUMMARY"
