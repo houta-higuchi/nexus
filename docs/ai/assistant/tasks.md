@@ -4,7 +4,7 @@
 
 **正式文件问答里程碑仍为 BLOCKED。** 真实资料接入须先通过 T10，再由 T16 贯通 File Admin 选版、等待、回答、原版核验与撤权。[本轮集成记录](changes/0061-integration.md)分别列出合成回归、真实 IAM 隔离联调和评审修正。
 
-原平台 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，剩余 7 张的 16 项见下表。勾选范围以各工单 Comments 为准。工单条件、T01～T25 场景和测试执行次数分别统计。
+原平台 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。原有 143 项中已勾选 127 项。工单 32 新增两项双端回归后共 145 项，剩余 7 张的 18 项见下表。[七张 H5 专项工单](#h5-验收环境)另列。勾选范围以各工单 Comments 为准，测试执行次数单独统计。
 
 ## 隔离登录及授权
 
@@ -27,7 +27,7 @@
 | [20 等待文件](../../../.scratch/ai-assistant/issues/20-file-wait.md) | 2 / 3 | 真实服务提供隔离文本版本，等待期间不回退、不重复调用模型，完成后打开同版原文 |
 | [30 私有附件](../../../.scratch/ai-assistant/issues/30-private-attachments.md) | 0 / 3 | 接通受控创建、私有读取、下载、到期和 IAM 映射，验证跨账号隔离、跨会话复核与搜索排除。实际入口保持关闭 |
 | [31 撤权](../../../.scratch/ai-assistant/issues/31-revocation.md) | 1 / 3 | 在真实链路验证缓存预热后逐环节撤权，并检查历史、派生回答、回放、引用与原版下载 |
-| [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
+| [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 6 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4，另验电脑发问后手机接续和手机选材后电脑停止 |
 | [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结带有效期的版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
 
 [File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。现有[版本下载](../../file/upload/openapi.yaml)仍缺面向 AI 三类身份的逐版本授权与读取。17、18 阻塞真实选版与等待（20），17 阻塞真实撤权（31），32 需贯通这些链路。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
@@ -95,6 +95,8 @@
 | Phase 1 | [53 回答反馈](../../../.scratch/ai-assistant/issues/53-h5-feedback.md) | 16、49 | T27 |
 | Phase 2 | [50 引用阅读与重新生成](../../../.scratch/ai-assistant/issues/50-h5-evidence.md) | 21、29、49 | T28 |
 | Phase 2 | [54 文件与知识库选择](../../../.scratch/ai-assistant/issues/54-h5-sources.md) | 20、24、49 | T28 |
+
+[H5 集成结果](changes/0100-h5-implementation.md)按提交列出桌面 Chrome 与隔离 IAM 复验。七张专项工单的 30 项条件已勾选 9 项，缺少真实宿主或服务的场景仍为 **BLOCKED**。
 
 同一验收编号下的工单共同覆盖该项。T27 包含复制、评价和错误反馈，须在 Phase 1 验收。[32 双端回归](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md)依赖 31、50、51、52、54，验证 T16。Phase 3～5 回归受影响的双端能力。
 
