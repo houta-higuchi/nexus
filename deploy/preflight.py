@@ -9,8 +9,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+from pack import RUNTIME_INDEX
 from projects import InventoryError
 from packages import PROBE_PACKAGES, compare_packages
+
+HAPROXY_INDEX = "b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62"
 
 PROBE = r"""
 set -eu
@@ -20,42 +23,105 @@ export LC_ALL=C
 echo ubuntu="$VERSION_ID"
 echo arch="$(dpkg --print-architecture)"
 echo cpu="$(nproc)"
-awk '/MemAvailable:/ {print "memoryMB=" int($2/1024)}' /proc/meminfo
+awk '/MemTotal:/ {print "totalMB=" int($2/1024)} /MemAvailable:/ {print "memoryMB=" int($2/1024)}' /proc/meminfo
 echo epoch="$(date +%s)"
 echo kernel="$(uname -r)"
+if [ -d /run/systemd/system ]; then
+    if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then
+        echo timeSync=1
+    else
+        echo timeSync=0
+    fi
+fi
 if [ "$(id -u)" = 0 ] || sudo -n -l /usr/bin/apt-get >/dev/null 2>&1; then echo sudo=1; else echo sudo=0; fi
 disk=/
 for dir in /opt /opt/nexus /opt/nexus/data; do if [ -d "$dir" ]; then disk=$dir; fi; done
 df -Pm "$disk" | awk 'END {print "freeMB=" $4}'
-for dir in / /opt /var/lib/docker /opt/nexus /opt/nexus/backups /opt/nexus/data; do
+for dir in / /opt /var /var/lib /var/lib/docker /var/lib/containerd /opt/nexus /opt/nexus/backups /opt/nexus/data; do
   if [ -d "$dir" ]; then df -Pm "$dir" | awk -v d="$dir" 'END {print "mount=" d " " $6 " " $4}'; fi
 done
-if [ ! -e /opt/nexus ] || { [ -d /opt/nexus ] && [ ! -L /opt/nexus ] && [ -r /opt/nexus ] &&
-    [ -z "$(ls -A /opt/nexus)" ]; }; then echo known=1; else echo known=0; fi
+if { [ ! -e /opt/nexus ] && [ ! -L /opt/nexus ]; } || { [ -d /opt/nexus ] && [ ! -L /opt/nexus ] && [ -r /opt/nexus ] &&
+    entries=$(ls -A /opt/nexus) && [ -z "$entries" ]; }; then echo known=1; else echo known=0; fi
 awk '$4=="0A" {split($2,a,":");print "port=" a[2]}' /proc/net/tcp /proc/net/tcp6
 ip -4 route get "$1" 2>/dev/null | grep -q " src $2 " && echo route=1 || echo route=0
-timeout 5 getent hosts archive.ubuntu.com >/dev/null && echo dns=1 || echo dns=0
+# Prefer the configured Ubuntu archive over an unrelated public endpoint.
+mirror=archive.ubuntu.com
+uri=https://archive.ubuntu.com/ubuntu
+case "${VERSION_CODENAME:-}" in
+    jammy|noble|resolute)
+        candidate=$(apt-get indextargets --format '$(REPO_URI) $(CODENAME) $(TRUSTED)' 2>/dev/null |
+            awk -v suite="$VERSION_CODENAME" '$2==suite && $3=="yes" {print $1; exit}')
+        case "${candidate%/}" in
+            http://mirrors.tencentyun.com/ubuntu|https://mirrors.tencentyun.com/ubuntu)
+                mirror=mirrors.tencentyun.com
+                uri=${candidate%/}
+                echo archive=tencent ;;
+            http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu)
+                uri=${candidate%/}
+                echo archive=ubuntu ;;
+            *) echo archive=unconfirmed ;;
+        esac ;;
+esac
+timeout 5 getent hosts "$mirror" >/dev/null && echo dns=1 || echo dns=0
 connect() {
-    timeout 5 bash -c 'exec 3<>/dev/tcp/$1/443' _ "$1" 2>/dev/null && echo 1 || echo 0
+    timeout 4 bash -c 'exec 3<>/dev/tcp/$1/$2' _ "$1" "$2" 2>/dev/null && echo 1 || echo 0
 }
-echo apt="$(connect archive.ubuntu.com)"
-echo registry="$(connect registry-1.docker.io)"
-echo ghcr="$(connect ghcr.io)"
+case "$uri" in http:*) port=80 ;; *) port=443 ;; esac
+echo apt="$(connect "$mirror" "$port")"
+echo registry="$(connect registry-1.docker.io 443)"
+echo ghcr="$(connect ghcr.io 443)"
+if command -v curl >/dev/null; then
+    http_status() {
+        curl -q --connect-timeout 3 --max-time 5 -s -o /dev/null -w '%{http_code}' "$1" || :
+    }
+    echo registryHttp="$(http_status https://registry-1.docker.io/v2/)"
+    echo ghcrHttp="$(http_status https://ghcr.io/v2/)"
+    if [ "$mirror" = mirrors.tencentyun.com ]; then
+        result=$(curl -q --connect-timeout 4 --max-time 10 -fs \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+            https://mirror.ccs.tencentyun.com/v2/library/haproxy/manifests/sha256:@HAPROXY@ | sha256sum)
+        [ "${result%% *}" = "@HAPROXY@" ] && echo mirrorVerified=1 || echo mirrorVerified=0
+    fi
+    if command -v gpgv >/dev/null && [ -r /usr/share/keyrings/ubuntu-archive-keyring.gpg ]; then
+        if curl -q --connect-timeout 3 --max-time 7 -fs "$uri/dists/$VERSION_CODENAME/InRelease" |
+            gpgv --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg - >/dev/null 2>&1; then
+            echo aptSigned=1
+        else
+            echo aptSigned=0
+        fi
+    fi
+    manifest=$(curl -q --connect-timeout 4 --max-time 10 -fs \
+        https://mcr.microsoft.com/v2/dotnet/aspnet/manifests/sha256:@INDEX@ | sha256sum)
+    [ "${manifest%% *}" = "@INDEX@" ] && echo mcr=1 || echo mcr=0
+fi
 if [ -r /var/cache/nexus/bundle.json ]; then echo offline=1; else echo offline=0; fi
 for pkg in @PACKAGES@; do
   dpkg-query -W -f='pkg=${Package} ${db:Status-Status} ${Version}\n' "$pkg" 2>/dev/null || :
 done
-""".replace("@PACKAGES@", " ".join(PROBE_PACKAGES))
+""".replace("@INDEX@", RUNTIME_INDEX).replace("@HAPROXY@", HAPROXY_INDEX).replace(
+    "@PACKAGES@", " ".join(PROBE_PACKAGES))
+
+
+def registry_path(data: dict[str, Any]) -> str:
+    if data["registry"] and data.get("registryHttp") in (200, 401):
+        return "docker-hub"
+    if data.get("archive") == "tencent" and data.get("mirrorVerified") == 1:
+        return "tencent-mirror"
+    return "unavailable"
 
 
 def assess(data: dict[str, Any], ports: set[int], now: int) -> list[str]:
     checks = {
-        "permission": data["sudo"], "ubuntu": data["ubuntu"] in ("22.04", "24.04"),
+        "permission": data["sudo"], "ubuntu": data["ubuntu"] in ("22.04", "24.04", "26.04"),
         "architecture": data["arch"] in ("amd64", "arm64"), "clock": abs(now - data["epoch"]) < 120,
-        "memory": data["memoryMB"] >= 1024, "disk": data["freeMB"] >= 10240,
+        "memory": data["memoryMB"] >= 1024, "disk": data["freeMB"] >= 10240 and all(
+            item["freeMB"] >= 10240 for item in data.get("mounts", {}).values()),
         "port": not ports.intersection(data["occupied"]), "unknown-data": data["known"],
-        "private-route": data["route"], "dns": data["dns"], "packages": data["apt"],
-        "registry": data["registry"], "ghcr": data["ghcr"],
+        "private-route": data["route"], "dns": data["dns"],
+        "packages": data["apt"] and data.get("archive") in ("ubuntu", "tencent"),
+        "registry": registry_path(data) != "unavailable",
+        "ghcr": data["ghcr"] and data.get("ghcrHttp") in (200, 401),
+        "time-sync": data.get("timeSync", 1), "apt-signature": data.get("aptSigned") == 1,
     }
     return [name for name, ok in checks.items() if not ok]
 
@@ -65,8 +131,11 @@ def parse_probe(raw: str) -> dict[str, Any]:
     for line in raw.splitlines():
         key, _, value = line.partition("=")
         if key in ("sudo", "cpu", "memoryMB", "epoch", "freeMB", "known", "route", "dns",
-                   "apt", "registry", "ghcr", "offline"):
+                   "apt", "registry", "ghcr", "offline", "totalMB", "timeSync", "aptSigned", "mcr",
+                   "registryHttp", "ghcrHttp", "mirrorVerified"):
             data[key] = int(value)
+        elif key == "archive" and value in ("tencent", "ubuntu", "unconfirmed"):
+            data[key] = value
         elif key == "port":
             data["occupied"].append(int(value, 16))
         elif key == "pkg" and re.fullmatch(r"[a-z0-9.-]+ installed [a-zA-Z0-9.+:~_-]+", value):
@@ -150,7 +219,7 @@ def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
             "-oIdentityAgent=none", "-oStrictHostKeyChecking=yes", "-oGlobalKnownHostsFile=/dev/null",
             "-oUserKnownHostsFile=" + known.name, "-oUpdateHostKeys=no", "-oClearAllForwardings=yes",
             "-oConnectTimeout=8", "-p", str(port), "-i", str(key), user + "@" + host,
-            "sh", "-s", "--", peer, local], input=PROBE, text=True, capture_output=True, timeout=45)
+            "sh", "-s", "--", peer, local], input=PROBE, text=True, capture_output=True, timeout=65)
     if result.returncode:
         raise InventoryError("授权失败或基础探测未完成")
     return parse_probe(result.stdout)
@@ -169,6 +238,7 @@ def preflight(targets: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
             if any(row["action"] == "conflict" for row in packages.values()):
                 errors.append("package-conflict")
             reports[node] = {"facts": facts, "packages": packages, "blocked": errors, "stage": "preflight",
+                             "registryPath": registry_path(facts),
                              "conflictingPorts": sorted(occupied.intersection(facts["occupied"]))}
         except IdentityError as error:
             reports[node] = {"stage": "identity", "blocked": [str(error)]}

@@ -72,7 +72,7 @@ class SshPair(unittest.TestCase):
                 self.assertEqual("missing", report[node]["packages"][role_package]["action"])
                 self.assertEqual(1, report[node]["facts"]["route"])
                 self.assertEqual(report[node]["facts"]["freeMB"] < 10240, "disk" in report[node]["blocked"])
-                self.assertTrue(set(report[node]["blocked"]) <= {"registry", "ghcr", "packages", "dns", "disk"})
+                self.assertTrue(set(report[node]["blocked"]) <= {"registry", "ghcr", "packages", "dns", "disk", "apt-signature"})
             self.assertEqual(before, snapshot())
             targets["A"]["fingerprint"] = "SHA256:" + "A" * 43
             docker("exec", containers[1], "sh", "-ec",

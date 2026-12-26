@@ -55,7 +55,7 @@ python3 -m unittest discover -s deploy/tests -v
 
 首次预检按节点输出冲突端口和软件比对。missing 表示缺包，reuse 表示已装且符合现有版本约束，conflict 阻止继续。只约束 Compose v2 和 PostgreSQL 客户端 16 的主版本，其他包只核对存在性与来源组合。采集程序、服务自启、防火墙规则和授权撤回仍须单独验收。当前 1 GiB 可用内存和 10 GiB 可用磁盘只用于初筛，无法证明全栈容量。
 
-`./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。外网连接仅证明指定端口可达，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
+`./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。支持 Ubuntu 22.04、24.04 和 26.04。当前核对 Ubuntu 官方源或腾讯云 Ubuntu 源的发行签名。缺少 curl、gpgv 或不能核实来源时保留阻塞项。registryPath 标明 Docker Hub 直连或腾讯云备选路径。只在配置腾讯云 Ubuntu 源的主机校验腾讯云镜像源的固定 HAProxy 清单摘要。直连结果仍单独返回，不改 Docker 配置。GHCR 的 401 仅证明认证入口可达。MCR 清单结果独立列出，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
 
 CI 使用只读工作流和隔离运行器。仓库变量 NEXUS_CI_MINUTES 由额度管理方设置为已批准的可用分钟，缺失或耗尽时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
