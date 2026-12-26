@@ -47,6 +47,22 @@ class ChangeTests(unittest.TestCase):
         self.assertFalse(pr["restart"])
         self.assertEqual(analyze(self.repo, self.projects, "push", previous)["verify"], ["docs"])
 
+    def test_isolated_ai_changes_only_require_inventory_checks_for_deployment(self):
+        self.change("apps/ai-admin/src/main.ts", "apps/ai-assistant/src/App.vue",
+                    "nodejs/services/ai-api/src/main.ts", "nodejs/packages/file-access/test/iam.test.mjs",
+                    "nodejs/pnpm-lock.yaml", "fast-api/runner-probe/Dockerfile", "fast-api/page-reader/uv.lock")
+        result = analyze(self.repo, self.projects, "pr", self.base)
+        self.assertEqual(result["build"], [])
+        self.assertEqual(result["restart"], [])
+        self.assertEqual(result["verify"], ["deploy"])
+        self.change("apps/sso/src/login.vue")
+        mixed = analyze(self.repo, self.projects, "push", self.base)
+        self.assertEqual(mixed["build"], ["sso"])
+        self.assertTrue({"deploy", "browser", "dotnet", "sso"} <= set(mixed["verify"]))
+        self.change("nodejs/services/ai-api/src/new-task.ts")
+        with self.assertRaisesRegex(ValueError, "未登记.*new-task"):
+            analyze(self.repo, self.projects, "push", self.base)
+
     def test_shared_and_site_changes(self):
         self.change("aspnet-core/framework/src/Nexus.Bff/Session.cs")
         result = analyze(self.repo, self.projects, "push", self.base)
