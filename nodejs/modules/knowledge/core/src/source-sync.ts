@@ -7,7 +7,7 @@ interface SourceState {
   files: KnowledgeFile[];
 }
 
-const changes = ['create', 'version', 'rename', 'tags', 'directory', 'subtree', 'delete', 'restore', 'permission'] as const;
+export const changes = ['create', 'version', 'rename', 'tags', 'directory', 'subtree', 'delete', 'restore', 'permission'] as const;
 interface Notice {
   tenant: string;
   id: string;

@@ -106,7 +106,7 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
 
     private static bool IndexRole(RoleFeatures role, string key) =>
         role.Features.Contains("VersionIndex") &&
-        role.Features.All(code => code is "VersionIndex" or "IndexMetadata" or "IndexContent") &&
+        role.Features.All(code => code is "VersionIndex" or "IndexMetadata" or "IndexContent" or "IndexRevision" or "IndexMembers") &&
         role.MachineSubjects is ["service"] &&
         role.ReadScopes().GetValueOrDefault(key) == "all";
 

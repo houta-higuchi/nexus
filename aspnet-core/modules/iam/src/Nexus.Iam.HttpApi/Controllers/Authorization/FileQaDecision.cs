@@ -41,7 +41,8 @@ internal sealed class FileQaDecision
 
         var request = http.Request;
         if (executor == null || request.Headers.Authorization.Count != 1) return Error(401, "Caller");
-        if (executor["FileQaProfile"] == null || executor["Stage"] != "service" ||
+        var taskData = executor["FileQaProfile"] == "taskData";
+        if (executor["FileQaProfile"] == null || executor["Stage"] != (taskData ? "task" : "service") ||
             executor["VersionGrants"] != null || executor["UserHttp"] != null || executor["ReadApi"] != null ||
             executor["TaskApi"] != null || executor["Delegation"] != null) return Error(403, "Operation");
         var proof = request.Headers["X-Nexus-Subject-Proof"];
@@ -59,12 +60,13 @@ internal sealed class FileQaDecision
             revision = entry.GetProperty("revision").GetString()!;
             if (entry.EnumerateObject().Count() != 4 || string.IsNullOrWhiteSpace(api) ||
                 string.IsNullOrWhiteSpace(revision) || entry.GetProperty("operation").GetString() != api ||
-                body.GetProperty("schemaVersion").GetString() != "1.0" || body.GetProperty("stage").GetString() != "service" ||
+                body.GetProperty("schemaVersion").GetString() != "1.0" || body.GetProperty("stage").GetString() != executor["Stage"] ||
                 body.GetProperty("capabilities").GetArrayLength() != 1 ||
                 body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") return Error(400, "Request");
             if (entry.GetProperty("application").GetString() != executor["Application"]) return Error(403, "Operation");
 
             if (executor["FileQaProfile"] == "target") return await delegated.DecideAsync(http, executor, body);
+            if (taskData) return await index.TaskAsync(http, executor, body);
             if (executor["FileQaProfile"] == "machine")
                 return await index.DecideAsync(http, executor, body);
             if (executor["FileQaProfile"] != "site" || executor["Application"] != "File" || executor["ClientId"] != null ||

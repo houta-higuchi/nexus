@@ -205,3 +205,13 @@ NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests
 ### 代用户任务读取文件
 
 按 [Node 工作区](../../../../../nodejs/README.md)在 nodejs 下用 Node 24.19.0 构建 @nexus/ai-api，保留相同 PATH 后在 aspnet-core 下运行 `NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~TaskDelegationTests`。测试启动隔离 PostgreSQL、Redis、AuthServer、IAM、WebGateway、File 和独立 Node 进程。匿名管道仅转交 HTTP 请求与测试命令。未设置开关时仅核验服务许可管理，不能代替联调。参见[任务边界](../../../../../docs/ai/assistant/file-jobs.md)。
+
+## File 来源事件与增量消费
+
+[SourceEventTests](Gateway/SourceEventTests.cs) 使用合成资料、隔离 PostgreSQL、Redis、RabbitMQ 4.2.9-management 和磁盘。先在 [Node 工作区](../../../../../nodejs/README.md)执行冻结安装及 `pnpm --filter @nexus/knowledge-core build`，再在 aspnet-core 运行以下命令。
+
+```sh
+NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~SourceEventTests
+```
+
+完整验收必须开启上述开关。关闭时只验证 .NET 端。Node 进程经匿名管道调用 AuthServer、IAM 与 File TestServer，直接连接隔离 RabbitMQ 和 Knowledge 数据库。测试覆盖 [File 订阅](../../../../../docs/file/authorization/source-events.md)和[消费](../../../../../docs/ai/knowledge/design.md#隔离来源事件消费)。不接入企业资料或生产网络。

@@ -15,12 +15,14 @@ using Volo.Abp.Tracing;
 
 namespace Nexus.File.HttpApi;
 
-public sealed class IndexReadFilter : IAsyncActionFilter, IAlwaysRunResultFilter
+public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, IAlwaysRunResultFilter
 {
     private readonly IConfiguration settings;
     private readonly IHttpClientFactory clients;
     private readonly ICorrelationIdProvider correlations;
     private readonly ILogger<IndexReadFilter> log;
+    private static readonly JsonElement scopeApis = JsonSerializer.Deserialize<JsonElement>(
+        typeof(IndexReadFilter).Assembly.GetManifestResourceStream("file-source")!).GetProperty("apis");
     private static readonly JsonElement contract = Contract();
     private static readonly JsonSerializerOptions strict = new JsonSerializerOptions { AllowDuplicateProperties = false };
 
@@ -42,19 +44,53 @@ public sealed class IndexReadFilter : IAsyncActionFilter, IAlwaysRunResultFilter
         return JsonSerializer.SerializeToElement(apis);
     }
 
+    public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
+    {
+        var http = context.HttpContext;
+        if (http.Items[typeof(IFileEntry)] as string == "FileRead.Members")
+        {
+            var request = http.Request;
+            try
+            {
+                if (!request.HasJsonContentType()) throw new JsonException();
+                request.EnableBuffering(8192, 8192);
+                var input = await request.ReadFromJsonAsync<JsonElement>(strict, http.RequestAborted);
+                var expected = input.GetProperty("expected");
+                var hasCursor = input.TryGetProperty("cursor", out var cursor);
+                if (input.EnumerateObject().Count() != (hasCursor ? 2 : 1) ||
+                    hasCursor && string.IsNullOrWhiteSpace(cursor.GetString()) ||
+                    expected.EnumerateObject().Count() != 2 ||
+                    !expected.GetProperty("revision").TryGetInt64(out var revision) || revision is < 0 or > 9007199254740991 ||
+                    string.IsNullOrWhiteSpace(expected.GetProperty("authorizationVersion").GetString())) throw new JsonException();
+                request.Body.Position = 0;
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or IOException)
+            {
+                context.Result = new StatusCodeResult(400);
+                return;
+            }
+        }
+        await next();
+    }
+
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var http = context.HttpContext;
         var request = http.Request;
         var ct = http.RequestAborted;
-        if (request.Query.Count > 0 || http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true ||
+        var operation = http.Items[typeof(IFileEntry)] as string;
+        var scope = operation is "FileRead.Revision" or "FileRead.Members";
+        if (request.Query.Count > 0 || (http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true) != (operation == "FileRead.Members") ||
+            scope && (!request.IsHttps || request.Headers.ContainsKey("X-Nexus-Operation") ||
+                http.Features.Get<IHttpRequestFeature>()?.RawTarget?.Contains('%') == true) ||
             context.ActionArguments.Values.OfType<Guid>().Contains(Guid.Empty))
         {
             context.Result = new StatusCodeResult(400);
             return;
         }
-        var operation = http.Items[typeof(IFileEntry)] as string;
-        var (status, api) = await OperationRoutes.MatchAsync(request, contract, ct);
+        var (status, api) = scope
+            ? (200, scopeApis.EnumerateArray().Single(a => a.GetProperty("operation").GetString() == operation))
+            : await OperationRoutes.MatchAsync(request, contract, ct);
         if (status != 200 || api.GetProperty("operation").GetString() != operation ||
             !Guid.TryParse(http.User.FindFirst(AbpClaimTypes.UserId)?.Value, out var actor) ||
             request.Headers.Authorization.Count != 1 ||
@@ -113,6 +149,8 @@ public sealed class IndexReadFilter : IAsyncActionFilter, IAlwaysRunResultFilter
             executed.ExceptionHandled = true;
             executed.Result = new StatusCodeResult(executed.Exception switch
             {
+                VersionGrantFailure { Status: 409 } => 409,
+                VersionGrantFailure { Status: 400 } => 400,
                 VersionGrantFailure { Status: 404 } or BusinessException { Code: UploadErrorCodes.FileMissing } => 404,
                 _ => 503
             });
@@ -123,7 +161,9 @@ public sealed class IndexReadFilter : IAsyncActionFilter, IAlwaysRunResultFilter
     {
         var subject = result.GetProperty("subject");
         var rows = subject.GetProperty("assignments");
-        if (result.EnumerateObject().Count() != 7 || result.GetProperty("schemaVersion").GetString() != "1.0" ||
+        var scope = entry.GetProperty("operation").GetString() is "FileRead.Revision" or "FileRead.Members";
+        if (scope && string.IsNullOrWhiteSpace(result.GetProperty("authorizationVersion").GetString()) ||
+            result.EnumerateObject().Count() != (scope ? 8 : 7) || result.GetProperty("schemaVersion").GetString() != "1.0" ||
             result.GetProperty("stage").GetString() != "service" || result.GetProperty("mode").GetString() != "machine" ||
             !JsonElement.DeepEquals(entry, result.GetProperty("entry")) ||
             string.IsNullOrWhiteSpace(result.GetProperty("decisionId").GetString()) ||
@@ -136,13 +176,17 @@ public sealed class IndexReadFilter : IAsyncActionFilter, IAlwaysRunResultFilter
         {
             var sourceId = row.GetProperty("sourceId").GetString();
             var roleId = row.GetProperty("roleId").GetGuid();
+            var fields = JsonNode.Parse(api.GetProperty("uses")[0].GetProperty("fieldCeiling").GetRawText())!;
+            if (entry.GetProperty("operation").GetString() == "FileRead.Members" &&
+                row.GetProperty("fields").GetProperty("name").GetProperty("read").GetString() == "hidden")
+                fields["name"]!["read"] = "hidden";
             if (string.IsNullOrWhiteSpace(sourceId) || !ids.Add(sourceId) || roleId == Guid.Empty ||
                 !JsonElement.DeepEquals(row, JsonSerializer.SerializeToElement(new
                 {
                     source = "machine", sourceId, roleId, organizationId = (Guid?)null,
-                    feature = api.GetProperty("linkedFeatures"), resource = "FileVersion", action = "Read",
+                    feature = api.GetProperty("linkedFeatures"), resource = api.GetProperty("uses")[0].GetProperty("resource"), action = "Read",
                     purpose = "index", boundary = "global", mandatory = new { type = "all" },
-                    fields = api.GetProperty("uses")[0].GetProperty("fieldCeiling")
+                    fields
                 }))) throw new JsonException();
         }
     }
@@ -154,7 +198,7 @@ public sealed class IndexReadFilter : IAsyncActionFilter, IAlwaysRunResultFilter
         if (status < 400) return;
         var code = status switch
         {
-            400 => "Request", 401 => "Subject", 403 => "Operation", 404 => "NotFound", _ => "Unavailable"
+            400 => "Request", 401 => "Subject", 403 => "Operation", 404 => "NotFound", 409 => "Conflict", _ => "Unavailable"
         };
         context.Result = new JsonResult(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }) { StatusCode = status };
     }

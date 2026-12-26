@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/ai/knowledge/knowledge-sync.json" LogicalName="knowledge-sync" />
+    <EmbeddedResource Include="../../../../../docs/ai/knowledge/knowledge-jobs.json" LogicalName="knowledge-jobs" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-source-jobs.json" LogicalName="file-source-jobs" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-source.json" LogicalName="file-source" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-read.json" LogicalName="File.Read" />
     <EmbeddedResource Include="../../../../../docs/ai/assistant/file-bridge.json" LogicalName="Assistant.FileBridge" />

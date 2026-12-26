@@ -1,6 +1,6 @@
 # 指定版本的独立索引机器
 
-仅限隔离单租户。依据[批准范围](../../ai/assistant/changes/0073-file-qa-approval.md)与[联合契约](../../ai/assistant/file-qa-review.md)，Knowledge 索引客户端按 fileId、versionId 点读，不能传入用户、委派、任务关系、用途或自选服务地址。没有授权的企业资料、用户提问、共享检索和来源自动同步均保持关闭。
+仅限隔离单租户。依据[批准范围](../../ai/assistant/changes/0073-file-qa-approval.md)与[联合契约](../../ai/assistant/file-qa-review.md)，Knowledge 索引客户端按 fileId、versionId 点读，不能传入用户、委派、任务关系、用途或自选服务地址。没有授权的企业资料、用户提问和共享检索保持关闭。[来源通知](source-events.md)须独立配置和验收。
 
 | File / FileRead 操作 | 方法与实际路径 | 功能 / 用途 | 允许返回 |
 | --- | --- | --- | --- |

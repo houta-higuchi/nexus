@@ -56,15 +56,15 @@ public sealed class VersionGrantTests
     }
 
     internal static async Task PermitAsync(HttpClient admin, Guid role, string[] features,
-        string range = "all", bool machine = false)
+        string range = "all", bool machine = false, string application = "File", string? hide = null)
     {
-        var path = $"/api/iam/roles/{role}/features/File";
+        var path = $"/api/iam/roles/{role}/features/{application}";
         var current = await admin.GetFromJsonAsync<JsonElement>(path);
         var scopes = current.GetProperty("contributions").EnumerateObject()
             .Where(p => features.Contains(p.Value.GetString())).ToDictionary(p => p.Name, _ => range);
         var reads = current.GetProperty("readOptions").EnumerateObject()
             .Where(p => scopes.Keys.Any(k => p.Name.StartsWith(k + "/", StringComparison.Ordinal)))
-            .ToDictionary(p => p.Name, _ => "plain");
+            .ToDictionary(p => p.Name, p => hide != null && p.Name.EndsWith("/" + hide, StringComparison.Ordinal) ? "hidden" : "plain");
         string[] Selected(string name) => current.GetProperty(name).EnumerateArray()
             .Select(p => p.GetString()!).Where(p => scopes.Keys.Any(k => p.StartsWith(k + "/", StringComparison.Ordinal))).ToArray();
         (await admin.PutAsJsonAsync(path, new

@@ -1,0 +1,257 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "IndexRevision",
+      "name": "读取来源修订"
+    },
+    {
+      "code": "IndexMembers",
+      "name": "读取来源成员"
+    },
+    {
+      "code": "FileSource.Send",
+      "name": "发送来源通知"
+    }
+  ],
+  "resources": [
+    {
+      "code": "SourceScope",
+      "name": "获准来源范围",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "revision",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "authorizationVersion",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "name",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "type",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "origin",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "directories",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "tags",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "versions",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "current",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "formal",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "id",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "tenant",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "scopeId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "kind",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileRead.Revision",
+      "name": "读取来源修订",
+      "operation": "FileRead.Revision",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "IndexRevision",
+      "requiredFeatures": "IndexRevision",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "SourceScope",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "IndexRevision"
+          ],
+          "fieldCeiling": {
+            "revision": {
+              "read": "plain",
+              "permissions": []
+            },
+            "authorizationVersion": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Members",
+      "name": "读取来源成员",
+      "operation": "FileRead.Members",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "IndexMembers",
+      "requiredFeatures": "IndexMembers",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "SourceScope",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "IndexMembers"
+          ],
+          "fieldCeiling": {
+            "revision": {
+              "read": "plain",
+              "permissions": []
+            },
+            "authorizationVersion": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "name": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            },
+            "origin": {
+              "read": "plain",
+              "permissions": []
+            },
+            "directories": {
+              "read": "plain",
+              "permissions": []
+            },
+            "tags": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versions": {
+              "read": "plain",
+              "permissions": []
+            },
+            "current": {
+              "read": "plain",
+              "permissions": []
+            },
+            "formal": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileSource.Send",
+      "name": "发送来源通知",
+      "operation": "FileSource.Send",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "FileSource.Send",
+      "requiredFeatures": "FileSource.Send",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "SourceScope",
+          "action": "Read",
+          "purpose": "FileSource.Send",
+          "contributingFeatures": [
+            "FileSource.Send"
+          ],
+          "fieldCeiling": {
+            "id": {
+              "read": "plain",
+              "permissions": []
+            },
+            "tenant": {
+              "read": "plain",
+              "permissions": []
+            },
+            "scopeId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "kind": {
+              "read": "plain",
+              "permissions": []
+            },
+            "revision": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -16,10 +16,14 @@
   "dependencies": {
     "@nexus/file-access": "workspace:*",
     "@nexus/model-contracts": "workspace:*",
+    "amqplib": "0.10.9",
     "csv-parse": "6.1.0",
     "fflate": "0.8.2",
     "postgres": "3.4.7",
     "saxes": "6.0.0",
     "ssf": "0.11.2"
+  },
+  "devDependencies": {
+    "@types/amqplib": "0.10.7"
   }
 }

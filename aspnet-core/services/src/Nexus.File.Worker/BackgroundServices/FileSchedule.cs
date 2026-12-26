@@ -61,6 +61,13 @@ internal sealed class FileSchedule
                 options.UseTransactionalUnitOfWork = false;
             });
         }
+        if (configuration["File:Source:Enabled"] == "true")
+        {
+            services.AddScoped<Nexus.File.FileReads.ISourceTransport, SourceTransport>();
+            services.AddHttpClient("SourceIssuer").ConfigurePrimaryHttpMessageHandler(() =>
+                new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+            services.AddNexusPeriodicWorker<SourceDispatchJob>(o => o.Period = period);
+        }
         Add<ArchiveJob>(FileTaskGroup.Archive);
         Add<RecalculateJob>(FileTaskGroup.Recalculate);
         Add<MergeTagsJob>(FileTaskGroup.MergeTags);
