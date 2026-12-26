@@ -14,6 +14,7 @@ export async function migrateDisclosures(tx: postgres.TransactionSql) {
     positions integer[] NOT NULL DEFAULT '{}', pending integer[] NOT NULL DEFAULT '{}', reservation uuid,
     PRIMARY KEY (tenant,actor,file,version),
     CHECK ((reservation IS NULL) = (cardinality(pending) = 0)))`;
+  await tx`CREATE INDEX IF NOT EXISTS disclosure_versions ON assistant.file_disclosures(tenant,file,version)`;
   await tx`REVOKE ALL ON assistant.file_disclosures FROM PUBLIC`;
 }
 

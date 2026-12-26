@@ -22,6 +22,10 @@
     {
       "code": "IndexContent",
       "name": "读取索引原文"
+    },
+    {
+      "code": "ConfirmRetirement",
+      "name": "确认版本不可恢复"
     }
   ],
   "resources": [
@@ -64,6 +68,28 @@
         {
           "code": "content",
           "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    },
+    {
+      "code": "RetiredVersion",
+      "name": "永久删除凭据",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "retired",
+          "type": "boolean",
           "classification": "controlled"
         }
       ]
@@ -261,6 +287,44 @@
           ],
           "fieldCeiling": {
             "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Retirement",
+      "name": "确认版本不可恢复",
+      "operation": "FileRead.Retirement",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "ConfirmRetirement",
+      "requiredFeatures": "ConfirmRetirement",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "RetiredVersion",
+          "action": "Read",
+          "purpose": "retention",
+          "contributingFeatures": [
+            "ConfirmRetirement"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "retired": {
               "read": "plain",
               "permissions": []
             }

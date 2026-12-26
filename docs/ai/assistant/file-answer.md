@@ -11,6 +11,7 @@
 | 入口 | 操作 | 用途 |
 | --- | --- | --- |
 | GET /conversations/{conversationId} | FileQa.Read | 复核选择与历史，响应头 X-Nexus-Actions 给出逗号分隔的提示，实际操作重新鉴权 |
+| DELETE /conversations/{conversationId} | FileQa.Delete | 删除本人非活动会话或结束临时会话，成功 204，活跃任务冲突 409 |
 | POST /conversations/{conversationId}/messages | FileQa.Ask | intent 为 ask，新增、编辑或追问，scope 只接受与持久绑定完全一致的 selectedOnly 和有序双 ID |
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
@@ -38,4 +39,10 @@
 
 在 [Assistant](../../../nodejs/modules/assistant/core/src/disclosure.ts) 的启动迁移中建立独立账本 assistant.file_disclosures。只在空白隔离环境或已确认历史完整的实例启用。以租户、本人、文件和版本为键，用原版可见 Unicode 码点的零基位置去重。TXT 排除换行、控制及默认不可见字符。映射指纹固定规范化换行后的原始行序，重解析后无法可靠对应时不取新原文。未提供映射的旧证据只给事实和定位。
 
-同一回答先核对整组同版原文上限，再按实际要发送的片段预占。历史、快照、引用和 SSE 回放各自授权，水位前的帧不计入本次发送。预占事务按版本排序锁定，提交后才写响应。服务完成响应时合并首次交付的位置，确定未发送则释放。异常中断、结算失败或未确认预占不自动超时释放，暂停新摘录。摘录额满仍可回答独立事实。回退先关闭摘录开关，保留账本及未结预占。永久删除确认另行实施。
+同一回答先核对整组同版原文上限，再按实际要发送的片段预占。历史、快照、引用和 SSE 回放各自授权，水位前的帧不计入本次发送。预占事务按版本排序锁定，提交后才写响应。服务完成响应时合并首次交付的位置，确定未发送则释放。异常中断、结算失败或未确认预占不自动超时释放，暂停新摘录。摘录额满仍可回答独立事实。回退先关闭摘录开关，保留账本及未结预占。删除普通会话或结束临时会话只关闭会话及其执行的访问，不重置额度。不同设备、重新登录、分支、重放、撤权再授、回收还原、重解析和索引重建沿用原版记录。
+
+## 披露记录清理
+
+独立[授权](../../iam/authorization/file-qa-online.md#披露记录清理)后，隔离任务宿主以 [fileDisclosureWorker](../../../nodejs/services/ai-api/src/file-job-execution.ts) 装配 [cleanupDisclosures](../../../nodejs/modules/assistant/core/src/disclosure-cleanup.ts)，传入受限账本数据库、可信租户和 [retirementAuthority](../../../nodejs/packages/file-access/src/retirement.ts)。执行器配置含固定 HTTPS 根地址 issuer、authority、origin，可信 tenant、Assistant 目录 revision，清理客户端 clientId、secret 以及独立的 admission、data 执行器凭据。默认不启动。清理角色仅需该租户账本中 tenant、file、version 的查询与对应行的删除权限。不得将配置或凭据交给浏览器、模型或其他任务。
+
+任务按账本已有双 ID 分页读取，在数据库事务外逐版请求[永久删除确认](../../file/authorization/file-qa-online.md#永久删除确认)。只有返回双 ID 完全一致、retired 为 true 且再次获准时，单次原子删除该租户该版全部主体记录。超时、拒绝或异常停止本轮，保留未确认记录。新一轮从头复查，重复删除幂等。回退先停调度，保留账本和 File 凭据。

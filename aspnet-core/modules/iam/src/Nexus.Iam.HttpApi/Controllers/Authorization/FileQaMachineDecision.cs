@@ -46,11 +46,13 @@ internal sealed class FileQaMachineDecision
         var revision = entry.GetProperty("revision").GetString()!;
         var clientId = executor["ClientId"];
         var scope = !gateway && api is "FileRead.Revision" or "FileRead.Members";
+        var retirement = !gateway && api == "FileRead.Retirement";
         var verify = !gateway && api == "FileQa.VerifyTask";
         var application = verify ? "Assistant" : "File";
-        if (verify && (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Cookie"))) return Error(401, "Subject");
+        if ((verify || retirement) && (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Cookie"))) return Error(401, "Subject");
         if (body.GetProperty("mode").GetString() != "machine" || body.EnumerateObject().Count() != (gateway ? 8 : 5) ||
-            entry.GetProperty("operation").GetString() != api || !verify && !scope && api is not ("FileRead.IndexMetadata" or "FileRead.IndexContent") ||
+            entry.GetProperty("operation").GetString() != api || !verify && !scope && !retirement && api is not ("FileRead.IndexMetadata" or "FileRead.IndexContent") ||
+            retirement && executor.GetSection("Operations").GetChildren().Count() != 1 ||
             executor["Application"] != application || string.IsNullOrWhiteSpace(clientId) ||
             executor["TaskApi"] != null || executor["Delegation"] != null || executor["ReadApi"] != null ||
             executor["UserHttp"] != null || executor["VersionGrants"] != null ||
@@ -64,7 +66,8 @@ internal sealed class FileQaMachineDecision
         var ct = http.RequestAborted;
         try
         {
-            var binding = verify ? settings.GetSection("Authorization:FileQa:Verification") : settings.GetSection("Authorization:MachineExecutors").GetChildren()
+            var binding = retirement ? settings.GetSection("Authorization:FileQa:Retirement") :
+                verify ? settings.GetSection("Authorization:FileQa:Verification") : settings.GetSection("Authorization:MachineExecutors").GetChildren()
                 .SingleOrDefault(s => s["Application"] == "File" && s["Stage"] == "service" &&
                     s["VersionGrants"] == "machine" && s["Sha256"] is { Length: 64 });
             if (binding?["ClientId"] != clientId || !Uri.TryCreate(settings["Issuer"], UriKind.Absolute, out var issuer) ||
@@ -96,11 +99,17 @@ internal sealed class FileQaMachineDecision
                     subject = new { subjectId, kind = "service", clientId, assignments = assignment.Assignments }
                 });
             }
-            if (scope)
+            if (scope || retirement)
             {
                 var access = await sources.EvaluateAsync(subjectId, clientId, api, revision, decisionId, executor.Key, ct);
                 await unit.CompleteAsync(ct);
                 if (access is not { } grant) return Error(403, "Operation");
+                if (retirement) return Results.Ok(new
+                {
+                    schemaVersion = "1.0", stage = "service", mode = "machine", entry, decisionId,
+                    snapshot = grant.Snapshot,
+                    subject = new { subjectId, kind = "service", clientId, assignments = grant.Assignments }
+                });
                 return Results.Ok(new
                 {
                     schemaVersion = "1.0", stage = "service", mode = "machine", entry, decisionId,
@@ -149,7 +158,9 @@ internal sealed class FileQaMachineDecision
             !body.GetProperty("taskId").TryGetGuid(out var taskId) || taskId == Guid.Empty ||
             string.IsNullOrWhiteSpace(clientId) ||
             (application, executor["Admission"], api) is not (("File", "FileSource.Dispatch", "FileSource.Send")
+                or ("Assistant", "FileQa.Cleanup", "FileQa.Retire")
                 or ("Assistant", "Knowledge.Sync", "Knowledge.Consume" or "Knowledge.Reconcile")) ||
+            api == "FileQa.Retire" && clientId != settings["Authorization:FileQa:Retirement:ClientId"] ||
             executor.GetSection("Operations").GetChildren().Select(s => s.Value).ToArray() is not [var bound] || bound != api ||
             settings.GetSection("Authorization:MachineExecutors").GetChildren().SingleOrDefault(s =>
                 s["Application"] == application && s["Stage"] == "task" && s["TaskApi"] == executor["Admission"] &&

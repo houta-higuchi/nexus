@@ -78,3 +78,4 @@ export function fileAccess<T>(ports: FilePorts<T>) {
   };
 }
 export { onlineFileReader, workerFileReader } from './online.js';
+export { retirementAuthority } from './retirement.js';

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Nexus.File.Errors;
 using Nexus.File.Files;
 using Nexus.File.Tasks;
@@ -13,9 +14,11 @@ public sealed class EfCoreRecycleRepository : IRecycleRepository, ITransientDepe
 {
     private readonly IDbContextProvider<FileDbContext> _databases;
     private readonly IGuidGenerator _ids;
+    private readonly IConfiguration _settings;
 
-    public EfCoreRecycleRepository(IDbContextProvider<FileDbContext> databases, IGuidGenerator ids)
+    public EfCoreRecycleRepository(IDbContextProvider<FileDbContext> databases, IGuidGenerator ids, IConfiguration settings)
     {
+        _settings = settings;
         _databases = databases;
         _ids = ids;
     }
@@ -76,6 +79,19 @@ public sealed class EfCoreRecycleRepository : IRecycleRepository, ITransientDepe
         db.FileTasks.Add(new FileTask(_ids.Create(), id));
     }
 
+    public async Task<bool> RetiredAsync(string tenant, Guid fileId, Guid versionId, CancellationToken ct)
+    {
+        var db = await _databases.GetDbContextAsync();
+        return await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT FROM retired_file_version
+                WHERE tenant={tenant} AND file_id={fileId} AND version_id={versionId}
+                    AND NOT EXISTS (SELECT FROM "Files" WHERE "Id"={fileId})
+                    AND NOT EXISTS (SELECT FROM "FileVersions" WHERE "Id"={versionId})
+            ) AS "Value"
+            """).SingleAsync(ct);
+    }
+
     public async Task PurgeAsync(Guid id, DateTime? cutoff, CancellationToken ct)
     {
         var db = await _databases.GetDbContextAsync();
@@ -94,6 +110,8 @@ public sealed class EfCoreRecycleRepository : IRecycleRepository, ITransientDepe
             UPDATE "Blobs" b SET "UnreferencedAt" = clock_timestamp()
             WHERE b."Id" IN (SELECT "BlobId" FROM "FileVersions" WHERE "FileId" = {id})
                 AND NOT EXISTS (SELECT FROM "FileVersions" WHERE "BlobId" = b."Id" AND "FileId" <> {id});
+            INSERT INTO retired_file_version(tenant, file_id, version_id)
+                SELECT {_settings["File:Source:Tenant"] ?? ""}, "FileId", "Id" FROM "FileVersions" WHERE "FileId" = {id};
             DELETE FROM "FileVersions" WHERE "FileId" = {id};
             DELETE FROM "Files" WHERE "Id" = {id};
             """, ct);

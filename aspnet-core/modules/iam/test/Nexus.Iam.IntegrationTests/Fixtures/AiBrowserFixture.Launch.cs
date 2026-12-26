@@ -43,13 +43,26 @@ internal sealed partial class AiBrowserFixture
 
     private DirectoryInfo? modelDirectory;
 
-    private string[] AnswerEntries => modelDirectory == null ? [] :
-        ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
-            "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
-            .. (lexical ? new[] { "FileQa.Expand" } : []), .. (excerpts ? new[] { "FileQa.Meter" } : Array.Empty<string>())];
+    private string[] AnswerEntries
+    {
+        get
+        {
+            return modelDirectory == null ? [] :
+                ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
+                    "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
+                    .. (lexical ? new[] { "FileQa.Expand" } : []),
+                    .. (excerpts ? new[] { "FileQa.Meter", "FileQa.Delete" } : Array.Empty<string>())];
+        }
+    }
 
-    private string[] FileEntries => modelDirectory == null ? ["FileRead.Metadata"] :
-        ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
+    private string[] FileEntries
+    {
+        get
+        {
+            return modelDirectory == null ? ["FileRead.Metadata"] :
+                ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
+        }
+    }
 
     private bool excerpts;
 
@@ -59,6 +72,9 @@ internal sealed partial class AiBrowserFixture
         return StartAnswerAsync();
     }
 
+    public Task RestoreExcerptAsync() => PermitAsync(member, "Assistant", AssistantFeatures);
+    public Task RecycleManualAsync(bool restore) => VersionPublication.RecycleAsync(fileApp.Services.CreateScope(), document, restore);
+
     public Task RevokeMeterAsync() => PermitAsync(member, "Assistant", AssistantFeatures.Except(["FileQa.Meter"]).ToArray());
 
     public Task StartAnswerAsync()
@@ -67,7 +83,13 @@ internal sealed partial class AiBrowserFixture
         return StartAsync();
     }
 
-    public string ModelInput => System.IO.File.ReadAllText(Path.Combine(modelDirectory!.FullName, "input"));
+    public string ModelInput
+    {
+        get
+        {
+            return System.IO.File.ReadAllText(Path.Combine(modelDirectory!.FullName, "input"));
+        }
+    }
 
     public void InjectModelFault(string value) =>
         System.IO.File.WriteAllText(Path.Combine(modelDirectory!.FullName, "fault"), value);
@@ -162,9 +184,15 @@ internal sealed partial class AiBrowserFixture
         });
     }
 
-    private string[] AssistantFeatures => ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
-        "Assistant.FileQa.Read", .. AnswerEntries.Select(code =>
-            code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" ? "Assistant." + code : code)];
+    private string[] AssistantFeatures
+    {
+        get
+        {
+            return ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
+                "Assistant.FileQa.Read", .. AnswerEntries.Select(code =>
+                    code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Delete" ? "Assistant." + code : code)];
+        }
+    }
 
     public Task RevokeAskAsync() => PermitAsync(member, "Assistant", AssistantFeatures.Except(["Assistant.FileQa.Ask"]).ToArray());
 

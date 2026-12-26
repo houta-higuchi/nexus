@@ -67,6 +67,25 @@ public sealed class SourceMachinePolicy : ISourceMachinePolicy, ITransientDepend
         if (PermissionManifest.CatalogRevision(catalog) != revision) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var rows = new List<JsonElement>();
         var fingerprint = "";
+        if (operation == "FileRead.Retirement" &&
+            catalog.SingleOrDefault(m => m.Module == "FileCutover")?.ModuleVersion == "2.0.0" &&
+            catalog.SingleOrDefault(m => m.Module == "FileRead")?.Effective() is { } reads &&
+            (await roles.MandatoryAsync("File", "FileRead", ct)).Count == 0 &&
+            Approved("File.Read", reads, operation) is { ValueKind: JsonValueKind.Object } check &&
+            await machines.ResolveAsync(clientId, "File", ct) is { } cleaner &&
+            cleaner.Identity.Enabled && cleaner.Identity.Id == actor &&
+            cleaner.Identity.Kind == "service" && cleaner.Identity.Application == "Assistant" &&
+            cleaner.Roles is [var dedicated] && dedicated.Features is ["ConfirmRetirement"] &&
+            Allows(dedicated, check) && await identities.IsDedicatedAsync(dedicated.RoleId, actor, ct))
+        {
+            rows.Add(JsonSerializer.SerializeToElement(new
+            {
+                source = "machine", sourceId = decisionId + "-0", roleId = dedicated.RoleId,
+                organizationId = (Guid?)null, feature = "ConfirmRetirement", resource = "RetiredVersion",
+                action = "Read", purpose = "retention", boundary = "global", mandatory = new { type = "all" },
+                fields = check.GetProperty("uses")[0].GetProperty("fieldCeiling")
+            }));
+        }
         if (operation is "FileRead.Revision" or "FileRead.Members" &&
             catalog.SingleOrDefault(m => m.Module == "FileCutover")?.ModuleVersion == "2.0.0" &&
             catalog.SingleOrDefault(m => m.Module == "FileSource")?.Effective() is { } module &&
@@ -123,18 +142,19 @@ public sealed class SourceMachinePolicy : ISourceMachinePolicy, ITransientDepend
         string application, string operation, string revision, string decisionId, string executor, Guid taskId, CancellationToken ct)
     {
         var dispatch = application == "File";
-        var task = dispatch ? "FileSource.Dispatch" : "Knowledge.Sync";
-        var jobs = dispatch ? "FileSourceJobs" : "KnowledgeJobs";
-        var module = dispatch ? "FileSource" : "KnowledgeSync";
+        var cleanup = operation == "FileQa.Retire";
+        var task = cleanup ? "FileQa.Cleanup" : dispatch ? "FileSource.Dispatch" : "Knowledge.Sync";
+        var jobs = cleanup ? "FileJobs" : dispatch ? "FileSourceJobs" : "KnowledgeJobs";
+        var module = cleanup ? "FileQa" : dispatch ? "FileSource" : "KnowledgeSync";
         var catalog = await manifests.CurrentAsync(application, ct);
         if (PermissionManifest.CatalogRevision(catalog) != revision) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var rows = new List<JsonElement>();
         if ((application, operation) is (("File", "FileSource.Send") or
-                ("Assistant", "Knowledge.Consume" or "Knowledge.Reconcile")) &&
+                ("Assistant", "Knowledge.Consume" or "Knowledge.Reconcile" or "FileQa.Retire")) &&
             catalog.SingleOrDefault(m => m.Module == jobs)?.Effective() is { } admission &&
             catalog.SingleOrDefault(m => m.Module == module)?.Effective() is { } data &&
-            Approved(dispatch ? "file-source-jobs" : "knowledge-jobs", admission, task).ValueKind == JsonValueKind.Object &&
-            Approved(dispatch ? "file-source" : "knowledge-sync", data, operation) is { ValueKind: JsonValueKind.Object } api &&
+            Approved(cleanup ? "Assistant.FileJobs" : dispatch ? "file-source-jobs" : "knowledge-jobs", admission, task).ValueKind == JsonValueKind.Object &&
+            Approved(cleanup ? "Assistant.FileQa" : dispatch ? "file-source" : "knowledge-sync", data, operation) is { ValueKind: JsonValueKind.Object } api &&
             (await roles.MandatoryAsync(application, module, ct)).Count == 0 &&
             await machines.ResolveAsync(clientId, application, ct) is { } machine &&
             machine.Identity.Enabled && machine.Identity.Id == actor && machine.Identity.Application == application &&
@@ -142,7 +162,7 @@ public sealed class SourceMachinePolicy : ISourceMachinePolicy, ITransientDepend
         {
             var role = machine.Roles.Single();
             if (role.Features.Contains(task) && role.Features.All(code => code == task || code == operation ||
-                    !dispatch && code is "Knowledge.Consume" or "Knowledge.Reconcile") &&
+                    !dispatch && !cleanup && code is "Knowledge.Consume" or "Knowledge.Reconcile") &&
                 Allows(role, api) &&
                 await identities.IsDedicatedAsync(role.RoleId, actor, ct))
             {
@@ -150,7 +170,7 @@ public sealed class SourceMachinePolicy : ISourceMachinePolicy, ITransientDepend
                 rows.Add(JsonSerializer.SerializeToElement(new
                 {
                     source = "machine", sourceId = decisionId + "-0", roleId = role.RoleId,
-                    organizationId = (Guid?)null, feature = operation, resource = "SourceScope",
+                    organizationId = (Guid?)null, feature = operation, resource = use.GetProperty("resource"),
                     action = use.GetProperty("action"), purpose = operation, boundary = "global",
                     mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
                 }));

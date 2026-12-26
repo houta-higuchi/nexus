@@ -258,3 +258,12 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 ### 原文首次披露
 
 沿用上节环境，在 aspnet-core 执行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileDisclosureBrowserTests`。[披露用例](Gateway/FileDisclosureBrowserTests.cs)只在独立测试资料上开启 Meter，验证未交付的水位、原句重复、额度耗尽及撤销计量。
+
+### 披露记录生命周期
+
+构建 [Node 助手及清理适配器](../../../../../nodejs/README.md#披露记录生命周期) 后，在 aspnet-core 目录运行以下隔离专项。浏览器准备沿用指定文本版本问答。[永久删除联调](Gateway/DisclosureRetirementTests.cs)只在测试容器为独立样本显式排除恢复和备份。清理专机经真实 IAM 准入与 File 确认，独立 Assistant 库保存计量。
+
+```sh
+python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_disclosure.py
+NEXUS_NODE_FILE_ACCESS=1 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileDisclosureBrowserTests|FullyQualifiedName~DisclosureRetirementTests'
+```

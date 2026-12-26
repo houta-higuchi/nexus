@@ -6,6 +6,10 @@
     {
       "code": "RunFileQa",
       "name": "执行文件问答任务"
+    },
+    {
+      "code": "FileQa.Cleanup",
+      "name": "启动披露清理任务"
     }
   ],
   "resources": [],
@@ -22,6 +26,21 @@
       "entryKind": "task",
       "linkedFeatures": "RunFileQa",
       "requiredFeatures": "RunFileQa",
+      "routes": [],
+      "uses": []
+    },
+    {
+      "code": "FileQa.Cleanup",
+      "name": "启动披露清理任务",
+      "operation": "FileQa.Cleanup",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "task",
+      "linkedFeatures": "FileQa.Cleanup",
+      "requiredFeatures": "FileQa.Cleanup",
       "routes": [],
       "uses": []
     }

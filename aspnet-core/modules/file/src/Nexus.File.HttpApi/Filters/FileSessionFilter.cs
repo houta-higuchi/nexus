@@ -87,7 +87,8 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
         try
         {
             var actionDescriptor = context.ActionDescriptor as ControllerActionDescriptor;
-            var indexRead = actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexScopeController) ||
+            var retirement = actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.RetirementController);
+            var indexRead = retirement || actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexScopeController) ||
                 actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexReadController);
             var index = indexRead || context.ActionDescriptor is ControllerActionDescriptor route &&
                 route.ControllerTypeInfo.AsType() == typeof(VersionGrants.VersionGrantController) &&
@@ -107,8 +108,10 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
             var identity = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
             if (index)
             {
-                if (!_uploads.NewFilesOnly || string.IsNullOrWhiteSpace(_configuration["File:Authorization:IndexClientId"]) ||
-                    identity.GetProperty("clientId").GetString() != _configuration["File:Authorization:IndexClientId"] ||
+                var clientId = _configuration[retirement ? "File:Authorization:Retirement:ClientId" : "File:Authorization:IndexClientId"];
+                if (!_uploads.NewFilesOnly || string.IsNullOrWhiteSpace(clientId) ||
+                    retirement && clientId == _configuration["File:Authorization:IndexClientId"] ||
+                    identity.GetProperty("clientId").GetString() != clientId ||
                     !identity.GetProperty("machineId").TryGetGuid(out var machine) || machine == Guid.Empty)
                 {
                     context.Result = new StatusCodeResult(403);
@@ -119,6 +122,7 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                 {
                     operation = actionDescriptor!.MethodInfo.Name switch
                     {
+                        nameof(FileReads.RetirementController.RetirementAsync) => "FileRead.Retirement",
                         nameof(FileReads.IndexScopeController.MembersAsync) => "FileRead.Members",
                         nameof(FileReads.IndexScopeController.RevisionAsync) => "FileRead.Revision",
                         nameof(FileReads.IndexReadController.MetadataAsync) => "FileRead.IndexMetadata",

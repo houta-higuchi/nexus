@@ -50,8 +50,15 @@ internal sealed class IndexReadRequest : IIndexReadRequest
     {
         var http = accessor.HttpContext ?? throw new AbpAuthorizationException();
         if (!http.Items.Remove(typeof(IndexReadRequest), out var item) || item is not JsonElement decision ||
-            decision.GetProperty("entry").GetProperty("operation").GetString() != operation ||
-            !Guid.TryParse(http.Request.RouteValues["fileId"]?.ToString(), out var file) || fileId != file ||
+            decision.GetProperty("entry").GetProperty("operation").GetString() != operation)
+            throw new AbpAuthorizationException();
+        if (operation == "FileRead.Retirement")
+        {
+            if (!http.Items.Remove(typeof(FileReads.RetirementController), out var target) ||
+                target is not (Guid boundFile, Guid boundVersion) || boundFile != fileId || boundVersion != versionId)
+                throw new AbpAuthorizationException();
+        }
+        else if (!Guid.TryParse(http.Request.RouteValues["fileId"]?.ToString(), out var file) || fileId != file ||
             !Guid.TryParse(http.Request.RouteValues["versionId"]?.ToString(), out var version) || versionId != version)
             throw new AbpAuthorizationException();
         return decision;

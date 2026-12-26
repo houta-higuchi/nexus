@@ -22,7 +22,8 @@ public sealed class BrowserFixture : IAsyncDisposable
     }
 
     private readonly TestEnvironment _environment = new TestEnvironment();
-    internal IStartupFilter? IamFilter { get; set; }
+    private IStartupFilter? _iamFilter;
+    internal IStartupFilter? IamFilter { get { return _iamFilter; } set { _iamFilter = value; } }
     private Testcontainers.Redis.RedisContainer _redis = null!;
     private IPlaywright? playwright;
     private IBrowser? browser;

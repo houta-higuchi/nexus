@@ -34,3 +34,17 @@ FileQa.Expand 仅供在同一条目中补充邻段。它与 Retrieve 独立授�
 ### 原文计量
 
 在隔离 Assistant 站点的 service / site 执行器 Operations 另行列出 FileQa.Meter。按[完整清单](../../ai/assistant/file-qa.json)独立启用并授予人员角色同名功能、Disclosure 的 self 范围、positions 和 count 的 plain 与 write。仅供服务按本人已采纳的原文位置计量。网关不提供计量路由。FileQa.Evidence 另需核对 excerpt 的 plain 权。撤销计量后，后续交付仅保留获准事实与定位，未结预占继续保留。见[摘录配置与限制](../../ai/assistant/file-answer.md#原文摘录)。
+
+## 披露记录清理
+
+[本人普通或临时会话删除](../../ai/assistant/file-answer.md)沿用站点用户，网关与服务分别核实 FileQa.Delete。site 执行器单列该操作。只授予 Assistant.FileQa.Delete、QaConversation 的 self 范围，无可读字段。删除不授权机器使用账本。
+
+[Assistant FileJobs](../../ai/assistant/file-jobs.json)、[Assistant FileQa](../../ai/assistant/file-qa.json)与 [FileRead](../../file/authorization/file-read.json) 的清理入口默认关闭。由各自发布者核对当前基线、覆盖和角色，提交完整清单。独立注册归属 Assistant 的 service 客户端，Authorization:FileQa:Retirement:ClientId 与 [File 清理范围](../../file/authorization/file-qa-online.md#永久删除确认)一致。使用独占机器角色，分别授予应用准入，仅全局 all 和列出的 plain 字段，不授予索引或用户读取。
+
+| 应用 | 操作 | 功能与用途 | Authorization:MachineExecutors 的独立绑定 |
+| --- | --- | --- | --- |
+| Assistant | FileQa.Cleanup | 同名任务，无资源用途 | Stage=task，TaskApi=FileQa.Cleanup |
+| Assistant | FileQa.Retire | 同名功能与用途，Disclosure Delete，仅 fileId、versionId | Stage=task，FileQaProfile=taskData，Admission=FileQa.Cleanup，Operations 仅此项 |
+| File | FileRead.Retirement | ConfirmRetirement，RetiredVersion Read / retention，仅 fileId、versionId、retired | Stage=service，FileQaProfile=machine，Operations 仅此项 |
+
+每个执行器单列 Application、ClientId 和专用 Sha256，禁止复用发布、站点、委派或索引凭据。Assistant 任务准入与内部操作使用同一 taskId 和 Assistant 受众机器身份，目标读取另取 File 受众令牌。清理前再次核权。MachineAllowed、MachineDenied 记录各次决策。File 以 decisionId 关联确认结果。

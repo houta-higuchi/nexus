@@ -287,3 +287,7 @@ pnpm --filter @nexus/model-probe test
 ### 原文摘录
 
 按[计量说明](../docs/ai/assistant/file-answer.md#原文摘录)核对启用范围。构建 @nexus/ai-api 后，设置 FILE_JOBS_TEST_URL 指向一次性隔离 PostgreSQL，在本目录执行 `node --test modules/assistant/core/test/{excerpt,disclosure}.test.mjs`。未设置该变量时只执行单元用例。
+
+### 披露记录生命周期
+
+按[计量与清理](../docs/ai/assistant/file-answer.md#披露记录清理)配置独立受信任务。先执行 `pnpm --filter @nexus/ai-api build`。在可丢弃的隔离环境中将 FILE_JOBS_TEST_URL 与 ASSISTANT_TEST_DB 指向 Assistant 测试 PostgreSQL，将 NEXUS_R2_TEST_URL 指向独立 pgvector 测试库。运行 `node --test modules/assistant/core/test/disclosure*.test.mjs packages/file-access/test/retirement.test.mjs services/ai-api/test/disclosure-rebuild.test.mjs`，以及[真实 IAM 和 File 联调](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#披露记录生命周期)。索引重建仅验证重建前后计量保持，不为指定版本问答写入索引。

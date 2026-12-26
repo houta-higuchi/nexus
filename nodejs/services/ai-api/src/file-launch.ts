@@ -34,6 +34,7 @@ const contracts = {
     fields: { assistantId: write, items: write, launchId: plain, expiresAt: plain } },
   Redeem: { resource: 'QaConversation', action: 'Create', purpose: 'redeem',
     fields: { launchId: write, temporary: write, conversationId: plain } },
+  Delete: { resource: 'QaConversation', action: 'Delete', purpose: 'conversation', fields: {} },
   Read: { resource: 'QaConversation', action: 'Read', purpose: 'history',
     fields: { conversationId: plain, assistantId: plain, temporary: plain, mode: plain, launchFiles: plain, turns: plain } },
 };
@@ -133,7 +134,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     });
     routes.setErrorHandler((_, req, reply) => reply.code(400).send({ code: 'Request', correlationId: req.id }));
     const route = (url: string, action: Action) => routes.route({
-      method: ['Read', 'RunRead', 'Events', 'Evidence'].includes(action) ? 'GET' : 'POST', url,
+      method: action === 'Delete' ? 'DELETE' : ['Read', 'RunRead', 'Events', 'Evidence'].includes(action) ? 'GET' : 'POST', url,
       exposeHeadRoute: false,
       async handler(req, reply) {
         reply.header('cache-control', 'no-store');
@@ -198,6 +199,11 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             return result;
           }
           if (id) {
+            if (action === 'Delete') {
+              const deleted = await store.remove(actor, id, metadata);
+              if (deleted === 'busy') return deny(409, 'Conflict');
+              return deleted ? reply.code(204).send() : deny(404, 'NotFound');
+            }
             const view = await store.read(actor, id, metadata);
             if (!view) return deny(404, 'NotFound');
             if (action === 'Read') {
@@ -263,5 +269,6 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
     route('/internal/ai/file-launches', 'Issue');
     route('/api/ai/file-qa/launches/redeem', 'Redeem');
     route('/api/ai/file-qa/conversations/:conversationId', 'Read');
+    route('/api/ai/file-qa/conversations/:conversationId', 'Delete');
   });
 }
