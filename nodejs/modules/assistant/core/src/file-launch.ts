@@ -5,8 +5,8 @@ import type { FileQuestion, verifyFileAnswer } from './file-answer.js';
 
 type Answer = ReturnType<typeof verifyFileAnswer>;
 type Snapshot = {
-  runId: string; inputMessageId: string; outputMessageId: string;
-  state: 'Completed'; sequence: string; segments: Answer['segments'];
+  runId: string; inputMessageId: string; outputMessageId?: string;
+  state: 'Completed' | 'Failed' | 'Cancelled' | 'WaitingForTask'; stage?: 'parse'; reason?: string; sequence: string; segments: Answer['segments'];
 };
 type Turn = Snapshot & Pick<FileQuestion, 'text' | 'scope' | 'parentMessageId'>;
 
@@ -104,10 +104,15 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
     const turns = await sql<Turn[]>`
       SELECT snapshot->>'runId' AS "runId", snapshot->>'inputMessageId' AS "inputMessageId",
         snapshot->>'outputMessageId' AS "outputMessageId", snapshot->>'state' AS state,
-        snapshot->>'sequence' AS sequence, snapshot->'segments' AS segments,
+        snapshot->>'stage' AS stage, snapshot->>'reason' AS reason, snapshot->>'sequence' AS sequence, snapshot->'segments' AS segments,
         question->>'text' AS text, question->'scope' AS scope, question->>'parentMessageId' AS "parentMessageId"
       FROM assistant.file_runs WHERE conversation=${conversationId} AND snapshot IS NOT NULL ORDER BY ordinal`;
-    for (const turn of turns) if (!turn.parentMessageId) delete turn.parentMessageId;
+    for (const turn of turns) {
+      if (!turn.parentMessageId) delete turn.parentMessageId;
+      if (!turn.outputMessageId) delete turn.outputMessageId;
+      if (!turn.stage) delete turn.stage;
+      if (!turn.reason) delete turn.reason;
+    }
     return { conversationId, assistantId, temporary: row.temporary, mode: 'selectedOnly', launchFiles: row.files, turns };
   }
 
@@ -165,5 +170,5 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       return true;
     });
   }
-  return { tenant, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, redeem, read, answer, run, migrate, close: () => sql.end() };
+  return { tenant, assistantId, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, redeem, read, answer, run, migrate, close: () => sql.end() };
 }

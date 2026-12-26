@@ -84,6 +84,9 @@ public sealed class RoleFeatures
             {
                 var fileGrant = manifest.Application == "File" && manifest.Module == "FileGrants" &&
                     use.GetProperty("resource").GetString() == "GrantSource";
+                var taskSort = manifest.Application == "Assistant" && manifest.Module == "FileQa" &&
+                    api.GetProperty("operation").GetString() == "FileQa.Tasks" && permission == "sort" &&
+                    use.GetProperty("resource").GetString() == "QaConversation" && use.GetProperty("purpose").GetString() == "tasks";
                 var launch = manifest.Application == "File" && manifest.Module == "FileSelection" &&
                     api.GetProperty("operation").GetString() == "File.Qa.Launch" &&
                     use.GetProperty("resource").GetString() == "QaChoice";
@@ -99,7 +102,8 @@ public sealed class RoleFeatures
                 {
                     if (field.Classification is not ("controlled" or "sensitive") ||
                         permission == "export" && field.Ceiling == "hidden" ||
-                        action == "Read" && field.Ceiling != "plain" && !(fileGrant && permission == "filter" &&
+                        action == "Read" && field.Ceiling != "plain" &&
+                            !(taskSort && field.Code == "createdAt" && field.Ceiling == "hidden") && !(fileGrant && permission == "filter" &&
                             field.Code == "userId" && api.GetProperty("operation").GetString() == "File.VersionGrant.Remaining") ||
                         !Allows(use, field.Code, permission)) continue;
                     foreach (var feature in features.EnumerateArray())

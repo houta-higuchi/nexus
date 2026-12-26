@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { markRead, progress, request, type Task } from './api';
 
-const props = defineProps<{ state?: Task['state'] }>();
+const props = defineProps<{ state?: Task['state']; fileChat?: boolean; canAck?: boolean }>();
 const tasks = ref<Task[]>([]);
 const unread = computed(() => tasks.value.filter(task => task.unread).length);
 const dialog = ref<HTMLDialogElement>();
@@ -14,7 +14,7 @@ async function load() {
   const current = ++revision;
   clearTimeout(timer);
   try {
-    const data = await request<Task[]>('/api/ai/tasks');
+    const data = await request<Task[]>(props.fileChat ? '/api/ai/file-qa/tasks' : '/api/ai/tasks');
     if (revision !== current) return;
     tasks.value = data;
     error.value = '';
@@ -27,11 +27,11 @@ async function load() {
 }
 
 async function open(task: Task, event: MouseEvent) {
-  if (!task.unread) return;
+  if (!task.unread || props.fileChat && !props.canAck) return;
   event.preventDefault();
   const link = (event.currentTarget as HTMLAnchorElement).href;
   try {
-    await markRead(task.runId);
+    await markRead(task.runId, props.fileChat);
     location.assign(link);
   } catch {
     error.value = '无法确认已读，请刷新任务';
@@ -53,8 +53,8 @@ onUnmounted(() => { revision++; clearTimeout(timer); });
     <div v-for="task in tasks" :key="task.runId" class="item">
       <strong v-if="task.unread">任务已完成</strong>
       <p>{{ task.text }}</p>
-      <small>{{ progress(task) || task.result || '任务已停止' }}</small>
-      <a :href="'?conversation=' + encodeURIComponent(task.conversationId) + '&branch=' + encodeURIComponent(task.runId)"
+      <small>{{ progress(task) || task.result || (task.state === 'Completed' ? '已完成' : '任务已停止') }}</small>
+      <a :href="(fileChat ? '?fileConversation=' : '?conversation=') + encodeURIComponent(task.conversationId) + '&branch=' + encodeURIComponent(task.runId)"
         @click="open(task, $event)">返回会话</a>
     </div>
   </dialog>

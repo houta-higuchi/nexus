@@ -9,5 +9,5 @@ const { default: start } = settings.launch ? await import('./file-launch.mjs') :
 const app = await start({
   settings, https: { key: Buffer.from(key), cert: Buffer.from(cert) },
 });
-await app.listen(0, '127.0.0.1');
+await app.listen(settings.launch?.port ?? 0, '127.0.0.1');
 console.log(app.getHttpServer().address().port);

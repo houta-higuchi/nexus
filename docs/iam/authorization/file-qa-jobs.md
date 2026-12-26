@@ -17,3 +17,9 @@
 - 在 Authorization:FileQa:Verification 配置 Assistant 的 HTTPS 根地址 Origin、IAM 专机 ClientId、Secret 和独占 RoleId。禁重定向、Cookie、敏感日志与自动重试。回退前停止新发起和调度，撤销绑定，保留未结任务所需密钥和共享调用号表。
 
 按任务号关联 TaskAllowed、TaskDenied 和两跳 DelegatedCallAllowed、DelegatedCallDenied，再由 callId 核对 [File 读取](../../file/authorization/file-qa-online.md)。身份或实参根本无法验证时没有获准决策。结果、凭据、原始关系与短期证明均不入审计。
+
+## 文件等待的数据用途
+
+[问答执行器](../../ai/assistant/file-jobs.md#指定文本等待与恢复)按 FileQa.Run 逐次重新准入。站点另行登记并授权 FileQa.Tasks、FileQa.Ack 和 FileQa.Cancel，独立发布 [FileQa 模板](../../ai/assistant/file-qa.json)。在隔离首次发布前明确选择启用项，并分别配置 self、字段、创建或变更写入以及任务顺序所需的排序权限。FileQa.Tasks 的 createdAt 只能单独授予 sort，不可读。撤回排序许可后不再列出任务。取消和确认已读只影响本人记录。
+
+在 Authorization:MachineExecutors 下另配高熵凭据的 Sha256。Application=Assistant、Stage=task、FileQaProfile=taskData、Admission=FileQa.Run，Worker 必须与 Authorization:FileQa:Bindings:worker 中配对的任务执行器同名。Operations 仅显式允许 FileQa.Parse、FileQa.Retrieve、FileQa.Tool、FileQa.Model、FileQa.Publish 的所需项。需要邻段时另行授权 FileQa.Expand，默认不装配。不要设置 TaskApi 或 ClientId。POST /authorization/v1/file-qa-decisions 使用 stage=task、mode=onBehalfTask、taskId 和本次 internal 入口。X-Nexus-Subject-Proof 传受保护发起关系。IAM 校验绑定、当前准入与该用途的数据字段，通过后返回本人分配。委派读取仍经两次机器回查，用户或 Worker 失权即停止。

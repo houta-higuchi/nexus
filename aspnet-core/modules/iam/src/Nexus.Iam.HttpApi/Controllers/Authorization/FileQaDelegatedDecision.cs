@@ -23,10 +23,11 @@ internal sealed class FileQaDelegatedDecision
     private readonly IDataProtectionProvider keys;
     private readonly IUnitOfWorkManager units;
     private readonly TimeProvider time;
+    private readonly IUserTaskPolicy tasks;
     private readonly ICorrelationIdProvider correlations;
 
     public FileQaDelegatedDecision(AdminSession session, IConfiguration config, IHttpClientFactory clients,
-        IFileQaDelegationPolicy policy, IDataProtectionProvider keys, IUnitOfWorkManager units, TimeProvider time,
+        IFileQaDelegationPolicy policy, IDataProtectionProvider keys, IUnitOfWorkManager units, TimeProvider time, IUserTaskPolicy tasks,
         ICorrelationIdProvider correlations)
     {
         this.session = session;
@@ -36,6 +37,7 @@ internal sealed class FileQaDelegatedDecision
         this.keys = keys;
         this.units = units;
         this.time = time;
+        this.tasks = tasks;
         this.correlations = correlations;
     }
 
@@ -241,6 +243,60 @@ internal sealed class FileQaDelegatedDecision
         catch (Exception ex) when (ex is DbException or HttpRequestException or JsonException or TimeoutException
             or OperationCanceledException or InvalidOperationException or KeyNotFoundException or FormatException
             or IndexOutOfRangeException or ArgumentException)
+        {
+            return Error(http, 503, "Unavailable");
+        }
+    }
+
+    // 本地用途使用任务发起关系，逐次复核准入、本人和所需资料字段。不能转作 File 委派证明。
+    public async Task<IResult> TaskDataAsync(HttpContext http, IConfigurationSection executor, JsonElement body)
+    {
+        var entry = body.GetProperty("entry");
+        var api = entry.GetProperty("api").GetString();
+        var binding = config.GetSection("Authorization:FileQa:Bindings:worker");
+        var source = binding["Submit"];
+        var worker = binding["Worker"];
+        const string admission = "FileQa.Run";
+        if (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Cookie") ||
+            http.Request.Headers.Keys.Any(h => h.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
+                !h.Equals("X-Nexus-Subject-Proof", StringComparison.OrdinalIgnoreCase)) ||
+            executor["Application"] != "Assistant" || executor["Admission"] != admission ||
+            executor["ClientId"] != null || executor["Worker"] != worker || executor["Source"] != null ||
+            binding["Mode"] != "onBehalfTask" || binding["Purpose"] != "qa" ||
+            binding["SourceRevision"] != entry.GetProperty("revision").GetString() ||
+            !TaskExecutor(source, "service", "Worker", worker) || !TaskExecutor(worker, "task", "Source", source) ||
+            api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish") ||
+            !executor.GetSection("Operations").GetChildren().Any(x => x.Value == api) ||
+            body.EnumerateObject().Count() != 6 || !body.GetProperty("taskId").TryGetGuid(out var id) || id == Guid.Empty)
+            return Error(http, 403, "Operation");
+        var ct = http.RequestAborted;
+        try
+        {
+            var relation = UserTaskDecision.Relation(keys, source!, worker!, "Assistant", admission, admission, id);
+            if (!Guid.TryParseExact(relation.Unprotect(http.Request.Headers["X-Nexus-Subject-Proof"].ToString()), "D", out var actor)
+                || actor == Guid.Empty) return Error(http, 401, "Subject");
+            var decisionId = Guid.NewGuid().ToString("N");
+            using var unit = units.Begin(new AbpUnitOfWorkOptions { IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead });
+            var accepted = await tasks.EvaluateAsync(actor, id, source!, worker!, "Assistant", admission, admission,
+                "task", entry.GetProperty("revision").GetString()!, decisionId, ct);
+            var use = accepted == null ? null : await policy.SiteAsync(actor, entry, decisionId, executor.Key, "task", ct);
+            await unit.CompleteAsync(ct);
+            if (use is not { } allowed) return Error(http, 403, "Operation");
+            return Results.Ok(new
+            {
+                schemaVersion = "1.0", stage = "task", mode = "onBehalfTask", entry, taskId = id, decisionId,
+                snapshot = allowed.Snapshot, subject = new { kind = "user", subjectId = actor, assignments = allowed.Rows }
+            });
+        }
+        catch (CryptographicException)
+        {
+            return Error(http, 401, "Subject");
+        }
+        catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
+        {
+            return Error(http, 409, "Revision");
+        }
+        catch (Exception ex) when (ex is DbException or TimeoutException or OperationCanceledException or InvalidOperationException)
         {
             return Error(http, 503, "Unavailable");
         }

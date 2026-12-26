@@ -267,3 +267,21 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_disclosure.py
 NEXUS_NODE_FILE_ACCESS=1 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileDisclosureBrowserTests|FullyQualifiedName~DisclosureRetirementTests'
 ```
+
+### 等待与恢复
+
+沿用指定文本版本问答的前端与 Node 准备步骤。在 aspnet-core 下运行以下命令。
+
+```sh
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileWaitBrowserTests
+python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
+```
+
+[隔离测试](Gateway/FileWaitBrowserTests.cs)通过真实 SSO、File Admin 和助手分别提交两个用户的 V3 任务，经独立进程恢复。附加任务检验撤权、停用、V4 解析失败及通知补查。仅通过父进程标准输入交付本轮执行器配置和测试指令。
+
+后续专项可按以下边界复用[等待夹具](Fixtures/AiBrowserFixture.Wait.cs)。同一个事实测试只启动一次站点，需重新验证身份时建立新的浏览器上下文。每次启动站点仍使用独立库，不能用旧用户或凭据跨测试重放。
+
+1. 初始化 `new AiBrowserFixture("Assistant", "FileQa")` 并调用 `StartWaitAsync()`。默认 V3 是 75℃、V4 是 65℃。只有验证损坏文本时传入 `corruptNext: true`。IAM 在启动时载入可信回查地址，须先固定独立端口再启动 IAM 和助手。
+2. 对每个新上下文调用 `AskWaitingAsync(context, "bob")`，从 File Admin 实际选择并返回页面、Run 路径和原请求。需要别的文本问题或版本时传入 question 和 label。已就绪版本应直接在页面提问，不走等待断言。
+3. 在 `WorkerAsync("pending")` 返回任务号后，可以先断开订阅、撤回 `AllowAnswerTaskAsync(false)` 或执行 `PublishNextAsync()`。对同一批任务调用 `WorkerAsync("wake", messages)` 测试并发，对 `WorkerAsync("reconcile")` 测试漏发补查。每次仅重启 Node 执行器，SSO、IAM、File、站点和持久库均保留。
+4. 通过页面原 Run 的快照、事件和任务 API 核验结果。用 WorkerReads、ModelCalls 和 ExecutionSteps 区分读取、模型外发和回查状态。日志仅用于本轮隔离资料，不能代替真实授权审计。重新运行同一构建可给上述 dotnet test 指令加 `--no-build`，改动 .NET 代码或内嵌清单后必须重建。

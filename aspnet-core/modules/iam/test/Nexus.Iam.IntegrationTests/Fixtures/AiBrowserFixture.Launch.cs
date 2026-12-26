@@ -42,6 +42,14 @@ internal sealed partial class AiBrowserFixture
     public Task StartLaunchAsync() => StartAsync();
 
     private DirectoryInfo? modelDirectory;
+    private bool waiting;
+    private bool corruptWaitVersion;
+    public Task StartWaitAsync(bool corruptNext = false)
+    {
+        corruptWaitVersion = corruptNext;
+        waiting = true;
+        return StartAnswerAsync();
+    }
 
     private string[] AnswerEntries
     {
@@ -51,6 +59,7 @@ internal sealed partial class AiBrowserFixture
                 ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
                     "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
                     .. (lexical ? new[] { "FileQa.Expand" } : []),
+                    .. (waiting ? new[] { "FileQa.Cancel", "FileQa.Tasks", "FileQa.Ack" } : Array.Empty<string>()),
                     .. (excerpts ? new[] { "FileQa.Meter", "FileQa.Delete" } : Array.Empty<string>())];
         }
     }
@@ -109,12 +118,12 @@ internal sealed partial class AiBrowserFixture
             settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             settings[stage == "gateway" ? "File:GatewayCredential" : "File:Authorization:Service"] = key;
         }
-        foreach (var name in new[] { "Batch", "FileCutover", "VersionGrants", "FileGrants", "FileRead", "FileSelection", "FileBridge" })
+        foreach (var name in new[] { "Batch", "FileCutover", "VersionGrants", "FileGrants", "FileRead", "FileSelection", "FileBridge", "FileJobs" })
         {
             var prefix = $"Authorization:Publishers:launch-{name}:";
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             settings[prefix + "Module"] = name;
-            settings[prefix + "Application"] = name == "FileBridge" ? "Assistant" : "File";
+            settings[prefix + "Application"] = name is "FileBridge" or "FileJobs" ? "Assistant" : "File";
             settings[prefix + "TokenHash"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             releases[name] = key;
         }
@@ -134,7 +143,7 @@ internal sealed partial class AiBrowserFixture
 
     private async Task PublishAsync(string name, string version, string? template, params string[] codes)
     {
-        var app = name == "FileBridge" ? "Assistant" : "File";
+        var app = name is "FileBridge" or "FileJobs" ? "Assistant" : "File";
         using var client = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(site.Settings["IAM:Api"]!) };
         client.DefaultRequestHeaders.Authorization = new("Bearer", releases[name]);
         var features = name == "Batch" ? new[] { "Workbench", "Upload" } : Array.Empty<string>();
@@ -168,7 +177,7 @@ internal sealed partial class AiBrowserFixture
             .GetProperty("id").GetGuid();
     }
 
-    private async Task PermitAsync(Guid id, string app, string[] features, bool machine = false)
+    private async Task PermitAsync(Guid id, string app, string[] features, bool machine = false, bool taskSort = true)
     {
         var path = $"roles/{id}/features/{app}";
         var data = await AdminAsync(path);
@@ -180,7 +189,8 @@ internal sealed partial class AiBrowserFixture
         await AdminAsync(path, "PUT", new
         {
             revision = data.GetProperty("revision"), features, scopes, reads, writes = Select("writeOptions"),
-            queries = Select("queryOptions"), machineSubjects = machine ? new[] { "service" } : Array.Empty<string>()
+            queries = Select("queryOptions").Where(key => taskSort || !key.EndsWith("/tasks/createdAt/sort", StringComparison.Ordinal)).ToArray(),
+            machineSubjects = machine ? new[] { "service" } : Array.Empty<string>()
         });
     }
 
@@ -189,8 +199,8 @@ internal sealed partial class AiBrowserFixture
         get
         {
             return ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
-                "Assistant.FileQa.Read", .. AnswerEntries.Select(code =>
-                    code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Delete" ? "Assistant." + code : code)];
+                "Assistant.FileQa.Read", .. waiting ? new[] { "RunFileQa" } : Array.Empty<string>(), .. AnswerEntries.Select(code =>
+                    code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Delete" or "FileQa.Tasks" or "FileQa.Cancel" or "FileQa.Ack" ? "Assistant." + code : code)];
         }
     }
 
@@ -198,11 +208,12 @@ internal sealed partial class AiBrowserFixture
 
     public Task RevokeLaunchAsync() => PermitAsync(onlineRole, "File", [], true);
 
-    private async Task<object> PrepareLaunchAsync(Guid owner)
+    private async Task<object> PrepareLaunchAsync(Guid owner, string database)
     {
         member = owner;
         var settings = site.Settings;
         await PublishAsync("FileBridge", "r1", "file-bridge", "FileQa.DelegateQa");
+        if (waiting) await PublishAsync("FileJobs", "r2", "file-jobs", "FileQa.Run");
         await PublishAsync("Batch", "0", null);
         await PublishAsync("FileCutover", "r1", null);
         await PublishAsync("VersionGrants", "r2", "version-grants", "File.Eligibility.Qa");
@@ -248,8 +259,8 @@ internal sealed partial class AiBrowserFixture
             settings[path + "Target"] = key + "-target";
             settings[path + "ClientId"] = key;
             settings[path + "RoleId"] = roleId.ToString();
-            settings[path + "SourceRevision"] = key == "online" ? "r2" : FileRevision;
-            settings[path + "TargetRevision"] = key == "online" ? FileRevision : "r2";
+            settings[path + "SourceRevision"] = key == "online" ? AssistantRevision : FileRevision;
+            settings[path + "TargetRevision"] = key == "online" ? FileRevision : AssistantRevision;
             settings[path + "LifetimeSeconds"] = "60";
             settings[path + "Mode"] = "delegated";
             settings[path + "Purpose"] = key == "online" ? "qa" : "launch";
@@ -270,14 +281,15 @@ internal sealed partial class AiBrowserFixture
         file[prefix + "OnlineRoleId"] = onlineRole.ToString();
         file[prefix + "OnlineTarget"] = Executor("online-target", "target", "File");
         file[prefix + "Launch:Issue"] = Executor("launch-issue", "issue", "File");
-        file[prefix + "Launch:Revision"] = "r2";
+        file[prefix + "Launch:Revision"] = AssistantRevision;
         file[prefix + "Launch:ClientId"] = "launch";
         file[prefix + "Launch:Secret"] = secret;
         file[prefix + "Launch:AssistantId"] = "manual";
         return new
         {
             site = Executor("assistant-site", "site", "Assistant", ["FileQa.Redeem", "FileQa.Read", .. AnswerEntries]),
-            modelDirectory = modelDirectory?.FullName, excerpts,
+            modelDirectory = modelDirectory?.FullName, excerpts, waiting, port = waiting ? verificationPort : 0,
+            jobs = waiting ? await ConfigureJobsAsync(file, read, database) : null,
             target = Executor("launch-target", "target", "Assistant"), caller = "launch", callerRole,
             fileRevision = FileRevision, file = settings["File:Api"],
             online = new { credential = Executor("online-issue", "issue", "Assistant"), clientId = "online", secret = onlineSecret }
@@ -357,21 +369,21 @@ internal sealed partial class AiBrowserFixture
         async Task<Guid> UploadAsync(int n)
         {
             var response = await page.EvaluateAsync<JsonElement>("""
-                async ([n, lexical, excerpts]) => {
+                async ([n, lexical, excerpts, corrupt]) => {
                     const body = new FormData();
                     const source = lexical
                         ? n === 3
                             ? 'BS-90 E003 冷却泵轴承\nE003 上限为 90℃。\nBS-9 E002 冷却泵轴承\nE002 上限为 85℃。\n\nBS-9 E003 轴承 冷却泵\nE003 上限为 73℃。'
                             : 'BS-9 E003 冷却泵轴承温度上限\nE003 上限为 ' + (n === 5 ? 99 : 67) + '℃。'
                         : '内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '');
-                    body.append('file', new File([source], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
+                    body.append('file', new File([corrupt ? new Uint8Array([0xff, 0xfe, 0]) : source], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, new object[] { n, lexical, excerpts });
+                """, new object[] { n, lexical, excerpts, corruptWaitVersion && n == 4 });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }
@@ -415,6 +427,15 @@ internal sealed partial class AiBrowserFixture
                     })).status
                     """, new object[] { "/api/file/files/" + file + "/" + route, JsonSerializer.Serialize(body) });
                 Assert.True(status is >= 200 and < 300, route + " " + status);
+            }
+            if (waiting)
+            {
+                var first = $"File:Authorization:ServiceGrantAdministrators:{index}:";
+                var worker = $"File:Authorization:ServiceGrantAdministrators:{index + 100}:";
+                foreach (var suffix in new[] { "RoleId", "Scope", "FileId", "VersionScope", "Purposes:0" })
+                    settings[worker + suffix] = settings[first + suffix];
+                settings[worker + "Principal"] = "worker";
+                await GrantAsync("delegate-grants", new { roleId = workerRole, principal = "worker", purpose = "qa", versionScope = "wholeFile" });
             }
             await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
             await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "qa", versionScope = "wholeFile" });

@@ -88,3 +88,5 @@ export type { ChatRetrieval } from './retrieval.js';
 export { createManagedModels } from './managed-models.js';
 export { registerFileJobVerification } from './file-job-verify.js';
 export { fileJobSite, fileJobWorker, fileDisclosureWorker } from './file-job-execution.js';
+export { fileAnswerWorker } from './file-answer-worker.js';
+export { fileAnswerResource } from './file-answer.js';

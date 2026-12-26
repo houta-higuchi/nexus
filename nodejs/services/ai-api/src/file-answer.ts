@@ -3,9 +3,10 @@ import { searchSelectedText, type openFileProcessing, type parseText } from '@ne
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
-type Processing = ReturnType<typeof openFileProcessing<ReturnType<typeof parseText>>>;
+export type Processing = ReturnType<typeof openFileProcessing<ReturnType<typeof parseText>>>;
 export type Answers = {
   processing: Pick<Processing, 'get'>;
+  share?: (actor: string, file: Version) => string | undefined;
   prepare?: Processing['process'];
   model: ModelOptions<string>;
   excerpts?: true | ExcerptLimits;
@@ -14,11 +15,17 @@ export type Answers = {
 export class AccessDenied extends Error {}
 export class NotReady extends Error {}
 
+export type Usage = 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Model' | 'Publish';
+
+export function fileAnswerResource(tenant: string, actor: string, file: Version, share?: Answers['share']) {
+  const scope = share?.(actor, file);
+  return { fileId: file.fileId, versionId: file.versionId,
+    share: JSON.stringify([tenant, scope ? ['shared', scope] : actor, 'qa', 'restricted-v1']) };
+}
+
 export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToken: string,
-  actor: string, tenant: string, authorize: (action: 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Model' | 'Publish') => Promise<string | null>) {
-  const job = ({ fileId, versionId }: Version) => ({
-    fileId, versionId, share: JSON.stringify([tenant, actor, 'qa', 'restricted-v1']),
-  });
+  actor: string, tenant: string, authorize: (action: Usage) => Promise<string | null>) {
+  const job = (item: Version, config: Answers) => fileAnswerResource(tenant, actor, item, config.share);
   async function required(action: Parameters<typeof authorize>[0]) {
     if (await authorize(action) !== actor) throw new AccessDenied();
   }
@@ -40,7 +47,7 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
       if (item.type !== 'text/plain') continue;
       await required('Parse');
       const signal = AbortSignal.timeout(25_000);
-      const result = await config.prepare(job(item), async () => {
+      const result = await config.prepare(job(item, config), async () => {
         const response = await reader.content({ userToken, selection }, { fileId: item.fileId, versionId: item.versionId }, signal);
         if (!response) throw new AccessDenied();
         const chunks = [];
@@ -57,14 +64,35 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
     }
   }
 
-  async function answer(config: Answers, runId: string, { text, scope: { files } }: FileQuestion) {
+  const answer = (config: Answers, runId: string, question: FileQuestion) =>
+    answerFile(config, runId, question, { required, check, job });
+
+  async function ready(config: Answers, selection: Version[]) {
+    await required('Retrieve');
+    for (const file of selection) {
+      const doc = await config.processing.get(job(file, config));
+      if (!doc || doc.fileId !== file.fileId || doc.versionId !== file.versionId) return false;
+    }
+    return true;
+  }
+
+  return { check, prepare, answer, ready };
+}
+
+export async function answerFile(config: Answers, runId: string, { text, scope: { files } }: FileQuestion,
+    { required, check, job, reserveModel }: {
+      required: (action: Usage) => Promise<void>;
+      check: (items: Version[]) => Promise<{ callId: string }[]>;
+      job: (item: Version, config: Answers) => ReturnType<typeof fileAnswerResource>;
+      reserveModel?: () => Promise<void>;
+    }) {
     const book = new EvidenceBook(runId, files);
     await required('Tool');
     const proofs = await check(files);
     const parts = [];
     for (const [index, item] of files.entries()) {
       await required('Retrieve');
-      const document = await config.processing.get(job(item));
+      const document = await config.processing.get(job(item, config));
       if (!document || document.fileId !== item.fileId || document.versionId !== item.versionId) throw new NotReady();
       let proof = proofs[index]!;
       const { source } = await searchSelectedText(document, text, async () => {
@@ -88,6 +116,7 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
           await check(files);
           if (!config.model.authorized(request.deployment)) throw new AccessDenied();
           signal?.throwIfAborted();
+          await reserveModel?.();
           return config.model.send(request, signal, call);
         },
       });
@@ -99,15 +128,3 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
     await check(files);
     return verified;
   }
-
-  async function ready(config: Answers, selection: Version[]) {
-    await required('Retrieve');
-    for (const file of selection) {
-      const doc = await config.processing.get(job(file));
-      if (!doc || doc.fileId !== file.fileId || doc.versionId !== file.versionId) return false;
-    }
-    return true;
-  }
-
-  return { check, prepare, answer, ready };
-}
