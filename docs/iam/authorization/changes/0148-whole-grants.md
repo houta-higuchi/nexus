@@ -24,4 +24,4 @@
 
 NEXUS_BROWSER=1 运行 WholeGrantTests，隔离浏览器与 HTTP 联测通过 1/1。File Admin 明确确认整件授权，刷新后读取许可，查询指定用户余权，撤销后自动复查并再次刷新。页面与用户实际访问结果一致。
 
-回归仍待复验。
+本票分支复验通过。dotnet build Nexus.slnx 零警告、零错误。架构测试 183/183，File 许可领域 3/3、错误处理 1/1。NEXUS_BROWSER=1 复跑 VersionGrantTests 和 IAM 集成架构检查合计 8/8。静态核对 FileGrants 前四项的 HTTP 方法、路径、操作、功能、数据用途和默认停用配置，变更文档本地链接及 git diff --check 通过。仅覆盖隔离设计范围，未切换生产。
