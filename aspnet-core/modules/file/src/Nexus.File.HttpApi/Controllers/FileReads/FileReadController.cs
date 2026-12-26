@@ -29,6 +29,19 @@ public class FileReadController : ControllerBase, IFileReadAppService
     public Task<FileMetadataDto> CurrentAsync(Guid fileId, CancellationToken ct) =>
         service.CurrentAsync(fileId, ct);
 
+    [NonAction]
+    public Task<byte[]> PageAsync(Guid fileId, Guid versionId, PageInput input, CancellationToken ct) =>
+        service.PageAsync(fileId, versionId, input, ct);
+
+    [HttpPost("~/internal/file/files/{fileId:guid}/versions/{versionId:guid}/preview/page")]
+    [RequestSizeLimit(1024)]
+    public async Task<FileResult> RenderAsync(Guid fileId, Guid versionId, [FromBody] PageInput input, CancellationToken ct)
+    {
+        var image = await PageAsync(fileId, versionId, input, ct);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(image, "image/png");
+    }
+
     [HttpPost("check")]
     public async Task CheckAsync(Guid fileId, Guid versionId, [FromQuery] bool requireCurrent, CancellationToken ct)
     {

@@ -85,7 +85,7 @@ export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantI
             const meta = await call('Metadata', item, c => reader.metadata(c, item, signal));
             if (!meta) { denied = true; return; }
             const { type, fileName: title } = meta.value;
-            if (!isTextSource(meta.value)) return { ...item, type, title, bytes: Buffer.alloc(0) };
+            if (!isTextSource(meta.value, answers)) return { ...item, type, title, bytes: Buffer.alloc(0) };
             return call('Content', item, async c => {
               const response = await reader.content(c, item, signal);
               if (!response) { denied = true; return; }
@@ -93,7 +93,7 @@ export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantI
               let size = 0;
               for await (const chunk of response.value) {
                 size += chunk.byteLength;
-                if (size > 1_048_576) return { ...item, type, title, bytes: Buffer.alloc(0) };
+                if (size > (type === 'application/pdf' ? 16 * 1024 ** 2 : 1_048_576)) return { ...item, type, title, bytes: Buffer.alloc(0) };
                 chunks.push(chunk);
               }
               return { ...item, type, title, bytes: Buffer.concat(chunks) };

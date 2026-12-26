@@ -46,7 +46,9 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
     {
         var http = context.HttpContext;
         var request = http.Request;
-        if (((ControllerActionDescriptor)context.ActionDescriptor).MethodInfo.Name == "LinesAsync")
+        http.Response.Headers.CacheControl = "no-store";
+        var action = ((ControllerActionDescriptor)context.ActionDescriptor).MethodInfo.Name;
+        if (action is "LinesAsync" or "RenderAsync")
         {
             try
             {
@@ -54,10 +56,18 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
                 request.EnableBuffering();
                 var value = await request.ReadFromJsonAsync<JsonElement>(
                     new JsonSerializerOptions { AllowDuplicateProperties = false }, http.RequestAborted);
-                var first = value.GetProperty("first").GetInt32();
-                var last = value.GetProperty("last").GetInt32();
-                if (value.EnumerateObject().Count() != 2 || first <= 0 || last < first || last - first >= 100)
-                    throw new JsonException();
+                if (action == "RenderAsync")
+                {
+                    if (value.EnumerateObject().Count() != 1 || value.GetProperty("page").GetInt32() is < 1 or > 128)
+                        throw new JsonException();
+                }
+                else
+                {
+                    var first = value.GetProperty("first").GetInt32();
+                    var last = value.GetProperty("last").GetInt32();
+                    if (value.EnumerateObject().Count() != 2 || first <= 0 || last < first || last - first >= 100)
+                        throw new JsonException();
+                }
                 request.Body.Position = 0;
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -79,7 +89,7 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
         var operation = ((ControllerActionDescriptor)context.ActionDescriptor).MethodInfo.Name switch
         {
             "AttachmentAsync" => "FileRead.Download",
-            "LinesAsync" => "FileRead.Lines",
+            "LinesAsync" => "FileRead.Lines", "RenderAsync" => "FileRead.Page",
             "CurrentAsync" => "FileRead.Current",
             "CheckAsync" => "FileRead.Check", "MetadataAsync" => "FileRead.Metadata", "StreamAsync" => "FileRead.Content",
             _ => throw new InvalidOperationException()
@@ -112,7 +122,8 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
         }
         var range = context.ActionArguments.TryGetValue("input", out var input) ? input as LineRangeInput : null;
         var download = operation == "FileRead.Download";
-        var preview = operation == "FileRead.Lines";
+        var page = input as PageInput;
+        var preview = operation is "FileRead.Lines" or "FileRead.Page";
         var current = operation == "FileRead.Current";
         var requireCurrent = request.QueryString.Value == "?requireCurrent=true";
         var versionId = context.ActionArguments.TryGetValue("versionId", out var id) && id is Guid value ? value : Guid.Empty;
@@ -123,8 +134,8 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
             (download ? request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
                 http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true ||
                 request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/download" :
-                preview ? range == null || request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
-                request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/preview/lines" :
+                preview ? (operation == "FileRead.Page" ? page == null : range == null) || request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
+                request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/preview/{operation[9..].ToLowerInvariant()}" :
                 http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true ||
                 (current ? request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
                     request.Path.Value != $"/internal/file/files/{fileId:D}/qa/current" :
@@ -151,7 +162,8 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
             return;
         }
         var mode = task ? "onBehalfTask" : "delegated";
-        object call = download ? new { callId, fileId, versionId, purpose = "download" } :
+        object call = page != null ? new { callId, fileId, versionId, purpose = "preview", page = page.Page } :
+            download ? new { callId, fileId, versionId, purpose = "download" } :
             preview ? new { callId, fileId, versionId, purpose = "preview", first = range!.First, last = range.Last } :
             current ? new { callId, fileId, purpose = "qa", requireCurrent = true } :
             task ? new { callId, taskId, fileId, versionId, purpose = "qa", requireCurrent }

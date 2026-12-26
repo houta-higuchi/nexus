@@ -67,13 +67,23 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
         return await reader.LinesAsync(fileId, versionId, input, ct);
     }
 
+    [UnitOfWork(true, IsolationLevel.RepeatableRead)]
+    public virtual async Task<byte[]> PageAsync(Guid fileId, Guid versionId, PageInput input, CancellationToken ct)
+    {
+        await AuthorizeAsync(fileId, versionId, false, "FileRead.Page", ["pageImage"], ct, page: input);
+        return await reader.PageAsync(fileId, versionId, input.Page, ct);
+    }
+
     private async Task AuthorizeAsync(Guid file, Guid version, bool current, string operation, string[] fields, CancellationToken ct,
-        LineRangeInput? range = null)
+        LineRangeInput? range = null, PageInput? page = null)
     {
         var decision = request.Require(file, version, current, operation);
         var call = decision.GetProperty("call");
         var purpose = call.GetProperty("purpose").GetString()!;
         if (operation == "FileRead.Download" && (purpose != "download" || decision.GetProperty("mode").GetString() != "delegated"))
+            throw new VersionGrantFailure(403);
+        if (operation == "FileRead.Page" && (page == null || purpose != "preview" ||
+            call.GetProperty("page").GetInt32() != page.Page || decision.GetProperty("mode").GetString() != "delegated"))
             throw new VersionGrantFailure(403);
         if (range != null && (purpose != "preview" || call.GetProperty("first").GetInt32() != range.First ||
             call.GetProperty("last").GetInt32() != range.Last || decision.GetProperty("mode").GetString() != "delegated"))

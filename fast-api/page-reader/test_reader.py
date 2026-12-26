@@ -17,8 +17,8 @@ class Reader(unittest.TestCase):
             [sys.executable, "-I", "sample.py", "bundle"], timeout=30,
         ))
         for key, header, limit in [
-            ("pdf/v2", "V2", 60), ("pdf/v3", "V3", 75),
-            ("pdf/v4", "V4", 80), ("private/v3", "V3", 95),
+            ("pdf/v1", "V1", 50), ("pdf/v2", "V2", 60), ("pdf/v3", "V3", 75),
+            ("pdf/v4", "V4", 80), ("pdf/v5", "V5", 55), ("private/v3", "V3", 95),
         ]:
             with pymupdf.open(stream=base64.b64decode(files[key]), filetype="pdf") as doc:
                 lines = doc[31].get_text()
@@ -108,3 +108,17 @@ class Reader(unittest.TestCase):
             page.insert_text((30, 120), "E002 85 V")
             result, = parse("application/pdf", doc.tobytes())
             self.assertEqual([b["text"] for b in result["blocks"]], ["E002 85 V"])
+
+    def test_selected_pdf_text_and_single_page_are_independent(self) -> None:
+        source = sample("partial")
+        command = [sys.executable, "-I", "reader.py"]
+        pages = json.loads(subprocess.check_output(command + ["pdf-text"], input=source))
+        self.assertEqual(set(pages[31]), {"coverage", "blocks"})
+        self.assertEqual(pages[32]["coverage"], "scan")
+        with pymupdf.open(stream=source, filetype="pdf") as doc:
+            expected = doc[31].get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png")
+        self.assertEqual(subprocess.check_output(command + ["pdf-page", "32"], input=source), expected)
+        for invalid in ["0", "34", "-1"]:
+            result = subprocess.run(command + ["pdf-page", invalid], input=source, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")

@@ -12,17 +12,19 @@ namespace Nexus.File.FileReads;
 public sealed class FileVersionReader : IFileVersionReader, ITransientDependency
 {
     private readonly VersionManager manager;
+    private readonly PdfPageRenderer pages;
     private readonly IRepository<Blob, Guid> blobs;
     private readonly IRepository<StorageInstance, Guid> storage;
     private readonly IFileStorageProvider provider;
 
     public FileVersionReader(VersionManager manager, IRepository<Blob, Guid> blobs,
-        IRepository<StorageInstance, Guid> storage, IFileStorageProvider provider)
+        IRepository<StorageInstance, Guid> storage, IFileStorageProvider provider, PdfPageRenderer pages)
     {
         this.manager = manager;
         this.blobs = blobs;
         this.storage = storage;
         this.provider = provider;
+        this.pages = pages;
     }
 
     public async Task<Guid> CurrentIdAsync(Guid fileId, CancellationToken ct) =>
@@ -33,6 +35,16 @@ public sealed class FileVersionReader : IFileVersionReader, ITransientDependency
         var file = await manager.RequireFileAsync(fileId, ct);
         var version = await manager.RequireVersionAsync(file, versionId, ct);
         return new FileMetadataDto(file.Id, version.Id, file.Name, version.VersionNumber, version.ContentType);
+    }
+
+    public async Task<byte[]> PageAsync(Guid fileId, Guid versionId, int page, CancellationToken ct)
+    {
+        if (page is < 1 or > 128) throw new VersionGrantFailure(400);
+        var metadata = await MetadataAsync(fileId, versionId, ct);
+        if (metadata.Type != "application/pdf") throw new VersionGrantFailure(404);
+        using var content = await OpenAsync(fileId, versionId, ct);
+        if (content.ContentLength is not (>= 1 and <= 16 * 1024 * 1024)) throw new VersionGrantFailure(404);
+        return await pages.RenderAsync(content.GetStream(), page, ct);
     }
 
     public async Task<PreviewLinesDto> LinesAsync(Guid fileId, Guid versionId, LineRangeInput range, CancellationToken ct)

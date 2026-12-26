@@ -55,3 +55,21 @@ test('首批 PDF 只有可定位的文字能成为依据，缺少覆盖信息时
   page.blocks[0].rect = [-1, 0, 1, 1];
   assert.equal(knowledge.findPageLimit(doc, 'E001'), undefined);
 });
+
+test('指定版 PDF 仅保留可靠文字与位置，不落页图或调用图片解析', { skip: !root }, async () => {
+  const python = root + '/.venv/bin/python';
+  const parser = knowledge.selectedParser({ python, script: root + '/reader.py' });
+  const input = { fileId: 'manual', versionId: 'v3', title: '手册', type: 'application/pdf',
+    bytes: execFileSync(python, ['-I', root + '/sample.py', 'partial']) };
+  const signal = AbortSignal.timeout(15000);
+  const doc = await parser.parse(input, signal);
+  assert.match(knowledge.pdfCoverage(doc), /第 33 页的扫描页/);
+  assert.equal(doc.pages.some(page => 'preview' in page), false);
+  const source = knowledge.findPageLimit(doc, 'E001 上限？');
+  assert.equal(source.locator.page, 32);
+  assert.equal(source.excerpt, 'E001 上限为 75℃。');
+  assert.equal(knowledge.findPageLimit(doc, '扫描页上 E001 上限？'), undefined);
+  await assert.rejects(parser.parse({ ...input, type: 'image/png' }, signal), knowledge.UnsupportedFormat);
+  await assert.rejects(parser.parse({ ...input, bytes: execFileSync(python, ['-I', root + '/sample.py', 'scan']) }, signal),
+    knowledge.UnsupportedFormat);
+});

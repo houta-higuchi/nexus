@@ -340,3 +340,20 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 - [StartFileHistoryAsync](Fixtures/AiBrowserFixture.Derivation.cs) 开启问答、派生、计量、搜索和行预览。RestrictHistoryReaderAsync 将 alice 改为仅能查看本人历史、搜索、快照、事件和引用的助手用户。UnavailableOperation 只在 IAM 请求入口注入某一操作的 503，恢复时设回 null。
 - [AskAsync 和 FetchAsync](Fixtures/FileHistoryRequests.cs) 从真实 File Admin 选版，返回会话路径。在已登录助手页面发起同源 fetch，指定预期状态、十进制回放水位或已序列化的 JSON 命令。先验证允许，再用同一路径检查拒绝和 [DirectAsync](Fixtures/AiBrowserFixture.cs) 服务直调。
 - [RevokeManualGrantAsync](Fixtures/AiBrowserFixture.Preview.cs) 使用独立管理账号从受控来源查到原版手册的用户整件授权，分别撤销 preview 或 qa。用另一份 pump.md 验证独立结果仍可访问。
+
+## PDF 问答与单页预览
+
+沿用[指定文本版本问答](#指定文本版本问答)的站点、依赖及隔离环境。在仓库根目录准备[解析进程](../../../../../fast-api/page-reader/README.md#指定版-pdf)和受影响工程，再执行以下检查。
+
+```sh
+(cd fast-api/page-reader && uv sync --frozen)
+(cd nodejs && pnpm --filter @nexus/ai-api build)
+(cd apps/ai-assistant && pnpm build)
+(cd aspnet-core && python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py && \
+ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 \
+ --filter 'FullyQualifiedName~FilePdfBrowserTests|FullyQualifiedName~FilePreviewBrowserTests|FullyQualifiedName~IntegrationTests.Architecture')
+```
+
+[PDF 夹具](Fixtures/AiBrowserFixture.Pdf.cs)的 StartPdfAsync 组合等待与在线预览。独立 Worker 只取得问答资格。通过真实 File 上传隔离资料并在同一文件追加 V2（60℃）、V3（75℃），均在物理第 32 页并列 E002 的 85℃。另有私有干扰文件、设备照片、部分扫描、图纸及纯扫描文件。可用 AskWaitingAsync(context, "bob", label: "sample.pdf · V3") 提交到本人会话。用 WorkerAsync("pending") 取得不含原文的任务号，WorkerAsync("reconcile") 在新进程中补查并执行。PublishNextAsync 将 80℃ 的 V4 发布至同一文件，另有 55℃ 的 V5 供后续换版。RestartAssistantAsync 重启固定端口的助手进程，保留原库与身份服务。
+
+[联调](Gateway/FilePdfBrowserTests.cs)通过原页面 fetch 对照 Run、已采纳证据与单页响应，核对图像尺寸、覆盖位置、越界拒绝和两跳审计。PreviewFault 仅在已签发证明后改动 File 入站实参。限制来源、问题与模型记录只用于本轮隔离样本。

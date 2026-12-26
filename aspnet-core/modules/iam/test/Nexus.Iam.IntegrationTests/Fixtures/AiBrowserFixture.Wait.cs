@@ -130,7 +130,7 @@ internal sealed partial class AiBrowserFixture
                 clientId = id, secret = await SecretAsync(id, "Assistant", workerRole),
                 credential = OnlineDelegationTests.Credential(settings, "worker-issue", "issue", "Assistant")
             },
-            launch = new { modelDirectory = modelDirectory!.FullName, waiting }
+            launch = new { modelDirectory = modelDirectory!.FullName, pageReader = pdf == null ? null : ReaderRoot, waiting }
         };
         return new { submit, verifier = new { clientId = client, credential } };
     }

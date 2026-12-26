@@ -241,6 +241,34 @@ test('同名手册比较按原版逐项定位，差异说明复用编号且不�
   await segments.nth(0).getByText('sample.txt · V3 · 第 2 行').waitFor();
   await segments.nth(1).getByText('sample.txt · V2 · 第 2 行').waitFor();
   assert.match(await segments.nth(2).innerText(), /\[1\].*\[2\]/);
+});
+
+test('小屏 PDF 只能按同一引用取单页，页级证据不虚构高亮，关闭即清理', async t => {
+  const view = { actions: 'FileQa.Evidence,FileQa.Preview', turns: [] };
+  const page = await open(t, view);
+  const citation = '**' + run + '/evidence/' + evidenceId;
+  await page.route(citation, route => route.fulfill({ json: {
+    source, evidenceId, locator: { kind: 'page', page: 32, precision: 'page' },
+  } }));
+  let calls = 0;
+  await page.route(citation + '/preview', route => ++calls === 1 ? route.fulfill({
+    contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a6kAAAAASUVORK5CYII=', 'base64'),
+  }) : route.fulfill({ contentType: 'application/pdf', body: '%PDF-' }));
+  view.turns = [{ ...snapshot, text, scope }];
+  await page.reload();
+  const button = page.getByRole('button', { name: /V3 · 第 32 页/ });
+  await button.click({ timeout: 5000 });
+  const panel = page.getByRole('dialog', { name: '原文预览' });
+  await panel.locator('img').waitFor();
+  assert.equal(await panel.getByRole('region').count(), 0);
+  assert.match(await panel.innerText(), /仅定位到页/);
+  assert.ok((await panel.boundingBox()).width <= 375);
+  await page.keyboard.press('Escape');
+  await page.locator('dialog img').waitFor({ state: 'detached' });
+  await button.click();
+  await panel.getByText('无法预览原文').waitFor();
+  assert.equal(await panel.locator('img').count(), 0);
   assert.equal(calls, 2);
 });
 

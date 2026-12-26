@@ -1,3 +1,4 @@
+import { textParser } from './text.js';
 import { alarmCode } from './alarm.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -6,7 +7,7 @@ import { UnsupportedFormat, type FileParser, type ParsedFile } from './processin
 type Rect = [number, number, number, number];
 interface Block { text: string; method: 'ocr' | 'text'; rect?: Rect }
 const coverageKinds = ['none', 'graphics', 'scan', 'unreliable'] as const;
-interface Page { blocks: Block[]; preview: string; coverage: typeof coverageKinds[number] }
+interface Page { blocks: Block[]; preview?: string; coverage: typeof coverageKinds[number] }
 interface Pages extends ParsedFile {
   title: string;
   parser: string;
@@ -19,12 +20,12 @@ function validRect(rect: unknown): rect is Rect {
     rect.every(c => Number.isFinite(c) && c >= 0 && c <= 1) && rect[0] < rect[2] && rect[1] < rect[3];
 }
 
-function decode(output: string, pdf: boolean): Page[] {
+function decode(output: string, pdf: boolean, textOnly: boolean): Page[] {
   const pages = JSON.parse(output);
   if (!Array.isArray(pages) || !pages.length || pages.length > 128) throw Error('页数无效');
   return pages.map(page => {
     if (!Array.isArray(page?.blocks) || page.blocks.length > 512 ||
-        typeof page.preview !== 'string' || !/^iVBOR[a-zA-Z0-9+/]+=*$/.test(page.preview)) {
+        (textOnly ? 'preview' in page : typeof page.preview !== 'string' || !/^iVBOR[a-zA-Z0-9+/]+=*$/.test(page.preview))) {
       throw Error('页面无效');
     }
     if (pdf && !coverageKinds.includes(page.coverage)) throw Error('缺少页面覆盖信息');
@@ -36,42 +37,64 @@ function decode(output: string, pdf: boolean): Page[] {
       }
       return { method: b.method, text: b.text, rect: validRect(b.rect) ? b.rect : undefined };
     });
-    return { preview: page.preview, coverage: page.coverage, blocks };
+    return { ...!textOnly && { preview: page.preview }, coverage: page.coverage, blocks };
   });
 }
 
 const revision = 'pages-pymupdf-1.26.5-pdf-text-eng-chi_sim-v2';
 
 export function createPageParser(config: { python: string; script: string; tessdata: string }): FileParser<Pages> {
+  return pageParser(config, false);
+}
+
+export const pdfTextRevision = 'pdf-text-pymupdf-1.26.5-v1';
+
+export const selectedRevision = textParser.revision + '+' + pdfTextRevision;
+export type SelectedDocument = Pages | ReturnType<typeof textParser.parse>;
+
+export function selectedParser(config: { python: string; script: string }): FileParser<SelectedDocument> {
+  const pdf = pageParser({ ...config, tessdata: '' }, true);
   return {
-    revision,
+    revision: selectedRevision,
+    async parse(input, signal) {
+      if (input.type === 'application/pdf') return pdf.parse(input, signal);
+      if (input.type !== 'text/plain' && input.type !== 'text/markdown') throw new UnsupportedFormat();
+      return textParser.parse(input);
+    },
+  };
+}
+
+function pageParser(config: { python: string; script: string; tessdata: string }, textOnly: boolean): FileParser<Pages> {
+  const parser = textOnly ? pdfTextRevision : revision;
+  return {
+    revision: parser,
     async parse({ fileId, versionId, type, title, bytes }, signal) {
       if (!['application/pdf','image/png','image/jpeg'].includes(type) ||
           !(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 16 * 1024 ** 2) {
         throw Error('文件类型或大小无效');
       }
       signal.throwIfAborted();
-      const parseId = createHash('sha256').update(revision).update(type).update(bytes).digest('hex');
+      const parseId = createHash('sha256').update(parser).update(type).update(bytes).digest('hex');
       const output = await new Promise<string>((resolve, reject) => {
-        const child = execFile(config.python, ['-I', config.script, type], {
+        const child = execFile(config.python, ['-I', config.script, textOnly ? 'pdf-text' : type], {
           env: { TESSDATA_PREFIX: config.tessdata, OMP_THREAD_LIMIT: '1' },
           signal, timeout: 20000, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 ** 2,
         }, (error, stdout) => error ? reject(Error('页面解析失败')) : resolve(stdout));
         child.stdin!.on('error', reject).end(bytes);
       });
-      const pages = decode(output, type === 'application/pdf');
+      const pages = decode(output, type === 'application/pdf', textOnly);
       const kind = type === 'application/pdf' ? 'page' : 'image';
       if (kind === 'page' && !pages.some(page => page.blocks.length)) {
         throw new UnsupportedFormat('没有可定位的文字层');
       }
       if (kind === 'image' && pages.length !== 1) throw Error('图片解析失败');
-      return { fileId, versionId, title, parser: revision, parseId, kind, pages };
+      return { fileId, versionId, title, parser, parseId, kind, pages };
     },
   };
 }
 
 export function pdfCoverage(document: ParsedFile) {
-  if (!('parser' in document) || document.parser !== revision) return;
+  if (!('parser' in document) || document.parser !== revision && document.parser !== pdfTextRevision) return;
   const pdf = document as Pages;
   if (pdf.kind !== 'page') return;
   const notes = [];

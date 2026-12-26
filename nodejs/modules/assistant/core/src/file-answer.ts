@@ -12,7 +12,8 @@ function alarmLimit(line: string): Clause | undefined {
 // 只使用证据簿中已经逐项核验的事实。比较顺序、引用编号和差异均由服务端确定。
 export function verifyFileAnswer(book: EvidenceBook, draft: string, selection?: Selection) {
   const facts = new Map<number, { id: string; clause: Clause }>();
-  for (const claim of book.verify(draft)) {
+  const { claims } = book.verifyForStorage(draft);
+  for (const claim of claims) {
     const [id] = claim.evidenceIds;
     if (claim.kind !== 'fact' || !id || claim.evidenceIds.length !== 1) continue;
     const entry = book.locate(id);
@@ -47,6 +48,7 @@ export function verifyFileAnswer(book: EvidenceBook, draft: string, selection?: 
     }
   }
   if (!segments.length) segments.push(...book.verify('[]'));
+  else if (book.hasCoverageGaps) segments.push(...claims.filter(c => c.kind === 'gap'));
   return { segments, sources: book.save(ids) };
 }
 

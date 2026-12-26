@@ -28,6 +28,6 @@
 
 [执行器](../../../nodejs/services/ai-api/src/file-answer-worker.ts)独立装配 worker、data、issue 三类凭据。使用与站点相同的租户、助手和分享策略。通知仅投递 taskId，执行器启动时和定期以 pending 补查，逐项调用 wake。领取有时间限制的任务租约，按[任务授权](../../iam/authorization/file-qa-jobs.md)重新准入。复核全部资料后才向 Knowledge 统一处理器提交需求或复查已有任务。默认按用户隔离。只有受信策略显式返回同一共享范围才能共享同租户、原版、用途、解析修订与阶段的产物。没有机器索引许可时可用代用户资格解析，不能写入企业索引。回收同范围产物可使用 fileAnswerResource 生成的键。
 
-任务冻结在原版，与登录会话和 SSE 断开独立。解析等待显示 WaitingForTask，格式错误显示 Failed / processing，缺证返回已核验的限制说明。取消清除本任务关系和租约，其他等待者继续。模型外发前持久登记，若结果不明则以 unavailable 结束，不自动重发。核验后的证据、快照和完成状态一次提交。等待、事实片段和终态按水位回放。每个完成 Run 只有一个站内通知，已读状态跨设备保留。退出后取回结果须重新登录，历史、事件和操作重新鉴权。
+任务冻结在原版，与登录会话和 SSE 断开独立。解析等待显示 WaitingForTask，格式错误显示 Failed / processing，[纯扫描 PDF](file-answer.md#原版单页预览) 显示 Failed / unsupported，缺证返回已核验的限制说明。取消清除本任务关系和租约，其他等待者继续。模型外发前持久登记，若结果不明则以 unavailable 结束，不自动重发。核验后的证据、快照和完成状态一次提交。等待、事实片段和终态按水位回放。每个完成 Run 只有一个站内通知，已读状态跨设备保留。退出后取回结果须重新登录，历史、事件和操作重新鉴权。
 
 回退时先停新提交和执行器，保留受限等待记录、外发登记与通知。不得用旧 Worker 恢复新增任务。隔离验证命令见[集成测试](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#等待与恢复)。

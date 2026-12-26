@@ -1,6 +1,6 @@
 # 指定文本版本问答
 
-[可信启动](file-launch.md)后，已就绪的隔离 TXT 与 Markdown 可以按报警编号核验温度上限。问题如「E001 的温度上限是多少？」。答复标出实际获准的版本和原始行号。没有可靠条款时提示缺证。默认交付可独立核验的事实与结构位置。启用计量后可从原始依据补充短摘录，问答不内嵌整页或原件。获准预览的用户可点击引用打开原始行。
+[可信启动](file-launch.md)后，已就绪的隔离 TXT、Markdown 与文字层 PDF 可以按报警编号核验温度上限。问题如「E001 的温度上限是多少？」。答复标出实际获准的版本和原始行号或页区。没有可靠条款时提示缺证。默认交付可独立核验的事实与结构位置。启用计量后可从原始依据补充短摘录，问答不内嵌整页或原件。获准预览的用户可点击引用打开原始行或原版单页。
 
 ## 发布与授权
 
@@ -19,9 +19,9 @@
 | POST /conversations/{conversationId}/latest | FileQa.Latest | 原会话中的一个 fileId，另建当前版会话 |
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
-| GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
+| GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号或 PDF 页区和另经计量的可选 excerpt |
 | GET /runs/{runId}/evidence/{evidenceId}/download | FileQa.Download | 下载本人已完成回答采纳的原版文件，另查证据、全部问答来源及目标版本的下载许可 |
-| GET /runs/{runId}/evidence/{evidenceId}/preview | FileQa.Preview | 读取本人采纳的同版证据原始行，另核对 FileQa.Evidence 和 File 的问答及预览资格 |
+| GET /runs/{runId}/evidence/{evidenceId}/preview | FileQa.Preview | 读取本人采纳的同版证据原始行或单页 PNG，另核对 FileQa.Evidence 和 File 的问答及预览资格 |
 
 受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Expand、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
 
@@ -67,7 +67,7 @@
 
 ## 装配与数据
 
-对启动存储调用 migrate 后，以最小权限运行。在 createAssistantApp 的 fileLaunches 下显式注入 answers，提供 Knowledge 的 processing.get 和 Model 的受信路由、部署、授权与发送配置。默认不启用。隔离[测试宿主](../../../nodejs/services/ai-api/test/file-launch.mjs)在兑换后用受控 prepare 向 Knowledge 的统一处理器登记已授权输入，实际从 File 取得 UTF-8 文本，保留空行。使用租户、用户、用途、策略、原版双 ID 和解析器修订隔离。未写共享索引。提问只读取已就绪结果，不从模型或用户接受候选。未配置后台任务时未就绪资料停止处理。启用[等待与恢复](file-jobs.md#指定文本等待与恢复)后，未就绪的 TXT 与 Markdown 版本提交到同一条处理队列，Worker 只按问答用途获取原文，预览仍须本人在线重新申请。
+对启动存储调用 migrate 后，以最小权限运行。在 createAssistantApp 的 fileLaunches 下显式注入 answers，提供 Knowledge 的 processing.get、processing.revision 和 Model 的受信路由、部署、授权与发送配置。默认不启用。隔离[测试宿主](../../../nodejs/services/ai-api/test/file-launch.mjs)在兑换后用受控 prepare 向 Knowledge 的统一处理器登记已授权输入，实际从 File 取得 UTF-8 文本，保留空行。使用租户、用户、用途、策略、原版双 ID 和解析器修订隔离。未写共享索引。提问只读取已就绪结果，不从模型或用户接受候选。未配置后台任务时未就绪资料停止处理。启用[等待与恢复](file-jobs.md#指定文本等待与恢复)后，未就绪的 TXT、Markdown 与文字层 PDF 版本提交到同一条处理队列，Worker 只按问答用途获取原文，预览仍须本人在线重新申请。
 
 每轮在当前执行登记真实调用、解析修订、原始行、内容指纹和证据。问题和最小候选均以 Restricted 进入 Model。出站前再查当前授权。部署不适用时停止，不切换到普通模型。数字、单位和证据归属一致才向用户交付结构化事实。原始陈述和未采纳证据不进入快照与回放。
 
@@ -89,7 +89,7 @@
 
 ## 原版行预览
 
-在隔离助手站点的执行器 Operations 登记 FileQa.Preview。按本人 self 授予 Assistant.FileQa.Preview 与 lines 读取权，并完成 [IAM 委派](../../iam/authorization/file-qa-online.md#在线行预览)和 [File 版本授权](../../file/authorization/file-qa-online.md#受控行预览)。静态清单默认关闭。会话的 X-Nexus-Actions 返回操作提示。点击时重新核对本人、原执行、证据归属、原范围和双方当前资格。服务端只从已采纳证据取版本、起止行，拒绝额外路径参数或查询条件。
+在隔离助手站点的执行器 Operations 登记 FileQa.Preview。按本人 self 授予 Assistant.FileQa.Preview 与 lines、pageImage 读取权，并完成 [IAM 委派](../../iam/authorization/file-qa-online.md#在线行预览)和 [File 版本授权](../../file/authorization/file-qa-online.md#受控行预览)。静态清单默认关闭。会话的 X-Nexus-Actions 返回操作提示。点击时重新核对本人、原执行、证据归属、原范围和双方当前资格。服务端只从已采纳证据取版本、起止行，拒绝额外路径参数或查询条件。
 
 侧边阅读器显示原始行号，高亮温度条款。Markdown 的相邻标题由 File 随预览范围交付。未取得预览资格时不会把标题原文写入引用定位。关闭后清空，重开重新读取。预览失败仍可查看另行获准的独立事实和结构定位。预览不授予原件下载，也不能阻止截图。回退时停用 FileQa.Preview 和委派与目标操作，保留问答历史和独立计量。
 
@@ -100,3 +100,11 @@
 X-Nexus-Actions 仅提示助手操作。页面在引用旁显示「下载原件」。每次点击按当次在线身份重新核验 FileQa.Download、本人 Run、所选各版问答资格和 FileQa.Evidence。文件与版本只取自已完成回答实际采纳的证据，不能从请求传入。换版或再次打开旧会话仍取同一原版。预览和下载各自独立。
 
 助手校验成功状态、附件名、类型和完整长度后才返回原始字节。沿用隔离问答支持的最大文件范围，缓冲上限 16 MiB。失败不附带下载头、地址或部分内容。浏览器仅用临时对象地址保存成功响应，随后释放。拒绝后移除本次引用的下载按钮。
+
+## 原版单页预览
+
+隔离环境在站点和 Worker 同时装配 [selectedParser](../../../nodejs/modules/knowledge/core/src/pages.ts)，用受信的 python 与 script 绝对路径指向[本地解析进程](../../../fast-api/page-reader/README.md#指定版-pdf)。问答用途只提取可靠文字。图纸、照片和扫描页不参与分析，已核验事实与覆盖限制一同保存和回放。纯扫描件按 unsupported 拒绝。当前只查证能独立确认的编号上限条款。没有稳定的原文计量映射时只给出事实与位置。
+
+按[在线页面授权](../../iam/authorization/file-qa-online.md#在线页面预览)启用 [File 单页渲染](../../file/authorization/file-qa-online.md#受控单页预览)。助手站点的同一个 FileQa.Preview 操作要求本人 self、lines 与 pageImage 可读，响应按证据类型互斥。File 的目标操作、字段与预览许可另行核验。升级前核对已有覆盖，在未授权环境保持关闭。
+
+FileQa.Evidence 返回 kind=page、原始物理页码和精度。区域可靠时带旋转显示后相对左上角的归一化矩形。侧窗每次打开只请求已采纳证据的预览地址，接收 no-store 的单页 PNG。仅页级精度时不画框。关闭即释放临时图片，重新打开时重新核权。无预览许可时不交付页图。回退先停用 FileRead.Page 并撤销绑定，保留原版记录。

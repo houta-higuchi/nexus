@@ -23,4 +23,13 @@ uv run --frozen python -m unittest -v
 
 ## 隔离样本
 
-执行 `.venv/bin/python -I sample.py bundle` 可一次生成回环演示所需样本。标准输出是以 `文件标识/版本` 为键、原文件 Base64 为值的 JSON 对象。包含图文手册 PDF 的 v2、v3、v4，受限手册 PDF 的 v3、两种图片和五份 v3 合成 PDF。可单独执行 `.venv/bin/python -I sample.py drawing` 输出图纸样本，另有 logo、photo（以合成 JPEG 模拟设备照片）、partial（第 33 页为扫描页）和 scan（纯扫描）。Worker 启动时准备样本，领取任务后仍按版本与权限取原始字节并启动上述解析进程。原有单样本命令保持可用。
+执行 `.venv/bin/python -I sample.py bundle` 可一次生成回环演示所需样本。标准输出是以 `文件标识/版本` 为键、原文件 Base64 为值的 JSON 对象。包含图文手册 PDF 的 v1 至 v5，受限手册 PDF 的 v3、两种图片和五份 v3 合成 PDF。可单独执行 `.venv/bin/python -I sample.py drawing` 输出图纸样本，另有 logo、photo（以合成 JPEG 模拟设备照片）、partial（第 33 页为扫描页）和 scan（纯扫描）。Worker 启动时准备样本，领取任务后仍按版本与权限取原始字节并启动上述解析进程。原有单样本命令保持可用。
+
+## 指定版 PDF
+
+[指定版问答](../../docs/ai/assistant/file-answer.md#原版单页预览)在隔离环境使用两个互斥的调用。两者从标准输入读取不超过 16 MiB、至多 128 页的 PDF。两者均不使用 OCR。命令行参数由受信宿主固定。
+
+- `.venv/bin/python -I reader.py pdf-text` 供 Knowledge 在问答任务中读取原版文字层，按物理页序返回 blocks 与 coverage，不生成或存储页图。
+- `.venv/bin/python -I reader.py pdf-page 32` 供 File 在本次访问通过版本及预览授权后，单独渲染物理第 32 页。标准输出只含这一页的 PNG 二进制。页码从 1 开始，越界或格式错误失败，无原件回退。调用端限制 20 秒和 8 MiB 输出。
+
+两个部署端分别准备可信脚本目录并按上方命令安装冻结依赖。不要把启动路径、任意解释器参数或页码交给模型和浏览器控制。

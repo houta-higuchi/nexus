@@ -55,9 +55,11 @@ def sample(kind: str, version: int = 3, limit: int = 75) -> bytes:
 if __name__ == "__main__":
     if sys.argv[1] == "bundle":
         files = {
+            "pdf/v1": sample("pdf", 1, 50),
             "pdf/v2": sample("pdf", 2, 60),
             **{kind + "/v3": sample(kind) for kind in PDF_KINDS},
             "pdf/v4": sample("pdf", 4, 80),
+            "pdf/v5": sample("pdf", 5, 55),
             "private/v3": sample("pdf", 3, 95),
             "png/v3": sample("png"),
             "jpeg/v3": sample("jpeg"),

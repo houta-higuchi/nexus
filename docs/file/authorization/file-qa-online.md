@@ -73,3 +73,9 @@ Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从�
 GET /internal/file/files/{fileId}/versions/{versionId}/download 仅限 [在线委派](../../iam/authorization/file-qa-online.md#在线原件下载)。在 [FileRead](file-read.json) 单独核准 FileRead.Download。用户角色需 VersionDownload，再按明确范围使用 download 用途为用户和 online 服务分别授予版本许可。两方的 OriginalDownload 功能均需具备命中本版本的 FileVersion Read / download 和 fileName、content 明文权限。任务和索引机器不接受此用途。
 
 按实际双 ID 核验一次性证明和双方本地许可，拒绝查询参数、正文、Range 或任务头。按 [File 契约](file-qa.draft.yaml)仅对获准的原件写入 application/octet-stream、Content-Length 与安全的 UTF-8 附件名。没有存储地址或重定向。核对 File 授权日志中的用途、版本、命中许可和调用号。拒绝时按操作、调用号及错误码检查拒绝日志。
+
+## 受控单页预览
+
+[在线页面预览](../../iam/authorization/file-qa-online.md#在线页面预览)通过 POST /internal/file/files/{fileId}/versions/{versionId}/preview/page 实施。独立启用 [FileRead.Page](file-read.json) 并按上述流程分别授予用户和 online 的版本 preview 许可。角色需 PreviewPage、同一版本范围和 pageImage 读取权。请求只接受 page，不接受 Cookie、任务、Range、查询参数或额外字段。一次性证明与物理页码、原版双 ID、用途和本次调用绑定。
+
+仅在隔离 File 宿主配置 File:Preview:PageReader 为[解析目录](../../../fast-api/page-reader/README.md#指定版-pdf)的绝对路径。由 File 读取已授权的 application/pdf 版本，以标准输入传入受限的单页渲染进程。页码从 1 到实际页数，最多 128 页，输入不超过 16 MiB。超时、脚本不可用或页码无效时停止。不交付原件或地址。成功仅返回 image/png，无下载头，不缓存。无需安装 OCR 数据。停用操作并移除配置即可回退。

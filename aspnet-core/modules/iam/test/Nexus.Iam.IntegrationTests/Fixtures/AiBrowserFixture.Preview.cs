@@ -100,7 +100,8 @@ internal sealed partial class AiBrowserFixture
                     if (fault == "revoke")
                         await fixture.PermitAsync(fixture.onlineRole, "File", ["QaMetadata", "QaCheck", "QaContent"], true);
                 }
-                if (request.Path.Value is { } path && path.EndsWith("/preview/lines", StringComparison.Ordinal))
+                if (request.Path.Value is { } path && (path.EndsWith("/preview/lines", StringComparison.Ordinal) ||
+                    path.EndsWith("/preview/page", StringComparison.Ordinal)))
                 {
                     var fault = fixture.PreviewFault;
                     fixture.PreviewFault = null;
@@ -130,6 +131,8 @@ internal sealed partial class AiBrowserFixture
     }
 
     public Task VerifyLineAuditAsync(string action) => VerifyReadAuditAsync(action, "FileRead.Lines", "FileQa.DelegatePreview", "preview");
+
+    public Task VerifyPageAuditAsync(string action) => VerifyReadAuditAsync(action, "FileRead.Page", "FileQa.DelegatePreview", "preview");
 
     public Task VerifyDownloadAuditAsync(string action) => VerifyReadAuditAsync(action, "FileRead.Download", "FileQa.DelegateDownload", "download");
 

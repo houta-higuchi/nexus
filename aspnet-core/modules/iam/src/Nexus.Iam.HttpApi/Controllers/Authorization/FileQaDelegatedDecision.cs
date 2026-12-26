@@ -74,11 +74,12 @@ internal sealed class FileQaDelegatedDecision
         return true;
     }
 
-    private static bool ValidLines(JsonElement call)
+    private static bool ValidPreview(JsonElement call, string operation)
     {
-        if (call.EnumerateObject().Count() != 6 || call.GetProperty("purpose").GetString() != "preview" ||
+        if (call.EnumerateObject().Count() != (operation == "FileRead.Page" ? 5 : 6) || call.GetProperty("purpose").GetString() != "preview" ||
             new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty))
             return false;
+        if (operation == "FileRead.Page") return call.GetProperty("page").GetInt32() is >= 1 and <= 128;
         var first = call.GetProperty("first").GetInt32();
         var last = call.GetProperty("last").GetInt32();
         return first > 0 && last >= first && last - first < 100;
@@ -125,7 +126,7 @@ internal sealed class FileQaDelegatedDecision
                 operation == "FileRead.Download" ? task || call.EnumerateObject().Count() != 4 ||
                     call.GetProperty("purpose").GetString() != "download" ||
                     new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty) :
-                operation == "FileRead.Lines" ? task || !ValidLines(call) :
+                operation is "FileRead.Lines" or "FileRead.Page" ? task || !ValidPreview(call, operation) :
                 current ? task || call.EnumerateObject().Count() != 4 || call.GetProperty("purpose").GetString() != "qa" ||
                     call.GetProperty("requireCurrent").ValueKind != JsonValueKind.True ||
                     new[] { "fileId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty) :
@@ -146,7 +147,7 @@ internal sealed class FileQaDelegatedDecision
             var reverse = operation == "FileQa.Issue";
             var origin = reverse ? "File" : "Assistant";
             var destination = reverse ? "Assistant" : "File";
-            var preview = operation == "FileRead.Lines";
+            var preview = operation is "FileRead.Lines" or "FileRead.Page";
             var download = operation == "FileRead.Download";
             var sourceApi = reverse ? "File.Qa.Launch" : task ? "FileQa.Run" :
                 download ? "FileQa.DelegateDownload" : preview ? "FileQa.DelegatePreview" : "FileQa.DelegateQa";
