@@ -42,9 +42,10 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
             await roles.IsActiveAsync(actor, ct))
         {
             var prefix = application + ":";
+            var globalOnly = application == "File" || !task && application is ("Assistant" or "AiAdmin");
             var features = RoleScope.Features(await scoped.SourcesAsync(actor, ct), null)
                 .Where(p => p.Key.StartsWith(prefix, StringComparison.Ordinal) &&
-                    (application != "File" || p.Value.Contains(null)))
+                    (!globalOnly || p.Value.Contains(null)))
                 .Select(p => p.Key[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
             if (FeatureRule.Allows(entry, operation, features))
                 snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
@@ -55,8 +56,8 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
         }
         await audit.SaveAsync(new AdminSecurityLogContext(denied: snapshot == null)
         {
-            Action = task ? (snapshot == null ? "TaskAllowed" : "TaskDenied")
-                : (snapshot == null ? "ApiAllowed" : "ApiDenied"),
+            Action = task ? (snapshot == null ? "TaskDenied" : "TaskAllowed")
+                : (snapshot == null ? "ApiDenied" : "ApiAllowed"),
             ClientId = application,
             UserName = actor.ToString("D"),
             ExtraProperties = { ["TargetId"] = taskId?.ToString("D") ?? api,

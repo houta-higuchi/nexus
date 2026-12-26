@@ -193,7 +193,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         browser = await playwright.Chromium.LaunchAsync(new()
         {
             Channel = "chrome",
-            Args = ["--host-resolver-rules=MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1", "--no-proxy-server"]
+            Args = ["--host-resolver-rules=MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1, MAP assistant.test 127.0.0.1, MAP aiadmin.test 127.0.0.1", "--no-proxy-server"]
         });
     }
 

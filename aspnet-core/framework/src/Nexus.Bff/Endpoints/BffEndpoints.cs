@@ -61,6 +61,16 @@ public static class BffEndpoints
             if (api.Scheme != "https" || api.AbsolutePath != "/" || api.UserInfo + api.Query + api.Fragment != "")
                 throw new InvalidOperationException("API destination must be a trusted HTTPS origin");
             if (code == "IAM") app.UseMiddleware<GatewayAuthorizationMiddleware>(api, code, false);
+            if (code is "Assistant" or "AiAdmin")
+            {
+                var settings = app.Configuration.GetSection(code + ":Authorization");
+                if (!Uri.TryCreate(settings["Authority"], UriKind.Absolute, out var authority) ||
+                    authority.Scheme != "https" || authority.AbsolutePath != "/" ||
+                    authority.UserInfo + authority.Query + authority.Fragment != "" ||
+                    string.IsNullOrWhiteSpace(settings["Revision"]))
+                    throw new InvalidOperationException("AI authorization requires a trusted HTTPS origin and revision");
+                app.UseMiddleware<GatewayAuthorizationMiddleware>(authority, code, false);
+            }
             if (code == "File" && app.Configuration.GetSection("File:Authorization").Exists())
             {
                 var authority = new Uri(app.Configuration["File:Authorization:Authority"]!);

@@ -11,6 +11,7 @@ import { useBranches } from './branches';
 import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const username = ref('');
+const demo = ref(false);
 const assistants = ref<Assistant[]>([]);
 const assistantId = ref('');
 const assistant = computed(() => assistants.value.find(item => item.assistantId === assistantId.value));
@@ -217,8 +218,9 @@ async function load() {
     return;
   }
   try {
-    const user = await request<{ username: string }>('/bff/user');
+    const user = await request<{ username: string; demo?: boolean }>('/bff/user');
     username.value = user.username;
+    demo.value = user.demo === true;
     assistants.value = await request('/api/ai/assistants');
     assistantId.value = assistants.value[0]?.assistantId ?? '';
     let id = params.get('conversation');
@@ -368,7 +370,7 @@ onUnmounted(() => closeStream?.());
         Nexus <small>AI 助手</small>
       </div>
       <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
-      <ConversationLibrary v-if="username" :current="conversationId" @removed="newChat" />
+      <ConversationLibrary v-if="demo" :current="conversationId" @removed="newChat" />
       <section>
         <label>选择助手
           <select v-model="assistantId" :disabled="!!conversationId || busy" @change="skill = ''; model = 'auto'; scope = { mode: 'auto' }">
@@ -391,7 +393,7 @@ onUnmounted(() => closeStream?.());
         <label class="temp">
           <input v-model="temporary" type="checkbox" :disabled="!!conversationId || busy">临时会话
         </label>
-        <label v-if="!blocked && !launchFiles" class="scope">合成资料范围
+        <label v-if="demo && !blocked && !launchFiles" class="scope">合成资料范围
           <select v-model="scopeChoice" :disabled="busy" @change="skill = ''">
             <option :value="{ mode: 'auto' }">自动</option>
             <option v-if="bases.length" value="all">全局（获准知识库）</option>
@@ -425,7 +427,7 @@ onUnmounted(() => closeStream?.());
           </option>
         </select>
         <small v-else>仅自己可见</small>
-        <TaskList v-if="username" :state="current?.state" />
+        <TaskList v-if="demo" :state="current?.state" />
         <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
       </header>
       <div ref="feed" class="feed">
@@ -433,7 +435,7 @@ onUnmounted(() => closeStream?.());
           <div v-for="turn in visible" :key="turn.runId" :id="'message-' + turn.runId" tabindex="-1">
             <div class="question">{{ turn.text }}</div>
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
-            <div class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
+            <div v-if="demo" class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
             <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small>
               <small v-for="used in turn.skills" :key="used.name">{{ used.name }} · v{{ used.version }}</small></strong>
             <div class="reply" :class="{ running: turn.state === 'Running' }">
@@ -442,7 +444,7 @@ onUnmounted(() => closeStream?.());
                   v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" />
               </span>
             </div>
-            <template v-if="turn.state === 'Completed' && turn.outputMessageId">
+            <template v-if="demo && turn.state === 'Completed' && turn.outputMessageId">
               <div class="actions">
                 <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>
                 <button :disabled="busy || !!editing" @click="derive(turn, 'reanalyze')">重新分析</button>
@@ -482,7 +484,7 @@ onUnmounted(() => closeStream?.());
           <strong>仅查询 {{ scope.latestFileId }} 最新版</strong>
           <button type="button" :disabled="busy" @click="scope = { mode: 'auto' }">取消最新版选择</button>
         </div>
-        <RunControls v-if="!blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
+        <RunControls v-if="demo && !blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
