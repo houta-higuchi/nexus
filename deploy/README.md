@@ -70,7 +70,7 @@ python3 -m unittest discover -s deploy/tests -v
 - [接收服务](staging.py)使用本地套接字和发布锁，校验签名、分支、制品和两库迁移记录。只更换应用镜像和站点文件，不自动迁移数据库。它检查七个容器镜像、三个首页、授权边界和 File 健康接口，失败时尝试恢复旧版应用配置并复查。原配置留在服务器受限目录，不写入 Actions。自动更新期间单副本可能短暂不可用。
 - 排查时核对 GitHub Actions 的 verify 和 deploy 步骤及环境记录。使用安装权限可在 B 查看 nexus-staging.socket 和 nexus-staging@ 实例状态。先核对当前分支、迁移记录和活动版本再决定重试。已导入的同一提交不允许替换归档。网络故障或切换失败后只重试原运行的 deploy 作业以复用原制品，重新构建可能产生不同的压缩包摘要。仅当后续提交全为文档变更且比较结果完整时，允许前一个已经验证的代码版本继续交付。服务返回与本次提交一致的 active 回执并二次查询通过，才算完成服务器发布。
 
-CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。上传响应契约与对应单元测试改动验证三站、.NET、浏览器、磁盘及 S3 重放。上传实现、数据库与存储实现的改动继续要求容量和预览专项。托管 Linux 存储检查在临时目录下载 SeaweedFS 4.59，核对固定摘要后启动回环实例。本地仍可通过 WEED_BIN 指定。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
+CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。上传响应契约与对应单元测试改动验证三站、.NET、浏览器、磁盘及 S3 重放。上传实现、数据库与存储实现的改动继续要求容量和预览专项。托管验证机执行检查时临时将新接口的 IPv6 addr_gen_mode 设为 1，减少容器启动时 Chrome 遇到的链路本地地址变化。退出后恢复原设置。托管 Linux 存储检查在临时目录下载 SeaweedFS 4.59，核对固定摘要后启动回环实例。本地仍可通过 WEED_BIN 指定。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
 ## 可选的 SSH 预检排障
 

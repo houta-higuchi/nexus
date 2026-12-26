@@ -55,7 +55,14 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          set -o pipefail
+          set -euo pipefail
+          # Do not let new Docker veth link-local addresses interrupt Chrome's initial navigation.
+          setting=net.ipv6.conf.default.addr_gen_mode
+          if [[ -e /proc/sys/net/ipv6/conf/default/addr_gen_mode ]]; then
+            previous="$(sysctl -n "$setting")"
+            trap 'sudo -n sysctl -q -w "$setting=$previous"' EXIT
+            sudo -n sysctl -q -w "$setting=1"
+          fi
           python3 -B deploy/ci.py | tee "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
