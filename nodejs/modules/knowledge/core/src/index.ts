@@ -12,3 +12,4 @@ export { createIndexRotation, IndexPending } from './rotation.js';
 export { createIndexReader } from './index-machine.js';
 export { openSourceConsumer } from './source-notices.js';
 export { searchSelectedText } from './selected-text.js';
+export { readSelectedClause } from './selected-clause.js';

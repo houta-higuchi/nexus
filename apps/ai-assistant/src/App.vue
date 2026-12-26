@@ -503,8 +503,13 @@ onUnmounted(() => closeStream?.());
               <span v-for="(segment, index) in turn.segments" :key="index" data-segment :class="{ claim: segment.kind }">
                 <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<template v-if="fileChat">
                   <template v-if="turn.state === 'Completed' && launchFiles && fileActions.includes('FileQa.Evidence')">
-                    <FileLocation v-for="id in segment.evidenceIds" :key="id" :run-id="turn.runId"
-                      :can-preview="fileActions.includes('FileQa.Preview')" :answer="segment.text" :evidence-id="id" :files="launchFiles" @denied="reselect" />
+                    <template v-if="launchFiles.length > 1">
+                      <small v-for="citation in segment.citations" :key="citation.evidenceId">[{{ citation.number }}]</small>
+                    </template>
+                    <template v-if="segment.kind !== 'inference'">
+                      <FileLocation v-for="id in segment.evidenceIds" :key="id" :run-id="turn.runId"
+                        :can-preview="fileActions.includes('FileQa.Preview')" :answer="segment.text" :evidence-id="id" :files="launchFiles" @denied="reselect" />
+                    </template>
                   </template>
                 </template>
                 <template v-else>

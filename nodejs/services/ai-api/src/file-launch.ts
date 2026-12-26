@@ -188,7 +188,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             const limits = answers?.excerpts;
             if (!limits) return;
             const deliveries = turns.map(turn => ({ runId: turn.runId,
-              evidenceIds: citation ? [citation] : turn.segments.flatMap(segment => segment.evidenceIds),
+              evidenceIds: citation ? [citation] : turn.segments.flatMap(segment => segment.kind === 'fact' ? segment.evidenceIds : []),
             })).filter(turn => turn.evidenceIds.length);
             if (!deliveries.length || action !== 'Evidence' && await permit('Evidence') !== actor ||
                 await permit('Meter') !== actor) return;

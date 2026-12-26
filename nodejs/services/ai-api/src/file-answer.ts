@@ -1,5 +1,5 @@
 import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, rebindFileAnswer, type OriginalFileAnswer, type FileQuestion } from '@nexus/assistant-core';
-import { searchSelectedText, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
+import { readSelectedClause, searchSelectedText, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
@@ -152,7 +152,7 @@ async function publish(config: Answers, { text, scope: { files } }: Question, bo
       draft = await session.invoke({ parts: [{ kind: 'user', level: 'Restricted', content: text }, ...parts] },
         AbortSignal.timeout(30_000));
     }
-    const verified = verifyFileAnswer(book, draft);
+    const verified = verifyFileAnswer(book, draft, { files, readSelectedClause });
     await required('Publish');
     await check(files);
     return verified;

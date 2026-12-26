@@ -1,20 +1,53 @@
 import { isDeepStrictEqual } from 'node:util';
 import { EvidenceBook, type VerifiedClaim } from './evidence.js';
 
-// 只将独立可验证的结构化事实交付给用户。原文和指纹仅留在受限证据簿。
-export function verifyFileAnswer(book: EvidenceBook, draft: string) {
-  const segments: VerifiedClaim[] = [];
-  const seen = new Set<string>();
+type Clause = { subject: string; scope?: string | undefined; metric: string; value: string; unit: string };
+type Selection = { files: Version[]; readSelectedClause: (line: string) => Clause | undefined };
+
+function alarmLimit(line: string): Clause | undefined {
+  const match = /^(E\d{3}) 上限为 (\d{1,4}(?:\.\d{1,3})?)℃。$/.exec(line);
+  if (match) return { subject: match[1]!, metric: '温度上限', value: match[2]!, unit: '℃' };
+}
+
+// 只使用证据簿中已经逐项核验的事实。比较顺序、引用编号和差异均由服务端确定。
+export function verifyFileAnswer(book: EvidenceBook, draft: string, selection?: Selection) {
+  const facts = new Map<number, { id: string; clause: Clause }>();
   for (const claim of book.verify(draft)) {
-    const match = claim.kind === 'fact' && /^(E\d{3}) 上限为 (\d{1,4}(?:\.\d{1,3})?)℃。$/.exec(claim.text);
-    const id = claim.evidenceIds[0];
-    if (!match || !id || claim.evidenceIds.length !== 1 || seen.has(id)) continue;
-    seen.add(id);
-    segments.push({ ...claim, text: match[1] + ' 的温度上限是 ' + match[2] + '℃。',
-      citations: [{ evidenceId: id, number: segments.length + 1 }] });
+    const [id] = claim.evidenceIds;
+    if (claim.kind !== 'fact' || !id || claim.evidenceIds.length !== 1) continue;
+    const entry = book.locate(id);
+    if (!entry?.source.fileId) continue;
+    const index = selection ? selection.files.findIndex(f =>
+      f.fileId === entry.source.fileId && f.versionId === entry.source.versionId) : claim.citations[0]!.number;
+    const clause = (selection?.readSelectedClause ?? alarmLimit)(entry.excerpt);
+    if (clause && index >= 0) facts.set(index, { id, clause });
+  }
+  const ordered = [...facts].sort(([a], [b]) => a - b);
+  const multiple = (selection?.files.length ?? 1) > 1;
+  const segments: VerifiedClaim[] = ordered.map(([, { id, clause }], i) => {
+    const { subject, scope, metric, value, unit } = clause;
+    const applies = scope ? '适用范围为' + scope + '。' : multiple ? '适用范围未明确。' : '';
+    return { kind: 'fact', text: (subject && subject + ' 的') + metric + '是 ' + value + unit + '。' + applies,
+      evidenceIds: [id], citations: [{ evidenceId: id, number: i + 1 }] };
+  });
+  const ids = segments.flatMap(s => s.evidenceIds);
+  const missing = selection?.files.flatMap((_, index) => facts.has(index) ? [] : [index + 1]);
+  if (multiple && missing?.length) {
+    segments.push({ kind: 'gap', text: '所选资料第 ' + missing.join('、') + ' 项证据不足，无法完成整组比较。',
+      evidenceIds: [], citations: [] });
+  } else if (multiple) {
+    const clauses = ordered.map(([, fact]) => fact.clause);
+    const first = clauses[0]!;
+    if (clauses.every(c => c.subject === first.subject && c.metric === first.metric && c.unit === first.unit)) {
+      const difference = clauses.some(c => Number(c.value) !== Number(first.value));
+      const text = difference ? '各条款的数值不同，无法确定应采用哪一项。请先核对适用范围。' : '已核验条款的数值一致。';
+      segments.push({ kind: 'inference', text, evidenceIds: ids, citations: segments.flatMap(s => s.citations) });
+    } else {
+      segments.push({ kind: 'gap', text: '条款对象、指标或单位不同，无法直接比较。', evidenceIds: [], citations: [] });
+    }
   }
   if (!segments.length) segments.push(...book.verify('[]'));
-  return { segments, sources: book.save([...seen]) };
+  return { segments, sources: book.save(ids) };
 }
 
 type Version = { fileId: string; versionId: string };
@@ -47,7 +80,7 @@ function field(value: unknown, size: number) {
 export type OriginalFileAnswer = { runId: string } & ReturnType<typeof verifyFileAnswer>;
 
 export function rebindFileAnswer(book: EvidenceBook, files: Version[], original: OriginalFileAnswer) {
-  const ids = original.segments.flatMap(segment => segment.evidenceIds);
+  const ids = original.segments.filter(s => s.kind === 'fact').flatMap(s => s.evidenceIds);
   if (!ids.length || ids.length !== original.sources.length || new Set(ids).size !== ids.length ||
       original.sources.some(([, entry]) => !('fileId' in entry.source))) throw Error('原依据无效');
   const previous = new EvidenceBook(original.runId, files);

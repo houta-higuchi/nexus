@@ -92,3 +92,31 @@ test('标题到条款超过百行或 64 KiB 时仅标出条款，TXT 中的井�
   assert.deepEqual(await position(title + '\n'), [1, 2]);
   assert.deepEqual(await position(title + '℃\n'), [2, 2]);
 });
+
+test('比较条款保留完整编号、部件和指标，定位原始版本中唯一的适用条款', async () => {
+  const clause = 'P017 冷却泵 适用于一厂，压力上限为 1.25MPa。';
+  const doc = manual('P0170 排水泵压力上限为 9MPa。\n\n' + clause + '\r\nP017 冷却泵温度上限为 60℃。');
+  for (const question of ['比较 P017 冷却泵的压力上限和适用范围', '对比冷却泵压力上限', 'p017 压力上限有何差异？']) {
+    const { source } = await searchSelectedText(doc, question, permit);
+    assert.equal(source?.line, 3, question);
+    assert.equal(source.excerpt, clause);
+  }
+  for (const question of ['P017 冷却泵上限', 'P017 油泵压力上限', '冷却泵压力下限', 'P017 压力上限事故原因']) {
+    assert.equal((await searchSelectedText(doc, question, permit)).source, undefined, question);
+  }
+});
+
+test('两版手册使用旧条款格式，不能把同标题下的温度当成压力或漏掉不明确的范围', async () => {
+  const doc = manual('E001 适用于旧机组，上限为 70℃。\nE002 上限为 85℃。');
+  const query = '比较两版手册的 E001 上限';
+  assert.equal((await searchSelectedText(doc, query, permit)).source?.line, 1);
+  const wrong = manual('BS-9 E001 压力泵\nE001 上限为 70℃。');
+  assert.equal((await searchSelectedText(wrong, 'BS-9 E001 压力上限', permit)).source, undefined);
+});
+
+test('不匹配指标与单位、超长编号、否定或推测性的原文不作为已核验数值', async () => {
+  for (const line of ['P017 压力上限为 5℃。', 'P017 保养周期为 5MPa。', 'P017 预计压力上限为 5MPa。',
+    'P017 未确认压力上限为 5MPa。', 'P017 压力上限为 5小时。', 'P'.repeat(1024) + '017 压力上限为 5MPa。']) {
+    assert.equal((await searchSelectedText(manual(line), '比较上限', permit)).source, undefined, line);
+  }
+});

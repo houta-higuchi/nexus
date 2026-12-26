@@ -384,22 +384,27 @@ internal sealed partial class AiBrowserFixture
         async Task<Guid> UploadAsync(int n)
         {
             var response = await page.EvaluateAsync<JsonElement>("""
-                async ([n, lexical, excerpts, preview, corrupt]) => {
+                async ([n, lexical, excerpts, preview, comparison, corrupt]) => {
                     const body = new FormData();
-                    const source = n === 5 && preview ? '# 隔离手册\n~~~\nE001 上限为 99℃。\n~~~\n## 泵组\r\n\r\nE001 上限为 73℃。\n尾注' : lexical
+                    const source = comparison ? ({
+                        2: '手册\r\nP017 冷却泵 适用于一厂，压力上限为 1.25MPa。',
+                        3: '手册\nP0170 冷却泵压力上限为 9MPa。\n\nP017 冷却泵 适用于二厂，压力上限为 1.5MPa。',
+                        5: '维修记录\n\nP017 冷却泵压力上限为 1.3MPa。'
+                    }[n] || 'P017 冷却泵压力上限为 8MPa。') :
+                    n === 5 && preview ? '# 隔离手册\n~~~\nE001 上限为 99℃。\n~~~\n## 泵组\r\n\r\nE001 上限为 73℃。\n尾注' : lexical
                         ? n === 3
                             ? 'BS-90 E003 冷却泵轴承\nE003 上限为 90℃。\nBS-9 E002 冷却泵轴承\nE002 上限为 85℃。\n\nBS-9 E003 轴承 冷却泵\nE003 上限为 73℃。'
                             : 'BS-9 E003 冷却泵轴承温度上限\nE003 上限为 ' + (n === 5 ? 99 : 67) + '℃。'
                         : '内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '');
                     if (n === 5 && preview) body.append('file', new File([source], 'pump.md', {type:'text/markdown'}));
-                    else body.append('file', new File([corrupt ? new Uint8Array([0xff, 0xfe, 0]) : source], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
+                    else body.append('file', new File([corrupt ? new Uint8Array([0xff, 0xfe, 0]) : source], n === 5 && comparison ? '维修记录.txt' : n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, new object[] { n, lexical, excerpts, preview, corruptWaitVersion && n == 4 });
+                """, new object[] { n, lexical, excerpts, preview, comparison, corruptWaitVersion && n == 4 });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }
@@ -409,6 +414,11 @@ internal sealed partial class AiBrowserFixture
         next = await UploadAsync(4);
         await AuthorizeAsync(document, 0);
         if (preview) await AuthorizeAsync(await UploadAsync(5), 1);
+        if (comparison)
+        {
+            extra = await UploadAsync(5);
+            await AuthorizeAsync(extra, 1);
+        }
         if (lexical) await UploadAsync(5); // 另一份更相似的手册，未授权给问答角色
         if (multiple)
         {

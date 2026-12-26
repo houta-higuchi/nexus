@@ -13,6 +13,18 @@ internal sealed partial class AiBrowserFixture
     private readonly ConcurrentQueue<string> decisions = new ConcurrentQueue<string>();
     private volatile string? derivationRequest;
 
+    private bool comparison;
+    private volatile bool invalidateBeforeModel;
+
+    public Task StartComparisonAsync()
+    {
+        comparison = true;
+        site.IamFilter = new DerivationFilter(this);
+        return StartAnswerAsync();
+    }
+
+    public void InvalidateRecordBeforeModel() => invalidateBeforeModel = true;
+
     public Task StartDerivationAsync()
     {
         derivation = true;
@@ -60,7 +72,12 @@ internal sealed partial class AiBrowserFixture
                     {
                         var operation = entry.GetProperty("operation").GetString()!;
                         fixture.decisions.Enqueue(operation);
-                        if (operation == "FileQa.Regenerate")
+                        if (operation == "FileQa.Model" && fixture.invalidateBeforeModel)
+                        {
+                            fixture.invalidateBeforeModel = false;
+                            await fixture.InvalidateDocumentAsync();
+                        }
+                        if (operation == "FileQa.Regenerate" || fixture.comparison && operation == "FileQa.Model")
                         {
                             context.Response.OnStarting(() =>
                             {
