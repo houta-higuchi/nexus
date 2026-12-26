@@ -6,7 +6,7 @@
 
 依照[联合约定](../../ai/assistant/file-qa-review.md)配置 File:Authorization:Authority、Revision 和 FileQaSite。OnlineTarget 保存目标执行器凭据，OnlineClientId 与 OnlineRoleId 固定受信在线服务客户端及角色。生产及共享环境保持关闭。
 
-全局授权管理员在 File:Authorization:ServiceGrantAdministrators 中逐项配置 RoleId、Scope=global、FileId、Principal=online、VersionScope=fixed、VersionId 与 Purposes 数组。整件需另配 VersionScope=wholeFile 并省略 VersionId。只给获准范围内的 qa 授权。独立授予来源查看、服务授予与撤销功能、行范围及字段。发布者必须核对已有角色和操作覆盖，新增操作默认关闭。
+全局授权管理员在 File:Authorization:ServiceGrantAdministrators 中逐项配置 RoleId、Scope=global、FileId、Principal=online、VersionScope=fixed、VersionId 与 Purposes 数组。整件需另配 VersionScope=wholeFile 并省略 VersionId。仅在获准范围内授予 qa。独立授予来源查看、服务授予与撤销功能、行范围及字段。发布者必须核对已有角色和操作覆盖，新增操作默认关闭。
 
 | 实际操作 | 业务入口 | 功能 |
 | --- | --- | --- |
@@ -17,3 +17,20 @@
 | GET /internal/file/files/{fileId}/versions/{versionId}/qa/content | FileRead.Content | QaContent |
 
 服务管理经用户站点和目标双重核验。读取使用独立 HTTPS 内网通道，不向站点代理开放。仅接受 File 受众机器令牌、X-Nexus-Upstream-Proof、X-Nexus-Call-Id 和明确的 requireCurrent=false。无会话委派、实参被替换或证明已用时拒绝。按[契约](file-qa.draft.yaml)分别返回空响应、指定版元数据或无下载头的原始流。多份分配只在命中同一用途的许可后合并各自能读的字段。缺失用户或服务许可均不交付。依赖故障和未知约束拒绝，不回退到站点下载。
+
+
+## 管理操作
+
+独立发布者按当前基线发布 [FileGrants](file-grants.json)，显式启用 Sources、GrantService、RevokeService，并为站点执行器登记三个完整编码。管理员需另有 File 站点准入、GrantSources、GrantCaller、RevokeCaller，以及相应的全局行范围、读字段和写字段。来源中允许 GrantServiceFixed 或 GrantServiceAll 时，分别按下例提交固定版或整件。整件省略 versionId。不得提交组织、用户标识或其他未约定字段。
+
+```json
+{
+  "principal": "online",
+  "versionScope": "fixed",
+  "versionId": "ea1ce98c-04bb-4b89-8ca0-95227ba755d8",
+  "roleId": "1e8e09c9-b83a-4bc6-aab4-b395d9eb68ea",
+  "purpose": "qa"
+}
+```
+
+对同一有效许可重复授权返回 204。撤销前从当前版本的 grant-sources 取得 principal=online 且 canRevoke=true 的原 grantId，只向专用撤销地址提交。停用调用机器后仍可撤销。撤销后重新授权生成新的 grantId。端点仅在执行时按最新决定写入，允许提示本身不授予权限。

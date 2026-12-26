@@ -2,9 +2,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
-using Nexus.Iam.Applications;
-using Nexus.Iam.Auditing;
 using Nexus.Iam.Authentication;
+using Nexus.Iam.Auditing;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Machines;
 using Nexus.Iam.Manifests;
@@ -22,27 +21,29 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     private readonly IRoleRepository roles;
     private readonly IScopedRoleRepository scoped;
     private readonly MachineManager machines;
+    private readonly IMachineRepository identities;
     private readonly IFileQaCallRepository calls;
     private readonly IdentitySecurityLogManager audit;
     private readonly SessionManager sessions;
-    private readonly ClientAccessManager clients;
+    private readonly ILoginAppService login;
     private readonly TimeProvider time;
     private readonly IConfiguration settings;
     private static readonly JsonElement bridge = Contract("Assistant.FileBridge");
     private static readonly JsonElement reads = Contract("File.Read");
 
     public FileQaDelegationPolicy(IManifestRepository manifests, IRoleRepository roles, IScopedRoleRepository scoped,
-        MachineManager machines, IFileQaCallRepository calls, IdentitySecurityLogManager audit, SessionManager sessions,
-        ClientAccessManager clients, TimeProvider time, IConfiguration settings)
+        MachineManager machines, IMachineRepository identities, IFileQaCallRepository calls, IdentitySecurityLogManager audit, SessionManager sessions,
+        ILoginAppService login, TimeProvider time, IConfiguration settings)
     {
         this.manifests = manifests;
         this.roles = roles;
         this.scoped = scoped;
         this.machines = machines;
+        this.identities = identities;
         this.calls = calls;
         this.audit = audit;
         this.sessions = sessions;
-        this.clients = clients;
+        this.login = login;
         this.time = time;
         this.settings = settings;
     }
@@ -78,8 +79,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             caller.Identity.RoleIds is not [var only] || only != roleId ||
             caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
             role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata")) ||
-            !await calls.ExclusiveRoleAsync(roleId, caller.Identity.Id, ct) ||
-            (await scoped.MembersAsync([roleId], null, null, 0, 1, ct)).Count != 0) return null;
+            !await identities.IsDedicatedAsync(roleId, caller.Identity.Id, ct)) return null;
         return (caller.Identity.Id, role);
     }
 
@@ -97,7 +97,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         {
             var entry = JsonSerializer.SerializeToElement(new { application = "File", api = op.Value, revision = binding["TargetRevision"] });
             if (await EntryAsync(entry, "FileRead", reads, ct) is { } api &&
-                ServiceRow(service.Role, api, "grant") != null) return true;
+                ServiceRow(service.Role, api, "grant") is { } row && Covers([row], api.GetProperty("uses")[0])) return true;
         }
         return false;
     }
@@ -145,7 +145,8 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         if (expiresAt <= now || !issue && !await calls.ConsumeAsync(callId, chain, now, ct))
             return await FinishAsync("Replay");
         if (await sessions.ValidateAsync(actor, session, false, ct) != SessionState.Active ||
-            !await clients.ClientEnabledAsync(presenter, "Assistant", ct) || !await roles.IsActiveAsync(actor, ct))
+            !await login.ClientEnabledAsync(presenter, "Assistant", ct) ||
+            await login.FindAuthorizedAsync(actor.ToString("D"), "Assistant", ct) == null)
             return await FinishAsync("Session");
         if (await EntryAsync(source, "FileBridge", bridge, ct) == null ||
             await EntryAsync(target, "FileRead", reads, ct) is not { } entry)
@@ -194,8 +195,11 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
                     ["TargetId"] = operation,
                     ["After"] = JsonSerializer.Serialize(new
                     {
-                        chainId = chain.ToString("N"), decisionId = decision.ToString("N"), executor, actor, machine, clientId,
-                        source, target, callId, purpose = "qa", result
+                        chainId = chain.ToString("N"), decisionId = decision.ToString("N"), executor, machine, clientId,
+                        source = source.GetProperty("application"), sourceApi = source.GetProperty("api"),
+                        sourceOperation = source.GetProperty("operation"), sourceRevision = source.GetProperty("revision"),
+                        application = target.GetProperty("application"), api = target.GetProperty("api"), operation,
+                        revision = target.GetProperty("revision"), resource = "FileVersion", callId, purpose = "qa", result
                     })
                 }
             });

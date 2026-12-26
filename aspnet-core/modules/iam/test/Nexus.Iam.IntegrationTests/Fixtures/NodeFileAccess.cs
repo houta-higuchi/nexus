@@ -9,7 +9,7 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 internal static class NodeFileAccess
 {
     public static async Task<JsonElement> CallAsync(HttpClient host, string operation, object config, object input,
-        HttpStatusCode expected = HttpStatusCode.OK)
+        HttpStatusCode expected = HttpStatusCode.OK, HttpClient? file = null)
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !System.IO.File.Exists(Path.Combine(root.FullName, "Nexus.slnx"))) root = root.Parent;
@@ -26,21 +26,43 @@ internal static class NodeFileAccess
         {
             var origin = host.BaseAddress!.GetLeftPart(UriPartial.Authority);
             await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { origin, operation, config, input }));
-            var frame = await ReadAsync();
-            var path = operation == "machineToken" ? "/connect/token" : "/authorization/v1/decisions";
-            Assert.Equal(origin + path, frame.GetProperty("url").GetString());
-            Assert.Equal("POST", frame.GetProperty("method").GetString());
-            using var request = new HttpRequestMessage(HttpMethod.Post, path);
-            request.Content = new ByteArrayContent(Convert.FromBase64String(frame.GetProperty("body").GetString()!));
-            foreach (var header in frame.GetProperty("headers").EnumerateObject())
-                if (!request.Headers.TryAddWithoutValidation(header.Name, header.Value.GetString()))
-                    request.Content.Headers.Add(header.Name, header.Value.GetString());
-            using var response = await host.SendAsync(request, ct);
-            Assert.Equal(expected, response.StatusCode);
-            var headers = response.Headers.Concat(response.Content.Headers)
-                .ToDictionary(h => h.Key, h => string.Join(", ", h.Value));
-            var body = await response.Content.ReadAsByteArrayAsync(ct);
-            await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { status = (int)response.StatusCode, headers, body }));
+            var path = operation switch
+            {
+                "machineToken" => "/connect/token",
+                "onlineContent" => "/authorization/v1/file-qa-delegations",
+                _ => "/authorization/v1/decisions"
+            };
+            await ForwardAsync(host, HttpMethod.Post, origin + path, expected);
+            if (operation == "onlineContent")
+            {
+                var target = JsonSerializer.SerializeToElement(input).GetProperty("version");
+                var route = $"/internal/file/files/{target.GetProperty("fileId")}/versions/{target.GetProperty("versionId")}/qa/content?requireCurrent=false";
+                await ForwardAsync(file!, HttpMethod.Get, new Uri(file!.BaseAddress!, route).AbsoluteUri, HttpStatusCode.OK);
+            }
+
+            async Task ForwardAsync(HttpClient client, HttpMethod method, string url, HttpStatusCode status)
+            {
+                var frame = await ReadAsync();
+                Assert.Equal(url, frame.GetProperty("url").GetString());
+                Assert.Equal(method.Method, frame.GetProperty("method").GetString());
+                using var request = new HttpRequestMessage(method, url);
+                if (method == HttpMethod.Post)
+                    request.Content = new ByteArrayContent(Convert.FromBase64String(frame.GetProperty("body").GetString()!));
+                if (method == HttpMethod.Get)
+                {
+                    var login = JsonSerializer.SerializeToElement(input).GetProperty("userToken").GetString()!;
+                    Assert.False(frame.ToString().Contains(login, StringComparison.Ordinal));
+                }
+                foreach (var header in frame.GetProperty("headers").EnumerateObject())
+                    if (!request.Headers.TryAddWithoutValidation(header.Name, header.Value.GetString()))
+                        request.Content!.Headers.Add(header.Name, header.Value.GetString());
+                using var response = await client.SendAsync(request, ct);
+                Assert.Equal(status, response.StatusCode);
+                var headers = response.Headers.Concat(response.Content.Headers)
+                    .ToDictionary(h => h.Key, h => string.Join(", ", h.Value));
+                var body = await response.Content.ReadAsByteArrayAsync(ct);
+                await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { status = (int)response.StatusCode, headers, body }));
+            }
             child.StandardInput.Close();
             var result = await ReadAsync();
             await child.WaitForExitAsync(ct);

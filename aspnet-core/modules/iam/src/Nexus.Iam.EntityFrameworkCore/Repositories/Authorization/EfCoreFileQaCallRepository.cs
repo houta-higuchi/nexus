@@ -30,8 +30,4 @@ public sealed class EfCoreFileQaCallRepository : IFileQaCallRepository, ITransie
         return await db.Set<FileQaCall>().Where(c => c.Id == id && c.Chain == chain && !c.Used && c.ExpiresAt > now)
             .ExecuteUpdateAsync(update => update.SetProperty(c => c.Used, true), ct) == 1;
     }
-
-    public async Task<bool> ExclusiveRoleAsync(Guid roleId, Guid machine, CancellationToken ct) =>
-        !await (await databases.GetDbContextAsync()).Machines
-            .AnyAsync(m => m.Id != machine && m.RoleIds.Contains(roleId), ct);
 }

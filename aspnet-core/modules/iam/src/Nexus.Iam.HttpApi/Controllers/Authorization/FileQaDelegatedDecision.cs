@@ -61,9 +61,10 @@ internal sealed class FileQaDelegatedDecision
     {
         var request = http.Request;
         var ct = http.RequestAborted;
-        if (executor == null || request.Headers.Authorization.Count != 1) return Error(http, 401, "Caller");
+        if (!request.IsHttps || executor == null || request.Headers.Authorization.Count != 1) return Error(http, 401, "Caller");
         if (!request.HasJsonContentType() || request.QueryString.HasValue ||
-            request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Delegation-Proof"))
+            request.Headers.ContainsKey("Cookie") || request.Headers.ContainsKey("X-Nexus-Task-Actor") ||
+            request.Headers.ContainsKey("X-Nexus-Task-Proof") || request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Delegation-Proof"))
             return Error(http, 400, "Request");
         var subject = request.Headers["X-Nexus-Subject-Proof"].ToString();
         var upstream = request.Headers["X-Nexus-Upstream-Proof"].ToString();
@@ -73,7 +74,7 @@ internal sealed class FileQaDelegatedDecision
         string operation;
         try
         {
-            body = input ?? await request.ReadFromJsonAsync<JsonElement>(ct);
+            body = input ?? await request.ReadFromJsonAsync<JsonElement>(new JsonSerializerOptions { AllowDuplicateProperties = false }, ct);
             call = body.GetProperty("call");
             entry = body.GetProperty(issue ? "target" : "entry");
             operation = entry.GetProperty("api").GetString()!;

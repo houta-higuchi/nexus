@@ -42,6 +42,8 @@
 
 [机器身份独立调用](machine-identities.md)使用 AuthServer 的客户端凭据授权，专用机密客户端凭一个目标应用编码请求令牌。网关和业务目标分别使用绑定应用与阶段的执行器凭据，`X-Nexus-Subject-Proof` 仅传递真实机器访问令牌。[后台任务](task-identity.md)使用任务专用执行器和受保护的发起关系，系统任务使用独立机器证明。凭据不得进入 URL、日志、消息正文或普通权限清单。服务从可信来源取得证明并验证，HTTP 头名仅表示传输约定。
 
+[指定版本在线问答](file-qa-online.md)通过专用签发执行器和 File 目标执行器复核原会话及双方当前分配。用户以 Assistant 会话发起，不需要 File 站点准入。File 还须分别命中[用户和在线服务的版本许可](../../file/authorization/file-qa-online.md)。独立管理操作 File.VersionGrant.GrantService 与 File.VersionGrant.RevokeService 只授予全局管理员，分别登记执行器允许的操作及 File 本地管理范围。
+
 例如，质量服务[代表用户读取报告附件](delegated-calls.md)。源应用必须有报告读取权，质量服务有向 File 委派的资格，File 接口明确接受该能力，目标资源仍须可读。用户不因下载附件获得 `File.Access` 或文件管理后台入口。普通进入 File 仍需准入。智能索引服务独立执行时仅能读取自身授权范围，用户检索时再次按用户权限限定候选。正式设备上报由工厂网关认证并绑定工厂，可信来源可用于审计，设备自填编号不授予身份。工厂现场应急与重放沿用[独立议题](../../file/upload/design.md)。
 
 ## 隔离检索示例
@@ -147,3 +149,7 @@ Decision 样例如下。分支内保留角色绑定的工厂边界。mandatory �
 | V9 | 未知运算符、空 AND、缺掩码、未登记关系、缺字段映射 | 整个计划拒绝执行 |
 
 Python 侧遵守[项目约定](../../../fast-api/AGENTS.md)，文件与 IAM 均通过公开契约访问。向量检索还须限制候选、重排、引用和缓存范围。其他语言 SDK 和真实服务互操作尚未实施。
+
+## File 整个文件授权与许可调查
+
+[整件许可与管理范围](../../file/authorization/whole-grants.md)沿用 VersionGrants 的站点资格。四个新管理操作通过网关按实际方法和路径预判，服务另以 FileQaProfile=site 的专用执行器调用 [POST /authorization/v1/file-qa-decisions](file-qa.draft.yaml)。仅允许独立登记的 Operations。FileGrants 的 GrantAll 按 Create 用途配置写字段，Remaining 可为隐藏的 userId 仅授权 filter。仅对该模块和操作开放这些字段选项，不继承 01 创建或查看权限。授权来源、组织范围与字段必须在本次分配上完整命中。对已有管理委派限制的操作者不提供跨组织调查。调查结果仅表示站点资格，不是读取凭据。

@@ -193,7 +193,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         {
             var response = await base.SendAsync(request, ct);
             if (site.DamageDecision is { } damage && response.IsSuccessStatusCode &&
-                request.RequestUri?.AbsolutePath == "/authorization/v1/file-version-decisions")
+                request.RequestUri?.AbsolutePath is "/authorization/v1/file-version-decisions" or "/authorization/v1/file-qa-decisions")
             {
                 var body = (await response.Content.ReadFromJsonAsync<JsonNode>(ct))!;
                 damage(body);

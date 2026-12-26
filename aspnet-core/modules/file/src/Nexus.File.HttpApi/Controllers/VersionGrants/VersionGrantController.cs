@@ -18,9 +18,33 @@ public class VersionGrantController : ControllerBase, IVersionGrantAppService
         this.service = service;
     }
 
+    [HttpPost("~/api/file/files/{fileId:guid}/delegate-grants")]
+    public Task GrantServiceAsync(Guid fileId, [FromBody] ServiceGrantInput input, CancellationToken ct) =>
+        EmptyAsync(service.GrantServiceAsync(fileId, input, ct));
+
+    [HttpDelete("~/api/file/files/{fileId:guid}/delegate-grants/{grantId:guid}")]
+    public Task RevokeServiceAsync(Guid fileId, Guid grantId, CancellationToken ct) =>
+        EmptyAsync(service.RevokeServiceAsync(fileId, grantId, ct));
+
     [HttpGet("grants")]
     public Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
         service.ListAsync(fileId, versionId, ct);
+
+    [HttpGet("grant-sources")]
+    public Task<GrantSourcesDto> SourcesAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        service.SourcesAsync(fileId, versionId, ct);
+
+    [HttpPost("remaining-access")]
+    public Task<RemainingAccessDto> RemainingAsync(Guid fileId, Guid versionId, [FromBody] InspectGrantInput input, CancellationToken ct) =>
+        service.RemainingAsync(fileId, versionId, input, ct);
+
+    [HttpDelete("~/api/file/files/{fileId:guid}/grants/{grantId:guid}")]
+    public Task RevokeAllAsync(Guid fileId, Guid grantId, CancellationToken ct) =>
+        EmptyAsync(service.RevokeAllAsync(fileId, grantId, ct));
+
+    [HttpPost("~/api/file/files/{fileId:guid}/grants")]
+    public Task GrantAllAsync(Guid fileId, [FromBody] WholeGrantInput input, CancellationToken ct) =>
+        EmptyAsync(service.GrantAllAsync(fileId, input, ct));
 
     [HttpPost("grants")]
     public Task CreateAsync(Guid fileId, Guid versionId, [FromBody] VersionGrantInput input, CancellationToken ct) =>

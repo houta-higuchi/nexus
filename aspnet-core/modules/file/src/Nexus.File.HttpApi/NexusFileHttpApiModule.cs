@@ -60,6 +60,7 @@ public class NexusFileHttpApiModule : AbpModule
             options.Map(UploadErrorCodes.DefaultStorageUnavailable, HttpStatusCode.ServiceUnavailable);
             options.Map(UploadErrorCodes.UploadUnavailable, HttpStatusCode.ServiceUnavailable);
         });
+        context.Services.AddScoped<Nexus.File.FileReads.IFileReadRequest, FileReadRequest>();
         context.Services.AddScoped<Nexus.File.VersionGrants.IVersionGrantRequest, VersionGrantRequest>();
         context.Services.AddScoped<Nexus.File.Permissions.IFileEntry, FileEntry>();
         context.Services.AddScoped<Nexus.File.Tasks.IFileBatchRequest, FileBatchRequest>();

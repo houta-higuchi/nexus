@@ -1,6 +1,6 @@
 // 仅由隔离的 .NET TestServer 夹具通过匿名管道启动。每个进程只处理一次操作。
 import { createInterface } from 'node:readline';
-import { delegatedRead, machineToken, taskExecutor, taskSubmitter } from '@nexus/file-access';
+import { onlineFileReader, delegatedRead, machineToken, taskExecutor, taskSubmitter } from '@nexus/file-access';
 
 const pipe = createInterface({ input: process.stdin });
 const lines = pipe[Symbol.asyncIterator]();
@@ -28,6 +28,11 @@ async function send(request) {
 async function invoke({ origin, operation, config, input }) {
   const settings = { ...config, origin };
   switch (operation) {
+    case 'onlineContent': {
+      const reader = onlineFileReader({ ...config, authority: origin }, async () => input.machine, send);
+      const result = await reader.content({ userToken: input.userToken, selection: [input.version] }, input.version);
+      return result && { callId: result.callId, chainId: result.chainId, content: await new Response(result.value).text() };
+    }
     case 'machineToken': return machineToken(settings, send)();
     case 'delegatedRead': return delegatedRead(settings, send)(input);
     case 'taskSubmitter': return taskSubmitter(settings, send)(input.taskId, input.userToken);
