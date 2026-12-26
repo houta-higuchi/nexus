@@ -128,7 +128,7 @@ jobs:
     timeout-minutes: 45
     environment: staging
     outputs:
-      confirmed_sha: ${{ steps.activate.outputs.confirmed_sha }}
+      release_confirmed: ${{ steps.activate.outputs.release_confirmed }}
       revision: ${{ steps.revision.outputs.state }}
     permissions:
       contents: read
@@ -218,7 +218,7 @@ jobs:
           unset url
           test "$receipt" = "active=$SOURCE"
           "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
-          echo "confirmed_sha=$SOURCE" >> "$GITHUB_OUTPUT"
+          echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
 
   staging-result:
     name: staging 部署结果
@@ -233,7 +233,7 @@ jobs:
           VERIFY: ${{ needs.verify.result }}
           DELIVERY_EXPECTED: ${{ needs.verify.outputs.delivery_expected }}
           DEPLOY: ${{ needs.deploy.result }}
-          CONFIRMED_SHA: ${{ needs.deploy.outputs.confirmed_sha }}
+          RELEASE_CONFIRMED: ${{ needs.deploy.outputs.release_confirmed }}
           REVISION: ${{ needs.deploy.outputs.revision }}
         run: |
           set -euo pipefail
@@ -253,7 +253,7 @@ jobs:
             message="部署失败，请查看 deploy 作业"
           elif [[ "$REVISION" == superseded ]]; then
             message="跳过部署，staging 已有更新代码"
-          elif [[ "$CONFIRMED_SHA" != "$GITHUB_SHA" ]]; then
+          elif [[ "$RELEASE_CONFIRMED" != true ]]; then
             level=error
             message="服务器版本未确认，请核对运行版本"
           else
