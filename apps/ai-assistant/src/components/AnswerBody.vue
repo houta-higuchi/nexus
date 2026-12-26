@@ -7,12 +7,32 @@ const parser = new MarkdownIt({ html: false, linkify: false })
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { showToast } from 'vant';
+import 'vant/es/toast/style';
+import { useViewport } from '../stores/viewport';
 import type { Turn } from '../api';
 import CitationButton from '../CitationButton.vue';
 
 const props = defineProps<{ turn: Turn }>();
 const emit = defineEmits<{ unavailable: [] }>();
+const viewport = useViewport();
+const reply = ref<HTMLElement>();
+const copying = ref(false);
+
+async function copy() {
+  if (copying.value || !reply.value) return;
+  copying.value = true;
+  try {
+    await navigator.clipboard.writeText(reply.value.innerText);
+    if (reply.value) showToast('已复制');
+  } catch {
+    if (reply.value) showToast('无法复制，请长按选择文字。');
+  } finally {
+    copying.value = false;
+  }
+}
+
 const kinds = { fact: '事实', inference: '推断', gap: '缺证' };
 type Segment = Turn['segments'][number];
 
@@ -41,7 +61,7 @@ const blocks = computed(() => {
 </script>
 
 <template>
-  <div class="reply" :class="{ running: turn.state === 'Running' }">
+  <div ref="reply" class="reply" :class="{ running: turn.state === 'Running' }">
     <template v-for="(block, i) in blocks" :key="i">
       <div v-if="block.html" data-segment class="markdown" v-html="block.html"></div>
       <template v-else>
@@ -52,6 +72,9 @@ const blocks = computed(() => {
       </template>
     </template>
   </div>
+  <span v-if="viewport.mobile && turn.state === 'Completed' && turn.outputMessageId" class="actions">
+    <button :disabled="copying" @click="copy">复制</button>
+  </span>
 </template>
 
 <style>

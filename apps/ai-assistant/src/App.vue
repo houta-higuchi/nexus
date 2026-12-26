@@ -20,6 +20,7 @@ const viewport = useViewport();
 const suspended = ref(false);
 const ending = ref(false);
 const logoutError = ref('');
+const feedbackDenied = ref('');
 const sessions = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('nexus.assistant.session');
 let userId = '';
 const username = ref('');
@@ -453,6 +454,11 @@ function leave() {
   pending = undefined;
 }
 
+function denyFeedback(reason: HttpError) {
+  leave();
+  feedbackDenied.value = reason.message;
+}
+
 async function logout() {
   leave();
   logoutError.value = '';
@@ -490,7 +496,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p v-if="ending" role="status">
+  <p v-if="feedbackDenied" role="alert">{{ feedbackDenied }} <a href="">刷新</a></p>
+  <p v-else-if="ending" role="status">
     {{ logoutError || '正在退出登录…' }}
     <button v-if="logoutError" @click="logout">重试</button>
   </p>
@@ -593,7 +600,7 @@ onUnmounted(() => {
                 <button :disabled="busy || !!editing" @click="derive(turn, 'regenerate')">重新生成</button>
                 <button :disabled="busy || !!editing" @click="derive(turn, 'reanalyze')">重新分析</button>
               </div>
-              <AnswerFeedback :run-id="turn.runId" @denied="commandError" />
+              <AnswerFeedback :run-id="turn.runId" @denied="denyFeedback" />
             </template>
             <RunProgress :turn="turn" />
           </div>

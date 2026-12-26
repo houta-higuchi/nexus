@@ -99,7 +99,7 @@ header select { width: auto; max-width: 50%; margin: 0 0 0 12px; padding: 4px; f
   .author svg { color: var(--accent) }
   .author small { margin: 0 3px; font-size: 12px; background: var(--side); border-radius: 6px; padding: 1px 6px }
   .reply { padding: 10px 0; line-height: 1.85 }
-  .reply + .actions { display: inline-flex; margin-right: 4px }
+  .reply ~ .actions { display: inline-flex; margin-right: 4px }
   article .actions button, article .report { min-height: 36px; color: var(--muted); padding: 4px 10px 4px 0 }
   main > form { width: calc(100% - 28px); padding-top: 8px }
   main > form p { margin: 10px 0 12px; font-size: 11px }
