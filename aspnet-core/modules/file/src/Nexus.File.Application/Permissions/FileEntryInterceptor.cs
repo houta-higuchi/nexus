@@ -45,10 +45,11 @@ internal sealed class FileEntryInterceptor : AbpInterceptor
             return invocation.ProceedAsync();
         var expected = invocation.TargetObject switch
         {
-            Nexus.File.VersionGrants.IVersionGrantAppService when name is "ListAsync" or "CreateAsync" or "RevokeAsync"
+            Nexus.File.VersionGrants.IVersionGrantAppService when name is "GrantAllAsync" or "ListAsync" or "CreateAsync" or "RevokeAsync"
                 => "File.VersionGrant." + name[..^5],
             Nexus.File.VersionGrants.IVersionGrantAppService when name is "QaAsync" or "DownloadAsync" or "PreviewAsync" or "IndexAsync"
                 => "File.Eligibility." + name[..^5],
+            Nexus.File.FileReads.IIndexReadAppService when name is "MetadataAsync" or "ContentAsync" => "FileRead.Index" + name[..^5],
             IUploadAppService when name.EndsWith("Async", StringComparison.Ordinal) => "File.Upload." + name[..^5],
             IFileTaskAppService when name == nameof(IFileTaskAppService.BatchAsync) => "File.FileTask.Batch",
             IFileTaskAppService when name == nameof(IFileTaskAppService.GetAsync) => "File.FileTask.Get",

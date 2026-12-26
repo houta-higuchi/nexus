@@ -1,0 +1,272 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "QaCheck",
+      "name": "核验问答资格"
+    },
+    {
+      "code": "QaMetadata",
+      "name": "读取问答版本信息"
+    },
+    {
+      "code": "QaContent",
+      "name": "读取问答原文"
+    },
+    {
+      "code": "IndexMetadata",
+      "name": "读取索引版本信息"
+    },
+    {
+      "code": "IndexContent",
+      "name": "读取索引原文"
+    }
+  ],
+  "resources": [
+    {
+      "code": "FileVersion",
+      "name": "版本读取",
+      "classification": "controlled",
+      "organizationField": "organizationId",
+      "fields": [
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "version",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "type",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "content",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileRead.Check",
+      "name": "核验问答资格",
+      "operation": "FileRead.Check",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaCheck",
+      "requiredFeatures": "QaCheck",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaCheck"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Metadata",
+      "name": "读取问答版本信息",
+      "operation": "FileRead.Metadata",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaMetadata",
+      "requiredFeatures": "QaMetadata",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaMetadata"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Content",
+      "name": "读取问答原文",
+      "operation": "FileRead.Content",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaContent",
+      "requiredFeatures": "QaContent",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaContent"
+          ],
+          "fieldCeiling": {
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.IndexMetadata",
+      "name": "读取索引版本信息",
+      "operation": "FileRead.IndexMetadata",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "http",
+      "linkedFeatures": "IndexMetadata",
+      "requiredFeatures": "IndexMetadata",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/index/metadata",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "IndexMetadata"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.IndexContent",
+      "name": "读取索引原文",
+      "operation": "FileRead.IndexContent",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "http",
+      "linkedFeatures": "IndexContent",
+      "requiredFeatures": "IndexContent",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/index/content",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "IndexContent"
+          ],
+          "fieldCeiling": {
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

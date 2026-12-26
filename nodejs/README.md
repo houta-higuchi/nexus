@@ -257,3 +257,9 @@ pnpm --filter @nexus/model-probe test
 [最小宿主](services/model-probe/src/index.ts)仅装配 Model。用 `createLocalHost(authorized, send)` 直调本地函数，或以 `createLoopbackHost(authorized, port)` 连接受信的本机合成服务。两者均返回 `ModelSession<{ text: string }>`。回环适配器固定 127.0.0.1，禁止重定向，只接受小型定长响应。服务端和端口由[集成测试](services/model-probe/test/host.test.mjs)提供。仅验证合成场景的适配器替换。
 
 持久读取通过 `createFileReads` 装配。使用发布目录时给 API 和 Worker 传入同一 `models`。独立 Worker 还需配置与 API 相同的 `knowledge` 与 `retrieval` 才能恢复语义检索。执行 `node --test services/ai-api/test/{file-reads,retrieval}.test.mjs`，设置独立的 `ASSISTANT_TEST_DB` 后覆盖持久任务和索引等待。详见[集成评审修正](../docs/ai/assistant/changes/0052-integration-review.md)。
+
+## Knowledge 独立索引客户端
+
+在本目录构建并测试 `pnpm --filter @nexus/knowledge-core build` 与 `pnpm --filter @nexus/knowledge-core test`。按[隔离联调说明](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定版索引机器)复验真实服务。
+
+仅在受信索引进程按[机器配置](../docs/file/authorization/index-machine.md)装配 `createIndexReader({ issuer, origin, clientId, secret, maxBytes })`。issuer 是固定 AuthServer HTTPS 源，origin 是独立 File 机器网关 HTTPS 源，maxBytes 是按处理预算指定的本次原文字节上限。返回函数只接收 `{ fileId, versionId }` 与可选取消信号。每次取得 File 受众凭据，分别查询元数据和内容。只有两项均通过才向索引进程返回 ok 及版本信息与字节，denied 和 unavailable 均不返回资料。默认宿主不装配，严禁绑定为用户或任务执行器。

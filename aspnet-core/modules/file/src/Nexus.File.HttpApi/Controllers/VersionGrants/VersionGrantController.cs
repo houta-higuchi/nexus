@@ -22,6 +22,10 @@ public class VersionGrantController : ControllerBase, IVersionGrantAppService
     public Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
         service.ListAsync(fileId, versionId, ct);
 
+    [HttpPost("~/api/file/files/{fileId:guid}/grants")]
+    public Task GrantAllAsync(Guid fileId, [FromBody] WholeGrantInput input, CancellationToken ct) =>
+        EmptyAsync(service.GrantAllAsync(fileId, input, ct));
+
     [HttpPost("grants")]
     public Task CreateAsync(Guid fileId, Guid versionId, [FromBody] VersionGrantInput input, CancellationToken ct) =>
         EmptyAsync(service.CreateAsync(fileId, versionId, input, ct));

@@ -1,0 +1,104 @@
+using System.Data;
+using System.Data.Common;
+using System.Text.Json;
+using Nexus.Iam.Authorization;
+using Nexus.Iam.Errors;
+using Volo.Abp;
+using Volo.Abp.Tracing;
+using Volo.Abp.Uow;
+
+namespace Nexus.Iam.HttpApi.Authorization;
+
+internal sealed class FileQaMachineDecision
+{
+    private readonly IConfiguration settings;
+    private readonly IHttpClientFactory clients;
+    private readonly IFileVersionPolicy policy;
+    private readonly IUnitOfWorkManager units;
+    private readonly ICorrelationIdProvider correlations;
+
+    public FileQaMachineDecision(IConfiguration settings, IHttpClientFactory clients, IFileVersionPolicy policy,
+        IUnitOfWorkManager units, ICorrelationIdProvider correlations)
+    {
+        this.settings = settings;
+        this.clients = clients;
+        this.policy = policy;
+        this.units = units;
+        this.correlations = correlations;
+    }
+
+    // Gateway requests have already passed the generic decision envelope checks.
+    // Service requests have passed the File QA envelope checks.
+    public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, JsonElement body)
+    {
+        IResult Error(int status, string code) => Results.Json(new
+        {
+            code, correlationId = correlations.Get() ?? http.TraceIdentifier
+        }, statusCode: status);
+
+        var gateway = executor["Stage"] == "gateway";
+        var entry = gateway ? body : body.GetProperty("entry");
+        var api = entry.GetProperty("api").GetString()!;
+        var revision = entry.GetProperty("revision").GetString()!;
+        var clientId = executor["ClientId"];
+        if (body.GetProperty("mode").GetString() != "machine" || body.EnumerateObject().Count() != (gateway ? 8 : 5) ||
+            entry.GetProperty("operation").GetString() != api || api is not ("FileRead.IndexMetadata" or "FileRead.IndexContent") ||
+            executor["Application"] != "File" || string.IsNullOrWhiteSpace(clientId) ||
+            executor["TaskApi"] != null || executor["Delegation"] != null || executor["ReadApi"] != null ||
+            executor["UserHttp"] != null || executor["VersionGrants"] != null ||
+            executor["FileQaProfile"] != (gateway ? null : "machine") ||
+            !gateway && !executor.GetSection("Operations").GetChildren().Any(s => s.Value == api) ||
+            http.Request.Headers.Keys.Any(key => key.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals("X-Nexus-Subject-Proof", StringComparison.OrdinalIgnoreCase)))
+            return Error(403, "Operation");
+        var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
+        if (proof.Count != 1 || string.IsNullOrWhiteSpace(proof[0])) return Error(401, "Subject");
+        var ct = http.RequestAborted;
+        try
+        {
+            var binding = settings.GetSection("Authorization:MachineExecutors").GetChildren()
+                .SingleOrDefault(s => s["Application"] == "File" && s["Stage"] == "service" &&
+                    s["VersionGrants"] == "machine" && s["Sha256"] is { Length: 64 });
+            if (binding?["ClientId"] != clientId || !Uri.TryCreate(settings["Issuer"], UriKind.Absolute, out var issuer) ||
+                issuer.Scheme != "https" || issuer.UserInfo.Length > 0) return Error(503, "Unavailable");
+            using var client = clients.CreateClient("Issuer");
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?machine=true&application=File"));
+            request.Headers.Authorization = new("Bearer", proof[0]);
+            using var response = await client.SendAsync(request, ct);
+            if (response.StatusCode != System.Net.HttpStatusCode.OK)
+                return (int)response.StatusCode is 401 or 403 ? Error(401, "Subject") : Error(503, "Unavailable");
+            var actor = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            var subjectId = actor.GetProperty("machineId").GetGuid();
+            if (subjectId == Guid.Empty || actor.GetProperty("clientId").GetString() != clientId)
+                return Error(403, "Operation");
+            var decisionId = Guid.NewGuid().ToString("N");
+            using var unit = units.Begin(new AbpUnitOfWorkOptions
+            {
+                IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
+            });
+            var result = await policy.EvaluateAsync(subjectId, api, revision, decisionId, executor.Key, gateway, null, clientId, ct);
+            await unit.CompleteAsync(ct);
+            if (result is not { } allowed) return Error(403, "Operation");
+            if (gateway) return Results.Ok(new
+            {
+                schemaVersion = "1.0", stage = "gateway", api, operation = api, revision, decisionId,
+                snapshot = allowed.Snapshot, plans = Array.Empty<object>()
+            });
+            return Results.Ok(new
+            {
+                schemaVersion = "1.0", stage = "service", mode = "machine", entry, decisionId,
+                snapshot = allowed.Snapshot,
+                subject = new { subjectId, kind = "service", clientId, assignments = allowed.Assignments }
+            });
+        }
+        catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
+        {
+            return Error(409, "Revision");
+        }
+        catch (Exception ex) when (ex is DbException or HttpRequestException or JsonException or TimeoutException
+            or OperationCanceledException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return Error(503, "Unavailable");
+        }
+    }
+}

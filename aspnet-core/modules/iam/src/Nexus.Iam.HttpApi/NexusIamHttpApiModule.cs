@@ -15,12 +15,14 @@ public class NexusIamHttpApiModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        context.Services.AddScoped<FileQaMachineDecision>();
         context.Services.AddScoped<Machines.MachineDecision>();
         context.Services.AddScoped<AdminSession>();
         context.Services.AddScoped<UserTaskDecision>();
         context.Services.AddScoped<DelegationDecision>();
         context.Services.AddSingleton<AdminRoutes>();
         context.Services.AddScoped<FileVersionDecision>();
+        context.Services.AddScoped<FileQaDecision>();
         context.Services.AddScoped<GatewayDecision>();
         context.Services.AddScoped<AdminFilter>();
         context.Services.AddNexusControllers<NexusIamHttpApiModule>();

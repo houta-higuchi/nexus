@@ -147,3 +147,7 @@ Decision 样例如下。分支内保留角色绑定的工厂边界。mandatory �
 | V9 | 未知运算符、空 AND、缺掩码、未登记关系、缺字段映射 | 整个计划拒绝执行 |
 
 Python 侧遵守[项目约定](../../../fast-api/AGENTS.md)，文件与 IAM 均通过公开契约访问。向量检索还须限制候选、重排、引用和缓存范围。其他语言 SDK 和真实服务互操作尚未实施。
+
+## File 整个文件授权与许可调查
+
+[整件许可与管理范围](../../file/authorization/whole-grants.md)沿用 VersionGrants 的站点资格。四个新管理操作通过网关按实际方法和路径预判，服务另以 FileQaProfile=site 的专用执行器调用 [POST /authorization/v1/file-qa-decisions](file-qa.draft.yaml)。仅允许独立登记的 Operations。FileGrants 的 GrantAll 按 Create 用途配置写字段，Remaining 可为隐藏的 userId 仅授权 filter。仅对该模块和操作开放这些字段选项，不继承 01 创建或查看权限。授权来源、组织范围与字段必须在本次分配上完整命中。对已有管理委派限制的操作者不提供跨组织调查。调查结果仅表示站点资格，不是读取凭据。

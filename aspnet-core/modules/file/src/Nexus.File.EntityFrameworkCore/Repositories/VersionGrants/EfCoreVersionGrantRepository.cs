@@ -14,25 +14,27 @@ public sealed class EfCoreVersionGrantRepository : IVersionGrantRepository, ITra
         this.databases = databases;
     }
 
-    public async Task<bool> ExistsAsync(Guid file, Guid version, bool write, CancellationToken ct)
+    public async Task<bool> ExistsAsync(Guid file, Guid? version, bool write, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
         // Serialize against version changes and deletion. Never link a grant through a blob or a version number.
         var files = write ? db.Files.FromSqlInterpolated($"""SELECT * FROM "Files" WHERE "Id" = {file} FOR UPDATE""")
             : db.Files.AsNoTracking();
         return await files.AnyAsync(f => f.Id == file &&
-            db.FileVersions.Any(v => v.Id == version && v.FileId == f.Id), ct);
+            (!version.HasValue || db.FileVersions.Any(v => v.Id == version && v.FileId == f.Id)), ct);
     }
 
-    private static IQueryable<VersionGrant> Active(FileDbContext db, Guid file, Guid version, Guid? org) =>
+    private static IQueryable<VersionGrant> Active(FileDbContext db, Guid file, Guid? version, Guid? org) =>
         db.Set<VersionGrant>().Where(g => g.FileId == file && g.VersionId == version &&
+            g.VersionScope == (version.HasValue ? "fixed" : "wholeFile") &&
             g.OrganizationId == org && g.RevokedAt == null);
 
-    public async Task<List<VersionGrant>> ListAsync(Guid file, Guid version, Guid? organization, string[] purposes,
-        Guid? grantId, CancellationToken ct)
+    public async Task<List<VersionGrant>> ListAsync(Guid file, Guid? version, Guid? organization, string[] purposes,
+        Guid? grantId, CancellationToken ct, string? principal = null)
     {
         var rows = Active(await databases.GetDbContextAsync(), file, version, organization)
-            .Where(g => purposes.Contains(g.Purpose));
+            .Where(g => purposes.Contains(g.Purpose) &&
+                g.Principal == (principal ?? (g.Purpose == "index" ? "index" : "user")));
         return grantId.HasValue ? await rows.Where(g => g.Id == grantId).ToListAsync(ct) :
             await rows.AsNoTracking().OrderBy(g => g.Id).ToListAsync(ct);
     }
@@ -41,17 +43,27 @@ public sealed class EfCoreVersionGrantRepository : IVersionGrantRepository, ITra
     {
         var db = await databases.GetDbContextAsync();
         var id = await Active(db, candidate.FileId, candidate.VersionId, candidate.OrganizationId)
-            .Where(g => g.RoleId == candidate.RoleId && g.Purpose == candidate.Purpose)
+            .Where(g => g.Principal == candidate.Principal && g.RoleId == candidate.RoleId && g.Purpose == candidate.Purpose)
             .Select(g => (Guid?)g.Id).SingleOrDefaultAsync(ct);
         if (id.HasValue) return id.Value;
         db.Set<VersionGrant>().Add(candidate);
         return candidate.Id;
     }
 
+    public async Task<List<VersionGrant>> MatchAsync(Guid file, Guid version, Guid role, Guid? organization,
+        string purpose, string principal, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        return await db.Set<VersionGrant>().AsNoTracking().Where(g => g.FileId == file && g.RevokedAt == null &&
+            g.Principal == principal && g.Purpose == purpose && g.RoleId == role && g.OrganizationId == organization &&
+            (g.VersionScope == "fixed" && g.VersionId == version ||
+             g.VersionScope == "wholeFile" && g.VersionId == null)).ToListAsync(ct);
+    }
+
     public async Task<bool> AllowsAsync(Guid file, Guid version, GrantAssignment assignment, CancellationToken ct)
     {
-        var row = await Active(await databases.GetDbContextAsync(), file, version, assignment.OrganizationId)
-            .AsNoTracking().SingleOrDefaultAsync(g => g.RoleId == assignment.RoleId && g.Purpose == assignment.Purpose, ct);
-        return row != null && row.Allows(file, version, assignment.Purpose, [assignment]);
+        var rows = await MatchAsync(file, version, assignment.RoleId, assignment.OrganizationId,
+            assignment.Purpose, assignment.Purpose == "index" ? "index" : "user", ct);
+        return rows.Any(row => row.Allows(file, version, assignment.Purpose, [assignment]));
     }
 }

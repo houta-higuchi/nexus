@@ -106,3 +106,7 @@ File 唯一管理原始文件、标签、目录、版本和删除。Knowledge �
 ## 管理端成员访问
 
 管理入口同时检查应用准入、知识库管理权限和受信目录的 `managesBase`。成员列表按 `readsMetadata` 逐个核对文件及版本，只有明确允许才返回文件名、标识、版本和关联来源。未配置管理范围时拒绝访问。
+
+## 隔离验证的索引机器
+
+[Knowledge 索引读取器](../../../nodejs/modules/knowledge/core/src/index-machine.ts)只接收已确定的双 ID。按[专机配置](../../file/authorization/index-machine.md)独立取 File 令牌，每次分别核验元数据和同版内容，任一步失败均不交付部分结果。此能力不提供知识库检索、用户委派、共享索引写入或消息消费，不能用于恢复代用户任务。

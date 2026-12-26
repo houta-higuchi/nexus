@@ -856,6 +856,11 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Principal")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Purpose")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -871,16 +876,21 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<Guid>("RoleId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("VersionId")
+                    b.Property<Guid?>("VersionId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("VersionScope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FileId", "VersionId", "RoleId", "OrganizationId", "Purpose")
+                    b.HasIndex("FileId", "VersionScope", "VersionId", "Principal", "RoleId", "OrganizationId", "Purpose")
                         .IsUnique()
                         .HasFilter("\"RevokedAt\" IS NULL");
 
-                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("FileId", "VersionId", "RoleId", "OrganizationId", "Purpose"), false);
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("FileId", "VersionScope", "VersionId", "Principal", "RoleId", "OrganizationId", "Purpose"), false);
 
                     b.ToTable("VersionGrants", (string)null);
                 });

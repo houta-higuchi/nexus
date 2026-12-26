@@ -12,6 +12,7 @@ public interface IMachineRepository
     Task<(long Total, List<RoleFeatures> Items)> ChoicesAsync(int offset, int size, CancellationToken ct);
     Task<bool> WithinApplicationsAsync(string kind, Guid[] roleIds, string[] applications, CancellationToken ct);
     Task<bool> IsFactoryAsync(Guid organizationId, CancellationToken ct);
+    Task<bool> IsDedicatedAsync(Guid roleId, Guid machine, CancellationToken ct);
     Task<bool> EligibleAsync(string kind, Guid[] roleIds, CancellationToken ct);
     Task<List<RoleFeatures>> AuthorizedRolesAsync(MachineIdentity identity, string application, CancellationToken ct);
 }

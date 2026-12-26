@@ -46,7 +46,7 @@ internal sealed class FileVersionDecision
             (gateway ? executor["UserHttp"] != (machine ? null : "true") || executor["VersionGrants"] != null :
                 executor["VersionGrants"] != mode || executor["UserHttp"] != null) ||
             executor["TaskApi"] != null || executor["Delegation"] != null ||
-            executor["ReadApi"] != null) return Error(403, "Operation");
+            executor["ReadApi"] != null || executor["FileQaProfile"] != null) return Error(403, "Operation");
         var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
         if (proof.Count != 1 || string.IsNullOrWhiteSpace(proof[0])) return Error(401, "Subject");
         var ct = http.RequestAborted;

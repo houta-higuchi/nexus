@@ -50,4 +50,24 @@ public sealed class GrantTests
         Assert.False(grant.Allows(file, version, "index", [assignment]));
         Assert.Throws<InvalidOperationException>(() => grant.Revoke(actor, now));
     }
+
+    [Fact]
+    public void Whole_file_grant_tracks_one_file_until_revoked_without_crossing_principals()
+    {
+        var role = Guid.NewGuid();
+        var actor = Guid.NewGuid();
+        var file = Guid.NewGuid();
+        var user = new GrantAssignment(role, null, "global", "a", "VersionQa", "qa", "all");
+        var grant = new VersionGrant(Guid.NewGuid(), file, null, role, null, "qa", actor, DateTime.UtcNow);
+        Assert.Equal("wholeFile", grant.VersionScope);
+        Assert.Equal("user", grant.Principal);
+        Assert.True(grant.Allows(file, Guid.NewGuid(), "qa", [user]));
+        Assert.True(grant.Allows(file, Guid.NewGuid(), "qa", [user]));
+        Assert.False(grant.Allows(file, Guid.Empty, "qa", [user]));
+        Assert.False(grant.Allows(Guid.NewGuid(), Guid.NewGuid(), "qa", [user]));
+        var service = new VersionGrant(Guid.NewGuid(), file, null, role, null, "qa", actor, DateTime.UtcNow, "online");
+        Assert.False(service.Allows(file, Guid.NewGuid(), "qa", [user]));
+        grant.Revoke(actor, DateTime.UtcNow);
+        Assert.False(grant.Allows(file, Guid.NewGuid(), "qa", [user]));
+    }
 }
