@@ -21,7 +21,7 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 [个人会话](../../../../docs/ai/assistant/sso.md)和 [AI 管理目录](../../../../docs/ai/tool/design.md#phase-3-只读能力目录)在站点装配时指定已核准的目录修订。只接受无数据用途的用户决策，网关收到额外字段或非空计划时返回 503，停止转发。
 
-File 用户站点只在 [Transfer 隔离批次](../../../../docs/iam/authorization/file-migration.md)支持[指定版本许可](../../../../docs/file/authorization/version-grants-review.md)。`/bff/user` 独立预判已启用的 `File.VersionGrant.List`，获准时才在 `permissions` 中返回这个菜单提示。实际查询、授予、撤回和资格核验仍按请求逐次授权。网关不取得角色分配、文件范围或操作按钮提示。
+File 用户站点只在 [Transfer 隔离批次](../../../../docs/iam/authorization/file-migration.md)支持[指定版本许可](../../../../docs/file/authorization/version-grants-review.md)。`/bff/user` 分别预判已启用的 `File.VersionGrant.List` 和 [`File.VersionGrant.Sources`](../../../../docs/file/authorization/whole-grants.md)，仅在 `permissions` 中返回获准的菜单提示。实际查询、授予、撤回和资格核验仍按请求逐次授权。网关不取得角色分配、文件范围或操作按钮提示。
 
 独立的 File 机器站点为索引资格核验配置 `File__MachineAuthority` 和单独的 `File__GatewayCredential`。`File.Eligibility.Index` 要求 `File__Authorization__Revision` 与当前 File 路由目录一致。
 

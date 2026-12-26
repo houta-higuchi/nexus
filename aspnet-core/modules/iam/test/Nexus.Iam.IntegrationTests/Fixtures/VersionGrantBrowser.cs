@@ -11,7 +11,7 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal static class VersionGrantBrowser
 {
-    public static async Task RunAsync(HttpClient gateway, Guid file, Guid version, Guid role, Guid organization)
+    public static async Task RunAsync(HttpClient gateway, Guid file, Guid version, Guid role, Guid organization, Guid? inspectorTarget = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Configuration.Sources.Clear();
@@ -27,6 +27,14 @@ internal static class VersionGrantBrowser
         routes.MapGet(grants, ForwardAsync);
         routes.MapPost(grants, ForwardAsync);
         routes.MapDelete(grants + "/{grantId:guid}", ForwardAsync);
+        if (inspectorTarget.HasValue)
+        {
+            var versionPath = $"/api/file/files/{file}/versions/{version}";
+            routes.MapGet(versionPath + "/grant-sources", ForwardAsync);
+            routes.MapPost(versionPath + "/remaining-access", ForwardAsync);
+            routes.MapPost($"/api/file/files/{file}/grants", ForwardAsync);
+            routes.MapDelete($"/api/file/files/{file}/grants/{{grantId:guid}}", ForwardAsync);
+        }
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         await app.StartAsync(timeout.Token);
 
@@ -44,6 +52,7 @@ internal static class VersionGrantBrowser
         start.Environment["VERSION_ID"] = version.ToString();
         start.Environment["ROLE_ID"] = role.ToString();
         start.Environment["ORGANIZATION_ID"] = organization.ToString();
+        if (inspectorTarget.HasValue) start.Environment["INSPECTED_USER"] = inspectorTarget.Value.ToString();
         using var child = Process.Start(start)!;
         try
         {
