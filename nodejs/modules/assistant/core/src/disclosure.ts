@@ -109,6 +109,7 @@ export function fileExcerpts(sql: postgres.Sql, tenant: string, assistantId: str
     // Only annotate transient, verified response segments. The persisted snapshot stays fact-only.
     function annotate(segments: VerifiedClaim[]) {
       for (const segment of segments) {
+        if (segment.kind !== 'fact') continue;
         for (const id of segment.evidenceIds) {
           const excerpt = quotes.get(id);
           if (excerpt) segment.text += '原文「' + excerpt + '」';

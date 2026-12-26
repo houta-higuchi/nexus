@@ -218,3 +218,28 @@ test('小屏按获准范围阅读，关闭时清空，重开不接受带原件�
   assert.match(await panel.innerText(), /无法预览原文/);
   assert.equal(await panel.locator('mark').count(), 0);
 });
+
+test('同名手册比较按原版逐项定位，差异说明复用编号且不重复请求引用', async t => {
+  const older = { fileId: source.fileId, versionId: crypto.randomUUID() };
+  const id = crypto.randomUUID();
+  const second = { ...fact, text: 'E001 的温度上限是 65℃。', evidenceIds: [id], citations: [{ evidenceId: id, number: 2 }] };
+  const inference = { kind: 'inference', text: '数值不同。', evidenceIds: [evidenceId, id],
+    citations: [...fact.citations, ...second.citations] };
+  const view = { actions: 'FileQa.Evidence', launchFiles: [manual, { ...manual, ...older, version: 2 }], turns: [] };
+  const page = await open(t, view);
+  let calls = 0;
+  await page.route('**' + run + '/evidence/*', route => {
+    calls++;
+    const first = route.request().url().endsWith(evidenceId);
+    return route.fulfill({ json: { evidenceId: first ? evidenceId : id, source: first ? source : older,
+      locator: { kind: 'lines', first: 2, last: 2 } } });
+  });
+  view.turns = [{ ...snapshot, sequence: '4', text, scope: { ...scope, files: [source, older] },
+    segments: [fact, second, inference] }];
+  await page.reload();
+  const segments = page.locator('[data-segment]');
+  await segments.nth(0).getByText('sample.txt · V3 · 第 2 行').waitFor();
+  await segments.nth(1).getByText('sample.txt · V2 · 第 2 行').waitFor();
+  assert.match(await segments.nth(2).innerText(), /\[1\].*\[2\]/);
+  assert.equal(calls, 2);
+});

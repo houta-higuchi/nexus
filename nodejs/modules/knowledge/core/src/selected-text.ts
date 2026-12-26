@@ -1,5 +1,6 @@
 import { limitCode } from './alarm.js';
-import { findAlarmLimit, selectedLines, type parseText } from './text.js';
+import { selectedLines, type parseText } from './text.js';
+import { readSelectedClause } from './selected-clause.js';
 
 type Document = ReturnType<typeof parseText>;
 type Version = Pick<Document, 'fileId' | 'versionId'>;
@@ -12,26 +13,31 @@ function keywords(text: string) {
 
 export async function searchSelectedText(document: Document, original: string,
   expand: () => Promise<readonly Version[]>) {
-  const ids = original.toUpperCase().match(/[A-Z0-9_-]+/g) ?? [];
-  const terms = keywords(original);
-  if (!terms.length && ids.length === 1 && /^E\d{3}$/.test(ids[0]!)) {
-    return { original, source: findAlarmLimit(document, original) };
-  }
-
   const none = { original, source: undefined };
   if (/事故|原因|图纸/.test(original)) return none;
+  const query = original.replace(/(?:和|及)?适用范围|(?:两版|多版|不同版本)手册|所选资料|有何差异|条款|差异|区别/g, ' ');
+  const ids = query.toUpperCase().match(/[A-Z0-9_-]+/g) ?? [];
+  const terms = keywords(query);
   const { lines, source } = selectedLines(document);
-  if (!terms.length && !ids.length) {
-    if (!/上限|阈值|限值/.test(original)) return none;
-    let line = 0;
-    for (const [index, text] of lines.entries()) {
-      if (!limitCode(text)) continue;
-      if (line) return none;
-      line = index + 1;
+  const direct = [];
+  const metric = query.match(/温度|压力|电压|电流|转速|上限|下限|保养周期|检修周期/g) ?? [];
+  if (ids.length || terms.length || metric.length || /阈值|限值/.test(query)) {
+    for (const [index, excerpt] of lines.entries()) {
+      const clause = readSelectedClause(excerpt);
+      if (!clause) continue;
+      const name = clause.subject + clause.metric;
+      if (!ids.every(id => clause.subject.split(' ').includes(id)) ||
+          !terms.every(term => name.includes(term)) ||
+          !metric.every(word => clause.metric.includes(word)) ||
+          (/阈值|限值/.test(query) && !clause.metric.endsWith('上限'))) continue;
+      if (direct.length) return none;
+      direct.push(source(index + 1));
     }
-    return line ? { original, source: source(line) } : none;
   }
+  if (direct.length || !terms.length && ids.length <= 1) return { original, source: direct[0] };
 
+  // 相邻段落只支持原有的温度上限格式。
+  if (metric.some(word => !'温度上限'.includes(word))) return none;
   let match: { index: number; code: string } | undefined;
   for (const [index, line] of lines.entries()) {
     const header = /^(?:([A-Z0-9]+(?:-[A-Z0-9]+)*) )?(E\d{3}) ([\p{Script=Han} ]{2,64})$/u.exec(line);

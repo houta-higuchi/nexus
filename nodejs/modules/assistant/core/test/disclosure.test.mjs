@@ -86,7 +86,9 @@ test('仅对即将交付的本人原始证据预占，未发送候选不消耗�
   const delivery = await store.excerpts(user, [b]);
   assert.equal(delivery.quotes.get(b.evidenceIds[0]), lines[1]);
   const { snapshot } = await store.run(user, b.runId);
+  snapshot.segments.push({ kind: 'inference', text: '数值不同。', evidenceIds: [b.evidenceIds[0]] });
   delivery.annotate(snapshot.segments);
+  assert.equal(snapshot.segments[1].text, '数值不同。');
   assert.equal(snapshot.segments[0].text, 'E001 的温度上限是 75℃。原文「E001 上限为 75℃。」');
   await delivery.finish('sent');
   const replay = await store.excerpts(user, [a,b]);
