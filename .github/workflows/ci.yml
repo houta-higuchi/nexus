@@ -1,9 +1,9 @@
 name: Nexus CI and staging delivery
 on:
   push:
-    branches-ignore: [staging]
+    branches: ['**']
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
   schedule:
     - cron: '13 19 * * 6'
@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   verify:
-    if: >-
-      github.event.action != 'closed' ||
-      (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging')
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       artifact: ${{ steps.delivery.outputs.artifact-id }}
       source: ${{ steps.package.outputs.source }}
@@ -38,7 +38,7 @@ jobs:
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -50,9 +50,18 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: aspnet-core/global.json
+      - name: Identify pull requests associated with the staging commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" |
+            jq 'add // []' > "$RUNNER_TEMP/staging-pulls.json"
       - name: Run isolated checks
         id: checks
         env:
+          STAGING_PULLS: ${{ runner.temp }}/staging-pulls.json
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
@@ -74,12 +83,12 @@ jobs:
 
       - name: Package the verified staging merge
         if: >-
-          github.event_name == 'pull_request' && github.event.action == 'closed' &&
-          github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
+          !github.event.forced && !github.event.created && !github.event.deleted &&
           steps.checks.outputs.deliver == 'true'
         id: package
         env:
-          SOURCE: ${{ github.event.pull_request.merge_commit_sha }}
+          SOURCE: ${{ github.sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE"
@@ -110,10 +119,10 @@ jobs:
   deploy:
     needs: verify
     if: >-
-      github.event_name == 'pull_request' && github.event.action == 'closed' &&
-      github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'staging' &&
-      github.ref == 'refs/heads/staging' && needs.verify.outputs.artifact != '' &&
-      needs.verify.outputs.source == github.event.pull_request.merge_commit_sha
+      github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
+      !github.event.forced && !github.event.created && !github.event.deleted &&
+      needs.verify.outputs.artifact != '' &&
+      needs.verify.outputs.source == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: staging
