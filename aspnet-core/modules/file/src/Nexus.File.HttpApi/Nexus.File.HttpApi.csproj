@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
     <ProjectReference Include="../Nexus.File.Application.Contracts/Nexus.File.Application.Contracts.csproj" />
     <ProjectReference Include="../../../../framework/src/Nexus.HttpApi/Nexus.HttpApi.csproj" />
   </ItemGroup>

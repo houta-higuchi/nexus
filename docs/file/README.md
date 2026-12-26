@@ -15,6 +15,7 @@
 | 标签、目录配置、异常、目录和文件列表、来源、剪切与复制 | [管理 OpenAPI YAML](organization/openapi.yaml) |
 | 八项上传操作、两项下载操作、历史恢复和存储管理 | [传输 OpenAPI YAML](upload/openapi.yaml) |
 | 版本预览与缩略图 | [预览 OpenAPI YAML](explorer/openapi.yaml) |
+| 指定版本角色许可与四种用途资格 | [隔离部署](authorization/version-grants.md) · [许可 OpenAPI YAML](authorization/version-grants.draft.yaml) |
 | 文件资源管理器、传输列表、预览、搜索和任务管理 | [File Admin 设计](explorer/design.md) |
 | 实测记录 | [双存储与进程故障](upload/changes/0017-resilience.md) · [容量与验收](organization/changes/0011-capacity.md) |
 

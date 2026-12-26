@@ -18,14 +18,16 @@ internal sealed class MachineDecision
     private readonly ICorrelationIdProvider correlations;
     private readonly IHttpClientFactory clients;
     private readonly IMachinePolicy policy;
+    private readonly Authorization.FileVersionDecision versions;
     private readonly Authorization.UserTaskDecision tasks;
     private readonly Authorization.DelegationDecision delegations;
     private readonly IUnitOfWorkManager units;
 
     public MachineDecision(IConfiguration configuration, ICorrelationIdProvider correlations, IHttpClientFactory clients,
         IMachinePolicy policy, IUnitOfWorkManager units, Authorization.UserTaskDecision tasks,
-        Authorization.DelegationDecision delegations)
+        Authorization.DelegationDecision delegations, Authorization.FileVersionDecision versions)
     {
+        this.versions = versions;
         this.configuration = configuration;
         this.correlations = correlations;
         this.clients = clients;
@@ -104,6 +106,10 @@ internal sealed class MachineDecision
             var mode = body.GetProperty("mode").GetString();
             if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
                 return Failure(http, 403, "Operation");
+            if (application == "File" && stage == "gateway" &&
+                (api.StartsWith("File.VersionGrant.", StringComparison.Ordinal) ||
+                    api.StartsWith("File.Eligibility.", StringComparison.Ordinal)))
+                return await versions.DecideAsync(http, executor, body);
             var context = new Authorization.TaskDecisionContext(application, api, operation, stage, revision);
             if (executor["UserHttp"] == "true")
             {

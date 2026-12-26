@@ -12,6 +12,9 @@ public sealed class VersionGrant : Entity<Guid>
     private Guid grantedBy;
     private DateTime grantedAt;
 
+    private Guid? revokedBy;
+    private DateTime? revokedAt;
+
     private VersionGrant()
     {
     }
@@ -39,7 +42,17 @@ public sealed class VersionGrant : Entity<Guid>
     public Guid GrantedBy { get { return grantedBy; } private set { grantedBy = value; } }
     public DateTime GrantedAt { get { return grantedAt; } private set { grantedAt = value; } }
 
+    public Guid? RevokedBy { get { return revokedBy; } private set { revokedBy = value; } }
+    public DateTime? RevokedAt { get { return revokedAt; } private set { revokedAt = value; } }
+
+    public void Revoke(Guid actor, DateTime now)
+    {
+        if (actor == Guid.Empty || revokedAt != null) throw new InvalidOperationException();
+        revokedAt = now;
+        revokedBy = actor;
+    }
+
     public bool Allows(Guid file, Guid version, string use, IEnumerable<GrantAssignment> assignments) =>
-        file == fileId && version == versionId && purpose == use && assignments.Any(a =>
+        revokedAt == null && file == fileId && version == versionId && purpose == use && assignments.Any(a =>
             a.RoleId == roleId && a.OrganizationId == organizationId && a.Purpose == use);
 }

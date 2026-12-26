@@ -4,7 +4,9 @@ using System.Text.Json.Nodes;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Errors;
 using Nexus.Iam.Manifests;
+using Nexus.Iam.Machines;
 using Nexus.Iam.Roles;
+using Nexus.Iam.Users;
 using Volo.Abp;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
@@ -17,15 +19,17 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
     private readonly IRoleRepository roles;
     private readonly IScopedRoleRepository scoped;
     private readonly IdentitySecurityLogManager audit;
+    private readonly MachineManager machines;
     private static readonly JsonElement contract = Contract();
 
     public FileVersionPolicy(IManifestRepository manifests, IRoleRepository roles, IScopedRoleRepository scoped,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit, MachineManager machines)
     {
         this.manifests = manifests;
         this.roles = roles;
         this.scoped = scoped;
         this.audit = audit;
+        this.machines = machines;
     }
 
     // The published, versioned resource and operation mapping is the executor's capability ceiling.
@@ -47,53 +51,140 @@ public sealed class FileVersionPolicy : IFileVersionPolicy, ITransientDependency
             contract.GetProperty("apis").EnumerateArray().Any(a => JsonElement.DeepEquals(a, actual));
     }
 
+    private async Task<bool> TargetAsync(JsonElement target, JsonElement module, List<RoleScope> grants,
+        string? clientId, CancellationToken ct)
+    {
+        var role = target.GetProperty("roleId").GetGuid();
+        var organization = target.GetProperty("organizationId").Deserialize<Guid?>();
+        var purpose = target.GetProperty("purpose").GetString();
+        if (role == Guid.Empty || organization == Guid.Empty || grants.Any(g => g.RoleId == role) ||
+            target.GetProperty("scope").GetString() != (organization.HasValue ? "organization" : "global") ||
+            organization.HasValue && !(await scoped.HierarchyAsync(ct)).Any(o => o.Id == organization) ||
+            await roles.FeaturesAsync(role, "File", ct) is not { } state ||
+            state.RoleName == AdministratorGuard.Role || !await roles.AllExistAsync([state.RoleName], ct))
+            return false;
+        var operation = purpose switch
+        {
+            "index" => "File.Eligibility.Index",
+            "qa" => "File.Eligibility.Qa",
+            "preview" => "File.Eligibility.Preview",
+            "download" => "File.Eligibility.Download",
+            _ => null
+        };
+        if (operation == null || !Approved(module, operation, out var entry)) return false;
+        var feature = entry.GetProperty("linkedFeatures").GetString()!;
+        var key = RoleFeatures.ScopeKey(feature, operation, entry.GetProperty("uses")[0]);
+        if (purpose == "index")
+            return organization == null && clientId != null &&
+                await machines.ResolveAsync(clientId, "File", ct) is { } actor &&
+                actor.Identity.Kind == "service" && actor.Identity.Enabled &&
+                actor.Roles.Any(r => r.RoleId == role && IndexRole(r, key));
+        return state.Features.Contains(feature) && state.MachineSubjects is not { Length: > 0 } &&
+            state.ReadScopes().GetValueOrDefault(key) is { } range &&
+            (range == "all" || organization.HasValue && range == "organization");
+    }
+
+    private static bool IndexRole(RoleFeatures role, string key) =>
+        role.Features is ["VersionIndex"] && role.MachineSubjects is ["service"] &&
+        role.ReadScopes().GetValueOrDefault(key) == "all";
+
+    private static bool Allows(RoleScope grant, JsonElement entry, out bool unsupported)
+    {
+        unsupported = false;
+        var operation = entry.GetProperty("operation").GetString()!;
+        var feature = entry.GetProperty("linkedFeatures").GetString()!;
+        var use = entry.GetProperty("uses")[0];
+        var key = RoleFeatures.ScopeKey(feature, operation, use);
+        var range = grant.Range("File:" + feature, key);
+        if (range == null || range == "organization" && grant.Organization == null) return false;
+        unsupported = range is not ("all" or "organization");
+        return !unsupported && (operation != "File.VersionGrant.List" ||
+            use.GetProperty("fieldCeiling").EnumerateObject().All(field =>
+                grant.Range(grant.Feature, RoleFeatures.FieldKey(key, field.Name)) == "plain"));
+    }
+
     public async Task<(string Snapshot, JsonElement[] Assignments)?> EvaluateAsync(Guid actor, string operation,
-        string revision, string decisionId, string executor, CancellationToken ct)
+        string revision, string decisionId, string executor, bool gateway, JsonElement? target, string? clientId, CancellationToken ct)
     {
         var active = await manifests.CurrentAsync("File", ct);
         if (PermissionManifest.CatalogRevision(active) != revision)
             throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
         var rows = new List<JsonElement>();
-        if (active.SingleOrDefault(m => m.Module == "VersionGrants")?.Effective() is { } module &&
-            Approved(module, operation, out var entry) && operation is "File.Eligibility.Qa" or "File.Eligibility.Preview" &&
-            await roles.IsActiveAsync(actor, ct) &&
-            (await roles.MandatoryAsync("File", "VersionGrants", ct)).Count == 0)
+        var stage = gateway ? "gateway" : "service";
+        var index = operation == "File.Eligibility.Index";
+        if (active.SingleOrDefault(m => m.Module == "VersionGrants")?.Effective() is not { } module ||
+            !Approved(module, operation, out var entry) ||
+            (await roles.MandatoryAsync("File", "VersionGrants", ct)).Count != 0)
+            return await FinishAsync(false);
+        var feature = entry.GetProperty("linkedFeatures").GetString()!;
+        var use = entry.GetProperty("uses")[0];
+        if (index)
         {
-            var grants = await scoped.SourcesAsync(actor, ct);
-            var admission = RoleScope.Resolve(grants, "File.Access", "", "", "");
-            var feature = entry.GetProperty("linkedFeatures").GetString()!;
-            var use = entry.GetProperty("uses")[0];
+            if (active.SingleOrDefault(m => m.Module == "FileCutover")?.ModuleVersion != "2.0.0" ||
+                clientId == null || await machines.ResolveAsync(clientId, "File", ct) is not { } machine ||
+                !machine.Identity.Enabled || machine.Identity.Kind != "service" || machine.Identity.Id != actor)
+                return await FinishAsync(false);
             var key = RoleFeatures.ScopeKey(feature, operation, use);
-            foreach (var grant in grants.Where(g => g.Feature == "File:" + feature))
-            {
-                if (!admission.Contains(null) && !admission.Contains(grant.Organization)) continue;
-                if (grant.RoleId is not Guid roleId || grant.Origin is not ("global" or "assignment" or "position") ||
-                    (grant.Origin == "global") != (grant.Organization == null)) return await FinishAsync(false);
-                var range = grant.Range(grant.Feature, key);
-                if (range == null || range == "organization" && grant.Organization == null) continue;
-                if (range is not ("all" or "organization")) return await FinishAsync(false);
+            foreach (var role in machine.Roles.Where(r => IndexRole(r, key)))
                 rows.Add(JsonSerializer.SerializeToElement(new
                 {
-                    source = grant.Origin, sourceId = $"{decisionId}-{rows.Count}", roleId,
-                    organizationId = grant.Organization, feature, resource = "VersionGrant",
+                    source = "machine", sourceId = $"{decisionId}-{rows.Count}", roleId = role.RoleId,
+                    organizationId = (Guid?)null, feature, resource = "VersionGrant",
                     action = use.GetProperty("action"), purpose = use.GetProperty("purpose"),
-                    boundary = grant.Organization == null ? "global" : "organization",
-                    mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
+                    boundary = "global", mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
                 }));
-            }
+            return await FinishAsync(rows.Count > 0);
         }
-        return await FinishAsync(rows.Count > 0);
+        if (!await roles.IsActiveAsync(actor, ct)) return await FinishAsync(false);
+        var grants = await scoped.SourcesAsync(actor, ct);
+        var admission = RoleScope.Resolve(grants, "File.Access", "", "", "");
+        foreach (var grant in grants.Where(g => g.Feature == "File:" + feature))
+        {
+            if (!admission.Contains(null) && !admission.Contains(grant.Organization)) continue;
+            if (grant.RoleId is not Guid roleId || grant.Origin is not ("global" or "assignment" or "position") ||
+                (grant.Origin == "global") != (grant.Organization == null)) return await FinishAsync(false);
+            if (!Allows(grant, entry, out var unsupported))
+            {
+                if (unsupported) return await FinishAsync(false);
+                continue;
+            }
+            if (target.HasValue && target.Value.GetProperty("organizationId").Deserialize<Guid?>() != grant.Organization)
+                continue;
+            var row = JsonSerializer.SerializeToNode(new
+            {
+                source = grant.Origin, sourceId = $"{decisionId}-{rows.Count}", roleId,
+                organizationId = grant.Organization, feature, resource = "VersionGrant",
+                action = use.GetProperty("action"), purpose = use.GetProperty("purpose"),
+                boundary = grant.Organization == null ? "global" : "organization",
+                mandatory = new { type = "all" }, fields = use.GetProperty("fieldCeiling")
+            })!;
+            if (operation == "File.VersionGrant.List")
+            {
+                var previews = new JsonArray();
+                foreach (var code in use.GetProperty("previewOperations").EnumerateArray())
+                {
+                    if (!Approved(module, code.GetString()!, out var preview)) continue;
+                    var linked = "File:" + preview.GetProperty("linkedFeatures").GetString();
+                    if (grants.Any(g => g.RoleId == roleId && g.Origin == grant.Origin && g.Organization == grant.Organization &&
+                        g.Feature == linked && Allows(g, preview, out _))) previews.Add(code.GetString());
+                }
+                row["previewOperations"] = previews;
+            }
+            rows.Add(JsonSerializer.SerializeToElement(row));
+        }
+        return await FinishAsync(rows.Count > 0 && (!target.HasValue || await TargetAsync(target.Value, module, grants, clientId, ct)));
 
         async Task<(string Snapshot, JsonElement[] Assignments)?> FinishAsync(bool allowed)
         {
             var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
-                actor, executor, revision, operation, rows
+                actor, executor, revision, operation, rows, target, stage
             })));
             await audit.SaveAsync(new AdminSecurityLogContext(denied: !allowed)
             {
-                Action = allowed ? "ApiAllowed" : "ApiDenied", ClientId = "File", UserName = actor.ToString("D"),
-                ExtraProperties = { ["TargetId"] = operation, ["After"] = $"service {executor} {decisionId} {revision} {snapshot}" }
+                Action = index ? allowed ? "MachineAllowed" : "MachineDenied" : allowed ? "ApiAllowed" : "ApiDenied",
+                ClientId = "File", UserName = index ? $"machine:{actor:D}" : actor.ToString("D"),
+                ExtraProperties = { ["TargetId"] = operation, ["After"] = $"{stage} {executor} {decisionId} {revision} {snapshot}" }
             });
             return allowed ? (snapshot, rows.ToArray()) : null;
         }

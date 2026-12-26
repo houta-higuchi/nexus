@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: File 指定版本许可管理与资格核验（待评审）
-  version: 1.0.0-draft
+  title: File 指定版本许可管理与资格核验（隔离验证）
+  version: 1.0.0
   description: |
     用户从 File 站点经 BFF 进入，非 GET 请求另需同源 Origin 和 X-Nexus-CSRF 值 1。
     直调服务必须携带 File 用户访问令牌。索引专机只使用 File 受众的机器令牌。

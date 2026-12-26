@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: IAM 向 File 返回本次适用的有效分配（待评审）
-  version: 1.0.0-draft
+  title: IAM 向 File 返回本次适用的有效分配（隔离验证）
+  version: 1.0.0
   description: 限 File 受信服务端执行器。仅用于指定版本许可管理与资格核验。禁止缓存、转发或作为读取证明。
 paths:
   /authorization/v1/file-version-decisions:

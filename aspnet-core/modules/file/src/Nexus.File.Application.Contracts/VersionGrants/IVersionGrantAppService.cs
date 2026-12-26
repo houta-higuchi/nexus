@@ -1,0 +1,14 @@
+using Volo.Abp.Application.Services;
+
+namespace Nexus.File.VersionGrants;
+
+public interface IVersionGrantAppService : IApplicationService
+{
+    Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct);
+    Task CreateAsync(Guid fileId, Guid versionId, VersionGrantInput input, CancellationToken ct);
+    Task RevokeAsync(Guid fileId, Guid versionId, Guid grantId, CancellationToken ct);
+    Task PreviewAsync(Guid fileId, Guid versionId, CancellationToken ct);
+    Task DownloadAsync(Guid fileId, Guid versionId, CancellationToken ct);
+    Task QaAsync(Guid fileId, Guid versionId, CancellationToken ct);
+    Task IndexAsync(Guid fileId, Guid versionId, CancellationToken ct);
+}
