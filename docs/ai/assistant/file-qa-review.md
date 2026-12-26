@@ -1,25 +1,25 @@
 # 指定文件问答联合契约评审稿
 
-**待人工评审，仅覆盖增量工单 03～25。** [增量规格](../../../.scratch/ai-file-qa/spec.md) · [工单](../../../.scratch/ai-file-qa/issues/) · [实施交接](file-qa-handoff.md) · [01 基线](../../file/authorization/version-grants-review.md)
+**A、B、C、D 四组均已获人工批准，仅限增量工单 03～25 在隔离环境实施和验证，不接入企业资料。** [批准记录](changes/0073-file-qa-approval.md) · [增量规格](../../../.scratch/ai-file-qa/spec.md) · [工单](../../../.scratch/ai-file-qa/issues/) · [实施交接](file-qa-handoff.md) · [01 基线](../../file/authorization/version-grants-review.md)
 
-| 提供方 | 变更登记 | 拟增公开契约 |
+| 提供方 | 变更登记 | 获批公开契约 |
 | --- | --- | --- |
 | IAM | [0147](../../iam/authorization/changes/0147-file-qa-review.md) | [签发、复核与分配](../../iam/authorization/file-qa.draft.yaml) |
 | File | [0005](../../file/authorization/changes/0005-file-qa-review.md) | [管理、选版、交付、删除确认与来源事件](../../file/authorization/file-qa.draft.yaml) |
 | Assistant | [0072](changes/0072-file-qa-review.md) | [启动、任务核对、会话与引用](file-qa.draft.yaml) |
 
-以下均为提案。保留 [ADR 0004](../adr/0004-file-access.md)、[ADR 0005](../adr/0005-file-grants.md) 与 01 已确认边界。工单依赖和实施登记仍须逐票满足。建议按下列四组分别确认，前三组可先在隔离资料上联调。
+保留 [ADR 0004](../adr/0004-file-access.md)、[ADR 0005](../adr/0005-file-grants.md) 与 01 已确认边界。按工单依赖逐票登记、实施和验证。来源同步专项独立验收。
 
-| 组别 | 需要确认的取舍 | 未获批时 |
+| 组别 | 已批准的取舍 | 条件未满足时 |
 | --- | --- | --- |
-| A · 03～07 | 完整余权仅限获准调查指定人员的管理员。在线、Worker 角色分别授权。IAM 签发单次证明，任务两次回查 AI 的可执行状态。独立机器走机器站点 | 保留 01 资格边界，未获批的管理或读取关闭 |
+| A · 03～07 | 完整余权仅限获准调查指定人员的管理员。在线、Worker 角色分别授权。IAM 签发单次证明，任务两次回查 AI 的可执行状态。独立机器走机器站点 | 保留 01 资格边界，尚未具备条件的管理或读取关闭 |
 | B · 08～17、20～23 | 单独选版投影与助手入口，使用反向委派绑定启动。另询最新用当前版条件保护到交付。预览仅限本版原始行或页图 | 普通个人站点不接收文件来源，不使用旧预览兜底 |
 | C · 18～19 | 分离待发占额与首次披露。File 持久确认原版本永久不可恢复后才允许清理 | 无可靠计量只发独立事实和结构定位，无确认保留计量 |
 | D · 24～25 | 按已获准的最小订阅范围增量刷新，范围修订与授权指纹共同约束完整分页 | 暂停受影响检索，独立指定版另行核验 |
 
 ## 共同约定
 
-- 遵循[接入指南](../../iam/authorization/integration.md)和[清单协议](../../iam/authorization/openapi.yaml)。下表每个编码同时为 API 与 operation，拼接指定前缀。无额外说明时，功能列是 requiredFeatures、linkedFeatures 及唯一 contributingFeatures。每行单用途，动作默认 Read。操作初始 enabled=false。没有公开匿名入口。
+- 遵循[接入指南](../../iam/authorization/integration.md)和[清单协议](../../iam/authorization/openapi.yaml)。下表每个编码同时为 API 与 operation，拼接指定前缀。无额外说明时，功能列是 requiredFeatures、linkedFeatures 及唯一 contributingFeatures。每行单用途，动作默认 Read。清单模板中操作默认 enabled=false。没有公开匿名入口。
 - 用户站点为 http、feature、[user]。机器为 service、[service]。委派为 delegated、[user, service]。只有 /api 进入网关目录，File 路径参数均为 uuid，Assistant 的 conversationId、runId、evidenceId 为 segment。/internal 是受信网络专用 HTTPS 传输，固定绑定 internal 操作。internal 与 task 都用 routes=[]。外网、普通代理和旧兼容入口拒绝这些地址。直接应用调用缺少本次已复核的上下文、绑定实参与用途时拒绝。
 - 资源均 controlled。下表列字段即最大 fieldCeiling，默认 plain、permissions=[]。W 为 hidden、[write]，F 和 S 分别追加 filter 和 sort。空集写作 ∅。UUID 为 id，布尔与整数按原型，时间为 instant，正文、流、嵌套投影按明确 DTO 的逻辑 string 字段控制，严禁据此透传任意属性。未列字段和能力全部关闭。标识仅用于定位时不产生返回权。允许提示、相关号和协议分页信息不作写字段。
 - 沿用[组合规则](../../iam/authorization/policy-engine.md)。每项受控用途检查来源、唯一 sourceId、角色、组织、功能、资源、动作、用途、边界、强制条件与字段。File 只接受 01 的 global、machine 明确全局及 assignment、position 的授权组织本级。组织取自命中的许可，不能由文档名推断。Assistant 本人范围只接受明确全局用户分配下的 self，owner 必须等于当前用户。服务端机器仅显式全局。在本行命中的同一贡献功能内取并集，委派再取双方交集。禁止借用未命中分配的字段。只有确无附加强制谓词时才接受 mandatory.type=all。缺项、超出能力、未知功能组合、无法解释的限制均拒绝。
@@ -42,7 +42,7 @@ File 新模块 FileGrants，前缀 `File.VersionGrant.`。F 为 `/api/file/files
 
 1. 03 仅增前四项。沿用 01 指定版面板和用户、index 目标校验。整文件必须显式选择 wholeFile 并确认覆盖历史和未来。新增 File:Authorization:WholeGrantAdministrators，逐文件设置与 01 相同的角色、组织与用途。可管一版不代表可管整件。整文件、指定版互不替代，按同租户同文件生效。撤回整件后经 01 改授 V1、V2、V3、V5。V4、V6 均不从该项获得资格。所有资格与读取路径从 03 起同步检查两类范围。
 2. Sources 在预览操作中登记本模块其余操作。IAM 只返回同分配获准的提示，File 结合本地管理范围返回 allowedActions 与逐行 canRevoke。01 的指定版撤销仍取 01 List 的同一 grantId 提示并调用原地址。撤销后重读 Sources 及适用的 Remaining。普通管理员只显示可管来源，不宣称用户已无权。
-3. Remaining 只查一个 userId 和一种用户用途。提议 IAM 由 Authorization:FileQa:Inspectors 显式登记管理员角色与可分析用户 UUID，拒绝枚举和管理委派越界。File 另要求受保护配置明确授予该管理员该文件、版本、用途下**跨全部组织的只读分析**，不产生写权限。IAM 同次核对管理员与目标用户，返回 inspect 及仅对应 01 Eligibility 操作的 inspectedAssignments。确认目标无资格才可返回空数组。File 逐份匹配全部未撤销来源，返回 allowed 与命中的 sources（含 grantId，撤回提示恒为假）。覆盖不足或资格未知时拒绝下结论。结果限当前站点资格，不证明助手与调用服务有权。
+3. Remaining 只查一个 userId 和一种用户用途。IAM 由 Authorization:FileQa:Inspectors 显式登记管理员角色与可分析用户 UUID，拒绝枚举和管理委派越界。File 另要求受保护配置明确授予该管理员该文件、版本、用途下**跨全部组织的只读分析**，不产生写权限。IAM 同次核对管理员与目标用户，返回 inspect 及仅对应 01 Eligibility 操作的 inspectedAssignments。确认目标无资格才可返回空数组。File 逐份匹配全部未撤销来源，返回 allowed 与命中的 sources（含 grantId，撤回提示恒为假）。覆盖不足或资格未知时拒绝下结论。结果限当前站点资格，不证明助手与调用服务有权。
 4. 04 开 online，06 开 worker。仅全局授权管理员另配 File:Authorization:ServiceGrantAdministrators，逐角色、文件、固定版或整件及用途登记。两者使用专用全局机器角色，显式 machineSubjects=[service]。online 可逐项获 qa、preview、download，worker 仅 qa，index 仍只获 index。IAM 按受信 clientId、机器、角色映射检查角色有效、独占且具备对应用途，拒绝用户或其他机器混用。GrantTarget 由 File 构造，用户或索引由用途区分，服务固定 global 与空组织。禁止自授。撤回按原行，即使目标已停用仍能撤销。
 5. 许可持久化补 principal 和 versionScope，旧记录只有 index 用途映射为 index，其余 user，全部 fixed，不为服务补权。整件行不填版本。对未撤回记录按租户、文件、范围、可空版本、主体种类、角色、组织范围、可空组织及用途保证唯一，空值也去重。重复提交返回 204，撤回重授生成新 grantId，事务中核对旧行与路径并审计。01 的 List、撤销保持原行类型，旧节点无法落实新约束时隔离流量。
 
@@ -79,7 +79,7 @@ FileVersion 的 organizationId 是许可行匹配键，不能将同一文件全�
 - **04 在线。** Assistant 模块 FileBridge 登记 internal、feature、[user]、uses=[] 的 FileQa.DelegateQa、FileQa.DelegatePreview、FileQa.DelegateDownload，分别要求同名独立功能。来源必须已通过实际用户操作与范围校验。由受信映射固定对应 qa、preview、download 组。IAM 在签发与目标复核两跳都查源会话、源应用准入及功能、服务绑定和目标应用的当前用户功能与范围、服务准入及功能与范围。用户无需新增 File 站点准入。目标复核需可撤销的会话引用与原凭据有效期，禁止将登录令牌嵌入证明。
 - **05 机器。** [客户端凭据](../../iam/authorization/machine-identities.md)经 POST /connect/token 获取单目标令牌，独立索引客户端仅请求 File。专用机器网关预判，File 以 machine 复核。禁止附上游证明、任务关系或用户身份。online、worker 无权使用索引路径。
 - **06 任务。** Assistant 模块 FileJobs 登记 task、feature、[user]、uses=[] 的 FileQa.Run，功能 RunFileQa。沿用[任务准入](../../iam/authorization/task-identity.md) POST /authorization/v1/decisions，X-Nexus-Task-Id 绑定非零 UUID。提交为 service/user，持久化 X-Nexus-Task-Proof、发起人、不可变版本集合、实参和 Run 关系。队列仅传 taskId。启动、恢复、重试为 task/onBehalfTask，复核 X-Nexus-Task-Actor 和任务号。跨服务每次另以 Run 为来源重新申请 onBehalfTask 委派。IAM 校验受保护关系、用户当前资格、专用 Worker 和实际任务，不要求登录会话仍在线。退出后取结果仍需重新登录。
-- **06 取消与实参。** 现有 IAM 任务关系不含 AI 的取消状态。提议每次调用先由 Worker 在受限任务记录登记 callId、租约及规范化参数。签发与目标复核时，IAM 用独立 Assistant 受众机器令牌调用 POST /internal/ai/file-tasks/{taskId}/verify。Assistant 校验客户端和独立机器用途，按本地任务检查发起人、有效租约、未取消、调用、目标、版本和用途，只有完全匹配返回 204。该机器操作不再触发任务回查。超时、失配、取消或不明即拒绝。回查期间不持有跨服务事务锁。调用结束清除登记，重试用新调用号。
+- **06 取消与实参。** 现有 IAM 任务关系不含 AI 的取消状态。每次调用先由 Worker 在受限任务记录登记 callId、租约及规范化参数。签发与目标复核时，IAM 用独立 Assistant 受众机器令牌调用 POST /internal/ai/file-tasks/{taskId}/verify。Assistant 校验客户端和独立机器用途，按本地任务检查发起人、有效租约、未取消、调用、目标、版本和用途，只有完全匹配返回 204。该机器操作不再触发任务回查。超时、失配、取消或不明即拒绝。回查期间不持有跨服务事务锁。调用结束清除登记，重试用新调用号。
 
 - **单次绑定。** Issue.source 与 target 按执行器配对固定应用、API、操作及相容目录修订。IAM 绑定租户、用户、会话或任务、服务主体与客户端、机器令牌指纹、双方入口、用途、callId、有效期和 Call 全部实参。证明只经受信通道传递，最长 60 秒且不超过原凭据有效期。目标从方法、路径、查询、正文和 X-Nexus-Call-Id 重建 Call，任务号另由委派请求的 X-Nexus-Task-Id 提供。禁止其他模式携带任务号。IAM 重新校验上述绑定，跨副本以受保护共享存储原子消费调用号，多次签发、重复消费、过期或状态丢失拒绝。独立重试重新签发，不重放写入。
 - **响应矩阵。** Request.capabilities 固定 [fileQaAssignment]。Decision 严格回显 stage、mode、entry，验证 schemaVersion、decisionId、snapshot 和主体。service 阶段委派必须有 subject=user、service=service、chainId、call，其他决策只有 subject。stage=task 必带 taskId，按任务关系返回用户或独立机器。GrantAll 与 GrantService 请求和响应必须带已核验 target，仅 Remaining 返回 inspect 与 inspectedAssignments，仅 Current 返回目标解析的 resolvedVersionId，仅来源修订与分页返回 authorizationVersion。其余额外分支拒绝。单租户取可信宿主，双方相关标识与令牌认证结果必须一致。
@@ -182,7 +182,7 @@ Assistant 模块 FileQa，前缀 `FileQa.`。A 为 `/api/ai/file-qa`，C 为 `A/
 | File | File:Authorization 下分开配置新用户、机器、委派目标及反向签发执行器、应用 revision、管理与订阅范围。持久化许可范围、删除确认、范围修订和待发事件。既有文件初始范围需一次权威建账 |
 | Assistant / Knowledge | 沿用 ASSISTANT_AUTHORITY、ASSISTANT_ISSUER 与 ASSISTANT_REVISION。新增独立站点、委派、任务、机器执行器凭据和固定 File、IAM 服务地址。每一角色、客户端与队列限制到本职。持久化启动绑定、受限任务、调用登记、证据依赖、披露、消息去重和已完成对账修订。合成来源和无可靠历史的旧数据不得自动迁入 |
 
-1. 控制面按[注册流程](../../iam/authorization/registration.md)使用 Authorization:Publishers 下每应用每模块的独立 Application、Module、TokenHash，调用 PUT /authorization/v1/applications/{application}/modules/{module}/manifest。按当前 baseRevision 和新 moduleVersion 发布完整清单，首发基线 0。核对覆盖、旧角色影响、路由冲突及字段。新增功能与 01、Workbench、Personal、History、索引等角色无默认关联。按依赖逐项确认启用、应用准入、机器种类、角色功能、行范围、字段及本地许可。
+1. 控制面按[注册流程](../../iam/authorization/registration.md)使用 Authorization:Publishers 下每应用每模块的独立 Application、Module、TokenHash，调用 PUT /authorization/v1/applications/{application}/modules/{module}/manifest。按当前 baseRevision 和新 moduleVersion 发布完整清单，仅首次创建应用目录时基线为 0。沿用 01 的 IAM 升级限制，隔离验收须在模块首次发布前逐项确认需启用的操作。清单已声明停用的 API 不能通过升级直接重开，撤销管理员停用只恢复清单声明。核对覆盖、旧角色影响、路由冲突及字段。新增功能与 01、Workbench、Personal、History、索引等角色无默认关联。按依赖逐项确认启用、应用准入、机器种类、角色功能、行范围、字段及本地许可。
 2. 网关沿用 POST /authorization/v1/decisions、stage=gateway、capabilities=[]、plans=[]，只对上列新增 HTTP 操作支持有资源用途的预判。目标无论是否经网关均调用新服务决策，严格匹配本地应用目录版本。仅受信内部来源可交委派证明。禁重定向、缓存、敏感头日志和不受控重试。跨栈只用公开契约，未实现的适配器保持关闭。
 3. 先完成受限存储及增量迁移、目录兼容检查和所有执行节点升级，再切流。先关闭入口与调度再回退，按当前基线另发相容版本，撤销专用调用绑定，保留许可、证明防重、审计、披露及未结事件。禁止旧兼容路径读取新数据。
 
@@ -190,7 +190,7 @@ Assistant 模块 FileQa，前缀 `FileQa.`。A 为 `/api/ai/file-qa`，C 为 `A/
 
 响应均 no-store。网关可无正文。服务错误仅 code、correlationId。400 Request 为语法或未知实参，401 Subject 为主体凭据失效，403 Operation 为操作资格不足，404 NotFound 统一隐藏对象、版本与本地许可，409 Conflict 为已获准对象的幂等冲突、并发、修订或游标失配，503 Unavailable 为依赖、计划、证明或目录不可确认。内部 IAM 401 Caller 与 409 Revision 对外转 503。助手首次兑换的不可用选择统一提示重选，可用 409 Reselect，不区分失效项。409 Recheck 和 reanalyze 只对获准范围提示。SSE 回放超窗返回 410，先刷新快照。拒绝时无名称、受限摘要、位置、链接、下载头、跳转或部分内容。
 
-| 类别 | 获批后应补齐的自动判据 |
+| 类别 | 实施时应补齐的自动判据 |
 | --- | --- |
 | Unit Test | 同角色跨组织、强制条件、字段拼接、调用实参、双 ID 去重、位置与额度边界。全文 3000 字，历史 280，新增请求 50 与历史重叠 30 后恰达 300 |
 | Integration Test · 03～07 | 真实 IAM、File、网关和隔离手册 V3。整件与固定版、同 Blob、另一角色及最后许可分别撤回。三身份同版先允许再拒绝，替换来源、用户、机器、任务、版本和用途，两跳间撤权、退出与取消，跨副本并发消费。核对网关拒绝时目标零到达、服务直调、持久结果及审计 |
@@ -199,4 +199,4 @@ Assistant 模块 FileQa，前缀 `FileQa.`。A 为 `/api/ai/file-qa`，C 为 `A/
 | Integration Test · 24～25 | 真实变更、事务回滚、消息中断、重复乱序、重启、缺页、许可变化及最后一页后换版。仅完整同修订结果收敛，失权无需等待事件，独立指定版仍可按当前资格访问 |
 | Static Analysis、Build Verification | 校验 OpenAPI、清单展开、网关与目标路由、模块依赖及默认关闭。按 [.NET](../../../aspnet-core/docs/testing.md)、[Node](../../../nodejs/README.md) 与[前端](../../../apps/README.md)标准验证受影响工程 |
 
-本稿只交付评审材料。真实 T10、正式 T16、完整 Phase 2 仍为 BLOCKED。指定文件问答需满足[规格放行条件](../../../.scratch/ai-file-qa/spec.md)。来源同步、私有附件、完整混合检索和稳定清单保持各自独立边界。
+本次批准仅确认实施范围。真实 T10、正式 T16、完整 Phase 2 仍为 BLOCKED。指定文件问答需满足[规格放行条件](../../../.scratch/ai-file-qa/spec.md)。来源同步、私有附件、完整混合检索和稳定清单保持各自独立边界。
