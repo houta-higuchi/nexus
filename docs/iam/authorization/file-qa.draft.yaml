@@ -1,0 +1,312 @@
+openapi: 3.0.3
+info:
+  title: IAM 指定文件问答决策与委派（联合评审稿）
+  version: 1.0.0-draft
+  description: |
+    仅供受信执行器通过 HTTPS 调用。单值凭据，不缓存，不代理到用户站点。
+    不更改通用决策与指定版本资格的协议。严格按联合评审稿的操作、模式、字段矩阵核对。
+paths:
+  /authorization/v1/file-qa-delegations:
+    post:
+      operationId: issueFileQaDelegation
+      summary: 按已核验来源、服务、操作及本次参数签发单次委派
+      security:
+        - executor: []
+          subject: []
+          upstream: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Issue' }
+      responses:
+        '200':
+          description: 证明仅经响应头返回，一次调用最长 60 秒内使用
+          headers:
+            X-Nexus-Delegation-Proof:
+              required: true
+              schema: { $ref: '#/components/schemas/Text' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [callId, chainId, expiresAt]
+                properties:
+                  callId: { $ref: '#/components/schemas/Id' }
+                  chainId: { $ref: '#/components/schemas/Text' }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Failure' }
+  /authorization/v1/file-qa-decisions:
+    post:
+      operationId: evaluateFileQa
+      summary: 按目标的实际请求复核当前主体、操作和资源计划
+      security:
+        - executor: []
+          subject: []
+        - executor: []
+          subject: []
+          upstream: []
+      description: 仅委派的目标服务必须附上游证明。站点、独立机器和任务本地决策禁止附带。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Request' }
+      responses:
+        '200':
+          description: 一次执行的逐份分配。执行端须独立核验并落实本地范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    executor: { type: http, scheme: bearer, description: 独立阶段和用途的执行器凭据 }
+    subject:
+      type: apiKey
+      in: header
+      name: X-Nexus-Subject-Proof
+      description: 签发或目标复核用目标受众机器令牌。站点用本站用户令牌。本地任务操作用发起关系或系统任务机器令牌。
+    upstream:
+      type: apiKey
+      in: header
+      name: X-Nexus-Upstream-Proof
+      description: 签发时为源站点用户令牌或受保护任务关系，目标复核时只传 IAM 签发的短期证明。
+  responses:
+    Failure:
+      description: 400 Request，401 Caller 或 Subject，403 Operation，409 Revision，503 Unavailable。无证明或分配。
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Caller, Subject, Operation, Revision, Unavailable] }
+              correlationId: { $ref: '#/components/schemas/Text' }
+  schemas:
+    Text: { type: string, minLength: 1 }
+    Id: { type: string, format: uuid, description: 非零 UUID }
+    Entry:
+      type: object
+      additionalProperties: false
+      required: [application, api, operation, revision]
+      properties:
+        application: { type: string, enum: [Assistant, File] }
+        api: { $ref: '#/components/schemas/Text' }
+        operation: { $ref: '#/components/schemas/Text' }
+        revision: { $ref: '#/components/schemas/Text' }
+    Issue:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, mode, source, target, call]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        mode: { type: string, enum: [delegated, onBehalfTask] }
+        source: { $ref: '#/components/schemas/Entry' }
+        target: { $ref: '#/components/schemas/Entry' }
+        call: { $ref: '#/components/schemas/Call' }
+    Call:
+      type: object
+      additionalProperties: false
+      required: [callId, purpose]
+      properties:
+        callId: { $ref: '#/components/schemas/Id' }
+        taskId: { type: string, format: uuid, description: 仅 onBehalfTask 必填 }
+        purpose: { type: string, enum: [qa, preview, download, launch] }
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        requireCurrent: { type: boolean, description: 指定版为 false，另询最新为 true }
+        page: { type: integer, minimum: 1 }
+        first: { type: integer, minimum: 1 }
+        last: { type: integer, minimum: 1 }
+        launch: { $ref: '#/components/schemas/Launch' }
+      oneOf:
+        - required: [launch]
+          properties:
+            purpose: { enum: [launch] }
+          maxProperties: 3
+        - required: [fileId, requireCurrent]
+          properties:
+            purpose: { enum: [qa] }
+          description: 仅 Current 不传 versionId。仅受限任务再带 taskId。
+          not:
+            anyOf:
+              - required: [launch]
+              - required: [page]
+              - required: [first]
+              - required: [last]
+        - required: [fileId, versionId, page]
+          properties:
+            purpose: { enum: [preview] }
+          maxProperties: 5
+        - required: [fileId, versionId, first, last]
+          properties:
+            purpose: { enum: [preview] }
+          maxProperties: 6
+        - required: [fileId, versionId]
+          properties:
+            purpose: { enum: [download] }
+          maxProperties: 4
+    Launch:
+      type: object
+      additionalProperties: false
+      required: [requestId, assistantId, items]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        assistantId: { $ref: '#/components/schemas/Text' }
+        items:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileId, versionId]
+            properties:
+              fileId: { $ref: '#/components/schemas/Id' }
+              versionId: { $ref: '#/components/schemas/Id' }
+    Inspect:
+      type: object
+      additionalProperties: false
+      required: [userId, purpose]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        purpose: { type: string, enum: [qa, preview, download] }
+    GrantTarget:
+      type: object
+      additionalProperties: false
+      required: [roleId, scope, organizationId, purpose, principal]
+      properties:
+        roleId: { $ref: '#/components/schemas/Id' }
+        scope: { type: string, enum: [global, organization] }
+        organizationId: { type: string, format: uuid, nullable: true }
+        purpose: { type: string, enum: [qa, preview, download, index] }
+        principal: { type: string, enum: [user, index, online, worker] }
+    Request:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, stage, mode, entry, capabilities]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        stage: { type: string, enum: [service, task] }
+        mode: { type: string, enum: [user, machine, delegated, onBehalfTask] }
+        entry: { $ref: '#/components/schemas/Entry' }
+        capabilities:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items: { type: string, enum: [fileQaAssignment] }
+        call: { $ref: '#/components/schemas/Call' }
+        resolvedVersionId: { type: string, format: uuid, description: 仅 Current 的目标服务必传 }
+        taskId: { type: string, format: uuid, description: 仅 stage 为 task 时必传。本次委派读取改用 call.taskId。 }
+        inspect: { $ref: '#/components/schemas/Inspect' }
+        target: { $ref: '#/components/schemas/GrantTarget' }
+      oneOf:
+        - maxProperties: 5
+          properties:
+            mode: { enum: [user, machine] }
+            stage: { enum: [service] }
+        - required: [inspect]
+          maxProperties: 6
+          properties:
+            mode: { enum: [user] }
+            stage: { enum: [service] }
+        - required: [target]
+          maxProperties: 6
+          properties:
+            mode: { enum: [user] }
+            stage: { enum: [service] }
+        - required: [taskId]
+          maxProperties: 6
+          properties:
+            mode: { enum: [machine, onBehalfTask] }
+            stage: { enum: [task] }
+        - required: [call]
+          properties:
+            mode: { enum: [delegated, onBehalfTask] }
+            stage: { enum: [service] }
+          not:
+            anyOf:
+              - required: [inspect]
+              - required: [target]
+              - required: [taskId]
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, stage, mode, entry, decisionId, snapshot, subject]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        stage: { type: string, enum: [service, task] }
+        mode: { type: string, enum: [user, machine, delegated, onBehalfTask] }
+        entry: { $ref: '#/components/schemas/Entry' }
+        decisionId: { $ref: '#/components/schemas/Text' }
+        snapshot: { $ref: '#/components/schemas/Text' }
+        subject: { $ref: '#/components/schemas/Party' }
+        service: { $ref: '#/components/schemas/Party' }
+        chainId: { $ref: '#/components/schemas/Text' }
+        call: { $ref: '#/components/schemas/Call' }
+        resolvedVersionId: { $ref: '#/components/schemas/Id' }
+        taskId: { $ref: '#/components/schemas/Id' }
+        target: { $ref: '#/components/schemas/GrantTarget' }
+        inspect: { $ref: '#/components/schemas/Inspect' }
+        inspectedAssignments:
+          type: array
+          description: 仅余权分析返回。仅限获准分析的 01 用途分配，确认无匹配资格时可为空。
+          items: { $ref: '#/components/schemas/Assignment' }
+        authorizationVersion:
+          type: string
+          minLength: 1
+          description: 仅来源修订与成员读取必返。跨两操作相同的完整授权依赖指纹。
+    Party:
+      type: object
+      additionalProperties: false
+      required: [subjectId, kind, assignments]
+      properties:
+        subjectId: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [user, service] }
+        clientId: { type: string, minLength: 1, description: 仅 service 必填 }
+        assignments:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Assignment' }
+    Assignment:
+      type: object
+      additionalProperties: false
+      required: [source, sourceId, roleId, organizationId, feature, resource, action, purpose, boundary, mandatory, fields]
+      properties:
+        source: { type: string, enum: [global, assignment, position, machine] }
+        sourceId: { $ref: '#/components/schemas/Text' }
+        roleId: { $ref: '#/components/schemas/Id' }
+        organizationId: { type: string, format: uuid, nullable: true }
+        feature: { $ref: '#/components/schemas/Text' }
+        resource: { $ref: '#/components/schemas/Text' }
+        action: { $ref: '#/components/schemas/Text' }
+        purpose: { $ref: '#/components/schemas/Text' }
+        boundary: { type: string, enum: [global, organization, self] }
+        mandatory:
+          type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: { type: string, enum: [all] }
+        previewOperations:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Text' }
+        fields:
+          type: object
+          description: 严格限定为联合评审稿的对应操作字段，不接受未知名称和未登记能力。
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [read, permissions]
+            properties:
+              read: { type: string, enum: [hidden, plain] }
+              permissions:
+                type: array
+                uniqueItems: true
+                items: { type: string, enum: [write, filter, sort] }

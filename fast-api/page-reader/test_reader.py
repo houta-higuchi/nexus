@@ -3,10 +3,12 @@ import json
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 import pymupdf
 
 from reader import parse
+from sample import sample
 
 
 class Reader(unittest.TestCase):
@@ -23,6 +25,32 @@ class Reader(unittest.TestCase):
                 self.assertIn(f"{header} / 32", lines)
                 self.assertIn(f"E001 上限为 {limit}℃。", lines)
 
+    def test_pdf_coverage_never_calls_ocr(self) -> None:
+        for kind, last_page in [("pdf", "none"), ("logo", "graphics"), ("photo", "graphics"),
+                                ("drawing", "graphics"), ("partial", "scan"), ("scan", "scan")]:
+            with self.subTest(kind=kind), patch.object(pymupdf.Page, "get_textpage_ocr") as ocr:
+                pages = parse("application/pdf", sample(kind))
+                ocr.assert_not_called()
+                self.assertEqual(pages[-1]["coverage"], last_page)
+                if last_page == "scan":
+                    self.assertEqual(pages[-1]["blocks"], [])
+                if kind != "scan":
+                    self.assertEqual([b["text"] for b in pages[31]["blocks"]],
+                                     ["V3 / 32", "E002 上限为 85℃。", "E001 上限为 75℃。"])
+
+    def test_pdf_counts_only_reliably_located_text_once(self) -> None:
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((30, 5), "E001 95 C")
+            for _ in range(2):
+                page.insert_text((30, 60), "E001 75 C")
+            page.insert_text((30, 120), "E001 75 C")
+            page.insert_text((30, 160), "E001 85 C", render_mode=3)
+            result, = parse("application/pdf", doc.tobytes())
+        self.assertEqual([b["text"] for b in result["blocks"]], ["E001 75 C", "E001 75 C"])
+        self.assertNotEqual(result["blocks"][0]["rect"], result["blocks"][1]["rect"])
+        self.assertEqual(result["coverage"], "unreliable")
+
     def test_columns_overlap_local_ocr_and_rotated_page(self) -> None:
         with pymupdf.open() as doc, pymupdf.open() as scan:
             strip = scan.new_page(width=300, height=60)
@@ -36,7 +64,7 @@ class Reader(unittest.TestCase):
             rotated = doc.new_page(width=400, height=300)
             rotated.insert_text((40, 100), "E002 85 V", fontsize=20)
             rotated.set_rotation(90)
-            first, second = parse("application/pdf", doc.tobytes())
+            first, second = parse("application/pdf", doc.tobytes(), ocr_probe=True)
         self.assertEqual([(b["method"], b["text"]) for b in first["blocks"]], [
             ("text", "MX-10"), ("ocr", "E001 75.5 kPa"),
             ("text", "Right column"), ("text", "MX-10"),

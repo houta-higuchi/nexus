@@ -1,0 +1,389 @@
+openapi: 3.0.3
+info:
+  title: Assistant 限定文件问答与可信启动（联合评审稿）
+  version: 1.0.0-draft
+  description: |
+    仅经 Assistant BFF 和后端用户令牌直调。BFF 非 GET 强制 Origin 与 X-Nexus-CSRF 值 1。
+    /internal 仅限固定来源服务网络。全部响应 no-store。两组 x-selector 展开为各自独立清单操作。
+    复用原 DTO 和事件结构时只允许本稿定义的字段与用途，不开放原演示入口。
+security:
+  - session: []
+  - user: []
+paths:
+  /internal/ai/file-launches:
+    post:
+      operationId: FileQa.Issue
+      summary: 受信 File 后端申请一次性启动
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/callId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../iam/authorization/file-qa.draft.yaml#/components/schemas/Launch' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '../../file/authorization/file-qa.draft.yaml#/components/schemas/LaunchReceipt' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/ai/file-tasks/{taskId}/verify:
+    post:
+      operationId: FileQa.VerifyTask
+      summary: 仅 IAM 复核在途调用，204 表示匹配
+      security:
+        - machine: []
+      parameters:
+        - { $ref: '#/components/parameters/taskId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Verification' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/launches/redeem:
+    post:
+      operationId: FileQa.Redeem
+      summary: 首次限两分钟，重试仅返回复核后的原会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Redeem' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: 'openapi.yaml#/components/schemas/Conversation' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/conversations:
+    get:
+      operationId: FileQa.Search
+      summary: 按当前可见分支查找本人文件会话
+      parameters:
+        - { $ref: '#/components/parameters/q' }
+      responses:
+        '200':
+          $ref: 'openapi.yaml#/paths/~1api~1ai~1conversations/get/responses/200'
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/conversations/{conversationId}:
+    get:
+      operationId: FileQa.Read
+      summary: 按序返回已核验范围和本人可读分支
+      parameters:
+        - { $ref: '#/components/parameters/conversationId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        default: { $ref: '#/components/responses/Failure' }
+    delete:
+      operationId: FileQa.Delete
+      summary: 删除本人非活动会话，不重置披露计量
+      parameters:
+        - { $ref: '#/components/parameters/conversationId' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/conversations/{conversationId}/messages:
+    post:
+      operationId: FileQa.Message
+      x-selector: { name: intent, source: json, maxBytes: 65536, operations: { ask: FileQa.Ask, regenerate: FileQa.Regenerate, reanalyze: FileQa.Reanalyze } }
+      summary: 限制选定范围。按 intent 登记 Ask、Regenerate 和 Reanalyze
+      parameters:
+        - { $ref: '#/components/parameters/conversationId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Message' }
+      responses:
+        '202':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: 'openapi.yaml#/components/schemas/RunRef' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/conversations/{conversationId}/latest:
+    post:
+      operationId: FileQa.Latest
+      summary: 仅对已选文件之一另建当前版会话
+      parameters:
+        - { $ref: '#/components/parameters/conversationId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Latest' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: 'openapi.yaml#/components/schemas/Conversation' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/tasks:
+    get:
+      operationId: FileQa.Tasks
+      summary: 本人等待项与可见完成通知
+      responses:
+        '200':
+          $ref: 'openapi.yaml#/paths/~1api~1ai~1tasks/get/responses/200'
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/tasks/{runId}/ack:
+    post:
+      operationId: FileQa.Ack
+      summary: 幂等确认本人完成通知
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/runs/{runId}:
+    get:
+      operationId: FileQa.RunRead
+      summary: 本人可读的同水位快照
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: 'openapi.yaml#/components/schemas/RunSnapshot' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/runs/{runId}/events:
+    get:
+      operationId: FileQa.Events
+      summary: 逐次鉴权后增量回放，沿用 EventData 与原水位语义
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+        - { $ref: '#/components/parameters/lastId' }
+      responses:
+        '200':
+          description: 仅已复核事件，水位超窗返回 410
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '410': { description: 回放窗口已过，重新核验快照 }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/runs/{runId}/commands:
+    post:
+      operationId: FileQa.Command
+      x-selector: { name: action, source: json, maxBytes: 65536, operations: { steer: FileQa.Steer, followUp: FileQa.FollowUp, cancel: FileQa.Cancel } }
+      summary: 按 action 登记 Steer、FollowUp 和 Cancel
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'openapi.yaml#/components/schemas/RunCommand' }
+      responses:
+        '202':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: 'openapi.yaml#/components/schemas/CommandReceipt' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/runs/{runId}/evidence/{evidenceId}:
+    get:
+      operationId: FileQa.Evidence
+      summary: 仅本次采纳的同版证据，不内嵌预览或原件
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+        - { $ref: '#/components/parameters/evidenceId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evidence' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/preview:
+    get:
+      operationId: FileQa.Preview
+      summary: 位置取自证据，按类型返回原始行或单页 PNG
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+        - { $ref: '#/components/parameters/evidenceId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            application/json:
+              schema: { $ref: '../../file/authorization/file-qa.draft.yaml#/components/schemas/Lines' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/download:
+    get:
+      operationId: FileQa.Download
+      summary: 复核独立原件下载许可
+      parameters:
+        - { $ref: '#/components/parameters/runId' }
+        - { $ref: '#/components/parameters/evidenceId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          headers:
+            Content-Disposition: { required: true, description: 安全的附件名, schema: { type: string } }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: __Host-Nexus.assistant-web }
+    user: { type: http, scheme: bearer, description: Assistant 用户令牌 }
+    machine: { type: http, scheme: bearer, description: 受众为 Assistant 的独立服务令牌 }
+    upstream: { type: apiKey, in: header, name: X-Nexus-Upstream-Proof }
+  parameters:
+    taskId: { in: path, required: true, name: taskId, schema: { $ref: '#/components/schemas/Id' } }
+    conversationId: { in: path, required: true, name: conversationId, schema: { $ref: '#/components/schemas/Text' } }
+    runId: { in: path, required: true, name: runId, schema: { $ref: '#/components/schemas/Text' } }
+    evidenceId: { in: path, required: true, name: evidenceId, schema: { $ref: '#/components/schemas/Text' } }
+    callId: { in: header, required: true, name: X-Nexus-Call-Id, schema: { $ref: '#/components/schemas/Id' } }
+    lastId: { name: Last-Event-ID, in: header, schema: { type: string, pattern: '^[0-9]+$' } }
+    q: { name: q, in: query, schema: { type: string, maxLength: 128 } }
+  responses:
+    Failure:
+      description: 400 参数，401 身份，403 操作，404 不可见，409 冲突，503 不可确认。BFF 拒绝可无正文。
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Subject, Operation, NotFound, Conflict, Unavailable, Recheck, reanalyze, Reselect] }
+              correlationId: { $ref: '#/components/schemas/Text' }
+  schemas:
+    Text: { type: string, minLength: 1 }
+    Id: { type: string, format: uuid, description: 非零 UUID }
+    Verification:
+      type: object
+      additionalProperties: false
+      required: [actorId, clientId, target, call]
+      properties:
+        actorId: { $ref: '#/components/schemas/Id' }
+        clientId: { $ref: '#/components/schemas/Text' }
+        target: { $ref: '../../iam/authorization/file-qa.draft.yaml#/components/schemas/Entry' }
+        call: { $ref: '../../iam/authorization/file-qa.draft.yaml#/components/schemas/Call' }
+    Redeem:
+      type: object
+      additionalProperties: false
+      required: [requestId, launchId]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        temporary: { type: boolean, default: false, description: 仅首次兑换可选，参与同参数判定 }
+        launchId: { $ref: '#/components/schemas/Id' }
+    Latest:
+      type: object
+      additionalProperties: false
+      required: [requestId, fileId]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        fileId: { $ref: '#/components/schemas/Id' }
+    Selected:
+      type: object
+      additionalProperties: false
+      required: [mode, files]
+      properties:
+        mode: { type: string, enum: [selectedOnly] }
+        files:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 10
+          items: { $ref: '../../file/authorization/file-qa.draft.yaml#/components/schemas/VersionRef' }
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [conversationId, assistantId, temporary, launchFiles, mode, turns]
+      properties:
+        conversationId: { $ref: '#/components/schemas/Text' }
+        assistantId: { $ref: '#/components/schemas/Text' }
+        temporary: { type: boolean }
+        mode: { type: string, enum: [selectedOnly] }
+        launchFiles:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { $ref: '../../file/authorization/file-qa.draft.yaml#/components/schemas/Metadata' }
+        turns:
+          type: array
+          items:
+            allOf:
+              - { $ref: 'openapi.yaml#/components/schemas/RunSnapshot' }
+              - type: object
+                required: [text, scope]
+                properties:
+                  text: { type: string }
+                  scope: { $ref: '#/components/schemas/Selected' }
+                  parentMessageId: { $ref: '#/components/schemas/Text' }
+    Message:
+      type: object
+      additionalProperties: false
+      required: [requestId, intent]
+      properties:
+        requestId: { $ref: '#/components/schemas/Text' }
+        intent: { type: string, enum: [ask, regenerate, reanalyze] }
+        scope: { $ref: '#/components/schemas/Selected' }
+        text: { type: string, minLength: 1, maxLength: 8000 }
+        editMessageId: { $ref: '#/components/schemas/Text' }
+        parentMessageId: { $ref: '#/components/schemas/Text' }
+      oneOf:
+        - required: [text, scope]
+          properties:
+            intent: { enum: [ask] }
+        - required: [parentMessageId]
+          maxProperties: 3
+          properties:
+            intent: { enum: [regenerate, reanalyze] }
+    Evidence:
+      type: object
+      additionalProperties: false
+      required: [evidenceId, source, locator]
+      properties:
+        evidenceId: { $ref: '#/components/schemas/Text' }
+        source: { $ref: '../../file/authorization/file-qa.draft.yaml#/components/schemas/VersionRef' }
+        excerpt: { type: string, minLength: 1, maxLength: 80 }
+        locator:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [kind, first, last]
+              properties:
+                kind: { type: string, enum: [lines] }
+                first: { type: integer, minimum: 1 }
+                last: { type: integer, minimum: 1 }
+                headings:
+                  type: array
+                  description: 逐字标题须计入摘录额度
+                  items: { type: string, minLength: 1, maxLength: 80 }
+            - type: object
+              additionalProperties: false
+              required: [kind, page, precision]
+              properties:
+                kind: { type: string, enum: [page] }
+                page: { type: integer, minimum: 1 }
+                precision: { type: string, enum: [page, region] }
+                rect:
+                  type: array
+                  description: 仅 region 必填，旋转后相对左上角的左、上、右、下比例
+                  minItems: 4
+                  maxItems: 4
+                  items: { type: number, minimum: 0, maximum: 1 }

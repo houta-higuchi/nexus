@@ -88,7 +88,19 @@ function gap(hasSource: boolean): VerifiedClaim {
 }
 
 export class EvidenceBook {
+  private readonly coverage = new Set<string>();
+
+  // 只接受受信读取端的覆盖说明，不从模型草稿接收。
+  noteCoverage(note: string) {
+    this.coverage.add(note);
+  }
+
+  get hasCoverageGaps() {
+    return this.coverage.size > 0;
+  }
+
   private readonly entries = new Map<string, {
+    coverage?: string[];
     origin?: { runId: string; evidenceId: string };
     runId: string; toolCallId: string; source: Source; fingerprint: string;
   }>();
@@ -108,10 +120,13 @@ export class EvidenceBook {
           createHash('sha256').update(prior.source.excerpt).digest('hex') !== prior.fingerprint) {
         throw new Error('原依据无效');
       }
+      for (const note of prior.coverage ?? []) this.noteCoverage(note);
       const item = 'deviceId' in prior.source
         ? this.registerMeasurements(prior.toolCallId, prior.source)
         : this.register(prior.toolCallId, prior.source);
-      this.entries.get(item.evidenceId)!.origin = { runId: prior.runId, evidenceId };
+      const entry = this.entries.get(item.evidenceId)!;
+      entry.origin = { runId: prior.runId, evidenceId };
+      if (prior.coverage) entry.coverage = [...prior.coverage];
       return item;
     });
   }
@@ -176,15 +191,20 @@ export class EvidenceBook {
     const claims = this.verify(draft);
     const ids = new Set(claims.flatMap(c => c.evidenceIds));
     const sources = [...this.entries].filter(([id]) => ids.has(id));
+    if (this.coverage.size) {
+      for (const [, entry] of sources) entry.coverage = [...this.coverage];
+    }
     return { claims, sources };
   }
 
   restore(sources: ReturnType<EvidenceBook['verifyForStorage']>['sources']) {
     this.entries.clear();
+    this.coverage.clear();
     for (const [id, entry] of sources) {
       const { source } = entry;
       if (entry.runId === this.runId && ('deviceId' in source || this.files.some(f =>
         f.fileId === source.fileId && f.versionId === source.versionId))) {
+        for (const note of entry.coverage ?? []) this.noteCoverage(note);
         this.entries.set(id, entry);
       }
     }
@@ -208,6 +228,16 @@ export class EvidenceBook {
   }
 
   verify(draft: string): VerifiedClaim[] {
+    const noEvidence = this.hasCoverageGaps && !this.entries.size;
+    const verified = noEvidence ? [] : this.verifyClaims(draft);
+    for (const text of this.coverage) {
+      verified.push({ kind: 'gap', text: noEvidence ? text + '仅凭现有文字无法判断。' : text,
+        evidenceIds: [], citations: [] });
+    }
+    return verified;
+  }
+
+  private verifyClaims(draft: string): VerifiedClaim[] {
     const rejected = () => gap(this.entries.size > 0);
     if (typeof draft !== 'string' || draft.length > 8192) return [rejected()];
     let claims: unknown;

@@ -52,7 +52,8 @@ export interface ReadTasks {
   bindModel?(selection: ReadTask['model']): string;
   store: ReturnType<typeof openReadTasks>;
   plan(request: Pick<ReadTask,'userId'|'assistantId'|'temporary'|'text'|'scope'|'model'|'launched'|'knowledgeMembers'>): ReadCall[] | undefined;
-  preview?(source: { fileId: string; versionId: string }, parseId: string, page: number): Promise<string | undefined>;
+  // null 仅交付已核验的定位与摘录，undefined 表示无法核验。
+  preview?(source: { fileId: string; versionId: string }, parseId: string, page: number): Promise<string | null | undefined>;
   visible(task: ReadTask): Promise<boolean>;
 }
 
