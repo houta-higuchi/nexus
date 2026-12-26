@@ -36,6 +36,20 @@ test('两个隔离浏览器通过 BFF 登录、选择助手并流式回答，双
   }
   const page = await login('林舟', 1280);
   const second = await login('陈晨', 375);
+  // The real BFF returns only the authenticated profile, without demo operations.
+  const limited = await page.context().newPage();
+  await limited.route('**/bff/user', async route => {
+    const response = await route.fetch();
+    const { username, userId, permissions } = await response.json();
+    await route.fulfill({ response, json: { username, userId, permissions } });
+  });
+  const calls = [];
+  limited.on('request', req => { if (req.url().includes('/api/ai/')) calls.push(new URL(req.url()).pathname); });
+  await limited.goto(base);
+  await limited.getByLabel('选择助手').locator('option').first().waitFor({ state: 'attached' });
+  assert.deepEqual(calls, ['/api/ai/assistants']);
+  assert.equal(await limited.getByText('历史会话').count(), 0);
+  await limited.close();
   const picker = page.getByLabel('合成资料范围');
   assert.equal(await picker.locator('option', { hasText: '全局（获准知识库）' }).count(), 1);
   await picker.selectOption({ label: '全局（获准知识库）' });

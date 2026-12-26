@@ -69,6 +69,10 @@ public sealed class TaskIdentityTests
         var token = reader.DefaultRequestHeaders.Authorization!.Parameter!;
         var id = Guid.NewGuid();
         var proof = await submit.SubmitAsync(id, token, default);
+        var initial = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
+        var accepted = Assert.Single(initial!, row => row.GetProperty("target").GetString() == id.ToString("D"));
+        Assert.Equal("TaskAllowed", accepted.GetProperty("action").GetString());
+        Assert.Equal("成功", accepted.GetProperty("result").GetString());
         var user = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=reader"))
             .GetProperty("items")[0].GetProperty("id").GetGuid();
         var writes = new List<string>();
@@ -104,7 +108,7 @@ public sealed class TaskIdentityTests
         Assert.Equal(writes[0], writes[1]);
         var log = await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/audit");
         Assert.Contains(log!, e => e.GetProperty("action").GetString() == "TaskDenied" &&
-            e.GetProperty("target").GetString() == id.ToString("D"));
+            e.GetProperty("target").GetString() == id.ToString("D") && e.GetProperty("result").GetString() == "拒绝");
         Assert.DoesNotContain(proof, JsonSerializer.Serialize(log));
     }
 

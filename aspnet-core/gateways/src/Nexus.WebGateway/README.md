@@ -4,6 +4,8 @@ ABP 模块入口为 [NexusWebGatewayModule](NexusWebGatewayModule.cs)。
 
 IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
 
+隔离的 [AI 个人会话](../../../../docs/ai/assistant/sso.md)使用独立的 `Assistant` 站点。启用 `Assistant` 或 `AiAdmin` 的用户 API 代理时，必须按站点配置 `Authorization__Authority`、`Authorization__Revision` 和独立 `GatewayCredential`。仅代理与目录相符、经用户预判的操作，目标仍独立复核。生产未切换。
+
 File 用户站点可按[批量任务授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)为批量提交单独配置 `File__Authorization__Authority` 和 `File__GatewayCredential`。此地址指向 IAM API，业务请求仍发往 `File__Api`。不要把用户站点配置成机器站点。[接管后](../../../../docs/iam/authorization/file-migration.md#分批启动)按当前受信会话核对部署版本并预判工作台和业务操作。
 
 两站共用本工程。启用 [Nacos](../../../framework/src/Nexus.Configuration.Nacos/README.md) 时，部署端按 Site 分别设置 Nacos__DataId 为 iam-gateway.json 或 file-gateway.json，并分配各自的只读身份。快照在解析 Site 前读取，远端不得设置 Site、Home、Api 或密钥。宿主依赖部署端正确配对站点与文档。

@@ -38,7 +38,7 @@ public class SecurityHistoryAppService : ApplicationService, ISecurityHistoryApp
     private static string Result(string? action) => action switch
     {
         "DelegatedCallDenied" => "拒绝",
-        "DelegationDenied" or "TaskDenied" or "MachineDenied" or "ManifestDenied" => "拒绝",
+        "ApiDenied" or "DelegationDenied" or "TaskDenied" or "MachineDenied" or "ManifestDenied" => "拒绝",
         "ManifestInvalid" or "ManifestConflict" => "失败",
         "UnknownUser" or "Disabled" or "Locked" or "BadPassword" or "InvalidTotp" => "失败",
         "AccessDenied" or "SessionQueryDenied" or "ForceLogoutDenied" or "SourceThrottled" or "AccountThrottled" => "拒绝",

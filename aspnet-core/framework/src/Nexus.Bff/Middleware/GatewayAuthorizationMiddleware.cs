@@ -139,6 +139,8 @@ internal sealed class GatewayAuthorizationMiddleware
         var fileBatch = request.HttpContext.Items["File.Cutover"] as string;
         var revision = snapshot.Revision;
         if (fileBatch != null && revision != fileRevision) return 503;
+        if (!machine && application is ("Assistant" or "AiAdmin") &&
+            revision != configuration[application + ":Authorization:Revision"]) return 503;
         var (status, entry) = await OperationRoutes.MatchAsync(request, snapshot.Apis, ct);
         if (status != 200) return status;
         var api = entry.GetProperty("code").GetString();
@@ -178,6 +180,7 @@ internal sealed class GatewayAuthorizationMiddleware
             || result.GetProperty("operation").GetString() != operation || string.IsNullOrWhiteSpace(operation)
             || string.IsNullOrWhiteSpace(result.GetProperty("decisionId").GetString())
             || string.IsNullOrWhiteSpace(result.GetProperty("snapshot").GetString())
+            || !machine && application is ("Assistant" or "AiAdmin") && result.TryGetProperty("previews", out _)
             || result.GetProperty("plans").GetArrayLength() != 0) return 503;
         if (operation == "File.Workbench" && request.HttpContext.Items.ContainsKey("File.Cutover"))
             request.HttpContext.Items["File.Workbench"] = true;

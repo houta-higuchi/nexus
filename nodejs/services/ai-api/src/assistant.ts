@@ -32,14 +32,16 @@ class SessionGuard {
     const request = context.switchToHttp().getRequest<Request>();
     const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
     if (!token) throw new UnauthorizedException();
-    const user = await this.session(token).catch(error => {
+    const renew = this.session.bind(null, token, request.method, request.routeOptions.url,
+      request.headers['x-nexus-operation']);
+    const user = await renew().catch(error => {
       if (error instanceof ForbiddenException) throw error;
       throw new ServiceUnavailableException();
     });
     if (!user?.sub) throw new UnauthorizedException();
     if (!user.permissions.includes('Assistant.Access')) throw new ForbiddenException();
     request.principal = user;
-    request.renew = this.session.bind(null, token);
+    request.renew = renew;
     return true;
   }
 }
