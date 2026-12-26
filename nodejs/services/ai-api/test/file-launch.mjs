@@ -14,6 +14,7 @@ async function answers(settings) {
   await processing.migrate();
   return {
     processing,
+    excerpts: settings.launch.excerpts,
     prepare: (job, read) => processing.process(job, read, AbortSignal.timeout(25_000)),
     model: {
       revision: 'isolated', purpose: 'inference', selection: 'auto', notify() {},

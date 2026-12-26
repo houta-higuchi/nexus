@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AccessDenied, fileAccess, NotReady, type Answers } from './file-answer.js';
-import { acceptsFileQuestion, fileUuid, isFileLaunch, type openFileLaunches } from '@nexus/assistant-core';
+import { acceptsFileQuestion, fileUuid, isFileLaunch, type VerifiedClaim, type openFileLaunches } from '@nexus/assistant-core';
 import { machineToken, onlineFileReader, type Version } from '@nexus/file-access';
 import { assistantSession } from './session.js';
 
@@ -16,12 +16,14 @@ const plain = { read: 'plain', permissions: [] };
 const write = { read: 'hidden', permissions: ['write'] };
 const local = (purpose: string, fields = { scope: plain, content: plain } as Record<string, typeof plain | typeof write>) =>
   ({ resource: 'QaConversation', action: purpose === 'FileQa.Publish' ? 'Create' : 'Read', purpose, fields });
+const metered = { read: 'plain', permissions: ['write'] };
 const contracts = {
   Ask: { resource: 'QaConversation', action: 'Create', purpose: 'ask',
     fields: { text: write, scope: write, editMessageId: write, parentMessageId: write, runId: plain, inputMessageId: plain } },
   RunRead: local('snapshot', { snapshot: plain }),
   Events: local('replay', { sequence: plain, event: plain, data: plain }),
-  Evidence: local('evidence', { evidenceId: plain, source: plain, locator: plain }),
+  Evidence: local('evidence', { evidenceId: plain, source: plain, locator: plain, excerpt: plain }),
+  Meter: { resource: 'Disclosure', action: 'Edit', purpose: 'FileQa.Meter', fields: { positions: metered, count: metered } },
   Parse: local('FileQa.Parse'),
   Retrieve: local('FileQa.Retrieve'),
   Tool: local('FileQa.Tool'),
@@ -159,6 +161,31 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
           const { answers } = settings;
           const permit = (op: Action) => authorize(req, op, token, action);
           const access = fileAccess(reader, token, actor, store.tenant, permit);
+          // Only routed, authorized response fields participate. Never reserve on submission or a skipped frame.
+          const disclose = async (turns: { runId: string; segments: VerifiedClaim[] }[], citation?: string) => {
+            const limits = answers?.excerpts;
+            if (!limits) return;
+            const deliveries = turns.map(turn => ({ runId: turn.runId,
+              evidenceIds: citation ? [citation] : turn.segments.flatMap(segment => segment.evidenceIds),
+            })).filter(turn => turn.evidenceIds.length);
+            if (!deliveries.length || action !== 'Evidence' && await permit('Evidence') !== actor ||
+                await permit('Meter') !== actor) return;
+            const delivery = await store.excerpts(actor, deliveries, limits === true ? undefined : limits);
+            if (!delivery.quotes.size) return;
+            const response = reply.raw;
+            if (response.destroyed) {
+              await delivery.finish('unsent');
+              return;
+            }
+            const settle = (outcome: 'sent' | 'unsent') => {
+              // A failed settlement keeps its durable reservation. Never guess that a partial write was safe.
+              void delivery.finish(outcome).catch(() => req.log.warn('披露预占待核实'));
+            };
+            response.once('finish', () => settle(response.statusCode === 200 ? 'sent' : 'unsent'));
+            response.once('close', () => { if (!response.headersSent) settle('unsent'); });
+            if (citation) return delivery.quotes.get(citation);
+            for (const turn of turns) delivery.annotate(turn.segments);
+          };
           if (action === 'Redeem') {
             const result = await store.redeem(actor, body.launchId, body.temporary ?? false, metadata);
             if (!result) return deny(409, 'Reselect');
@@ -182,6 +209,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                 if (await permit('Evidence') === actor) allowed.push('FileQa.Evidence');
                 reply.header('X-Nexus-Actions', allowed.join(','));
               }
+              await disclose(view.turns);
               return view;
             }
             if (!answers) return deny(403, 'Operation');
@@ -196,13 +224,17 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
           if (!run) return deny(404, 'NotFound');
           const { snapshot, sources, items } = run;
           await access.check(items);
-          if (action === 'RunRead') return snapshot;
+          if (action === 'RunRead') {
+            await disclose([snapshot]);
+            return snapshot;
+          }
           if (action === 'Evidence') {
             const entry = sources.find(([key, source]) => key === evidenceId && source.runId === runId)?.[1];
             if (!entry || !('fileId' in entry.source)) return deny(404, 'NotFound');
             const { fileId, versionId, line } = entry.source;
             if (!items.some(item => item.fileId === fileId && item.versionId === versionId)) return deny(404, 'NotFound');
-            return { evidenceId, source: { fileId, versionId }, locator: { kind: 'lines', first: line, last: line } };
+            const excerpt = await disclose([{ runId, segments: [] }], evidenceId!);
+            return { evidenceId, ...excerpt && { excerpt }, source: { fileId, versionId }, locator: { kind: 'lines', first: line, last: line } };
           }
           const after = req.headers['last-event-id'] ?? '0';
           if (typeof after !== 'string' || !/^\d+$/.test(after) || Number(after) > Number(snapshot.sequence))
@@ -211,6 +243,8 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             ...snapshot.segments.map(segment => ({ event: 'answer', data: { state: 'Running', segment } })),
             { event: 'terminal', data: { state: snapshot.state, outputMessageId: snapshot.outputMessageId } },
           ];
+          const segments = frames.slice(Number(after)).flatMap(({ data }) => 'segment' in data ? [data.segment] : []);
+          await disclose([{ runId, segments }]);
           return reply.type('text/event-stream').send(frames.map(({ event, data }, index) =>
             'id: ' + (index + 1) + '\nevent: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'
           ).slice(Number(after)).join(''));

@@ -92,3 +92,15 @@ for name in ['Parse', 'Retrieve', 'Tool', 'Model', 'Publish']:
     assert not api['enabled'] and api['entryKind'] == 'internal' and not api['routes']
     assert api['linkedFeatures'] == api['code'] == api['uses'][0]['purpose']
     assert api['subjects'] == ['user'] and api['mode'] == 'feature'
+
+meter = entries['FileQa.Meter']
+assert meter['enabled'] is False and meter['entryKind'] == 'internal' and not meter['routes']
+assert meter['subjects'] == ['user'] and meter['mode'] == 'feature'
+assert meter['requiredFeatures'] == meter['linkedFeatures'] == meter['operation'] == 'FileQa.Meter'
+assert meter['uses'] == [dict(resource='Disclosure', action='Edit', purpose='FileQa.Meter',
+    contributingFeatures=['FileQa.Meter'],
+    fieldCeiling={key: dict(read='plain', permissions=['write']) for key in ['positions', 'count']})]
+assert entries['FileQa.Evidence']['uses'][0]['fieldCeiling']['excerpt'] == dict(read='plain', permissions=[])
+for path in [iam/'FileQaDecision.cs', root/'modules/iam/src/Nexus.Iam.Application/Authorization/FileQaDelegationPolicy.cs',
+             app/'src/file-launch.ts']:
+    assert 'FileQa.Meter' in path.read_text(), path

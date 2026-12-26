@@ -15,6 +15,7 @@ export interface PageLocator {
 
 export interface TextSource extends FileRef {
   title: string;
+  position?: { start: number; visible: number; mapping: string };
   parser: string;
   parseId: string;
   blockId: string;

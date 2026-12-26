@@ -492,7 +492,7 @@ onUnmounted(() => closeStream?.());
                 <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<template v-if="fileChat">
                   <template v-if="turn.state === 'Completed' && launchFiles && fileActions.includes('FileQa.Evidence')">
                     <FileLocation v-for="id in segment.evidenceIds" :key="id" :run-id="turn.runId"
-                      :evidence-id="id" :files="launchFiles" @denied="reselect" />
+                      :answer="segment.text" :evidence-id="id" :files="launchFiles" @denied="reselect" />
                   </template>
                 </template>
                 <template v-else>
