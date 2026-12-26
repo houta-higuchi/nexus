@@ -12,16 +12,20 @@ internal static class FileHistoryRequests
     {
         var result = await page.EvaluateAsync<JsonElement>("""
             async ([path, after, command]) => {
-                const response = await fetch(path, command ? {
+                const options = command ? {
                     method:'POST', headers:{'Content-Type':'application/json','X-Nexus-CSRF':'1'},
                     body: command
-                } : path.endsWith('/events') ? {headers:{'Last-Event-ID':after}} : {});
+                } : path.endsWith('/events') ? {headers:{'Last-Event-ID':after}} : {};
+                const response = await fetch(path, {redirect:'manual', ...options});
+                if (response.headers.has('location') || response.headers.has('content-disposition')) throw Error('unexpected header');
                 return {status:response.status, body:await response.text()};
             }
             """, new object?[] { path, after, command });
         var status = result.GetProperty("status").GetInt32();
         Assert.True(status == expected, $"{path}: expected {expected}, got {status}");
-        return result.GetProperty("body").GetString()!;
+        var body = result.GetProperty("body").GetString()!;
+        if (expected >= 400) Assert.DoesNotContain("://", body);
+        return body;
     }
 
     public static async Task<string> AskAsync(AiBrowserFixture site, IPage page, string label, string question)

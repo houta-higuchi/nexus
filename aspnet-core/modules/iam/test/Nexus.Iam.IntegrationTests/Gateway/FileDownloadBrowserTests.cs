@@ -92,7 +92,7 @@ public sealed class FileDownloadBrowserTests
         Denied(await ReadAsync(download), 403);
         Assert.Equal(403, site.DownloadStatus);
         await site.VerifyDownloadAuditAsync("DelegatedCallDenied");
-        Assert.Equal(403, await site.DirectAsync(download));
+        Assert.DoesNotContain("sample.txt", await site.CheckedDirectAsync(download, 403));
         Assert.Equal(200, (await ReadAsync(evidence)).GetProperty("status").GetInt32());
         Denied(await ReadAsync(download), 403);
         await site.RestoreDownloadCallerAsync();
@@ -100,7 +100,7 @@ public sealed class FileDownloadBrowserTests
         await site.RevokeDownloadGrantAsync(version);
         Denied(await ReadAsync(download), 403);
         Assert.Equal(404, site.DownloadStatus);
-        Assert.Equal(403, await site.DirectAsync(download));
+        Assert.DoesNotContain("sample.txt", await site.CheckedDirectAsync(download, 403));
         await using var fresh = await site.NewContextAsync();
         var bob = await site.LoginAsync(fresh, "bob");
         Denied(await ReadAsync(download, bob), 403);
@@ -111,6 +111,6 @@ public sealed class FileDownloadBrowserTests
         await page.ReloadAsync();
         await page.GetByText("sample.txt · V3 · 第 4 行").First.WaitForAsync();
         Assert.Equal(0, await page.GetByRole(AriaRole.Button, new() { Name = "下载原件" }).CountAsync());
-        Assert.Equal(403, await site.DirectAsync(download));
+        Assert.DoesNotContain("sample.txt", await site.CheckedDirectAsync(download, 403));
     }
 }

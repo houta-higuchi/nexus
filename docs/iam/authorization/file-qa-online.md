@@ -88,3 +88,7 @@ IAM 在签发和 File 目标复核时都检查专属映射及本次授权。Call
 沿用 [FileQa.Preview](../../ai/assistant/file-answer.md#原版单页预览) 的本人操作和 FileQa.DelegatePreview，明确审核新增的 pageImage 字段。按应用当前基线发布[完整 FileRead 清单](../../file/authorization/file-read.json)并单独批准 FileRead.Page，默认关闭。仅 online 的 PreviewOperations 可增加该操作，用户和服务各需 PreviewPage、FileVersion Read / preview 的 pageImage 字段和[版本许可](../../file/authorization/file-qa-online.md#受控单页预览)。页面资格、行资格和下载资格独立。不得向任务机器授予任何预览能力。
 
 签发及目标复核时 Call 仅允许 callId、fileId、versionId、purpose=preview 和一个从 1 开始的整数 page。实际页数由 File 核对。任一步授权、实参或绑定无法确认时拒绝。按同一 chainId 核对两跳 DelegatedCallAllowed，撤权后检查 DelegatedCallDenied。
+
+## 隔离重排的任务用途
+
+FileQa.Rerank 在 [Assistant 清单](../../ai/assistant/file-qa.json)中默认关闭，无 HTTP 路由，仅供[隔离任务](../../ai/assistant/file-jobs.md#隔离任务重排)。独立发布者在隔离目录首次发布完整清单时逐项启用。taskData 执行器须明确列出这一操作，重新验证 FileQa.Run 任务关系、当前发起人、应用准入、独立同名功能与本人 QaConversation 的 Read 范围，以及 scope、candidates、context 三个字段。普通站点和网关不接受此操作。该决策不替代 File 的许可复核，也不授予模型推理权。

@@ -60,6 +60,10 @@
       "name": "从所选资料取证"
     },
     {
+      "code": "FileQa.Rerank",
+      "name": "向获准重排服务发送候选"
+    },
+    {
       "code": "FileQa.Model",
       "name": "向获准模型发送候选"
     },
@@ -1029,6 +1033,44 @@
               "permissions": []
             },
             "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Rerank",
+      "name": "向获准重排服务发送候选",
+      "operation": "FileQa.Rerank",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Rerank",
+      "linkedFeatures": "FileQa.Rerank",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Rerank",
+          "contributingFeatures": [
+            "FileQa.Rerank"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "candidates": {
+              "read": "plain",
+              "permissions": []
+            },
+            "context": {
               "read": "plain",
               "permissions": []
             }

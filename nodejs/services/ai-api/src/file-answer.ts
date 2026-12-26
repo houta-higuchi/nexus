@@ -1,5 +1,5 @@
 import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, rebindFileAnswer, type OriginalFileAnswer, type FileQuestion } from '@nexus/assistant-core';
-import { readSelectedClause, findPageLimit, pdfCoverage, pdfTextRevision, selectedRevision, searchSelectedText, type openFileProcessing, type SelectedDocument } from '@nexus/knowledge-core';
+import { readSelectedClause, findPageLimit, pdfCoverage, pdfTextRevision, selectedRevision, searchSelectedText, rerankCandidates, type openFileProcessing, type SelectedDocument } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
@@ -28,10 +28,11 @@ type Candidate = Version & { evidenceId: string; excerpt: string };
 type Delivery = {
   required: (action: Usage) => Promise<void>;
   check: (items: Version[]) => Promise<{ callId: string }[]>;
+  rerank?: ModelOptions<unknown>;
   reserveModel?: () => Promise<void>;
 };
 
-export type Usage = 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Model' | 'Publish';
+export type Usage = 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Rerank' | 'Model' | 'Publish';
 
 export function fileAnswerResource(tenant: string, actor: string, file: Version, share?: Answers['share']) {
   const scope = share?.(actor, file);
@@ -147,7 +148,21 @@ export async function answerFile(config: Answers, runId: string, question: Quest
       });
       candidates.push({ ...item, ...evidence });
     }
-    return publish(config, question, book, candidates, delivery);
+    const { rerank } = delivery;
+    if (!rerank || !candidates.length) return publish(config, question, book, candidates, delivery);
+    // The isolated Worker alone supplies this deployment. An authorization failure cannot fall back to inference.
+    const session = createModelSession({
+      ...rerank, purpose: 'rerank',
+      async send(request, signal, call) {
+        await required('Rerank');
+        await check(files);
+        if (rerank.authorized(request.deployment) !== true) throw new AccessDenied();
+        signal?.throwIfAborted();
+        return rerank.send(request, signal, call);
+      },
+    });
+    const ordered = await rerankCandidates(session, text, candidates, AbortSignal.timeout(30_000));
+    return publish(config, question, book, ordered, delivery);
   }
 
 async function publish(config: Answers, { text, scope: { files } }: Question, book: EvidenceBook, candidates: Candidate[],

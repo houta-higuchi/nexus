@@ -59,6 +59,7 @@ internal sealed partial class AiBrowserFixture
             return modelDirectory == null ? [] :
                 ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
                     "FileQa.Tool", "FileQa.Model", "FileQa.Publish",
+                    .. (verifyRevocation ? new[] { "FileQa.Rerank" } : []),
                     .. (historySearch ? new[] { "FileQa.Search" } : []),
                     .. (derivation ? new[] { "FileQa.Regenerate", "FileQa.Reanalyze" } : []),
                     .. (download ? new[] { "FileQa.Download" } : []),
@@ -248,7 +249,7 @@ internal sealed partial class AiBrowserFixture
         await PublishAsync("FileCutover", "r1", null);
         await PublishAsync("VersionGrants", "r2", "version-grants", download ? ["File.Eligibility.Qa", "File.Eligibility.Download"] : preview ? ["File.Eligibility.Qa", "File.Eligibility.Preview"] : ["File.Eligibility.Qa"]);
         string[] grantEntries = ["File.VersionGrant.GrantAll", "File.VersionGrant.GrantService"];
-        if (download || historySearch) grantEntries = [.. grantEntries, "File.VersionGrant.Sources", "File.VersionGrant.RevokeAll"];
+        if (download || historySearch || verifyRevocation) grantEntries = [.. grantEntries, "File.VersionGrant.Sources", "File.VersionGrant.RevokeAll"];
         await PublishAsync("FileGrants", "r3", "file-grants", grantEntries);
         await PublishAsync("FileRead", "r4", "file-read", download ? [.. OnlineEntries, "FileRead.Download"] : preview ? [.. OnlineEntries, pdf == null ? "FileRead.Lines" : "FileRead.Page"] : OnlineEntries);
         await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
@@ -261,7 +262,7 @@ internal sealed partial class AiBrowserFixture
         await PermitAsync(owner, "Assistant", AssistantFeatures);
         manager = await RoleAsync("Publisher", "File.Access");
         await PermitAsync(manager, "File", ["Workbench", "Upload", "GrantWhole", "GrantCaller",
-            .. (download || historySearch ? new[] { "GrantSources", "RevokeWhole" } : [])]);
+            .. (download || historySearch || verifyRevocation ? new[] { "GrantSources", "RevokeWhole" } : [])]);
         await AdminAsync("users", "POST", new { userName = "editor", name = "editor", password = site.Password });
         var editor = (await AdminAsync("users?userName=editor")).GetProperty("items")[0].GetProperty("id");
         await AdminAsync($"users/{editor}/roles", "PUT", new { roles = new[] { "Publisher" } });
@@ -327,7 +328,7 @@ internal sealed partial class AiBrowserFixture
         file[prefix + "Launch:AssistantId"] = "manual";
         return new
         {
-            site = Executor("assistant-site", "site", "Assistant", ["FileQa.Redeem", "FileQa.Read", .. AnswerEntries]),
+            site = Executor("assistant-site", "site", "Assistant", ["FileQa.Redeem", "FileQa.Read", .. AnswerEntries.Where(code => code != "FileQa.Rerank")]),
             modelDirectory = modelDirectory?.FullName, pageReader = pdf == null ? null : ReaderRoot, excerpts, waiting, port = waiting ? verificationPort : 0,
             jobs = waiting ? await ConfigureJobsAsync(file, workerRead, database) : null,
             target = Executor("launch-target", "target", "Assistant"), caller = "launch", callerRole,

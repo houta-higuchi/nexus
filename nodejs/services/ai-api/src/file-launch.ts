@@ -47,6 +47,7 @@ export const contracts = {
   Retrieve: local('FileQa.Retrieve'),
   Expand: local('FileQa.Expand'),
   Tool: local('FileQa.Tool'),
+  Rerank: local('FileQa.Rerank', { scope: plain, candidates: plain, context: plain }),
   Model: local('FileQa.Model', { scope: plain, candidates: plain, context: plain }),
   Publish: local('FileQa.Publish', { segments: write, evidence: write }),
   Issue: { resource: 'QaLaunch', action: 'Create', purpose: 'launch',
