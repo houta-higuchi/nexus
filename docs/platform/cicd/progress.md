@@ -1,6 +1,6 @@
 # Cloud Dev 工单进度
 
-**当前交付目标**　代码通过 PR 合并到 `staging` 后自动部署，在 [GitHub Actions](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 提示成功或失败。见[部署结果说明](changes/0028-staging-result.md)。下表保留原工单的完整范围和证据，超出当前目标的工作暂缓。
+**当前交付目标**　代码通过 PR 合并到 `staging` 后自动部署，在 [GitHub Actions](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 提示成功或失败。2026-12-27 通过[合并发布和结果提示验收](changes/0029-deployment-receipt.md)，已核对验证失败时不部署、发布成功时版本一致。当前验收版本为 `283f216b`。下表保留原工单的完整范围和证据，超出当前目标的工作暂缓。
 
 **2026-12-26 验收调整**　[取消独立双机安装演练](changes/0016-acceptance.md)。笔记本只用于开发和功能验收，不要求本地模拟完整链路。首次实际部署在上海 A、B 上分阶段完成安装验收。
 
