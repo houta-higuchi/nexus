@@ -1,0 +1,347 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "GrantList",
+      "name": "查看指定版本许可"
+    },
+    {
+      "code": "GrantCreate",
+      "name": "授予一项"
+    },
+    {
+      "code": "GrantRevoke",
+      "name": "撤回一项"
+    },
+    {
+      "code": "VersionPreview",
+      "name": "用户核验预览"
+    },
+    {
+      "code": "VersionDownload",
+      "name": "用户核验下载"
+    },
+    {
+      "code": "VersionQa",
+      "name": "用户核验问答"
+    },
+    {
+      "code": "VersionIndex",
+      "name": "索引机器核验"
+    }
+  ],
+  "resources": [
+    {
+      "code": "VersionGrant",
+      "name": "指定版本许可",
+      "classification": "controlled",
+      "organizationField": "organizationId",
+      "fields": [
+        {
+          "code": "grantId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "roleId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "scope",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "purpose",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "File.VersionGrant.List",
+      "name": "查看指定版本许可",
+      "operation": "File.VersionGrant.List",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "GrantList",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/grants",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Read",
+          "purpose": "list",
+          "contributingFeatures": [
+            "GrantList"
+          ],
+          "fieldCeiling": {
+            "grantId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "roleId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "organizationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "purpose": {
+              "read": "plain",
+              "permissions": []
+            }
+          },
+          "previewOperations": [
+            "File.VersionGrant.Create",
+            "File.VersionGrant.Revoke"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.Create",
+      "name": "授予一项",
+      "operation": "File.VersionGrant.Create",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "GrantCreate",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/grants",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Create",
+          "purpose": "create",
+          "contributingFeatures": [
+            "GrantCreate"
+          ],
+          "fieldCeiling": {
+            "roleId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "scope": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "organizationId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "purpose": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.Revoke",
+      "name": "撤回一项",
+      "operation": "File.VersionGrant.Revoke",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "GrantRevoke",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/grants/{grantId}",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid",
+            "grantId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Delete",
+          "purpose": "revoke",
+          "contributingFeatures": [
+            "GrantRevoke"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "File.Eligibility.Preview",
+      "name": "用户核验预览",
+      "operation": "File.Eligibility.Preview",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "VersionPreview",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/eligibility/preview",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "VersionPreview"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "File.Eligibility.Download",
+      "name": "用户核验下载",
+      "operation": "File.Eligibility.Download",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "VersionDownload",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/eligibility/download",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "VersionDownload"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "File.Eligibility.Qa",
+      "name": "用户核验问答",
+      "operation": "File.Eligibility.Qa",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "VersionQa",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/eligibility/qa",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "VersionQa"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "File.Eligibility.Index",
+      "name": "索引机器核验",
+      "operation": "File.Eligibility.Index",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "VersionIndex",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/eligibility/index",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "VersionGrant",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "VersionIndex"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    }
+  ]
+}
