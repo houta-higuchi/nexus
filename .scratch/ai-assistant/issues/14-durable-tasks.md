@@ -24,3 +24,5 @@ Phase 1 · 规格用户故事 25、26、29、30、31 · 验收 T03、T06
 ## Comments
 
 基线 `2c9e1e82`。按[持久读取说明](../../../nodejs/README.md)配置隔离 PostgreSQL 16，在 Node 工作区运行所列集成测试，在 [Vue 应用](../../../apps/ai-assistant/README.md)执行 `node --test test/tasks.test.mjs`。测试使用合成工具、临时用户和独立 Worker，覆盖等待阶段、关闭页面后重启、原会话返回、唯一完成通知、并发取消、失租拒绝写入、补充及权限与错误复核。真实 IAM 任务身份和 File 服务接入仍为 BLOCKED。见[实施记录](../../../docs/ai/assistant/changes/0018-14-durable-tasks.md)。
+
+基线 `efe66a10`。[T06 验收与复现](../../../docs/ai/assistant/changes/0060-t06.md)通过真实 SSO 和同源 API 从本人任务列表返回原会话的等待项，核对 Run 与他人不可见。没有启动 Worker，不覆盖委派、任务执行与完成通知。

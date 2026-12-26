@@ -13,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Nexus.Integration.TestBase.Fixtures;
+using Npgsql;
 using Xunit;
 using Yarp.ReverseProxy.Forwarder;
 using GatewayHost = Nexus.WebGateway.WebGateway;
@@ -133,8 +134,11 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
         var authority = site.Settings["IAM:Api"]!;
         using var publisher = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(authority) };
         publisher.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", release);
-        var manifest = JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(
-            Path.Combine(root, "docs", "ai", "assistant", application + ".json")));
+        var history = application == "Assistant" && module == "History";
+        var manifestPath = history
+            ? Path.Combine(AppContext.BaseDirectory, "TestData", "assistant-history.json")
+            : Path.Combine(root, "docs", "ai", "assistant", application + ".json");
+        var manifest = JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(manifestPath));
         var catalog = $"applications/{application}/modules/{module}/manifest";
         (await publisher.PutAsJsonAsync("authorization/v1/" + catalog, manifest)).EnsureSuccessStatusCode();
         var active = await AdminAsync(catalog);
@@ -171,9 +175,19 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
             var id = Assert.Single(users.GetProperty("items").EnumerateArray()).GetProperty("id");
             await AdminAsync("users/" + id + "/roles", "PUT", new { roles = new[] { assigned } });
         }
+        string? database = null;
+        if (history)
+        {
+            await gateway.StartPostgreSqlAsync();
+            var db = new NpgsqlConnectionStringBuilder(gateway.Settings["ConnectionStrings:Default"]);
+            database = new UriBuilder("postgresql", db.Host!, db.Port, db.Database)
+            {
+                UserName = db.Username, Password = db.Password
+            }.Uri.AbsoluteUri;
+        }
         service = await StartServiceAsync(new
         {
-            application, issuer = site.Settings["Issuer"], authority, credential = executor, revision
+            application, module, database, issuer = site.Settings["Issuer"], authority, credential = executor, revision
         });
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {

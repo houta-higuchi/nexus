@@ -24,3 +24,5 @@ Phase 2 · 规格用户故事 20、21 · 验收 T06、T15
 ## Comments
 
 基线 `0d54297`。按[实施记录](../../../docs/ai/assistant/changes/0033-29-regeneration.md)复现。合成环境通过 Assistant 公开用例、HTTP、SSE、模型请求、持久读取和 Chrome 验证同会话派生、复核原证据、拒绝旧标识与撤权、范围确认、重新取数及保留分支。真实 IAM 与 File 授权联调因缺少委派与资源级授权服务为 **BLOCKED**。
+
+基线 `efe66a10`。[T06 验收与复现](../../../docs/ai/assistant/changes/0060-t06.md)通过真实 SSO 和同源 API 验证无证据时重生成返回 409 并提示重新分析。重新分析保留原分支。该场景关闭文件和工具，成功复用原证据仍以既有合成验证为准。
