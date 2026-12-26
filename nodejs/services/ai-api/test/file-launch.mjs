@@ -1,6 +1,6 @@
 import { createAssistantApp, personalSession, registerFileJobVerification } from '@nexus/ai-api';
 import { openFileLaunches, openFileJobs } from '@nexus/assistant-core';
-import { openFileProcessing, textParser } from '@nexus/knowledge-core';
+import { openFileProcessing, selectedParser, textParser } from '@nexus/knowledge-core';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -10,7 +10,10 @@ export async function answers(settings) {
   if (!directory) return;
   const file = join(directory, 'fault');
   const fault = () => existsSync(file) ? readFileSync(file, 'utf8') : '';
-  const processing = openFileProcessing(settings.database, textParser);
+  const root = settings.launch.pageReader;
+  const processing = openFileProcessing(settings.database, root ? selectedParser({
+    python: join(root, '.venv', 'bin', 'python'), script: join(root, 'reader.py'),
+  }) : textParser);
   await processing.migrate();
   return {
     processing,

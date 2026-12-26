@@ -1,15 +1,16 @@
 import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, rebindFileAnswer, type OriginalFileAnswer, type FileQuestion } from '@nexus/assistant-core';
-import { readSelectedClause, searchSelectedText, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
+import { readSelectedClause, findPageLimit, pdfCoverage, pdfTextRevision, selectedRevision, searchSelectedText, type openFileProcessing, type SelectedDocument } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
-export function isTextSource(item: { type: string }) {
-  return item.type === 'text/plain' || item.type === 'text/markdown';
+export function isTextSource(item: { type: string }, config: Answers) {
+  return item.type === 'text/plain' || item.type === 'text/markdown' ||
+    item.type === 'application/pdf' && config.processing.revision === selectedRevision;
 }
 
-export type Processing = ReturnType<typeof openFileProcessing<ReturnType<typeof parseText>>>;
+export type Processing = ReturnType<typeof openFileProcessing<SelectedDocument>>;
 export type Answers = {
-  processing: Pick<Processing, 'get'>;
+  processing: Pick<Processing, 'get' | 'revision'>;
   share?: (actor: string, file: Version) => string | undefined;
   prepare?: Processing['process'];
   model: ModelOptions<string>;
@@ -67,7 +68,7 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
   async function prepare(config: Answers, selection: (Version & { type: string; fileName: string })[]) {
     if (!config.prepare) return;
     for (const item of selection) {
-      if (!isTextSource(item)) continue;
+      if (!isTextSource(item, config)) continue;
       await required('Parse');
       const signal = AbortSignal.timeout(25_000);
       const result = await config.prepare(job(item, config), async () => {
@@ -77,7 +78,7 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
         let size = 0;
         for await (const chunk of response.value) {
           size += chunk.byteLength;
-          if (size > 1_048_576) throw new NotReady();
+          if (size > (item.type === 'application/pdf' ? 16 * 1024 ** 2 : 1_048_576)) throw new NotReady();
           chunks.push(chunk);
         }
         return { fileId: item.fileId, versionId: item.versionId, type: item.type,
@@ -127,6 +128,14 @@ export async function answerFile(config: Answers, runId: string, question: Quest
       const document = await config.processing.get(job(item, config));
       if (!document || document.fileId !== item.fileId || document.versionId !== item.versionId) throw new NotReady();
       let proof = proofs[index]!;
+      if ('pages' in document) {
+        if (document.parser !== pdfTextRevision || document.kind !== 'page') throw new NotReady();
+        const note = pdfCoverage(document);
+        if (note) book.noteCoverage(note);
+        const source = findPageLimit(document, text);
+        if (source) candidates.push({ ...item, ...book.register(proof.callId, source) });
+        continue;
+      }
       const { source } = await searchSelectedText(document, text, async () => {
         await required('Expand');
         proof = (await check(files))[index]!;

@@ -371,6 +371,11 @@
           "code": "fileId",
           "type": "id",
           "classification": "controlled"
+        },
+        {
+          "code": "pageImage",
+          "type": "string",
+          "classification": "controlled"
         }
       ]
     },
@@ -1503,6 +1508,10 @@
           ],
           "fieldCeiling": {
             "lines": {
+              "read": "plain",
+              "permissions": []
+            },
+            "pageImage": {
               "read": "plain",
               "permissions": []
             }

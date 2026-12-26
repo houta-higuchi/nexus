@@ -93,3 +93,15 @@ test('派生只能指定当前会话已完成的回答，沿用原提问和父�
     assert.equal(deriveFileQuestion(request, { ...view, launchFiles: [{ ...files[0], versionId: randomUUID() }] }), null);
   }
 });
+
+test('指定 PDF 的覆盖限制与已核验事实一同交付，重生成保留原限制', () => {
+  const file = { fileId: randomUUID(), versionId: randomUUID() };
+  const book = new EvidenceBook(randomUUID(), [file]);
+  const coverage = '第 33 页的扫描页或纯图片未分析。';
+  book.noteCoverage(coverage);
+  const item = book.register('call', { ...file, title: '手册', parser: 'pdf', parseId: 'p', line: 3,
+    blockId: 'p32-3', excerpt: 'E001 上限为 75℃。' });
+  const result = verifyFileAnswer(book, JSON.stringify([{ kind: 'fact', text: item.excerpt, evidenceIds: [item.evidenceId] }]));
+  assert.deepEqual(result.segments.map(s => s.text), ['E001 的温度上限是 75℃。', coverage]);
+  assert.deepEqual(result.sources[0][1].coverage, [coverage]);
+});

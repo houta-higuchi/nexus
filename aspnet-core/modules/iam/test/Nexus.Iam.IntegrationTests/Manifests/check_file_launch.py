@@ -184,3 +184,11 @@ assert search['uses'] == [dict(resource='QaConversation', action='Read', purpose
         key: dict(read='hidden' if key == 'text' else 'plain', permissions=
             ['filter'] if key in ('title', 'text') else ['sort'] if key in ('updatedAt', 'pinned') else [])
         for key in ('conversationId', 'title', 'text', 'snippet', 'updatedAt', 'pinned', 'archived', 'branch')})]
+
+check("file/authorization/file-read.json", {"FileRead.Page": ("POST", "", "preview")})
+page = next(a for a in json.loads((docs/"file/authorization/file-read.json").read_text())["apis"] if a["code"] == "FileRead.Page")
+assert page["linkedFeatures"] == page["requiredFeatures"] == "PreviewPage"
+assert page["uses"][0]["fieldCeiling"] == dict(pageImage=dict(read='plain', permissions=[]))
+assert entries["FileQa.Preview"]["uses"][0]["fieldCeiling"]["pageImage"] == dict(read='plain', permissions=[])
+assert '"FileRead.Page"' in delegation
+assert '/preview/page' in (root/'modules/file/src/Nexus.File.HttpApi/Controllers/FileReads/FileReadController.cs').read_text()

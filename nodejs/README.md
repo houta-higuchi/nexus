@@ -303,3 +303,7 @@ node --test --test-concurrency=1 modules/assistant/core/test/file-*.test.mjs mod
 ```
 
 未设置相应变量时跳过对应专项。退出后恢复、两人等待与独立取消还须执行[真实服务联调](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#等待与恢复)。
+
+### 指定版 PDF
+
+隔离助手和 Worker 同时装配 [selectedParser](modules/knowledge/core/src/pages.ts)，仅提取可靠文字与定位。配置、单页授权和回退见[原版单页预览](../docs/ai/assistant/file-answer.md#原版单页预览)。沿用上文解析器测试环境并构建 AI API 后，运行 `node --test --test-concurrency=1 packages/file-access/test/online.test.mjs modules/assistant/core/test/file-answer.test.mjs modules/knowledge/core/test/pages.test.mjs modules/knowledge/core/test/selected-text.test.mjs services/ai-api/test/selected-comparison.test.mjs`。真实链路另见[联调夹具](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#pdf-问答与单页预览)。

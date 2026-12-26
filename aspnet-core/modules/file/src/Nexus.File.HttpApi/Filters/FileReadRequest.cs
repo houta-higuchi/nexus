@@ -21,7 +21,7 @@ internal sealed class FileReadRequest : IFileReadRequest
             decision.GetProperty("call").GetProperty("fileId").GetGuid() != fileId ||
             (operation == "FileRead.Current" ? decision.GetProperty("resolvedVersionId") :
                 decision.GetProperty("call").GetProperty("versionId")).GetGuid() != versionId ||
-            (operation is "FileRead.Lines" or "FileRead.Download" ? requireCurrent :
+            (operation is "FileRead.Lines" or "FileRead.Page" or "FileRead.Download" ? requireCurrent :
                 decision.GetProperty("call").GetProperty("requireCurrent").GetBoolean() != requireCurrent))
             throw new AbpAuthorizationException();
         return decision;

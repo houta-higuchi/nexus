@@ -109,7 +109,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             caller.Identity is not { Kind: "service", Application: "Assistant", Enabled: true } ||
             caller.Identity.RoleIds is not [var only] || only != roleId ||
             caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
-            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f is not ("QaCurrent" or "PreviewLines" or "OriginalDownload"))) ||
+            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f is not ("QaCurrent" or "PreviewLines" or "PreviewPage" or "OriginalDownload"))) ||
             !await identities.IsDedicatedAsync(roleId, caller.Identity.Id, ct)) return null;
         return (caller.Identity.Id, role);
     }

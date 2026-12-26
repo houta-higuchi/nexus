@@ -178,3 +178,27 @@ test('当前版条件绑定每次在线和任务委派，并出现在实际版�
     if (job) assert.equal(read.current, undefined);
   }
 });
+
+test('page preview binds one physical page and refuses originals, concatenation or download headers', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a6kAAAAASUVORK5CYII=', 'base64');
+  let output = png;
+  const reader = onlineFileReader(config, async () => 'machine-token', async request => {
+    const body = await request.json();
+    if (request.url.startsWith(config.authority)) {
+      const { callId } = body.call;
+      assert.equal(body.source.api, 'FileQa.DelegatePreview');
+      assert.equal(body.target.api, 'FileRead.Page');
+      assert.deepEqual(body.call, { callId, fileId, versionId, purpose: 'preview', page: 32 });
+      return Response.json({ callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+        { headers: { 'x-nexus-delegation-proof': 'single-use' } });
+    }
+    assert.equal(request.url, config.file + '/internal/file/files/' + fileId + '/versions/' + versionId + '/preview/page');
+    assert.deepEqual(body, { page: 32 });
+    return new Response(output ?? png, { headers: { 'content-type': 'image/png', ...!output && { 'content-disposition': 'attachment' } } });
+  });
+  const open = (page = 32) => reader.page(session, { fileId, versionId }, page);
+  assert.deepEqual((await open()).value, png);
+  for (output of [Buffer.from('%PDF-1.7'), Buffer.concat([png, png]), Buffer.concat([png, Buffer.from('abc')]), null])
+    await assert.rejects(open(), { message: 'File unavailable' });
+  assert.equal(await open(0), null);
+});

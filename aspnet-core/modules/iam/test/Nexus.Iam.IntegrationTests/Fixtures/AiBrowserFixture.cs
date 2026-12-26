@@ -192,7 +192,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         }
         var launch = files ? await PrepareLaunchAsync(role.GetProperty("id").GetGuid(), database!) : null;
         if (files) revision = AssistantRevision;
-        service = await StartServiceAsync(new
+        service = await StartServiceAsync(assistantSettings = new
         {
             application, module, database, issuer = site.Settings["Issuer"], authority, credential = executor, revision, launch
         });

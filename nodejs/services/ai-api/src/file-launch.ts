@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AccessDenied, fileAccess, HiddenVersion, Recheck, isTextSource, NotReady, Reanalyze, type Answers } from './file-answer.js';
 import { acceptsFileQuestion, deriveFileQuestion, fileUuid, isFileLaunch, type VerifiedClaim, type openFileJobs, type openFileLaunches } from '@nexus/assistant-core';
+import { pdfTextRevision } from '@nexus/knowledge-core';
 import { machineToken, onlineFileReader, taskSubmitter, type Version } from '@nexus/file-access';
 import { assistantSession } from './session.js';
 
@@ -39,7 +40,7 @@ export const contracts = {
   RunRead: local('snapshot', { snapshot: plain }),
   Events: local('replay', { sequence: plain, event: plain, data: plain }),
   Download: local('download', { fileName: plain, content: plain }),
-  Preview: local('preview', { lines: plain }),
+  Preview: local('preview', { lines: plain, pageImage: plain }),
   Evidence: local('evidence', { evidenceId: plain, source: plain, locator: plain, excerpt: plain }),
   Meter: { resource: 'Disclosure', action: 'Edit', purpose: 'FileQa.Meter', fields: { positions: metered, count: metered } },
   Parse: local('FileQa.Parse'),
@@ -280,7 +281,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
                 const allowed = [];
                 await access.check(view.launchFiles.map(({ fileId, versionId }) => ({ fileId, versionId })));
                 if (await permit('Events') === actor && await permit('RunRead') === actor) {
-                  if (await permit('Ask') === actor && (tasks && view.launchFiles.every(isTextSource) ||
+                  if (await permit('Ask') === actor && (tasks && view.launchFiles.every(item => isTextSource(item, answers)) ||
                       await access.ready(answers, view.launchFiles).catch(() => false)))
                     allowed.push('FileQa.Ask');
                   if (await permit('Regenerate') === actor) allowed.push('FileQa.Regenerate');
@@ -326,7 +327,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             if (!acceptsFileQuestion(question, view)) return deny(400, 'Request');
             await access.check(question.scope.files);
             if (tasks && accept && !await access.ready(answers, question.scope.files)) {
-              if (!view.launchFiles.every(isTextSource)) return deny(409, 'Conflict');
+              if (!view.launchFiles.every(item => isTextSource(item, answers))) return deny(409, 'Conflict');
               const pending = await tasks.jobs.wait(store, actor, id, question, async taskId => {
                 const task = await accept(taskId, token);
                 if (!task || task.actor !== actor) throw new AccessDenied();
@@ -372,6 +373,23 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
               const name = encodeURIComponent(fileName).replace(/['()*!]/g, ch => '%' + ch.charCodeAt(0).toString(16));
               return reply.type('application/octet-stream').header('Content-Disposition', "attachment; filename*=UTF-8''" + name)
                 .send(content);
+            }
+            if (entry.source.parser === pdfTextRevision) {
+              const location = entry.source.locator;
+              if (location?.kind !== 'page' || location.method !== 'text' || location.parseId !== entry.source.parseId ||
+                  location.line !== line || entry.source.blockId !== 'p' + location.page + '-' + line ||
+                  !Number.isSafeInteger(location.page) || location.page < 1 || location.page > 128)
+                return deny(404, 'NotFound');
+              const { page, rect } = location;
+              if (action === 'Preview') {
+                const result = await reader.page({ userToken: token, selection: items }, { fileId, versionId }, page);
+                if (!result) return deny(403, 'Operation');
+                return reply.header('X-Content-Type-Options', 'nosniff').type('image/png').send(result.value);
+              }
+              const region = location.precision === 'region' && Array.isArray(rect) && rect.length === 4 &&
+                rect.every(n => Number.isFinite(n) && n >= 0 && n <= 1) && rect[0] < rect[2] && rect[1] < rect[3];
+              return { evidenceId, source: { fileId, versionId }, locator: { kind: 'page', page,
+                ...region ? { precision: 'region', rect } : { precision: 'page' } } };
             }
             const first = entry.source.first ?? line;
             if (action === 'Preview') {

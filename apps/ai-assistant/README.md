@@ -153,6 +153,8 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 
 刷新后可继续追问，点击“编辑提问”另开分支，原分支可在页首切回。文件会话只发送原选择的有序文件与版本标识、问题及必要的请求和分支标识。模型选择、技能、工具、记忆和附件均未开放。获准 FileQa.Preview 时可点击引用预览。获准 FileQa.Download 时显示「下载原件」，点击会重新核权，换版后仍下载原引用版本。拒绝时移除下载按钮。见[下载与撤权联调](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FileDownloadBrowserTests.cs)。运行 `node --test test/file-qa.test.mjs` 可用公开 HTTP 与 SSE 样例回归浏览器交互。真实 SSO、授权和文件交付另由 [FileAnswerBrowserTests](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/FileAnswerBrowserTests.cs) 验证。
 
+[文字层 PDF](../../docs/ai/assistant/file-answer.md#原版单页预览)在引用处标明所选版本和物理页码。获得预览许可后，点击打开单页侧窗。区域不可靠时只显示页码。关闭后释放页图，再次打开重新核权。问答只使用能定位的文字，照片、图纸和扫描页的限制随回答展示。
+
 启用[短摘录](../../docs/ai/assistant/file-answer.md#原文摘录)后，引用会显示服务端交付的可选原文。正文已经包含同一句时不重复显示。额度不足或原文位置不明时仍可查看获准事实与行号。
 
 ### 指定文本等待

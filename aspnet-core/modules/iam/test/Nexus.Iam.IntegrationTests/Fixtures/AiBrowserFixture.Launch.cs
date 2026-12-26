@@ -94,7 +94,8 @@ internal sealed partial class AiBrowserFixture
         return StartAnswerAsync();
     }
 
-    public Task RevokePreviewAsync() => PermitAsync(onlineRole, "File", ["QaMetadata", "QaCheck", "QaContent"], true);
+    public Task RevokePreviewAsync() => PermitAsync(onlineRole, "File",
+        waiting ? ["QaMetadata", "QaCheck", "QaContent", "QaCurrent"] : ["QaMetadata", "QaCheck", "QaContent"], true);
 
     private string[] OnlineEntries
     {
@@ -249,11 +250,12 @@ internal sealed partial class AiBrowserFixture
         string[] grantEntries = ["File.VersionGrant.GrantAll", "File.VersionGrant.GrantService"];
         if (download || historySearch) grantEntries = [.. grantEntries, "File.VersionGrant.Sources", "File.VersionGrant.RevokeAll"];
         await PublishAsync("FileGrants", "r3", "file-grants", grantEntries);
-        await PublishAsync("FileRead", "r4", "file-read", download ? [.. OnlineEntries, "FileRead.Download"] : preview ? [.. OnlineEntries, "FileRead.Lines"] : OnlineEntries);
+        await PublishAsync("FileRead", "r4", "file-read", download ? [.. OnlineEntries, "FileRead.Download"] : preview ? [.. OnlineEntries, pdf == null ? "FileRead.Lines" : "FileRead.Page"] : OnlineEntries);
         await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
         string[] read = modelDirectory == null ? ["QaMetadata"] : ["QaMetadata", "QaCheck", "QaContent"];
+        var workerRead = read;
         if (download) read = [.. read, "OriginalDownload"];
-        if (preview) read = [.. read, "PreviewLines"];
+        if (preview) read = [.. read, pdf == null ? "PreviewLines" : "PreviewPage"];
         string[] onlineRead = waiting ? [.. read, "QaCurrent"] : read;
         await PermitAsync(owner, "File", ["Workbench", "SelectCurrent", "SelectVersions", "LaunchAssistant", "VersionQa", .. (download ? new[] { "VersionDownload" } : []), .. (preview ? new[] { "VersionPreview" } : []), .. onlineRead]);
         await PermitAsync(owner, "Assistant", AssistantFeatures);
@@ -305,9 +307,10 @@ internal sealed partial class AiBrowserFixture
         for (var i = 1; i < OnlineEntries.Length; i++)
             settings[$"Authorization:FileQa:Bindings:online:Operations:{i}"] = OnlineEntries[i];
         if (download) settings["Authorization:FileQa:Bindings:online:DownloadOperations:0"] = "FileRead.Download";
-        if (preview) settings["Authorization:FileQa:Bindings:online:PreviewOperations:0"] = "FileRead.Lines";
+        if (preview) settings["Authorization:FileQa:Bindings:online:PreviewOperations:0"] = pdf == null ? "FileRead.Lines" : "FileRead.Page";
         Bind("launch", callerRole, "FileQa.Issue");
         settings["Authorization:FileQa:Bindings:launch:AssistantId"] = "manual";
+        if (pdf != null) file["File:Preview:PageReader"] = ReaderRoot;
         file[prefix + "Authority"] = settings["IAM:Api"];
         file[prefix + "Revision"] = FileRevision;
         file[prefix + "Service"] = settings[prefix + "Service"];
@@ -325,8 +328,8 @@ internal sealed partial class AiBrowserFixture
         return new
         {
             site = Executor("assistant-site", "site", "Assistant", ["FileQa.Redeem", "FileQa.Read", .. AnswerEntries]),
-            modelDirectory = modelDirectory?.FullName, excerpts, waiting, port = waiting ? verificationPort : 0,
-            jobs = waiting ? await ConfigureJobsAsync(file, read, database) : null,
+            modelDirectory = modelDirectory?.FullName, pageReader = pdf == null ? null : ReaderRoot, excerpts, waiting, port = waiting ? verificationPort : 0,
+            jobs = waiting ? await ConfigureJobsAsync(file, workerRead, database) : null,
             target = Executor("launch-target", "target", "Assistant"), caller = "launch", callerRole,
             fileRevision = FileRevision, file = settings["File:Api"],
             online = new { credential = Executor("online-issue", "issue", "Assistant"), clientId = "online", secret = onlineSecret }
@@ -417,8 +420,13 @@ internal sealed partial class AiBrowserFixture
         Assert.Equal(200, profile.Status);
         async Task<Guid> UploadAsync(int n)
         {
+            var key = n switch
+            {
+                1 => "pdf/v1", 2 => "pdf/v2", 3 => "pdf/v3", 4 => "pdf/v4", 5 => "pdf/v5", 10 => "private/v3",
+                6 => "photo/v3", 7 => "partial/v3", 8 => "drawing/v3", _ => "scan/v3"
+            };
             var response = await page.EvaluateAsync<JsonElement>("""
-                async ([n, lexical, excerpts, preview, comparison, corrupt]) => {
+                async ([n, lexical, excerpts, preview, comparison, corrupt, pdf, key]) => {
                     const body = new FormData();
                     const source = comparison ? ({
                         2: '手册\r\nP017 冷却泵 适用于一厂，压力上限为 1.25MPa。',
@@ -430,7 +438,9 @@ internal sealed partial class AiBrowserFixture
                             ? 'BS-90 E003 冷却泵轴承\nE003 上限为 90℃。\nBS-9 E002 冷却泵轴承\nE002 上限为 85℃。\n\nBS-9 E003 轴承 冷却泵\nE003 上限为 73℃。'
                             : 'BS-9 E003 冷却泵轴承温度上限\nE003 上限为 ' + (n === 5 ? 99 : 67) + '℃。'
                         : '内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : n === 5 ? 55 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '');
-                    if (n === 5 && preview) body.append('file', new File([source], 'pump.md', {type:'text/markdown'}));
+                    if (pdf) body.append('file', new File([Uint8Array.from(atob(pdf), x => x.charCodeAt(0))],
+                        n <= 5 ? 'sample.pdf' : key.split('/')[0] + '.pdf', {type:'application/pdf'}));
+                    else if (n === 5 && preview) body.append('file', new File([source], 'pump.md', {type:'text/markdown'}));
                     else body.append('file', new File([corrupt ? new Uint8Array([0xff, 0xfe, 0]) : source], n === 5 && comparison ? '维修记录.txt' : n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
@@ -438,7 +448,7 @@ internal sealed partial class AiBrowserFixture
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, new object[] { n, lexical, excerpts, preview, comparison, corruptWaitVersion && n == 4 });
+                """, new object?[] { n, lexical, excerpts, preview, comparison, corruptWaitVersion && n == 4, pdf?[key], key });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }
@@ -448,7 +458,12 @@ internal sealed partial class AiBrowserFixture
         next = await UploadAsync(4);
         if (waiting && !corruptWaitVersion) fifth = await UploadAsync(5);
         await AuthorizeAsync(document, 0);
-        if (preview) await AuthorizeAsync(await UploadAsync(5), 1);
+        if (pdf != null)
+        {
+            await UploadAsync(10);
+            for (var n = 6; n <= 9; n++) await AuthorizeAsync(await UploadAsync(n), n);
+        }
+        else if (preview) await AuthorizeAsync(await UploadAsync(5), 1);
         if (comparison)
         {
             extra = await UploadAsync(5);

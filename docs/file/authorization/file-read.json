@@ -38,6 +38,10 @@
     {
       "code": "OriginalDownload",
       "name": "下载引用原件"
+    },
+    {
+      "code": "PreviewPage",
+      "name": "预览单页"
     }
   ],
   "resources": [
@@ -84,6 +88,11 @@
         },
         {
           "code": "lines",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "pageImage",
           "type": "string",
           "classification": "controlled"
         }
@@ -455,6 +464,37 @@
               "permissions": []
             },
             "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Page",
+      "name": "预览单页",
+      "operation": "FileRead.Page",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "PreviewPage",
+      "requiredFeatures": "PreviewPage",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "PreviewPage"
+          ],
+          "fieldCeiling": {
+            "pageImage": {
               "read": "plain",
               "permissions": []
             }

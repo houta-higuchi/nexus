@@ -9,7 +9,7 @@ type Transport = (request: Request) => Promise<Response>;
 type Config = Readonly<{
   authority: string; file: string; credential: string; sourceRevision: string; targetRevision: string;
 }>;
-type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines' | 'Current' | 'Download';
+type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines' | 'Page' | 'Current' | 'Download';
 
 function single(value: unknown): value is string {
   return proof(value) && !value.includes(',');
@@ -33,7 +33,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
     throw Error('invalid configuration');
   }
   function operation<T>(kind: Operation, parse: (response: Response, target: Version) => Promise<T>,
-    interval?: { first: number; last: number }) {
+    interval?: { first: number; last: number } | { page: number }) {
     const download = kind === 'Download';
     const source = download ? 'FileQa.DelegateDownload' : worker ? 'FileQa.Run' : interval ? 'FileQa.DelegatePreview' : 'FileQa.DelegateQa';
     return async (session: S, target: Version, signal = AbortSignal.timeout(30000)) => {
@@ -81,7 +81,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
         timeout.throwIfAborted();
         const path = kind === 'Current' ? fileId + '/qa/current'
           : fileId + '/versions/' + versionId +
-          (download ? '/download' : interval ? '/preview/lines' : '/qa/' + kind.toLowerCase() + '?requireCurrent=' + requireCurrent);
+          (download ? '/download' : interval ? '/preview/' + kind.toLowerCase() : '/qa/' + kind.toLowerCase() + '?requireCurrent=' + requireCurrent);
         const reply = await send(new Request(new URL(path, file), {
           ...common, method: kind === 'Check' || interval ? 'POST' : 'GET', signal: timeout,
           ...(interval && { body: JSON.stringify(interval) }),
@@ -115,6 +115,10 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
   }
   const current = operation('Current', (response, target) => metadata(response, target, true));
   return {
+    async page(session: S, target: Version, page: number, signal?: AbortSignal) {
+      if (worker || !Number.isSafeInteger(page) || page < 1 || page > 128) return null;
+      return operation('Page', readPage, { page })(session, target, signal);
+    },
     async lines(session: S, target: Version, first: number, last: number, signal?: AbortSignal) {
       if (worker || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
           first < 1 || last < first || last - first >= 100) return null;
@@ -163,4 +167,32 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
     }),
     metadata: operation('Metadata', metadata),
   };
+}
+
+
+// Accept only a single bounded raster from the page renderer. No attachments, animation or trailing data.
+async function readPage(response: Response) {
+  if (response.status !== 200 || !response.body || response.headers.get('content-type') !== 'image/png') throw Error();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > 8 * 1024 ** 2) throw Error();
+    chunks.push(chunk);
+  }
+  const png = Buffer.concat(chunks);
+  if (png.toString('hex', 0, 8) !== '89504e470d0a1a0a') throw Error();
+  let pixels = false;
+  for (let offset = 8; offset + 12 <= size;) {
+    const length = png.readUInt32BE(offset);
+    const tag = png.toString('latin1', offset + 4, offset + 8);
+    if (offset === 8) {
+      if (tag !== 'IHDR' || length !== 13 ||
+          [png.readUInt32BE(16), png.readUInt32BE(20)].some(d => d < 1 || d > 1600)) throw Error();
+    } else if (tag === 'IEND' && !length && pixels && offset + 12 === size) return png;
+    else if (tag === 'IDAT') pixels = true;
+    else if (tag !== 'pHYs' || length !== 9) throw Error();
+    offset += 12 + length;
+  }
+  throw Error();
 }
