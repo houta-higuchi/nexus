@@ -15,6 +15,7 @@
 | POST /conversations/{conversationId}/messages | FileQa.Ask | intent 为 ask，新增、编辑或追问，scope 只接受与持久绑定完全一致的 selectedOnly 和有序双 ID |
 | POST /conversations/{conversationId}/messages，intent=regenerate | FileQa.Regenerate | 按原依据另建回答分支，Create / reuse |
 | POST /conversations/{conversationId}/messages，intent=reanalyze | FileQa.Reanalyze | 确认原范围后查证，Create / analyze |
+| POST /conversations/{conversationId}/latest | FileQa.Latest | 原会话中的一个 fileId，另建当前版会话 |
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
 | GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
@@ -30,6 +31,16 @@
 重新生成先用当前身份逐版复核 File，再从原 Run 的受限证据簿取出采纳项，校验版本、归属与原文指纹。新证据保留实际调用、解析修订、原始位置和回溯关系。仅向受控模型发送原问题和换用新标识的最小候选。发布前复查问答资格及新陈述，重复原文按同一位置计量。此操作不启动解析、检索、计算、设备访问或后台任务。
 
 原版仍可访问但依据缺失或失效时返回 409 和 `code: reanalyze`。助手先列出原文件及版本，取消不提交。确认后使用重新分析的独立权限，在原范围内重新查证并核验。当前许可不成立时拒绝派生并清空页面上的受限内容。切换版本需另选资料。
+
+## 另询最新版本
+
+在获准的文件会话中，点击文件旁的“另询最新版本”。浏览器仅提交 requestId 和一个 fileId。助手复核本人原会话和全部选版，经[在线委派](../../iam/authorization/file-qa-online.md#另询最新版本)取得 File 核实的当前版。确认后进入独立会话，保留原临时会话设置。用户在新会话自行提问。重试只返回同一绑定，若已改版则拒绝，不能借此追版。仅在问题中写“最新”不改变指定版。
+
+独立启用 Assistant.FileQa.Latest，在 service / site 的 Operations 加入 FileQa.Latest，授予本人 QaConversation 的 Create / latest、fileId 写入和 conversationId 读取。需要原会话读取、对应 File 权限及[等待装配](file-jobs.md#指定文本等待与恢复)。未入库的获准文件按需处理，不写入企业索引。知识库内的另询仍受所选库约束。
+
+当前版条件与新会话绑定。每次提问、执行器恢复、模型外发、发布和首次交付都须核对该版仍为当前版。若 V4 已被替换，只有仍能确认原版和实际新版均获准时才返回 409 Recheck。请回到原会话，重新选择“另询最新版本”。无权或无法确认时不透露版本。已成功交付的回答按原版权限复核，固定 V4 的会话不受当前指针变化影响。
+
+升级前暂停领取与提交，运行 openFileLaunches 的 migrate，增加来源会话、另询请求唯一约束和回答首次交付标记。未确认发送成功时继续核对当前条件。回退前关闭另询及相关会话访问，保留绑定，避免旧节点忽略新条件。
 
 ## 用型号和关键词查证
 

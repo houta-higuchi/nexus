@@ -19,7 +19,8 @@ internal sealed class FileReadRequest : IFileReadRequest
         if (!ctx.Items.Remove(typeof(FileReadRequest), out var entry) || entry is not JsonElement decision ||
             decision.GetProperty("entry").GetProperty("operation").GetString() != operation ||
             decision.GetProperty("call").GetProperty("fileId").GetGuid() != fileId ||
-            decision.GetProperty("call").GetProperty("versionId").GetGuid() != versionId ||
+            (operation == "FileRead.Current" ? decision.GetProperty("resolvedVersionId") :
+                decision.GetProperty("call").GetProperty("versionId")).GetGuid() != versionId ||
             (operation is "FileRead.Lines" or "FileRead.Download" ? requireCurrent :
                 decision.GetProperty("call").GetProperty("requireCurrent").GetBoolean() != requireCurrent))
             throw new AbpAuthorizationException();

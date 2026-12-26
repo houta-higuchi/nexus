@@ -109,7 +109,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
             caller.Identity is not { Kind: "service", Application: "Assistant", Enabled: true } ||
             caller.Identity.RoleIds is not [var only] || only != roleId ||
             caller.Roles is not [var role] || role.MachineSubjects is not ["service"] ||
-            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f is not ("PreviewLines" or "OriginalDownload"))) ||
+            role.Features.Any(f => f is not ("QaCheck" or "QaContent" or "QaMetadata") && (task || f is not ("QaCurrent" or "PreviewLines" or "OriginalDownload"))) ||
             !await identities.IsDedicatedAsync(roleId, caller.Identity.Id, ct)) return null;
         return (caller.Identity.Id, role);
     }
@@ -199,7 +199,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     {
         if (entry.GetProperty("application").GetString() != "Assistant" ||
             entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read" or "FileQa.Delete" or
-                "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack" or
+                "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack" or
                 "FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter") ||
             await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
             !await roles.IsActiveAsync(actor, ct)) return [];
@@ -253,12 +253,14 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
 
     public async Task<(string Snapshot, JsonElement Subject, JsonElement Service)?> EvaluateAsync(Guid actor, Guid session,
         string presenter, Guid machine, string clientId, Guid roleId, JsonElement source, JsonElement target,
-        JsonElement call, Guid chain, Guid decision, string executor, DateTimeOffset expiresAt, CancellationToken ct)
+        JsonElement call, Guid? resolvedVersionId, Guid chain, Guid decision, string executor, DateTimeOffset expiresAt, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var callId = call.GetProperty("callId").GetGuid();
         var operation = target.GetProperty("operation").GetString()!;
         var issue = chain == decision;
+        if (resolvedVersionId.HasValue != (operation == "FileRead.Current" && !issue) || resolvedVersionId == Guid.Empty)
+            return await FinishAsync("Version");
         if (expiresAt <= now || !issue && !await calls.ConsumeAsync(callId, chain, now, ct))
             return await FinishAsync("Replay");
         var reverse = operation == "FileQa.Issue";
@@ -315,7 +317,7 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
         if (issue && !await calls.IssueAsync(callId, chain, expiresAt, now, ct)) return await FinishAsync("Replay");
         var snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            actor, machine, clientId, source, target, call, rows, service
+            actor, machine, clientId, source, target, call, resolvedVersionId, rows, service
         })));
         await FinishAsync("Allowed");
         return (snapshot, JsonSerializer.SerializeToElement(new { subjectId = actor, kind = "user", assignments = rows }),

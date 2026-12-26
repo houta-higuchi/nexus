@@ -12,6 +12,10 @@
       "name": "读取问答版本信息"
     },
     {
+      "code": "QaCurrent",
+      "name": "核对当前问答版本"
+    },
+    {
       "code": "QaContent",
       "name": "读取问答原文"
     },
@@ -156,6 +160,53 @@
           "purpose": "qa",
           "contributingFeatures": [
             "QaMetadata"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Current",
+      "name": "核对当前问答版本",
+      "operation": "FileRead.Current",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaCurrent",
+      "requiredFeatures": "QaCurrent",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaCurrent"
           ],
           "fieldCeiling": {
             "fileId": {

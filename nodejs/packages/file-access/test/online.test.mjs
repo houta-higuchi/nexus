@@ -138,3 +138,43 @@ test('only a bound online download accepts a complete attachment with a safe nam
     await assert.rejects(download(), { message: 'File unavailable' });
   }
 });
+
+test('Current is online-only, constrained to the original file and never pins an invented version', async () => {
+  let calls = 0;
+  const actual = crypto.randomUUID();
+  const reader = onlineFileReader(config, async () => 'machine', async request => {
+    if (++calls === 1) {
+      const { call, target } = await request.json();
+      assert.equal(target.operation, 'FileRead.Current');
+      assert.deepEqual(call, { callId: call.callId, purpose: 'qa', fileId, requireCurrent: true });
+      return Response.json({ callId: call.callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+        { headers: { 'x-nexus-delegation-proof': 'opaque' } });
+    }
+    assert.equal(request.url, 'https://file.test/internal/file/files/' + fileId + '/qa/current');
+    return Response.json({ fileId, versionId: actual, fileName: 'manual.txt', version: 4, type: 'text/plain' });
+  });
+  assert.equal(await reader.current(session, crypto.randomUUID()), null);
+  assert.equal(calls, 0);
+  assert.equal((await reader.current(session, fileId)).value.versionId, actual);
+  assert.equal(calls, 2);
+});
+
+test('当前版条件绑定每次在线和任务委派，并出现在实际版本路径', async () => {
+  const { workerFileReader } = await import('@nexus/file-access');
+  for (const job of [false, true]) {
+    const read = (job ? workerFileReader : onlineFileReader)(config, async () => 'machine', async request => {
+      if (request.url.startsWith('https://iam.test')) {
+        const { call } = await request.json();
+        assert.equal(call.versionId, versionId);
+        assert.equal(call.requireCurrent, true);
+        return Response.json({ callId: call.callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+          { headers: { 'x-nexus-delegation-proof': 'opaque' } });
+      }
+      assert.equal(request.url, 'https://file.test/internal/file/files/' + fileId + '/versions/' + versionId + '/qa/check?requireCurrent=true');
+      return new Response(null, { status: 204 });
+    });
+    const actor = job ? { taskId: crypto.randomUUID(), callId: crypto.randomUUID(), proof: 'task', selection: session.selection } : session;
+    assert.equal((await read.check({ ...actor, requireCurrent: true }, { fileId, versionId })).value, true);
+    if (job) assert.equal(read.current, undefined);
+  }
+});

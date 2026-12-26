@@ -315,3 +315,13 @@ python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.
 ### 同版原件下载
 
 沿用[指定文本版本问答](#指定文本版本问答)的隔离构建及浏览器环境，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileDownloadBrowserTests`。[下载测试](Gateway/FileDownloadBrowserTests.cs)经真实登录选择 V3，在 V4 发布前后用 Chrome 同源 fetch 检查完整响应，并对照服务直调、File 实际路径与两跳审计。覆盖跨人、替换文件或版本、目标鉴权中断和撤销后再次请求。另见[发布与权限](../../../../../docs/ai/assistant/file-answer.md#原版下载)。
+
+### 并发委派签发
+
+[数据库约束测试](Bootstrap/DatabaseConstraintTests.cs)的 File_qa_concurrent_delegations 使用两个可重复读快照重叠签发。两次签发均应成功，重复调用标识、错链、过期与再次消费均应拒绝。
+
+## 另询最新版本
+
+使用“等待与恢复”的环境，在 aspnet-core 运行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileLatestBrowserTests`。运行 `python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py` 核对清单。
+
+[浏览器测试](Gateway/FileLatestBrowserTests.cs)从 File Admin 选择 V3。发布 V4 后在助手另询，等待真实执行器。保持部分回答未交付，在另一个任务即将请求模型出站许可时发布 V5。通过同源请求核对历史、事件、拒绝响应和未自动读取新版，并测试撤销当前版核验功能和目标响应缺字段。

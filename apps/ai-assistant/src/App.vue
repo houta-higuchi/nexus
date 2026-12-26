@@ -81,13 +81,13 @@ function label(choice: Model) {
   return typeof choice === 'object' ? choice.model : { auto: '自动', fast: '快速', deep: '深度' }[choice];
 }
 
-function reselect() {
+function reselect(reason?: unknown) {
   closeStream?.();
   blocked.value = true;
   editing.value = undefined;
   launchFiles.value = undefined;
   turns.value = [];
-  error.value = '无法确认所选文件或版本，请返回 File Admin 重新选择。';
+  error.value = reason instanceof HttpError && reason.code === 'Recheck' ? reason.message : '无法确认所选文件或版本，请返回 File Admin 重新选择。';
   busy.value = false;
 }
 
@@ -147,7 +147,7 @@ function refresh(delay = 0) {
       watchTurn(view.queued);
     } catch (reason) {
       if (closed) return;
-      if (fileChat.value) return reselect();
+      if (fileChat.value) return reselect(reason);
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) {
         connection.value = '';
         fail(reason);
@@ -213,6 +213,21 @@ function newChat() {
   error.value = '';
   busy.value = false;
   input.value?.focus();
+}
+
+const openingLatest = ref(false);
+async function openLatest(fileId: string) {
+  if (openingLatest.value || blocked.value || !fileActions.value.includes('FileQa.Latest')) return;
+  openingLatest.value = true;
+  try {
+    const result = await request<{ conversationId: string }>(
+      '/api/ai/file-qa/conversations/' + encodeURIComponent(conversationId.value) + '/latest',
+      { fileId, requestId: crypto.randomUUID() });
+    location.assign('?fileConversation=' + encodeURIComponent(result.conversationId));
+  } catch (reason) {
+    openingLatest.value = false;
+    error.value = reason instanceof HttpError ? reason.message : '无法核对资料，请稍后重试。';
+  }
 }
 
 function askLatest(file: LaunchFile) {
@@ -305,7 +320,7 @@ async function load() {
       const path = location.pathname + location.search + location.hash;
       location.replace('/bff/login?returnUrl=' + encodeURIComponent(path));
     } else if (fileChat.value || opening || (params.has('conversation') && reason instanceof HttpError && reason.status === 403)) {
-      reselect();
+      reselect(reason);
     } else {
       blocked.value = true;
       fail(reason);
@@ -557,7 +572,9 @@ onUnmounted(() => closeStream?.());
           <strong>仅选中资料</strong>
           <template v-for="file in launchFiles" :key="file.fileId + file.versionId">
             <span>{{ file.title }} · {{ file.version ? 'V' + file.version : file.versionId }}</span>
-            <button v-if="bases.length && !blocked" type="button" :disabled="busy"
+            <button v-if="fileChat && !blocked && fileActions.includes('FileQa.Latest')" type="button"
+              :disabled="openingLatest" :aria-label="'另询最新版本 ' + file.title" @click="openLatest(file.fileId)">另询最新版本</button>
+            <button v-else-if="demo && bases.length && !blocked" type="button" :disabled="busy"
               :aria-label="'另询' + file.title + '最新版'" @click="askLatest(file)">新会话询问最新版</button>
           </template>
         </div>

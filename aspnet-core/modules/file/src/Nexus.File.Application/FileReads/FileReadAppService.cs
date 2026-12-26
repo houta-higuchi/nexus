@@ -32,6 +32,16 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
     }
 
     [UnitOfWork(true, IsolationLevel.RepeatableRead)]
+    public virtual async Task<FileMetadataDto> CurrentAsync(Guid fileId, CancellationToken ct)
+    {
+        // Resolve again in the same read snapshot as the grants and metadata. A changed pointer cannot use the old decision.
+        var version = await reader.CurrentIdAsync(fileId, ct);
+        await AuthorizeAsync(fileId, version, true, "FileRead.Current",
+            ["fileId", "versionId", "fileName", "version", "type"], ct);
+        return await reader.MetadataAsync(fileId, version, ct);
+    }
+
+    [UnitOfWork(true, IsolationLevel.RepeatableRead)]
     public virtual Task CheckAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct) =>
         AuthorizeAsync(fileId, versionId, requireCurrent, "FileRead.Check", [], ct);
 
@@ -71,7 +81,8 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
         var matches = new HashSet<Guid>();
         var subject = decision.GetProperty("subject");
         var service = decision.GetProperty("service");
-        if (!await grants.ExistsAsync(file, version, false, ct) ||
+        if (current && await reader.CurrentIdAsync(file, ct) != version ||
+            !await grants.ExistsAsync(file, version, false, ct) ||
             !await AllowsAsync(subject, "user") || !await AllowsAsync(service, decision.GetProperty("mode").GetString() == "onBehalfTask" ? "worker" : "online"))
             throw new VersionGrantFailure(404);
         log.LogInformation("File authorized {Purpose} {Operation} {FileId} {VersionId} actor {Actor} machine {Machine} grants {GrantIds} chain {ChainId} decision {DecisionId} call {CallId}",

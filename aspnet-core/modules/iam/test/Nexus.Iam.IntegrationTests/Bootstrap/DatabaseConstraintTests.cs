@@ -1,6 +1,8 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Iam.Applications;
+using Nexus.Iam.Authorization;
 using Nexus.Iam.EntityFrameworkCore;
 using Nexus.Iam.IntegrationTests.Fixtures;
 using Nexus.Iam.Sessions;
@@ -215,6 +217,53 @@ public class DatabaseConstraintTests
             Assert.Null((await sessions.LockAsync(current.Id, default))!.EndedAt);
             Assert.Null((await sessions.LockAsync(other.Id, default))!.EndedAt);
             await check.CompleteAsync();
+        });
+
+    [Fact]
+    public Task File_qa_concurrent_delegations_do_not_conflict_when_removing_the_same_expired_call() =>
+        RunWithDatabaseAsync(async services =>
+        {
+            var units = services.GetRequiredService<IUnitOfWorkManager>();
+            var provider = services.GetRequiredService<IDbContextProvider<IamDbContext>>();
+            var calls = services.GetRequiredService<IFileQaCallRepository>();
+            var now = DateTimeOffset.UtcNow;
+            var expires = now.AddMinutes(1);
+            var expired = Guid.NewGuid();
+            var first = Guid.NewGuid();
+            var second = Guid.NewGuid();
+            var chain = Guid.NewGuid();
+            var other = Guid.NewGuid();
+            using (var seed = units.Begin(isTransactional: true))
+            {
+                Assert.True(await calls.IssueAsync(expired, chain, now, now.AddMinutes(-1), default));
+                await seed.CompleteAsync();
+            }
+
+            // Both requests take their authorization snapshot before either one removes the expired row.
+            var options = new AbpUnitOfWorkOptions { IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead };
+            using (var firstRequest = units.Begin(options, requiresNew: true))
+            {
+                var db = await provider.GetDbContextAsync();
+                Assert.True(await db.Set<FileQaCall>().AnyAsync(x => x.Id == expired));
+                Assert.False(await calls.ConsumeAsync(expired, chain, now, default));
+                using (var otherRequest = units.Begin(options, requiresNew: true))
+                {
+                    Assert.True(await calls.IssueAsync(second, other, expires, now, default));
+                    await otherRequest.CompleteAsync();
+                }
+                Assert.True(await calls.IssueAsync(first, chain, expires, now, default));
+                await firstRequest.CompleteAsync();
+            }
+
+            using var verify = units.Begin(isTransactional: true);
+            var read = await provider.GetDbContextAsync();
+            Assert.False(await read.Set<FileQaCall>().AnyAsync(x => x.Id == expired));
+            Assert.False(await calls.IssueAsync(first, other, expires, now, default));
+            Assert.False(await calls.ConsumeAsync(first, other, now, default));
+            Assert.True(await calls.ConsumeAsync(first, chain, now, default));
+            Assert.False(await calls.ConsumeAsync(first, chain, now, default));
+            Assert.True(await calls.ConsumeAsync(second, other, now, default));
+            await verify.CompleteAsync();
         });
 
     private static async Task RunWithDatabaseAsync(Func<IServiceProvider, Task> inspect)

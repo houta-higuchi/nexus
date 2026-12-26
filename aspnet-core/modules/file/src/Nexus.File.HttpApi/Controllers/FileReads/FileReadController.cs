@@ -25,6 +25,10 @@ public class FileReadController : ControllerBase, IFileReadAppService
     public Task<PreviewLinesDto> LinesAsync(Guid fileId, Guid versionId, [FromBody] LineRangeInput input, CancellationToken ct) =>
         service.LinesAsync(fileId, versionId, input, ct);
 
+    [HttpGet("~/internal/file/files/{fileId:guid}/qa/current")]
+    public Task<FileMetadataDto> CurrentAsync(Guid fileId, CancellationToken ct) =>
+        service.CurrentAsync(fileId, ct);
+
     [HttpPost("check")]
     public async Task CheckAsync(Guid fileId, Guid versionId, [FromQuery] bool requireCurrent, CancellationToken ct)
     {

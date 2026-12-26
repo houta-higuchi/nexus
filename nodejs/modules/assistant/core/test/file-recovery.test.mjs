@@ -134,3 +134,46 @@ test('等待中的会话不能删除，取消后删除会话不会复活原任�
   assert.deepEqual(await jobs.notifications(realm, actor, async () => true), []);
   assert.equal((await jobs.pendingAnswers(realm)).length, 0);
 });
+
+test('另询任务重启后每次只签发绑定当前条件的 V4，首次交付后历史保留 V4', { skip: !db }, async t => {
+  const { site, jobs, ask, realm } = await setup(t);
+  const actor = randomUUID();
+  const prior = await ask(actor);
+  const [source] = (await site.run(actor, prior.runId)).items;
+  const item = { fileId: source.fileId, versionId: randomUUID() };
+  const { conversationId } = await site.latest(actor, prior.conversationId, randomUUID(), item);
+  const question = { requestId: randomUUID(), text: 'E001 上限', intent: 'ask',
+    scope: { mode: 'selectedOnly', files: [item] } };
+  const { runId } = await jobs.wait(realm, actor, conversationId, question,
+    async taskId => ({ taskId, actor, proof: 'protected' }));
+  const restore = openFileJobs(db);
+  t.after(() => restore.close());
+  const message = (await restore.pendingAnswers(realm)).at(-1);
+  await restore.wake(realm, message, {
+    clientId: 'qa', targetRevision: 'r6', admit: async ({ actor, taskId }) => ({ actor, taskId }),
+    async execute({ call, taskId }) {
+      for (const kind of ['Check', 'Metadata', 'Content']) {
+        await call(kind, item, async ({ callId, requireCurrent }) => {
+          const api = 'FileRead.' + kind;
+          assert.equal(requireCurrent, true);
+          const binding = { actorId: actor, clientId: 'qa',
+            target: { application: 'File', api, operation: api, revision: 'r6' },
+            call: { taskId, callId, ...item, purpose: 'qa', requireCurrent } };
+          assert.equal(await jobs.verify(taskId, binding), true);
+          binding.call.requireCurrent = false;
+          assert.equal(await jobs.verify(taskId, binding), false);
+        });
+      }
+      return { segments: [{ kind: 'fact', text: '65℃', evidenceIds: [] }], sources: [] };
+    },
+  });
+  assert.equal((await site.run(actor, runId)).requireCurrent, true);
+  const visible = () => jobs.notifications(realm, actor, async (_, requireCurrent) => !requireCurrent);
+  assert.ok(!(await visible()).some(task => task.runId === runId), '失效的当前版未交付时不提示已完成');
+  await site.delivered(randomUUID(), [runId]);
+  assert.equal((await site.run(actor, runId)).requireCurrent, true);
+  await site.delivered(actor, [runId]);
+  assert.equal((await site.run(actor, runId)).requireCurrent, false);
+  assert.ok((await visible()).some(task => task.runId === runId));
+  assert.equal((await site.run(actor, runId)).items[0].versionId, item.versionId);
+});

@@ -104,6 +104,7 @@ internal sealed class FileQaDelegatedDecision
         string operation;
         string mode;
         bool task;
+        Guid resolved = default;
         try
         {
             body = input ?? await request.ReadFromJsonAsync<JsonElement>(new JsonSerializerOptions { AllowDuplicateProperties = false }, ct);
@@ -112,7 +113,10 @@ internal sealed class FileQaDelegatedDecision
             mode = body.GetProperty("mode").GetString()!;
             task = mode == "onBehalfTask";
             operation = entry.GetProperty("api").GetString()!;
-            if (body.EnumerateObject().Count() != (issue ? 5 : 6) || body.GetProperty("schemaVersion").GetString() != "1.0" ||
+            var current = operation == "FileRead.Current";
+            if (body.EnumerateObject().Count() != (issue ? 5 : current ? 7 : 6) ||
+                current && !issue && (!body.GetProperty("resolvedVersionId").TryGetGuid(out resolved) || resolved == Guid.Empty) ||
+                body.GetProperty("schemaVersion").GetString() != "1.0" ||
                 !task && mode != "delegated" ||
                 !issue && (body.GetProperty("stage").GetString() != "service" ||
                     body.GetProperty("capabilities").GetArrayLength() != 1 ||
@@ -122,11 +126,14 @@ internal sealed class FileQaDelegatedDecision
                     call.GetProperty("purpose").GetString() != "download" ||
                     new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty) :
                 operation == "FileRead.Lines" ? task || !ValidLines(call) :
+                current ? task || call.EnumerateObject().Count() != 4 || call.GetProperty("purpose").GetString() != "qa" ||
+                    call.GetProperty("requireCurrent").ValueKind != JsonValueKind.True ||
+                    new[] { "fileId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty) :
                 operation is not ("FileRead.Check" or "FileRead.Metadata" or "FileRead.Content") ||
                 call.EnumerateObject().Count() != (task ? 6 : 5) ||
                 task && (!call.GetProperty("taskId").TryGetGuid(out var taskId) || taskId == Guid.Empty) ||
                 call.GetProperty("purpose").GetString() != "qa" ||
-                call.GetProperty("requireCurrent").ValueKind != JsonValueKind.False ||
+                call.GetProperty("requireCurrent").ValueKind is not (JsonValueKind.False or JsonValueKind.True) ||
                 new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty)))
                 return Error(http, 400, "Request");
         }
@@ -232,7 +239,7 @@ internal sealed class FileQaDelegatedDecision
                 return Error(http, 403, "Operation");
             using var unit = units.Begin(new AbpUnitOfWorkOptions { IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead });
             var result = await policy.EvaluateAsync(actor, sid, presenter, machine, clientId, role, source, target, call,
-                chain, decision, executor.Key, expiresAt, ct);
+                resolved == Guid.Empty ? null : resolved, chain, decision, executor.Key, expiresAt, ct);
             await unit.CompleteAsync(ct);
             if (result is not { } allowed) return Error(http, 403, "Operation");
             if (expiresAt <= time.GetUtcNow()) return Error(http, 401, "Subject");
@@ -243,6 +250,13 @@ internal sealed class FileQaDelegatedDecision
                     JsonSerializer.Serialize(new { actor, sid, presenter, chain, expiresAt, call }));
                 return Results.Ok(new { callId = call.GetProperty("callId"), chainId, expiresAt });
             }
+            if (operation == "FileRead.Current")
+                return Results.Ok(new
+                {
+                    schemaVersion = "1.0", stage = "service", mode, entry, decisionId = decision.ToString("N"),
+                    snapshot = allowed.Snapshot, subject = allowed.Subject, service = allowed.Service, chainId, call,
+                    resolvedVersionId = resolved
+                });
             return Results.Ok(new
             {
                 schemaVersion = "1.0", stage = "service", mode, entry, decisionId = decision.ToString("N"),

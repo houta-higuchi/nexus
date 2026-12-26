@@ -9,7 +9,7 @@ using Volo.Abp.Domain.Repositories;
 namespace Nexus.File.FileReads;
 
 // Only used after the application service has checked the actual version and purpose.
-public sealed class FileVersionReader : ITransientDependency
+public sealed class FileVersionReader : IFileVersionReader, ITransientDependency
 {
     private readonly VersionManager manager;
     private readonly IRepository<Blob, Guid> blobs;
@@ -24,6 +24,9 @@ public sealed class FileVersionReader : ITransientDependency
         this.storage = storage;
         this.provider = provider;
     }
+
+    public async Task<Guid> CurrentIdAsync(Guid fileId, CancellationToken ct) =>
+        (await manager.RequireFileAsync(fileId, ct)).CurrentVersionId;
 
     public async Task<FileMetadataDto> MetadataAsync(Guid fileId, Guid versionId, CancellationToken ct)
     {

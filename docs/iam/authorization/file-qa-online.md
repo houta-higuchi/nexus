@@ -27,6 +27,14 @@ IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令�
 
 [反向在线委派](../../ai/assistant/file-launch.md)另设 File 到 Assistant 的 launch 绑定。仅限 File.Qa.Launch 到 FileQa.Issue。启动证明绑定 1～10 项互异的文件与版本组合及其顺序。逐跳核对调用实参、当前 File 会话、双方资格和 Assistant 受众，兑换时另验 Assistant 会话和本人范围。
 
+## 另询最新版本
+
+仅在隔离环境显式启用 [FileQa.Latest](../../ai/assistant/file-answer.md#另询最新版本) 与 [FileRead.Current](../../file/authorization/file-qa-online.md#另询最新版本)。在 online 的 Operations 中单列 FileRead.Current，用户和在线服务各自需要 QaCurrent、适用范围和全部元数据字段。任务执行器不授予该项。
+
+Current 使用 FileQa.DelegateQa 签发，call 仅含 callId、purpose=qa、fileId、requireCurrent=true。仅 File 目标复核在请求顶层补充 resolvedVersionId，IAM 将此值纳入决策快照并回显。Check、Metadata、Content 的在线及任务委派均须明确绑定实际版本和 requireCurrent。两跳或任务回查中改动条件无法复用原证明。固定版不要求当前指针一致。
+
+事件与快照并发签发时，仅将过期防重记录的清理移出可重复读授权事务。单独一次删除至多 100 条已过期记录，跳过已加锁的行。有效 60 秒内的记录不删除，过期即使尚未清理也不得消费。签发、审计与按调用链一次性消费仍使用原来的授权事务。
+
 ## 指定版问答
 
 [本人问答](../../ai/assistant/file-answer.md)另需按 FileQa 完整基线独立核对使用者的全局 self 分配、当前目录和清单字段。网关只识别用户 HTTP 操作。service / site 执行器的 Operations 另行列出当前允许的内部操作。Parse、Tool、Retrieve、Expand、Model、Publish 逐项按本次登录主体决策，不得走网关或作为机器任务。Assistant 仅在指定部署启用，File 委派和原有启动不授予上述权限。

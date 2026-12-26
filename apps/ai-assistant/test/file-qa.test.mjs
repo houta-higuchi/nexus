@@ -274,3 +274,32 @@ test('引用下载只按下载操作展示，撤权拒绝后不再保留下载�
   assert.equal(await button.count(), 0);
   assert.ok(await label.isVisible());
 });
+
+test('只为有另询许可的文件提交单个文件 ID，不沿用旧版或知识库', async t => {
+  const page = await open(t, { actions: 'FileQa.Latest' });
+  const button = page.getByRole('button', { name: '另询最新版本' });
+  assert.ok(await button.isVisible());
+  const next = crypto.randomUUID();
+  await page.route('**' + conversation + '/latest', route => route.fulfill({ json: { conversationId: next } }));
+  await page.route('**/api/ai/file-qa/conversations/' + next, route => route.fulfill({ json: {
+    conversationId: next, assistantId: 'manual', temporary: false, mode: 'selectedOnly', turns: [],
+    launchFiles: [{ ...manual, versionId: crypto.randomUUID(), version: 4 }],
+  } }));
+  const [latest] = await Promise.all([page.waitForRequest('**' + conversation + '/latest'), button.click()]);
+  const { requestId, ...body } = latest.postDataJSON();
+  assert.ok(requestId);
+  assert.deepEqual(body, { fileId: source.fileId });
+  await page.getByText('sample.txt · V4').waitFor();
+  assert.equal(await button.count(), 0);
+  await page.goBack();
+  await page.getByText('sample.txt · V3').waitFor();
+});
+
+test('文件换版停止轮询并提示重查，不展示过期回答', async t => {
+  const page = await open(t, { actions: 'FileQa.Latest,FileQa.Ask', turns: [
+    { ...answer, text, scope, state: 'WaitingForTask', stage: 'parse', sequence: '1', segments: [] },
+  ] });
+  await page.route('**' + run, route => route.fulfill({ status: 409, json: { code: 'Recheck', correlationId: 'test' } }));
+  await page.getByText(/请重新查询/).waitFor({ timeout: 6000 });
+  assert.doesNotMatch(await page.locator('body').innerText(), /75℃|正在解析资料/);
+});
