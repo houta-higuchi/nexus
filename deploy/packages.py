@@ -3,15 +3,14 @@ import re
 
 from projects import InventoryError
 
-COMMON = ("ca-certificates", "curl", "gnupg", "restic", "systemd", "ufw", "logrotate")
-ROLES = {"A": "postgresql-client-16", "B": "certbot"}
+COMMON = ("ca-certificates", "curl", "gnupg", "systemd", "ufw", "logrotate")
 DOCKER = (("docker.io", "docker-compose-v2"), ("docker-ce", "docker-compose-plugin"))
 TIME = ("systemd-timesyncd", "chrony")
-PROBE_PACKAGES = (*COMMON, *ROLES.values(), *TIME, *DOCKER[0], *DOCKER[1], "sudo", "iproute2", "openssh-server")
+PROBE_PACKAGES = (*COMMON, "certbot", *TIME, *DOCKER[0], *DOCKER[1], "sudo", "iproute2", "openssh-server")
 
 
 def compare_packages(node: str, installed: dict[str, str]) -> dict[str, dict[str, str]]:
-    if node not in ROLES:
+    if node not in ("A", "B"):
         raise InventoryError("未知安装目标")
     result = {}
 
@@ -24,7 +23,8 @@ def compare_packages(node: str, installed: dict[str, str]) -> dict[str, dict[str
 
     for name in COMMON:
         check(name)
-    check(ROLES[node], "16" if node == "A" else "")
+    if node == "B":
+        check("certbot")
     clocks = [name for name in TIME if name in installed]
     for name in clocks or [TIME[0]]:
         check(name, conflict=len(clocks) > 1)

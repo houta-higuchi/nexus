@@ -13,7 +13,7 @@ if command == "status":
     state = subprocess.check_output(["/usr/bin/systemctl", "is-active", "docker.service"], timeout=5)
     print(json.dumps({"docker": state.decode().strip(), "role": role}))
 elif command == "versions" and role == "nexus-ops":
-    print(subprocess.check_output(["/usr/bin/dpkg-query", "-W", "docker.io", "docker-compose-v2", "restic"],
+    print(subprocess.check_output(["/usr/bin/dpkg-query", "-W", "docker.io", "docker-compose-v2"],
                                   timeout=5).decode().strip())
 else:
     sys.exit(64)

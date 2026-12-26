@@ -53,7 +53,7 @@ python3 -m unittest discover -s deploy/tests -v
 
 `./deploy/nexus check-access` 离线检查本机私有表 docs/platform/cicd/ssh-access.local.md 的地址、端口、用户名、主机指纹格式、密钥路径与文件权限。接受控制台的完整 ED25519 指纹行。不会联网，无法确认远端身份或私钥能否登录。此表和密钥不得提交。仅在目标已获授权且满足工单前置后才运行会建立 SSH 连接的 `./deploy/nexus preflight --access-table`。
 
-首次预检按节点输出冲突端口和软件比对。missing 表示缺包，reuse 表示已装且符合现有版本约束，conflict 阻止继续。只约束 Compose v2 和 PostgreSQL 客户端 16 的主版本，其他包只核对存在性与来源组合。采集程序、服务自启、防火墙规则和授权撤回仍须单独验收。当前 1 GiB 可用内存和 10 GiB 可用磁盘只用于初筛，无法证明全栈容量。
+首次预检按节点输出冲突端口和软件比对。missing 表示缺包，reuse 表示已装且符合现有版本约束，conflict 阻止继续。只约束 Compose v2 的主版本，其他包只核对存在性与来源组合。采集程序、服务自启、防火墙规则和授权撤回仍须单独验收。当前 1 GiB 可用内存和 10 GiB 可用磁盘只用于初筛，无法证明全栈容量。
 
 `./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。支持 Ubuntu 22.04、24.04 和 26.04。当前核对 Ubuntu 官方源或腾讯云 Ubuntu 源的发行签名。缺少 curl、gpgv 或不能核实来源时保留阻塞项。registryPath 标明 Docker Hub 直连或腾讯云备选路径。只在配置腾讯云 Ubuntu 源的主机校验腾讯云镜像源的固定 HAProxy 清单摘要。直连结果仍单独返回，不改 Docker 配置。GHCR 的 401 仅证明认证入口可达。MCR 清单结果独立列出，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
 
@@ -76,7 +76,7 @@ python3 deploy/tests/ssh_pair.py
 
 本地签名与暂存验证依赖 OpenSSL 3。测试使用临时 Ed25519 密钥，检查内容摘要、签名、平台、保留规则与静态归档路径。CLI 打包不会签发正式版本或写入 GHCR。签名清单中静态包 size 是归档字节数，OCI 的 size 是镜像清单字节数。暂存验证逐层检查目录、摘要、大小和平台，不切换生效版本。
 
-签名清单的 config 按六个 Data ID 记录 SHA-256，inventory 为拓扑摘要。migrations 分别保存 iam、file 的 from 和 to 版本。compatibility 保存兼容证据摘要 evidence、恢复点标识 recoveryPoint 和共同更新组件列表 together。生成、签名前和验签后均检查结构。真实凭据、证据来源和发布身份仍需由受信执行端校验。
+签名清单的 config 按六个 Data ID 记录 SHA-256，inventory 为拓扑摘要。migrations 分别保存 iam、file 的 from 和 to 版本。compatibility 保存兼容证据摘要 evidence 和共同更新组件列表 together。历史签名清单兼容旧标识，新清单不再包含该字段。生成、签名前和验签后均检查结构。真实凭据、证据来源和发布身份仍需由受信执行端校验。
 
 在完成 Release 构建后，从仓库根目录运行 `python3 deploy/tests/worker_linux.py`。使用 Docker 和相同摘要的 Linux amd64 运行镜像，在禁用网络的容器中以 1654 身份加载 Worker 发布目录。通过实际依赖注入取得缩略图编码器，检查两个输出尺寸。该项只验证已发布编码器，不连接业务数据库。
 
@@ -95,7 +95,7 @@ python3 deploy/tests/ssh_pair.py
 
 两次均先检查双机。prepare 核对安装计划并在目标机缓存依赖。apply 复核后按 A、B 顺序安装，每台检查服务并重新读回版本后才继续下一台。snapshot 的 before 表示安装前检测，after 表示安装后读回。任一步失败即停，报告节点和阶段。先排查该阶段，再运行同一命令复核，已满足的软件不重装。仅新增软件，不批准升级、降级或删除。安装 Docker 会创建默认网桥与相应的容器网络规则。此命令不启动业务容器，不映射端口。新装 Certbot 暂停续签定时器，不申请证书。安装器仅在新装前创建 /var/lib/nexus-certbot-timer.pending，停用成功后移除。中断重试时只处理由 root 保管的待办目录，已有证书时停止。已安装且兼容的 Docker CE 和 Compose 插件可成对复用，缺一时停止，避免混装发行渠道。
 
-版本见[安装器](bootstrap.py)。两个命令都可追加已下载的 PostgreSQL 16 客户端 deb 路径。执行端与 A 分别校验同一份锁定摘要。省略路径时由执行端从 PostgreSQL 官方源下载。更新锁定版本前核对官方签名索引与包摘要，记录见[变更记录](../docs/platform/cicd/changes/0018-base-packages.md)。依赖包仍需可用的 Ubuntu 索引和缓存。本命令尚不支持全离线安装、采集代理和监测附加文件。
+版本见[安装器](bootstrap.py)。Cloud Dev 不安装备份工具，也不要求电脑接收数据。应用版本回退无法找回已丢失的数据。见[范围调整](../docs/platform/cicd/changes/0022-remove-backup.md)。依赖包仍需可用的 Ubuntu 索引和缓存。本命令尚不支持全离线安装、采集代理和监测附加文件。
 
 ## 在独立工作树进行私有首发
 
@@ -124,7 +124,7 @@ out="$HOME/nexus-private-$(git rev-parse HEAD)"
 NEXUS_SOURCE="$(cat "$out/commit")" ./deploy/nexus cloud launch
 ```
 
-send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 main 增量更新、生产回退与完整备份验收。不要用这个命令覆盖已有版本。
+send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。当前流程尚未承接托管 main 增量更新与生产回退。不要用这个命令覆盖已有版本。
 
 上传、验签导入和启动复核共用接收锁。新接收的归档在版本目录中保留硬链接。首发重试会对照 Git 中的迁移清单，仅空库可启动迁移，记录不完整、版本不同或必要种子表为空时停止。已有成功标记时只复核，不重复启动。执行端有本轮安装权限时，可单独复核签名包、静态目录、运行镜像、迁移及站点健康。使用实际发布的提交。
 

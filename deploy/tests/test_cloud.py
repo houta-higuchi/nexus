@@ -188,3 +188,20 @@ class CloudTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
         with TemporaryDirectory() as tmp, self.assertRaises(FileExistsError):
             initialize(Path(tmp), Path(tmp) / "missing.crt")
+
+    def test_managed_command_preserves_unknown_content(self):
+        from tempfile import TemporaryDirectory
+        from cloud_host import install_command
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nexus-ops"
+            content = (Path(__file__).resolve().parents[1] / "scripts/restricted.py").read_bytes()
+            self.assertNotIn(b"restic", content)
+            path.write_bytes(content.replace(b'"docker-compose-v2"]', b'"docker-compose-v2", "restic"]'))
+            path.chmod(0o755)
+            install_command(path, content)
+            self.assertEqual(content, path.read_bytes())
+            install_command(path, content)
+            path.write_bytes(b"unknown")
+            with self.assertRaises(ValueError):
+                install_command(path, content)
+            self.assertEqual(b"unknown", path.read_bytes())

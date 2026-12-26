@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import ipaddress
 import json
 import os
@@ -67,6 +68,18 @@ def restricted_account(name: str, home: Path) -> None:
             and run("id", "-Gn", name).decode().strip() == name)
 
 
+def install_command(path: Path, content: bytes) -> None:
+    # Upgrade only the exact previously managed version of the forced command.
+    if path.exists() and not path.is_symlink() and path.read_bytes() != content:
+        previous = path.read_bytes()
+        require(hashlib.sha256(previous).hexdigest() == "25119fdc66bb53f8aebd18d8ad1d8f9ce6a343df2b9e76d6452f9dac68cd454c")
+        fixed(path, previous, 0o755)
+        staged = path.with_suffix(".new")
+        fixed(staged, content, 0o755)
+        staged.replace(path)
+    fixed(path, content, 0o755)
+
+
 def setup(node: str, source: str, keys: dict[str, str], command: str) -> None:
     for role, key in keys.items():
         grant(role, source, key)
@@ -77,7 +90,7 @@ def setup(node: str, source: str, keys: dict[str, str], command: str) -> None:
         fixed(ROOT / ".owner", ("nexus-cloud-" + node).encode())
     directory(ROOT, 0o755)
     require((ROOT / ".owner").read_text() == "nexus-cloud-" + node)
-    for name in ("config", "secrets", "certificates", "state", "data", "data-protection", "backups", "releases"):
+    for name in ("config", "secrets", "certificates", "state", "data", "data-protection", "releases"):
         directory(ROOT / name)
     directory(ROOT / "accounts", 0o755)
     for role, key in keys.items():
@@ -85,7 +98,7 @@ def setup(node: str, source: str, keys: dict[str, str], command: str) -> None:
         home = ROOT / "accounts" / name
         directory(home, 0o755)
         directory(home / ".ssh", 0o755)
-        fixed(Path("/usr/local/bin") / name, command.encode(), 0o755)
+        install_command(Path("/usr/local/bin") / name, command.encode())
         restricted_account(name, home)
         file = home / ".ssh/authorized_keys"
         desired = grant(role, source, key)

@@ -50,8 +50,9 @@ class PlanTests(unittest.TestCase):
         plan = json.loads(subprocess.check_output([CLI, "plan"]))
         a, b = plan["nodes"]["A"], plan["nodes"]["B"]
         for node in [a, b]:
-            self.assertTrue({"docker-engine", "compose-v2", "restic", "host-collector"} <= set(node["software"]))
-        self.assertIn("postgresql-client-16", a["software"])
+            self.assertTrue({"docker-engine", "compose-v2", "host-collector"} <= set(node["software"]))
+            self.assertNotIn("backups", node["volumes"])
+            self.assertFalse({"restic", "postgresql-client-16"} & set(node["software"]))
         self.assertIn("certbot", b["software"])
         self.assertTrue({"postgres", "redis", "nacos", "signoz-postgres", "keeper", "clickhouse",
                          "signoz-migrate", "signoz", "haproxy", "collector"} <= set(a["services"]))

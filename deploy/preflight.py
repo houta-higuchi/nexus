@@ -39,7 +39,7 @@ if [ "$(id -u)" = 0 ] || sudo -n -l /usr/bin/apt-get >/dev/null 2>&1; then echo 
 disk=/
 for dir in /opt /opt/nexus /opt/nexus/data; do if [ -d "$dir" ]; then disk=$dir; fi; done
 df -Pm "$disk" | awk 'END {print "freeMB=" $4}'
-for dir in / /opt /var /var/lib /var/lib/docker /var/lib/containerd /opt/nexus /opt/nexus/backups /opt/nexus/data; do
+for dir in / /opt /var /var/lib /var/lib/docker /var/lib/containerd /opt/nexus /opt/nexus/data; do
   if [ -d "$dir" ]; then df -Pm "$dir" | awk -v d="$dir" 'END {print "mount=" d " " $6 " " $4}'; fi
 done
 if { [ ! -e /opt/nexus ] && [ ! -L /opt/nexus ]; } || { [ -d /opt/nexus ] && [ ! -L /opt/nexus ] && [ -r /opt/nexus ] &&

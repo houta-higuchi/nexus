@@ -121,7 +121,7 @@ def installation(config: dict[str, Any]) -> dict[str, Any]:
     order = startup_order(config["services"])
     for node, profile in NODES.items():
         services: dict[str, Any] = {}
-        volumes = {"config", "secrets", "certificates", "backups", "state"}
+        volumes = {"config", "secrets", "certificates", "state"}
         for name, spec in SERVICES.items():
             entry = config["services"][name]
             if entry["node"] != node:
