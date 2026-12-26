@@ -61,10 +61,15 @@ internal sealed class FileQaDelegatedDecision
         var launch = call.GetProperty("launch");
         if (launch.EnumerateObject().Count() != 3 || launch.GetProperty("requestId").GetGuid() == Guid.Empty ||
             launch.GetProperty("assistantId").GetString() is not { Length: > 0 and <= 128 } ||
-            launch.GetProperty("items").GetArrayLength() != 1) return false;
-        var item = launch.GetProperty("items")[0];
-        return item.EnumerateObject().Count() == 2 && item.GetProperty("fileId").GetGuid() != Guid.Empty &&
-            item.GetProperty("versionId").GetGuid() != Guid.Empty;
+            launch.GetProperty("items").GetArrayLength() is < 1 or > 10) return false;
+        var seen = new HashSet<(Guid, Guid)>();
+        foreach (var item in launch.GetProperty("items").EnumerateArray())
+        {
+            if (item.EnumerateObject().Count() != 2 || !item.GetProperty("fileId").TryGetGuid(out var file) ||
+                !item.GetProperty("versionId").TryGetGuid(out var version) || file == Guid.Empty || version == Guid.Empty ||
+                !seen.Add((file, version))) return false;
+        }
+        return true;
     }
 
     public Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, JsonElement body) =>

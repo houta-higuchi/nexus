@@ -84,17 +84,20 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
     public virtual async Task<LaunchReceiptDto> LaunchAsync(FileSelectionInput input, CancellationToken ct)
     {
         var (site, eligibility) = request.Selection(null, "File.Qa.Launch", input);
-        if (input.Items is not [var item] || item.Selection is not ("current" or "fixed"))
-            throw new VersionGrantFailure(400);
+        var versions = input.Versions().Select(item => item.VersionId).ToArray();
         using (var unit = UnitOfWorkManager.Begin(isTransactional: false))
         {
             var scope = site.GetProperty("subject").GetProperty("assignments").EnumerateArray()
                 .Select(a => (a.GetProperty("roleId").GetGuid(), a.GetProperty("organizationId").Deserialize<Guid?>())).ToHashSet();
             var assignments = eligibility.GetProperty("assignments").EnumerateArray().Select(Assignment)
                 .Where(a => scope.Contains((a.RoleId, a.OrganizationId))).ToArray();
-            var rows = await grants.ChoicesAsync(item.FileId, assignments, ct);
-            if (!rows.Any(v => v.File == item.FileId && v.Version == item.VersionId &&
-                (item.Selection == "fixed" || v.Current))) throw new VersionGrantFailure(404);
+            var rows = await grants.ChoicesAsync(null, assignments, ct, versions);
+            // A duplicate marked current must still match the current pointer in this snapshot.
+            foreach (var item in input.Items)
+            {
+                if (!rows.Any(v => v.File == item.FileId && v.Version == item.VersionId &&
+                    (item.Selection == "fixed" || v.Current))) throw new VersionGrantFailure(404);
+            }
             await unit.CompleteAsync(ct);
         }
         return await launcher.IssueAsync(input, ct);

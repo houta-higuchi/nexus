@@ -10,4 +10,20 @@ public sealed class FileSelectionInput
 
     public required Guid RequestId { get { return requestId; } init { requestId = value; } }
     public required FileChoiceInput[] Items { get { return items; } init { items = value; } }
+
+    public FileChoiceInput[] Versions()
+    {
+        if (Items is not { Length: > 0 }) throw new VersionGrantFailure(400);
+        var seen = new HashSet<(Guid, Guid)>();
+        var result = new List<FileChoiceInput>();
+        foreach (var item in Items)
+        {
+            if (item == null || item.FileId == Guid.Empty || item.VersionId == Guid.Empty ||
+                item.Selection is not ("current" or "fixed")) throw new VersionGrantFailure(400);
+            if (!seen.Add((item.FileId, item.VersionId))) continue;
+            if (result.Count == 10) throw new VersionGrantFailure(400);
+            result.Add(item);
+        }
+        return result.ToArray();
+    }
 }

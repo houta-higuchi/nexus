@@ -232,7 +232,12 @@ NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests
 
 ```sh
 python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
-NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileSelectionTests|FullyQualifiedName~FileLaunchBrowserTests'
+NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileSelectionTests|FullyQualifiedName~FileLaunchBrowserTests|FullyQualifiedName~FileMultipleLaunchBrowserTests'
 ```
 
 [选择投影](Gateway/FileSelectionTests.cs)验证网关预判、服务直调和许可可见性。[真实浏览器链路](Gateway/FileLaunchBrowserTests.cs)使用临时独立数据库、Redis、磁盘与回环站点，验证 V3 跳转期间发布 V4、历史版、小屏、双标签和撤权。不接入企业资料。
+
+
+### 多文件与同文件多版本
+
+[多选浏览器用例](Gateway/FileMultipleLaunchBrowserTests.cs)使用同一组隔离服务和登录流程，按 V3、V2、另八份 TXT 的顺序验证 10 项范围。文件列表提交已见当前版，版本详情提交固定版。在 HTTP 边界检查重复项、过时当前版、数量越界、参数冲突、证明签发后换版或夹带额外来源。移动到回收站后复验原会话及未兑换链接。正式提问由工单 10 的问答测试覆盖。

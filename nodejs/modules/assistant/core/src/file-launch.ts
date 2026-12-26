@@ -15,8 +15,9 @@ export function isFileLaunch(body: unknown): body is Launch {
   const data = body as Launch;
   return Boolean(data && Object.keys(data).length === 3 && fileUuid(data.requestId) &&
     typeof data.assistantId === 'string' && data.assistantId.trim() && Array.isArray(data.items) &&
-    data.items.length === 1 && data.items.every(x => x && Object.keys(x).length === 2 &&
-      fileUuid(x.fileId) && fileUuid(x.versionId)));
+    data.items.length >= 1 && data.items.length <= 10 &&
+    data.items.every(x => x && Object.keys(x).length === 2 && fileUuid(x.fileId) && fileUuid(x.versionId)) &&
+    new Set(data.items.map(x => x.fileId + '/' + x.versionId)).size === data.items.length);
 }
 
 // One restricted binding is also the empty conversation. Personal routes never query this table.
