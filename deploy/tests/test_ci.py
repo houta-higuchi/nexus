@@ -197,3 +197,88 @@ class GateTests(unittest.TestCase):
                         redirect_stderr(StringIO()), redirect_stdout(StringIO()):
                     self.assertEqual(1 if error else 0, ci.main())
                 self.assertEqual("deliver=true\n" if delivered else "", output.read_text())
+
+    def test_staging_result_distinguishes_confirmation_failure_and_skip(self):
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("\n  staging-result:\n", workflow)
+        header, jobs = workflow.split("\njobs:\n")
+        verify, jobs = jobs.split("\n  deploy:\n")
+        deploy, report = jobs.split("\n  staging-result:\n")
+        self.assertNotIn("concurrency:", header)
+        self.assertIn("github.ref == 'refs/heads/staging' && github.sha || github.event.pull_request.number || github.ref", verify)
+        self.assertIn("cancel-in-progress: true", verify)
+        self.assertIn("queue: max", deploy)
+        self.assertIn("needs: [verify, deploy]", report)
+        self.assertIn("always()", report)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/staging'", report)
+        self.assertIn("permissions: {}", report)
+        self.assertNotIn("secrets.", report)
+        self.assertNotIn("uses:", report)
+        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "confirmed_sha=$SOURCE"'))
+        shell = textwrap.dedent(report.split("run: |\n")[1])
+        sha = "a" * 40
+        defaults = dict(VERIFY="success", DELIVERY_EXPECTED="true", DEPLOY="success",
+                        CONFIRMED_SHA=sha, REVISION="current")
+        cases = [
+            ("部署成功", "notice", {}),
+            ("版本未确认", "error", dict(CONFIRMED_SHA="b"*40)),
+            ("部署失败", "error", dict(DEPLOY="failure", CONFIRMED_SHA="")),
+            ("部署未执行", "error", dict(DEPLOY="skipped", CONFIRMED_SHA="")),
+            ("验证或打包失败", "error", dict(VERIFY="failure", DEPLOY="skipped")),
+            ("跳过部署", "notice", dict(DELIVERY_EXPECTED="", DEPLOY="skipped")),
+            ("已取消", "notice", dict(VERIFY="cancelled", DEPLOY="skipped")),
+            ("已有更新代码", "notice", dict(REVISION="superseded", CONFIRMED_SHA="")),
+        ]
+        for message, level, overrides in cases:
+            with self.subTest(message=message), TemporaryDirectory() as tmp:
+                summary = Path(tmp) / "summary"
+                env = dict(defaults, GITHUB_SHA=sha, GITHUB_STEP_SUMMARY=str(summary),
+                           GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="test/project",
+                           GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", PRIVATE_KEY="confidential")
+                env.update(overrides)
+                proc = subprocess.run(["bash", "-eu", "-c", shell], env=env, text=True, capture_output=True)
+                self.assertEqual(level == "error", proc.returncode != 0, proc.stderr)
+                self.assertIn("::" + level + "::", proc.stdout)
+                self.assertIn(message, proc.stdout)
+                text = summary.read_text()
+                self.assertIn(message, text)
+                self.assertIn(sha, text)
+                self.assertIn("https://github.com/test/project/actions/runs/42/attempts/2", text)
+                self.assertNotIn("confidential", text + proc.stdout + proc.stderr)
+
+    def test_serial_deployment_rechecks_head_before_downloading_or_signing(self):
+        import json
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        deploy = workflow.split("\n  deploy:\n")[1].split("\n  staging-result:")[0]
+        self.assertEqual(3, deploy.count("if: steps.revision.outputs.state == 'current'"))
+        script = textwrap.dedent(deploy.split("run: |\n", 1)[1].split("      - name:", 1)[0])
+        fake_api = """gh() {
+          case "$2" in
+            */git/ref/heads/staging) echo "$HEAD_SHA" ;;
+            */compare/*) echo "$COMPARE" ;;
+            *) return 1 ;;
+          esac
+        }
+"""
+        sha = "a" * 40
+        for head, files, expected in [
+            (sha, [], "current"),
+            ("b"*40, [{"filename":"guide.md"}], "current"),
+            ("b"*40, [{"filename":"app.cs"}], "superseded"),
+            ("b"*40, [{"filename":"guide.md", "previous_filename":"app.cs"}], "superseded"),
+            ("b"*40, [], None),
+            ("invalid", [], None),
+        ]:
+            with self.subTest(head=head, files=files), TemporaryDirectory() as tmp:
+                output = Path(tmp) / "output"
+                env = dict(GITHUB_REPOSITORY="org/project", GITHUB_SHA=sha, GITHUB_OUTPUT=str(output),
+                           HEAD_SHA=head, COMPARE=json.dumps({"status":"ahead", "files":files}))
+                proc = subprocess.run(["bash", "-eu", "-c", fake_api + script], env=env,
+                                      text=True, capture_output=True)
+                self.assertEqual(expected is not None, proc.returncode == 0, proc.stderr)
+                if expected:
+                    self.assertEqual("state=" + expected, output.read_text().strip())
