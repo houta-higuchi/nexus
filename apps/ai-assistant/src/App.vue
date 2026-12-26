@@ -349,6 +349,13 @@ async function submit(data: object) {
   return result;
 }
 
+function evidenceUnavailable() {
+  reselect();
+  question.value = '';
+  scope.value = { mode: 'auto' };
+  error.value = '暂时无法核验原依据，请刷新会话或重新选择获准资料后重新分析。';
+}
+
 function describeScope(source: Scope) {
   if (source.mode === 'auto') return '自动范围（仅重新执行获准的只读查询）';
   if (source.mode === 'knowledgeBases') {
@@ -371,10 +378,9 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
     await submit({ intent, parentMessageId: turn.outputMessageId });
     refresh();
   } catch (reason) {
-    fail(reason);
-    if (intent === 'regenerate' && reason instanceof HttpError && reason.status === 403) {
-      error.value = '无法确认原依据的访问权限，请重新选择获准资料后重新分析。';
-    }
+    if (reason instanceof HttpError && ([401, 403, 404].includes(reason.status) || reason.status >= 500)) {
+      evidenceUnavailable();
+    } else fail(reason);
   }
 }
 
@@ -525,7 +531,7 @@ onUnmounted(() => {
             <div class="reply" :class="{ running: turn.state === 'Running' }">
               <span v-for="(segment, index) in turn.segments" :key="index" data-segment :class="{ claim: segment.kind }">
                 <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<CitationButton
-                  v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" />
+                  v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" @unavailable="evidenceUnavailable" />
               </span>
             </div>
             <template v-if="demo && turn.state === 'Completed' && turn.outputMessageId">

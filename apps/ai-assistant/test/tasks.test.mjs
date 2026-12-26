@@ -116,6 +116,7 @@ test('从同版引用打开第 32 页和两种原图，文字可核验，OCR 显
     await citation.click();
     const reader = page.getByRole('dialog', { name: '核验原文' });
     await reader.locator('mark').waitFor();
+    assert.deepEqual(await reader.boundingBox(), { x: 0, y: 0, width: 375, height: 800 });
     assert.match(await reader.textContent(), new RegExp(name + '.*v3.*' + (i ? '原图.*OCR' : '第 32 页.*原文')));
     assert.equal(await reader.locator('mark').textContent(), i ? 'E001 75.5 kPa' : 'E001 上限为 75℃。');
     const image = reader.getByRole('img');
@@ -154,6 +155,7 @@ test('从合成 File 答复打开 Excel 和 CSV 原行，过期与缺失公式�
     assert.deepEqual(data.locator, locator);
     const reader = page.getByRole('dialog', { name: '核验原文' });
     await reader.locator('mark').waitFor();
+    assert.deepEqual(await reader.boundingBox(), { x: 0, y: 0, width: 375, height: 800 });
     assert.ok((await reader.textContent()).includes(versionId + ' · ' + locator.label));
     assert.match(await reader.locator('mark').textContent(), expected);
     await reader.getByRole('button', { name: '关闭' }).click();
@@ -195,6 +197,7 @@ test('从结构化文档回答打开同版段落、表格、幻灯片对象及�
     assert.deepEqual(data.locator, locator);
     const reader = page.getByRole('dialog', { name: '核验原文' });
     await reader.locator('mark').waitFor();
+    assert.deepEqual(await reader.boundingBox(), { x: 0, y: 0, width: 375, height: 800 });
     assert.ok((await reader.textContent()).includes(versionId + ' · ' + locator.label));
     assert.equal(await reader.locator('mark').textContent(), excerpt);
     await reader.getByRole('button', { name: '关闭' }).click();
@@ -226,7 +229,7 @@ test('T16 仅选 V3，断开 SSE、重启 Worker 并发布 V4 后，仍只交付
   skip: (!process.env.NEXUS_PAGE_READER || !process.env.ASSISTANT_TEST_DB) && '需要本地解析进程与隔离 PostgreSQL',
   timeout: 180000,
 }, async t => {
-  const { start, home, page, backend } = await host(t, 'milestone');
+  const { start, context, home, page, backend } = await host(t, 'milestone');
   const url = path => home + 'api/ai/' + path;
   async function get(path) {
     const response = await page.request.get(url(path));
@@ -388,9 +391,23 @@ test('T16 仅选 V3，断开 SSE、重启 Worker 并发布 V4 后，仍只交付
   await page.getByLabel('图文手册 v3').check();
   await page.getByRole('button', { name: '询问 AI' }).click();
   await page.getByRole('region', { name: '仅选中资料' }).getByText('图文手册 · v3').waitFor();
+  // 另一页在已发布 V4 后重新核验，撤权时仍停在 V3 的原文上。
+  const other = await context.newPage();
+  await other.goto(home + '?conversation=' + conversation + '&branch=' + runId);
+  const cite = other.getByRole('button', { name: '核验引用 1' });
+  await cite.click();
+  const original = other.getByRole('dialog', { name: '核验原文' });
+  await original.getByText(/图文手册.*v3.*第 32 页/).waitFor();
+  assert.deepEqual(await original.boundingBox(), { x: 0, y: 0, width: 375, height: 800 });
+  await original.getByLabel('引用区域').waitFor();
   const blocked = await ask('E001 上限是多少？');
   await step(backend, 'revoke');
   await step(worker, 'revoke');
+  await original.getByRole('button', { name: '关闭' }).click();
+  await cite.click();
+  await other.getByRole('alert').filter({ hasText: '无法核验' }).waitFor();
+  assert.doesNotMatch(await other.locator('body').textContent(), /75℃|80℃|图文手册|事故原因|下载/);
+  assert.equal(await other.getByRole('img').count(), 0);
   assert.deepEqual(await step(worker, 'scan'), { reads: [], sent: [] });
   for (const target of [path, path + '/events', path + '/evidence/' + evidenceId, 'conversations/' + conversation,
     'runs/' + blocked, 'runs/' + blocked + '/events']) {
