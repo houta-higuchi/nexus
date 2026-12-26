@@ -220,15 +220,20 @@ public sealed class IndexReadTests
         }
     }
 
-    private static async Task ClosedAsync(HttpResponseMessage response, int expected)
+    internal static async Task ClosedAsync(HttpResponseMessage response, int expected)
     {
         Assert.Equal(expected, (int)response.StatusCode);
         Assert.Null(response.Content.Headers.ContentDisposition);
         Assert.Null(response.Headers.Location);
+        Assert.Null(response.Content.Headers.ContentLocation);
+        Assert.False(response.Headers.Contains("Link"));
+        Assert.False(response.Headers.Contains("Refresh"));
+        Assert.False(response.Headers.Contains("X-Accel-Redirect"));
         var text = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("manual", text);
         Assert.DoesNotContain("sample.txt", text);
         Assert.DoesNotContain("/download", text);
+        Assert.DoesNotContain("://", text);
         if (text.Length != 0)
         {
             var body = JsonSerializer.Deserialize<JsonElement>(text);

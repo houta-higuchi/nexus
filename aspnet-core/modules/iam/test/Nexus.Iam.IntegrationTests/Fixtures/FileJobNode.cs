@@ -14,6 +14,7 @@ internal sealed class FileJobNode : HttpMessageHandler
     internal int Checks;
     internal int Reads;
     internal Func<HttpRequestMessage, Task>? BeforeRead;
+    internal Func<HttpResponseMessage, Task>? CheckRead;
     internal Action<HttpRequestMessage>? BeforeIssue;
     internal Action<HttpRequestMessage>? BeforeVerify;
     internal Action<JsonNode>? ChangeVerification;
@@ -104,6 +105,8 @@ internal sealed class FileJobNode : HttpMessageHandler
                 if (BeforeRead != null) await BeforeRead(request);
             }
             using var response = await client.SendAsync(request, timeout.Token);
+            if (url.Host == "api.file.example.org" && request.Headers.Contains("X-Nexus-Task-Id") && CheckRead != null)
+                await CheckRead(response);
             Statuses.Add((int)response.StatusCode);
             if (response.Headers.TryGetValues("X-Nexus-Task-Proof", out var values)) Relation = values.Single();
             var headers = response.Headers.Concat(response.Content.Headers).ToDictionary(x => x.Key, x => string.Join(", ", x.Value));

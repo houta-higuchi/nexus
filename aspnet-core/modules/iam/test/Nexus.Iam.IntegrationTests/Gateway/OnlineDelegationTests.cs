@@ -404,7 +404,7 @@ public sealed class OnlineDelegationTests
         return token;
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient api, string endpoint, string executor,
+    internal static async Task<HttpResponseMessage> SendAsync(HttpClient api, string endpoint, string executor,
         string machine, string upstream, object body)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://iam.example.org/authorization/v1/file-qa-" + endpoint);
