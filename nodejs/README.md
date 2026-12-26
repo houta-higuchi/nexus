@@ -275,3 +275,7 @@ pnpm --filter @nexus/model-probe test
 ### 隔离来源事件
 
 在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/knowledge-core typecheck`。独立的 [RabbitMQ 消费任务](../docs/ai/knowledge/design.md#隔离来源事件消费)默认关闭。使用[联调入口](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#file-来源事件与增量消费)启动专用数据库及真实 IAM、File，不连接共享消息环境。
+
+### 单文件问答启动
+
+[可信启动](../docs/ai/assistant/file-launch.md)在 @nexus/assistant-core 使用 PostgreSQL 16 独立绑定，在 @nexus/ai-api 的可选 fileLaunches 装配中调用 IAM 和 File。执行 `pnpm --filter @nexus/ai-api build` 后，以独立空库设置 ASSISTANT_TEST_DB 并运行 `node --test services/ai-api/test/file-launch.test.mjs`。未设置该环境变量时跳过持久绑定测试。

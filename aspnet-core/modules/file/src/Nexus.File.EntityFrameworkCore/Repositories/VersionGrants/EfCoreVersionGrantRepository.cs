@@ -14,6 +14,30 @@ public sealed class EfCoreVersionGrantRepository : IVersionGrantRepository, ITra
         this.databases = databases;
     }
 
+    public async Task<List<VersionChoice>> ChoicesAsync(Guid? file, GrantAssignment[] assignments, CancellationToken ct)
+    {
+        if (assignments.Length == 0) return [];
+        var db = await databases.GetDbContextAsync();
+        var active = db.Set<VersionGrant>().Where(g => g.Purpose == "qa" && g.Principal == "user" && g.RevokedAt == null);
+        var permitted = active.Where(g => false);
+        foreach (var group in assignments.GroupBy(a => a.OrganizationId))
+        {
+            var organization = group.Key;
+            var roles = group.Select(a => a.RoleId).Distinct().ToArray();
+            permitted = permitted.Concat(active.Where(g => g.OrganizationId == organization && roles.Contains(g.RoleId)));
+        }
+        // Resolve the current pointer and the complete set of active sources in one read snapshot.
+        return await (from f in db.Files
+                      join v in db.FileVersions on f.Id equals v.FileId
+                      join g in permitted on f.Id equals g.FileId
+                      where (file == null ? f.CurrentVersionId == v.Id : f.Id == file) &&
+                            (g.VersionScope == "wholeFile" && g.VersionId == null ||
+                             g.VersionScope == "fixed" && g.VersionId == v.Id)
+                      orderby f.Id, v.VersionNumber descending, g.Id
+                      select new VersionChoice(f.Id, v.Id, f.Name, v.VersionNumber, v.ContentType,
+                          f.CurrentVersionId == v.Id, g.Id)).ToListAsync(ct);
+    }
+
     public async Task<bool> ExistsAsync(Guid file, Guid? version, bool write, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();

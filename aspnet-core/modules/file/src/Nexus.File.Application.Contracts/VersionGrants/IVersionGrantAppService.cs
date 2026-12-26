@@ -4,6 +4,9 @@ namespace Nexus.File.VersionGrants;
 
 public interface IVersionGrantAppService : IApplicationService
 {
+    Task<LaunchReceiptDto> LaunchAsync(FileSelectionInput input, CancellationToken ct);
+    Task<FileChoicesDto> CurrentAsync(string? cursor, CancellationToken ct);
+    Task<FileChoicesDto> VersionsAsync(Guid fileId, string? cursor, CancellationToken ct);
     Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct);
     Task GrantServiceAsync(Guid fileId, ServiceGrantInput input, CancellationToken ct);
     Task RevokeServiceAsync(Guid fileId, Guid grantId, CancellationToken ct);

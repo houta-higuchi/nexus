@@ -34,7 +34,7 @@ export type Turn = {
   model: Model; scope: Scope; text: string; state: Task['state']; stage?: Task['stage']; reason?: Task['reason']; retryable?: boolean; additions?: string[];
   sequence: string; segments: Segment[];
 };
-export type LaunchFile = { fileId: string; versionId: string; title: string };
+export type LaunchFile = { version?: number; fileId: string; versionId: string; title: string };
 export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
 export class HttpError extends Error {

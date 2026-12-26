@@ -12,6 +12,7 @@ namespace Nexus.Iam.HttpApi.Authorization;
 
 internal sealed class FileQaDecision
 {
+    private readonly IFileQaDelegationPolicy assistant;
     private readonly FileQaDelegatedDecision delegated;
     private readonly FileQaMachineDecision index;
     private readonly AdminSession session;
@@ -20,9 +21,10 @@ internal sealed class FileQaDecision
     private readonly ICorrelationIdProvider correlations;
     private readonly IConfiguration settings;
 
-    public FileQaDecision(FileQaDelegatedDecision delegated, AdminSession session, IFileVersionPolicy policy, IUnitOfWorkManager units,
+    public FileQaDecision(IFileQaDelegationPolicy assistant, FileQaDelegatedDecision delegated, AdminSession session, IFileVersionPolicy policy, IUnitOfWorkManager units,
         ICorrelationIdProvider correlations, IConfiguration settings, FileQaMachineDecision index)
     {
+        this.assistant = assistant;
         this.delegated = delegated;
         this.index = index;
         this.session = session;
@@ -30,6 +32,60 @@ internal sealed class FileQaDecision
         this.units = units;
         this.correlations = correlations;
         this.settings = settings;
+    }
+
+    internal async Task<IResult> AssistantAsync(HttpContext http, IConfigurationSection executor, JsonElement body, bool gateway)
+    {
+        IResult Fail(int status, string code) =>
+            Results.Json(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }, statusCode: status);
+        var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
+        var stage = gateway ? "gateway" : "service";
+        var ct = http.RequestAborted;
+        try
+        {
+            var input = gateway ? body : body.GetProperty("entry");
+            var api = input.GetProperty("api").GetString();
+            var revision = input.GetProperty("revision").GetString();
+            if (executor["Application"] != "Assistant" || executor["Stage"] != stage ||
+                (gateway ? executor["UserHttp"] != "true" || executor["FileQaProfile"] != null :
+                    executor["FileQaProfile"] != "site" ||
+                    !executor.GetSection("Operations").GetChildren().Any(a => a.Value == api)) ||
+                executor["ClientId"] != null || executor["TaskApi"] != null || executor["Delegation"] != null ||
+                http.Request.Headers.Keys.Any(h => h.StartsWith("X-Nexus-Task-", StringComparison.OrdinalIgnoreCase)) ||
+                http.Request.Headers.ContainsKey("X-Nexus-Upstream-Proof") ||
+                http.Request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
+                proof.Count != 1 || body.GetProperty("mode").GetString() != "user" || api != input.GetProperty("operation").GetString() ||
+                body.EnumerateObject().Count() != (gateway ? 8 : 5) || api is not ("FileQa.Redeem" or "FileQa.Read"))
+                return Fail(403, "Operation");
+            var status = await session.AuthenticateAsync(http, "Bearer " + proof[0], "Assistant");
+            if (status != 200) return status == 503 ? Fail(503, "Unavailable") : Fail(401, "Subject");
+            var actor = Guid.Parse(http.User.FindFirst(AbpClaimTypes.UserId)!.Value);
+            var decisionId = Guid.NewGuid().ToString("N");
+            var entry = JsonSerializer.SerializeToElement(new { application = "Assistant", api, operation = api, revision });
+            using var unit = units.Begin(new AbpUnitOfWorkOptions { IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead });
+            var allowed = await assistant.SiteAsync(actor, entry, decisionId, executor.Key, stage, ct);
+            await unit.CompleteAsync(ct);
+            if (allowed is not { } result) return Fail(403, "Operation");
+            var snapshot = result.Snapshot;
+            if (gateway) return Results.Ok(new
+            {
+                schemaVersion = "1.0", stage, api, operation = api, revision, decisionId, snapshot, plans = Array.Empty<object>()
+            });
+            return Results.Ok(new
+            {
+                schemaVersion = "1.0", stage, entry, mode = "user", decisionId, snapshot,
+                subject = new { kind = "user", subjectId = actor, assignments = result.Rows }
+            });
+        }
+        catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
+        {
+            return Fail(409, "Revision");
+        }
+        catch (Exception ex) when (ex is DbException or HttpRequestException or JsonException or TimeoutException
+            or OperationCanceledException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return Fail(503, "Unavailable");
+        }
     }
 
     public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection? executor)
@@ -69,12 +125,16 @@ internal sealed class FileQaDecision
             if (taskData) return await index.TaskAsync(http, executor, body);
             if (executor["FileQaProfile"] == "machine")
                 return await index.DecideAsync(http, executor, body);
+            if (executor["Application"] == "Assistant") return await AssistantAsync(http, executor, body, false);
             if (executor["FileQaProfile"] != "site" || executor["Application"] != "File" || executor["ClientId"] != null ||
                 body.GetProperty("mode").GetString() != "user" || request.Headers.ContainsKey("X-Nexus-Upstream-Proof") ||
                 request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Task-Proof") ||
                 request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
                 !executor.GetSection("Operations").GetChildren().Any(x => x.Value == api) ||
-                api is not ("File.VersionGrant.GrantService" or "File.VersionGrant.RevokeService" or "File.VersionGrant.GrantAll" or "File.VersionGrant.RevokeAll" or "File.VersionGrant.Sources" or
+                executor.GetSection("Operations").GetChildren().Any(x =>
+                    api.StartsWith("File.Qa.", StringComparison.Ordinal) != (x.Value?.StartsWith("File.Qa.", StringComparison.Ordinal) == true)) ||
+                api is not ("File.Qa.Current" or "File.Qa.Versions" or "File.Qa.Launch" or
+                    "File.VersionGrant.GrantService" or "File.VersionGrant.RevokeService" or "File.VersionGrant.GrantAll" or "File.VersionGrant.RevokeAll" or "File.VersionGrant.Sources" or
                     "File.VersionGrant.Remaining"))
                 return Error(403, "Operation");
             if (api is "File.VersionGrant.GrantAll" or "File.VersionGrant.GrantService")

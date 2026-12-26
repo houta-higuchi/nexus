@@ -10,6 +10,7 @@
     <EmbeddedResource Include="../../../../../docs/ai/assistant/file-qa.json" LogicalName="Assistant.FileQa" />
     <EmbeddedResource Include="../../../../../docs/ai/assistant/file-jobs.json" LogicalName="Assistant.FileJobs" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-grants.json" LogicalName="File.FileGrants" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-selection.json" LogicalName="File.Selection" />
     <ProjectReference Include="../../../../framework/src/Nexus.Application/Nexus.Application.csproj" />
     <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
     <ProjectReference Include="../Nexus.Iam.Domain/Nexus.Iam.Domain.csproj" />

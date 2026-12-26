@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using Nexus.File.FileReads;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.Application.Services;
@@ -11,6 +13,7 @@ namespace Nexus.File.VersionGrants;
 
 public class VersionGrantAppService : ApplicationService, IVersionGrantAppService
 {
+    private readonly IFileLauncher launcher;
     private readonly IVersionGrantRepository grants;
     private readonly IVersionGrantRequest request;
     private readonly IConfiguration settings;
@@ -19,9 +22,10 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
     private readonly ILogger<VersionGrantAppService> log;
     private readonly ICorrelationIdProvider correlations;
 
-    public VersionGrantAppService(IVersionGrantRepository grants, IVersionGrantRequest request, IConfiguration settings,
+    public VersionGrantAppService(IFileLauncher launcher, IVersionGrantRepository grants, IVersionGrantRequest request, IConfiguration settings,
         IGuidGenerator ids, IClock clock, ILogger<VersionGrantAppService> log, ICorrelationIdProvider correlations)
     {
+        this.launcher = launcher;
         this.grants = grants;
         this.request = request;
         this.settings = settings;
@@ -74,6 +78,57 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
             (decision.TryGetProperty("entry", out var api) ? api : decision).GetProperty("operation").GetString(),
             (decision.TryGetProperty("subject", out var subject) ? subject : decision).GetProperty("subjectId").GetGuid(), file, version,
             purpose, grantId, decision.GetProperty("decisionId").GetString(), correlations.Get());
+    }
+
+    [UnitOfWork(IsDisabled = true)]
+    public virtual async Task<LaunchReceiptDto> LaunchAsync(FileSelectionInput input, CancellationToken ct)
+    {
+        var (site, eligibility) = request.Selection(null, "File.Qa.Launch", input);
+        if (input.Items is not [var item] || item.Selection is not ("current" or "fixed"))
+            throw new VersionGrantFailure(400);
+        using (var unit = UnitOfWorkManager.Begin(isTransactional: false))
+        {
+            var scope = site.GetProperty("subject").GetProperty("assignments").EnumerateArray()
+                .Select(a => (a.GetProperty("roleId").GetGuid(), a.GetProperty("organizationId").Deserialize<Guid?>())).ToHashSet();
+            var assignments = eligibility.GetProperty("assignments").EnumerateArray().Select(Assignment)
+                .Where(a => scope.Contains((a.RoleId, a.OrganizationId))).ToArray();
+            var rows = await grants.ChoicesAsync(item.FileId, assignments, ct);
+            if (!rows.Any(v => v.File == item.FileId && v.Version == item.VersionId &&
+                (item.Selection == "fixed" || v.Current))) throw new VersionGrantFailure(404);
+            await unit.CompleteAsync(ct);
+        }
+        return await launcher.IssueAsync(input, ct);
+    }
+
+    public virtual Task<FileChoicesDto> CurrentAsync(string? cursor, CancellationToken ct) =>
+        ChoicesAsync(null, cursor, ct);
+
+    public virtual Task<FileChoicesDto> VersionsAsync(Guid fileId, string? cursor, CancellationToken ct) =>
+        ChoicesAsync(fileId, cursor, ct);
+
+    private async Task<FileChoicesDto> ChoicesAsync(Guid? file, string? cursor, CancellationToken ct)
+    {
+        var operation = file.HasValue ? "File.Qa.Versions" : "File.Qa.Current";
+        var (site, eligibility) = request.Selection(file, operation, cursor);
+        var subject = site.GetProperty("subject");
+        var scope = subject.GetProperty("assignments").EnumerateArray().Where(a =>
+                a.GetProperty("previewOperations").EnumerateArray().Any(v => v.GetString() == "File.Qa.Launch"))
+            .Select(a => (a.GetProperty("roleId").GetGuid(), a.GetProperty("organizationId").Deserialize<Guid?>())).ToHashSet();
+        var assignments = eligibility.GetProperty("assignments").EnumerateArray().Select(Assignment)
+            .Where(a => scope.Contains((a.RoleId, a.OrganizationId))).ToArray();
+        var rows = await grants.ChoicesAsync(file, assignments, ct);
+        var visible = rows.DistinctBy(row => (row.File, row.Version)).ToArray();
+        var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            actor = subject.GetProperty("subjectId"), entry = site.GetProperty("entry"), file, rows
+        })));
+        const int limit = 50;
+        var offset = 0;
+        if (cursor != null && (!int.TryParse(cursor.Split('.')[0], out offset) || offset <= 0 || offset >= visible.Length ||
+            offset % limit != 0 || cursor != $"{offset}.{revision}")) throw new VersionGrantFailure(409);
+        var items = visible.Skip(offset).Take(limit).Select(v =>
+            new FileMetadataDto(v.File, v.Version, v.Name, v.Number, v.Type)).ToArray();
+        return new FileChoicesDto(items, visible.Length > offset + limit ? $"{offset + limit}.{revision}" : null);
     }
 
     public virtual async Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct)

@@ -40,6 +40,7 @@ const scopeChoice = computed<Scope | 'all' | 'custom'>({
 });
 const launchFiles = ref<LaunchFile[]>();
 const blocked = ref(false);
+const fileChat = ref(false);
 const pinned = computed<Scope | undefined>(() => launchFiles.value && ({
   mode: 'selectedOnly',
   files: launchFiles.value.map(({ fileId, versionId }) => ({ fileId, versionId })),
@@ -221,6 +222,32 @@ async function load() {
     const user = await request<{ username: string; demo?: boolean }>('/bff/user');
     username.value = user.username;
     demo.value = user.demo === true;
+    if (!demo.value && (opening || params.has('fileConversation'))) {
+      fileChat.value = true;
+      let id = params.get('fileConversation');
+      if (opening) {
+        history.replaceState(null, '', location.pathname);
+        const created = await request<{ conversationId: string }>('/api/ai/file-qa/launches/redeem', {
+          requestId: creating, launchId,
+        });
+        id = created.conversationId;
+      }
+      if (!id || !/^[a-f0-9-]{36}$/.test(id)) return reselect();
+      const view = await request<{
+        conversationId: string; assistantId: string; temporary: boolean; mode: 'selectedOnly';
+        launchFiles: { fileId: string; versionId: string; version: number; fileName: string }[];
+      }>('/api/ai/file-qa/conversations/' + encodeURIComponent(id));
+      if (view.conversationId !== id || view.mode !== 'selectedOnly' || view.launchFiles.length !== 1 ||
+        !view.launchFiles.every(f => f.fileName && f.fileId && f.versionId && Number.isInteger(f.version) && f.version > 0))
+        return reselect();
+      history.replaceState(null, '', '?fileConversation=' + id);
+      launchFiles.value = view.launchFiles.map(f => ({ ...f, title: f.fileName }));
+      conversationId.value = id;
+      assistantId.value = view.assistantId;
+      temporary.value = view.temporary;
+      busy.value = false;
+      return;
+    }
     assistants.value = await request('/api/ai/assistants');
     assistantId.value = assistants.value[0]?.assistantId ?? '';
     let id = params.get('conversation');
@@ -261,7 +288,7 @@ async function load() {
     if (!username.value && reason instanceof HttpError && reason.status === 401) {
       const path = location.pathname + location.search + location.hash;
       location.replace('/bff/login?returnUrl=' + encodeURIComponent(path));
-    } else if (opening || (params.has('conversation') && reason instanceof HttpError && reason.status === 403)) {
+    } else if (fileChat.value || opening || (params.has('conversation') && reason instanceof HttpError && reason.status === 403)) {
       reselect();
     } else {
       blocked.value = true;
@@ -371,7 +398,7 @@ onUnmounted(() => closeStream?.());
       </div>
       <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
       <ConversationLibrary v-if="demo" :current="conversationId" @removed="newChat" />
-      <section>
+      <section v-if="!fileChat">
         <label>选择助手
           <select v-model="assistantId" :disabled="!!conversationId || busy" @change="skill = ''; model = 'auto'; scope = { mode: 'auto' }">
             <option v-for="item in assistants" :key="item.assistantId" :value="item.assistantId">{{ item.name }}</option>
@@ -419,7 +446,7 @@ onUnmounted(() => closeStream?.());
     </aside>
     <main>
       <header>
-        {{ temporary ? '临时会话' : '个人会话' }}
+        {{ temporary ? '临时会话' : fileChat ? '文件问答' : '个人会话' }}
         <select v-if="leaves.length > 1" aria-label="会话分支" :value="selected" :disabled="busy"
           @change="selectBranch(leaves[($event.target as HTMLSelectElement).selectedIndex])">
           <option v-for="(leaf, index) in leaves" :key="leaf.runId" :value="leaf.runId">
@@ -455,7 +482,11 @@ onUnmounted(() => closeStream?.());
             <small v-if="turn.state === 'Cancelled'">任务已停止</small>
           </div>
         </article>
-        <div v-else-if="!blocked" class="welcome">
+        <div v-else-if="fileChat && !blocked && !busy" class="welcome">
+          <h1>已确认所选资料</h1>
+          <p>此会话仅使用下方版本，提问功能尚未开放。</p>
+        </div>
+        <div v-else-if="!blocked && !fileChat" class="welcome">
           <svg viewBox="0 0 158 88" width="158" aria-hidden="true" fill="none">
             <path d="M3 76C33 82 67 65 53 57C35 49 39 85 89 49" stroke="#71b5a1" stroke-width="2" stroke-dasharray="4 4"/>
             <path d="m65 36 74-30-22 65-17-21-10 14-2-18Z" fill="#3aa487"/>
@@ -474,8 +505,8 @@ onUnmounted(() => closeStream?.());
         <small v-if="connection">{{ connection }}</small>
         <div v-if="launchFiles" class="selection" role="region" aria-label="仅选中资料">
           <strong>仅选中资料</strong>
-          <template v-for="file in launchFiles" :key="file.fileId">
-            <span>{{ file.title }} · {{ file.versionId }}</span>
+          <template v-for="file in launchFiles" :key="file.fileId + file.versionId">
+            <span>{{ file.title }} · {{ file.version ? 'V' + file.version : file.versionId }}</span>
             <button v-if="bases.length && !blocked" type="button" :disabled="busy"
               :aria-label="'另询' + file.title + '最新版'" @click="askLatest(file)">新会话询问最新版</button>
           </template>
@@ -489,7 +520,7 @@ onUnmounted(() => closeStream?.());
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
-        <div v-if="!blocked" class="composer">
+        <div v-if="!blocked && !fileChat" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
           <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>

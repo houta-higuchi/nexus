@@ -1,0 +1,245 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "SelectCurrent",
+      "name": "选择当前版本"
+    },
+    {
+      "code": "SelectVersions",
+      "name": "选择历史版本"
+    },
+    {
+      "code": "LaunchAssistant",
+      "name": "启动文件问答"
+    }
+  ],
+  "resources": [
+    {
+      "code": "QaChoice",
+      "name": "问答选版",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "version",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "type",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "selection",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "expiresAt",
+          "type": "instant",
+          "classification": "controlled"
+        }
+      ],
+      "organizationField": "organizationId"
+    }
+  ],
+  "apis": [
+    {
+      "code": "File.Qa.Current",
+      "name": "选择当前版本",
+      "operation": "File.Qa.Current",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "SelectCurrent",
+      "linkedFeatures": "SelectCurrent",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/qa/files"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaChoice",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "SelectCurrent"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          },
+          "previewOperations": [
+            "File.Qa.Launch"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "File.Qa.Versions",
+      "name": "选择历史版本",
+      "operation": "File.Qa.Versions",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "SelectVersions",
+      "linkedFeatures": "SelectVersions",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/qa/versions",
+          "parameterTypes": {
+            "fileId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaChoice",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "SelectVersions"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          },
+          "previewOperations": [
+            "File.Qa.Launch"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "File.Qa.Launch",
+      "name": "启动文件问答",
+      "operation": "File.Qa.Launch",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "LaunchAssistant",
+      "linkedFeatures": "LaunchAssistant",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/assistant-launches"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaChoice",
+          "action": "Create",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "LaunchAssistant"
+          ],
+          "fieldCeiling": {
+            "selection": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "fileId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "versionId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "launchId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

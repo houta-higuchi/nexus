@@ -20,7 +20,7 @@ using GatewayHost = Nexus.WebGateway.WebGateway;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
 
-internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientFactory
+internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientFactory
 {
     private readonly BrowserFixture site = new BrowserFixture();
     private readonly TestEnvironment gateway = new TestEnvironment();
@@ -121,7 +121,9 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
         var release = Credential("publish");
         var precheck = Credential("gateway");
         var executor = Credential("service");
-        await site.StartAsync(includeApi: true, seedReader: false);
+        var files = module == "FileQa";
+        if (files) PrepareFileGateway();
+        await site.StartAsync(includeApi: true, seedReader: false, includeFile: files);
         admin = await site.NewContextAsync();
         await AuthenticateAsync(admin, "admin", site.Settings["AdminPassword"]!);
         await AdminAsync("applications", "POST", new { code = application, name = application, home, enabled = true });
@@ -135,17 +137,19 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
         using var publisher = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(authority) };
         publisher.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", release);
         var history = application == "Assistant" && module == "History";
-        var manifestPath = history
+        var manifestPath = files ? Path.Combine(AppContext.BaseDirectory, "TestData", "file-qa.json") : history
             ? Path.Combine(AppContext.BaseDirectory, "TestData", "assistant-history.json")
             : Path.Combine(root, "docs", "ai", "assistant", application + ".json");
         var manifest = JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(manifestPath));
+        if (files) manifest = Enabled(manifest, "0", "FileQa.Read", "FileQa.Redeem", "FileQa.Issue");
         var catalog = $"applications/{application}/modules/{module}/manifest";
         (await publisher.PutAsJsonAsync("authorization/v1/" + catalog, manifest)).EnsureSuccessStatusCode();
         var active = await AdminAsync(catalog);
         Assert.True(JsonElement.DeepEquals(manifest, active.GetProperty("manifest")));
         Assert.Empty(active.GetProperty("overrides").EnumerateObject());
         var revision = active.GetProperty("revision").GetString()!;
-        var permissions = new[] { "IAM.Access", application + ".Access" };
+        var permissions = files ? new[] { "IAM.Access", "File.Access", "Assistant.Access" }
+            : new[] { "IAM.Access", application + ".Access" };
         await AdminAsync("roles", "POST", new { name = "Member", permissions });
         if (application == "AiAdmin")
         {
@@ -176,7 +180,7 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
             await AdminAsync("users/" + id + "/roles", "PUT", new { roles = new[] { assigned } });
         }
         string? database = null;
-        if (history)
+        if (history || files)
         {
             await gateway.StartPostgreSqlAsync();
             var db = new NpgsqlConnectionStringBuilder(gateway.Settings["ConnectionStrings:Default"]);
@@ -185,10 +189,13 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
                 UserName = db.Username, Password = db.Password
             }.Uri.AbsoluteUri;
         }
+        var launch = files ? await PrepareLaunchAsync(role.GetProperty("id").GetGuid()) : null;
+        if (files) revision = "r2";
         service = await StartServiceAsync(new
         {
-            application, module, database, issuer = site.Settings["Issuer"], authority, credential = executor, revision
+            application, module, database, issuer = site.Settings["Issuer"], authority, credential = executor, revision, launch
         });
+        if (files) await StartFileAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Site"] = application, ["Issuer"] = site.Settings["Issuer"],
@@ -330,6 +337,8 @@ internal sealed class AiBrowserFixture : IAsyncDisposable, IForwarderHttpClientF
     public async ValueTask DisposeAsync()
     {
         await using var browser = site;
+        if (fileEnvironment != null) await fileEnvironment.DisposeAsync();
+        storage?.Delete(true);
         await using var app = gateway;
         using var process = node;
         if (process is { HasExited: false })
