@@ -33,6 +33,8 @@ const assistant = computed(() => assistants.value.find(item => item.assistantId 
 const skill = ref('');
 const model = ref<Model>('auto');
 const scope = ref<Scope>({ mode: 'auto' });
+// 用户先选资料、模型或技能再打字时，跨端刷新也要保留这次选择。分支继承的设置不算草稿。
+const changedOptions = ref(false);
 const invalidModel = computed(() => !assistant.value?.models.some(item =>
   typeof item === 'object' && typeof model.value === 'object' ? item.model === model.value.model : item === model.value));
 const invalidSkill = computed(() => scope.value.mode === 'auto' && !!skill.value &&
@@ -45,6 +47,7 @@ const selectedBases = computed({
     return ids.every(id => bases.value.some(base => base.id === id)) ? ids : [];
   },
   set: (ids: string[]) => {
+    changedOptions.value = true;
     const latestFileId = scope.value.mode === 'knowledgeBases' ? scope.value.latestFileId : undefined;
     scope.value = { mode: 'knowledgeBases', knowledgeBaseIds: ids, latestFileId };
   },
@@ -57,6 +60,7 @@ const scopeChoice = computed<Scope | 'all' | 'custom'>({
     return bases.value.length && selectedBases.value.length === bases.value.length ? 'all' : 'custom';
   },
   set(choice) {
+    changedOptions.value = true;
     if (choice === 'all') selectedBases.value = bases.value.map(item => item.id);
     else if (choice === 'custom') selectedBases.value = [];
     else scope.value = choice;
@@ -86,6 +90,7 @@ const activeId = computed(() => current.value?.state === 'Running' || waiting.va
 const { selected, editing, leaves, visible, branchFor, locate, select } = useBranches(turns, conversationId);
 const activeElsewhere = computed(() => !!activeId.value && visible.value.at(-1)?.runId !== activeId.value);
 const question = ref('');
+const hasDraft = computed(() => !!question.value || !!editing.value || changedOptions.value);
 const connection = ref('');
 const busy = ref(true);
 const error = ref('');
@@ -211,7 +216,7 @@ function refresh(delay = 0) {
         launchFiles.value = view.launchFiles;
       }
       const previous = current.value?.runId;
-      const draftPath = question.value || editing.value ? visible.value : undefined;
+      const draftPath = hasDraft.value ? visible.value : undefined;
       turns.value = view.turns;
       if (draftPath) {
         const path = visible.value;
@@ -288,6 +293,7 @@ function watchTurn(queued = 0) {
 
 function selectBranch(turn?: Turn, anchor?: string) {
   select(turn, anchor);
+  changedOptions.value = false;
   question.value = '';
   error.value = '';
   scope.value = pinned.value ?? turn?.scope ?? { mode: 'auto' };
@@ -298,7 +304,7 @@ function selectBranch(turn?: Turn, anchor?: string) {
 
 function returnToActive() {
   if (!activeElsewhere.value) return;
-  if ((question.value || editing.value) && !window.confirm('放弃当前草稿并回到运行分支？')) return;
+  if (hasDraft.value && !window.confirm('放弃当前草稿并回到运行分支？')) return;
   selectBranch(current.value);
 }
 
@@ -318,6 +324,7 @@ function newChat() {
   blocked.value = false;
   conversationId.value = '';
   select();
+  changedOptions.value = false;
   scope.value = { mode: 'auto' };
   closeStream?.();
   creating = crypto.randomUUID();
@@ -338,6 +345,7 @@ function chooseAssistant(id: string) {
   if (assistantId.value === id || (busy.value && !activeId.value)) return;
   if (!assistants.value.some(item => item.assistantId === id)) return;
   if (conversationId.value || blocked.value) newChat();
+  changedOptions.value = false;
   assistantId.value = id;
   remember('choice.' + userId, id);
   error.value = '';
@@ -473,6 +481,7 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
   error.value = '';
   try {
     await submit({ intent, parentMessageId: turn.outputMessageId });
+    changedOptions.value = false;
     readFrom();
     refresh();
   } catch (reason) {
@@ -601,13 +610,13 @@ onUnmounted(() => {
           </select>
         </label>
         <label>模型模式
-          <select v-model="model" :disabled="busy">
+          <select v-model="model" :disabled="busy" @change="changedOptions = true">
             <option v-if="invalidModel" disabled :value="model">请重新选择模型</option>
             <option v-for="choice in assistant?.models" :key="label(choice)" :value="choice">{{ label(choice) }}</option>
           </select>
         </label>
         <label v-if="!blocked && !launchFiles && scope.mode === 'auto' && (assistant?.skills?.length || invalidSkill)">本轮技能
-          <select v-model="skill" :disabled="busy">
+          <select v-model="skill" :disabled="busy" @change="changedOptions = true">
             <option v-if="invalidSkill" disabled :value="skill">请重新选择技能</option>
             <option value="">不指定</option>
             <option v-for="item in assistant?.skills" :key="item.name" :value="item.name">
@@ -717,7 +726,7 @@ onUnmounted(() => {
         </div>
         <div v-if="scope.mode === 'knowledgeBases' && scope.latestFileId" class="selection">
           <strong>仅查询 {{ scope.latestFileId }} 最新版</strong>
-          <button type="button" :disabled="busy" @click="scope = { mode: 'auto' }">取消最新版选择</button>
+          <button type="button" :disabled="busy" @click="scopeChoice = { mode: 'auto' }">取消最新版选择</button>
         </div>
         <button v-if="activeElsewhere" type="button" @click="returnToActive">回到运行分支</button>
         <RunControls v-else-if="demo && !blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
