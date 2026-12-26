@@ -203,3 +203,48 @@ test('手机中文选词和回车换行均不提交，连点发送仍只有一�
   assert.deepEqual(await page.locator('.question').allTextContents(), ['怎样准备会议\n谁负责记录？']);
   assert.deepEqual(writes, ['怎样准备会议\n谁负责记录？']);
 });
+
+test('前台复核后新会话的模型、已有会话的技能被撤销时须重新选择', async t => {
+  const { login } = await openAssistant(t, 'default');
+  const page = await login();
+  let fast = true;
+  let skill = true;
+  await page.route('**/api/ai/assistants', async route => {
+    const response = await route.fetch();
+    const assistants = await response.json();
+    for (const item of assistants) {
+      if (!fast) item.models = ['auto'];
+      item.skills = skill ? [{ name: 'fault-check', version: 1, description: '检查故障' }] : [];
+    }
+    await route.fulfill({ response, json: assistants });
+  });
+  await page.reload();
+  async function restore() {
+    for (const hidden of [true, false]) await page.evaluate(hidden => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await question(page).waitFor();
+    assert.ok(await button(page, '发送').isDisabled());
+    assert.match(await page.getByRole('alert').innerText(), /重新选择/);
+  }
+  await question(page).fill('新的草稿');
+  await button(page, '打开菜单').tap();
+  await page.getByLabel('模型模式').selectOption('fast');
+  fast = false;
+  await restore();
+  await button(page, '打开菜单').tap();
+  await page.getByLabel('模型模式').selectOption('auto');
+  await button(page, '关闭菜单').tap();
+  await ask(page, '新的草稿');
+  await question(page).fill('已有会话追问');
+  await button(page, '打开菜单').tap();
+  await page.getByLabel('本轮技能').selectOption('fault-check');
+  skill = false;
+  await restore();
+  await button(page, '打开菜单').tap();
+  await page.getByLabel('本轮技能').selectOption({ label: '不指定' });
+  await button(page, '关闭菜单').tap();
+  assert.ok(await button(page, '发送').isEnabled());
+  assert.equal(await question(page).inputValue(), '已有会话追问');
+});

@@ -103,3 +103,36 @@ test('切后台后重读身份和授权快照，断流续订不重复提问和�
   assert.equal(writes.filter(path => path.endsWith('/messages')).length, 1);
   assert.equal(writes.filter(path => path.endsWith('/commands')).length, 0);
 });
+
+test('手动回看中间消息，切后台、旋转及回答完成后保持阅读位置', async t => {
+  const { login, backend } = await openAssistant(t);
+  const page = await login({ height: 520 });
+  for (const text of ['第一条会议', '正在回看的会议', '另一份计划', '等待最后的计划']) {
+    await input(page).fill(text);
+    await send(page).click();
+    await page.getByText(text, { exact: true }).waitFor();
+    if (!text.startsWith('等待')) await send(page).waitFor();
+  }
+  await page.getByText('正在回答', { exact: true }).waitFor();
+  const message = page.getByText('正在回看的会议', { exact: true });
+  await message.evaluate(el => el.scrollIntoView({ block: 'start' }));
+  async function position() {
+    return message.evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      resolve(el.contains(document.elementFromPoint(x + width / 2, y + height / 2)) ? y : null);
+    }))));
+  }
+  const before = await position();
+  assert.notEqual(before, null);
+  await visibility(page, true);
+  await message.waitFor({ state: 'hidden' });
+  await visibility(page, false);
+  assert.equal(await position(), before);
+  await page.setViewportSize({ width: 844, height: 390 });
+  assert.notEqual(await position(), null);
+  await page.setViewportSize({ width: 375, height: 520 });
+  assert.equal(await position(), before);
+  backend.send('继续');
+  await send(page).waitFor();
+  assert.equal(await position(), before);
+});

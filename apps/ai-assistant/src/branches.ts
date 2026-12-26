@@ -8,7 +8,9 @@ export function useBranches(turns: Ref<Turn[]>, conversationId: Ref<string>) {
   const editing = ref<Turn>();
   const leaves = computed(() => {
     const parents = new Set(turns.value.map(turn => turn.parentMessageId));
-    return turns.value.filter(turn => !turn.outputMessageId || !parents.has(turn.outputMessageId));
+    // 跨端追问会让草稿所在的末条消息变成祖先，保留它作为可选的分支终点。
+    return turns.value.filter(turn => turn.runId === selected.value ||
+      !turn.outputMessageId || !parents.has(turn.outputMessageId));
   });
   function pathTo(turn?: Turn) {
     const path: Turn[] = [];

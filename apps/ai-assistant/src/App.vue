@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Button as VanButton } from 'vant';
 import 'vant/es/button/style';
 import { useViewport } from './stores/viewport';
+import { useReadingPosition } from './composables/readingPosition';
 import { preference, remember, themes } from './composables/preferences';
 import SourcePicker from './views/mobile/SourcePicker.vue';
 import MobileNavigation from './views/mobile/Navigation.vue';
@@ -15,7 +16,7 @@ import AnswerBody from './components/AnswerBody.vue';
 import RunProgress from './RunProgress.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
-import { HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
+import { HttpError, isAccessDenied, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const viewport = useViewport();
 const suspended = ref(false);
@@ -32,6 +33,10 @@ const assistant = computed(() => assistants.value.find(item => item.assistantId 
 const skill = ref('');
 const model = ref<Model>('auto');
 const scope = ref<Scope>({ mode: 'auto' });
+const invalidModel = computed(() => !assistant.value?.models.some(item =>
+  typeof item === 'object' && typeof model.value === 'object' ? item.model === model.value.model : item === model.value));
+const invalidSkill = computed(() => scope.value.mode === 'auto' && !!skill.value &&
+  !assistant.value?.skills?.some(item => item.name === skill.value));
 const bases = computed(() => assistant.value?.knowledgeBases ?? []);
 const selectedBases = computed({
   get() {
@@ -79,11 +84,14 @@ const current = computed(() => turns.value.at(-1));
 const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
 const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
 const { selected, editing, leaves, visible, branchFor, locate, select } = useBranches(turns, conversationId);
+const activeElsewhere = computed(() => !!activeId.value && visible.value.at(-1)?.runId !== activeId.value);
 const question = ref('');
 const connection = ref('');
 const busy = ref(true);
 const error = ref('');
-const feed = ref<HTMLElement>();
+const canSend = computed(() => !!question.value.trim() && !busy.value && !blocked.value && !!assistant.value &&
+  !emptyScope.value && !invalidModel.value && !invalidSkill.value);
+const { readFrom, rememberPosition, restorePosition, following } = useReadingPosition();
 const input = ref<HTMLTextAreaElement>();
 const drawer = ref(false);
 const scheme = matchMedia('(prefers-color-scheme: dark)');
@@ -121,7 +129,7 @@ function reselect() {
 
 function sourceUnavailable(reason: unknown) {
   return (launchFiles.value || scope.value.mode !== 'auto') && reason instanceof HttpError &&
-    ([400, 401, 403, 404].includes(reason.status) || reason.status >= 500);
+    (reason.status === 400 || isAccessDenied(reason) || reason.status >= 500);
 }
 
 function fail(reason: unknown) {
@@ -133,7 +141,7 @@ function fail(reason: unknown) {
     if (!launched) error.value = '无法确认当前资料范围，请刷新后重新选择获准资料。';
     return;
   }
-  if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) turns.value = [];
+  if (isAccessDenied(reason)) turns.value = [];
   error.value = reason instanceof HttpError ? reason.message : '连接中断，请刷新页面查看最新进度。';
   busy.value = false;
 }
@@ -141,12 +149,12 @@ function fail(reason: unknown) {
 function sync() {
   const turn = turns.value.at(-1);
   busy.value = !!activeId.value;
-  nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
+  void nextTick(restorePosition);
   if (turn?.state === 'Failed' && !turn.reason) error.value = '回答未完成，请尝试缩小问题范围。';
 }
 
 function commandError(reason: unknown) {
-  if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) {
+  if (isAccessDenied(reason)) {
     closeStream?.();
     fail(reason);
     return;
@@ -203,11 +211,25 @@ function refresh(delay = 0) {
         launchFiles.value = view.launchFiles;
       }
       const previous = current.value?.runId;
+      const draftPath = question.value || editing.value ? visible.value : undefined;
       turns.value = view.turns;
-      if (current.value && current.value.runId !== previous) {
-        const draft = question.value;
-        selectBranch(current.value);
-        question.value = draft;
+      if (draftPath) {
+        const path = visible.value;
+        if (path.length !== draftPath.length || draftPath.some((turn, index) =>
+          path[index].runId !== turn.runId || path[index].inputMessageId !== turn.inputMessageId ||
+          path[index].parentMessageId !== turn.parentMessageId)) {
+          reselect();
+          error.value = '草稿对应的消息已不可用，请重新选择会话。';
+          return;
+        }
+        if (editing.value) editing.value = path.find(turn => turn.runId === editing.value?.runId);
+      } else if (current.value && current.value.runId !== previous) {
+        if (following()) selectBranch(current.value);
+        else {
+          // 阅读旧消息时仍显示同一分支的新追问，不跳到末尾或其他分支。
+          const descendant = branchFor(selected.value);
+          if (descendant) selected.value = descendant.runId;
+        }
       }
       if (view.rejected) error.value = '此会话有 ' + view.rejected + ' 条排队追问未能启动。';
       watchTurn(view.queued);
@@ -218,7 +240,7 @@ function refresh(delay = 0) {
         connection.value = '';
         return fail(reason);
       }
-      if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) {
+      if (isAccessDenied(reason)) {
         if (suspended.value) return location.replace('/');
         connection.value = '';
         fail(reason);
@@ -253,7 +275,7 @@ function watchTurn(queued = 0) {
       if (turn.state === 'Running') sync();
       else refresh();
     }, reason => {
-      if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) commandError(reason);
+      if (isAccessDenied(reason)) commandError(reason);
       else refresh(250);
     });
   } else if (waiting.value) {
@@ -271,7 +293,13 @@ function selectBranch(turn?: Turn, anchor?: string) {
   scope.value = pinned.value ?? turn?.scope ?? { mode: 'auto' };
   skill.value = '';
   model.value = turn?.model ?? 'auto';
-  nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
+  readFrom(anchor);
+}
+
+function returnToActive() {
+  if (!activeElsewhere.value) return;
+  if ((question.value || editing.value) && !window.confirm('放弃当前草稿并回到运行分支？')) return;
+  selectBranch(current.value);
 }
 
 function edit(turn: Turn) {
@@ -381,7 +409,6 @@ async function load() {
         await nextTick();
         const message = document.getElementById('message-' + branch);
         message?.focus({ preventScroll: true });
-        message?.scrollIntoView({ block: 'start' });
       }
     } else busy.value = false;
   } catch (reason) {
@@ -446,9 +473,10 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
   error.value = '';
   try {
     await submit({ intent, parentMessageId: turn.outputMessageId });
+    readFrom();
     refresh();
   } catch (reason) {
-    if (reason instanceof HttpError && ([401, 403, 404].includes(reason.status) || reason.status >= 500)) {
+    if (reason instanceof HttpError && (isAccessDenied(reason) || reason.status >= 500)) {
       evidenceUnavailable();
     } else fail(reason);
   }
@@ -462,7 +490,7 @@ function enter(event: KeyboardEvent) {
 
 async function send() {
   const text = question.value.trim();
-  if (!text || emptyScope.value || !assistant.value || busy.value || blocked.value) return;
+  if (!canSend.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -519,11 +547,6 @@ async function logout() {
   }
 }
 
-watch(() => [viewport.width, viewport.height], () => {
-  const branch = new URLSearchParams(location.search).get('branch');
-  if (branch) document.getElementById('message-' + branch)?.scrollIntoView({ block: 'start' });
-}, { flush: 'post' });
-
 onMounted(() => {
   if (sessions) sessions.onmessage = event => {
     if (event.data === 'logout') {
@@ -579,13 +602,15 @@ onUnmounted(() => {
         </label>
         <label>模型模式
           <select v-model="model" :disabled="busy">
+            <option v-if="invalidModel" disabled :value="model">请重新选择模型</option>
             <option v-for="choice in assistant?.models" :key="label(choice)" :value="choice">{{ label(choice) }}</option>
           </select>
         </label>
-        <label v-if="!blocked && !launchFiles && scope.mode === 'auto' && assistant?.skills?.length">本轮技能
+        <label v-if="!blocked && !launchFiles && scope.mode === 'auto' && (assistant?.skills?.length || invalidSkill)">本轮技能
           <select v-model="skill" :disabled="busy">
+            <option v-if="invalidSkill" disabled :value="skill">请重新选择技能</option>
             <option value="">不指定</option>
-            <option v-for="item in assistant.skills" :key="item.name" :value="item.name">
+            <option v-for="item in assistant?.skills" :key="item.name" :value="item.name">
               {{ item.name }} · v{{ item.version }} · {{ item.description }}
             </option>
           </select>
@@ -632,7 +657,7 @@ onUnmounted(() => {
           <option v-for="name in themes" :key="name">{{ name }}</option>
         </select>
       </header>
-      <div ref="feed" class="feed">
+      <div ref="feed" class="feed" @scroll="rememberPosition">
         <article v-if="turns.length">
           <div v-for="turn in visible" :key="turn.runId" :id="'message-' + turn.runId" tabindex="-1">
             <div class="question">{{ turn.text }}</div>
@@ -678,6 +703,9 @@ onUnmounted(() => {
       </div>
       <form @submit.prevent="send">
         <div v-if="error" role="alert">{{ error }} <a href="">刷新</a></div>
+        <div v-if="!blocked && assistant && (invalidModel || invalidSkill)" role="alert">
+          {{ invalidModel ? '原模型已不可用，请重新选择模型。' : '原技能已不可用，请重新选择技能或不指定。' }}
+        </div>
         <small v-if="connection">{{ connection }}</small>
         <div v-if="launchFiles" class="selection" role="region" aria-label="仅选中资料">
           <strong>仅选中资料</strong>
@@ -691,7 +719,8 @@ onUnmounted(() => {
           <strong>仅查询 {{ scope.latestFileId }} 最新版</strong>
           <button type="button" :disabled="busy" @click="scope = { mode: 'auto' }">取消最新版选择</button>
         </div>
-        <RunControls v-if="demo && !blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
+        <button v-if="activeElsewhere" type="button" @click="returnToActive">回到运行分支</button>
+        <RunControls v-else-if="demo && !blocked && conversationId" :key="conversationId" :run-id="activeId" :waiting="waiting" :text="question"
           @sent="text => { if (question.trim() === text) question = ''; error = '' }" @failed="commandError" />
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
@@ -709,12 +738,12 @@ onUnmounted(() => {
             rows="2" maxlength="8000" @keydown.enter.exact="enter"></textarea>
           <template v-if="!activeId">
             <VanButton v-if="viewport.mobile" round native-type="submit" aria-label="发送"
-              :disabled="busy || emptyScope || !assistant || !question.trim()">
+              :disabled="!canSend">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
               </svg>
             </VanButton>
-            <button v-else type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
+            <button v-else type="submit" aria-label="发送" :disabled="!canSend">↑</button>
           </template>
         </div>
         <p>合成模型演示 · 请勿输入真实资料 · <PrivateAttachments /></p>

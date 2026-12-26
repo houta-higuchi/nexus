@@ -10,17 +10,19 @@ let revision = 0;
 
 async function open() {
   const current = ++revision;
+  const { runId } = props;
   const id = props.citation.evidenceId;
   evidence.value = undefined;
   reader.value?.showModal();
   try {
     const source = await request<Evidence>(
-      '/api/ai/runs/' + encodeURIComponent(props.runId) + '/evidence/' + encodeURIComponent(id),
+      '/api/ai/runs/' + encodeURIComponent(runId) + '/evidence/' + encodeURIComponent(id),
     );
     if (source.evidenceId !== id) throw new Error();
     if (current === revision && reader.value?.open) evidence.value = source;
   } catch {
-    if (current === revision && reader.value?.open) emit('unavailable');
+    // 关闭只取消原文展示。仍在当前回答中的证据核验失败时，旧内容也必须撤下。
+    if (reader.value && runId === props.runId && id === props.citation.evidenceId) emit('unavailable');
   }
 }
 

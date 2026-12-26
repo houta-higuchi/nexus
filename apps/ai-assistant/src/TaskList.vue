@@ -9,9 +9,27 @@ const dialog = ref<HTMLDialogElement>();
 const error = ref('');
 let timer: ReturnType<typeof setTimeout> | undefined;
 let revision = 0;
+let navigation = 0;
+const loading = ref(false);
+
+function clearTasks() {
+  navigation++;
+  revision++;
+  clearTimeout(timer);
+  tasks.value = [];
+  loading.value = false;
+}
+
+function showTasks() {
+  clearTasks();
+  error.value = '';
+  dialog.value?.showModal();
+  void load();
+}
 
 async function load() {
   const current = ++revision;
+  loading.value = true;
   clearTimeout(timer);
   try {
     const data = await request<Task[]>('/api/ai/tasks');
@@ -21,34 +39,39 @@ async function load() {
     if (data.some(task => task.state.startsWith('Waiting'))) timer = setTimeout(load, 2500);
   } catch {
     if (revision !== current) return;
-    tasks.value = [];
+    clearTasks();
     error.value = '无法查看任务，请稍后重试';
+  } finally {
+    if (revision === current) loading.value = false;
   }
 }
 
 async function open(task: Task, event: MouseEvent) {
   if (!task.unread) return;
   event.preventDefault();
+  const ticket = ++navigation;
   const link = (event.currentTarget as HTMLAnchorElement).href;
   try {
     await markRead(task.runId);
-    location.assign(link);
+    if (ticket === navigation && dialog.value?.open) location.assign(link);
   } catch {
+    clearTasks();
     error.value = '无法确认已读，请刷新任务';
   }
 }
 
 watch(() => props.state, load, { immediate: true });
-onUnmounted(() => { revision++; clearTimeout(timer); });
+onUnmounted(clearTasks);
 </script>
 
 <template>
-  <button class="tasks" @click="dialog?.showModal(); load()">
+  <button class="tasks" @click="showTasks">
     我的任务 <span v-if="unread" aria-live="polite">{{ unread }}</span>
   </button>
   <dialog ref="dialog" aria-label="我的任务">
     <div>我的任务 <button @click="dialog?.close()">关闭</button></div>
     <p v-if="error" role="alert">{{ error }} <button @click="load">刷新</button></p>
+    <p v-else-if="loading && !tasks.length">正在加载任务…</p>
     <p v-else-if="!tasks.length">暂无后台任务</p>
     <div v-for="task in tasks" :key="task.runId" class="item">
       <strong v-if="task.unread">任务已完成</strong>
