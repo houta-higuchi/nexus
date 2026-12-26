@@ -45,3 +45,25 @@ done
 [Chrome 场景](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/AssistantSsoTests.cs)仅用初始管理员登记应用、分配角色和核查审计。两个浏览器上下文分别使用普通用户，先登录 IAM 再免登助手。测试通过管道向独立 Node 进程发送临时凭据和证书，按路径缓存本次实际转发的用户证明用于服务直调验证。请勿记录或持久化凭据。
 
 同一用户打开第二个标签页重试，验证同参返回原 Run、异参返回 409。经网关和服务直调提交未开放用途后读取快照，确认仍只有原 Run。向网关收到的决策注入额外字段，核对 503 且服务未收到请求。这里只验证工单 10 对应的 T06 子集。
+
+## T06 单独验证历史与任务返回
+
+[历史场景](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/AssistantHistorySsoTests.cs)与首发场景分别启动。按上文构建后，将测试筛选器替换为 `FullyQualifiedName~AssistantHistorySsoTests`。浏览器用两个普通用户登录真实 SSO，通过助手站点的同源 HTTP 与 SSE 操作合成数据。历史和任务操作从浏览器内发起 API 请求，首发 UI 仍隐藏相应入口。
+
+独立的回环测试库按基线 `0` 发布 [Assistant / History 清单](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/TestData/assistant-history.json)，在核对目录后单独授予 `Assistant.History`。全部为用户操作，仍需 `Assistant.Access`。[测试宿主](../../../nodejs/services/ai-api/test/history.mjs)按实际路由复核操作，网关和服务各有独立执行凭据。范围仅限本人合成内容，无组织数据和受控字段，`uses` 为空。查询和写入在会话用例校验所有者。测试清单和首发清单使用部分相同路由，禁止同时发布。
+
+| 操作与 API 编码 | 方法与路径 | 检查 |
+| --- | --- | --- |
+| History.List | GET /api/ai/assistants | 当前助手与模型 |
+| History.Search | GET /api/ai/conversations | 本人的活动或归档会话，按标题和正文搜索 |
+| History.Create | POST /api/ai/conversations | 当前用户和助手，允许临时会话，禁止启动上下文 |
+| History.Read | GET /api/ai/conversations/{id} | 仅本人会话和分支 |
+| History.Delete | DELETE /api/ai/conversations/{id} | 仅本人，删除后旧链接失效 |
+| History.Change | POST /api/ai/conversations/{id}/changes | 本人重命名、置顶、归档 |
+| History.Ask | POST /api/ai/conversations/{id}/messages | 仅自动范围，校验编辑、追问、重生成和重新分析的原消息 |
+| History.Events | GET /api/ai/runs/{id}/events | 仅所属会话所有者 |
+| History.Tasks | GET /api/ai/tasks | 仅本人合成等待项，撤权后网关和服务均拒绝 |
+
+测试模型依据收到的合成提问区分祖先分支。临时会话验证输入隔离和跨会话父节点拒绝，未装配记忆。原回答缺少可复用证据时，重生成返回 `409 reanalyze`，重新分析创建独立分支。带原证据的成功重生成仍见[工单 29 合成验证](changes/0033-29-regeneration.md)。本场景没有授权文件、检索和工具。
+
+单独的 PostgreSQL 16 容器保存会话和等待项。提交指定合成问题后关页，再由任务列表返回原会话，核对同一 Run 的 `WaitingForTask`。不接入任务执行器、委派、真实文件、完成通知或生产数据。

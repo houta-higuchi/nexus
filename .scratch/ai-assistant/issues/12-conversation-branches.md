@@ -26,3 +26,5 @@ Phase 1 · 规格用户故事 19、76 · 验收 T06、T08
 基线 `a839173`。在 `nodejs/` 构建个人会话及宿主后执行 `node --test services/ai-api/test/branches.test.mjs`，通过回环 HTTP 与实际模型出站捕获验证分支、跨会话拒绝、选择范围、超长输入压缩、工具对和超限停止发送。A、B 均为合成样本，缩小后重建摘录，原分支保持不变。
 
 在 `apps/ai-assistant/` 执行 `pnpm test`，Chrome 经隔离 BFF 登录并编辑根提问、切换旧分支、刷新和追问，超限时收到缩小范围提示。真实 SSO 和 File 授权仍未接通，本票仅验收 Phase 1 合成场景。复现及限制见[实施记录](../../../docs/ai/assistant/changes/0016-12-conversation-branches.md)。
+
+基线 `efe66a10`。[T06 验收与复现](../../../docs/ai/assistant/changes/0060-t06.md)通过真实 SSO 和同源 API 验证编辑与追问，受控模型按实际收到的祖先区分分支。临时会话没有其他会话输入，跨会话父节点被拒绝。限自动范围，未授权文件。

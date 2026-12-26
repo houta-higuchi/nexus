@@ -231,6 +231,7 @@ VALIDATION = (
     "nodejs/services/ai-api/test/feedback.test.mjs",
     "nodejs/services/ai-api/test/file-reads.test.mjs",
     "nodejs/services/ai-api/test/file-wait.mjs",
+    "nodejs/services/ai-api/test/history.mjs",
     "nodejs/services/ai-api/test/http-device.mjs",
     "nodejs/services/ai-api/test/http-tools.test.mjs",
     "nodejs/services/ai-api/test/iam-host.mjs",
