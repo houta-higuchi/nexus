@@ -214,6 +214,7 @@ VALIDATION = (
     "nodejs/scripts/check-deps.mjs",
     "nodejs/scripts/check-deps.test.mjs",
     "nodejs/scripts/check-telemetry.test.mjs",
+    "nodejs/services/ai-api/test/AiAdmin.mjs",
     "nodejs/services/ai-api/test/Assistant.mjs",
     "nodejs/services/ai-api/test/admin-demo.mjs",
     "nodejs/services/ai-api/test/admin.test.mjs",

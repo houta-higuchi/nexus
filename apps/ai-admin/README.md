@@ -21,7 +21,22 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-访问 http://127.0.0.1:5670/ 。选择“管理账号”可查看目录，退出后选择“助手用户”验证拒绝。仅用于本机隔离演示，不要输入真实数据或对外部署。浏览器通过同源 BFF 登录。管理 Cookie 与助手隔离。真实 IAM 应用注册和网关准入仍待接入。
+访问 http://127.0.0.1:5670/ 。选择“管理账号”可查看目录，退出后选择“助手用户”验证拒绝。仅用于本机隔离演示，不要输入真实数据或对外部署。浏览器通过同源 BFF 登录。管理 Cookie 与助手隔离。以下隔离验证单独启动 IAM。
+
+## 隔离 IAM 登录
+
+[目录登录测试](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/AiAdminSsoTests.cs)独立注册 `AiAdmin`、`aiadmin-web`、HTTPS 根域、`bff/callback` 和站点根登出地址，使用 `openid offline_access`。AuthServer、IAM 和 WebGateway 均在测试中启动。[Node 宿主](../../nodejs/services/ai-api/test/AiAdmin.mjs)仅装配一条合成设备查询，身份和授权均来自 IAM。普通助手用户缺少管理站点准入，登录会被拒绝。另一账号具有管理站点准入，仍需单独获得目录读取功能。仅授予目录读取时，发布状态不可读，页面隐藏导入和发布控件。其他操作和生产配置未接入。见[清单与边界](../../docs/ai/tool/design.md#phase-3-只读能力目录)。
+
+准备 [IAM 集成测试](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md)所需的 .NET 10、Docker、开发 HTTPS 证书和 Chrome。从仓库根目录执行以下命令，确保 PATH 中有 Node.js 24.19.0。两个开关同时启用才运行浏览器专项。
+
+```sh
+set -e
+for site in sso iam-admin ai-admin; do
+  (cd apps/"$site" && corepack pnpm install --frozen-lockfile && corepack pnpm build)
+done
+(cd nodejs && pnpm install --frozen-lockfile && pnpm --filter @nexus/ai-api build)
+(cd aspnet-core && unset Audit__RetentionDays && DOTNET_PROCESSOR_COUNT=2 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~AiAdminSsoTests)
+```
 
 ## 验证版本切换
 

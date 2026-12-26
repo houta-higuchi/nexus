@@ -91,3 +91,58 @@ test('已开放工具失联仍保留绑定，阻断发现与已有声明，健�
   assert.equal((await (await get('admin')).json())[0].availability, 'available');
   assert.equal(JSON.parse(await run.discover()[0].execute(query, 'new')).status, 'success');
 });
+
+test('管理入口只授权清单中的目录读取，实际路由、转发操作和每次服务决策均受检查', async t => {
+  const { readFile } = await import('node:fs/promises');
+  const manifest = JSON.parse(await readFile(new URL('../../../../docs/ai/assistant/AiAdmin.json', import.meta.url)));
+  const enabled = manifest.apis.filter(item => item.enabled);
+  assert.equal(enabled.length, 1);
+  const [entry] = enabled;
+  assert.deepEqual(entry.routes, [{ method: 'GET', path: '/api/ai-admin/tools' }]);
+  assert.equal(entry.requiredFeatures, 'AiAdmin.Tools.Read');
+  const settings = {
+    issuer: 'https://issuer.test/', authority: 'https://iam.test/',
+    credential: 'service'.repeat(8), revision: 'r1',
+  };
+  let decisions = 0;
+  async function request(url, init) {
+    if (String(url) === 'https://issuer.test/auth/session?application=AiAdmin') {
+      assert.equal(init.headers.authorization, 'Bearer reader');
+      return Response.json({ sub: 'alice', permissions: ['AiAdmin.Access'] });
+    }
+    assert.equal(String(url), 'https://iam.test/authorization/v1/decisions');
+    assert.equal(init.headers['x-nexus-subject-proof'], 'reader');
+    const decision = JSON.parse(init.body);
+    assert.deepEqual(decision, {
+      schemaVersion: '1.0', application: 'AiAdmin', mode: 'user', capabilities: [],
+      stage: 'service', revision: 'r1', api: entry.code, operation: entry.operation,
+    });
+    if (++decisions === 2) return Response.json({ code: 'Operation' }, { status: 403 });
+    if (decisions > 2) throw Error('IAM unavailable');
+    return Response.json({
+      schemaVersion: '1.0', stage: 'service', revision: 'r1', api: entry.code, operation: entry.operation,
+      decisionId: 'decision', snapshot: 'snapshot', plans: [],
+    });
+  }
+  const { default: startAdmin } = await import('./AiAdmin.mjs');
+  const app = await startAdmin({ settings, request });
+  t.after(() => app.close());
+  await app.listen(0, '127.0.0.1');
+  const url = await app.getUrl() + '/api/ai-admin/tools';
+  const headers = { authorization: 'Bearer reader' };
+  const read = operation => fetch(url + '?operation=AiAdmin.Tools.Manage', {
+    headers: { ...headers, 'X-Nexus-Operation': operation },
+  });
+  const response = await read('AiAdmin.Tools.Read');
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).map(tool => tool.name), ['device_query']);
+  assert.equal((await read('AiAdmin.Tools.Manage')).status, 403);
+  for (const method of ['GET', 'POST']) {
+    assert.equal((await fetch(url + '/releases', { method, headers })).status, 403);
+  }
+  assert.equal(decisions, 1);
+  assert.equal((await fetch(url, { headers })).status, 403);
+  const failed = await fetch(url, { headers });
+  assert.equal(failed.status, 503);
+  assert.doesNotMatch(await failed.text(), /device_query|IAM unavailable/);
+});

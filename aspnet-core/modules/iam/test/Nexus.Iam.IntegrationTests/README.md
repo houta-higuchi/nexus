@@ -32,7 +32,7 @@ NEXUS_BROWSER=1 dotnet test Nexus.slnx -m:1 --logger trx
 
 [Desk 示例页](TestData/Desk/index.html) 随项目复制到输出目录下的 `TestData/Desk/`。[BrowserFixture](Fixtures/BrowserFixture.cs) 在第三个站点启动时将该目录作为 Web 根目录。
 
-[个人会话浏览器测试](../../../../../docs/ai/assistant/sso.md)另需 Node AI API 和对应 Vue 的构建产物，设置 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1` 启用。
+[个人会话浏览器测试](../../../../../docs/ai/assistant/sso.md)与 [AI Admin 目录浏览器测试](../../../../../apps/ai-admin/README.md#隔离-iam-登录)另需 Node AI API 和对应 Vue 的构建产物，设置 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1` 启用。
 
 ## 不启用浏览器的联合验收
 
