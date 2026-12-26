@@ -6,7 +6,7 @@
 
 ## 变更内容与范围
 
-在 IAM 登记专用执行器、来源与目标，签发一次性证明，独立复核登录会话、服务和两端角色功能与资源分配。持久化调用防重并审计两跳。 按[获批契约](../../../ai/assistant/file-qa-review.md)仅在隔离环境验证。
+在 IAM 登记专用执行器、来源与目标，签发一次性证明，独立复核登录会话、服务和两端角色功能与资源分配。持久化调用防重并审计两跳。按[获批契约](../../../ai/assistant/file-qa-review.md)仅在隔离环境验证。
 
 ## 不涉及范围
 
@@ -18,4 +18,6 @@ Assistant、IAM 和 File 使用独立执行器与 HTTPS 公开契约。清单操
 
 ## 最终实施结果
 
-待验证。按工单确认的真实 HTTP 入口复验两跳允许、撤权、退出、替换实参与审计，执行构建和静态检查。
+[在线委派](../file-qa-online.md)已接入独立签发执行器和目标执行器。FileQaCalls 在隔离数据库按调用号原子签发和消费。用真实会话、服务令牌和共享密钥的两个 IAM 宿主验证了一次跨副本成功及并发消费仅一次成功。撤销用户或服务功能、结束原会话后，待用证明与新请求均拒绝。两跳关联相同 chainId 和操作者，decisionId 各自独立，授权详情按原审计白名单展示。
+
+[联调说明](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定版本在线委派)中的 NEXUS_NODE_FILE_ACCESS=1 专项通过 1/1。IAM 集成项目构建通过，零警告、零错误。合入 03 与 05 后，通用架构 183/183、IAM 架构 5/5 通过。开启 Node 互操作，联合复跑 WholeGrantTests、OnlineDelegationTests、IndexReadTests 和 VersionGrantTests.Index 通过 4/4。仅在隔离资料上验证本票在线问答链路，未开放生产入口。完整 T10 仍需其他身份与助手专项通过。

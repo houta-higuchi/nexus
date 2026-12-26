@@ -6,7 +6,7 @@
 
 ## 变更内容与范围
 
-登记 FileRead 清单、在线服务角色许可管理和受信内部 Check、Metadata、Content。逐次按双 ID 及用途核对用户和服务的许可交集。 按[获批契约](../../../ai/assistant/file-qa-review.md)仅在隔离环境验证。
+登记 FileRead 清单、在线服务角色许可管理和受信内部 Check、Metadata、Content。逐次按双 ID 及用途核对用户和服务的许可交集。按[获批契约](../../../ai/assistant/file-qa-review.md)仅在隔离环境验证。
 
 ## 不涉及范围
 
@@ -18,4 +18,6 @@ Assistant、IAM 和 File 使用独立执行器与 HTTPS 公开契约。清单操
 
 ## 最终实施结果
 
-待验证。按工单确认的真实 HTTP 入口复验两跳允许、撤权、退出、替换实参与审计，执行构建和静态检查。
+[服务许可与交付](../file-qa-online.md)在网关下提供独立授权、撤销操作，并按本地范围扩充来源查询。验证固定版重复授权去重、撤销、整件授权及固定版重授生成新 ID。用户无 File 站点准入，已发布 V4 时仍只读获准的 V3。资格返回空 204，元数据仅五字段，正文流无下载头。任一侧资源许可撤销、分配组织不匹配、令牌或证明被替换、授权服务不可用时均未交付正文。
+
+[联调说明](../../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定版本在线委派)中的 NEXUS_NODE_FILE_ACCESS=1 专项通过 1/1。IAM 集成项目构建通过，零警告、零错误。合入 03 与 05 后，通用架构 183/183、IAM 架构 5/5 通过。开启 Node 互操作，联合复跑 WholeGrantTests、OnlineDelegationTests、IndexReadTests 和 VersionGrantTests.Index 通过 4/4。仅在隔离资料上验证本票在线问答链路，未开放生产入口。完整 T10 仍需其他身份与助手专项通过。
