@@ -195,22 +195,23 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         execute("monitoring", BACKEND / "observability", [sys.executable, "-m", "unittest", "discover"])
 
 
-def staging_merge(event: str, payload: dict[str, Any], source: str) -> bool:
-    if event != "pull_request" or payload.get("action") != "closed":
+def staging_merge(event: str, payload: dict[str, Any], source: str, pulls: list[dict[str, Any]]) -> bool:
+    if event != "push" or payload.get("ref") != "refs/heads/staging":
         return False
-    pr = payload["pull_request"]
-    if pr.get("merged") is not True or pr["base"]["ref"] != "staging":
+    if any(payload.get(flag) is not False for flag in ("created", "deleted", "forced")):
         return False
-    if not re.fullmatch("[0-9a-f]{40}", source) or source != pr.get("merge_commit_sha"):
-        raise InventoryError("检出版本与合并结果不一致")
-    return True
+    if not re.fullmatch("[0-9a-f]{40}", source) or source != payload.get("after"):
+        raise InventoryError("检出版本与 staging 分支推送不一致")
+    repo = payload["repository"]["full_name"]
+    return any(pr.get("state") == "closed" and pr.get("merged_at") and pr.get("merge_commit_sha") == source
+               and pr["base"]["ref"] == "staging" and pr["base"]["repo"]["full_name"] == repo for pr in pulls)
 
 
-def checks_for(selected: set[str], merged: bool) -> set[str]:
+def checks_for(selected: set[str], staging: bool) -> set[str]:
     checks = selected.copy()
     if checks - {"docs"}:
         checks.add("deploy")
-        if merged:
+        if staging:
             checks.update(["browser", "dotnet", *SITES])
     return checks
 
@@ -223,21 +224,18 @@ def main() -> int:
         report["stage"] = "inventory"
         projects = impact_projects(ROOT)
         event = os.environ["GITHUB_EVENT_NAME"]
-        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()) if event == "pull_request" else {}
-        merged = staging_merge(event, payload, report["source"])
+        merged = False
         if event in ("push", "pull_request"):
-            base = os.environ["BASE_SHA"]
-            if merged and base == report["source"]:
-                # A post-merge payload can already refer to the new base tip.
-                parents = git(ROOT, "rev-list", "--parents", "-1", "HEAD").split()
-                # For a possible multi-commit rebase, HEAD^1 alone can hide code before a docs commit.
-                count = payload["pull_request"].get("commits")
-                base = parents[1] if len(parents) > 2 or (len(parents) == 2 and count == 1) else ""
-            plan = analyze(ROOT, projects, "pr" if event == "pull_request" and not merged else "push", base)
+            payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+            if event == "push" and payload.get("ref") == "refs/heads/staging":
+                pulls = json.loads(Path(os.environ["STAGING_PULLS"]).read_text())
+                merged = staging_merge(event, payload, report["source"], pulls)
+                report["stagingMerge"] = merged
+            plan = analyze(ROOT, projects, "pr" if event == "pull_request" else "push", os.environ["BASE_SHA"])
             if plan["baselines"] and not plan["full"]:
                 report["base"] = plan["baselines"][0]
             staging_pr = event == "pull_request" and payload["pull_request"]["base"]["ref"] == "staging"
-            checks = checks_for(set(plan["verify"]), staging_pr)
+            checks = checks_for(set(plan["verify"]), staging_pr or merged)
         else:
             checks = ALL_CHECKS
         report["expected"] = sorted(checks)

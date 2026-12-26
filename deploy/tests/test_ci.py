@@ -143,18 +143,23 @@ class GateTests(unittest.TestCase):
     def test_staging_only_delivers_exact_merged_commit(self):
         from ci import staging_merge
         sha = "a" * 40
-        pr = {"merged": True, "base": {"ref": "staging"}, "merge_commit_sha": sha}
-        event = {"action": "closed", "pull_request": pr}
-        self.assertTrue(staging_merge("pull_request", event, sha))
-        for name in ("push", "workflow_dispatch", "schedule", "pull_request_target"):
-            self.assertFalse(staging_merge(name, event, sha))
-        for action in ("opened", "synchronize", "reopened"):
-            self.assertFalse(staging_merge("pull_request", {**event, "action": action}, sha))
-        for change in ({"merged": False}, {"merged": "true"}, {"base": {"ref": "main"}},
-                       {"base": {"ref": "stagging"}}, {"base": {"ref": "Staging"}}):
-            self.assertFalse(staging_merge("pull_request", {**event, "pull_request": {**pr, **change}}, sha))
+        repo = {"full_name": "org/project"}
+        base = {"ref": "staging", "repo": repo}
+        pr = {"state": "closed", "merged_at": "2026-12-26T12:45:32Z", "base": base, "merge_commit_sha": sha}
+        event = {"ref": "refs/heads/staging", "created": False, "forced": False, "deleted": False,
+                 "repository": repo, "after": sha}
+        self.assertTrue(staging_merge("push", event, sha, [pr]))
+        for name in ("pull_request", "workflow_dispatch", "schedule", "pull_request_target"):
+            self.assertFalse(staging_merge(name, event, sha, [pr]))
+        for change in ({"created": True}, {"deleted": True}, {"forced": True}, {"ref": "refs/heads/main"},
+                       {"ref": "refs/pull/1/merge"}, {"ref": "refs/tags/staging"}):
+            self.assertFalse(staging_merge("push", {**event, **change}, sha, [pr]))
+        self.assertFalse(staging_merge("push", event, sha, []))
+        for change in ({"merged_at": None}, {"state": "open"}, {"merge_commit_sha": "b" * 40},
+                       {"base": {**base, "ref": "main"}}, {"base": {**base, "repo": {"full_name": "other/project"}}}):
+            self.assertFalse(staging_merge("push", event, sha, [{**pr, **change}]))
         with self.assertRaises(ValueError):
-            staging_merge("pull_request", event, "b" * 40)
+            staging_merge("push", event, "b" * 40, [pr])
 
     def test_staging_checks_all_sites_except_docs_only(self):
         from ci import checks_for
@@ -174,10 +179,15 @@ class GateTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             event = Path(tmp) / "event"
             output = Path(tmp) / "output"
-            event.write_text(json.dumps({"action": "closed", "pull_request": {
-                "merged": True, "base": {"ref": "staging"}, "merge_commit_sha": sha}}))
-            env = dict(CI_MINUTES="", PUBLIC_STANDARD_RUNNER="true", GITHUB_EVENT_NAME="pull_request",
-                       BASE_SHA="b" * 40, GITHUB_OUTPUT=str(output), GITHUB_EVENT_PATH=str(event))
+            repo = {"full_name": "org/project"}
+            event.write_text(json.dumps({"ref": "refs/heads/staging", "created": False, "forced": False,
+                                         "deleted": False, "repository": repo, "after": sha}))
+            pulls = Path(tmp) / "pulls"
+            pulls.write_text(json.dumps([{"state": "closed", "merged_at": "2026-12-26T12:45:32Z",
+                                          "base": {"ref": "staging", "repo": repo}, "merge_commit_sha": sha}]))
+            env = dict(CI_MINUTES="", PUBLIC_STANDARD_RUNNER="true", GITHUB_EVENT_NAME="push",
+                       BASE_SHA="b" * 40, GITHUB_OUTPUT=str(output), GITHUB_EVENT_PATH=str(event),
+                       STAGING_PULLS=str(pulls))
             for selected, error, delivered in [(["docs"], None, False), (["sso"], ValueError(), False),
                                                (["sso"], None, True)]:
                 output.write_text("")
