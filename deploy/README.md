@@ -83,3 +83,16 @@ python3 deploy/tests/ssh_pair.py
 ## 配置核对
 
 [配置计算](configuration.py) 比较基线、控制台和候选文档。保留控制台临时变更时必须逐路径附带工单号 ticket 和 UTC 到期时间 expiresAt。冲突、敏感键和缩短保留期都会中止。条件更新与重启接口暂用隔离测试实现，真实控制台及副本尚未接入。详见[工单进度](../docs/platform/cicd/progress.md)。
+
+## 上海双机基础软件
+
+工单 07 只允许在受信检出中、获得本轮临时安装授权后运行。使用本机私有接入表和固定 SSH 指纹。两个命令均会在主机上使用非交互 sudo。仅适用于本次 Ubuntu 26.04 amd64、腾讯云 Ubuntu 源、未启用 UFW、无 Nexus 目录的初装环境。不会关闭已启用的防火墙。其他环境先核对来源、包锁和访问策略。
+
+```sh
+./deploy/nexus base-packages --prepare
+./deploy/nexus base-packages --apply
+```
+
+两次均先检查双机。prepare 核对安装计划并在目标机缓存依赖。apply 复核后按 A、B 顺序安装、检查服务并重新读回版本。任一步失败即停，报告节点和阶段。先排查该阶段，再运行同一命令复核，已满足的软件不重装。仅新增软件，不批准升级、降级或删除。安装 Docker 会创建默认网桥与相应的容器网络规则。此命令不启动业务容器，不映射端口。新装 Certbot 暂停续签定时器，不申请证书。
+
+版本见[安装器](bootstrap.py)。两个命令都可追加已下载的 PostgreSQL 16 客户端 deb 路径。执行端与 A 分别校验同一份锁定摘要。省略路径时由执行端从 PostgreSQL 官方源下载。更新锁定版本前核对官方签名索引与包摘要，记录见[变更记录](../docs/platform/cicd/changes/0018-base-packages.md)。依赖包仍需可用的 Ubuntu 索引和缓存。本命令尚不支持全离线安装、采集代理和监测附加文件。

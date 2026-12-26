@@ -1,4 +1,4 @@
-"""Only fixed read-only probes are sent over SSH. Pin the key before authentication."""
+"""Read-only host checks and pinned SSH transport."""
 import base64
 import hashlib
 import ipaddress
@@ -193,6 +193,13 @@ def validate_pair(targets: dict[str, Any]) -> None:
 
 
 def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
+    result = pinned_ssh(target, peer, PROBE, 85)
+    if result.returncode:
+        raise InventoryError("授权失败或基础探测未完成")
+    return parse_probe(result.stdout)
+
+
+def pinned_ssh(target: dict[str, Any], peer: str, script: str, timeout: int) -> subprocess.CompletedProcess[str]:
     key = validate_target(target, peer)
     host, port, user = target["address"], target["port"], target["user"]
     local = target["private"]
@@ -214,15 +221,12 @@ def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
         alias = host if port == 22 else f"[{host}]:{port}"
         known.write(f"{alias} ssh-ed25519 {parts[2]}\n".encode())
         known.flush()
-        result = subprocess.run([
+        return subprocess.run([
             "ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oIdentitiesOnly=yes",
             "-oIdentityAgent=none", "-oStrictHostKeyChecking=yes", "-oGlobalKnownHostsFile=/dev/null",
             "-oUserKnownHostsFile=" + known.name, "-oUpdateHostKeys=no", "-oClearAllForwardings=yes",
             "-oConnectTimeout=8", "-p", str(port), "-i", str(key), user + "@" + host,
-            "sh", "-s", "--", peer, local], input=PROBE, text=True, capture_output=True, timeout=65)
-    if result.returncode:
-        raise InventoryError("授权失败或基础探测未完成")
-    return parse_probe(result.stdout)
+            "sh", "-s", "--", peer, local], input=script, text=True, capture_output=True, timeout=timeout)
 
 
 def preflight(targets: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:

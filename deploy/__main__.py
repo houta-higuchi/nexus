@@ -17,6 +17,11 @@ def run(args: list[str]) -> dict[str, Any]:
     if len(args) == 2 and args[0] == "package":
         from pack import package
         return package(Path(args[1]).absolute(), inventory(root)["projects"])
+    if args[:1] == ["base-packages"] and len(args) in (2, 3) and args[1] in ("--prepare", "--apply"):
+        from bootstrap import install_base
+        targets = access_table(root / "docs/platform/cicd/ssh-access.local.md")
+        return install_base(targets, installation(read_environment(root)), args[1] == "--apply",
+                            Path(args[2]) if len(args) == 3 else None)
     if args in (["check-access"], ["preflight", "--access-table"]):
         targets = access_table(root / "docs/platform/cicd/ssh-access.local.md")
         if args == ["check-access"]:

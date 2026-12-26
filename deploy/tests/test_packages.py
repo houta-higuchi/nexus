@@ -33,3 +33,98 @@ class PackageTests(unittest.TestCase):
                          "postgresql-client-16": "15.9"})
         for pkg in ("docker-ce", "docker-compose-plugin", "postgresql-client-16"):
             self.assertEqual("conflict", compare_packages("A", versions)[pkg]["action"])
+
+    def test_base_install_is_role_bound_and_reuses_installed_tools(self):
+        from bootstrap import selection
+        facts = dict(arch="amd64", ubuntu="26.04", archive="tencent", software={})
+        self.assertEqual({"docker.io", "docker-compose-v2", "restic", "postgresql-client-16"},
+                         set(selection("A", facts)))
+        self.assertEqual({"docker.io", "docker-compose-v2", "restic", "certbot"},
+                         set(selection("B", facts)))
+        facts["software"] = dict(selection("A", facts))
+        self.assertEqual({}, selection("A", facts))
+        facts["software"]["docker-compose-v2"] = "1.29.0"
+        with self.assertRaises(ValueError):
+            selection("A", facts)
+        for field in ("arch", "archive", "ubuntu"):
+            with self.assertRaises(ValueError):
+                selection("B", {**facts, "software": {}, field: "unknown"})
+
+    def test_corrupt_client_is_rejected_before_ssh(self):
+        from bootstrap import client_payload
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "fake.deb"
+            path.write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "摘要"):
+                client_payload(path)
+
+    def test_interruption_does_not_start_next_host_or_disclose_output(self):
+        from bootstrap import install_base
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        nodes = {n: {"facts": {"ubuntu": "26.04", "arch": "amd64", "archive": "tencent",
+                               "software": {"postgresql-client-16": "16.16"}}, "packages": {}, "blocked": []}
+                 for n in "AB"}
+        targets = {n: {"private": n} for n in "AB"}
+        error = CompletedProcess([], 1, "stage=download\nsecret=sentinel\n", "sentinel")
+        with patch("bootstrap.preflight", return_value={"nodes": nodes, "ok": True}), \
+                patch("bootstrap.pinned_ssh", return_value=error) as ssh:
+            result = install_base(targets, {}, True, None)
+            self.assertFalse(result["ok"])
+            self.assertEqual("download", result["nodes"]["A"]["stage"])
+            self.assertNotIn("sentinel", str(result))
+            self.assertEqual(1, ssh.call_count)
+
+    def test_only_locked_missing_packages_are_requested_after_retry(self):
+        from bootstrap import build_script
+        import subprocess
+        facts = dict(arch="amd64", ubuntu="26.04", archive="tencent",
+                     software={"docker.io": "29.1.3", "docker-compose-v2": "2.40", "restic": "0.18.1"})
+        for apply in (False, True):
+            script = build_script("B", facts, apply, None)
+            self.assertIn("set -- certbot=", script)
+            self.assertNotIn("docker.io=", script)
+            self.assertIn("--no-remove", script)
+            self.assertIn("--no-upgrade", script)
+            self.assertNotIn("ufw enable", script)
+            self.assertNotIn("docker run", script)
+            subprocess.run(["sh", "-n"], text=True, input=script, check=True)
+            inner = script.split("'NEXUS_BASE'\n")[1].split("\nNEXUS_BASE")[0]
+            subprocess.run(["bash", "-n"], text=True, input=inner, check=True)
+
+    def test_apt_summary_accepts_additions_only(self):
+        from bootstrap import SCRIPT
+        import subprocess
+        import re
+        match = re.search("grep -Eq '([^']+)'", SCRIPT)
+        assert match is not None
+        for upgraded, added, removed, ok in ((0, 8, 0, True), (1, 8, 0, False), (0, 2, 1, False), (0, 0, 0, False)):
+            summary = f"{upgraded} upgraded, {added} newly installed, {removed} to remove and 221 not upgraded."
+            proc = subprocess.run(["grep", "-Eq", match[1]], input=summary+"\n", text=True)
+            self.assertEqual(ok, proc.returncode == 0)
+
+    def test_local_client_is_checked_twice_and_never_downloaded(self):
+        import hashlib
+        import subprocess
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from bootstrap import build_script
+        data = b"known-client-package"
+        facts = dict(arch="amd64", ubuntu="26.04", archive="tencent", software={})
+        with TemporaryDirectory() as tmp, patch("bootstrap.urlopen") as fetch, \
+                patch("bootstrap.CLIENT_HASH", hashlib.sha256(data).hexdigest()):
+            path = Path(tmp) / "package.deb"
+            path.write_bytes(data)
+            script = build_script("A", facts, False, path)
+            fetch.assert_not_called()
+            self.assertIn("sha256sum --check --status", script)
+            inner = script.split("'NEXUS_BASE'\n")[1].split("\nNEXUS_BASE")[0]
+            subprocess.run(["bash", "-n"], text=True, input=inner, check=True)
+            encoded = script.split("<<'END_CLIENT'\n")[1].split("END_CLIENT")[0]
+            import base64
+            self.assertEqual(data, base64.b64decode(encoded))
+            path.write_bytes(data + b"changed")
+            with self.assertRaisesRegex(ValueError, "摘要"):
+                build_script("A", facts, True, path)
+            fetch.assert_not_called()
