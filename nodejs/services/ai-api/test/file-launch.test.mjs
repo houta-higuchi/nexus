@@ -41,3 +41,23 @@ test('File 启动绑定隔离租户、主体和助手，120 秒截止，并发�
   assert.equal(await store.read(actor, a.conversationId, async () => null), null);
   assert.equal((await store.read(actor, a.conversationId, metadata)).launchFiles[0].version, 3);
 });
+
+test('另询仅锁定一个原文件，重试不另建会话或追到新版', { skip: !database }, async t => {
+  const store = openFileLaunches(database, { tenant: randomUUID(), assistantId: 'manual' });
+  t.after(() => store.close());
+  await store.migrate();
+  const actor = randomUUID(), fileId = randomUUID(), requestId = randomUUID();
+  const items = [{ fileId, versionId: randomUUID() }, { fileId: randomUUID(), versionId: randomUUID() }];
+  const metadata = async item => ({ ...item, fileName: 'manual', version: 3, type: 'text/plain' });
+  const receipt = await store.issue(actor, { requestId, assistantId: 'manual', items });
+  const { conversationId } = await store.redeem(actor, receipt.launchId, false, metadata);
+  const next = { fileId, versionId: randomUUID() };
+  const latest = (item = next) => store.latest(actor, conversationId, requestId, item);
+  assert.equal(await latest({ ...next, fileId: randomUUID() }), null);
+  const [a, b] = await Promise.all([latest(), latest()]);
+  assert.ok(a.conversationId && a.conversationId !== conversationId);
+  assert.deepEqual(a, b);
+  assert.equal(await latest({ ...next, versionId: randomUUID() }), null);
+  assert.deepEqual((await store.read(actor, a.conversationId, metadata)).launchFiles, [await metadata(next)]);
+  assert.equal((await store.read(actor, conversationId, metadata)).launchFiles.length, 2);
+});

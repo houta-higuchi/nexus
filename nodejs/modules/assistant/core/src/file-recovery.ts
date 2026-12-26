@@ -7,7 +7,7 @@ type Realm = { tenant: string; assistantId: string };
 type Relation = { actor: string; taskId: string; proof: string };
 
 type Version = FileQuestion['scope']['files'][number];
-type FileCall = Relation & { callId: string; selection: Version[] };
+type FileCall = Relation & { requireCurrent: boolean; callId: string; selection: Version[] };
 type Result = ReturnType<typeof verifyFileAnswer> | 'processing' | 'unsupported' | 'revoked' | 'unavailable' | null;
 type Worker = {
   clientId: string; targetRevision: string;
@@ -80,16 +80,16 @@ export function fileRecovery(sql: postgres.Sql) {
     const { taskId } = message;
     const lease = randomUUID();
     const [row] = await sql<{ actor: string; proof: string; run_id: string; input: string;
-      selection: Version[]; model_sent: boolean }[]>`
+      selection: Version[]; model_sent: boolean; current: boolean }[]>`
       UPDATE assistant.file_jobs j SET lease=${lease},expires=now()+interval '1 minute',verification=NULL
       FROM assistant.file_runs r JOIN assistant.file_launches l USING(conversation)
       WHERE j.id=${taskId} AND j.run_id=r.run AND j.answer AND j.results IS NULL AND NOT j.cancelled
         AND (j.lease IS NULL OR j.expires<=now()) AND l.actor=j.actor AND l.tenant=${tenant}
         AND l.assistant=${assistantId} AND NOT l.deleted AND l.items=j.selection
         AND r.snapshot->>'state'='WaitingForTask' AND r.question->'scope'->'files'=j.selection
-      RETURNING j.actor,j.proof,j.run_id,r.input,j.selection,j.model_sent`;
+      RETURNING j.actor,j.proof,j.run_id,r.input,j.selection,j.model_sent,l.latest_from IS NOT NULL AS current`;
     if (!row) return false;
-    const { actor, proof, run_id: runId, input: inputMessageId, selection } = row;
+    const { actor, proof, run_id: runId, input: inputMessageId, selection, current: requireCurrent } = row;
     const relation = { actor, proof, taskId };
     async function active(verification: object | null = null, reserve = false) {
       signal.throwIfAborted();
@@ -104,9 +104,9 @@ export function fileRecovery(sql: postgres.Sql) {
       await active({
         actorId: actor, clientId: worker.clientId,
         target: { application: 'File', api, operation: api, revision: worker.targetRevision },
-        call: { taskId, callId, ...item, purpose: 'qa', requireCurrent: false },
+        call: { taskId, callId, ...item, purpose: 'qa', requireCurrent },
       });
-      try { return await send({ ...relation, callId, selection }); }
+      try { return await send({ ...relation, callId, selection, requireCurrent }); }
       finally { await active(); }
     }
     try {
@@ -140,15 +140,15 @@ export function fileRecovery(sql: postgres.Sql) {
       await sql`UPDATE assistant.file_jobs SET lease=NULL,verification=NULL WHERE id=${taskId} AND lease=${lease}`;
     }
   }
-  async function notifications({ tenant, assistantId }: Realm, actor: string, check: (items: Version[]) => Promise<boolean>) {
-    const rows = await sql<{ run: string; items: Version[] }[]>`
-      SELECT r.run,l.items FROM assistant.file_jobs j JOIN assistant.file_runs r ON j.run_id=r.run
+  async function notifications({ tenant, assistantId }: Realm, actor: string, check: (items: Version[], requireCurrent: boolean) => Promise<boolean>) {
+    const rows = await sql<{ run: string; items: Version[]; current: boolean }[]>`
+      SELECT r.run,l.items,(l.latest_from IS NOT NULL AND NOT r.delivered) AS current FROM assistant.file_jobs j JOIN assistant.file_runs r ON j.run_id=r.run
       JOIN assistant.file_launches l USING(conversation)
       WHERE j.answer AND j.actor=${actor} AND l.actor=j.actor AND l.tenant=${tenant} AND l.assistant=${assistantId}
         AND NOT l.deleted AND j.selection=l.items ORDER BY r.ordinal DESC`;
     const visible = [];
     for (const row of rows) {
-      if (!await check(row.items)) continue;
+      if (!await check(row.items, row.current)) continue;
       const [task] = await sql`SELECT r.run AS "runId", r.conversation AS "conversationId", r.question->>'text' AS text,
         r.snapshot->>'state' AS state, r.snapshot->>'stage' AS stage, r.snapshot->>'reason' AS reason,
         r.snapshot->>'state'='Completed' AND NOT j.acknowledged AS unread, false AS retryable

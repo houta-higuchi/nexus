@@ -14,7 +14,7 @@ type Turn = Snapshot & Pick<FileQuestion, 'text' | 'scope' | 'parentMessageId'>;
 type Version = { fileId: string; versionId: string };
 type Launch = { requestId: string; assistantId: string; items: Version[] };
 type Metadata = (item: Version) => Promise<Version & { fileName: string; version: number; type: string } | null>;
-type Row = { items: Version[]; conversation: string | null; temporary: boolean | null; expires: Date };
+type Row = { latest: boolean; items: Version[]; conversation: string | null; temporary: boolean | null; expires: Date };
 
 export function fileUuid(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)
@@ -50,6 +50,11 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         ordinal bigserial, conversation uuid NOT NULL REFERENCES assistant.file_launches(conversation),
         run uuid PRIMARY KEY, request text NOT NULL, input uuid NOT NULL, question jsonb NOT NULL,
         snapshot jsonb, sources jsonb, UNIQUE(conversation, request))`;
+      await tx`ALTER TABLE assistant.file_launches ADD COLUMN IF NOT EXISTS latest_from uuid,
+        ADD COLUMN IF NOT EXISTS latest_request uuid`;
+      await tx`CREATE UNIQUE INDEX IF NOT EXISTS file_latest_request
+        ON assistant.file_launches (tenant,actor,latest_from,latest_request)`;
+      await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS delivered boolean NOT NULL DEFAULT false`;
       await migrateDisclosures(tx);
       await tx`REVOKE ALL ON assistant.file_launches, assistant.file_runs FROM PUBLIC`;
     });
@@ -65,12 +70,28 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       RETURNING launch, expires`;
     return saved ? { launchId: saved.launch, expiresAt: saved.expires.toISOString() } : null;
   }
+  async function latest(actor: string, original: string, request: string, item: Version) {
+    if (![actor, original, request, item.fileId, item.versionId].every(fileUuid)) return null;
+    const { fileId, versionId } = item;
+    const [created] = await sql<{conversationId: string}[]>`
+      INSERT INTO assistant.file_launches AS old
+        (launch,tenant,actor,source,target,assistant,request,items,expires,conversation,temporary,latest_from,latest_request)
+      SELECT ${randomUUID()},tenant,actor,source,target,assistant,${randomUUID()},${sql.json([{ fileId, versionId }])},
+        now(),${randomUUID()},temporary,conversation,${request}
+      FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor} AND assistant=${assistantId}
+        AND source='File' AND target='Assistant' AND conversation=${original} AND NOT deleted
+        AND items @> ${sql.json([{ fileId }])} FOR SHARE
+      ON CONFLICT (tenant,actor,latest_from,latest_request) DO UPDATE SET request=old.request
+        WHERE NOT old.deleted AND old.assistant=excluded.assistant AND old.items=excluded.items
+      RETURNING conversation AS "conversationId"`;
+    return created ?? null;
+  }
   async function load(actor: string, id: string, byLaunch: boolean, metadata: Metadata) {
     if (!fileUuid(actor) || !fileUuid(id)) return null;
     const [row] = await sql<Row[]>`
-      SELECT items, conversation, temporary, expires FROM assistant.file_launches
+      SELECT items, conversation, temporary, expires,latest_from IS NOT NULL AS latest FROM assistant.file_launches
       WHERE ${sql(byLaunch ? 'launch' : 'conversation')}=${id} AND tenant=${tenant} AND actor=${actor} AND NOT deleted
-        AND source='File' AND target='Assistant' AND assistant=${assistantId}`;
+        AND source='File' AND target='Assistant' AND assistant=${assistantId} AND (${!byLaunch} OR latest_from IS NULL)`;
     if (!row || !row.conversation && row.expires.getTime() <= clock() ||
         !isFileLaunch({ requestId: id, assistantId, items: row.items })) return null;
     const files = [];
@@ -98,16 +119,19 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       return { conversationId };
     });
   }
-  async function read(actor: string, conversationId: string, metadata: Metadata) {
+  async function read(actor: string, conversationId: string, metadata: Metadata,
+    latest?: (undelivered: string[]) => void) {
     const row = await load(actor, conversationId, false, metadata);
     if (!row) return null;
-    const turns = await sql<Turn[]>`
-      SELECT snapshot->>'runId' AS "runId", snapshot->>'inputMessageId' AS "inputMessageId",
+    const turns = await sql<(Turn & { delivered?: boolean })[]>`
+      SELECT delivered,snapshot->>'runId' AS "runId", snapshot->>'inputMessageId' AS "inputMessageId",
         snapshot->>'outputMessageId' AS "outputMessageId", snapshot->>'state' AS state,
         snapshot->>'stage' AS stage, snapshot->>'reason' AS reason, snapshot->>'sequence' AS sequence, snapshot->'segments' AS segments,
         question->>'text' AS text, question->'scope' AS scope, question->>'parentMessageId' AS "parentMessageId"
       FROM assistant.file_runs WHERE conversation=${conversationId} AND snapshot IS NOT NULL ORDER BY ordinal`;
+    if (row.latest) latest?.(turns.filter(turn => !turn.delivered && turn.state !== 'Cancelled').map(turn => turn.runId));
     for (const turn of turns) {
+      delete turn.delivered;
       if (!turn.parentMessageId) delete turn.parentMessageId;
       if (!turn.outputMessageId) delete turn.outputMessageId;
       if (!turn.stage) delete turn.stage;
@@ -147,9 +171,17 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
     }
   }
 
+  async function delivered(actor: string, runs: string[]) {
+    if (!runs.length) return;
+    await sql`UPDATE assistant.file_runs r SET delivered=true FROM assistant.file_launches l
+      WHERE r.conversation=l.conversation AND l.latest_from IS NOT NULL AND l.tenant=${tenant}
+        AND l.actor=${actor} AND l.assistant=${assistantId} AND NOT l.deleted
+        AND r.run=ANY(${sql.array(runs)}::uuid[]) AND NOT r.delivered AND r.snapshot->>'state'='Completed'`;
+  }
   async function run(actor: string, runId: string) {
-    const [saved] = await sql<{ snapshot: Snapshot; sources: Answer['sources']; items: Version[] }[]>`
-      SELECT snapshot,sources,items FROM assistant.file_runs JOIN assistant.file_launches USING(conversation)
+    const [saved] = await sql<{ snapshot: Snapshot; sources: Answer['sources']; items: Version[]; requireCurrent: boolean }[]>`
+      SELECT snapshot,sources,items,(latest_from IS NOT NULL AND NOT delivered) AS "requireCurrent"
+      FROM assistant.file_runs JOIN assistant.file_launches USING(conversation)
       WHERE run=${runId} AND snapshot IS NOT NULL AND tenant=${tenant} AND actor=${actor}
         AND assistant=${assistantId} AND NOT deleted AND source='File' AND target='Assistant'`;
     return saved;
@@ -170,5 +202,5 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       return true;
     });
   }
-  return { tenant, assistantId, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, redeem, read, answer, run, migrate, close: () => sql.end() };
+  return { tenant, assistantId, remove, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, latest, delivered, redeem, read, answer, run, migrate, close: () => sql.end() };
 }

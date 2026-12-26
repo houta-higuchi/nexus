@@ -12,6 +12,10 @@
       "name": "签发文件问答启动标识"
     },
     {
+      "code": "Assistant.FileQa.Latest",
+      "name": "另询最新版本"
+    },
+    {
       "code": "Assistant.FileQa.Redeem",
       "name": "兑换文件问答启动标识"
     },
@@ -328,6 +332,11 @@
           "code": "fileName",
           "type": "string",
           "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
         }
       ]
     },
@@ -470,6 +479,46 @@
               ]
             },
             "temporary": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Latest",
+      "name": "另询最新版本",
+      "operation": "FileQa.Latest",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Latest",
+      "linkedFeatures": "Assistant.FileQa.Latest",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/latest"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "latest",
+          "contributingFeatures": [
+            "Assistant.FileQa.Latest"
+          ],
+          "fieldCeiling": {
+            "fileId": {
               "read": "hidden",
               "permissions": [
                 "write"

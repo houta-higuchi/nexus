@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { endpoint, json } from './iam.js';
 import { id, proof, type Version } from './validation.js';
 
-type Session = Readonly<{ userToken: string; selection: readonly Version[] }>;
-type Job = Readonly<{ taskId: string; callId: string; proof: string; selection: readonly Version[] }>;
+type Session = Readonly<{ userToken: string; selection: readonly Version[]; requireCurrent?: boolean }>;
+type Job = Readonly<{ taskId: string; callId: string; proof: string; selection: readonly Version[]; requireCurrent?: boolean }>;
 type Token = (signal: AbortSignal) => Promise<string>;
 type Transport = (request: Request) => Promise<Response>;
 type Config = Readonly<{
   authority: string; file: string; credential: string; sourceRevision: string; targetRevision: string;
 }>;
-type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines' | 'Download';
+type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines' | 'Current' | 'Download';
 
 function single(value: unknown): value is string {
   return proof(value) && !value.includes(',');
@@ -38,7 +38,8 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
     const source = download ? 'FileQa.DelegateDownload' : worker ? 'FileQa.Run' : interval ? 'FileQa.DelegatePreview' : 'FileQa.DelegateQa';
     return async (session: S, target: Version, signal = AbortSignal.timeout(30000)) => {
       const { fileId, versionId } = target;
-      const { selection } = session;
+      const { selection, requireCurrent = false } = session;
+      if (typeof requireCurrent !== 'boolean') return null;
       const job = 'taskId' in session ? session as Job : undefined;
       if (worker !== Boolean(job) || (job && (!id(job.taskId) || !id(job.callId)))) return null;
       const userToken = 'userToken' in session ? session.userToken : session.proof;
@@ -63,7 +64,8 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
             source: { application: 'Assistant', api: source, operation: source, revision: sourceRevision },
             target: { application: 'File', api, operation: api, revision: targetRevision },
             call: download ? { callId, fileId, versionId, purpose: 'download' } : interval ? { callId, fileId, versionId, purpose: 'preview', ...interval }
-              : { callId, taskId: job?.taskId, purpose: 'qa', fileId, versionId, requireCurrent: false },
+              : kind === 'Current' ? { callId, purpose: 'qa', fileId, requireCurrent: true }
+              : { callId, taskId: job?.taskId, purpose: 'qa', fileId, versionId, requireCurrent },
           }),
         }));
         if ([401, 403].includes(response.status)) {
@@ -77,8 +79,9 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
         if (!single(upstream) || upstream === userToken || upstream === machine || !single(chainId) ||
             !(remaining > 0 && remaining <= 60000) || receipt.callId !== callId || Object.keys(receipt).length !== 3) throw Error();
         timeout.throwIfAborted();
-        const path = fileId + '/versions/' + versionId +
-          (download ? '/download' : interval ? '/preview/lines' : '/qa/' + kind.toLowerCase() + '?requireCurrent=false');
+        const path = kind === 'Current' ? fileId + '/qa/current'
+          : fileId + '/versions/' + versionId +
+          (download ? '/download' : interval ? '/preview/lines' : '/qa/' + kind.toLowerCase() + '?requireCurrent=' + requireCurrent);
         const reply = await send(new Request(new URL(path, file), {
           ...common, method: kind === 'Check' || interval ? 'POST' : 'GET', signal: timeout,
           ...(interval && { body: JSON.stringify(interval) }),
@@ -101,6 +104,16 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
     };
   }
 
+  async function metadata(response: Response, target: Version, current = false) {
+    const data = await json(response);
+    const { fileName, type, version } = data;
+    if (Object.keys(data).length !== 5 || data.fileId !== target.fileId || !id(data.versionId) ||
+        !current && data.versionId !== target.versionId ||
+        typeof fileName !== 'string' || !fileName.trim() || typeof type !== 'string' || !type.trim() ||
+        typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw Error();
+    return { fileId: target.fileId, versionId: data.versionId, fileName, version, type };
+  }
+  const current = operation('Current', (response, target) => metadata(response, target, true));
   return {
     async lines(session: S, target: Version, first: number, last: number, signal?: AbortSignal) {
       if (worker || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
@@ -135,6 +148,10 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
       if (offset !== length) throw Error();
       return { fileName, content };
     }),
+    async current(session: S, fileId: string, signal?: AbortSignal) {
+      const item = session.selection.find(x => x.fileId === fileId);
+      return item && !worker ? current(session, { fileId, versionId: item.versionId }, signal) : null;
+    },
     content: operation('Content', async response => {
       if (response.status !== 200 || !response.body ||
           response.headers.get('content-type') !== 'application/octet-stream') throw Error();
@@ -144,13 +161,6 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
       if (response.status !== 204 || response.body) throw Error();
       return true;
     }),
-    metadata: operation('Metadata', async (response, target) => {
-      const data = await json(response);
-      const { fileName, type, version } = data;
-      if (Object.keys(data).length !== 5 || data.fileId !== target.fileId || data.versionId !== target.versionId ||
-          typeof fileName !== 'string' || !fileName.trim() || typeof type !== 'string' || !type.trim() ||
-          typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw Error();
-      return { ...target, fileName, version, type };
-    }),
+    metadata: operation('Metadata', metadata),
   };
 }

@@ -56,7 +56,7 @@ internal sealed class FileQaDecision
                 http.Request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
                 proof.Count != 1 || body.GetProperty("mode").GetString() != "user" || api != input.GetProperty("operation").GetString() ||
                 body.EnumerateObject().Count() != (gateway ? 8 : 5) || api is not ("FileQa.Redeem" or "FileQa.Read" or "FileQa.Delete" or
-                    "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack") &&
+                    "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack") &&
                 (gateway || api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter")))
                 return Fail(403, "Operation");
             var status = await session.AuthenticateAsync(http, "Bearer " + proof[0], "Assistant");

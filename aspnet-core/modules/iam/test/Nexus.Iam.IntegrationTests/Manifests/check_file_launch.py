@@ -164,3 +164,12 @@ for path in [iam/'FileQaDecision.cs', root/'modules/iam/src/Nexus.Iam.Applicatio
     assert 'FileQa.Download' in path.read_text(), path
 assert '/internal/file/files/{fileId:guid}/versions/{versionId:guid}/download' in (
     root / 'modules/file/src/Nexus.File.HttpApi/Controllers/FileReads/FileReadController.cs').read_text()
+
+check('ai/assistant/file-qa.json', {
+    'FileQa.Latest': ('POST', '/api/ai/file-qa/conversations/{conversationId}/latest', 'latest'),
+})
+assert entries['FileQa.Latest']['uses'][0]['fieldCeiling'] == {
+    'fileId': dict(read='hidden', permissions=['write']), 'conversationId': dict(read='plain', permissions=[])}
+check('file/authorization/file-read.json', {
+    'FileRead.Current': ('GET', '', 'qa'),
+})

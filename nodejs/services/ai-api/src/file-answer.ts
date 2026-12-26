@@ -17,6 +17,8 @@ export type Answers = {
 };
 
 export class AccessDenied extends Error {}
+export class Recheck extends Error {}
+export class HiddenVersion extends Error {}
 export class NotReady extends Error {}
 export class Reanalyze extends Error {}
 
@@ -37,7 +39,7 @@ export function fileAnswerResource(tenant: string, actor: string, file: Version,
 }
 
 export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToken: string,
-  actor: string, tenant: string, authorize: (action: Usage) => Promise<string | null>) {
+  actor: string, tenant: string, authorize: (action: Usage | 'Latest') => Promise<string | null>, requireCurrent = false) {
   const job = (item: Version, config: Answers) => fileAnswerResource(tenant, actor, item, config.share);
   async function required(action: Parameters<typeof authorize>[0]) {
     if (await authorize(action) !== actor) throw new AccessDenied();
@@ -45,7 +47,15 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
   async function check(selection: Version[]) {
     const proofs = [];
     for (const item of selection) {
-      const proof = await reader.check({ userToken, selection }, item);
+      const proof = await reader.check({ userToken, selection, requireCurrent }, item);
+      if (!proof && requireCurrent) {
+        // Never infer a new revision from a rejection alone. Authorize both the original and the actual current version.
+        if (await authorize('Latest') !== actor || !await reader.check({ userToken, selection }, item))
+          throw new HiddenVersion();
+        const visible = await reader.current({ userToken, selection }, item.fileId);
+        if (visible && visible.value.versionId !== item.versionId) throw new Recheck();
+        throw new HiddenVersion();
+      }
       if (!proof) throw new AccessDenied();
       proofs.push(proof);
     }

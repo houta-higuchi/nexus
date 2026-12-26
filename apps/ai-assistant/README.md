@@ -158,3 +158,7 @@ Chrome 从合成来源选择图文手册 v3。测试截断 SSE，重启 Worker�
 ### 指定文本等待
 
 隔离站点启用[后台任务](../../docs/ai/assistant/file-jobs.md#指定文本等待与恢复)后，提问时可能显示“正在解析资料，可关闭页面”。等候期间可按当前许可停止本人任务。关闭页面或退出登录后，已正式提交的任务仍按当前权限运行。重新登录回到原文件会话，在“我的任务”查看完成通知。具有确认许可时点击“返回会话”标为已读。运行 `node --test test/file-qa.test.mjs` 验证页面与 HTTP 契约。
+
+### 隔离文件会话另询最新版本
+
+[另询最新版本](../../docs/ai/assistant/file-answer.md#另询最新版本)只在响应头允许 FileQa.Latest 时显示。点击后进入新会话，核对文件版本再输入问题。收到重查提示时，可用浏览器返回原会话重新发起。执行 `node --test test/file-qa.test.mjs` 核对小屏交互，真实授权另做[联调](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#另询最新版本)。

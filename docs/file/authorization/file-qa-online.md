@@ -12,12 +12,19 @@
 | --- | --- | --- |
 | POST /api/file/files/{fileId}/delegate-grants | File.VersionGrant.GrantService | GrantCaller |
 | DELETE /api/file/files/{fileId}/delegate-grants/{grantId} | File.VersionGrant.RevokeService | RevokeCaller |
+| GET /internal/file/files/{fileId}/qa/current | FileRead.Current | QaCurrent |
 | POST /internal/file/files/{fileId}/versions/{versionId}/qa/check | FileRead.Check | QaCheck |
 | GET /internal/file/files/{fileId}/versions/{versionId}/qa/metadata | FileRead.Metadata | QaMetadata |
 | GET /internal/file/files/{fileId}/versions/{versionId}/qa/content | FileRead.Content | QaContent |
 
-服务管理经用户站点和目标双重核验。读取使用独立 HTTPS 内网通道，不向站点代理开放。上述问答读取仅接受 File 受众机器令牌、X-Nexus-Upstream-Proof、X-Nexus-Call-Id 和明确的 requireCurrent=false。无会话委派、实参被替换或证明已用时拒绝。按[契约](file-qa.draft.yaml)分别返回空响应、指定版元数据或无下载头的原始流。多份分配只在命中同一用途的许可后合并各自能读的字段。缺失用户或服务许可均不交付。依赖故障和未知约束拒绝，不回退到站点下载。
+服务管理经用户站点和目标双重核验。读取使用独立 HTTPS 内网通道，不向站点代理开放。上述问答读取仅接受 File 受众机器令牌、X-Nexus-Upstream-Proof、X-Nexus-Call-Id。带 versionId 的三个 qa 读取必须显式给出 requireCurrent=true 或 false，分别表示要求当前版和固定版。无会话委派、实参被替换或证明已用时拒绝。按[契约](file-qa.draft.yaml)分别返回空响应、指定版元数据或无下载头的原始流。多份分配只在命中同一用途的许可后合并各自能读的字段。缺失用户或服务许可均不交付。依赖故障和未知约束拒绝，不回退到站点下载。
 
+
+## 另询最新版本
+
+仅在线绑定可另行启用 FileRead.Current。该 GET 不接收版本或查询参数。File 在目标复核前按实际文件解析当前指针，向 IAM 提交 resolvedVersionId 并核对响应。随后在同一个可重复读事务中重新解析当前指针，匹配本次决策并核对用户与服务的 qa 许可和全部元数据字段。指针改变、缺项或无法确认均停止。Current 只返回获准的元数据，不提供正文。
+
+Check、Metadata、Content 指定 requireCurrent=true 时，版本号仍由受信路径确定。File 核对当前指针与该版本一致才继续，失败时不暴露新版本。任务只能核对已绑定版本，不能请求 Current。可见新版的重查提示由[助手](../../ai/assistant/file-answer.md#另询最新版本)在独立委派复核后给出。
 
 ## 管理操作
 

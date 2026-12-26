@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.WebUtilities;
 using Nexus.File.VersionGrants;
 using Nexus.File.FileReads;
+using Volo.Abp.Uow;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Tracing;
 
@@ -16,6 +17,8 @@ namespace Nexus.File.HttpApi;
 
 public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
 {
+    private readonly IFileVersionReader versions;
+    private readonly IUnitOfWorkManager units;
     private readonly IConfiguration settings;
     private readonly IHttpClientFactory clients;
     private readonly ICorrelationIdProvider correlations;
@@ -23,8 +26,10 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
     private static readonly JsonElement entries = LoadEntries();
 
     public FileReadFilter(IConfiguration settings, IHttpClientFactory clients, ICorrelationIdProvider correlations,
-        ILogger<FileReadFilter> log)
+        ILogger<FileReadFilter> log, IFileVersionReader versions, IUnitOfWorkManager units)
     {
+        this.versions = versions;
+        this.units = units;
         this.settings = settings;
         this.clients = clients;
         this.correlations = correlations;
@@ -75,6 +80,7 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
         {
             "AttachmentAsync" => "FileRead.Download",
             "LinesAsync" => "FileRead.Lines",
+            "CurrentAsync" => "FileRead.Current",
             "CheckAsync" => "FileRead.Check", "MetadataAsync" => "FileRead.Metadata", "StreamAsync" => "FileRead.Content",
             _ => throw new InvalidOperationException()
         };
@@ -107,8 +113,11 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
         var range = context.ActionArguments.TryGetValue("input", out var input) ? input as LineRangeInput : null;
         var download = operation == "FileRead.Download";
         var preview = operation == "FileRead.Lines";
+        var current = operation == "FileRead.Current";
+        var requireCurrent = request.QueryString.Value == "?requireCurrent=true";
+        var versionId = context.ActionArguments.TryGetValue("versionId", out var id) && id is Guid value ? value : Guid.Empty;
         if (context.ActionArguments["fileId"] is not Guid fileId || fileId == Guid.Empty ||
-            context.ActionArguments["versionId"] is not Guid versionId || versionId == Guid.Empty ||
+            !current && versionId == Guid.Empty ||
             !Guid.TryParseExact(request.Headers["X-Nexus-Call-Id"], "D", out callId) || callId == Guid.Empty ||
             request.Headers.ContainsKey("Range") ||
             (download ? request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
@@ -117,8 +126,10 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
                 preview ? range == null || request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
                 request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/preview/lines" :
                 http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true ||
-                request.QueryString.Value != "?requireCurrent=false" ||
-                request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/qa/{operation[9..].ToLowerInvariant()}"))
+                (current ? request.QueryString.HasValue || request.Headers.ContainsKey("X-Nexus-Task-Id") ||
+                    request.Path.Value != $"/internal/file/files/{fileId:D}/qa/current" :
+                    !requireCurrent && request.QueryString.Value != "?requireCurrent=false" ||
+                    request.Path.Value != $"/internal/file/files/{fileId:D}/versions/{versionId:D}/qa/{operation[9..].ToLowerInvariant()}")))
         {
             Reject(400);
             return;
@@ -142,8 +153,9 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
         var mode = task ? "onBehalfTask" : "delegated";
         object call = download ? new { callId, fileId, versionId, purpose = "download" } :
             preview ? new { callId, fileId, versionId, purpose = "preview", first = range!.First, last = range.Last } :
-            task ? new { callId, taskId, fileId, versionId, purpose = "qa", requireCurrent = false }
-            : new { callId, fileId, versionId, purpose = "qa", requireCurrent = false };
+            current ? new { callId, fileId, purpose = "qa", requireCurrent = true } :
+            task ? new { callId, taskId, fileId, versionId, purpose = "qa", requireCurrent }
+            : new { callId, fileId, versionId, purpose = "qa", requireCurrent };
         var entry = new { application = "File", api = operation, operation, revision };
         try
         {
@@ -152,7 +164,17 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
             query.Headers.Authorization = new("Bearer", executor);
             query.Headers.Add("X-Nexus-Subject-Proof", token);
             query.Headers.Add("X-Nexus-Upstream-Proof", proof);
-            query.Content = JsonContent.Create(new
+            Guid resolvedVersionId = default;
+            if (current)
+            {
+                using var unit = units.Begin(new AbpUnitOfWorkOptions { IsTransactional = false }, requiresNew: true);
+                resolvedVersionId = await versions.CurrentIdAsync(fileId, ct);
+                await unit.CompleteAsync(ct);
+            }
+            query.Content = current ? JsonContent.Create(new
+            {
+                schemaVersion = "1.0", stage = "service", mode, entry, call, resolvedVersionId, capabilities = new[] { "fileQaAssignment" }
+            }) : JsonContent.Create(new
             {
                 schemaVersion = "1.0", stage = "service", mode, entry, call, capabilities = new[] { "fileQaAssignment" }
             });
@@ -168,7 +190,9 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
                 return;
             }
 
-            if (result.EnumerateObject().Count() != 10 || result.GetProperty("schemaVersion").GetString() != "1.0" ||
+            if (result.EnumerateObject().Count() != (current ? 11 : 10) ||
+                current && result.GetProperty("resolvedVersionId").GetGuid() != resolvedVersionId ||
+                result.GetProperty("schemaVersion").GetString() != "1.0" ||
                 result.GetProperty("stage").GetString() != "service" || result.GetProperty("mode").GetString() != mode ||
                 !JsonElement.DeepEquals(result.GetProperty("entry"), JsonSerializer.SerializeToElement(entry)) ||
                 !JsonElement.DeepEquals(result.GetProperty("call"), JsonSerializer.SerializeToElement(call)) ||
@@ -190,7 +214,7 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
             FileEntry.Bind(http, actor, operation);
             http.Items[typeof(FileReadRequest)] = result;
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException or
+        catch (Exception ex) when (ex is DbException or Volo.Abp.BusinessException or HttpRequestException or JsonException or InvalidOperationException or
             OperationCanceledException or KeyNotFoundException or FormatException)
         {
             Reject(503);
