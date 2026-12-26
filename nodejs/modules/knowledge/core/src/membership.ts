@@ -23,7 +23,7 @@ export interface KnowledgeFile {
   /** 每条关联从根到直接父目录的 ID 序列。 */
   directories: string[][];
   tags: string[];
-  current: string;
+  current?: string;
   formal?: string;
   versions: string[];
 }

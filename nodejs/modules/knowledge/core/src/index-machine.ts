@@ -8,14 +8,14 @@ interface IndexMachine {
   maxBytes: number;
 }
 
-const uuid = (v: unknown) => typeof v === 'string' &&
+export const uuid = (v: unknown): v is string => typeof v === 'string' &&
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v) &&
   v !== '00000000-0000-0000-0000-000000000000';
 
 const denied = Object.freeze({ status: 'denied' } as const);
 const unavailable = Object.freeze({ status: 'unavailable' } as const);
 
-async function bytes(response: Response, type: string, limit: number) {
+export async function bytes(response: Response, type: string, limit: number) {
   const h = response.headers;
   if (response.status !== 200 || !response.body || response.redirected ||
       h.has('location') || h.has('content-disposition') || h.has('content-range') ||

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-source.json" LogicalName="file-source" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-read.json" LogicalName="File.Read" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-grants.json" LogicalName="File.FileGrants" />

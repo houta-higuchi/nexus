@@ -271,3 +271,7 @@ pnpm --filter @nexus/model-probe test
 ### 代用户任务读取指定版本
 
 [隔离接入](../docs/ai/assistant/file-jobs.md)使用 @nexus/assistant-core、@nexus/file-access 和 @nexus/ai-api。按工作区要求安装后运行 `pnpm --filter @nexus/ai-api build`、`pnpm check:deps`，分别运行三包的 typecheck 和 test。仅将 FILE_JOBS_TEST_URL 指向可丢弃的独立 PostgreSQL 16 空库，执行 `node --test modules/assistant/core/test/file-jobs.test.mjs` 可复验租约、取消与结果复核。真实委派使用 [IAM 专项](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。
+
+### 隔离来源事件
+
+在本目录执行 `pnpm --filter @nexus/knowledge-core build` 和 `pnpm --filter @nexus/knowledge-core typecheck`。独立的 [RabbitMQ 消费任务](../docs/ai/knowledge/design.md#隔离来源事件消费)默认关闭。使用[联调入口](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#file-来源事件与增量消费)启动专用数据库及真实 IAM、File，不连接共享消息环境。

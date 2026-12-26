@@ -32,7 +32,7 @@
 
 [File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。现有[版本下载](../../file/upload/openapi.yaml)仍缺面向 AI 三类身份的逐版本授权与读取。17、18 阻塞真实选版与等待（20），17 阻塞真实撤权（31），32 需贯通这些链路。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
 
-[工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 仍缺 File 可靠的来源修订通知及可对账的权威状态。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
+[工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 拆分为 [File 来源修订通知与增量消费](../../../.scratch/ai-file-qa/issues/24-source-events.md)和[来源完整对账](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)，前者已通过单租户隔离联调，后者尚待验证。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
 
 ## 指定文件问答的独立验收
 

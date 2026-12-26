@@ -87,7 +87,8 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
         try
         {
             var actionDescriptor = context.ActionDescriptor as ControllerActionDescriptor;
-            var indexRead = actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexReadController);
+            var indexRead = actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexScopeController) ||
+                actionDescriptor?.ControllerTypeInfo.AsType() == typeof(FileReads.IndexReadController);
             var index = indexRead || context.ActionDescriptor is ControllerActionDescriptor route &&
                 route.ControllerTypeInfo.AsType() == typeof(VersionGrants.VersionGrantController) &&
                 route.MethodInfo.Name == nameof(VersionGrants.VersionGrantController.IndexAsync);
@@ -118,6 +119,8 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                 {
                     operation = actionDescriptor!.MethodInfo.Name switch
                     {
+                        nameof(FileReads.IndexScopeController.MembersAsync) => "FileRead.Members",
+                        nameof(FileReads.IndexScopeController.RevisionAsync) => "FileRead.Revision",
                         nameof(FileReads.IndexReadController.MetadataAsync) => "FileRead.IndexMetadata",
                         nameof(FileReads.IndexReadController.StreamAsync) => "FileRead.IndexContent",
                         _ => throw new InvalidOperationException()
