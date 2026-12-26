@@ -9,7 +9,7 @@ type Transport = (request: Request) => Promise<Response>;
 type Config = Readonly<{
   authority: string; file: string; credential: string; sourceRevision: string; targetRevision: string;
 }>;
-type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines';
+type Operation = 'Content' | 'Check' | 'Metadata' | 'Lines' | 'Download';
 
 function single(value: unknown): value is string {
   return proof(value) && !value.includes(',');
@@ -34,7 +34,8 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
   }
   function operation<T>(kind: Operation, parse: (response: Response, target: Version) => Promise<T>,
     interval?: { first: number; last: number }) {
-    const source = worker ? 'FileQa.Run' : interval ? 'FileQa.DelegatePreview' : 'FileQa.DelegateQa';
+    const download = kind === 'Download';
+    const source = download ? 'FileQa.DelegateDownload' : worker ? 'FileQa.Run' : interval ? 'FileQa.DelegatePreview' : 'FileQa.DelegateQa';
     return async (session: S, target: Version, signal = AbortSignal.timeout(30000)) => {
       const { fileId, versionId } = target;
       const { selection } = session;
@@ -61,7 +62,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
             schemaVersion: '1.0', mode: worker ? 'onBehalfTask' : 'delegated',
             source: { application: 'Assistant', api: source, operation: source, revision: sourceRevision },
             target: { application: 'File', api, operation: api, revision: targetRevision },
-            call: interval ? { callId, fileId, versionId, purpose: 'preview', ...interval }
+            call: download ? { callId, fileId, versionId, purpose: 'download' } : interval ? { callId, fileId, versionId, purpose: 'preview', ...interval }
               : { callId, taskId: job?.taskId, purpose: 'qa', fileId, versionId, requireCurrent: false },
           }),
         }));
@@ -77,7 +78,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
             !(remaining > 0 && remaining <= 60000) || receipt.callId !== callId || Object.keys(receipt).length !== 3) throw Error();
         timeout.throwIfAborted();
         const path = fileId + '/versions/' + versionId +
-          (interval ? '/preview/lines' : '/qa/' + kind.toLowerCase() + '?requireCurrent=false');
+          (download ? '/download' : interval ? '/preview/lines' : '/qa/' + kind.toLowerCase() + '?requireCurrent=false');
         const reply = await send(new Request(new URL(path, file), {
           ...common, method: kind === 'Check' || interval ? 'POST' : 'GET', signal: timeout,
           ...(interval && { body: JSON.stringify(interval) }),
@@ -91,7 +92,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
           await reply.body?.cancel();
           return null;
         }
-        if (reply.headers.has('location') || reply.headers.has('content-disposition')) throw Error();
+        if (reply.headers.has('location') || !download && reply.headers.has('content-disposition')) throw Error();
         timeout.throwIfAborted();
         return { callId, chainId, value: await parse(reply, { fileId, versionId }) };
       } catch {
@@ -114,6 +115,26 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
         return { first, lines: lines as string[] };
       }, { first, last })(session, target, signal);
     },
+    download: operation('Download', async response => {
+      const { headers, body } = response;
+      const attachment = /^attachment; filename\*=UTF-8''([A-Za-z0-9._~%-]+)$/.exec(headers.get('content-disposition') ?? '');
+      const length = Number(headers.get('content-length'));
+      if (response.status !== 200 || !body || !attachment || headers.has('content-range') ||
+          headers.get('content-type') !== 'application/octet-stream' || !Number.isSafeInteger(length) ||
+          length < 1 || length > 16 * 1024 ** 2) throw Error();
+      const fileName = decodeURIComponent(attachment[1]!);
+      if (!fileName.trim() || fileName === '.' || fileName === '..' || /[\p{Cc}\p{Cf}\\/:*?"<>|]/u.test(fileName)) throw Error();
+      // Buffer the bounded original before setting any public attachment headers.
+      const content = Buffer.alloc(length);
+      let offset = 0;
+      for await (const chunk of body) {
+        if (offset + chunk.length > length) throw Error();
+        content.set(chunk, offset);
+        offset += chunk.length;
+      }
+      if (offset !== length) throw Error();
+      return { fileName, content };
+    }),
     content: operation('Content', async response => {
       if (response.status !== 200 || !response.body ||
           response.headers.get('content-type') !== 'application/octet-stream') throw Error();

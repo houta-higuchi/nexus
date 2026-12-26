@@ -30,6 +30,10 @@
     {
       "code": "PreviewLines",
       "name": "预览原始行"
+    },
+    {
+      "code": "OriginalDownload",
+      "name": "下载引用原件"
     }
   ],
   "resources": [
@@ -365,6 +369,41 @@
           ],
           "fieldCeiling": {
             "lines": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Download",
+      "name": "下载引用原件",
+      "operation": "FileRead.Download",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "OriginalDownload",
+      "requiredFeatures": "OriginalDownload",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "OriginalDownload"
+          ],
+          "fieldCeiling": {
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
               "read": "plain",
               "permissions": []
             }

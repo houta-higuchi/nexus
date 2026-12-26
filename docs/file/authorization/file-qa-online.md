@@ -6,7 +6,7 @@
 
 依照[联合约定](../../ai/assistant/file-qa-review.md)配置 File:Authorization:Authority、Revision 和 FileQaSite。OnlineTarget 保存目标执行器凭据，OnlineClientId 与 OnlineRoleId 固定受信在线服务客户端及角色。生产及共享环境保持关闭。
 
-全局授权管理员在 File:Authorization:ServiceGrantAdministrators 中逐项配置 RoleId、Scope=global、FileId、Principal=online、VersionScope=fixed、VersionId 与 Purposes 数组。整件需另配 VersionScope=wholeFile 并省略 VersionId。仅在获准范围内分开授予 qa 或 preview。独立授予来源查看、服务授予与撤销功能、行范围及字段。发布者必须核对已有角色和操作覆盖，新增操作默认关闭。
+全局授权管理员在 File:Authorization:ServiceGrantAdministrators 中逐项配置 RoleId、Scope=global、FileId、Principal=online、VersionScope=fixed、VersionId 与 Purposes 数组。整件需另配 VersionScope=wholeFile 并省略 VersionId。仅在获准范围内分开授予 qa、preview 或 download。独立授予来源查看、服务授予与撤销功能、行范围及字段。发布者必须核对已有角色和操作覆盖，新增操作默认关闭。
 
 | 实际操作 | 业务入口 | 功能 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 | GET /internal/file/files/{fileId}/versions/{versionId}/qa/metadata | FileRead.Metadata | QaMetadata |
 | GET /internal/file/files/{fileId}/versions/{versionId}/qa/content | FileRead.Content | QaContent |
 
-服务管理经用户站点和目标双重核验。读取使用独立 HTTPS 内网通道，不向站点代理开放。仅接受 File 受众机器令牌、X-Nexus-Upstream-Proof、X-Nexus-Call-Id 和明确的 requireCurrent=false。无会话委派、实参被替换或证明已用时拒绝。按[契约](file-qa.draft.yaml)分别返回空响应、指定版元数据或无下载头的原始流。多份分配只在命中同一用途的许可后合并各自能读的字段。缺失用户或服务许可均不交付。依赖故障和未知约束拒绝，不回退到站点下载。
+服务管理经用户站点和目标双重核验。读取使用独立 HTTPS 内网通道，不向站点代理开放。上述问答读取仅接受 File 受众机器令牌、X-Nexus-Upstream-Proof、X-Nexus-Call-Id 和明确的 requireCurrent=false。无会话委派、实参被替换或证明已用时拒绝。按[契约](file-qa.draft.yaml)分别返回空响应、指定版元数据或无下载头的原始流。多份分配只在命中同一用途的许可后合并各自能读的字段。缺失用户或服务许可均不交付。依赖故障和未知约束拒绝，不回退到站点下载。
 
 
 ## 管理操作
@@ -60,3 +60,9 @@ Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从�
 按 [FileRead](file-read.json) 的当前基线单独确认启用 FileRead.Lines，绑定 [IAM 在线委派](../../iam/authorization/file-qa-online.md#在线行预览)。管理员只在明确配置的 Purposes 中加入 preview。用户角色需先有 File.Eligibility.Preview 对应的 VersionPreview，再单独授予版本的 preview 许可。online 角色也需按上文的 delegate-grants 入口独立授予 preview。两方都必须命中相同版本的对应用途和 lines 字段，worker 不得获此用途。问答、预览和下载各自独立。
 
 助手经受信 HTTPS 向 POST /internal/file/files/{fileId}/versions/{versionId}/preview/lines 提交 first、last。禁止查询参数和 Range。按 [契约](file-qa.draft.yaml)复核一次性证明后，仅从该版本读取不超过 1 MiB 的 UTF-8 text/plain 或 text/markdown。去掉开头 BOM，按 CR、LF 或 CRLF 切行，保留空行，从 1 起算且包含两端。仅返回 first 和 lines，最多 100 行，行内容合计不超过 64 KiB。越界、编码异常、缺少局部交付能力或授权不可确认时停止，不交付原件、地址或附件头。
+
+## 同版原件下载
+
+GET /internal/file/files/{fileId}/versions/{versionId}/download 仅限 [在线委派](../../iam/authorization/file-qa-online.md#在线原件下载)。在 [FileRead](file-read.json) 单独核准 FileRead.Download。用户角色需 VersionDownload，再按明确范围使用 download 用途为用户和 online 服务分别授予版本许可。两方的 OriginalDownload 功能均需具备命中本版本的 FileVersion Read / download 和 fileName、content 明文权限。任务和索引机器不接受此用途。
+
+按实际双 ID 核验一次性证明和双方本地许可，拒绝查询参数、正文、Range 或任务头。按 [File 契约](file-qa.draft.yaml)仅对获准的原件写入 application/octet-stream、Content-Length 与安全的 UTF-8 附件名。没有存储地址或重定向。核对 File 授权日志中的用途、版本、命中许可和调用号。拒绝时按操作、调用号及错误码检查拒绝日志。

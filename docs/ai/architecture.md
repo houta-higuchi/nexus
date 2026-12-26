@@ -2,7 +2,7 @@
 
 **首个正式里程碑仍为 BLOCKED。** [Node.js 后端](../../nodejs/README.md)、[助手](../../apps/ai-assistant/README.md)和[管理后台](../../apps/ai-admin/README.md)已在隔离合成环境联合验证。选择设备手册 V3 后，断线、重启 Worker 并发布 V4，仍可从回答中的 75℃ 定位到 V3 第 32 页。用户可另开会话查询最新版，材料缺失时会收到缺证说明。
 
-[个人会话](assistant/sso.md)与 [AI Admin 只读目录](assistant/changes/0058-33-sso.md)已在隔离环境验证真实 SSO 和双重授权。AI 经 IAM 委派访问真实 File 的启动、逐版本授权与下载尚未贯通。企业资料须先通过 T10，再按 [T16 故事与分阶段验收](assistant/tasks.md)验证实际调用链。[指定文件问答](assistant/file-qa-handoff.md)可以独立验收。完整 Phase 2 仍需知识库同步和私有附件专项。私有附件和生产动态计算保持关闭，报告文件生成暂缓。
+[个人会话](assistant/sso.md)与 [AI Admin 只读目录](assistant/changes/0058-33-sso.md)已在隔离环境验证真实 SSO 和双重授权。AI 经 IAM 委派访问真实 File 的启动、逐版本授权与[原件下载](assistant/changes/0089-original-download.md)已通过隔离文本联调。企业资料须先通过 T10，再按 [T16 故事与分阶段验收](assistant/tasks.md)验证实际调用链。[指定文件问答](assistant/file-qa-handoff.md)可以独立验收。完整 Phase 2 仍需知识库同步和私有附件专项。私有附件和生产动态计算保持关闭，报告文件生成暂缓。
 
 [需求与决策索引](assistant/requirements.md) · [阶段与自动化验收](assistant/tasks.md) · [术语](GLOSSARY.md) · [跨模块变更记录](assistant/changes/0001-architecture.md) · [可编辑架构图](../excalidraw/ai-platform.excalidraw)
 

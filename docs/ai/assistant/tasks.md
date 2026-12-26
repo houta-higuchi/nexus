@@ -30,7 +30,7 @@
 | [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
 | [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结带有效期的版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
 
-[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。现有[版本下载](../../file/upload/openapi.yaml)仍缺面向 AI 三类身份的逐版本授权与读取。17、18 阻塞真实选版与等待（20），17 阻塞真实撤权（31），32 需贯通这些链路。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
+[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。[三类身份的逐版读取](changes/0079-same-version-access.md)和[引用原件下载](changes/0089-original-download.md)另有独立契约与隔离验证。原工单 17、18、20、31、32 的完整验收仍须按各自条件贯通真实链路。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
 
 [工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 拆分为 [File 来源修订通知与增量消费](../../../.scratch/ai-file-qa/issues/24-source-events.md)和[来源完整对账](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)，两项均已通过[单租户隔离联调](changes/0080-source-reconciliation.md)。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。预览、下载、真实业务服务、模型供应商和生产留存也须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
 

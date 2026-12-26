@@ -94,6 +94,10 @@
     {
       "code": "Assistant.FileQa.Preview",
       "name": "预览引用原文"
+    },
+    {
+      "code": "Assistant.FileQa.Download",
+      "name": "下载引用原件"
     }
   ],
   "resources": [
@@ -317,6 +321,11 @@
         },
         {
           "code": "lines",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
           "type": "string",
           "classification": "controlled"
         }
@@ -1341,6 +1350,48 @@
           ],
           "fieldCeiling": {
             "lines": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Download",
+      "name": "下载引用原件",
+      "operation": "FileQa.Download",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Download",
+      "linkedFeatures": "Assistant.FileQa.Download",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/download",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "Assistant.FileQa.Download"
+          ],
+          "fieldCeiling": {
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
               "read": "plain",
               "permissions": []
             }

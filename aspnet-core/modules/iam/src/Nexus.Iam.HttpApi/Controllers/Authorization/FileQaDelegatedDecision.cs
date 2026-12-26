@@ -118,6 +118,9 @@ internal sealed class FileQaDelegatedDecision
                     body.GetProperty("capabilities").GetArrayLength() != 1 ||
                     body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") ||
                 (operation == "FileQa.Issue" ? task || !ValidLaunch(call) :
+                operation == "FileRead.Download" ? task || call.EnumerateObject().Count() != 4 ||
+                    call.GetProperty("purpose").GetString() != "download" ||
+                    new[] { "fileId", "versionId", "callId" }.Any(k => !call.GetProperty(k).TryGetGuid(out var id) || id == Guid.Empty) :
                 operation == "FileRead.Lines" ? task || !ValidLines(call) :
                 operation is not ("FileRead.Check" or "FileRead.Metadata" or "FileRead.Content") ||
                 call.EnumerateObject().Count() != (task ? 6 : 5) ||
@@ -137,11 +140,12 @@ internal sealed class FileQaDelegatedDecision
             var origin = reverse ? "File" : "Assistant";
             var destination = reverse ? "Assistant" : "File";
             var preview = operation == "FileRead.Lines";
+            var download = operation == "FileRead.Download";
             var sourceApi = reverse ? "File.Qa.Launch" : task ? "FileQa.Run" :
-                preview ? "FileQa.DelegatePreview" : "FileQa.DelegateQa";
+                download ? "FileQa.DelegateDownload" : preview ? "FileQa.DelegatePreview" : "FileQa.DelegateQa";
             var binding = config.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(b =>
                 b[issue ? "Source" : "Target"] == executor.Key && b["Mode"] == mode && b["Purpose"] == (reverse ? "launch" : "qa") &&
-                b.GetSection(preview ? "PreviewOperations" : "Operations").GetChildren().Any(x => x.Value == operation));
+                b.GetSection(download ? "DownloadOperations" : preview ? "PreviewOperations" : "Operations").GetChildren().Any(x => x.Value == operation));
             if (binding?["Source"] is not { Length: > 0 } from || binding["Target"] is not { Length: > 0 } to ||
                 !Executor(config.GetSection("Authorization:MachineExecutors:" + from), origin, "issue") ||
                 !Executor(config.GetSection("Authorization:MachineExecutors:" + to), destination, "target") ||

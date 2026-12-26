@@ -74,14 +74,17 @@ public sealed class FileVersionReader : ITransientDependency
         return new PreviewLinesDto(range.First, lines.ToArray());
     }
 
-    public async Task<IRemoteStreamContent> OpenAsync(Guid fileId, Guid versionId, CancellationToken ct)
+    public async Task<IRemoteStreamContent> OpenAsync(Guid fileId, Guid versionId, CancellationToken ct, bool attachment = false)
     {
         var file = await manager.RequireFileAsync(fileId, ct);
         var version = await manager.RequireVersionAsync(file, versionId, ct);
         var blob = await blobs.GetAsync(version.BlobId, cancellationToken: ct);
         var instance = await storage.GetAsync(blob.StorageId, cancellationToken: ct);
         instance.RequireReadable();
+        if (attachment && (string.IsNullOrWhiteSpace(file.Name) || file.Name is "." or ".." ||
+            file.Name.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format ||
+                "\\/:*?\"<>|".Contains(c)))) throw new VersionGrantFailure(404);
         var stream = await provider.OpenReadAsync(instance, blob.ObjectKey, 0, blob.FileSize, ct);
-        return new RemoteStreamContent(stream, null, "application/octet-stream", blob.FileSize);
+        return new RemoteStreamContent(stream, attachment ? file.Name : null, "application/octet-stream", blob.FileSize);
     }
 }

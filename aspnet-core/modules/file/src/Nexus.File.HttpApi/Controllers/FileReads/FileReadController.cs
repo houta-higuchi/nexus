@@ -40,6 +40,19 @@ public class FileReadController : ControllerBase, IFileReadAppService
     public Task<IRemoteStreamContent> ContentAsync(Guid fileId, Guid versionId, bool requireCurrent, CancellationToken ct) =>
         service.ContentAsync(fileId, versionId, requireCurrent, ct);
 
+    [NonAction]
+    public Task<IRemoteStreamContent> DownloadAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        service.DownloadAsync(fileId, versionId, ct);
+
+    [HttpGet("~/internal/file/files/{fileId:guid}/versions/{versionId:guid}/download")]
+    public async Task<FileResult> AttachmentAsync(Guid fileId, Guid versionId, CancellationToken ct)
+    {
+        var content = await DownloadAsync(fileId, versionId, ct);
+        Response.Headers.ContentDisposition = "attachment; filename*=UTF-8''" + Uri.EscapeDataString(content.FileName!);
+        Response.ContentLength = content.ContentLength;
+        return File(content.GetStream(), "application/octet-stream");
+    }
+
     [HttpGet("content")]
     public async Task<FileResult> StreamAsync(Guid fileId, Guid versionId, [FromQuery] bool requireCurrent, CancellationToken ct)
     {

@@ -508,6 +508,7 @@ onUnmounted(() => closeStream?.());
                     </template>
                     <template v-if="segment.kind !== 'inference'">
                       <FileLocation v-for="id in segment.evidenceIds" :key="id" :run-id="turn.runId"
+                        :can-download="fileActions.includes('FileQa.Download')"
                         :can-preview="fileActions.includes('FileQa.Preview')" :answer="segment.text" :evidence-id="id" :files="launchFiles" @denied="reselect" />
                     </template>
                   </template>
