@@ -45,10 +45,20 @@ internal sealed partial class AiBrowserFixture
 
     private string[] AnswerEntries => modelDirectory == null ? [] :
         ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
-            "FileQa.Tool", "FileQa.Model", "FileQa.Publish"];
+            "FileQa.Tool", "FileQa.Model", "FileQa.Publish", .. (excerpts ? new[] { "FileQa.Meter" } : Array.Empty<string>())];
 
     private string[] FileEntries => modelDirectory == null ? ["FileRead.Metadata"] :
         ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
+
+    private bool excerpts;
+
+    public Task StartExcerptAsync()
+    {
+        excerpts = true;
+        return StartAnswerAsync();
+    }
+
+    public Task RevokeMeterAsync() => PermitAsync(member, "Assistant", AssistantFeatures.Except(["FileQa.Meter"]).ToArray());
 
     public Task StartAnswerAsync()
     {
@@ -238,7 +248,7 @@ internal sealed partial class AiBrowserFixture
         return new
         {
             site = Executor("assistant-site", "site", "Assistant", ["FileQa.Redeem", "FileQa.Read", .. AnswerEntries]),
-            modelDirectory = modelDirectory?.FullName,
+            modelDirectory = modelDirectory?.FullName, excerpts,
             target = Executor("launch-target", "target", "Assistant"), caller = "launch", callerRole,
             fileRevision = FileRevision, file = settings["File:Api"],
             online = new { credential = Executor("online-issue", "issue", "Assistant"), clientId = "online", secret = onlineSecret }
@@ -318,16 +328,16 @@ internal sealed partial class AiBrowserFixture
         async Task<Guid> UploadAsync(int n)
         {
             var response = await page.EvaluateAsync<JsonElement>("""
-                async n => {
+                async ([n, excerpts]) => {
                     const body = new FormData();
-                    body.append('file', new File(['内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。'], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
+                    body.append('file', new File(['内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。' + (excerpts ? '\r\n' + '甲'.repeat(100) : '')], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, n);
+                """, new object[] { n, excerpts });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }

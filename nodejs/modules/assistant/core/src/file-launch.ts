@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { disclosureLedger, fileExcerpts, migrateDisclosures } from './disclosure.js';
 import postgres from 'postgres';
 import type { FileQuestion, verifyFileAnswer } from './file-answer.js';
 
@@ -49,6 +50,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         ordinal bigserial, conversation uuid NOT NULL REFERENCES assistant.file_launches(conversation),
         run uuid PRIMARY KEY, request text NOT NULL, input uuid NOT NULL, question jsonb NOT NULL,
         snapshot jsonb, sources jsonb, UNIQUE(conversation, request))`;
+      await migrateDisclosures(tx);
       await tx`REVOKE ALL ON assistant.file_launches, assistant.file_runs FROM PUBLIC`;
     });
   }
@@ -147,5 +149,5 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         AND assistant=${assistantId} AND NOT deleted AND source='File' AND target='Assistant'`;
     return saved;
   }
-  return { tenant, issue, redeem, read, answer, run, migrate, close: () => sql.end() };
+  return { tenant, excerpts: fileExcerpts(sql, tenant, assistantId), reserve: disclosureLedger(sql, tenant), issue, redeem, read, answer, run, migrate, close: () => sql.end() };
 }

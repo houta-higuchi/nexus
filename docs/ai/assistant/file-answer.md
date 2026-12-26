@@ -1,6 +1,6 @@
 # 指定文本版本问答
 
-[可信启动](file-launch.md)后，已就绪的隔离 TXT 可以按报警编号核验温度上限。问题如「E001 的温度上限是多少？」。答复标出实际获准的版本和原始行号。没有可靠条款时提示缺证。只有可独立核验的事实与结构位置可见，问答不返回标题原文、逐行摘录、预览或下载。
+[可信启动](file-launch.md)后，已就绪的隔离 TXT 可以按报警编号核验温度上限。问题如「E001 的温度上限是多少？」。答复标出实际获准的版本和原始行号。没有可靠条款时提示缺证。默认交付可独立核验的事实与结构位置。启用计量后可从原始依据补充短摘录，问答不提供整页复刻、预览或下载。
 
 ## 发布与授权
 
@@ -14,7 +14,7 @@
 | POST /conversations/{conversationId}/messages | FileQa.Ask | intent 为 ask，新增、编辑或追问，scope 只接受与持久绑定完全一致的 selectedOnly 和有序双 ID |
 | GET /runs/{runId} | FileQa.RunRead | 仅已核验的执行快照 |
 | GET /runs/{runId}/events | FileQa.Events | 从 Last-Event-ID 之后回放已核验片段和终态 |
-| GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号 |
+| GET /runs/{runId}/evidence/{evidenceId} | FileQa.Evidence | 仅返回本次采纳的证据标识、版本双 ID、原始起止行号和另经计量的可选 excerpt |
 
 受信 site 执行器还须在 Operations 中登记 internal 的 FileQa.Parse、FileQa.Tool、FileQa.Retrieve、FileQa.Model、FileQa.Publish，各自的功能和用途等于操作全名。核对本人 self、写入及可读字段。用户和 online 服务角色按[在线委派](../../iam/authorization/file-qa-online.md)分别取得 FileRead.Metadata、FileRead.Check 和 FileRead.Content 及对应版本的 qa 授权。每次来源复核均使用新证明。
 
@@ -25,3 +25,11 @@
 每轮在当前执行登记真实调用、解析修订、原始行、内容指纹和证据。问题和最小候选均以 Restricted 进入 Model。出站前再查当前授权。部署不适用时停止，不切换到普通模型。数字、单位和证据归属一致才向用户交付结构化事实。原始陈述和未采纳证据不进入快照与回放。
 
 本人会话按 requestId 防重，成功重试返回原 Run，同编号异参冲突。PostgreSQL 的 assistant.file_runs 保留受限提问、执行快照和已采纳证据。运行中并发重试遇到占用返回冲突。进程中断遗留的未发布占用不自动重跑。排障时先核对原执行状态，避免重复调用。回退先关闭新增入口并停止模型发送，保留受保护记录。仅适用于隔离验证，参见[复验命令](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定文本版本问答)。
+
+## 原文摘录
+
+显式配置 `answers.excerpts` 为 true 采用[初始额度](evidence.md#原文摘录额度)。也可传入整数配置 `{ single: 80, answer: 200, cumulative: 1000, percent: 10 }`。单条不能超过引用契约的 80 字符。发布前核对 `FileQa.Evidence` 的 excerpt 读取授权及独立的 [FileQa.Meter](../../iam/authorization/file-qa-online.md#原文计量)。不配置摘录或计量未获准时保留独立事实与定位。
+
+在 [Assistant](../../../nodejs/modules/assistant/core/src/disclosure.ts) 的启动迁移中建立独立账本 assistant.file_disclosures。只在空白隔离环境或已确认历史完整的实例启用。以租户、本人、文件和版本为键，用原版可见 Unicode 码点的零基位置去重。TXT 排除换行、控制及默认不可见字符。映射指纹固定规范化换行后的原始行序，重解析后无法可靠对应时不取新原文。未提供映射的旧证据只给事实和定位。
+
+同一回答先核对整组同版原文上限，再按实际要发送的片段预占。历史、快照、引用和 SSE 回放各自授权，水位前的帧不计入本次发送。预占事务按版本排序锁定，提交后才写响应。服务完成响应时合并首次交付的位置，确定未发送则释放。异常中断、结算失败或未确认预占不自动超时释放，暂停新摘录。摘录额满仍可回答独立事实。回退先关闭摘录开关，保留账本及未结预占。永久删除确认另行实施。

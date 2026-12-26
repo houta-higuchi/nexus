@@ -28,3 +28,7 @@ IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令�
 ## 指定版问答
 
 [本人问答](../../ai/assistant/file-answer.md)另需按 FileQa 完整基线独立核对使用者的全局 self 分配、当前目录和清单字段。网关只识别用户 HTTP 操作。service / site 执行器的 Operations 另行列出当前允许的内部操作。Parse、Tool、Retrieve、Model、Publish 逐项按本次登录主体决策，不得走网关或作为机器任务。Assistant 仅在指定部署启用，File 委派和原有启动不授予上述权限。
+
+### 原文计量
+
+在隔离 Assistant 站点的 service / site 执行器 Operations 另行列出 FileQa.Meter。按[完整清单](../../ai/assistant/file-qa.json)独立启用并授予人员角色同名功能、Disclosure 的 self 范围、positions 和 count 的 plain 与 write。仅供服务按本人已采纳的原文位置计量。网关不提供计量路由。FileQa.Evidence 另需核对 excerpt 的 plain 权。撤销计量后，后续交付仅保留获准事实与定位，未结预占继续保留。见[摘录配置与限制](../../ai/assistant/file-answer.md#原文摘录)。

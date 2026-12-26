@@ -283,3 +283,7 @@ pnpm --filter @nexus/model-probe test
 ## 指定版文本问答
 
 [隔离装配](../docs/ai/assistant/file-answer.md)通过独立 FileQa 入口处理已就绪 TXT。构建 @nexus/ai-api 后，用 `node --test modules/assistant/core/test/{file-answer,evidence}.test.mjs` 复验本轮证据、数值和原版范围。真实 File、SSO 与模型出站请按[浏览器验收](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定文本版本问答)执行。
+
+### 原文摘录
+
+按[计量说明](../docs/ai/assistant/file-answer.md#原文摘录)核对启用范围。构建 @nexus/ai-api 后，设置 FILE_JOBS_TEST_URL 指向一次性隔离 PostgreSQL，在本目录执行 `node --test modules/assistant/core/test/{excerpt,disclosure}.test.mjs`。未设置该变量时只执行单元用例。

@@ -65,7 +65,7 @@ test('文件提问按原序提交同一文件的两版，按执行回放并在�
   }));
   await page.route('**' + run, route => route.fulfill({ json: snapshot }));
   await page.route('**' + run + '/evidence/' + evidenceId, route => route.fulfill({
-    json: { source, evidenceId, locator: { kind: 'lines', first: 4, last: 4 } },
+    json: { source, evidenceId, excerpt: 'E001 上限为 75℃。', locator: { kind: 'lines', first: 4, last: 4 } },
   }));
   const input = page.getByLabel('输入问题');
   await input.fill(text);
@@ -81,7 +81,8 @@ test('文件提问按原序提交同一文件的两版，按执行回放并在�
   assert.equal(read.method(), 'GET');
   const article = page.getByRole('article');
   await article.getByText('sample.txt · V3 · 第 4 行').waitFor();
-  assert.equal(await article.getByText(/75℃/).count(), 1);
+  assert.equal(await article.getByText(/温度上限是 75℃/).count(), 1);
+  assert.equal(await article.getByText('E001 上限为 75℃。', { exact: true }).count(), 1);
   assert.equal(await article.getByRole('button', { name: /核验引用|预览|下载/ }).count(), 0);
 });
 

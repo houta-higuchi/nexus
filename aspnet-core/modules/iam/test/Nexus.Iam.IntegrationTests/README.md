@@ -252,3 +252,7 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 ```
 
 [浏览器测试](Gateway/FileAnswerBrowserTests.cs)通过真实 File 上传含空行的测试手册，用受控模型核对版本、定位、改写和撤权。准备和清理模型输入只发生在本机隔离测试目录。不得对企业资料启用。上节的只读启动用例不授予提问权限。
+
+### 原文首次披露
+
+沿用上节环境，在 aspnet-core 执行 `NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter FullyQualifiedName~FileDisclosureBrowserTests`。[披露用例](Gateway/FileDisclosureBrowserTests.cs)只在独立测试资料上开启 Meter，验证未交付的水位、原句重复、额度耗尽及撤销计量。

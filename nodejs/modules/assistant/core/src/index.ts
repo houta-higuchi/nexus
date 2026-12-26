@@ -706,3 +706,4 @@ function taskRestorer(
 export { openFileJobs } from './file-jobs.js';
 export { openFileLaunches, fileUuid, isFileLaunch } from './file-launch.js';
 export { verifyFileAnswer, acceptsFileQuestion, type FileQuestion } from './file-answer.js';
+export { planDisclosure, textPosition, visibleCount, type ExcerptLimits } from './excerpt.js';

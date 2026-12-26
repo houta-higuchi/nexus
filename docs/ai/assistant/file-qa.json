@@ -54,6 +54,10 @@
     {
       "code": "FileQa.Publish",
       "name": "发布核验后的回答"
+    },
+    {
+      "code": "FileQa.Meter",
+      "name": "核对本人原文披露额度"
     }
   ],
   "resources": [
@@ -228,6 +232,33 @@
         {
           "code": "evidence",
           "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "excerpt",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    },
+    {
+      "code": "Disclosure",
+      "name": "原文披露记录",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "positions",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "count",
+          "type": "integer",
           "classification": "controlled"
         }
       ]
@@ -603,6 +634,10 @@
             "locator": {
               "read": "plain",
               "permissions": []
+            },
+            "excerpt": {
+              "read": "plain",
+              "permissions": []
             }
           }
         }
@@ -777,6 +812,44 @@
             },
             "evidence": {
               "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Meter",
+      "name": "核对本人原文披露额度",
+      "operation": "FileQa.Meter",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Meter",
+      "linkedFeatures": "FileQa.Meter",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "Disclosure",
+          "action": "Edit",
+          "purpose": "FileQa.Meter",
+          "contributingFeatures": [
+            "FileQa.Meter"
+          ],
+          "fieldCeiling": {
+            "positions": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            },
+            "count": {
+              "read": "plain",
               "permissions": [
                 "write"
               ]

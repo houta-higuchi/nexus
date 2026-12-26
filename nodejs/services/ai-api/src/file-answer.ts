@@ -1,4 +1,4 @@
-import { EvidenceBook, verifyFileAnswer, type FileQuestion } from '@nexus/assistant-core';
+import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, type FileQuestion } from '@nexus/assistant-core';
 import { findAlarmLimit, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
@@ -8,6 +8,7 @@ export type Answers = {
   processing: Pick<Processing, 'get'>;
   prepare?: Processing['process'];
   model: ModelOptions<string>;
+  excerpts?: true | ExcerptLimits;
 };
 
 export class AccessDenied extends Error {}
@@ -67,7 +68,9 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
       if (!document || document.fileId !== item.fileId || document.versionId !== item.versionId) throw new NotReady();
       const source = findAlarmLimit(document, text);
       if (!source) continue;
-      const evidence = book.register(proofs[index]!.callId, source);
+      const evidence = book.register(proofs[index]!.callId, {
+        ...source, position: textPosition(document.lines, source.line, source.excerpt),
+      });
       parts.push({ kind: 'document' as const, level: 'Restricted' as const,
         content: JSON.stringify({ ...item, ...evidence }) });
     }
