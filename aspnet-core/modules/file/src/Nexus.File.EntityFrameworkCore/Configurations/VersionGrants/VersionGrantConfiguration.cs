@@ -18,8 +18,10 @@ internal sealed class VersionGrantConfiguration : IEntityTypeConfiguration<Versi
         builder.ToTable("VersionGrants");
         builder.ConfigureByConvention();
         builder.Property(g => g.Purpose).HasMaxLength(16);
+        builder.Property(g => g.Principal).HasMaxLength(16);
+        builder.Property(g => g.VersionScope).HasMaxLength(16);
         builder.Property(g => g.RevokedAt).IsConcurrencyToken();
-        builder.HasIndex(g => new { g.FileId, g.VersionId, g.RoleId, g.OrganizationId, g.Purpose })
+        builder.HasIndex(g => new { g.FileId, g.VersionScope, g.VersionId, g.Principal, g.RoleId, g.OrganizationId, g.Purpose })
             .IsUnique().AreNullsDistinct(false).HasFilter("\"RevokedAt\" IS NULL");
     }
 }

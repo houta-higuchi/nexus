@@ -5,7 +5,9 @@ namespace Nexus.File.VersionGrants;
 public sealed class VersionGrant : Entity<Guid>
 {
     private Guid fileId;
-    private Guid versionId;
+    private Guid? versionId;
+    private string principal = null!;
+    private string versionScope = null!;
     private Guid roleId;
     private Guid? organizationId;
     private string purpose = null!;
@@ -19,12 +21,17 @@ public sealed class VersionGrant : Entity<Guid>
     {
     }
 
-    public VersionGrant(Guid id, Guid fileId, Guid versionId, Guid roleId, Guid? organizationId, string purpose,
-        Guid grantedBy, DateTime grantedAt) : base(id)
+    public VersionGrant(Guid id, Guid fileId, Guid? versionId, Guid roleId, Guid? organizationId, string purpose,
+        Guid grantedBy, DateTime grantedAt, string? principal = null) : base(id)
     {
+        principal ??= purpose == "index" ? "index" : "user";
         if (fileId == Guid.Empty || versionId == Guid.Empty || roleId == Guid.Empty || organizationId == Guid.Empty ||
             grantedBy == Guid.Empty || purpose is not ("preview" or "download" or "qa" or "index") ||
-            purpose == "index" && organizationId.HasValue) throw new ArgumentException(nameof(purpose));
+            principal is not ("user" or "index" or "online" or "worker") ||
+            (principal == "index") != (purpose == "index") || principal == "worker" && purpose != "qa" ||
+            principal != "user" && organizationId.HasValue) throw new ArgumentException(nameof(purpose));
+        this.principal = principal;
+        versionScope = versionId.HasValue ? "fixed" : "wholeFile";
         this.fileId = fileId;
         this.versionId = versionId;
         this.roleId = roleId;
@@ -35,7 +42,9 @@ public sealed class VersionGrant : Entity<Guid>
     }
 
     public Guid FileId { get { return fileId; } private set { fileId = value; } }
-    public Guid VersionId { get { return versionId; } private set { versionId = value; } }
+    public string Principal { get { return principal; } private set { principal = value; } }
+    public string VersionScope { get { return versionScope; } private set { versionScope = value; } }
+    public Guid? VersionId { get { return versionId; } private set { versionId = value; } }
     public Guid RoleId { get { return roleId; } private set { roleId = value; } }
     public Guid? OrganizationId { get { return organizationId; } private set { organizationId = value; } }
     public string Purpose { get { return purpose; } private set { purpose = value; } }
@@ -53,6 +62,8 @@ public sealed class VersionGrant : Entity<Guid>
     }
 
     public bool Allows(Guid file, Guid version, string use, IEnumerable<GrantAssignment> assignments) =>
-        revokedAt == null && file == fileId && version == versionId && purpose == use && assignments.Any(a =>
+        revokedAt == null && file == fileId && version != Guid.Empty &&
+        (versionScope == "wholeFile" ? versionId == null : versionScope == "fixed" && version == versionId) &&
+        principal == (use == "index" ? "index" : "user") && purpose == use && assignments.Any(a =>
             a.RoleId == roleId && a.OrganizationId == organizationId && a.Purpose == use);
 }
