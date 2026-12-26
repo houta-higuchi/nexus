@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Button as VanButton } from 'vant';
 import 'vant/es/button/style';
 import { useViewport } from './stores/viewport';
+import { preference, remember, themes } from './composables/preferences';
+import MobileNavigation from './views/mobile/Navigation.vue';
 import PrivateAttachments from './PrivateAttachments.vue';
 import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
@@ -72,7 +74,14 @@ const busy = ref(true);
 const error = ref('');
 const feed = ref<HTMLElement>();
 const input = ref<HTMLTextAreaElement>();
-const dark = ref(matchMedia('(prefers-color-scheme: dark)').matches);
+const drawer = ref(false);
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+const systemDark = ref(scheme.matches);
+const theme = ref(themes.find(name => name === preference('theme')) ?? '跟随系统');
+const dark = computed(() => theme.value === '跟随系统' ? systemDark.value : theme.value === '深色');
+const updateScheme = () => { systemDark.value = scheme.matches; };
+watch(theme, name => remember('theme', name));
+watch(() => viewport.mobile, () => { drawer.value = false; });
 const suggestions = ['准备一次项目会议', '制定本周工作计划', '写一份汇报提纲'];
 let closeStream: (() => void) | undefined;
 let creating = crypto.randomUUID();
@@ -208,6 +217,8 @@ function edit(turn: Turn) {
 }
 
 function newChat() {
+  drawer.value = false;
+  connection.value = '';
   skill.value = '';
   launchFiles.value = undefined;
   blocked.value = false;
@@ -222,6 +233,18 @@ function newChat() {
   error.value = '';
   busy.value = false;
   input.value?.focus();
+}
+
+function chooseAssistant(id: string) {
+  if (assistantId.value === id || (busy.value && !activeId.value)) return;
+  if (!assistants.value.some(item => item.assistantId === id)) return;
+  if (conversationId.value || blocked.value) newChat();
+  assistantId.value = id;
+  remember('choice.' + userId, id);
+  error.value = '';
+  skill.value = '';
+  scope.value = { mode: 'auto' };
+  model.value = 'auto';
 }
 
 function askLatest(file: LaunchFile) {
@@ -243,12 +266,21 @@ async function load() {
   }
   try {
     const user = await request<{ userId: string; username: string; demo?: boolean }>('/bff/user');
+    if (!user.userId) throw new HttpError(403);
     userId = user.userId;
     username.value = user.username;
     demo.value = user.demo === true;
     assistants.value = await request('/api/ai/assistants');
     assistantId.value = assistants.value[0]?.assistantId ?? '';
     let id = params.get('conversation');
+    if (!id && !opening) {
+      const previous = preference('choice.' + userId);
+      if (previous) assistantId.value = previous;
+      if (!assistant.value) {
+        assistantId.value = '';
+        error.value = assistants.value.length ? '上次使用的助手已不可用，请重新选择助手。' : '暂无可用助手，无法发送问题。';
+      }
+    }
     if (opening) {
       const created = await request<{ conversationId: string }>('/api/ai/conversations', {
         requestId: creating, assistantId: assistantId.value, launchId,
@@ -267,6 +299,7 @@ async function load() {
       }
       conversationId.value = view.conversationId;
       assistantId.value = view.assistantId;
+      if (!assistant.value) throw new HttpError(403);
       temporary.value = view.temporary;
       turns.value = view.turns;
       const branch = new URLSearchParams(location.search).get('branch');
@@ -360,6 +393,7 @@ async function send() {
       intent: 'ask', scope: pinned.value ?? scope.value,
     };
     const ref = await submit(data);
+    remember('choice.' + userId, assistantId.value);
     turns.value.push({
       ...ref, text, parentMessageId, model: data.model, scope: data.scope,
       state: 'Running', segments: [], sequence: '0',
@@ -386,10 +420,12 @@ watch(() => [viewport.width, viewport.height], () => {
 }, { flush: 'post' });
 
 onMounted(() => {
+  scheme.addEventListener('change', updateScheme);
   document.addEventListener('visibilitychange', visibilityChanged);
   void load();
 });
 onUnmounted(() => {
+  scheme.removeEventListener('change', updateScheme);
   document.removeEventListener('visibilitychange', visibilityChanged);
   closeStream?.();
 });
@@ -398,18 +434,28 @@ onUnmounted(() => {
 <template>
   <p v-if="suspended" role="status">{{ connection || '正在重新核对会话…' }}</p>
   <div v-show="!suspended" class="workspace" :class="{ dark }" :style="viewport.style">
-    <aside>
+    <component :is="viewport.mobile ? MobileNavigation : 'aside'"
+      v-bind="viewport.mobile ? { assistant, assistants, disabled: busy && !activeId, modelValue: drawer,
+        'onUpdate:modelValue': (value: boolean) => drawer = value, onChoose: chooseAssistant, onCreate: newChat } : {}">
       <div class="brand">
         <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
           <path fill="currentColor" d="M2 10 16 2l14 8-14 8zM2 14l14 8 14-8v7l-14 8L2 21z"/>
         </svg>
         Nexus <small>AI 助手</small>
       </div>
-      <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
+      <button class="new" :disabled="(busy && !activeId) || !assistant" @click="newChat">＋ 新建会话</button>
       <ConversationLibrary v-if="demo" :current="conversationId" @removed="newChat" />
+      <TaskList v-if="viewport.mobile && demo" :state="current?.state" />
       <section>
-        <label>选择助手
-          <select v-model="assistantId" :disabled="!!conversationId || busy" @change="skill = ''; model = 'auto'; scope = { mode: 'auto' }">
+        <template v-if="viewport.mobile">
+          <b>个人设置</b>
+          <div class="themes" role="group" aria-label="主题">
+            <button v-for="name in themes" :key="name" :aria-pressed="theme === name" @click="theme = name">{{ name }}</button>
+          </div>
+        </template>
+        <label v-if="!viewport.mobile">选择助手
+          <select :value="assistantId" :disabled="!!conversationId || busy" @change="chooseAssistant(($event.target as HTMLSelectElement).value)">
+            <option v-if="!busy && !assistant" value="" disabled>请选择助手</option>
             <option v-for="item in assistants" :key="item.assistantId" :value="item.assistantId">{{ item.name }}</option>
           </select>
         </label>
@@ -450,11 +496,11 @@ onUnmounted(() => {
       </section>
       <footer v-if="username">
         <b>{{ username[0] }}</b>{{ username }}
-        <button @click="logout">退出</button>
+        <button @click="logout">退出登录</button>
       </footer>
-    </aside>
+    </component>
     <main>
-      <header>
+      <header v-if="!viewport.mobile || leaves.length > 1">
         {{ temporary ? '临时会话' : '个人会话' }}
         <select v-if="leaves.length > 1" aria-label="会话分支" :value="selected" :disabled="busy"
           @change="selectBranch(leaves[($event.target as HTMLSelectElement).selectedIndex])">
@@ -463,8 +509,10 @@ onUnmounted(() => {
           </option>
         </select>
         <small v-else>仅自己可见</small>
-        <TaskList v-if="demo" :state="current?.state" />
-        <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
+        <TaskList v-if="demo && !viewport.mobile" :state="current?.state" />
+        <select v-if="!viewport.mobile" v-model="theme" aria-label="切换主题" class="theme">
+          <option v-for="name in themes" :key="name">{{ name }}</option>
+        </select>
       </header>
       <div ref="feed" class="feed">
         <article v-if="turns.length">

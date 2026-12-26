@@ -23,7 +23,7 @@ async function open(t) {
   page.setDefaultTimeout(25000);
   await page.goto(server.resolvedUrls.local[0]);
   await page.getByRole('button', { name: '林舟' }).click();
-  await page.getByLabel('选择助手').locator('option').first().waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: '切换助手，通用助手' }).waitFor();
   const submit = async (name, text) => {
     if (text) await page.getByLabel('输入问题').fill(text);
     const [received] = await Promise.all([
@@ -38,7 +38,9 @@ async function open(t) {
 test('补充后只显示新的回答，两条追问按序启动，受理和停止状态分别可见', { timeout: 180000 }, async t => {
   const { page, submit, backend } = await open(t);
   const started = once(backend, 'message');
+  await page.getByRole('button', { name: '打开菜单' }).click();
   await page.getByLabel('合成资料范围').selectOption({ label: '仅 A' });
+  await page.getByRole('button', { name: '关闭菜单' }).click();
   await submit('发送', '等待会议');
   await started;
   await submit('立即补充', '改为计划');
@@ -48,7 +50,9 @@ test('补充后只显示新的回答，两条追问按序启动，受理和停�
   backend.send('继续');
   await page.getByText('等待第三问', { exact: true }).waitFor();
   await last;
+  await page.getByRole('button', { name: '打开菜单' }).click();
   assert.equal(await page.getByLabel('合成资料范围').locator('option:checked').innerText(), '仅 A');
+  await page.getByRole('button', { name: '关闭菜单' }).click();
   assert.deepEqual(await page.locator('.question').allTextContents(), ['等待会议', '第二问', '等待第三问']);
   assert.match(await page.locator('.reply').first().innerText(), /可验证/);
   assert.doesNotMatch(await page.locator('.reply').first().innerText(), /散会前/);

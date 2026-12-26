@@ -54,26 +54,19 @@ strong small { margin-left: 10px }
 textarea { flex: 1; min-width: 0; resize: none; outline: none; border: 0; background: transparent }
 button[type=submit] { font-size: 24px; width: 40px; height: 40px; padding: 0; border-radius: 50% }
 form p { text-align: center; color: var(--muted); font-size: 12px; margin: 12px 0 18px }
+header .theme { margin-left: auto }
+.themes { display: flex; padding: 4px; background: var(--surface); border-radius: 12px }
+.themes button { flex: 1; font-size: 14px; padding: 7px 0 }
+.themes button[aria-pressed=true] { background: var(--soft); color: var(--accent); font-weight: 600 }
 @media (max-width: 760px) {
-  .workspace { grid-template-columns: 100%; grid-template-rows: minmax(0, max-content) minmax(min(200px, 100%), 1fr) }
-  aside { padding: 10px 14px; display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; border-right: none }
-  .brand { font-size: 17px; gap: 6px }
-  .brand svg { width: 22px }
-  .brand small { display: none }
-  .new { margin: 0; padding: 6px 10px; font-size: 13px }
-  footer { grid-area: 1/4; padding: 0; font-size: 0; display: block; border: none }
-  footer button { font-size: 13px; padding: 6px }
-  section { grid-column: 1/-1; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end }
-  select { padding: 7px 4px; font-size: 14px; margin-top: 2px }
-  .scope { grid-column: 1/-1; display: flex; align-items: center; gap: 12px }
-  .scope select { width: auto; flex: 1 }
-  .temp { border: none; padding: 7px 2px; gap: 4px; font-size: 13px }
-  footer b, section p { display: none }
+  .workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) }
+  .drawer .new { margin: 24px 0 12px }
+  .drawer .history, .drawer .tasks { margin: 0; padding: 11px; font-weight: 500; font-size: 15px; color: var(--ink); background: transparent; text-align: left }
+  .drawer section { border-top: 1px solid var(--line); padding: 18px 0; margin: 8px 0 0; gap: 12px }
+  .drawer section p { margin: 0 }
+  .drawer section b { color: var(--ink); font-size: 15px }
+  .drawer .temp { padding-top: 14px }
   header { padding: 4px 14px; font-size: 14px }
-  .suggestions { gap: 6px }
-  .suggestions button { font-size: 13px; padding: 7px 10px }
-  .welcome { padding: 10px 0 }
-  h1 { margin-bottom: 16px }
   .composer { padding: 12px }
   textarea { font-size: 16px }
   form p { margin: 6px 0 }

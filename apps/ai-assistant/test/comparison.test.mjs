@@ -25,6 +25,7 @@ test('Chrome 打开两版冲突引用，缩小范围后核验故障测量和手�
   const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
   await page.goto(server.resolvedUrls.local[0]);
   await page.getByRole('button', { name: '林舟' }).click();
+  await page.getByRole('button', { name: '打开菜单' }).click();
   await page.getByLabel('合成资料范围').selectOption({ label: '全局（获准知识库）' });
   const latest = page.locator('.reply:not(.running)').last();
   const reader = page.getByRole('dialog', { name: '核验原文' });
@@ -43,10 +44,13 @@ test('Chrome 打开两版冲突引用，缩小范围后核验故障测量和手�
     await reader.getByRole('button', { name: '关闭' }).click();
   }
   assert.equal(await page.getByRole('checkbox', { name: /旧机组/ }).count(), 1);
+  await page.getByRole('button', { name: '关闭菜单' }).click();
   await ask('比较两版手册的 E001 上限', '无法确认哪一版更权威');
   await cite(1, /v2.*第 2 行/, /旧机组.*70℃/);
   await cite(2, /v3.*第 3 行/, /新机组.*75℃/);
+  await page.getByRole('button', { name: '打开菜单' }).click();
   await page.getByRole('checkbox', { name: /旧机组/ }).uncheck();
+  await page.getByRole('button', { name: '关闭菜单' }).click();
   await ask('核对 E001 故障上报与手册', '仍需现场核实');
   await page.reload();
   await latest.filter({ hasText: '仍需现场核实' }).waitFor();
