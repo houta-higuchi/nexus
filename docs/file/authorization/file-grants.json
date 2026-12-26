@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "GrantWhole",
+      "name": "授予整个文件许可"
+    },
+    {
+      "code": "RevokeWhole",
+      "name": "撤回整个文件许可"
+    },
+    {
+      "code": "GrantSources",
+      "name": "查看版本许可来源"
+    },
+    {
+      "code": "GrantInspect",
+      "name": "分析指定用户剩余资格"
+    }
+  ],
+  "resources": [
+    {
+      "code": "GrantSource",
+      "name": "版本许可来源",
+      "classification": "controlled",
+      "organizationField": "organizationId",
+      "fields": [
+        {
+          "code": "grantId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "principal",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "roleId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "scope",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "purpose",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionScope",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "userId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "allowed",
+          "type": "boolean",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "File.VersionGrant.GrantAll",
+      "name": "授予整个文件许可",
+      "operation": "File.VersionGrant.GrantAll",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "GrantWhole",
+      "linkedFeatures": "GrantWhole",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/grants",
+          "parameterTypes": {
+            "fileId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "GrantSource",
+          "action": "Create",
+          "purpose": "whole",
+          "contributingFeatures": [
+            "GrantWhole"
+          ],
+          "fieldCeiling": {
+            "roleId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "scope": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "organizationId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "purpose": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "versionScope": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.RevokeAll",
+      "name": "撤回整个文件许可",
+      "operation": "File.VersionGrant.RevokeAll",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "RevokeWhole",
+      "linkedFeatures": "RevokeWhole",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/api/file/files/{fileId}/grants/{grantId}",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "grantId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "GrantSource",
+          "action": "Delete",
+          "purpose": "whole",
+          "contributingFeatures": [
+            "RevokeWhole"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.Sources",
+      "name": "查看版本许可来源",
+      "operation": "File.VersionGrant.Sources",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "GrantSources",
+      "linkedFeatures": "GrantSources",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/grant-sources",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "GrantSource",
+          "action": "Read",
+          "purpose": "sources",
+          "contributingFeatures": [
+            "GrantSources"
+          ],
+          "fieldCeiling": {
+            "grantId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "principal": {
+              "read": "plain",
+              "permissions": []
+            },
+            "roleId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "organizationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "purpose": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionScope": {
+              "read": "plain",
+              "permissions": []
+            }
+          },
+          "previewOperations": [
+            "File.VersionGrant.GrantAll",
+            "File.VersionGrant.RevokeAll",
+            "File.VersionGrant.Remaining"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "File.VersionGrant.Remaining",
+      "name": "分析指定用户剩余资格",
+      "operation": "File.VersionGrant.Remaining",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "GrantInspect",
+      "linkedFeatures": "GrantInspect",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/remaining-access",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "GrantSource",
+          "action": "Read",
+          "purpose": "remaining",
+          "contributingFeatures": [
+            "GrantInspect"
+          ],
+          "fieldCeiling": {
+            "grantId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "principal": {
+              "read": "plain",
+              "permissions": []
+            },
+            "roleId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "organizationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "purpose": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "versionScope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "userId": {
+              "read": "hidden",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "allowed": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

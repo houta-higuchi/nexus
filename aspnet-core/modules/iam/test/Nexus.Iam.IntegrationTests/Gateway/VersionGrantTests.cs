@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Nexus.Iam.IntegrationTests.Gateway;
 
-public sealed class VersionGrantTests
+public sealed partial class VersionGrantTests
 {
     private const string Decision = "/authorization/v1/file-version-decisions";
     private const string Qa = "File.Eligibility.Qa";
@@ -65,9 +65,11 @@ public sealed class VersionGrantTests
         var reads = current.GetProperty("readOptions").EnumerateObject()
             .Where(p => scopes.Keys.Any(k => p.Name.StartsWith(k + "/", StringComparison.Ordinal)))
             .ToDictionary(p => p.Name, _ => "plain");
+        string[] Selected(string name) => current.GetProperty(name).EnumerateArray()
+            .Select(p => p.GetString()!).Where(p => scopes.Keys.Any(k => p.StartsWith(k + "/", StringComparison.Ordinal))).ToArray();
         (await admin.PutAsJsonAsync(path, new
         {
-            revision = current.GetProperty("revision"), features, scopes, reads,
+            revision = current.GetProperty("revision"), features, scopes, reads, writes = Selected("writeOptions"), queries = Selected("queryOptions"),
             machineSubjects = machine ? new[] { "service" } : Array.Empty<string>()
         })).EnsureSuccessStatusCode();
     }

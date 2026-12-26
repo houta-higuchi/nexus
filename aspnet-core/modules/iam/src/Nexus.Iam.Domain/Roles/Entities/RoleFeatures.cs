@@ -76,20 +76,28 @@ public sealed class RoleFeatures
     private static string[] Options(IEnumerable<PermissionManifest> manifests, string action, string permission)
     {
         var options = new List<string>();
-        foreach (var module in manifests.Select(m => m.Effective()))
-        foreach (var api in module.GetProperty("apis").EnumerateArray())
-        foreach (var use in api.GetProperty("uses").EnumerateArray())
+        foreach (var manifest in manifests)
         {
-            if (use.GetProperty("action").GetString() != action ||
-                !use.TryGetProperty("contributingFeatures", out var features)) continue;
-            foreach (var field in Fields(module, use))
+            var module = manifest.Effective();
+            foreach (var api in module.GetProperty("apis").EnumerateArray())
+            foreach (var use in api.GetProperty("uses").EnumerateArray())
             {
-                if (field.Classification is not ("controlled" or "sensitive") ||
-                    permission == "export" && field.Ceiling == "hidden" ||
-                    action == "Read" && field.Ceiling != "plain" ||
-                    !Allows(use, field.Code, permission)) continue;
-                foreach (var feature in features.EnumerateArray())
-                    options.Add(FieldKey(ScopeKey(feature.GetString()!, api.GetProperty("operation").GetString()!, use), field.Code));
+                var fileGrant = manifest.Application == "File" && manifest.Module == "FileGrants" &&
+                    use.GetProperty("resource").GetString() == "GrantSource";
+                var create = fileGrant && permission == "write" && use.GetProperty("action").GetString() == "Create" &&
+                    api.GetProperty("operation").GetString() is "File.VersionGrant.GrantAll" or "File.VersionGrant.GrantService";
+                if (!create && use.GetProperty("action").GetString() != action ||
+                    !use.TryGetProperty("contributingFeatures", out var features)) continue;
+                foreach (var field in Fields(module, use))
+                {
+                    if (field.Classification is not ("controlled" or "sensitive") ||
+                        permission == "export" && field.Ceiling == "hidden" ||
+                        action == "Read" && field.Ceiling != "plain" && !(fileGrant && permission == "filter" &&
+                            field.Code == "userId" && api.GetProperty("operation").GetString() == "File.VersionGrant.Remaining") ||
+                        !Allows(use, field.Code, permission)) continue;
+                    foreach (var feature in features.EnumerateArray())
+                        options.Add(FieldKey(ScopeKey(feature.GetString()!, api.GetProperty("operation").GetString()!, use), field.Code));
+                }
             }
         }
         return options.ToArray();

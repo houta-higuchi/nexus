@@ -21,6 +21,7 @@ public class NexusIamHttpApiModule : AbpModule
         context.Services.AddScoped<DelegationDecision>();
         context.Services.AddSingleton<AdminRoutes>();
         context.Services.AddScoped<FileVersionDecision>();
+        context.Services.AddScoped<FileQaDecision>();
         context.Services.AddScoped<GatewayDecision>();
         context.Services.AddScoped<AdminFilter>();
         context.Services.AddNexusControllers<NexusIamHttpApiModule>();

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Nexus.File.VersionGrants;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed class VersionGrantInput
+public class VersionGrantInput
 {
     private Guid role;
     private Guid? organization;

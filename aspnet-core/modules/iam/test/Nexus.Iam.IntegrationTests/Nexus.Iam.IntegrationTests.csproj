@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs" Link="Fixtures/VersionPublication.cs" />
     <None Include="../../../../../docs/file/authorization/version-grants.json" Link="TestData/version-grants.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-grants.json" Link="TestData/file-grants.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/policy-vectors.json" Link="TestData/policy-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/user-profiles.json" Link="TestData/user-profiles.json" CopyToOutputDirectory="PreserveNewest" />

@@ -38,37 +38,41 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
         row.GetProperty("mandatory").GetProperty("type").GetString()!);
 
     private List<(Guid? Organization, string Purpose, bool Create, bool Revoke)> Management(
-        JsonElement decision, Guid file, Guid version)
+        JsonElement decision, Guid file, Guid? version)
     {
         var matches = new List<(Guid?, string, bool, bool)>();
-        foreach (var row in decision.GetProperty("assignments").EnumerateArray())
+        var principal = decision.TryGetProperty("subject", out var subject) ? subject : decision;
+        var section = version.HasValue ? "GrantAdministrators" : "WholeGrantAdministrators";
+        foreach (var row in principal.GetProperty("assignments").EnumerateArray())
         {
-            var grant = Assignment(row);
+            var role = row.GetProperty("roleId").GetGuid();
+            var org = row.GetProperty("organizationId").Deserialize<Guid?>();
             bool Hint(string code) => row.TryGetProperty("previewOperations", out var preview) &&
                 preview.EnumerateArray().Any(value => value.GetString() == code);
-            foreach (var boundary in settings.GetSection("File:Authorization:GrantAdministrators").GetChildren())
+            foreach (var boundary in settings.GetSection("File:Authorization:" + section).GetChildren())
             {
                 if (!Guid.TryParse(boundary["FileId"], out var f) || file != f ||
-                    !Guid.TryParse(boundary["VersionId"], out var v) || version != v ||
-                    !Guid.TryParse(boundary["RoleId"], out var r) || grant.RoleId != r) continue;
-                if (grant.OrganizationId is Guid organization
+                    (version.HasValue ? !Guid.TryParse(boundary["VersionId"], out var v) || version != v : boundary["VersionId"] != null) ||
+                    !Guid.TryParse(boundary["RoleId"], out var r) || role != r) continue;
+                if (org is Guid organization
                     ? boundary["Scope"] != "organization" || !Guid.TryParse(boundary["OrganizationId"], out var o) || o != organization
                     : boundary["Scope"] != "global" || boundary["OrganizationId"] != null) continue;
                 foreach (var purpose in boundary.GetSection("Purposes").GetChildren())
                     if (purpose.Value is "qa" or "preview" or "download" ||
-                        purpose.Value == "index" && grant.OrganizationId == null)
-                        matches.Add((grant.OrganizationId, purpose.Value, Hint("File.VersionGrant.Create"),
-                            Hint("File.VersionGrant.Revoke")));
+                        purpose.Value == "index" && org == null)
+                        matches.Add((org, purpose.Value, Hint(version.HasValue ? "File.VersionGrant.Create" : "File.VersionGrant.GrantAll"),
+                            Hint(version.HasValue ? "File.VersionGrant.Revoke" : "File.VersionGrant.RevokeAll")));
             }
         }
         if (matches.Count == 0) throw new VersionGrantFailure(404);
         return matches;
     }
 
-    private void Audit(JsonElement decision, Guid file, Guid version, Guid? grantId = null, string? purpose = null)
+    private void Audit(JsonElement decision, Guid file, Guid? version, Guid? grantId = null, string? purpose = null)
     {
         log.LogInformation("Version grant {Operation} actor {Actor} file {FileId} version {VersionId} purpose {Purpose} grant {GrantId} decision {DecisionId} correlation {CorrelationId}",
-            decision.GetProperty("operation").GetString(), decision.GetProperty("subjectId").GetGuid(), file, version,
+            (decision.TryGetProperty("entry", out var api) ? api : decision).GetProperty("operation").GetString(),
+            (decision.TryGetProperty("subject", out var subject) ? subject : decision).GetProperty("subjectId").GetGuid(), file, version,
             purpose, grantId, decision.GetProperty("decisionId").GetString(), correlations.Get());
     }
 
@@ -90,14 +94,21 @@ public class VersionGrantAppService : ApplicationService, IVersionGrantAppServic
     }
 
     [UnitOfWork(true)]
-    public virtual async Task CreateAsync(Guid fileId, Guid versionId, VersionGrantInput input, CancellationToken ct)
+    public virtual Task GrantAllAsync(Guid fileId, WholeGrantInput input, CancellationToken ct) =>
+        GrantAsync(fileId, null, input, "File.VersionGrant.GrantAll", ct);
+
+    [UnitOfWork(true)]
+    public virtual Task CreateAsync(Guid fileId, Guid versionId, VersionGrantInput input, CancellationToken ct) =>
+        GrantAsync(fileId, versionId, input, "File.VersionGrant.Create", ct);
+
+    private async Task GrantAsync(Guid fileId, Guid? versionId, VersionGrantInput input, string operation, CancellationToken ct)
     {
-        var decision = request.Require(fileId, versionId, "File.VersionGrant.Create", input: input);
+        var decision = request.Require(fileId, versionId, operation, input: input);
         var ranges = Management(decision, fileId, versionId);
         if (!ranges.Any(m => m.Organization == input.OrganizationId && m.Purpose == input.Purpose) ||
             !await grants.ExistsAsync(fileId, versionId, true, ct)) throw new VersionGrantFailure(404);
         var candidate = new VersionGrant(ids.Create(), fileId, versionId, input.RoleId, input.OrganizationId,
-            input.Purpose, decision.GetProperty("subjectId").GetGuid(), clock.Now);
+            input.Purpose, (decision.TryGetProperty("subject", out var subject) ? subject : decision).GetProperty("subjectId").GetGuid(), clock.Now);
         var id = await grants.GrantAsync(candidate, ct);
         Audit(decision, fileId, versionId, id, input.Purpose);
     }
