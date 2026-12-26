@@ -38,6 +38,8 @@ const routes: RouteRecordRaw[] = [
     name: 'System', path: '/system',
     meta: { icon: 'lucide:settings', title: '系统管理', order: 4 },
     children: [
+      { name: 'VersionGrants', path: '/version-grants', component: () => import('#/views/version-grants/index.vue'),
+        meta: { icon: 'lucide:shield-check', title: '指定版本许可', authority: ['File.VersionGrant.List'] } },
       { name: 'Tasks', path: '/tasks', component: () => import('#/views/tasks/index.vue'), meta: { icon: 'lucide:list-checks', title: '后台任务' } },
       { name: 'Operations', path: '/operations', component: () => import('#/views/operations/index.vue'), meta: { icon: 'lucide:scroll-text', title: '文件操作日志' } },
     ],

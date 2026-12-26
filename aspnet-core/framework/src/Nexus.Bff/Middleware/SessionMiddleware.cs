@@ -82,7 +82,19 @@ internal sealed class SessionMiddleware
             var permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).ToArray();
             var marker = permissions.SingleOrDefault(p => p?.StartsWith("File.Cutover.", StringComparison.Ordinal) == true);
             if (marker == null)
+            {
+                // A site without a cutover marker would otherwise proxy new routes without a decision.
+                if (ctx.Request.Path.StartsWithSegments("/api/file/files", out var files) &&
+                    files.Value?.Split('/') is ["", _, var versions, _, var resource, ..] &&
+                    versions.Equals("versions", StringComparison.OrdinalIgnoreCase) &&
+                    (resource.Equals("grants", StringComparison.OrdinalIgnoreCase) ||
+                     resource.Equals("eligibility", StringComparison.OrdinalIgnoreCase)))
+                {
+                    ctx.Response.StatusCode = 403;
+                    return;
+                }
                 ctx.Items["File.Workbench"] = permissions.Contains("File.Workbench");
+            }
             else if (!string.IsNullOrWhiteSpace(fileRevision) && marker == $"File.Cutover.Transfer.{fileRevision}")
                 ctx.Items["File.Cutover"] = "Transfer";
             else if (!string.IsNullOrWhiteSpace(fileRevision) && marker == $"File.Cutover.Workbench.{fileRevision}")

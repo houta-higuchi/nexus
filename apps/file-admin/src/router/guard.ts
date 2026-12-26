@@ -1,11 +1,10 @@
 import type { Router } from 'vue-router';
 
 import { preferences } from '@vben/preferences';
-import { useAccessStore, useUserStore } from '@vben/stores';
+import { useAccessStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
-import { useAuthStore } from '#/store';
 import { generateAccess } from './access';
 
 /**
@@ -41,8 +40,6 @@ function setupCommonGuard(router: Router) {
 function setupAccessGuard(router: Router) {
   router.beforeEach(async (to) => {
     const accessStore = useAccessStore();
-    const userStore = useUserStore();
-    const authStore = useAuthStore();
     if (to.path.startsWith('/auth/')) return preferences.app.defaultHomePath;
     if (coreRouteNames.includes(to.name as string)) return true;
 
@@ -51,14 +48,9 @@ function setupAccessGuard(router: Router) {
       return true;
     }
 
-    // 生成路由表
-    // 当前登录用户拥有的角色标识列表
-    const userInfo = userStore.userInfo || (await authStore.fetchUserInfo());
-    const userRoles = userInfo.roles ?? [];
-
-    // 生成菜单和路由
+    // File 使用 BFF 下发的操作许可筛选菜单和路由。
     const { accessibleMenus, accessibleRoutes } = await generateAccess({
-      roles: userRoles,
+      roles: accessStore.accessCodes,
       router,
       // 则会在菜单中显示，但是访问会被重定向到403
       routes: accessRoutes,

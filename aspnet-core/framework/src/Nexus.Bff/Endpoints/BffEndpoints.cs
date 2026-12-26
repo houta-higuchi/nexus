@@ -42,9 +42,11 @@ public static class BffEndpoints
             var permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString());
             if (ctx.Items["File.Workbench"] is bool allowed)
             {
-                permissions = permissions.Where(p => p != "File.Workbench" &&
+                const string list = GatewayAuthorizationMiddleware.VersionGrantList;
+                permissions = permissions.Where(p => p != "File.Workbench" && p != list &&
                     p?.StartsWith("File.Cutover.", StringComparison.Ordinal) != true);
                 if (allowed) permissions = permissions.Append("File.Workbench");
+                if (ctx.Items[list] is true) permissions = permissions.Append(list);
             }
             return Results.Ok(new
             {

@@ -1,0 +1,54 @@
+using Microsoft.AspNetCore.Mvc;
+using Nexus.File.VersionGrants;
+using Volo.Abp;
+
+namespace Nexus.File.HttpApi.VersionGrants;
+
+[Route("api/file/files/{fileId:guid}/versions/{versionId:guid}")]
+[TypeFilter<FileSessionFilter>]
+[TypeFilter<VersionGrantFilter>]
+[ApiController]
+[RemoteService]
+public class VersionGrantController : ControllerBase, IVersionGrantAppService
+{
+    private readonly IVersionGrantAppService service;
+
+    public VersionGrantController(IVersionGrantAppService service)
+    {
+        this.service = service;
+    }
+
+    [HttpGet("grants")]
+    public Task<VersionGrantListDto> ListAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        service.ListAsync(fileId, versionId, ct);
+
+    [HttpPost("grants")]
+    public Task CreateAsync(Guid fileId, Guid versionId, [FromBody] VersionGrantInput input, CancellationToken ct) =>
+        EmptyAsync(service.CreateAsync(fileId, versionId, input, ct));
+
+    [HttpDelete("grants/{grantId:guid}")]
+    public Task RevokeAsync(Guid fileId, Guid versionId, Guid grantId, CancellationToken ct) =>
+        EmptyAsync(service.RevokeAsync(fileId, versionId, grantId, ct));
+
+    [HttpPost("eligibility/preview")]
+    public Task PreviewAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        EmptyAsync(service.PreviewAsync(fileId, versionId, ct));
+
+    [HttpPost("eligibility/download")]
+    public Task DownloadAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        EmptyAsync(service.DownloadAsync(fileId, versionId, ct));
+
+    [HttpPost("eligibility/qa")]
+    public Task QaAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        EmptyAsync(service.QaAsync(fileId, versionId, ct));
+
+    [HttpPost("eligibility/index")]
+    public Task IndexAsync(Guid fileId, Guid versionId, CancellationToken ct) =>
+        EmptyAsync(service.IndexAsync(fileId, versionId, ct));
+
+    private async Task EmptyAsync(Task operation)
+    {
+        await operation;
+        Response.StatusCode = 204;
+    }
+}

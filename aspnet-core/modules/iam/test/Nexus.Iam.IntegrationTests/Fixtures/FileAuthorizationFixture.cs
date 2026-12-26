@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -33,6 +34,23 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
 
     public FileAuthorizationFixture()
     {
+    }
+
+    public AdminFixture Identity { get { return iam; } }
+    public IConfiguration Settings { get { return hosts.Settings; } }
+    private WebApplication site = null!;
+
+    public async Task<HttpClient> SignInAsync(string user)
+    {
+        using var auth = iam.Auth();
+        await iam.LoginSessionAsync(auth, user, clientId: "file-web",
+            callback: new Uri(Gateway.BaseAddress!, "bff/callback").AbsoluteUri);
+        var browser = site.GetTestClient();
+        browser.BaseAddress = Gateway.BaseAddress;
+        browser.DefaultRequestHeaders.Add("Cookie", await GatewayLogin.SignInAsync(browser, auth, "file-web"));
+        browser.DefaultRequestHeaders.Add("Origin", browser.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        browser.DefaultRequestHeaders.Add("X-Nexus-CSRF", "1");
+        return browser;
     }
 
     public HttpClient Admin { get { return admin; } }
@@ -159,6 +177,33 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         })).EnsureSuccessStatusCode();
     }
 
+    private Action<JsonNode>? damageDecision;
+    public Action<JsonNode>? DamageDecision { get { return damageDecision; } set { damageDecision = value; } }
+
+    private sealed class DecisionFault : DelegatingHandler
+    {
+        private readonly FileAuthorizationFixture site;
+
+        public DecisionFault(FileAuthorizationFixture site)
+        {
+            this.site = site;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = await base.SendAsync(request, ct);
+            if (site.DamageDecision is { } damage && response.IsSuccessStatusCode &&
+                request.RequestUri?.AbsolutePath == "/authorization/v1/file-version-decisions")
+            {
+                var body = (await response.Content.ReadFromJsonAsync<JsonNode>(ct))!;
+                damage(body);
+                response.Content.Dispose();
+                response.Content = JsonContent.Create(body);
+            }
+            return response;
+        }
+    }
+
     public async Task DeployAsync(string? revision, IFileReadGrants? grants = null, bool anonymous = false)
     {
         var deployment = hosts.Settings.AsEnumerable().Where(pair => revision != null ||
@@ -172,7 +217,8 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
             {
                 if (grants != null) s.AddSingleton(grants);
                 s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => iam.IssuerHandler());
-                s.AddHttpClient("FileAuthorization").ConfigurePrimaryHttpMessageHandler(iam.ApiHandler);
+                s.AddHttpClient("FileAuthorization").ConfigurePrimaryHttpMessageHandler(iam.ApiHandler)
+                    .AddHttpMessageHandler(() => new DecisionFault(this));
             }));
         await hosts.StartHostAsync(target);
         settings["Site"] = "File";
@@ -185,6 +231,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
                 s.AddSingleton<IForwarderHttpClientFactory>(this);
             }));
         await hosts.StartHostAsync(app);
+        site = app;
         using var auth = iam.Auth();
         await iam.LoginSessionAsync(auth, "reader");
         gateway?.Dispose();
@@ -193,6 +240,26 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         gateway.DefaultRequestHeaders.Add("Cookie", await GatewayLogin.SignInAsync(gateway, auth, "file-web"));
         gateway.DefaultRequestHeaders.Add("Origin", gateway.BaseAddress.GetLeftPart(UriPartial.Authority));
         gateway.DefaultRequestHeaders.Add("X-Nexus-CSRF", "1");
+    }
+
+    public async Task<HttpClient> MachineGatewayAsync(string revision)
+    {
+        var key = Executor("versionsIndexGateway", "gateway");
+        iam.Settings["Authorization:MachineExecutors:versionsIndexGateway:UserHttp"] = null;
+        iam.Settings["Authorization:MachineExecutors:versionsIndexGateway:ClientId"] = "version-index";
+        var config = new ConfigurationBuilder().AddConfiguration(iam.Settings).AddConfiguration(hosts.Settings)
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Site"] = "File", ["File:Home"] = "https://index.example.org/",
+                ["File:Api"] = "https://api.file.example.org/", ["File:MachineAuthority"] = "https://iam.example.org/",
+                ["File:GatewayCredential"] = key, ["File:Authorization:Revision"] = revision
+            }).Build();
+        var app = await Nexus.WebGateway.WebGateway.CreateAsync(["--environment=Testing"], config, web =>
+            web.UseTestServer().ConfigureServices(s => s.AddSingleton<IForwarderHttpClientFactory>(this)));
+        await hosts.StartHostAsync(app);
+        var client = app.GetTestClient();
+        client.BaseAddress = new Uri(config["File:Home"]!);
+        return client;
     }
 
     public IServiceScope FileScope() => target.Services.CreateScope();
@@ -206,9 +273,9 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
 
     public HttpClient Anonymous() => target.GetTestClient();
 
-    public async Task<HttpClient> DirectAsync()
+    public async Task<HttpClient> DirectAsync(string userName = "reader")
     {
-        using var login = (await iam.LoginAsync(clientId: "file-web", clientSecret: iam.Settings["File:Secret"],
+        using var login = (await iam.LoginAsync(userName, clientId: "file-web", clientSecret: iam.Settings["File:Secret"],
             callback: new Uri(Gateway.BaseAddress!, "bff/callback").AbsoluteUri)).Api;
         var client = target.GetTestClient();
         client.DefaultRequestHeaders.Authorization = login.DefaultRequestHeaders.Authorization;

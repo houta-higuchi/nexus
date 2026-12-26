@@ -2,6 +2,8 @@
 
 [OpenAPI 3.0.3 评审稿](openapi.yaml) · [清单样例](registration.md) · [执行规则](policy-engine.md)
 
+[指定版本许可](../../file/authorization/version-grants.md)使用独立的 [File 专用服务决策](file-version-decisions.draft.yaml)。只有已绑定的 File 执行器能按本次用途取得有效分配。网关沿用现有预判接口。该能力不支持委派或内容读取。
+
 ## 新增或修改功能的接入示例
 
 以 IAM Admin 的用户列表和资料编辑为例。以下代码展示本地执行路径，清单切换限于[隔离迁移演练](iam-migration.md)。新模块使用本模块契约和执行器，不能复制旧入口未切换时的兼容放行逻辑。跨语言接入先核对下文[只读服务决策的限制](#iam-用户服务决策)，不支持的用途保持关闭。

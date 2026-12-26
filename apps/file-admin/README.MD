@@ -34,11 +34,21 @@ File.Access 允许进入文件资源管理器、工作台和查看用户信息�
 | --- | --- |
 | 归档管理 | 标签管理 `/#/tags`、目录配置 `/#/rules`、归档异常 `/#/exceptions` |
 | 存储管理 | 存储配置 `/#/storages`、存储统计 `/#/statistics` |
-| 系统管理 | 后台任务 `/#/tasks`、文件操作日志 `/#/operations` |
+| 系统管理 | 指定版本许可 `/#/version-grants`、后台任务 `/#/tasks`、文件操作日志 `/#/operations` |
 
 存储实例需先在 API 和 Worker 配置相同的[位置别名和保护密钥](../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md#多实例管理)。S3 编辑留空保留原凭据。默认实例排空、只读或停用时新上传将被拒绝。
 
 [管理页面测试](tests/management.test.mjs)通过同源 HTTP 拦截验证七个页面，设置 FILE_ADMIN_SCREENSHOT 为可写 PNG 绝对路径可保存后台任务示例。
+
+### 指定版本许可
+
+[指定版本许可](src/views/version-grants/index.vue)仅在 File 站点的 `/bff/user` 返回 `File.VersionGrant.List` 操作时开放。服务端需按[隔离部署说明](../../docs/file/authorization/version-grants.md)发布并启用相关操作，配置管理员可管的版本和用途，授予相应功能、数据与字段权限。
+
+1. 打开「系统管理 → 指定版本许可」，输入文件 UUID 和版本 UUID，点击「查询许可」。结果卡片标明本次查询的文件和版本。修改输入后需要再次查询才会切换目标。刷新时用当前浏览器历史记录中的两个 UUID 重新查询，重置会清除这两个值。
+2. 服务端允许新增时点击「授予许可」，填写 IAM 角色 UUID。默认按指定组织授权，必须填写授权组织 UUID。只有显式选择「全局」时才提交空组织。在线预览、原件下载、AI 问答、AI 索引各自独立，索引仅限全局分配的专用机器角色。
+3. 点击有撤回权限的记录旁的「撤回许可」，核对组织、角色、版本及用途后确认。其他许可仍可能有效。写入后自动重查，刷新失败时「重试读取」只重查许可。
+
+面板只查询当前可管理的记录，不查询角色目录或文件内容。操作按钮依据服务端的 `canCreate` 与每行 `canRevoke` 展示。提交时服务端重新核权。
 
 ## 浏览器集成测试
 
@@ -47,6 +57,8 @@ File.Access 允许进入文件资源管理器、工作台和查看用户信息�
 测试在回环地址临时端口启动 Vite，通过本应用的 [表单和弹窗](src/hooks/index.ts) 与本地适配器验证独立表单、无表单弹窗及插槽组合。[资源管理器集成测试](tests/explorer.test.mjs) 拦截同源 BFF 和 File 请求，覆盖导航、选择、文件写入、读取重试、版本及回收站。每个用例使用独立浏览器上下文，无需启动网关或后端。设置 FILE_SCREENSHOT 为可写 PNG 绝对路径可保存目录浏览示例。
 
 [传输列表测试](tests/transfers.test.mjs)通过同源 HTTP 拦截验证上传请求和界面，使用临时目录测试文件夹选择、浏览器重启与恢复。
+
+[版本许可页面测试](tests/version-grants.test.mjs)使用 HTTP 拦截检查路由准入、许可展示、授予与撤回、刷新及异常处理。[隔离联调脚本](tests/version-grants.live.mjs)由 [IAM 集成测试](../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Fixtures/VersionGrantBrowser.cs)单独启动，需让启动测试的进程也使用 Node 24。测试提供回环转发地址 `FILE_VERSION_GATEWAY` 和隔离样本 `FILE_ID`、`VERSION_ID`、`ROLE_ID`、`ORGANIZATION_ID`。脚本通过已登录的 File 网关授予组织问答许可，刷新后撤回并再次授予，保留最后一条供服务端核验。
 
 ## 预览与缩略图
 

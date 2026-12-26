@@ -86,8 +86,12 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
         var ct = http.RequestAborted;
         try
         {
+            var index = context.ActionDescriptor is ControllerActionDescriptor route &&
+                route.ControllerTypeInfo.AsType() == typeof(VersionGrants.VersionGrantController) &&
+                route.MethodInfo.Name == nameof(VersionGrants.VersionGrantController.IndexAsync);
             using var client = _clients.CreateClient("Issuer");
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?application=File"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer,
+                index ? "/auth/session?machine=true&application=File" : "/auth/session?application=File"));
             request.Headers.Authorization = token;
             using var response = await client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
@@ -98,6 +102,20 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                 return;
             }
             var identity = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            if (index)
+            {
+                if (!_uploads.NewFilesOnly || string.IsNullOrWhiteSpace(_configuration["File:Authorization:IndexClientId"]) ||
+                    identity.GetProperty("clientId").GetString() != _configuration["File:Authorization:IndexClientId"] ||
+                    !identity.GetProperty("machineId").TryGetGuid(out var machine) || machine == Guid.Empty)
+                {
+                    context.Result = new StatusCodeResult(403);
+                    return;
+                }
+                FileEntry.Bind(http, machine, "File.Eligibility.Index");
+                http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId,
+                    machine.ToString())], "Bearer"));
+                return;
+            }
             if (identity.ValueKind != JsonValueKind.Object || !identity.TryGetProperty("sub", out var sub) ||
                 sub.ValueKind != JsonValueKind.String || !sub.TryGetGuid(out var id) || id == Guid.Empty)
             {
@@ -128,7 +146,17 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                     return;
                 }
             }
-            if (_uploads.NewFilesOnly)
+            if (context.ActionDescriptor is ControllerActionDescriptor grants &&
+                grants.ControllerTypeInfo.AsType() == typeof(VersionGrants.VersionGrantController))
+            {
+                if (!_uploads.NewFilesOnly || !transfer)
+                {
+                    context.Result = new StatusCodeResult(403);
+                    return;
+                }
+                FileEntry.Bind(http, id, VersionGrantRequest.Operation(grants.MethodInfo.Name));
+            }
+            else if (_uploads.NewFilesOnly)
             {
                 var status = context.ActionDescriptor is ControllerActionDescriptor descriptor
                     ? await FileEntry.CheckAsync(http, descriptor, id, token.Parameter, _clients, _configuration, _readers, transfer) : 403;
@@ -148,7 +176,7 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
             http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString()), FileAccessGrant.Verified(id)], "Bearer"));
         }
         catch (Exception error) when (!ct.IsCancellationRequested &&
-            error is HttpRequestException or JsonException or OperationCanceledException)
+            error is HttpRequestException or JsonException or OperationCanceledException or InvalidOperationException or KeyNotFoundException)
         {
             context.Result = Unavailable();
         }

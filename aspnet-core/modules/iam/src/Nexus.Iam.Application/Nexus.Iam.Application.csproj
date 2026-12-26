@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
     <ProjectReference Include="../../../../framework/src/Nexus.Application/Nexus.Application.csproj" />
     <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
     <ProjectReference Include="../Nexus.Iam.Domain/Nexus.Iam.Domain.csproj" />

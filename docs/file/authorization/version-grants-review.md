@@ -1,6 +1,8 @@
 # 指定版本许可的提供方评审稿
 
-**工单 01，待人工评审。** [IAM 记录](../../iam/authorization/changes/0145-file-version-decisions.md) · [File 记录](changes/0003-version-grants.md) · [增量规格](../../../.scratch/ai-file-qa/spec.md) · [交接](../../ai/assistant/file-qa-handoff.md)
+**工单 01 提交稿。** 已批准的范围、执行状态和现行部署方式见 [IAM 0146](../../iam/authorization/changes/0146-file-version-implementation.md)、[File 0004](changes/0004-version-grants-implementation.md)与[隔离部署](version-grants.md)。以下为提交评审时的设计。
+
+[IAM 记录](../../iam/authorization/changes/0145-file-version-decisions.md) · [File 记录](changes/0003-version-grants.md) · [增量规格](../../../.scratch/ai-file-qa/spec.md) · [交接](../../ai/assistant/file-qa-handoff.md)
 
 请评审以下三项取舍。通过后只在隔离资料上实施 [01](../../../.scratch/ai-file-qa/issues/01-version-grants.md)，真实 T10 仍需后续工单。
 
@@ -96,4 +98,4 @@ IAM 审计主体、执行器、应用、阶段、API、操作、决策号、修�
 | Static Analysis | 核对两份 OpenAPI、七项映射、网关和服务路由一致性、独立发布身份和执行器配置、默认关闭及模块依赖。运行 .NET 架构测试与 File Admin 类型检查 |
 | Build Verification | 按 [.NET 说明](../../../aspnet-core/docs/testing.md)和[应用说明](../../../apps/README.md)构建受影响项目 |
 
-本稿未获批准，未实现或部署。缺少真实服务或公开契约时保留 BLOCKED。协议样例和文档检查不证明工单验收或 [T10](../../ai/assistant/tasks.md) 通过。
+提交评审时尚未批准、实现或部署。缺少真实服务或公开契约时保留 BLOCKED。协议样例和文档检查不证明工单验收或 [T10](../../ai/assistant/tasks.md) 通过。
