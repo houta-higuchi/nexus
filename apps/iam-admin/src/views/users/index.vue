@@ -194,7 +194,7 @@ async function handleUserOpened(scope: ModalScope<User>) {
     }
   } else if (user) {
     await userFormApi.setValues({
-      email: user.email ?? '', name: user.name, phoneNumber: user.phoneNumber ?? '', userName: user.userName,
+      email: user.email ?? '', name: user.name, phoneNumber: user.phoneNumber ?? '', userName: user.userName ?? '',
     });
   }
   if (scope.isCurrent()) userReady.value = true;
@@ -251,7 +251,7 @@ const [PasswordModal, passwordModalApi] = useModal<User>(passwordModalConfig, {
 function handleResetPassword(user: User) {
   passwordReady.value = false;
   passwordError.value = '';
-  passwordModalApi.setState({ title: `${passwordModalConfig.title} · ${user.userName}` });
+  passwordModalApi.setState({ title: `${passwordModalConfig.title} · ${user.userName ?? user.name ?? user.id}` });
   passwordModalApi.open(user);
 }
 
@@ -320,7 +320,7 @@ const [DelegationModal, delegationEditor] = useModal<User>(delegationModal, {
 function openDelegation(user: User) {
   delegationReady.value = false;
   delegationError.value = '';
-  delegationEditor.setState({ title: `管理委派 · ${user.userName}` });
+  delegationEditor.setState({ title: `管理委派 · ${user.userName ?? user.name ?? user.id}` });
   delegationEditor.open(user);
 }
 
@@ -392,13 +392,14 @@ const [MembershipModal, assignments] = useModal<User>(membershipModal, {
 function openMembership(user: User) {
   membershipReady.value = false;
   membershipError.value = '';
-  assignments.setState({ title: `${membershipModal.title} · ${user.userName}` });
+  assignments.setState({ title: `${membershipModal.title} · ${user.userName ?? user.name ?? user.id}` });
   assignments.open(user);
 }
 
 // 组织角色
 const scopedNodes = ref<Organization[]>([]);
 const historyNodes = ref<Organization[]>([]);
+const historyEnded = ref(false);
 const historyTotal = ref(0);
 const historyLoading = ref(false);
 let historyPage = 1;
@@ -426,6 +427,7 @@ const [ScopedRoleModal, scopedModalApi] = useModal<User>(scopedRoleModal, {
       historyNodes.value = nodes;
       grants.value = current.items;
       historyTotal.value = current.total;
+      historyEnded.value = !current.items.length;
       historyPage = 1;
       grantVersion = membership.version;
       scope.setState({ confirmDisabled: scopedNodes.value.length === 0 });
@@ -462,7 +464,7 @@ function openScopedRoles(user: User) {
   pendingRevocation.value = undefined;
   historyLoading.value = false;
   grants.value = [];
-  scopedModalApi.setState({ title: `${scopedRoleModal.title} · ${user.userName}` });
+  scopedModalApi.setState({ title: `${scopedRoleModal.title} · ${user.userName ?? user.name ?? user.id}` });
   scopedModalApi.open(user);
 }
 
@@ -478,7 +480,8 @@ async function loadOlderGrants() {
     const previous = new Set(current.map(grant => grant.id));
     current.push(...result.items.filter(grant => !previous.has(grant.id)));
     historyPage++;
-    historyTotal.value = result.items.length ? result.total : current.length;
+    historyTotal.value = result.total;
+    historyEnded.value = !result.items.length;
   } catch (error) {
     if (grants.value === current) scopedError.value = (error as Error).message;
   } finally {
@@ -507,7 +510,7 @@ const [RoleModal, roleModalApi] = useModal<User>(roleModalConfig, {
 function handleAssignRoles(user: User) {
   roleReady.value = false;
   roleError.value = '';
-  roleModalApi.setState({ title: `${roleModalConfig.title} · ${user.userName}` });
+  roleModalApi.setState({ title: `${roleModalConfig.title} · ${user.userName ?? user.name ?? user.id}` });
   roleModalApi.open(user);
 }
 
@@ -524,7 +527,7 @@ async function loadRoles(scope: ModalScope<User>) {
     const options = await getRoleNames();
     if (!scope.isCurrent()) return;
     roleOptions.value = options;
-    await roleFormApi.setValues({ roles: [...user.roles] });
+    await roleFormApi.setValues({ roles: [...(user.roles ?? [])] });
     if (scope.isCurrent()) roleReady.value = true;
   } catch (e) {
     if (scope.isCurrent()) roleError.value = (e as Error).message;
@@ -571,12 +574,12 @@ async function handleRoleSave(scope: ModalScope<User>) {
           <span v-if="!loading && !loadError">共 {{ total }} 条，第 {{ currentPage }} 页</span>
         </template>
         <template #status="{ row }">
-          <Tag :color="row.isActive ? 'green' : 'default'">
+          <Tag v-if="row.isActive !== undefined" :color="row.isActive ? 'green' : 'default'">
             {{ row.isActive ? '启用' : '停用' }}
           </Tag>
           <Tag v-if="row.isLocked" color="orange">已锁定</Tag>
         </template>
-        <template #roles="{ row }">{{ row.roles.join('、') || '—' }}</template>
+        <template #roles="{ row }">{{ row.roles?.join('、') || '—' }}</template>
         <template #actions="{ row }">
           <Space>
             <Button v-if="row.allowedActions?.includes('IAM.User.Get')" type="link" size="small"
@@ -588,10 +591,10 @@ async function handleRoleSave(scope: ModalScope<User>) {
               type="link" size="small" :disabled="rowDisabled" @click="openScopedRoles(row)">组织角色</Button>
             <Button v-if="row.canDelegate && access.accessCodes.includes('IAM.Roles') && access.accessCodes.includes('IAM.Organizations')"
               type="link" size="small" :disabled="rowDisabled" @click="openDelegation(row)">管理委派</Button>
-            <Button v-if="!row.delegated && access.accessCodes.includes('IAM.Roles') &&
+            <Button v-if="row.roles && !row.delegated && access.accessCodes.includes('IAM.Roles') &&
               can('User.AssignRoles') && can('Role.List')" type="link" size="small"
               :disabled="rowDisabled" @click="handleAssignRoles(row)">分配角色</Button>
-            <Popconfirm v-if="can('User.SetActive')" :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
+            <Popconfirm v-if="row.isActive !== undefined && can('User.SetActive')" :title="row.isActive ? '停用并退出所有设备？' : '重新启用此用户？'"
               @confirm="handleRowAction(() => setUserActive(row.id, { isActive: !row.isActive }))">
               <Button type="link" size="small" :disabled="rowDisabled">{{ row.isActive ? '停用' : '启用' }}</Button>
             </Popconfirm>
@@ -601,7 +604,7 @@ async function handleRoleSave(scope: ModalScope<User>) {
             </Popconfirm>
             <Button v-if="can('User.ResetPassword')" type="link" size="small" :disabled="rowDisabled"
               @click="handleResetPassword(row)">重置密码</Button>
-            <Popconfirm v-if="can('User.ForceLogout')" :title="`强制 ${row.userName} 的所有设备下线？`"
+            <Popconfirm v-if="can('User.ForceLogout')" :title="`强制 ${row.userName ?? row.name ?? row.id} 的所有设备下线？`"
               @confirm="handleRowAction(() => forceLogoutUser(row.id))">
               <Button type="link" size="small" danger :disabled="rowDisabled">强制下线</Button>
             </Popconfirm>
@@ -646,7 +649,7 @@ async function handleRoleSave(scope: ModalScope<User>) {
                 撤销人 {{ grant.revokedBy }} · {{ localTime(grant.revokedAt) }}
               </p>
             </div>
-            <Button v-if="grants.length < historyTotal" :loading="historyLoading"
+            <Button v-if="!historyEnded && grants.length < historyTotal" :loading="historyLoading"
               type="link" @click="loadOlderGrants">加载更早记录</Button>
           </div>
           <p v-if="!scopedNodes.length">请先设置组织任职。</p>

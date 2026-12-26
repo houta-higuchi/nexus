@@ -82,9 +82,11 @@
 
 | 操作 | 功能和范围 | 结果 |
 | --- | --- | --- |
-| GET /api/iam/users | User.View 的 User/Read/List | 用户名、姓名和原有管理状态。按本行许可返回联系人及操作提示 |
+| GET /api/iam/users | User.View 的 User/Read/List | 姓名继承普通字段上限，用户名、联系人和管理状态逐行鉴权 |
 | GET /api/iam/users/{id} | User.View 的 User/Read/Detail | 重新鉴权，独立配置详情读取。不可见为 404 |
 | PUT /api/iam/users/{id} | User.Edit 的 User/Read/Visibility 和 User/Edit/Save | 分别指定可见与可编辑范围。姓名继承编辑范围，不能改登录名。邮箱和手机号需单独授予写入 |
+
+列表和详情独立授权。用户名为受控字段，启用、锁定、创建时间、修改时间、最后登录时间和角色集合为敏感字段。未选明文时省略相应管理字段。委派管理员不返回角色集合。按用户名搜索时，先按行约束和该用途的明文及筛选能力收窄查询，再计算结果和总数。只授予读取不允许搜索，需在角色的原值查询勾选 `User.View/IAM.User.List/User/Read/List/userName/filter`。已有试点应重新核对清单与角色字段许可。
 
 角色功能 GET 的 `writeOptions` 和 `writes` 分别列出可选与已选的受控、敏感编辑字段。PUT 与 `reads` 一起提交 `writes` 数组，省略即移除显式编辑许可。键与读取一样按用途追加字段名，例如 `User.Edit/IAM.User.Update/User/Edit/Save/phoneNumber`。字段须在用途的发布上限内且已给该角色选择范围。姓名可编辑、电话仅脱敏的客服在列表和详情对 phoneNumber 选择「脱敏」，不勾选该字段写入。
 

@@ -47,6 +47,7 @@ public class RoleManager : DomainService
         if (!requested.Contains(AdministratorGuard.Role) && !await guard.CanRemoveAsync(id, ct))
             return new RoleChange(UserResult.LastAdministrator);
         if (!(await users.SetRolesAsync(user, requested)).Succeeded) return new RoleChange(UserResult.Invalid);
+        if (previous.Contains(AdministratorGuard.Role)) await guard.RequireManagementAsync(ct);
         return new RoleChange(UserResult.Saved, "UserRolesChanged", id, null, previous.ToArray(), requested);
     }
 
@@ -86,6 +87,7 @@ public class RoleManager : DomainService
         var desired = permissions ?? [];
         var previous = await repository.ReplaceGrantsAsync(role.Name, desired, ct);
         if (delete && !(await roles.DeleteAsync(role)).Succeeded) return new RoleChange(UserResult.Invalid);
+        if (delete) await guard.RequireManagementAsync(ct);
         return new RoleChange(UserResult.Saved, delete ? "RoleDeleted" : id == null ? "RoleCreated" : "RolePermissionsChanged",
             role.Id, role.Name, previous, desired.Distinct().ToArray());
     }

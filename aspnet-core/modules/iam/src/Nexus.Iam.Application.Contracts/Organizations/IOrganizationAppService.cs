@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Pagination;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Permissions;
 using Volo.Abp.Application.Services;
@@ -7,7 +8,7 @@ namespace Nexus.Iam.Organizations;
 public interface IOrganizationAppService : IApplicationService
 {
     [OperationPermission(IamPermissions.Organizations)]
-    Task<List<OrganizationDto>> GetListAsync(int? page, CancellationToken ct = default);
+    Task<PageResultDto<OrganizationDto>> GetListAsync(PageInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Organizations)]
     Task CreateAsync(CreateOrganizationInput input, CancellationToken ct = default);
@@ -25,7 +26,7 @@ public interface IOrganizationAppService : IApplicationService
     Task SetMembershipAsync(Guid userId, SetMembershipInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
-    Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct = default);
+    Task<PageResultDto<PositionDto>> GetPositionsAsync(PageInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Organizations, IamPermissions.Users, IamPermissions.Roles)]
     Task CreatePositionAsync(CreatePositionInput input, CancellationToken ct = default);

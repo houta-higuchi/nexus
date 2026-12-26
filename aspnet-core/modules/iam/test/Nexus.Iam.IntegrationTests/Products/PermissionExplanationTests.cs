@@ -117,7 +117,7 @@ public sealed class PermissionExplanationTests
 
         var manager = (await shop.Admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=expert"))
             .GetProperty("items")[0].GetProperty("id").GetGuid();
-        var policyId = (await shop.Admin.GetFromJsonAsync<JsonElement[]>("/api/iam/delegations/policies"))!
+        var policyId = (await shop.Admin.GetFromJsonAsync<JsonElement>("/api/iam/delegations/policies")).GetProperty("items").EnumerateArray().ToArray()
             .Single().GetProperty("id").GetGuid();
         var scope = new SetDelegationInput([subject], [shop.First], [role], [], ["IAM"], [policyId], null, null, 0);
         (await shop.Admin.PutAsJsonAsync($"/api/iam/delegations/{manager}", scope)).EnsureSuccessStatusCode();

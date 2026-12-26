@@ -1,4 +1,4 @@
-import { adminApi, listAll } from '#/api/admin';
+import { adminApi, listAll, listPages } from '#/api/admin';
 
 interface GrantDetails {
   organizationId: string;
@@ -38,7 +38,7 @@ function path(userId: string) {
 }
 
 export const getRoleChoices = (delegated = false) =>
-  listAll<RoleChoice>(delegated ? 'roles/assignable' : 'roles');
+  delegated ? listPages<RoleChoice>('roles/assignable') : listAll<RoleChoice>('roles');
 
 export function getAssignmentHistory(userId: string, page = 1) {
   return adminApi<{ items: ScopedRole[]; total: number }>(

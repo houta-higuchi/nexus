@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Pagination;
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Roles;
 using Volo.Abp;
@@ -19,8 +20,8 @@ public class DelegationController : AbpControllerBase, IDelegationAppService
     }
 
     [HttpGet("policies")]
-    public Task<List<DelegationPolicyDto>> GetPoliciesAsync(int? page, CancellationToken ct) =>
-        service.GetPoliciesAsync(page, ct);
+    public Task<PageResultDto<DelegationPolicyDto>> GetPoliciesAsync([FromQuery] PageInput input, CancellationToken ct) =>
+        service.GetPoliciesAsync(input, ct);
 
     [HttpGet("{id:guid}")]
     public Task<DelegationDto> GetAsync(Guid id, CancellationToken ct) => service.GetAsync(id, ct);

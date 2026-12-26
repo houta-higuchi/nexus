@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -88,11 +87,7 @@ public sealed class DelegatedRead
     {
         if (record == Guid.Empty || string.IsNullOrWhiteSpace(upstream) || string.IsNullOrWhiteSpace(machine))
             throw Denied(HttpStatusCode.Unauthorized);
-        if (authority.BaseAddress is not { Scheme: "https", UserInfo: "" } || credential.Length < 32)
-            throw Denied(HttpStatusCode.ServiceUnavailable);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/authorization/v1/decisions");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
-        request.Headers.Add("X-Nexus-Subject-Proof", machine);
+        using var request = DecisionRequest.Create(authority, credential, machine);
         request.Headers.Add("X-Nexus-Upstream-Proof", upstream);
         request.Headers.Add("X-Nexus-Record-Id", record.ToString("D"));
         request.Content = JsonContent.Create(new
@@ -101,9 +96,7 @@ public sealed class DelegatedRead
             capabilities = new[] { "comparison" }
         });
         using var response = await authority.SendAsync(request, ct);
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Conflict)
-            throw Denied(response.StatusCode);
-        if (response.StatusCode != HttpStatusCode.OK) throw Denied(HttpStatusCode.ServiceUnavailable);
+        DecisionRequest.RequireSuccess(response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         var plan = body.GetProperty("plans").EnumerateArray().Single();
         var actor = plan.GetProperty("bindings").GetProperty("actor").GetProperty("values")[0].GetGuid();

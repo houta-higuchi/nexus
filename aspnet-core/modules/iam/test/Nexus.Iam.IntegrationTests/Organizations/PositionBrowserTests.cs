@@ -54,7 +54,7 @@ public sealed class PositionBrowserTests
             await WriteAsync("POST", "organizations", new { name, kind = "工厂" });
         foreach (var (name, feature) in new[] { ("检查员", "IAM.Audit"), ("文员", "IAM.Users"), ("运维员", "IAM.Sessions") })
             await WriteAsync("POST", "roles", new { name, permissions = new[] { feature } });
-        var orgs = await ReadAsync("organizations");
+        var orgs = (await ReadAsync("organizations")).GetProperty("items");
         var roles = await ReadAsync("roles");
         Guid Id(JsonElement rows, string name) => rows.EnumerateArray()
             .Single(item => item.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
@@ -64,7 +64,7 @@ public sealed class PositionBrowserTests
         var second = Id(orgs, "西方工厂");
         await WriteAsync("POST", posts, new { name = "检查岗", organizationId = first, roleIds = new[] { Id(roles, "检查员") } });
         await WriteAsync("POST", posts, new { name = "文书岗", organizationId = second, roleIds = new[] { Id(roles, "文员") } });
-        var positions = await ReadAsync(posts);
+        var positions = (await ReadAsync(posts)).GetProperty("items");
         var oldPost = Id(positions, "检查岗");
         var retained = Id(positions, "文书岗");
         var users = await ReadAsync("users?userName=reader");
@@ -108,7 +108,7 @@ public sealed class PositionBrowserTests
         await ChooseAsync(1, "运维员");
         await SaveAsync(posts);
         await Expect(page.Locator("tr").Filter(new() { HasText = "运维岗" })).ToContainTextAsync("运维员");
-        var added = Id(await ReadAsync(posts), "运维岗");
+        var added = Id((await ReadAsync(posts)).GetProperty("items"), "运维岗");
 
         await page.GetByText("用户管理").First.ClickAsync();
         await page.Locator("tr").Filter(new() { HasText = "reader" }).GetByText("组织任职").ClickAsync();

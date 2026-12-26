@@ -25,8 +25,20 @@ internal sealed class FileEntryInterceptor : AbpInterceptor
 
     public override Task InterceptAsync(IAbpMethodInvocation invocation)
     {
-        if (!FileCutover.IsRetired(_settings)) return invocation.ProceedAsync();
         var name = invocation.Method.Name;
+        try
+        {
+            if (!FileCutover.IsRetired(_settings)) return invocation.ProceedAsync();
+        }
+        catch (BusinessException error) when (error.Code == UploadErrorCodes.DefaultStorageUnavailable &&
+            error.InnerException is DirectoryNotFoundException &&
+            invocation.TargetObject is IFileTaskAppService && name == nameof(IFileTaskAppService.GetListAsync) &&
+            invocation.Arguments[0] is TaskListInput { Type: "Thumbnail" } &&
+            _entry.GetOperation() == IFileEntry.LegacyTaskList && _user.Id is Guid actor && _entry.GetActor() == actor)
+        {
+            // Read job status from the database while the thumbnail worker cannot reach its disk.
+            return invocation.ProceedAsync();
+        }
         var operation = _entry.GetOperation();
         // Internal preview uses its own single-purpose ticket.
         if (invocation.TargetObject is IPreviewAppService && name == nameof(IPreviewAppService.SourceAsync))

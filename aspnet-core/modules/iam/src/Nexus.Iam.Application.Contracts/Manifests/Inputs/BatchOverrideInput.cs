@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -22,7 +23,9 @@ public sealed class BatchOverrideInput
         _linkedFeatures = linkedFeatures;
     }
 
+    [Required]
     public string Revision { get { return _revision; } }
+    [Required, MinLength(1), MaxLength(100)]
     public string[] Codes { get { return _codes; } }
     public string[]? Subjects { get { return _subjects; } }
     public bool? Disabled { get { return _disabled; } }

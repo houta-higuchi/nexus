@@ -1,3 +1,4 @@
+using Nexus.Iam.Permissions;
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -32,7 +33,7 @@ internal sealed class ExplanationTrace
     public void Admission(HashSet<string> grants)
     {
         reasons.Add(new ExplanationReasonDto("identity", "active"));
-        reasons.Add(new ExplanationReasonDto("application", grants.Contains("IAM.Access") ? "admitted" : "denied"));
+        reasons.Add(new ExplanationReasonDto("application", grants.Contains(IamPermissions.IamAccess) ? "admitted" : "denied"));
     }
 
     public void Capture(long catalog, JsonElement api, List<RoleScope> sources, RowContext context,

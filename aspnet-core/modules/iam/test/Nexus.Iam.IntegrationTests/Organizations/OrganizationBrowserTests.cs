@@ -68,7 +68,7 @@ public sealed class OrganizationBrowserTests
         await SaveAsync();
         await page.ReloadAsync();
         await Expect(factory).ToBeVisibleAsync(new() { Timeout = 30000 });
-        var tree = (await ReadAsync("organizations")).EnumerateArray().ToArray();
+        var tree = (await ReadAsync("organizations")).GetProperty("items").EnumerateArray().ToArray();
         var company = tree.Single(node => node.GetProperty("name").GetString() == "华东公司").GetProperty("id").GetString()!;
         var child = tree.Single(node => node.GetProperty("name").GetString() == "南方工厂");
         var factoryId = child.GetProperty("id").GetString()!;

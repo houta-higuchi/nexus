@@ -124,7 +124,12 @@ public sealed class IamMigrationTests
         Assert.Contains("IAM.User.AssignRoles", allowed);
         Assert.DoesNotContain("IAM.Role.Get", allowed);
         var adminPath = $"{Users}/{adminId}";
+        var recovery = await FeaturesAsync(admin, "Recovery");
+        var revision = (await admin.GetFromJsonAsync<JsonElement>(recovery)).GetProperty("revision");
+        Assert.Equal(HttpStatusCode.Conflict, (await gateway.PutAsJsonAsync(recovery,
+            new { revision, features = all.Except(["User.AssignRoles"]).ToArray() })).StatusCode);
         var original = new { roles = new[] { "系统管理员", "Recovery" } };
+        Assert.Equal(HttpStatusCode.Conflict, (await gateway.PutAsJsonAsync(adminPath + "/roles", new { roles = new[] { "系统管理员" } })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await gateway.PutAsJsonAsync(adminPath + "/roles", original)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await gateway.PutAsJsonAsync(adminPath + "/active", new { isActive = false })).StatusCode);
         string[] lists = [Roles, "/api/iam/applications", "/api/iam/clients", "/api/iam/sessions", "/api/iam/audit"];
@@ -175,6 +180,23 @@ public sealed class IamMigrationTests
         Assert.Contains("OfflineAdminRecovery", audit);
         Assert.Contains("RoleFeaturesChanged", audit);
         Assert.Contains("switch r2", audit);
+
+        // Two independent operators race to remove the permanent capability from different administrators.
+        await GrantAsync(recovered, reader, all);
+        (await recovered.PostAsJsonAsync(Users, new
+        {
+            userName = "backup", name = "Backup", password = "Ab1!" + Guid.NewGuid()
+        })).EnsureSuccessStatusCode();
+        var backup = await IdAsync(recovered, "backup");
+        (await recovered.PutAsJsonAsync($"{Users}/{backup}/roles", original)).EnsureSuccessStatusCode();
+        using var replica = await fixture.ReplicaAsync(direct);
+        var stripped = new { roles = new[] { "系统管理员" } };
+        var outcomes = await Task.WhenAll(direct.PutAsJsonAsync(adminPath + "/roles", stripped),
+            replica.PutAsJsonAsync($"{Users}/{backup}/roles", stripped));
+        Assert.Equal(new[] { 204, 409 }, outcomes.Select(r => (int)r.StatusCode).Order());
+        var people = await direct.GetFromJsonAsync<JsonElement>(Users);
+        Assert.Single(people.GetProperty("items").EnumerateArray(), item =>
+            item.GetProperty("roles").EnumerateArray().Any(role => role.GetString() == "Recovery"));
     }
 
     [Fact]
@@ -216,7 +238,7 @@ public sealed class IamMigrationTests
             Assert.Equal(2, (await gateway.GetFromJsonAsync<JsonElement>(Users)).GetProperty("total").GetInt32());
             const string orgs = "/api/iam/organizations";
             (await direct.PostAsJsonAsync(orgs, new { name = "一厂", kind = "工厂" })).EnsureSuccessStatusCode();
-            var primaryId = (await direct.GetFromJsonAsync<JsonElement>(orgs))[0].GetProperty("id").GetGuid();
+            var primaryId = (await direct.GetFromJsonAsync<JsonElement>(orgs)).GetProperty("items")[0].GetProperty("id").GetGuid();
             var change = new { primaryId, organizationIds = new[] { primaryId }, version = 0 };
             (await direct.PutAsJsonAsync($"{orgs}/members/{adminId}", change)).EnsureSuccessStatusCode();
             (await admin.PutAsJsonAsync($"{orgs}/members/{userId}", change)).EnsureSuccessStatusCode();
@@ -309,5 +331,7 @@ public sealed class IamMigrationTests
         Assert.Contains("2.0.0", await admin.GetStringAsync(history + "/history/r2"));
         Assert.Contains("1.0.1", await admin.GetStringAsync(history));
         Assert.Contains("rollback r3", await admin.GetStringAsync("/api/iam/audit"));
+        await GrantAsync(admin, reader, ["Role.Create"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(Roles + "/permissions")).StatusCode);
     }
 }

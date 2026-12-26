@@ -54,7 +54,7 @@ public sealed class DelegatedAdminBrowserTests
         await WriteAsync("POST", "roles", new { name = "工厂主管", permissions = Array.Empty<string>() });
         await WriteAsync("POST", "roles", new { name = "总部主管", permissions = Array.Empty<string>() });
         var api = admin.APIRequest;
-        var nodes = (await (await api.GetAsync(site.Home + "api/iam/organizations")).JsonAsync())!.Value;
+        var nodes = (await (await api.GetAsync(site.Home + "api/iam/organizations")).JsonAsync())!.Value.GetProperty("items");
         var ids = nodes.EnumerateArray().Select(o => o.GetProperty("id").GetGuid()).ToArray();
         var users = (await (await api.GetAsync(site.Home + "api/iam/users")).JsonAsync())!.Value;
         var people = users.GetProperty("items").Deserialize<UserSummaryDto[]>(JsonSerializerOptions.Web)!;

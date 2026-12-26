@@ -17,12 +17,12 @@ public sealed class EfCoreOrganizationRepository : IOrganizationRepository, ITra
         this.databases = databases;
     }
 
-    public async Task<List<Organization>> ListAsync(int page, int size, CancellationToken ct, Guid[]? allowed = null)
+    public async Task<(long Total, List<Organization> Items)> ListAsync(int offset, int size, CancellationToken ct, Guid[]? allowed = null)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.Organizations.AsNoTracking().Where(x => allowed == null || allowed.Contains(x.Id))
-            .OrderBy(node => node.Id)
-            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var query = db.Organizations.AsNoTracking().Where(x => allowed == null || allowed.Contains(x.Id))
+            .OrderBy(node => node.Id);
+        return (await query.LongCountAsync(ct), await query.Skip(offset).Take(size).ToListAsync(ct));
     }
 
     public async Task<OrganizationTree> LockBranchAsync(Guid? id, Guid? parentId, CancellationToken ct)
@@ -90,11 +90,11 @@ public sealed class EfCoreOrganizationRepository : IOrganizationRepository, ITra
         db.UserMemberships.Add(member);
     }
 
-    public async Task<List<Position>> ListPositionsAsync(int page, int size, CancellationToken ct)
+    public async Task<(long Total, List<Position> Items)> ListPositionsAsync(int offset, int size, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.Positions.AsNoTracking().OrderBy(p => p.OrganizationId).ThenBy(p => p.Id)
-            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var query = db.Positions.AsNoTracking().OrderBy(p => p.OrganizationId).ThenBy(p => p.Id);
+        return (await query.LongCountAsync(ct), await query.Skip(offset).Take(size).ToListAsync(ct));
     }
 
     public async Task<Position[]> PositionsAsync(Guid[] ids, CancellationToken ct)

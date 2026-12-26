@@ -1,3 +1,4 @@
+using Nexus.Iam.Permissions;
 using System.Reflection;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Auditing;
@@ -54,7 +55,7 @@ public sealed class AdminDecision : IAdminDecision, ITransientDependency
         var uses = contract?.GetCustomAttributes<ResourceUseAttribute>().ToArray() ?? [];
         var profile = contract?.DeclaringType == typeof(IUserAppService) && uses.Length > 0;
         if ((uses.Length == 0 || profile) && !requirement.IsGranted(grants)) return null;
-        if (uses.Length > 0 && (!grants.Contains("IAM.Access") ||
+        if (uses.Length > 0 && (!grants.Contains(IamPermissions.IamAccess) ||
             contract?.GetCustomAttribute<PermissionApiAttribute>() == null)) return null;
         if (contract?.DeclaringType == typeof(IExplanationAppService))
         {

@@ -3,20 +3,20 @@ import { adminApi, listAll } from '#/api/admin';
 export interface User {
   canDelegate?: boolean;
   delegated?: boolean;
-  creationTime: string;
+  creationTime?: string;
   allowedActions?: string[];
   maskedFields?: string[];
   writableFields?: string[];
   email?: null | string;
   id: string;
-  isActive: boolean;
-  isLocked: boolean;
-  lastLoginTime: null | string;
-  lastModificationTime: null | string;
+  isActive?: boolean;
+  isLocked?: boolean;
+  lastLoginTime?: null | string;
+  lastModificationTime?: null | string;
   name: string;
   phoneNumber?: null | string;
-  roles: string[];
-  userName: string;
+  roles?: string[];
+  userName?: string;
 }
 
 export interface UpdateUserInput {

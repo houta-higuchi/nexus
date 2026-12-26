@@ -8,32 +8,32 @@ public sealed class UserSummaryDto
     private readonly bool _canDelegate;
     private readonly bool _delegated;
     private readonly Guid _id;
-    private readonly string _userName;
+    private readonly string? _userName;
     private readonly string? _name;
     private readonly JsonElement _email;
     private readonly JsonElement _phoneNumber;
     private readonly string[]? _writableFields;
     private readonly string[]? _maskedFields;
     private readonly string[]? _allowedActions;
-    private readonly bool _isActive;
-    private readonly DateTime _creationTime;
-    private readonly bool _isLocked;
-    private readonly DateTime? _lastModificationTime;
-    private readonly DateTime? _lastLoginTime;
-    private readonly string[] _roles;
+    private readonly JsonElement _isActive;
+    private readonly JsonElement _creationTime;
+    private readonly JsonElement _isLocked;
+    private readonly JsonElement _lastModificationTime;
+    private readonly JsonElement _lastLoginTime;
+    private readonly JsonElement _roles;
 
     public UserSummaryDto(
         Guid id,
-        string userName,
+        string? userName,
         string? name,
         JsonElement email,
         JsonElement phoneNumber,
-        bool isActive,
-        DateTime creationTime,
-        bool isLocked,
-        DateTime? lastModificationTime,
-        DateTime? lastLoginTime,
-        string[] roles,
+        JsonElement isActive,
+        JsonElement creationTime,
+        JsonElement isLocked,
+        JsonElement lastModificationTime,
+        JsonElement lastLoginTime,
+        JsonElement roles,
         bool canDelegate = false,
         bool delegated = false,
         string[]? writableFields = null,
@@ -66,7 +66,8 @@ public sealed class UserSummaryDto
         get { return _id; }
     }
 
-    public string UserName
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UserName
     {
         get { return _userName; }
     }
@@ -98,32 +99,38 @@ public sealed class UserSummaryDto
         get { return _phoneNumber; }
     }
 
-    public bool IsActive
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement IsActive
     {
         get { return _isActive; }
     }
 
-    public DateTime CreationTime
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement CreationTime
     {
         get { return _creationTime; }
     }
 
-    public bool IsLocked
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement IsLocked
     {
         get { return _isLocked; }
     }
 
-    public DateTime? LastModificationTime
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement LastModificationTime
     {
         get { return _lastModificationTime; }
     }
 
-    public DateTime? LastLoginTime
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement LastLoginTime
     {
         get { return _lastLoginTime; }
     }
 
-    public string[] Roles
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement Roles
     {
         get { return _roles; }
     }

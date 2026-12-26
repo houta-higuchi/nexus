@@ -174,24 +174,33 @@ public class UserAppService : ApplicationService, IUserAppService
     {
         var scope = await delegation.CurrentAsync(ct);
         var use = ("User", "Read", id.HasValue ? "Detail" : "List");
-        var predicate = plan?.Predicate(actor.GetId(), tenant.Id, use);
+        var filtering = !string.IsNullOrWhiteSpace(userName);
+        var predicate = plan?.Predicate(actor.GetId(), tenant.Id, use, filtering ? "userName" : null);
         var (total, rows) = await directory.ListAsync(userName, page, pageSize, ct, scope?.UserIds, id, predicate);
         var platform = scope == null && await delegation.IsPlatformAsync(ct);
         var items = rows.Select(u =>
         {
+            if (filtering && plan != null && !plan.CanQuery(actor.GetId(), tenant.Id, use, u.PrimaryId, u.Id, "userName", "filter"))
+                throw new AbpAuthorizationException();
             var values = new Dictionary<string, object?> { ["userName"] = u.UserName, ["name"] = u.Name,
-                ["email"] = UserEmail.EmailOrNull(u.Id, u.Email), ["phoneNumber"] = u.PhoneNumber };
+                ["email"] = UserEmail.EmailOrNull(u.Id, u.Email), ["phoneNumber"] = u.PhoneNumber,
+                ["isActive"] = u.IsActive, ["creationTime"] = u.CreationTime.ToString("O"),
+                ["isLocked"] = u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(),
+                ["lastModificationTime"] = u.LastModificationTime?.ToString("O"),
+                ["lastLoginTime"] = LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime"))?.ToString("O") };
+            // Project a scalar marker. A role list is never passed to the scalar field projector.
+            if (scope == null || plan == null) values["roles"] = true;
             var projection = plan?.Project(actor.GetId(), tenant.Id, use, u.PrimaryId, u.Id, values);
             var fields = projection?.Fields ?? values;
-            if (!fields.ContainsKey("userName") || !fields.ContainsKey("name")) throw new AbpAuthorizationException();
+            if (!fields.ContainsKey("name")) throw new AbpAuthorizationException();
             var hints = plan?.Describe(actor.GetId(), tenant.Id, use, u.PrimaryId, u.Id,
                 ["name", "email", "phoneNumber"], "IAM.User.Update");
-            JsonElement Contact(string key) => fields.TryGetValue(key, out var value)
+            JsonElement Field(string key) => fields.TryGetValue(key, out var value)
                 ? JsonSerializer.SerializeToElement(value) : default;
-            return new UserSummaryDto(u.Id, (string)fields["userName"]!, (string?)fields["name"],
-                Contact("email"), Contact("phoneNumber"), u.IsActive, u.CreationTime,
-                u.LockoutEnabled && u.LockoutEnd > time.GetUtcNow(), u.LastModificationTime,
-                LastLogin(u.ExtraProperties.GetValueOrDefault("LastLoginTime")), scope == null ? u.Roles : [],
+            return new UserSummaryDto(u.Id, (string?)fields.GetValueOrDefault("userName"), (string?)fields["name"],
+                Field("email"), Field("phoneNumber"), Field("isActive"), Field("creationTime"),
+                Field("isLocked"), Field("lastModificationTime"), Field("lastLoginTime"),
+                fields.GetValueOrDefault("roles") is true ? JsonSerializer.SerializeToElement(scope == null ? u.Roles : []) : default,
                 platform && !u.Roles.Contains(AdministratorGuard.Role), scope != null,
                 hints?.Writable, hints?.Masked, projection?.Actions);
         }).ToArray();

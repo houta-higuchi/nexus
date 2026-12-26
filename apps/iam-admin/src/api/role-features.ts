@@ -68,10 +68,8 @@ export function getRoleFeatures(target: FeatureTarget) {
   return adminApi<RoleFeatures>(path(target));
 }
 
-export function updateRoleFeatures(target: FeatureTarget, revision: string,
-  features: string[], scopes?: Record<string, string>, machineSubjects?: string[],
-  reads?: Record<string, string>, policy?: RowPolicy, writes?: string[], exports?: string[], queries?: string[]) {
-  return adminApi(path(target), 'PUT', { features, revision, scopes, machineSubjects, reads, policy, writes, exports, queries });
+export function updateRoleFeatures(target: FeatureTarget, change: SimulationRequest['change']) {
+  return adminApi(path(target), 'PUT', change);
 }
 
 export interface BusinessOption {

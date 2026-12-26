@@ -12,7 +12,7 @@
 
 以下步骤只适用于使用共享磁盘的 Testing 隔离副本。在前述比对、资源范围和管理员核对全部通过后执行。保留每个批次的审批依据和发布版本。
 
-1. 停止转发，暂停直接调用与 Worker，确认无遗留的不带发起证明的待执行任务。备份 File 数据库和存储。确认 API、Worker 的 `File__DiskRoot` 是同一个已挂载的绝对路径，目录由部署方控制。执行 `mkdir "${File__DiskRoot:?}/.nexus-file-cutover"` 一次。这个目录随原有存储保留，供没有站点会话的直接调用和 Worker 识别退役状态。禁止删除、切换或丢弃磁盘根目录。仅使用 S3 的部署没有这个前提，暂不接管。
+1. 停止转发，暂停直接调用与 Worker，确认无遗留的不带发起证明的待执行任务。备份 File 数据库和存储。确认 API、Worker 的 `File__DiskRoot` 是同一个已挂载的绝对路径，目录由部署方控制。执行 `mkdir "${File__DiskRoot:?}/.nexus-file-cutover"` 一次。这个目录随原有存储保留，供没有站点会话的直接调用和 Worker 识别退役状态。禁止删除、切换或丢弃磁盘根目录。已配置的根目录消失或标记不可读取时，按存储不可用拒绝执行，不能视为尚未退役。仅在启动时确认未退役、当前站点会话也确认未接管且主体一致时，原宿主可在磁盘暂时离线期间从数据库读取缩略图任务状态。直调和 Worker 无此例外。仅使用 S3 的部署没有这个前提，暂不接管。
 2. 使用仅能向应用 File、模块 FileCutover 发布的[发布者](registration.md)，向 `PUT /authorization/v1/applications/File/modules/FileCutover/manifest` 发布以下空清单。它不定义功能或新许可。示例中现有业务清单的目录版本为 r1，工作台接管后为 r2。按实际目录替换基线。
 3. 移除已停用的 `File__Authorization__Migration`，携带该设置的网关和 File API 拒绝启动。把返回的新目录版本固定到三端 `File__Authorization__Revision`，核对执行器后重启。先验证受保护的目标，再恢复相容的网关。升级工单 43 的隔离副本时，须在停止转发期间完成整个步骤，禁止只移除旧设置。
 

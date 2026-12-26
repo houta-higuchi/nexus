@@ -21,8 +21,8 @@ public class ScopedRoleController : AbpControllerBase, IScopedRoleAppService
     }
 
     [HttpGet(Assignments)]
-    public Task<List<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, int? page, CancellationToken ct) =>
-        service.GetAssignmentsAsync(userId, page, ct);
+    public Task<PageResultDto<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, [FromQuery] PageInput input, CancellationToken ct) =>
+        service.GetAssignmentsAsync(userId, input, ct);
 
     [HttpGet(Assignments + "/history")]
     public Task<PageResultDto<ScopedRoleDto>> GetHistoryAsync(Guid userId, [FromQuery] PageInput input,

@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations;
+using Nexus.Iam.Explanations;
+using Nexus.Iam.Manifests;
 using System.Text.Json;
 using Nexus.Iam.Machines;
 using Nexus.Iam.Applications;
@@ -16,6 +19,24 @@ public class ApplicationContractsTests
 {
     public ApplicationContractsTests()
     {
+    }
+
+    [Fact]
+    public void Invalid_management_inputs_fail_contract_validation()
+    {
+        var invalid = new object[]
+        {
+            new SetDelegationInput([], [], [], [], [], [], DateTimeOffset.UnixEpoch, null, 0),
+            new UpdateMachineInput(1, new Guid[101], true),
+            new CreateMachineInput("test", "service", "test", "IAM", new Guid[101], true),
+            new BatchOverrideInput("r1", [], null, true, default),
+            new UpdateMandatoryPolicyInput(null, "x", Guid.NewGuid(), 1),
+            new ExplainPermissionInput(Guid.NewGuid(), "IAM", "x", "x", null, null, new string('x', 257)),
+            new SimulationInput(Guid.NewGuid(), "IAM", null!, new ExplainPermissionInput[21]),
+            new CommitSimulationInput(null!, " ")
+        };
+        foreach (var input in invalid)
+            Assert.False(Validator.TryValidateObject(input, new ValidationContext(input), null, true), input.GetType().Name);
     }
 
     [Fact]

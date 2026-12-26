@@ -1,3 +1,4 @@
+using Nexus.Iam.Permissions;
 using Nexus.Application.Authorization;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Applications;
@@ -191,7 +192,7 @@ public sealed class AdminAccess : IAdminOperationAccess, IScopedDependency
             }
             return grants;
         }
-        if (code != "IAM" || !grants.Contains("IAM.Access")) return grants;
+        if (code != "IAM" || !grants.Contains(IamPermissions.IamAccess)) return grants;
         foreach (var manifest in (await manifests.CurrentAsync(code, ct)).Where(IamMigration.IsActive))
         {
             var profiles = manifest.Module == IamMigration.Profiles;

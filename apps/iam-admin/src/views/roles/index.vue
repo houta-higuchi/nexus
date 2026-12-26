@@ -225,8 +225,7 @@ const [FeatureModal, featureModalApi] = useModal<FeatureTarget>(featureModal, {
         }
         await commitRoleFeatures(previous.input, previous.result.baseline);
       } else {
-        await updateRoleFeatures(target, change.revision, change.features, change.scopes,
-          change.machineSubjects, change.reads, change.policy, change.writes, change.exports, change.queries);
+        await updateRoleFeatures(target, change);
       }
     } catch (e) {
       if (scope.isCurrent()) {

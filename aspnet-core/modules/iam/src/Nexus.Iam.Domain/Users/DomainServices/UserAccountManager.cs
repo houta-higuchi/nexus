@@ -144,7 +144,11 @@ public class UserAccountManager : DomainService
         if (active.HasValue) user.SetIsActive(active.Value);
         var result = active.HasValue ? await users.UpdateAsync(user) : await users.DeleteAsync(user);
         if (!WriteSucceeded(result)) return new UserChange(UserResult.Invalid);
-        if (active != true) await sessions.RevokeAsync(id, ct: ct);
+        if (active != true)
+        {
+            await guard.RequireManagementAsync(ct);
+            await sessions.RevokeAsync(id, ct: ct);
+        }
         return new UserChange(UserResult.Saved, user.UserName, active switch
         {
             true => "UserEnabled", false => "UserDisabled", null => "UserDeleted"

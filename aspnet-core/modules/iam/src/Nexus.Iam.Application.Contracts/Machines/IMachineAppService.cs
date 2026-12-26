@@ -9,7 +9,7 @@ namespace Nexus.Iam.Machines;
 public interface IMachineAppService : IApplicationService
 {
     [OperationPermission(IamPermissions.Roles, IamPermissions.Clients)]
-    Task<List<MachineRoleDto>> GetRolesAsync(int? page, CancellationToken ct = default);
+    Task<PageResultDto<MachineRoleDto>> GetRolesAsync(PageInput input, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Roles, IamPermissions.Clients)]
     Task<PageResultDto<MachineDto>> GetListAsync(PageInput input, CancellationToken ct = default);

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Configuration;
+using Nexus.File.Errors;
+using Volo.Abp;
 
 namespace Nexus.File.Permissions;
 
@@ -13,9 +15,14 @@ public static class FileCutover
             System.IO.File.GetAttributes(Path.Combine(root, ".nexus-file-cutover"));
             return true;
         }
-        catch (FileNotFoundException)
+        catch (FileNotFoundException) when (Directory.Exists(root))
         {
             return false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A missing or unreadable mount cannot establish that legacy access is still allowed.
+            throw new BusinessException(UploadErrorCodes.DefaultStorageUnavailable, innerException: error);
         }
     }
 }

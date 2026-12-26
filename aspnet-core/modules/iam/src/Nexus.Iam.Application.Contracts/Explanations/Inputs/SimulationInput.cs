@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Nexus.Iam.Roles;
 
@@ -20,7 +21,10 @@ public sealed class SimulationInput
     }
 
     public Guid Role { get { return _role; } }
+    [Required]
     public string Application { get { return _application; } }
+    [Required]
     public UpdateFeaturesInput Change { get { return _change; } }
+    [Required, MaxLength(20)]
     public ExplainPermissionInput[] Samples { get { return _samples; } }
 }

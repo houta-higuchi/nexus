@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Nexus.Iam.Roles;
 
-public sealed class SetDelegationInput
+public sealed class SetDelegationInput : IValidatableObject
 {
     private readonly Guid[] _userIds;
     private readonly Guid[] _organizationIds;
@@ -43,5 +43,13 @@ public sealed class SetDelegationInput
     public Guid[] PolicyIds { get { return _policyIds; } }
     public DateTimeOffset? StartsAt { get { return _startsAt; } }
     public DateTimeOffset? EndsAt { get { return _endsAt; } }
+    [Range(0, int.MaxValue - 1)]
     public int Version { get { return _version; } }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (StartsAt.HasValue != EndsAt.HasValue || StartsAt >= EndsAt ||
+            StartsAt?.Ticks % TimeSpan.TicksPerMicrosecond > 0 || EndsAt?.Ticks % TimeSpan.TicksPerMicrosecond > 0)
+            yield return new ValidationResult("请输入完整且起始早于结束的微秒精度时间段。", [nameof(StartsAt), nameof(EndsAt)]);
+    }
 }

@@ -1,6 +1,6 @@
 import type { User } from './user';
 
-import { adminApi, listAll } from './admin';
+import { adminApi, listAll, listPages } from './admin';
 import { getOrganizations } from './organization';
 import { getUserList } from './user';
 
@@ -34,11 +34,11 @@ export async function loadDelegation(id: string) {
     listAll<{ id: string; name: string; permissions: string[] }>('roles'),
     getOrganizations(),
     listAll<{ code: string; name: string }>('applications'),
-    listAll<{ application: string; id: string; name: string }>('delegations/policies'),
+    listPages<{ application: string; id: string; name: string }>('delegations/policies'),
   ]);
   const candidates = roles.filter(role => role.name !== '系统管理员');
   const options = {
-    users: users.filter(user => user.id !== id && !user.roles.includes('系统管理员')),
+    users: users.filter(user => user.id !== id && user.roles && !user.roles.includes('系统管理员')),
     roles: candidates,
     assignable: candidates.filter(role =>
       !role.permissions.some(p => p.startsWith('IAM.') && p !== 'IAM.Access')),

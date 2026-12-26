@@ -67,10 +67,10 @@ public sealed class MachineIdentityTests
         var role = await ReaderAsync(admin);
         Task<HttpResponseMessage> RegisterAsync(string clientId, string kind, params Guid[] roleIds) =>
             admin.PostAsJsonAsync(Machines, new { clientId, name = "同步", kind, roleIds, application = "IAM", enabled = true });
-        Assert.Empty((await admin.GetFromJsonAsync<JsonElement[]>(Machines + "/roles"))!);
+        Assert.Empty((await admin.GetFromJsonAsync<JsonElement>(Machines + "/roles")).GetProperty("items").EnumerateArray().ToArray());
         Assert.Equal(HttpStatusCode.BadRequest, (await RegisterAsync("sync", "service", role)).StatusCode);
         await PermitAsync(admin, role, "IAM");
-        var option = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>(Machines + "/roles"))!);
+        var option = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(Machines + "/roles")).GetProperty("items").EnumerateArray().ToArray());
         Assert.Equal(role, option.GetProperty("id").GetGuid());
         Assert.Equal("service", Assert.Single(option.GetProperty("machineSubjects").EnumerateArray()).GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await RegisterAsync("sync", "external", role)).StatusCode);

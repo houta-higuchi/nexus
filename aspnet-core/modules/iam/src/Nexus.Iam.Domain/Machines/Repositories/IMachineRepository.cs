@@ -9,7 +9,7 @@ public interface IMachineRepository
     Task<MachineIdentity?> ByClientAsync(string clientId, CancellationToken ct);
     Task<(long Total, List<MachineIdentity> Items)> ListAsync(int offset, int size, CancellationToken ct,
         AdminDelegation? scope = null);
-    Task<List<RoleFeatures>> ChoicesAsync(int page, int size, CancellationToken ct);
+    Task<(long Total, List<RoleFeatures> Items)> ChoicesAsync(int offset, int size, CancellationToken ct);
     Task<bool> WithinApplicationsAsync(string kind, Guid[] roleIds, string[] applications, CancellationToken ct);
     Task<bool> IsFactoryAsync(Guid organizationId, CancellationToken ct);
     Task<bool> EligibleAsync(string kind, Guid[] roleIds, CancellationToken ct);

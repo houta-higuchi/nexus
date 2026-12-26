@@ -40,6 +40,9 @@ public sealed class FileBatchAuthorizationTests
             root.CreateSubdirectory(".nexus-file-cutover");
             var denied = await Assert.ThrowsAsync<BusinessException>(RunAsync);
             Assert.Equal("Nexus.File:BatchDenied", denied.Code);
+            config["File:DiskRoot"] = Path.Combine(root.FullName, "missing");
+            var unavailable = await Assert.ThrowsAsync<BusinessException>(RunAsync);
+            Assert.Equal("Nexus.File:DefaultStorageUnavailable", unavailable.Code);
             Assert.Equal(1, executions);
         }
         finally
