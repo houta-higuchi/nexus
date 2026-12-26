@@ -8,6 +8,9 @@ public static class GatewayDecisionEndpoints
             (GatewayDecision handler, Machines.MachineDecision machines, HttpContext context, string application) =>
                 machines.Authenticate(context) is { } executor ? machines.RoutesAsync(context, executor, application)
                     : handler.RoutesAsync(context, application));
+        app.MapPost("/authorization/v1/file-qa-delegations",
+            (FileQaDelegatedDecision handler, Machines.MachineDecision machines, HttpContext context) =>
+                handler.EvaluateAsync(context, machines.Authenticate(context), true));
         app.MapPost("/authorization/v1/file-qa-decisions",
             (FileQaDecision handler, Machines.MachineDecision machines, HttpContext context) =>
                 handler.DecideAsync(context, machines.Authenticate(context)));

@@ -12,6 +12,7 @@ namespace Nexus.Iam.HttpApi.Authorization;
 
 internal sealed class FileQaDecision
 {
+    private readonly FileQaDelegatedDecision delegated;
     private readonly FileQaMachineDecision index;
     private readonly AdminSession session;
     private readonly IFileVersionPolicy policy;
@@ -19,9 +20,10 @@ internal sealed class FileQaDecision
     private readonly ICorrelationIdProvider correlations;
     private readonly IConfiguration settings;
 
-    public FileQaDecision(AdminSession session, IFileVersionPolicy policy, IUnitOfWorkManager units,
+    public FileQaDecision(FileQaDelegatedDecision delegated, AdminSession session, IFileVersionPolicy policy, IUnitOfWorkManager units,
         ICorrelationIdProvider correlations, IConfiguration settings, FileQaMachineDecision index)
     {
+        this.delegated = delegated;
         this.index = index;
         this.session = session;
         this.policy = policy;
@@ -62,6 +64,7 @@ internal sealed class FileQaDecision
                 body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") return Error(400, "Request");
             if (entry.GetProperty("application").GetString() != executor["Application"]) return Error(403, "Operation");
 
+            if (executor["FileQaProfile"] == "target") return await delegated.DecideAsync(http, executor, body);
             if (executor["FileQaProfile"] == "machine")
                 return await index.DecideAsync(http, executor, body);
             if (executor["FileQaProfile"] != "site" || executor["Application"] != "File" || executor["ClientId"] != null ||
@@ -69,9 +72,10 @@ internal sealed class FileQaDecision
                 request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Task-Proof") ||
                 request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
                 !executor.GetSection("Operations").GetChildren().Any(x => x.Value == api) ||
-                api is not ("File.VersionGrant.GrantAll" or "File.VersionGrant.RevokeAll" or "File.VersionGrant.Sources" or "File.VersionGrant.Remaining"))
+                api is not ("File.VersionGrant.GrantService" or "File.VersionGrant.RevokeService" or "File.VersionGrant.GrantAll" or "File.VersionGrant.RevokeAll" or "File.VersionGrant.Sources" or
+                    "File.VersionGrant.Remaining"))
                 return Error(403, "Operation");
-            if (api == "File.VersionGrant.GrantAll")
+            if (api is "File.VersionGrant.GrantAll" or "File.VersionGrant.GrantService")
             {
                 target = body.GetProperty("target");
                 var value = target.Value;
@@ -80,7 +84,7 @@ internal sealed class FileQaDecision
                 if (value.EnumerateObject().Count() != 5 || value.GetProperty("roleId").GetGuid() == Guid.Empty ||
                     organization == Guid.Empty || value.GetProperty("scope").GetString() != (organization.HasValue ? "organization" : "global") ||
                     purpose is not ("preview" or "download" or "qa" or "index") ||
-                    value.GetProperty("principal").GetString() != (purpose == "index" ? "index" : "user"))
+                    value.GetProperty("principal").GetString() != (api == "File.VersionGrant.GrantService" ? "online" : purpose == "index" ? "index" : "user"))
                     return Error(400, "Request");
             }
             if (api == "File.VersionGrant.Remaining")

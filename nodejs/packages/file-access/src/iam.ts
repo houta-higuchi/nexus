@@ -12,7 +12,7 @@ type Executor = Readonly<{
   revision: string;
 }>;
 
-function endpoint(origin: string, path: string) {
+export function endpoint(origin: string, path: string) {
   const url = URL.parse(origin);
   if (!url || url.protocol !== 'https:' || url.username || url.password ||
       url.pathname !== '/' || url.search || url.hash) throw Error('invalid configuration');
@@ -20,7 +20,7 @@ function endpoint(origin: string, path: string) {
 }
 
 // 只处理小型准入响应。分块、压缩传输也以实际读取的字节数为限。
-async function json(response: Response): Promise<Record<string, unknown>> {
+export async function json(response: Response): Promise<Record<string, unknown>> {
   if (response.status !== 200 || !response.body ||
       !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
     await response.body?.cancel();

@@ -2,8 +2,9 @@
   <ItemGroup>
     <Compile Include="../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs" Link="Fixtures/VersionPublication.cs" />
     <None Include="../../../../../docs/file/authorization/version-grants.json" Link="TestData/version-grants.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../../../../docs/file/authorization/file-grants.json" Link="TestData/file-grants.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/file/authorization/file-read.json" Link="TestData/file-read.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/file-bridge.json" Link="TestData/file-bridge.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-grants.json" Link="TestData/file-grants.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/policy-vectors.json" Link="TestData/policy-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/user-profiles.json" Link="TestData/user-profiles.json" CopyToOutputDirectory="PreserveNewest" />

@@ -52,6 +52,28 @@ namespace Nexus.Iam.EntityFrameworkCore.Migrations
                     b.ToTable("Applications");
                 });
 
+            modelBuilder.Entity("Nexus.Iam.Authorization.FileQaCall", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Chain")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Used")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("FileQaCalls", (string)null);
+                });
+
             modelBuilder.Entity("Nexus.Iam.Machines.MachineIdentity", b =>
                 {
                     b.Property<Guid>("Id")

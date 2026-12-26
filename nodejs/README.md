@@ -258,6 +258,10 @@ pnpm --filter @nexus/model-probe test
 
 持久读取通过 `createFileReads` 装配。使用发布目录时给 API 和 Worker 传入同一 `models`。独立 Worker 还需配置与 API 相同的 `knowledge` 与 `retrieval` 才能恢复语义检索。执行 `node --test services/ai-api/test/{file-reads,retrieval}.test.mjs`，设置独立的 `ASSISTANT_TEST_DB` 后覆盖持久任务和索引等待。详见[集成评审修正](../docs/ai/assistant/changes/0052-integration-review.md)。
 
+## 指定版本在线委派
+
+[onlineFileReader](packages/file-access/src/online.ts) 供受信助手宿主按当前会话调用。传入 authority、file 两个 HTTPS 根地址、专用签发 credential、sourceRevision、targetRevision 以及配置为 File 受众的 machineToken 函数。每次调用 check、metadata 或 content 时，宿主先验证本次用户、助手、场景及双 ID 选择，再传 userToken 和 selection。禁止直接绑定浏览器或模型输入。返回调用号、链路号及对应值，拒绝时为 null，依赖不可确认时抛出脱敏错误。原始流只交获准处理器，不向浏览器发送。参见 [IAM 在线委派](../docs/iam/authorization/file-qa-online.md)。在本目录运行 `pnpm --filter @nexus/file-access build` 和 `pnpm --filter @nexus/file-access test`。
+
 ## Knowledge 独立索引客户端
 
 在本目录构建并测试 `pnpm --filter @nexus/knowledge-core build` 与 `pnpm --filter @nexus/knowledge-core test`。按[隔离联调说明](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定版索引机器)复验真实服务。

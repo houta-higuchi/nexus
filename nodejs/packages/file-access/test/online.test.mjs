@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { onlineFileReader } from '@nexus/file-access';
+
+const fileId = 'a538afcf-db61-419a-8143-daf85781a223';
+const versionId = '0b8fdb18-218b-47ba-9c21-830f74fab2d4';
+const session = { userToken: 'login-token', selection: [{ fileId, versionId }] };
+const config = {
+  authority: 'https://iam.test', file: 'https://file.test',
+  credential: 'a'.repeat(48), sourceRevision: 'r1', targetRevision: 'r3',
+};
+
+test('only the selected version crosses the online delegation boundary, without the login token', async () => {
+  let calls = 0;
+  const reader = onlineFileReader(config, async () => 'machine-token', async request => {
+    ++calls;
+    assert.equal(request.redirect, 'error');
+    if (calls === 1) {
+      assert.equal(request.url, 'https://iam.test/authorization/v1/file-qa-delegations');
+      assert.equal(request.headers.get('x-nexus-upstream-proof'), session.userToken);
+      assert.equal(request.headers.get('x-nexus-subject-proof'), 'machine-token');
+      const body = await request.json();
+      assert.equal(body.source.api, 'FileQa.DelegateQa');
+      assert.equal(body.target.operation, 'FileRead.Content');
+      const { callId } = body.call;
+      assert.deepEqual(body.call, { callId, purpose: 'qa', fileId, versionId, requireCurrent: false });
+      return Response.json({ callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() },
+        { headers: { 'x-nexus-delegation-proof': 'single-use' } });
+    }
+    assert.equal(request.url, 'https://file.test/internal/file/files/' + fileId + '/versions/' + versionId + '/qa/content?requireCurrent=false');
+    assert.equal(request.headers.get('authorization'), 'Bearer machine-token');
+    assert.equal(request.headers.get('x-nexus-upstream-proof'), 'single-use');
+    assert.ok(!JSON.stringify([...request.headers]).includes(session.userToken));
+    return new Response('manual 3', { headers: { 'content-type': 'application/octet-stream' } });
+  });
+  assert.equal(await reader.content(session, { fileId, versionId: fileId }), null);
+  assert.equal(calls, 0);
+  const result = await reader.content(session, { fileId, versionId });
+  assert.equal(await new Response(result.value).text(), 'manual 3');
+  assert.equal(result.chainId, 'chain');
+  assert.equal(calls, 2);
+});
+
+test('an expired or mismatched receipt stops a metadata lookup before File', async () => {
+  for (const change of [{ callId: versionId }, { expiresAt: '2000-01-01T00:00:00Z' }]) {
+    let calls = 0;
+    const reader = onlineFileReader(config, async () => 'service', async request => {
+      calls++;
+      const { call } = await request.json();
+      return Response.json({ callId: call.callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString(), ...change },
+        { headers: { 'x-nexus-delegation-proof': 'opaque' } });
+    });
+    await assert.rejects(reader.metadata(session, { fileId, versionId }), { message: 'File unavailable' });
+    assert.equal(calls, 1);
+  }
+});

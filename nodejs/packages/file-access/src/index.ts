@@ -1,9 +1,9 @@
 import type { TaskRecord } from './iam.js';
-import { id, proof } from './validation.js';
+import { id, proof, type Version } from './validation.js';
 
 export { machineToken, delegatedRead, taskSubmitter, taskExecutor, type TaskRecord } from './iam.js';
 
-export type Version = Readonly<{ fileId: string; versionId: string }>;
+export type { Version } from './validation.js';
 export type Delegation = Readonly<{ actor: string; proof: string }>;
 
 type Identity =
@@ -77,3 +77,4 @@ export function fileAccess<T>(ports: FilePorts<T>) {
       run({ mode: 'onBehalfTask', actor: task.actor, taskId: task.taskId }, op, target, signal, task.proof),
   };
 }
+export { onlineFileReader } from './online.js';
