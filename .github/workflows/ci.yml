@@ -20,7 +20,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      expected: ${{ steps.checks.outputs.deliver }}
+      delivery_expected: ${{ steps.checks.outputs.deliver }}
       artifact: ${{ steps.delivery.outputs.artifact-id }}
       source: ${{ steps.package.outputs.source }}
     runs-on: ubuntu-24.04
@@ -128,21 +128,43 @@ jobs:
     timeout-minutes: 45
     environment: staging
     outputs:
-      confirmed: ${{ steps.activate.outputs.confirmed }}
+      confirmed_sha: ${{ steps.activate.outputs.confirmed_sha }}
+      revision: ${{ steps.revision.outputs.state }}
     permissions:
       contents: read
       actions: read
     concurrency:
       group: nexus-staging-activation
-      cancel-in-progress: false
+      queue: max
     steps:
+      - name: Check for newer staging code inside the deployment queue
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          head="$(gh api "$api/git/ref/heads/staging" --jq '.object.sha')"
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          state=current
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            state="$(gh api "$api/compare/$GITHUB_SHA...$head" | jq -er '
+              if .status != "ahead" or (.files | type) != "array" or (.files | length) == 0 then
+                error("Cannot confirm staging revision")
+              elif (.files | length) < 300 and
+                  all(.files[] | (.filename, (.previous_filename // .filename)); test("[.](md|excalidraw)$"; "i"))
+              then "current" else "superseded" end')"
+          fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
       - name: Download the verified artifact from this run
+        if: steps.revision.outputs.state == 'current'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           merge-multiple: true
           path: candidate
       - name: Check the exact revision and package
+        if: steps.revision.outputs.state == 'current'
         working-directory: candidate
         env:
           SOURCE: ${{ needs.verify.outputs.source }}
@@ -152,6 +174,7 @@ jobs:
           test "$(sha256sum delivery.tar.gz)" = "$(cat SHA256SUMS)"
           jq -e 'type == "object" and length == 9' built.json >/dev/null
       - name: Sign, activate and confirm the running release
+        if: steps.revision.outputs.state == 'current'
         id: activate
         working-directory: candidate
         env:
@@ -195,7 +218,7 @@ jobs:
           unset url
           test "$receipt" = "active=$SOURCE"
           "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
-          echo "confirmed=$SOURCE" >> "$GITHUB_OUTPUT"
+          echo "confirmed_sha=$SOURCE" >> "$GITHUB_OUTPUT"
 
   staging-result:
     name: staging 部署结果
@@ -208,9 +231,10 @@ jobs:
       - name: 发布结果摘要
         env:
           VERIFY: ${{ needs.verify.result }}
-          EXPECTED: ${{ needs.verify.outputs.expected }}
+          DELIVERY_EXPECTED: ${{ needs.verify.outputs.delivery_expected }}
           DEPLOY: ${{ needs.deploy.result }}
-          CONFIRMED: ${{ needs.deploy.outputs.confirmed }}
+          CONFIRMED_SHA: ${{ needs.deploy.outputs.confirmed_sha }}
+          REVISION: ${{ needs.deploy.outputs.revision }}
         run: |
           set -euo pipefail
           level=notice
@@ -219,7 +243,7 @@ jobs:
           elif [[ "$VERIFY" != success ]]; then
             level=error
             message="验证或打包失败，未进入部署"
-          elif [[ "$DEPLOY" == skipped && "$EXPECTED" != true ]]; then
+          elif [[ "$DEPLOY" == skipped && "$DELIVERY_EXPECTED" != true ]]; then
             message="跳过部署，本次没有需要发布的合并变更"
           elif [[ "$DEPLOY" == skipped ]]; then
             level=error
@@ -227,14 +251,16 @@ jobs:
           elif [[ "$DEPLOY" != success ]]; then
             level=error
             message="部署失败，请查看 deploy 作业"
-          elif [[ "$CONFIRMED" != "$GITHUB_SHA" ]]; then
+          elif [[ "$REVISION" == superseded ]]; then
+            message="跳过部署，staging 已有更新代码"
+          elif [[ "$CONFIRMED_SHA" != "$GITHUB_SHA" ]]; then
             level=error
             message="服务器版本未确认，请核对运行版本"
           else
             message="部署成功，服务器已确认运行此版本"
           fi
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          echo "::$level::staging · $message (${GITHUB_SHA:0:8})"
+          echo "::$level::staging · $message (${GITHUB_SHA:0:8}) $url"
           printf '## staging · %s\n\n提交 \x60%s\x60 · [查看运行详情](%s)\n' \
             "$message" "$GITHUB_SHA" "$url" >> "$GITHUB_STEP_SUMMARY"
           [[ "$level" != error ]]

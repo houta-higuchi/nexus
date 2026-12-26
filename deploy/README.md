@@ -59,7 +59,7 @@ python3 -m unittest discover -s deploy/tests -v
 
 ## GitHub 合并与交付
 
-将代码通过 PR 合并到 `staging` 后，在 [GitHub Actions 的 staging 运行列表](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 打开对应提交，查看「staging 部署结果」。运行摘要与注解显示结论、提交和详情链接。验证或打包失败时查看 verify，交付或确认失败时查看 deploy。仅当部署作业成功且服务器回读的运行版本与本次提交相同，才显示「部署成功」。失败或取消后需先查实际运行版本。无需配置额外通知密钥。开发分支可取消过期验证。staging 按提交分组，避免紧随其后的文档合并取消代码发布。部署串行执行。
+将代码通过 PR 合并到 `staging` 后，在 [GitHub Actions 的 staging 运行列表](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 打开对应提交，查看「staging 部署结果」。运行摘要与注解显示结论、提交和详情链接。验证或打包失败时查看 verify，交付或确认失败时查看 deploy。仅当部署作业成功且服务器回读的运行版本与本次提交相同，才显示「部署成功」。失败或取消后需先查实际运行版本。无需配置额外通知密钥。开发分支可取消过期验证。staging 按提交分组，避免紧随其后的文档合并取消代码发布。部署[串行排队](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)，轮到本次提交时再次检查 staging。已有更新代码时跳过，后续仅改文档时继续发布。
 
 [工作流](../.github/workflows/ci.yml)保留开发分支和 PR 的只读检查。PR 合并到 `staging` 后，由该分支的 push 事件按实际更新前后的 SHA 重新验证。运行器只读查询 GitHub，核对关联 PR 的目标仓库、分支、已合并时间和合并 SHA。检查报告的 stagingMerge 记录判定。部署环境仍只接受 staging 分支。直接推送到 staging、仅关闭 PR、合并到 main、定时和手动验证都不交付。纯说明文档变更仅检查文档。其他合并验证三站、.NET、浏览器、部署工具与受影响专项。未通过时保留失败报告，不上传候选包。查看 verification 制品的 report.json，trx.failures 列出失败方法、异常类别与源码行号。失败时 trx.browserErrors 汇总浏览器网络码，包含测试中的预期拒绝场景。公开报告不保留原始 TRX、参数值或异常正文。
 
