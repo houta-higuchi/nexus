@@ -29,8 +29,10 @@ export async function assistantHome() {
   }
 }
 
-export async function launchFile(row: Choice, selection: 'current' | 'fixed', requestId: string) {
+export type SelectedChoice = Choice & { selection: 'current' | 'fixed' };
+
+export async function launchFiles(rows: SelectedChoice[], requestId: string) {
   return receipt.parse(await fileRequest('assistant-launches', 'POST', {
-    requestId, items: [{ fileId: row.fileId, versionId: row.versionId, selection }],
+    requestId, items: rows.map(({ fileId, versionId, selection }) => ({ fileId, versionId, selection })),
   }));
 }

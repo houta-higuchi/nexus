@@ -72,6 +72,6 @@ File.Access 允许进入文件资源管理器、工作台和查看用户信息�
 
 [浏览器测试](tests/preview.test.mjs)的真实服务场景由[后端集成测试](../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md#版本预览与图片缩略图)启动，复用本应用的 Chrome 测试环境。
 
-### 单文件问答
+### 指定文件问答
 
-在隔离的 Transfer 站点，取得 File.Qa.Current 后打开“文件管理 → 文件问答”。点击“询问 AI”选当前版，或在有 File.Qa.Versions 时打开版本详情选择历史版。无法确认授权或当前版已变时重新加载。配置和隔离联调见[可信启动](../../docs/ai/assistant/file-launch.md)。
+在隔离的 Transfer 站点，取得 File.Qa.Current 后打开“文件管理 → 文件问答”。点击“询问 AI”选当前版，或在有 File.Qa.Versions 时打开版本详情选择历史版。也可在列表和详情中依次加入最多 10 个文件版本，确认已选资料的顺序后统一提问。无法确认授权或当前版已变时重新加载并重选。配置和隔离联调见[可信启动](../../docs/ai/assistant/file-launch.md)。

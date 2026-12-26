@@ -46,7 +46,7 @@ internal sealed class FileLauncher : IFileLauncher
             if (access == user.Parameter || string.IsNullOrWhiteSpace(access) ||
                 !string.Equals(machine.GetProperty("token_type").GetString(), "Bearer", StringComparison.OrdinalIgnoreCase))
                 throw new VersionGrantFailure(503);
-            var launch = new { input.RequestId, assistantId = Required("AssistantId"), items = input.Items.Select(x => new { x.FileId, x.VersionId }) };
+            var launch = new { input.RequestId, assistantId = Required("AssistantId"), items = input.Versions().Select(x => new { x.FileId, x.VersionId }).ToArray() };
             var callId = Guid.NewGuid();
             const string origin = "File.Qa.Launch";
             const string destination = "FileQa.Issue";

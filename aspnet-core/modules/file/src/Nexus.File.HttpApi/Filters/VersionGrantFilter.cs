@@ -96,11 +96,13 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                 if (launch)
                 {
                     if (value.EnumerateObject().Count() != 2 || value.GetProperty("requestId").GetGuid() == Guid.Empty ||
-                        value.GetProperty("items").GetArrayLength() != 1) throw new JsonException();
-                    var item = value.GetProperty("items")[0];
-                    if (item.EnumerateObject().Count() != 3 || item.GetProperty("fileId").GetGuid() == Guid.Empty ||
-                        item.GetProperty("versionId").GetGuid() == Guid.Empty ||
-                        item.GetProperty("selection").GetString() is not ("current" or "fixed")) throw new JsonException();
+                        value.GetProperty("items").GetArrayLength() == 0) throw new JsonException();
+                    foreach (var item in value.GetProperty("items").EnumerateArray())
+                    {
+                        if (item.EnumerateObject().Count() != 3 || item.GetProperty("fileId").GetGuid() == Guid.Empty ||
+                            item.GetProperty("versionId").GetGuid() == Guid.Empty ||
+                            item.GetProperty("selection").GetString() is not ("current" or "fixed")) throw new JsonException();
+                    }
                 }
                 else if (service)
                 {

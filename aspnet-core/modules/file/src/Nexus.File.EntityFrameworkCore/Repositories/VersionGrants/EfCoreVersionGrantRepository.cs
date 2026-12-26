@@ -14,7 +14,8 @@ public sealed class EfCoreVersionGrantRepository : IVersionGrantRepository, ITra
         this.databases = databases;
     }
 
-    public async Task<List<VersionChoice>> ChoicesAsync(Guid? file, GrantAssignment[] assignments, CancellationToken ct)
+    public async Task<List<VersionChoice>> ChoicesAsync(Guid? file, GrantAssignment[] assignments, CancellationToken ct,
+        Guid[]? versions = null)
     {
         if (assignments.Length == 0) return [];
         var db = await databases.GetDbContextAsync();
@@ -30,7 +31,7 @@ public sealed class EfCoreVersionGrantRepository : IVersionGrantRepository, ITra
         return await (from f in db.Files
                       join v in db.FileVersions on f.Id equals v.FileId
                       join g in permitted on f.Id equals g.FileId
-                      where (file == null ? f.CurrentVersionId == v.Id : f.Id == file) &&
+                      where (versions != null ? versions.Contains(v.Id) : file == null ? f.CurrentVersionId == v.Id : f.Id == file) &&
                             (g.VersionScope == "wholeFile" && g.VersionId == null ||
                              g.VersionScope == "fixed" && g.VersionId == v.Id)
                       orderby f.Id, v.VersionNumber descending, g.Id

@@ -21,6 +21,8 @@ internal sealed partial class AiBrowserFixture
     private DirectoryInfo? storage;
     private WebApplication fileApp = null!;
     private Guid document;
+    private bool multiple;
+    private Guid extra;
     private Guid next;
     private Guid member;
     private Guid manager;
@@ -31,6 +33,11 @@ internal sealed partial class AiBrowserFixture
 
     public bool Published { get { return published; } }
     public string FileHome { get { return site.FileHome; } }
+
+    public void AddDocuments() => multiple = true;
+
+    public Task InvalidateDocumentAsync() =>
+        VersionPublication.RecycleAsync(fileApp.Services.CreateScope(), extra, false);
 
     public Task StartLaunchAsync() => StartAsync();
 
@@ -222,13 +229,23 @@ internal sealed partial class AiBrowserFixture
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            if (fixture.LaunchFault is { } key &&
+            var fault = fixture.LaunchFault;
+            if (fault is "changeVersion" or "injectFile" && request.RequestUri!.AbsolutePath == "/internal/ai/file-launches")
+            {
+                using var original = request.Content!;
+                var launch = (await original.ReadFromJsonAsync<JsonObject>(ct))!;
+                var items = launch["items"]!.AsArray();
+                if (fault == "changeVersion") items[1]!["versionId"] = Guid.NewGuid();
+                else items.Add(new JsonObject { ["fileId"] = Guid.NewGuid(), ["versionId"] = Guid.NewGuid() });
+                request.Content = JsonContent.Create(launch);
+            }
+            else if (fault is "source" or "target" or "assistantId" &&
                 request.RequestUri!.AbsolutePath == "/authorization/v1/file-qa-delegations")
             {
                 using var original = request.Content!;
                 var body = (await original.ReadFromJsonAsync<JsonObject>(ct))!;
-                if (key == "assistantId") body["call"]!["launch"]![key] = "other";
-                else body[key]!["application"] = "Other";
+                if (fault == "assistantId") body["call"]!["launch"]![fault] = "other";
+                else body[fault]!["application"] = "Other";
                 request.Content = JsonContent.Create(body);
             }
             var response = await base.SendAsync(request, ct);
@@ -273,7 +290,7 @@ internal sealed partial class AiBrowserFixture
             var response = await page.EvaluateAsync<JsonElement>("""
                 async n => {
                     const body = new FormData();
-                    body.append('file', new File(['manual ' + n], 'sample.txt', {type:'text/plain'}));
+                    body.append('file', new File(['manual ' + n], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
@@ -288,31 +305,45 @@ internal sealed partial class AiBrowserFixture
         for (var n = 1; n < 3; n++)
             await VersionPublication.AppendAsync(fileApp.Services.CreateScope(), document, n, await UploadAsync(n + 1));
         next = await UploadAsync(4);
-        foreach (var group in new[] { "WholeGrantAdministrators", "ServiceGrantAdministrators" })
+        await AuthorizeAsync(document, 0);
+        if (multiple)
         {
-            var path = $"File:Authorization:{group}:0:";
-            settings[path + "RoleId"] = manager.ToString();
-            settings[path + "Scope"] = "global";
-            settings[path + "FileId"] = document.ToString();
-            settings[path + "Purposes:0"] = "qa";
-            if (group == "ServiceGrantAdministrators")
+            for (var index = 1; index <= 8; index++)
             {
-                settings[path + "Principal"] = "online";
-                settings[path + "VersionScope"] = "wholeFile";
+                var id = await UploadAsync(index + 4);
+                if (index == 1) extra = id;
+                await AuthorizeAsync(id, index);
             }
         }
-        async Task GrantAsync(string route, object body)
+
+        async Task AuthorizeAsync(Guid file, int index)
         {
-            var status = await page.EvaluateAsync<int>("""
-                async ([url, body]) => (await fetch(url, {
-                    method:'POST', headers:{'X-Nexus-CSRF':'1', 'Content-Type':'application/json'},
-                    body
-                })).status
-                """, new object[] { "/api/file/files/" + document + "/" + route, JsonSerializer.Serialize(body) });
-            Assert.True(status is >= 200 and < 300, route + " " + status);
+            foreach (var group in new[] { "WholeGrantAdministrators", "ServiceGrantAdministrators" })
+            {
+                var path = $"File:Authorization:{group}:{index}:";
+                settings[path + "RoleId"] = manager.ToString();
+                settings[path + "Scope"] = "global";
+                settings[path + "FileId"] = file.ToString();
+                settings[path + "Purposes:0"] = "qa";
+                if (group == "ServiceGrantAdministrators")
+                {
+                    settings[path + "Principal"] = "online";
+                    settings[path + "VersionScope"] = "wholeFile";
+                }
+            }
+            async Task GrantAsync(string route, object body)
+            {
+                var status = await page.EvaluateAsync<int>("""
+                    async ([url, body]) => (await fetch(url, {
+                        method:'POST', headers:{'X-Nexus-CSRF':'1', 'Content-Type':'application/json'},
+                        body
+                    })).status
+                    """, new object[] { "/api/file/files/" + file + "/" + route, JsonSerializer.Serialize(body) });
+                Assert.True(status is >= 200 and < 300, route + " " + status);
+            }
+            await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
+            await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "qa", versionScope = "wholeFile" });
         }
-        await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
-        await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "qa", versionScope = "wholeFile" });
     }
 
     public async Task PublishNextAsync()

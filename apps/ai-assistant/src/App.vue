@@ -237,7 +237,9 @@ async function load() {
         conversationId: string; assistantId: string; temporary: boolean; mode: 'selectedOnly';
         launchFiles: { fileId: string; versionId: string; version: number; fileName: string }[];
       }>('/api/ai/file-qa/conversations/' + encodeURIComponent(id));
-      if (view.conversationId !== id || view.mode !== 'selectedOnly' || view.launchFiles.length !== 1 ||
+      if (view.conversationId !== id || view.mode !== 'selectedOnly' || !Array.isArray(view.launchFiles) ||
+        view.launchFiles.length < 1 || view.launchFiles.length > 10 ||
+        new Set(view.launchFiles.map(f => f.fileId + '/' + f.versionId)).size !== view.launchFiles.length ||
         !view.launchFiles.every(f => f.fileName && f.fileId && f.versionId && Number.isInteger(f.version) && f.version > 0))
         return reselect();
       history.replaceState(null, '', '?fileConversation=' + id);

@@ -23,4 +23,4 @@ IAM 通过认证中心核实 Assistant 登录令牌及面向 File 的机器令�
 
 先备份并用 IAM 迁移宿主应用 FileQaCalls，升级全部节点后再配置执行器。共享表仅保存调用号、链路号、过期时刻及是否已用。签发时清理过期行。消费以原子条件更新为准，重复、过期或记录缺失拒绝，重试使用新调用号。按 DelegatedCallAllowed 与 DelegatedCallDenied 事件中的 chainId 关联两跳。回退前关闭签发与调用，保留密钥、审计和防重记录，禁止使用旧报告证明代替。
 
-[反向在线委派](../../ai/assistant/file-launch.md)另设 File 到 Assistant 的 launch 绑定。仅限 File.Qa.Launch 到 FileQa.Issue。逐跳核对调用实参、当前 File 会话、双方资格和 Assistant 受众，兑换时另验 Assistant 会话和本人范围。
+[反向在线委派](../../ai/assistant/file-launch.md)另设 File 到 Assistant 的 launch 绑定。仅限 File.Qa.Launch 到 FileQa.Issue。启动证明绑定 1～10 项互异的文件与版本组合及其顺序。逐跳核对调用实参、当前 File 会话、双方资格和 Assistant 受众，兑换时另验 Assistant 会话和本人范围。

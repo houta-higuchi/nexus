@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Page } from '@vben/common-ui';
 import { useAccessStore } from '@vben/stores';
 import { Alert, Button, Card, Empty, Spin } from 'ant-design-vue';
-import { assistantHome, launchFile, loadChoices, type Choice } from '#/api/file/file-qa';
+import { assistantHome, launchFiles, loadChoices, type Choice, type SelectedChoice } from '#/api/file/file-qa';
 
 const access = useAccessStore();
 const rows = ref<Choice[]>([]);
@@ -11,7 +11,24 @@ const detail = ref<string>();
 const cursor = ref<string>();
 const busy = ref(false);
 const error = ref('');
+const selected = ref<SelectedChoice[]>([]);
+const limit = 10;
 const requests = new Map<string, string>();
+
+function selectedIndex(row: Choice) {
+  return selected.value.findIndex(item => item.fileId === row.fileId && item.versionId === row.versionId);
+}
+
+function pick(row: Choice): SelectedChoice {
+  return { ...row, selection: detail.value ? 'fixed' : 'current' };
+}
+
+function toggle(row: Choice) {
+  if (busy.value) return;
+  const index = selectedIndex(row);
+  if (index >= 0) selected.value.splice(index, 1);
+  else if (selected.value.length < limit) selected.value.push(pick(row));
+}
 
 async function load(file?: string, next?: string) {
   if (busy.value) return;
@@ -24,6 +41,7 @@ async function load(file?: string, next?: string) {
     rows.value.push(...result.items);
     cursor.value = result.nextCursor ?? undefined;
   } catch {
+    selected.value = [];
     rows.value = [];
     cursor.value = undefined;
     error.value = '可用资料已变化或服务暂不可用，请重新加载。';
@@ -32,21 +50,22 @@ async function load(file?: string, next?: string) {
   }
 }
 
-async function ask(row: Choice) {
-  if (busy.value) return;
+async function ask(items: SelectedChoice[]) {
+  if (busy.value || !items.length || items.length > limit) return;
   busy.value = true;
-  const key = [row.fileId, row.versionId, detail.value].join('/');
+  const key = JSON.stringify(items.map(({ fileId, versionId, selection }) => [fileId, versionId, selection]));
   const requestId = requests.get(key) ?? crypto.randomUUID();
   requests.set(key, requestId);
   try {
     const url = await assistantHome();
-    const { launchId } = await launchFile(row, detail.value ? 'fixed' : 'current', requestId);
+    const { launchId } = await launchFiles(items, requestId);
     url.searchParams.set('launch', launchId);
     const link = document.createElement('a');
     link.rel = 'noreferrer noopener';
     link.href = url.href;
     link.click();
   } catch {
+    selected.value = [];
     rows.value = [];
     cursor.value = undefined;
     error.value = '无法确认所选版本，请重新加载并选择。';
@@ -59,6 +78,16 @@ onMounted(() => load());
 
 <template>
   <Page title="文件问答">
+    <section v-if="selected.length" aria-label="已选资料" class="chosen">
+      <strong>已选资料（{{ selected.length }} / {{ limit }}）</strong>
+      <ol>
+        <li v-for="row in selected" :key="row.fileId + row.versionId">
+          <strong>{{ row.fileName }} · V{{ row.version }}</strong>
+          <Button size="small" type="link" :disabled="busy" @click="toggle(row)">移除</Button>
+        </li>
+      </ol>
+      <Button type="primary" :disabled="busy" @click="ask(selected)">询问 AI</Button>
+    </section>
     <Card :title="detail ? '版本详情' : '当前版本'">
       <template #extra>
         <Button v-if="detail" :disabled="busy" @click="load()">返回列表</Button>
@@ -71,7 +100,10 @@ onMounted(() => load());
           <strong>{{ row.fileName }} · V{{ row.version }}</strong>
           <Button v-if="!detail && access.accessCodes.includes('File.Qa.Versions')" :disabled="busy"
             @click="load(row.fileId)">版本详情</Button>
-          <Button type="primary" :disabled="busy" @click="ask(row)">询问 AI</Button>
+          <Button :disabled="busy || (selected.length >= limit && selectedIndex(row) < 0)" @click="toggle(row)">
+            {{ selectedIndex(row) >= 0 ? '取消选择' : '加入选择' }}
+          </Button>
+          <Button v-if="!selected.length" type="primary" :disabled="busy" @click="ask([pick(row)])">询问 AI</Button>
         </article>
         <Button v-if="cursor" :disabled="busy" @click="load(detail, cursor)">加载更多</Button>
       </Spin>
@@ -80,6 +112,8 @@ onMounted(() => load());
 </template>
 
 <style scoped>
+.chosen { padding: 16px; margin-bottom: 16px; background: var(--ant-color-bg-container, #8881); border-radius: 8px; }
+.chosen ol { list-style: decimal; padding-inline-start: 24px; margin-block: 8px; overflow-wrap: anywhere; }
 .choice { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-block: 16px; border-bottom: 1px solid #9993; }
 .choice strong { flex: 1 1 210px; overflow-wrap: anywhere; }
 </style>

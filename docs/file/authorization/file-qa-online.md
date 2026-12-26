@@ -43,4 +43,4 @@ Worker 只经受信内网调用，另带 X-Nexus-Task-Id 非零 UUID。File 从�
 
 ## 文件问答启动
 
-[单文件可信启动](../../ai/assistant/file-launch.md)在 FileCutover 2.0.0 下独立发布 [FileSelection](file-selection.json)。每次先核实选择操作和 File.Eligibility.Qa。仅显示有启动提示及有效问答许可的当前或历史版本。固定版不跟随新版，提交过时的当前版需重选。仅在 File 服务端使用专用 Assistant 受众凭据。
+[指定版本可信启动](../../ai/assistant/file-launch.md)在 FileCutover 2.0.0 下独立发布 [FileSelection](file-selection.json)。每次先核实选择操作和 File.Eligibility.Qa。仅显示有启动提示及有效问答许可的当前或历史版本。一次查询核对全部选择，包含重复提交的当前版条件。按双 ID 去重后须为 1～10 项，允许同文件多版。固定版不跟随新版，提交过时的当前版需重选。仅在 File 服务端使用专用 Assistant 受众凭据。
