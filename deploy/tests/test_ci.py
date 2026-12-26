@@ -216,20 +216,27 @@ class GateTests(unittest.TestCase):
         self.assertIn("permissions: {}", report)
         self.assertNotIn("secrets.", report)
         self.assertNotIn("uses:", report)
-        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "confirmed_sha=$SOURCE"'))
+        self.assertIn("needs.verify.outputs.source == github.sha", deploy)
+        self.assertIn('test "$receipt" = "active=$SOURCE"', deploy)
+        self.assertIn('echo "release_confirmed=true" >> "$GITHUB_OUTPUT"', deploy)
+        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "release_confirmed=true"'))
+        self.assertNotIn("confirmed_sha", deploy + report)
+        self.assertIn("release_confirmed: ${{ steps.activate.outputs.release_confirmed }}", deploy)
+        self.assertIn("RELEASE_CONFIRMED: ${{ needs.deploy.outputs.release_confirmed }}", report)
         shell = textwrap.dedent(report.split("run: |\n")[1])
         sha = "a" * 40
         defaults = dict(VERIFY="success", DELIVERY_EXPECTED="true", DEPLOY="success",
-                        CONFIRMED_SHA=sha, REVISION="current")
+                        RELEASE_CONFIRMED="true", REVISION="current")
         cases = [
             ("部署成功", "notice", {}),
-            ("版本未确认", "error", dict(CONFIRMED_SHA="b"*40)),
-            ("部署失败", "error", dict(DEPLOY="failure", CONFIRMED_SHA="")),
-            ("部署未执行", "error", dict(DEPLOY="skipped", CONFIRMED_SHA="")),
+            ("版本未确认", "error", dict(RELEASE_CONFIRMED="")),
+            ("版本未确认", "error", dict(RELEASE_CONFIRMED="false")),
+            ("部署失败", "error", dict(DEPLOY="failure", RELEASE_CONFIRMED="")),
+            ("部署未执行", "error", dict(DEPLOY="skipped", RELEASE_CONFIRMED="")),
             ("验证或打包失败", "error", dict(VERIFY="failure", DEPLOY="skipped")),
             ("跳过部署", "notice", dict(DELIVERY_EXPECTED="", DEPLOY="skipped")),
             ("已取消", "notice", dict(VERIFY="cancelled", DEPLOY="skipped")),
-            ("已有更新代码", "notice", dict(REVISION="superseded", CONFIRMED_SHA="")),
+            ("已有更新代码", "notice", dict(REVISION="superseded", RELEASE_CONFIRMED="")),
         ]
         for message, level, overrides in cases:
             with self.subTest(message=message), TemporaryDirectory() as tmp:
@@ -282,3 +289,26 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(expected is not None, proc.returncode == 0, proc.stderr)
                 if expected:
                     self.assertEqual("state=" + expected, output.read_text().strip())
+
+    def test_deploy_confirms_only_when_both_server_replies_match(self):
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        script = workflow.split("          unset url\n", 1)[1].split("\n  staging-result:")[0]
+        shell = """set -euo pipefail
+peer=(query)
+query() { test "$1" = status && echo "$SERVER_STATUS"; }
+""" + textwrap.dedent(script)
+        source = "1" * 40
+        current, previous = "active=" + source, "active=" + "2"*40
+        for receipt, status in [(current, current), (current, previous), (previous, current), ("", "")]:
+            with self.subTest(receipt=receipt, status=status), TemporaryDirectory() as tmp:
+                output = Path(tmp) / "output"
+                env = dict(SOURCE=source, receipt=receipt, SERVER_STATUS=status, GITHUB_OUTPUT=str(output))
+                proc = subprocess.run(["bash", "-c", shell], env=env, text=True, capture_output=True)
+                if receipt == status == current:
+                    self.assertEqual(0, proc.returncode, proc.stderr)
+                    self.assertEqual("release_confirmed=true\n", output.read_text())
+                else:
+                    self.assertNotEqual(0, proc.returncode)
+                    self.assertFalse(output.exists())
