@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "Assistant.FileQa.VerifyTask",
+      "name": "核对任务调用"
+    }
+  ],
+  "resources": [
+    {
+      "code": "QaTask",
+      "name": "文件问答任务",
+      "classification": "controlled",
+      "fields": []
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileQa.VerifyTask",
+      "name": "核对任务调用",
+      "operation": "FileQa.VerifyTask",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "Assistant.FileQa.VerifyTask",
+      "requiredFeatures": "Assistant.FileQa.VerifyTask",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaTask",
+          "action": "Read",
+          "purpose": "verify",
+          "contributingFeatures": [
+            "Assistant.FileQa.VerifyTask"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    }
+  ]
+}

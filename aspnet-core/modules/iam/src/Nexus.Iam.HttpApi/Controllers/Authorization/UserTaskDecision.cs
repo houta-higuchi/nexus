@@ -30,6 +30,10 @@ internal sealed class UserTaskDecision
         this.correlations = correlations;
     }
 
+    internal static IDataProtector Relation(IDataProtectionProvider keys, string source, string worker, string application,
+        string api, string operation, Guid id) =>
+        keys.CreateProtector("Nexus.Iam.UserTask.v1", source, worker, application, api, operation, id.ToString("D"));
+
     public async Task<IResult> DecideHttpAsync(HttpContext http, string caller, TaskDecisionContext request)
     {
         var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
@@ -59,7 +63,7 @@ internal sealed class UserTaskDecision
             !Guid.TryParseExact(http.Request.Headers["X-Nexus-Task-Id"], "D", out var id) || id == Guid.Empty)
             return Failure(401, "Subject");
 
-        var protector = keys.CreateProtector("Nexus.Iam.UserTask.v1", source, worker, request.Application, request.Api, request.Operation, id.ToString("D"));
+        var protector = Relation(keys, source, worker, request.Application, request.Api, request.Operation, id);
         Guid actor;
         if (submit)
         {

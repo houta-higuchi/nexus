@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "RunFileQa",
+      "name": "执行文件问答任务"
+    }
+  ],
+  "resources": [],
+  "apis": [
+    {
+      "code": "FileQa.Run",
+      "name": "执行文件问答任务",
+      "operation": "FileQa.Run",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "entryKind": "task",
+      "linkedFeatures": "RunFileQa",
+      "requiredFeatures": "RunFileQa",
+      "routes": [],
+      "uses": []
+    }
+  ]
+}

@@ -86,3 +86,5 @@ export type { ChatTools } from './chat-model.js';
 export { createFileReads } from './file-reads.js';
 export type { ChatRetrieval } from './retrieval.js';
 export { createManagedModels } from './managed-models.js';
+export { registerFileJobVerification } from './file-job-verify.js';
+export { fileJobSite, fileJobWorker } from './file-job-execution.js';

@@ -4,6 +4,8 @@ namespace Nexus.Iam.Authorization;
 
 public interface IFileQaDelegationPolicy
 {
+    Task<(string Snapshot, JsonElement[] Assignments)?> VerifyMachineAsync(Guid machine, string clientId,
+        JsonElement entry, string decisionId, string executor, CancellationToken ct);
     Task<bool> IsGrantTargetAsync(JsonElement target, Guid actor, CancellationToken ct);
     Task<(string Snapshot, JsonElement Subject, JsonElement Service)?> EvaluateAsync(Guid actor, Guid session,
         string presenter, Guid machine, string clientId, Guid roleId, JsonElement source, JsonElement target,

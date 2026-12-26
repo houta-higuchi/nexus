@@ -31,6 +31,13 @@ public static class IamHost
             .Any(e => e["FileQaProfile"] is "issue" or "target" || e["Delegation"] != null || e["TaskApi"] != null && (e["Worker"] != null || e["Source"] != null)))
             builder.AddNexusDataProtection("Nexus.Iam.UserTasks");
         builder.Host.UseAutofac();
+        builder.Services.AddNexusHttpClient("AssistantTask", TimeSpan.FromSeconds(5), bufferResponse: true);
+        builder.Services.AddOptions<NexusHttpClientOptions>("AssistantTask")
+            .Configure<ICorrelationIdProvider, IConfiguration>((options, correlations, config) =>
+            {
+                Uri.TryCreate(config["Authorization:FileQa:Verification:Origin"], UriKind.Absolute, out var origin);
+                options.TrustOrigin(origin, () => correlations.Get());
+            });
         builder.Services.AddNexusHttpClient("Issuer", TimeSpan.FromSeconds(10), bufferResponse: true)
             .ConfigurePrimaryHttpMessageHandler(() =>
             {

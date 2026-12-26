@@ -267,3 +267,7 @@ pnpm --filter @nexus/model-probe test
 在本目录构建并测试 `pnpm --filter @nexus/knowledge-core build` 与 `pnpm --filter @nexus/knowledge-core test`。按[隔离联调说明](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#指定版索引机器)复验真实服务。
 
 仅在受信索引进程按[机器配置](../docs/file/authorization/index-machine.md)装配 `createIndexReader({ issuer, origin, clientId, secret, maxBytes })`。issuer 是固定 AuthServer HTTPS 源，origin 是独立 File 机器网关 HTTPS 源，maxBytes 是按处理预算指定的本次原文字节上限。返回函数只接收 `{ fileId, versionId }` 与可选取消信号。每次取得 File 受众凭据，分别查询元数据和内容。只有两项均通过才向索引进程返回 ok 及版本信息与字节，denied 和 unavailable 均不返回资料。默认宿主不装配，严禁绑定为用户或任务执行器。
+
+### 代用户任务读取指定版本
+
+[隔离接入](../docs/ai/assistant/file-jobs.md)使用 @nexus/assistant-core、@nexus/file-access 和 @nexus/ai-api。按工作区要求安装后运行 `pnpm --filter @nexus/ai-api build`、`pnpm check:deps`，分别运行三包的 typecheck 和 test。仅将 FILE_JOBS_TEST_URL 指向可丢弃的独立 PostgreSQL 16 空库，执行 `node --test modules/assistant/core/test/file-jobs.test.mjs` 可复验租约、取消与结果复核。真实委派使用 [IAM 专项](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md)。

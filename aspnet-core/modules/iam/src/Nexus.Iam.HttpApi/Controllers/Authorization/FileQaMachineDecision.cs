@@ -14,12 +14,14 @@ internal sealed class FileQaMachineDecision
     private readonly IConfiguration settings;
     private readonly IHttpClientFactory clients;
     private readonly IFileVersionPolicy policy;
+    private readonly IFileQaDelegationPolicy tasks;
     private readonly IUnitOfWorkManager units;
     private readonly ICorrelationIdProvider correlations;
 
     public FileQaMachineDecision(IConfiguration settings, IHttpClientFactory clients, IFileVersionPolicy policy,
-        IUnitOfWorkManager units, ICorrelationIdProvider correlations)
+        IUnitOfWorkManager units, ICorrelationIdProvider correlations, IFileQaDelegationPolicy tasks)
     {
+        this.tasks = tasks;
         this.settings = settings;
         this.clients = clients;
         this.policy = policy;
@@ -41,9 +43,12 @@ internal sealed class FileQaMachineDecision
         var api = entry.GetProperty("api").GetString()!;
         var revision = entry.GetProperty("revision").GetString()!;
         var clientId = executor["ClientId"];
+        var verify = !gateway && api == "FileQa.VerifyTask";
+        var application = verify ? "Assistant" : "File";
+        if (verify && (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Cookie"))) return Error(401, "Subject");
         if (body.GetProperty("mode").GetString() != "machine" || body.EnumerateObject().Count() != (gateway ? 8 : 5) ||
-            entry.GetProperty("operation").GetString() != api || api is not ("FileRead.IndexMetadata" or "FileRead.IndexContent") ||
-            executor["Application"] != "File" || string.IsNullOrWhiteSpace(clientId) ||
+            entry.GetProperty("operation").GetString() != api || !verify && api is not ("FileRead.IndexMetadata" or "FileRead.IndexContent") ||
+            executor["Application"] != application || string.IsNullOrWhiteSpace(clientId) ||
             executor["TaskApi"] != null || executor["Delegation"] != null || executor["ReadApi"] != null ||
             executor["UserHttp"] != null || executor["VersionGrants"] != null ||
             executor["FileQaProfile"] != (gateway ? null : "machine") ||
@@ -56,13 +61,13 @@ internal sealed class FileQaMachineDecision
         var ct = http.RequestAborted;
         try
         {
-            var binding = settings.GetSection("Authorization:MachineExecutors").GetChildren()
+            var binding = verify ? settings.GetSection("Authorization:FileQa:Verification") : settings.GetSection("Authorization:MachineExecutors").GetChildren()
                 .SingleOrDefault(s => s["Application"] == "File" && s["Stage"] == "service" &&
                     s["VersionGrants"] == "machine" && s["Sha256"] is { Length: 64 });
             if (binding?["ClientId"] != clientId || !Uri.TryCreate(settings["Issuer"], UriKind.Absolute, out var issuer) ||
                 issuer.Scheme != "https" || issuer.UserInfo.Length > 0) return Error(503, "Unavailable");
             using var client = clients.CreateClient("Issuer");
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?machine=true&application=File"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(issuer, "/auth/session?machine=true&application=" + application));
             request.Headers.Authorization = new("Bearer", proof[0]);
             using var response = await client.SendAsync(request, ct);
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
@@ -76,6 +81,18 @@ internal sealed class FileQaMachineDecision
             {
                 IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
             });
+            if (verify)
+            {
+                var check = await tasks.VerifyMachineAsync(subjectId, clientId, entry, decisionId, executor.Key, ct);
+                await unit.CompleteAsync(ct);
+                if (check is not { } assignment) return Error(403, "Operation");
+                return Results.Ok(new
+                {
+                    schemaVersion = "1.0", stage = "service", mode = "machine", entry, decisionId,
+                    snapshot = assignment.Snapshot,
+                    subject = new { subjectId, kind = "service", clientId, assignments = assignment.Assignments }
+                });
+            }
             var result = await policy.EvaluateAsync(subjectId, api, revision, decisionId, executor.Key, gateway, null, clientId, ct);
             await unit.CompleteAsync(ct);
             if (result is not { } allowed) return Error(403, "Operation");
