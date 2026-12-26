@@ -43,3 +43,40 @@ export function acceptsFileQuestion(value: unknown, view: View): value is FileQu
 function field(value: unknown, size: number) {
   return typeof value === 'string' && value.length <= size && !!value.trim() && !value.includes('\0');
 }
+
+export type OriginalFileAnswer = { runId: string } & ReturnType<typeof verifyFileAnswer>;
+
+export function rebindFileAnswer(book: EvidenceBook, files: Version[], original: OriginalFileAnswer) {
+  const ids = original.segments.flatMap(segment => segment.evidenceIds);
+  if (!ids.length || ids.length !== original.sources.length || new Set(ids).size !== ids.length ||
+      original.sources.some(([, entry]) => !('fileId' in entry.source))) throw Error('原依据无效');
+  const previous = new EvidenceBook(original.runId, files);
+  previous.restore(original.sources);
+  return book.rebind(previous, ids).map(item => {
+    const location = book.locate(item.evidenceId);
+    if (!location || !location.source.fileId || !location.source.versionId) throw Error('原依据无效');
+    return { fileId: location.source.fileId, versionId: location.source.versionId, ...item };
+  });
+}
+
+export type DerivedQuestion = Pick<FileQuestion, 'requestId' | 'text' | 'scope' | 'parentMessageId'> & {
+  intent: 'regenerate' | 'reanalyze';
+  derivedFrom: string; inputMessageId: string;
+};
+
+type CompletedView = {
+  launchFiles: Version[];
+  turns: (View['turns'][number] & Pick<FileQuestion, 'text' | 'scope'> & { runId: string; state: string })[];
+};
+
+export function deriveFileQuestion(value: unknown, view: CompletedView): DerivedQuestion | null {
+  const data = value as Pick<DerivedQuestion, 'requestId' | 'intent' | 'parentMessageId'>;
+  if (!data || (data.intent !== 'regenerate' && data.intent !== 'reanalyze') ||
+      !field(data.requestId, 128) || !field(data.parentMessageId, 128) || Object.keys(data).length !== 3) return null;
+  const original = view.turns.find(turn => turn.state === 'Completed' && turn.outputMessageId === data.parentMessageId);
+  if (!original) return null;
+  const { text, scope, parentMessageId, runId } = original;
+  const question = { requestId: data.requestId, text, scope, ...parentMessageId && { parentMessageId } };
+  if (!acceptsFileQuestion({ ...question, intent: 'ask' }, view)) return null;
+  return { ...question, intent: data.intent, derivedFrom: runId, inputMessageId: original.inputMessageId };
+}

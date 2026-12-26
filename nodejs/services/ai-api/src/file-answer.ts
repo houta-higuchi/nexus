@@ -1,4 +1,4 @@
-import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, type FileQuestion } from '@nexus/assistant-core';
+import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, rebindFileAnswer, type OriginalFileAnswer, type FileQuestion } from '@nexus/assistant-core';
 import { searchSelectedText, type openFileProcessing, type parseText } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
@@ -14,6 +14,15 @@ export type Answers = {
 
 export class AccessDenied extends Error {}
 export class NotReady extends Error {}
+export class Reanalyze extends Error {}
+
+type Question = Pick<FileQuestion, 'text' | 'scope'>;
+type Candidate = Version & { evidenceId: string; excerpt: string };
+type Delivery = {
+  required: (action: Usage) => Promise<void>;
+  check: (items: Version[]) => Promise<{ callId: string }[]>;
+  reserveModel?: () => Promise<void>;
+};
 
 export type Usage = 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Model' | 'Publish';
 
@@ -64,7 +73,19 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
     }
   }
 
-  const answer = (config: Answers, runId: string, question: FileQuestion) =>
+  async function regenerate(config: Answers, runId: string, question: Question, original: OriginalFileAnswer) {
+    const files = question.scope.files;
+    const book = new EvidenceBook(runId, files);
+    let candidates;
+    try {
+      candidates = rebindFileAnswer(book, files, original);
+    } catch {
+      throw new Reanalyze();
+    }
+    return publish(config, question, book, candidates, { required, check });
+  }
+
+  const answer = (config: Answers, runId: string, question: Question) =>
     answerFile(config, runId, question, { required, check, job });
 
   async function ready(config: Answers, selection: Version[]) {
@@ -76,20 +97,17 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
     return true;
   }
 
-  return { check, prepare, answer, ready };
+  return { check, prepare, answer, ready, regenerate };
 }
 
-export async function answerFile(config: Answers, runId: string, { text, scope: { files } }: FileQuestion,
-    { required, check, job, reserveModel }: {
-      required: (action: Usage) => Promise<void>;
-      check: (items: Version[]) => Promise<{ callId: string }[]>;
-      job: (item: Version, config: Answers) => ReturnType<typeof fileAnswerResource>;
-      reserveModel?: () => Promise<void>;
-    }) {
+export async function answerFile(config: Answers, runId: string, question: Question,
+    delivery: Delivery & { job: (item: Version, config: Answers) => ReturnType<typeof fileAnswerResource> }) {
+    const { required, check, job } = delivery;
+    const { text, scope: { files } } = question;
     const book = new EvidenceBook(runId, files);
     await required('Tool');
     const proofs = await check(files);
-    const parts = [];
+    const candidates = [];
     for (const [index, item] of files.entries()) {
       await required('Retrieve');
       const document = await config.processing.get(job(item, config));
@@ -104,9 +122,16 @@ export async function answerFile(config: Answers, runId: string, { text, scope: 
       const evidence = book.register(proof.callId, {
         ...source, position: textPosition(document.lines, source.line, source.excerpt),
       });
-      parts.push({ kind: 'document' as const, level: 'Restricted' as const,
-        content: JSON.stringify({ ...item, ...evidence }) });
+      candidates.push({ ...item, ...evidence });
     }
+    return publish(config, question, book, candidates, delivery);
+  }
+
+async function publish(config: Answers, { text, scope: { files } }: Question, book: EvidenceBook, candidates: Candidate[],
+    { required, check, reserveModel }: Delivery) {
+    const parts = candidates.map(candidate => ({
+      kind: 'document' as const, level: 'Restricted' as const, content: JSON.stringify(candidate),
+    }));
     let draft = '[]';
     if (parts.length) {
       const session = createModelSession({

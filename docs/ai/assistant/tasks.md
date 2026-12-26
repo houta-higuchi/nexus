@@ -16,7 +16,7 @@
 
 - [工单 10](../../../.scratch/ai-assistant/issues/10-personal-chat.md)使用 [Personal 的五个入口](sso.md)。两名用户通过真实 SSO 进入助手。一人选择助手与模型模式，逐段收到回答，刷新没有重复提交。另一人读取会话和订阅事件均被拒。同一登录双标签页同参重试返回原 Run，异参复用返回 409。经网关和直调提交未开放用途均不新增 Run。
 - [History 专项](changes/0060-t06.md)在独立测试库单独发布九个操作，通过 Chrome 内同源 HTTP 和 SSE 验证搜索、重命名、置顶、归档、删除、编辑与追问的分支祖先、临时会话隔离、越权与撤权。关页后从任务列表返回本人原会话的同一等待项。首发页面仍隐藏这些操作，未接入长期记忆、后台执行与完成通知。
-- 无证据时重生成返回 `409 reanalyze`，重新分析保留原分支。[工单 29](../../../.scratch/ai-assistant/issues/29-regeneration.md)仅在[合成场景](changes/0033-29-regeneration.md)成功复用原证据。正式验收须在真实 SSO 下复用经 IAM 与 File 授权的隔离测试手册，完整 T06 尚未通过。
+- 无证据时重生成返回 `409 reanalyze`，重新分析保留原分支。[工单 29](../../../.scratch/ai-assistant/issues/29-regeneration.md)已在[合成场景](changes/0033-29-regeneration.md)及[真实 SSO 的隔离文件会话](changes/0092-regeneration.md)成功复用原证据。后者由 IAM、File 逐版授权，仅限指定文本，不扩大个人会话和任务权限。
 
 ## 尚待真实联调的条件
 

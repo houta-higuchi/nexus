@@ -125,3 +125,14 @@ check('ai/assistant/file-qa.json', {
 })
 assert entries['FileQa.Tasks']['uses'][0]['fieldCeiling']['createdAt'] == dict(read='hidden', permissions=['sort'])
 assert entries['FileQa.Ack']['uses'][0]['fieldCeiling'] == {'unread': {'read': 'hidden', 'permissions': ['write']}}
+
+for operation, purpose in [('Regenerate', 'reuse'), ('Reanalyze', 'analyze')]:
+    code = 'FileQa.' + operation
+    check('ai/assistant/file-qa.json', {code: ('POST', '/api/ai/file-qa/conversations/{conversationId}/messages', purpose)})
+    api = entries[code]
+    assert api['requiredFeatures'] == api['linkedFeatures'] == 'Assistant.' + code
+    assert api['routes'][0]['selector'] == dict(source='json', name='intent', value=operation.lower(), maxBytes=65536)
+    assert api['uses'] == [dict(resource='QaConversation', action='Create', purpose=purpose,
+        contributingFeatures=['Assistant.' + code], fieldCeiling=dict(
+            parentMessageId=dict(read='hidden', permissions=['write']),
+            runId=dict(read='plain', permissions=[]), inputMessageId=dict(read='plain', permissions=[])))]

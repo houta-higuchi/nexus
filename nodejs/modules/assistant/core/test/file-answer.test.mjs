@@ -47,3 +47,49 @@ test('未知、跨执行、改写数值或单位的草稿不得产生事实或�
     assert.doesNotMatch(result.segments[0].text, /℃|℉/);
   }
 });
+
+test('重生成只给新执行重绑本轮采纳的原版依据，拒绝错版、错执行、内容变化和缺证', async () => {
+  const { rebindFileAnswer } = await import('@nexus/assistant-core');
+  const file = { fileId: randomUUID(), versionId: randomUUID() };
+  const runId = randomUUID();
+  const book = new EvidenceBook(runId, [file]);
+  const item = book.register('call', { ...file, title: '手册', parser: 'txt', parseId: 'p', line: 4,
+    blockId: 'l4', excerpt: 'E001 上限为 75℃。' });
+  const original = { runId, ...verifyFileAnswer(book, JSON.stringify([
+    { kind: 'fact', text: item.excerpt, evidenceIds: [item.evidenceId] },
+  ])) };
+  const fresh = new EvidenceBook(randomUUID(), [file]);
+  const [entry] = rebindFileAnswer(fresh, [file], original);
+  assert.notEqual(entry.evidenceId, item.evidenceId);
+  assert.deepEqual(entry, { ...file, excerpt: item.excerpt, evidenceId: entry.evidenceId });
+  assert.deepEqual(fresh.save([entry.evidenceId])[0][1].origin, { runId, evidenceId: item.evidenceId });
+  const changed = structuredClone(original);
+  changed.sources[0][1].source.excerpt = 'E001 上限为 85℃。';
+  for (const invalid of [changed, { ...original, sources: [] }, { ...original, runId: randomUUID() },
+    { ...original, segments: [] }]) {
+    assert.throws(() => rebindFileAnswer(new EvidenceBook(randomUUID(), [file]), [file], invalid));
+  }
+  const other = [{ ...file, versionId: randomUUID() }];
+  assert.throws(() => rebindFileAnswer(new EvidenceBook(randomUUID(), other), other, original));
+});
+
+test('派生只能指定当前会话已完成的回答，沿用原提问和父节点建立兄弟分支', async () => {
+  const { deriveFileQuestion } = await import('@nexus/assistant-core');
+  const files = [{ fileId: randomUUID(), versionId: randomUUID() }];
+  const scope = { mode: 'selectedOnly', files };
+  const previous = { outputMessageId: randomUUID(), inputMessageId: randomUUID(), state: 'Completed', text: '上一问', scope };
+  const turn = { ...previous, parentMessageId: previous.outputMessageId, runId: randomUUID(), text: 'E001 上限',
+    outputMessageId: randomUUID(), inputMessageId: randomUUID() };
+  const view = { launchFiles: files, turns: [previous, turn] };
+  for (const intent of ['regenerate', 'reanalyze']) {
+    const request = { requestId: randomUUID(), intent, parentMessageId: turn.outputMessageId };
+    assert.deepEqual(deriveFileQuestion(request, view), {
+      requestId: request.requestId, intent, derivedFrom: turn.runId, inputMessageId: turn.inputMessageId, text: 'E001 上限',
+      scope, parentMessageId: previous.outputMessageId,
+    });
+    for (const extra of [{ parentMessageId: randomUUID() }, { scope }, { evidenceId: 'ev_1' }, { text: 'E002' }])
+      assert.equal(deriveFileQuestion({ ...request, ...extra }, view), null);
+    assert.equal(deriveFileQuestion(request, { ...view, turns: [{ ...turn, state: 'Running' }] }), null);
+    assert.equal(deriveFileQuestion(request, { ...view, launchFiles: [{ ...files[0], versionId: randomUUID() }] }), null);
+  }
+});
