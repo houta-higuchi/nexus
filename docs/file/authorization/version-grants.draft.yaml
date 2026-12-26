@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: File 指定版本许可管理与资格核验（待评审）
+  version: 1.0.0-draft
+  description: |
+    用户从 File 站点经 BFF 进入，非 GET 请求另需同源 Origin 和 X-Nexus-CSRF 值 1。
+    直调服务必须携带 File 用户访问令牌。索引专机只使用 File 受众的机器令牌。
+    所有响应使用 Cache-Control no-store。错误映射见联合评审稿，网关拒绝可无正文。
+security:
+  - fileSession: []
+  - userToken: []
+paths:
+  /api/file/files/{fileId}/versions/{versionId}/grants:
+    parameters:
+      - $ref: '#/components/parameters/File'
+      - $ref: '#/components/parameters/Version'
+    get:
+      operationId: File.VersionGrant.List
+      summary: 查询管理员当前范围内此版本的有效许可记录
+      responses:
+        '200':
+          description: 仅返回本地未撤回记录，不推断人员当前有效权限。
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, canCreate]
+                properties:
+                  canCreate: { type: boolean, description: 任一分配的 Create 提示匹配此版本可管范围时为真，空列表也可为真。无匹配为假，提交时重新鉴权 }
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Grant' }
+        default: { $ref: '#/components/responses/Failure' }
+    post:
+      operationId: File.VersionGrant.Create
+      summary: 只为指定版本和一个用途授予许可
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Target' }
+      responses:
+        '204': { description: 已持久化，重复授予同一有效许可不新增记录 }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/grants/{grantId}:
+    parameters:
+      - $ref: '#/components/parameters/File'
+      - $ref: '#/components/parameters/Version'
+      - name: grantId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    delete:
+      operationId: File.VersionGrant.Revoke
+      summary: 只撤回此版本上的一项许可
+      responses:
+        '204': { description: 指定许可已撤回 }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/eligibility/preview:
+    parameters:
+      - $ref: '#/components/parameters/File'
+      - $ref: '#/components/parameters/Version'
+    post:
+      operationId: File.Eligibility.Preview
+      summary: 只核验在线预览资格
+      responses:
+        '204': { description: 当前主体本次核验通过，无内容、凭据或下载头 }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/eligibility/download:
+    parameters:
+      - $ref: '#/components/parameters/File'
+      - $ref: '#/components/parameters/Version'
+    post:
+      operationId: File.Eligibility.Download
+      summary: 只核验原件下载资格
+      responses:
+        '204': { description: 当前主体本次核验通过，无内容、凭据或下载头 }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/eligibility/qa:
+    parameters:
+      - $ref: '#/components/parameters/File'
+      - $ref: '#/components/parameters/Version'
+    post:
+      operationId: File.Eligibility.Qa
+      summary: 只核验AI 问答资格
+      responses:
+        '204': { description: 当前主体本次核验通过，无内容、凭据或下载头 }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/eligibility/index:
+    parameters:
+      - $ref: '#/components/parameters/File'
+      - $ref: '#/components/parameters/Version'
+    post:
+      operationId: File.Eligibility.Index
+      summary: 只核验索引机器的 AI 索引资格
+      security:
+        - machineToken: []
+      responses:
+        '204': { description: 当前主体本次核验通过，无内容、凭据或下载头 }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    fileSession:
+      type: apiKey
+      in: cookie
+      name: __Host-Nexus.file-web
+      description: 仅 BFF 使用。默认客户端为 file-web。
+    userToken:
+      type: http
+      scheme: bearer
+      description: File 用户访问令牌，仅用于目标服务认证。
+    machineToken:
+      type: http
+      scheme: bearer
+      description: File 受众、专用索引客户端的 service 令牌。
+  parameters:
+    File:
+      name: fileId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Version:
+      name: versionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    Failure:
+      description: 400 输入，401 凭据，403 权限，404 不存在或不可见，409 并发冲突，503 依赖或版本不可用。
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Subject, Operation, NotFound, Conflict, Unavailable] }
+              correlationId: { type: string, minLength: 1 }
+  schemas:
+    Id: { type: string, format: uuid, description: 非零 UUID }
+    Target:
+      type: object
+      additionalProperties: false
+      required: [roleId, scope, organizationId, purpose]
+      properties:
+        roleId: { $ref: '#/components/schemas/Id' }
+        scope: { type: string, enum: [global, organization] }
+        organizationId: { type: string, format: uuid, nullable: true, description: global 必须显式为 null，organization 必须为非零 UUID }
+        purpose: { type: string, enum: [preview, download, qa, index], description: index 仅限专用机器角色的 global 许可 }
+    Grant:
+      type: object
+      additionalProperties: false
+      required: [grantId, roleId, scope, organizationId, purpose, canRevoke]
+      properties:
+        canRevoke: { type: boolean, description: 有 Revoke 提示的分配同时匹配本行管理范围时为真。无匹配为假，撤销时重新鉴权 }
+        grantId: { $ref: '#/components/schemas/Id' }
+        roleId: { $ref: '#/components/schemas/Id' }
+        scope: { type: string, enum: [global, organization] }
+        organizationId: { type: string, format: uuid, nullable: true }
+        purpose: { type: string, enum: [preview, download, qa, index] }
