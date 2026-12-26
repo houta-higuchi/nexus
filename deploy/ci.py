@@ -26,6 +26,17 @@ def budget(minutes: str, public_standard: bool = False) -> None:
         raise InventoryError("可用 CI 分钟不足或未确认，暂停验证")
 
 
+def failure_location(row: ElementTree.Element) -> dict[str, str]:
+    name = row.get("testName", "").partition("(")[0]
+    message = row.findtext(".//{*}ErrorInfo/{*}Message") or ""
+    stack = row.findtext(".//{*}ErrorInfo/{*}StackTrace") or ""
+    error = re.match(r"\s*([\w.]+Exception|Assert\.\w+\(\))(?=\s|:|$)", message)
+    line = re.search(r"[/\\]([\w.]+Tests\.cs):line (\d+)", stack)
+    return {"test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
+            "error": error[1] if error else "unknown",
+            "location": f"{line[1]}:{line[2]}" if line else "unknown"}
+
+
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
     rows = [row for path in folder.glob("*.trx")
             for row in ElementTree.parse(path).findall(".//{*}UnitTestResult")]
@@ -34,6 +45,7 @@ def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
     skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
+            "failures": [failure_location(r) for r in rows if r.get("outcome") == "Failed"],
             "skipped": skipped, "missing": missing,
             "skipReason": "TRX NotExecuted" if skipped else ""}
 
@@ -84,7 +96,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             with log.open("wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
                                         stdout=stream, stderr=subprocess.STDOUT)
-            if result.returncode:
+            if result.returncode and name != "dotnet":
                 lines = log.read_text(errors="replace").splitlines()
                 patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
                 errors = [line for line in lines if re.search(patterns, line)]

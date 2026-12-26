@@ -20,6 +20,23 @@ class GateTests(unittest.TestCase):
             report.unlink()
             self.assertFalse(verify_results(Path(temp), [])["ok"])
 
+    def test_failed_trx_reports_source_without_arguments_or_error_text(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "run.trx").write_text(
+                '<TestRun xmlns="urn:test"><Results><UnitTestResult outcome="Failed" '
+                'testName="Nexus.Iam.Tests.LoginTests.Password_login(secret: abc)">'
+                '<Output><ErrorInfo><Message>System.TimeoutException : confidential</Message>'
+                '<StackTrace>   at Nexus.Iam.Tests.LoginTests.Password_login() in '
+                '/private/path/LoginTests.cs:line 82</StackTrace></ErrorInfo></Output>'
+                '</UnitTestResult></Results></TestRun>')
+            result = verify_results(root, [])
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["failures"], [{"test": "Nexus.Iam.Tests.LoginTests.Password_login",
+                                                  "error": "System.TimeoutException", "location": "LoginTests.cs:82"}])
+            for field in ("abc", "confidential", "/private/"):
+                self.assertNotIn(field, str(result))
+
     def test_budget_exhausted_blocks_before_build(self):
         for credits in ("0", "-1", "unknown"):
             with self.assertRaises(ValueError):
