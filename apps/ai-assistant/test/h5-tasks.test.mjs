@@ -276,3 +276,28 @@ test('旧分支不显示另一分支的命令，返回执行中的分支后才�
   await button(phone, '停止任务').tap();
   for (const page of [phone, desktop]) await article(page).getByText('任务已停止').waitFor();
 });
+
+test('任务列表重开后，旧已读请求的迟到拒绝不清除新授权的任务', async t => {
+  const { login } = await openAssistant(t);
+  const phone = await login();
+  let task = {
+    conversationId: randomUUID(), runId: randomUUID(), unread: true, state: 'Completed',
+    text: '上次打开的任务', retryable: false,
+  };
+  await phone.route('**/api/ai/tasks', route => route.fulfill({ json: [task] }));
+  const dialog = await myTasks(phone);
+  const pending = Promise.withResolvers();
+  await phone.route('**/ack', route => pending.resolve(route), { times: 1 });
+  await dialog.getByRole('link', { name: '返回会话' }).tap();
+  const ack = await pending.promise;
+  await button(dialog, '关闭').tap();
+  task = { ...task, runId: randomUUID(), text: '重新授权的任务' };
+  await phone.getByRole('button', { name: /我的任务/ }).tap();
+  await dialog.getByText(task.text).waitFor();
+  const response = phone.waitForResponse('**/ack');
+  await ack.fulfill({ status: 403 });
+  await (await response).finished();
+  await dialog.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.match(await dialog.innerText(), /重新授权的任务/);
+  assert.equal(await dialog.getByRole('alert').count(), 0);
+});

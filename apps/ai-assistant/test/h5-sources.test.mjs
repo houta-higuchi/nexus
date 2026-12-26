@@ -144,16 +144,17 @@ test('T28 个人站点不显示选材入口，也不能接收仅演示获准的�
   assert.deepEqual(writes, []);
 });
 
+async function ask(page, text) {
+  await page.getByLabel('输入问题').fill(text);
+  await button(page, '发送').click();
+  await page.getByText(text, { exact: true }).waitFor();
+  await button(page, '发送').waitFor();
+}
+
 test('T28 电脑新增追问后手机编辑草稿仍按原分支和已选手册提交', async t => {
   const { login } = await openAssistant(t, 'default');
   const desktop = await login({ width: 1280 });
-  async function ask(text) {
-    await desktop.getByLabel('输入问题').fill(text);
-    await button(desktop, '发送').click();
-    await desktop.getByText(text, { exact: true }).waitFor();
-    await button(desktop, '发送').waitFor();
-  }
-  await ask('第一条原问题');
+  await ask(desktop, '第一条原问题');
   const phone = await login({ url: desktop.url() });
   phone.setDefaultTimeout(5000);
   await button(phone, '编辑提问').tap();
@@ -162,7 +163,7 @@ test('T28 电脑新增追问后手机编辑草稿仍按原分支和已选手册�
   await choice(phone, '合成设备手册 · v3').check();
   await button(phone, '完成').tap();
   await background(phone, true);
-  await ask('电脑另一条追问');
+  await ask(desktop, '电脑另一条追问');
   await background(phone, false);
   assert.equal(await phone.getByLabel('输入问题').inputValue(), 'E001 上限是多少？');
   assert.equal(await button(phone, '取消编辑').count(), 1);
@@ -170,4 +171,70 @@ test('T28 电脑新增追问后手机编辑草稿仍按原分支和已选手册�
   await button(phone, '发送').tap();
   await phone.getByRole('article').getByText(/75℃/).first().waitFor();
   assert.doesNotMatch(await phone.getByRole('article').innerText(), /第一条原问题|电脑另一条追问/);
+});
+
+test('T28 尚未输入时保留手机手选版本和空库，已发送后继承的范围可跟随电脑追问', async t => {
+  const { login } = await openAssistant(t, 'default');
+  const phone = await login();
+  await ask(phone, '手机首问');
+  const desktop = await login({ width: 1280, url: phone.url() });
+  async function choose(name) {
+    await button(phone, '选择资料').tap();
+    await choice(phone, name).check();
+    await button(phone, '完成').tap();
+  }
+  async function followUp(text) {
+    await background(phone, true);
+    await ask(desktop, text);
+    await background(phone, false);
+    assert.equal(await phone.getByLabel('输入问题').inputValue(), '');
+  }
+
+  await choose('合成设备手册 · v3');
+  await followUp('电脑第一次追问');
+  assert.match(await phone.getByRole('main').innerText(), /仅选中资料.*合成设备手册 · v3/);
+  await choose('指定知识库');
+  await followUp('电脑第二次追问');
+  assert.match(await phone.getByRole('main').innerText(), /重新选择获准知识库/);
+  await phone.getByLabel('输入问题').fill('E001 上限是多少？');
+  assert.ok(await button(phone, '发送').isDisabled());
+
+  await choose('合成设备手册 · v3');
+  await ask(phone, 'E001 上限是多少？');
+  await phone.getByRole('article').getByText(/75℃/).first().waitFor();
+  await desktop.goto(phone.url());
+  await desktop.getByLabel('合成资料范围').selectOption({ label: '自动' });
+  await followUp('同分支自动范围追问');
+  await phone.getByText('同分支自动范围追问', { exact: true }).waitFor();
+  assert.equal(await summary(phone).count(), 0);
+});
+
+test('T28 尚未打字时手动修改的模型和技能也随手机草稿保留', async t => {
+  const { login } = await openAssistant(t, 'default');
+  const phone = await login();
+  await phone.route('**/api/ai/assistants', async route => {
+    const response = await route.fetch();
+    const assistants = await response.json();
+    for (const item of assistants) item.skills = [{ name: 'fault-check', version: 1, description: '检查故障' }];
+    await route.fulfill({ response, json: assistants });
+  });
+  await phone.reload();
+  await ask(phone, '手机第一次提问');
+  const desktop = await login({ width: 1280, url: phone.url() });
+  async function changeBeforeTyping(label, value) {
+    await button(phone, '打开菜单').tap();
+    await phone.getByLabel(label).selectOption(value);
+    await background(phone, true);
+    await ask(desktop, '电脑追问' + label);
+    await background(phone, false);
+    assert.equal(await phone.getByLabel('输入问题').inputValue(), '');
+    await button(phone, '打开菜单').tap();
+    assert.equal(await phone.getByLabel(label).inputValue(), value);
+    await button(phone, '关闭菜单').tap();
+  }
+  await changeBeforeTyping('模型模式', 'fast');
+  await ask(phone, '手机使用快速模式');
+  await desktop.goto(phone.url());
+  await desktop.getByLabel('模型模式').selectOption('auto');
+  await changeBeforeTyping('本轮技能', 'fault-check');
 });

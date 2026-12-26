@@ -55,6 +55,7 @@ async function open(task: Task, event: MouseEvent) {
     await markRead(task.runId);
     if (ticket === navigation && dialog.value?.open) location.assign(link);
   } catch {
+    if (ticket !== navigation) return;
     clearTasks();
     error.value = '无法确认已读，请刷新任务';
   }

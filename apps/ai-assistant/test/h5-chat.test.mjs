@@ -248,3 +248,26 @@ test('前台复核后新会话的模型、已有会话的技能被撤销时须�
   assert.ok(await button(page, '发送').isEnabled());
   assert.equal(await question(page).inputValue(), '已有会话追问');
 });
+
+test('打开个人会话时等授权快照载入再接受输入，快速追问不会被清空', async t => {
+  const { login } = await openAssistant(t);
+  const page = await login({ width: 1280 });
+  await ask(page, '原会话的第一问');
+  const snapshot = '**/api/ai/conversations/*';
+  const gate = Promise.withResolvers();
+  await page.route(snapshot, async route => {
+    await gate.promise;
+    await route.continue();
+  }, { times: 1 });
+  const restoring = page.waitForRequest(snapshot);
+  await page.reload();
+  await restoring;
+  try {
+    assert.ok(await question(page).isDisabled(), '读取会话时必须避免覆盖刚输入的文字');
+    assert.ok(await button(page, '准备一次项目会议').isDisabled());
+  } finally {
+    gate.resolve();
+  }
+  await ask(page, '尽快补充的追问');
+  await page.getByRole('article').getByText('原会话的第一问', { exact: true }).waitFor();
+});
