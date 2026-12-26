@@ -19,6 +19,7 @@ import { useBranches } from './branches';
 import { HttpError, isAccessDenied, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
 
 const viewport = useViewport();
+const initializing = ref(true);
 const suspended = ref(false);
 const ending = ref(false);
 const logoutError = ref('');
@@ -565,7 +566,7 @@ onMounted(() => {
   };
   scheme.addEventListener('change', updateScheme);
   document.addEventListener('visibilitychange', visibilityChanged);
-  void load();
+  void load().finally(() => { initializing.value = false; });
 });
 onUnmounted(() => {
   sessions?.close();
@@ -699,7 +700,7 @@ onUnmounted(() => {
           <div v-if="viewport.mobile" class="wordmark">Nexus AI</div>
           <h1>今天想聊点什么？</h1>
           <div class="suggestions">
-            <button v-for="(text, index) in suggestions" :key="text" @click="question = text; input?.focus()">
+            <button v-for="(text, index) in suggestions" :key="text" :disabled="initializing" @click="question = text; input?.focus()">
               <svg v-if="viewport.mobile" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
                 <path v-if="index === 0" d="M14 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4a4 4 0 0 1 0 8m1 2a5 5 0 0 1 5 5v1"/>
                 <path v-else-if="index === 1" d="M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3ZM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5"/>
@@ -743,7 +744,7 @@ onUnmounted(() => {
         <div v-if="!blocked" class="composer">
           <SourcePicker v-if="viewport.mobile && demo && assistant && !busy && !launchFiles" v-model="scopeChoice"
             v-model:selected="selectedBases" :files="sourceOptions" :bases="bases" @update:model-value="skill = ''" />
-          <textarea ref="input" v-model="question" aria-label="输入问题" :placeholder="viewport.mobile ? '输入你的问题…' : '输入问题，Shift + Enter 换行'"
+          <textarea ref="input" v-model="question" :disabled="initializing" aria-label="输入问题" :placeholder="viewport.mobile ? '输入你的问题…' : '输入问题，Shift + Enter 换行'"
             rows="2" maxlength="8000" @keydown.enter.exact="enter"></textarea>
           <template v-if="!activeId">
             <VanButton v-if="viewport.mobile" round native-type="submit" aria-label="发送"
