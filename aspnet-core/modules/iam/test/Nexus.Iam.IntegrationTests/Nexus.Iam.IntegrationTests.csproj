@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Include="../../../../../docs/file/authorization/version-grants.json" Link="TestData/version-grants.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/policy-vectors.json" Link="TestData/policy-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/iam/authorization/user-profiles.json" Link="TestData/user-profiles.json" CopyToOutputDirectory="PreserveNewest" />

@@ -23,3 +23,12 @@ IAM 对七项新操作校验清单、执行器与真实主体，在网关预判�
 ## 最终实施结果
 
 实施中，待验证。
+
+### 首发和启用
+
+[清单模板](../../../file/authorization/version-grants.json)默认七项均关闭。经[发布检查](../registration.md)及 [ManifestUpgrade](../../../../aspnet-core/modules/iam/src/Nexus.Iam.Domain/Manifests/Policies/ManifestUpgrade.cs) 确认，模块已发布为 disabled 后不能直接通过升级重开；管理员撤销停用只会恢复清单声明。因此隔离验收在该模块首次发布前逐项显式选择启用，绑定当前应用基线，由受限发布者提交完整版本。没有配置角色和数据范围时仍拒绝。生产不做发布或切换。
+
+### 先行测试
+
+- Static Analysis 首次核对缺失 version-grants.json。新增后，按 IAM Manifest 模式检查七项默认关闭的清单，逐项核对路由、方法、业务操作及唯一贡献功能。
+- 真实 IAM 决策端点初次返回 404，预期无执行器凭据返回 401。
