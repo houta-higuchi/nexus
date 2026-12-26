@@ -35,7 +35,14 @@ class PlanTests(unittest.TestCase):
         sample = next(v for p, v in projects.items() if p.endswith("Nexus.Sample.IntegrationTests.csproj"))
         self.assertEqual(sample["delivery"], "example")
         self.assertEqual(projects["aspnet-core/observability/platform.yaml"]["services"], ["signoz"])
-        self.assertIn("edge-gateway", plan["planned"])
+        self.assertEqual(set(plan["planned"]), {"edge-gateway"})
+        for entry in ("apps/ai-assistant/package.json", "apps/ai-admin/src/main.ts",
+                      "nodejs/services/ai-api/src/main.ts", "nodejs/modules/assistant/core/src/index.ts",
+                      "fast-api/page-reader/reader.py", "fast-api/runner-probe/Dockerfile.analysis"):
+            self.assertEqual(projects[entry], {"delivery": "development", "services": []}, entry)
+        for entry in ("apps/ai-assistant/test/chat.test.mjs", "nodejs/scripts/check-deps.mjs",
+                      "nodejs/services/ai-api/test/milestone.mjs", "fast-api/page-reader/test_reader.py"):
+            self.assertEqual(projects[entry], {"delivery": "test", "services": []}, entry)
 
     def test_illegal_operations_never_run(self):
         for args in (["deploy"], ["plan", "../../other"], ["plan", "secret-sentinel"]):

@@ -22,6 +22,12 @@
 2. 按用途更新[工程登记](inventory/projects.py)。.NET 通过仓库内 ProjectReference 反向关联所有使用宿主。支持当前工程的显式相对路径和单层通配符，未运行 MSBuild。前端内部包按各站私有工作区归属。删除或改名时先核对原部署与数据归属。
 3. 需要独立运行时，在[服务登记](inventory/services.py)明确服务、角色、卷、必要依赖和就绪判据，并更新[上海样本](environments/shanghai.json)。只填引用名，不填写真实地址或凭据。
 
+### AI 隔离开发与验证
+
+`apps/ai-assistant`、`apps/ai-admin`、Node.js 工作区和 Python 实验仅在隔离环境使用。新增入口时，在[工程登记](inventory/projects.py)中逐条填写仓库相对路径。工程清单、Node.js 的 `src/*.ts`、开发宿主和实验镜像定义放在 `DEVELOPMENT`，测试、夹具脚本和检查工具放在 `VALIDATION`。例如新增 Node.js 的 `test/*.mjs` 时，每个文件都要单独登记。运行 `./deploy/nexus plan` 核对用途和空的 `services` 列表，未登记或已缺失的入口会阻断计划。
+
+基线和依赖图可用时，仅修改这些隔离工程的代码、测试或项目内配置，增量分析只要求 `deploy` 检查，不生成上海双机制品或重启项。变更部署登记表本身仍按基础配置规则分析。部署检查仅核对归属和计划，AI 构建与业务验证另按[助手验收步骤](../docs/ai/assistant/tasks.md)执行。
+
 ## 本地功能验收
 
 开发笔记本按改动范围验证功能，无需复现云端部署链路。安装、服务自启和整体业务验收随已购 A、B 的首次部署进行，详见[验收调整](../docs/platform/cicd/changes/0016-acceptance.md)。
