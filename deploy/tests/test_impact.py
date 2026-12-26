@@ -97,6 +97,16 @@ class ChangeTests(unittest.TestCase):
         self.change("aspnet-core/Directory.Build.props")
         self.assertEqual(len(analyze(self.repo, self.projects, "push", before)["build"]), 6)
 
+    def test_upload_output_contract_covers_clients_and_both_storage_modes(self):
+        self.change("aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Uploads/Outputs/UploadSessionDto.cs",
+                    "aspnet-core/modules/file/test/Nexus.File.Application.Tests/Uploads/UploadContractTests.cs")
+        plan = analyze(self.repo, self.projects, "pr", self.base)
+        self.assertIn("Nexus.File.HttpApi.Host", plan["build"])
+        self.assertEqual(set(plan["verify"]), {"dotnet", "storage", "browser", "sso", "iam-admin", "file-admin"})
+        self.change("aspnet-core/modules/file/src/Nexus.File.Domain/Uploads/Entities/UploadSession.cs")
+        self.assertTrue({"capacity", "preview", "storage"} <=
+                        set(analyze(self.repo, self.projects, "pr", self.base)["verify"]))
+
     def test_packaging_code_changes_invalidate_previously_built_layers(self):
         from impact import COMPONENTS
         self.change("deploy/pack.py")

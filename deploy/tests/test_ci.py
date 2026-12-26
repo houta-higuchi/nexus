@@ -20,6 +20,66 @@ class GateTests(unittest.TestCase):
             report.unlink()
             self.assertFalse(verify_results(Path(temp), [])["ok"])
 
+    def test_failed_trx_reports_source_without_arguments_or_error_text(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "run.trx").write_text(
+                '<TestRun xmlns="urn:test"><Results><UnitTestResult outcome="Failed" '
+                'testName="Nexus.Iam.Tests.LoginTests.Password_login(secret: abc)">'
+                '<Output><ErrorInfo><Message>System.TimeoutException : confidential</Message>'
+                '<StackTrace>   at Nexus.Iam.Tests.LoginTests.Password_login() in '
+                '/private/path/LoginTests.cs:line 82</StackTrace></ErrorInfo></Output>'
+                '</UnitTestResult></Results></TestRun>')
+            result = verify_results(root, [])
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["failures"], [{"test": "Nexus.Iam.Tests.LoginTests.Password_login",
+                                                  "error": "System.TimeoutException", "location": "LoginTests.cs:82"}])
+            for field in ("abc", "confidential", "/private/"):
+                self.assertNotIn(field, str(result))
+
+    def test_storage_tool_rejects_changed_archive_before_unpacking(self):
+        from ci import storage_tool
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp, patch.object(subprocess, "run") as run:
+            folder = Path(tmp)
+            (folder / "weed.tar.gz").write_bytes(b"unverified archive")
+            with self.assertRaisesRegex(ValueError, "SeaweedFS"):
+                storage_tool(folder)
+            self.assertEqual(run.call_count, 1)
+            self.assertFalse((folder / "weed").exists())
+
+    def test_storage_failure_keeps_sanitized_trx_report_and_blocks_release(self):
+        import ci
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            results = root / ci.FILE / "obj/s3-results"
+            results.mkdir(parents=True)
+            (results / "failed.trx").write_text('<TestRun><UnitTestResult outcome="Failed" '
+                                                 'testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
+            report = {"executed": []}
+            def command(args, **kwargs):
+                return subprocess.CompletedProcess(args, int(args[0] == "bash"))
+            with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
+                    patch.object(subprocess, "run", side_effect=command), self.assertRaises(ValueError):
+                ci.run_checks({"storage"}, report)
+            self.assertEqual(report["storage"]["failures"][0]["test"], "Nexus.File.Tests.ResumableTests.Replay")
+            self.assertFalse(report["storage"]["ok"])
+
+    def test_browser_diagnostics_exclude_urls_and_unknown_lines(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "run.trx").write_text(
+                '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.Tests.Open"/>'
+                '<ResultSummary><Output><StdOut>browser-check=issuer/document/ERR_CONNECTION_REFUSED\n'
+                'browser-check=iam/script/404\nbrowser-check=secret/document/403\n'
+                'browser-check=issuer/document/500?secret=example\n'
+                '</StdOut></Output></ResultSummary></TestRun>')
+            self.assertEqual(verify_results(root, [])["browserErrors"],
+                             ["iam/script/404", "issuer/document/ERR_CONNECTION_REFUSED"])
+
     def test_budget_exhausted_blocks_before_build(self):
         for credits in ("0", "-1", "unknown"):
             with self.assertRaises(ValueError):

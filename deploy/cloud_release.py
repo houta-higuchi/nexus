@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from artifacts import digest
-from cloud import HERE, locations, remote
+from cloud import HERE, locations, migrations, remote
 from inventory.projects import IMAGES, SITES
 from pack import inspect_layout
 from preflight import pinned_ssh
@@ -62,7 +62,8 @@ def candidate(base: Path) -> Path:
                     out.add(layout / item, item)
                     used.add(item)
         add_json("manifest.json", manifest)
-        add_json("release.json", {"source": source, "components": components, "configs": configs})
+        add_json("release.json", {"source": source, "components": components, "configs": configs,
+                                  "migrations": migrations(source)})
     (base / "delivery.sha256").write_text(digest(output))
     return output
 

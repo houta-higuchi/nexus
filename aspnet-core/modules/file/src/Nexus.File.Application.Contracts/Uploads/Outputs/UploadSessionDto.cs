@@ -15,7 +15,8 @@ public sealed class UploadSessionDto : UploadLookupDto
         _uploadId = uploadId;
         _partSize = partSize;
         _receivedParts = receivedParts;
-        _expiresAt = expiresAt;
+        // 首次响应与 PostgreSQL 查回的会话都使用整微秒。
+        _expiresAt = expiresAt.AddTicks(-(expiresAt.Ticks % TimeSpan.TicksPerMicrosecond));
     }
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -41,11 +41,12 @@ def checksum(path: Path) -> str:
     return "sha256:" + result.hexdigest()
 
 
-def verify_staged(release: Path) -> dict[str, Any]:
-    run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(ROOT / "certificates/release-signing.pub"),
+def verify_staged(release: Path, *, staging: bool = False) -> dict[str, Any]:
+    key = "staging.pub" if staging else "release-signing.pub"
+    run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(ROOT / "certificates" / key),
         "-rawin", "-in", str(release / "message"), "-sigfile", str(release / "signature"))
     archive = release / "candidate.tar.gz"
-    if not archive.exists():  # First installation predates the per-release hard link.
+    if not staging and not archive.exists():  # First installation predates the per-release hard link.
         archive = release.parent / archive.name
     require(not archive.is_symlink() and checksum(archive) == (release / "message").read_text())
     with tarfile.open(archive, "r:gz") as tar:
@@ -72,28 +73,49 @@ def verify_staged(release: Path) -> dict[str, Any]:
     return info
 
 
+def validate_manifest(rows: list[dict[str, Any]], release: dict[str, Any], blobs: set[str]) -> None:
+    from cloud_apps import PROJECT
+    configs = release["configs"]
+    require(set(configs) == set(PROJECT.values()) | {"Nexus.DbMigrator"})
+    expected = {"nexus/" + name.lower() + ":" + release["source"]: digest
+                for name, digest in configs.items()}
+    require(len(rows) == len(expected))
+    used = set()
+    for row in rows:
+        require(set(row) == {"Config", "RepoTags", "Layers"})
+        [tag] = row["RepoTags"]
+        require(tag in expected and expected.pop(tag) == "sha256:" + row["Config"])
+        require(isinstance(row["Layers"], list) and bool(row["Layers"]))
+        used.update([row["Config"], *row["Layers"]])
+    require(not expected and used == blobs)
+
+
 def receive(request: dict[str, Any]) -> None:
     with (ROOT / "releases/.receive-lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         import_candidate(request)
 
 
-def import_candidate(request: dict[str, Any]) -> None:
+def import_candidate(request: dict[str, Any], *, staging: bool = False) -> None:
     print("stage=signature", flush=True)
-    key = ROOT / "certificates/release-signing.pub"
-    fixed(key, request["public"].encode())
+    key = ROOT / "certificates" / ("staging.pub" if staging else "release-signing.pub")
+    if not staging:
+        fixed(key, request["public"].encode())
     folder = ROOT / "releases"
     source = request["source"]
     require(re.fullmatch("[a-f0-9]{40}", source) is not None)
     installed = ROOT / "state/first-release"
-    require(not installed.exists() or installed.read_text() == source)
+    if staging:
+        require(installed.is_file() and installed.read_text() != source)
+    else:
+        require(not installed.exists() or installed.read_text() == source)
     final = folder / source
     if final.exists():
         require((final / "message").read_text() == request["sha"])
-    archive = folder / "candidate.tar.gz"
+    archive = folder / ("staging.tar.gz" if staging else "candidate.tar.gz")
     require(not archive.is_symlink() and checksum(archive) == request["sha"])
     with tempfile.TemporaryDirectory(dir=folder) as work:
-        os.link(archive, Path(work) / archive.name)
+        os.link(archive, Path(work) / "candidate.tar.gz")
         signature = Path(work) / "signature"
         fixed(signature, base64.b64decode(request["signature"], validate=True))
         message = Path(work) / "message"
@@ -102,12 +124,17 @@ def import_candidate(request: dict[str, Any]) -> None:
             "-in", str(message), "-sigfile", str(signature))
         print("stage=verify", flush=True)
         with tarfile.open(archive, "r:gz") as tar:
+            seen: set[str] = set()
             for entry in tar:
+                require(entry.name not in seen and not entry.issparse())
+                seen.add(entry.name)
                 require(entry.isfile() and re.fullmatch(r"[a-f0-9]{64}|(manifest|release)[.]json|(sso|iam-admin|file-admin)[.]tar", entry.name) is not None)
-                if entry.name.endswith(".tar") or entry.name == "release.json":
+                if entry.name.endswith(".tar") or entry.name.endswith(".json"):
                     tar.extract(entry, work, filter="data")
         release = json.loads((Path(work) / "release.json").read_bytes())
         require(release["source"] == source and len(release["configs"]) == 6)
+        validate_manifest(json.loads((Path(work) / "manifest.json").read_bytes()), release,
+                          {name for name in seen if re.fullmatch("[a-f0-9]{64}", name)})
         for site in ("sso", "iam-admin", "file-admin"):
             path = Path(work) / (site + ".tar")
             require("sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() == release["components"][site])
@@ -125,5 +152,5 @@ def import_candidate(request: dict[str, Any]) -> None:
         verified_images(release)
         if not final.exists():
             Path(work).rename(final)
-        elif not (final / archive.name).exists():
+        elif not staging and not (final / archive.name).exists():
             os.link(archive, final / archive.name)

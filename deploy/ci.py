@@ -1,4 +1,5 @@
 """Execute a verification plan in a clean CI checkout. Keep credentials out of reports."""
+import hashlib
 import json
 import os
 import posixpath
@@ -26,14 +27,34 @@ def budget(minutes: str, public_standard: bool = False) -> None:
         raise InventoryError("可用 CI 分钟不足或未确认，暂停验证")
 
 
+def failure_location(row: ElementTree.Element) -> dict[str, str]:
+    name = row.get("testName", "").partition("(")[0]
+    message = row.findtext(".//{*}ErrorInfo/{*}Message") or ""
+    stack = row.findtext(".//{*}ErrorInfo/{*}StackTrace") or ""
+    error = re.match(r"\s*([\w.]+Exception|Assert\.\w+\(\))(?=\s|:|$)", message)
+    line = re.search(r"[/\\]([\w.]+Tests\.cs):line (\d+)", stack)
+    return {"test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
+            "error": error[1] if error else "unknown",
+            "location": f"{line[1]}:{line[2]}" if line else "unknown"}
+
+
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
-    rows = [row for path in folder.glob("*.trx")
-            for row in ElementTree.parse(path).findall(".//{*}UnitTestResult")]
+    rows = []
+    browser_errors = set()
+    for path in folder.glob("*.trx"):
+        test_run = ElementTree.parse(path)
+        rows.extend(test_run.findall(".//{*}UnitTestResult"))
+        output = test_run.findtext(".//{*}ResultSummary/{*}Output/{*}StdOut") or ""
+        browser_errors.update(re.findall(
+            r"^browser-check=((?:issuer|iam|file|desk)/(?:document|script|fetch)/(?:ERR_[A-Z0-9_]{1,60}|[45][0-9]{2}))$",
+            output, re.MULTILINE))
     tests = [r.get("testName", "") for r in rows if r.get("outcome") == "Passed"]
     missing = [key for key in required if not any(key in name.partition("(")[0].split(".") for name in tests)]
     skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
+            "browserErrors": sorted(browser_errors) if len(tests) != len(rows) else [],
+            "failures": [failure_location(r) for r in rows if r.get("outcome") == "Failed"],
             "skipped": skipped, "missing": missing,
             "skipReason": "TRX NotExecuted" if skipped else ""}
 
@@ -75,11 +96,36 @@ def check_docs(source: str, base: str = "") -> None:
             raise InventoryError("文档链接无效 " + entry)
 
 
+def storage_tool(folder: Path) -> str:
+    archive = folder / "weed.tar.gz"
+    binary = folder / "weed"
+    url = "https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_amd64.tar.gz"
+    subprocess.run(["curl", "--proto", "=https", "-fsSL", "--max-time", "180", "--retry", "2",
+                    "-o", str(archive), url], check=True)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != "6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab":
+        raise InventoryError("SeaweedFS 4.59 摘要不符")
+    with binary.open("xb") as output:
+        subprocess.run(["tar", "-xOzf", str(archive), "weed"], stdout=output, check=True)
+    binary.chmod(0o700)
+    return str(binary)
+
+
 def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     def execute(name: str, cwd: Path, args: list[str], **env: str) -> None:
         report["stage"] = name
-        result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Only this credential-free verification job emits build diagnostics.
+        with TemporaryDirectory() as temp:
+            log = Path(temp) / "build.log"
+            with log.open("wb") as stream:
+                result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
+                                        stdout=stream, stderr=subprocess.STDOUT)
+            if result.returncode and name not in {"dotnet", "storage"}:
+                lines = log.read_text(errors="replace").splitlines()
+                patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
+                errors = [line for line in lines if re.search(patterns, line)]
+                for line in errors[:15]:
+                    if not re.search("password|secret|token|bearer|connectionstring|credential|://", line, re.I):
+                        print("check: " + line[:220], file=sys.stderr)
         report["executed"].append({"name": name, "exit": result.returncode})
         if result.returncode:
             raise InventoryError(f"{name} 验证失败")
@@ -124,8 +170,16 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     if checks.intersection({"storage", "capacity", "monitoring"}):
         execute("fixture-build", BACKEND, ["dotnet", "build", "Nexus.slnx", "--no-restore"])
     if "storage" in checks:
-        execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"])
-        if not verify_results(BACKEND / FILE / "obj/s3-results", ["ResumableTests", "VersionTests"])["ok"]:
+        report["stage"] = "storage-tool"
+        with TemporaryDirectory() as folder_name:
+            tool = storage_tool(Path(folder_name)) if os.getenv("GITHUB_ACTIONS") == "true" else os.getenv("WEED_BIN", "weed")
+            try:
+                execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"], WEED_BIN=tool,
+                        DOTNET_PROCESSOR_COUNT="2")
+            finally:
+                report["storage"] = verify_results(BACKEND / FILE / "obj/s3-results", [
+                    "ResumableTests", "VersionTests", "Request_replay_finds_the_same_session_and_its_independent_completed_result"])
+        if not report["storage"]["ok"]:
             raise InventoryError("存储专项缺少成功证据")
     if "preview" in checks:
         if not all(os.getenv(key) for key in ("NEXUS_FILE_KK", "NEXUS_FILE_SAMPLES", "NEXUS_FILE_PORT")):
@@ -182,7 +236,8 @@ def main() -> int:
             plan = analyze(ROOT, projects, "pr" if event == "pull_request" and not merged else "push", base)
             if plan["baselines"] and not plan["full"]:
                 report["base"] = plan["baselines"][0]
-            checks = checks_for(set(plan["verify"]), merged)
+            staging_pr = event == "pull_request" and payload["pull_request"]["base"]["ref"] == "staging"
+            checks = checks_for(set(plan["verify"]), staging_pr)
         else:
             checks = ALL_CHECKS
         report["expected"] = sorted(checks)

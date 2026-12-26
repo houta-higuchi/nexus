@@ -59,11 +59,18 @@ python3 -m unittest discover -s deploy/tests -v
 
 ## GitHub 合并与交付
 
-[工作流](../.github/workflows/ci.yml)保留开发分支和 PR 的只读检查。PR 合并到 `staging` 后按合并结果 SHA 重新验证。直接推送到 staging、仅关闭 PR、合并到 main、定时和手动验证都不交付。纯说明文档变更仅检查文档。其他合并验证三站、.NET、浏览器、部署工具与受影响专项。未通过时保留失败报告，不上传候选包。
+[工作流](../.github/workflows/ci.yml)保留开发分支和 PR 的只读检查。PR 合并到 `staging` 后按合并结果 SHA 重新验证。直接推送到 staging、仅关闭 PR、合并到 main、定时和手动验证都不交付。纯说明文档变更仅检查文档。其他合并验证三站、.NET、浏览器、部署工具与受影响专项。未通过时保留失败报告，不上传候选包。查看 verification 制品的 report.json，trx.failures 列出失败方法、异常类别与源码行号。失败时 trx.browserErrors 汇总浏览器网络码，包含测试中的预期拒绝场景。公开报告不保留原始 TRX、参数值或异常正文。
 
-在 GitHub Actions 对应运行的 Artifacts 中下载 `staging-<合并 SHA>-<运行 ID>-<尝试次数>`。保留七天，解压后使用 `sha256sum --check SHA256SUMS` 核对压缩包。commit 记录源码提交，built.json 记录九项制品摘要，delivery.tar.gz 包含三站静态包和六种 Linux 镜像。公开制品不得包含私有接入表和部署密钥。校验和用于传输核对，激活仍需独立验签。当前工作流交付到 GitHub Actions，未授权其直接修改服务器。
+在 GitHub Actions 对应运行的 Artifacts 中下载 `staging-<合并 SHA>-<运行 ID>-<尝试次数>`。保留七天，解压后使用 `sha256sum --check SHA256SUMS` 核对压缩包。commit 记录源码提交，built.json 记录九项制品摘要，delivery.tar.gz 包含三站静态包和六种 Linux 镜像。公开制品不得包含私有接入表和部署密钥。校验和用于传输核对，激活仍需独立验签。发布作业通过 staging 环境取得专用密钥。只接受合并后的实际提交，使用独立运行器下载同一次运行的制品、核对分支头后签名，向 B 的固定 SSH 入口提交。执行端无服务器管理权限。开发分支、未合并 PR 和手动验证都不能调用发布作业。
 
-CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
+### staging 部署与排障
+
+- 仓库环境 staging 仅允许同名分支。环境密钥包括 NEXUS_HOST、NEXUS_PORT、NEXUS_HOST_KEY、NEXUS_DEPLOY_KEY、NEXUS_SIGNING_KEY。保留主机指纹校验，不使用安装或日常运维身份。不要在日志中输出密钥或接入信息。
+- B 使用[固定命令](staging_gate.py)限制已登记的本地出口和 GitHub Actions 地址段。仅允许 status 和 publish，不允许转发或执行任意命令。初次安装在受信工作站设置 NEXUS_ACCESS_ROOT 后运行 `python3 -B deploy/staging_setup.py`。入口代码和来源按安装时版本固定，后续变更需单独复核。云主机不直接执行仓库中提交的宿主机脚本。
+- [接收服务](staging.py)使用本地套接字和发布锁，校验签名、分支、制品和两库迁移记录。只更换应用镜像和站点文件，不自动迁移数据库。它检查七个容器镜像、三个首页、授权边界和 File 健康接口，失败时尝试恢复旧版应用配置并复查。原配置留在服务器受限目录，不写入 Actions。自动更新期间单副本可能短暂不可用。
+- 排查时核对 GitHub Actions 的 verify 和 deploy 步骤及环境记录。使用安装权限可在 B 查看 nexus-staging.socket 和 nexus-staging@ 实例状态。先核对当前分支、迁移记录和活动版本再决定重试。已导入的同一提交不允许替换归档。网络故障或切换失败后只重试原运行的 deploy 作业以复用原制品，重新构建可能产生不同的压缩包摘要。仅当后续提交全为文档变更且比较结果完整时，允许前一个已经验证的代码版本继续交付。服务返回与本次提交一致的 active 回执并二次查询通过，才算完成服务器发布。
+
+CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。上传响应契约与对应单元测试改动验证三站、.NET、浏览器、磁盘及 S3 重放。上传实现、数据库与存储实现的改动继续要求容量和预览专项。托管验证机执行检查时临时将新接口的 IPv6 addr_gen_mode 设为 1，减少容器启动时 Chrome 遇到的链路本地地址变化。退出后恢复原设置。托管 Linux 存储检查在临时目录下载 SeaweedFS 4.59，核对固定摘要后启动回环实例。本地仍可通过 WEED_BIN 指定。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
 ## 可选的 SSH 预检排障
 
