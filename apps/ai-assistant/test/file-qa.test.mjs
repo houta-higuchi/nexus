@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+
+// 仅回归浏览器对公开 HTTP 契约的处理。真实身份和资源授权由 FileAnswerBrowserTests 验证。
+const conversationId = crypto.randomUUID();
+const conversation = '/api/ai/file-qa/conversations/' + conversationId;
+const source = { fileId: crypto.randomUUID(), versionId: crypto.randomUUID() };
+const scope = { mode: 'selectedOnly', files: [source] };
+const manual = { ...source, fileName: 'sample.txt', version: 3, type: 'text/plain' };
+
+async function open(t, view) {
+  const server = await createServer({ server: { port: 0 } });
+  await server.listen();
+  t.after(() => server.close());
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  page.setDefaultTimeout(15000);
+  await page.route('**/bff/user', route => route.fulfill({ json: { username: '林舟' } }));
+  await page.route('**' + conversation, route => route.fulfill({
+    headers: view.actions ? { 'X-Nexus-Actions': view.actions } : {},
+    json: {
+      conversationId, assistantId: 'manual', temporary: false, mode: 'selectedOnly',
+      launchFiles: view.launchFiles ?? [manual], turns: view.turns ?? [],
+    },
+  }));
+  await page.goto(server.resolvedUrls.local[0] + '?fileConversation=' + conversationId);
+  await page.getByRole('region', { name: '仅选中资料' }).getByText('sample.txt · V3').waitFor();
+  return page;
+}
+
+test('文件会话只有取得提问许可才显示输入框，不能切换模型或技能', async t => {
+  const view = { actions: 'FileQa.Evidence, FileQa.Ask' };
+  const page = await open(t, view);
+  const input = page.getByLabel('输入问题');
+  assert.ok(await input.isVisible());
+  assert.equal(await page.getByLabel(/模型模式|本轮技能|个人记忆/).count(), 0);
+  view.actions = undefined;
+  await page.reload();
+  await page.getByText('sample.txt · V3').waitFor();
+  assert.equal(await input.count(), 0);
+});
+
+const answer = { runId: crypto.randomUUID(), inputMessageId: crypto.randomUUID() };
+const run = '/api/ai/file-qa/runs/' + answer.runId;
+const text = 'E001 的温度上限是多少？';
+const evidenceId = crypto.randomUUID();
+const fact = { text: 'E001 的温度上限是 75℃。', kind: 'fact', evidenceIds: [evidenceId],
+  citations: [{ evidenceId, number: 1 }] };
+const snapshot = { ...answer, state: 'Completed', sequence: '2', segments: [fact], outputMessageId: crypto.randomUUID() };
+
+test('文件提问按原序提交同一文件的两版，按执行回放并在事实旁显示同版原始行号', async t => {
+  const older = { fileId: source.fileId, versionId: crypto.randomUUID() };
+  const page = await open(t, {
+    actions: 'FileQa.Ask,FileQa.Evidence',
+    launchFiles: [{ ...manual, ...older, version: 2 }, manual],
+  });
+  await page.route('**' + conversation + '/messages', route => route.fulfill({ status: 202, json: answer }));
+  await page.route('**' + run + '/events', route => route.fulfill({
+    contentType: 'text/event-stream',
+    body: 'id: 1\nevent: answer\ndata: ' + JSON.stringify({ state: 'Running', segment: fact }) +
+      '\n\nid: 2\nevent: terminal\ndata: ' + JSON.stringify({ state: 'Completed', outputMessageId: snapshot.outputMessageId }) + '\n\n',
+  }));
+  await page.route('**' + run, route => route.fulfill({ json: snapshot }));
+  await page.route('**' + run + '/evidence/' + evidenceId, route => route.fulfill({
+    json: { source, evidenceId, locator: { kind: 'lines', first: 4, last: 4 } },
+  }));
+  const input = page.getByLabel('输入问题');
+  await input.fill(text);
+  const [ask, replay, read] = await Promise.all([
+    page.waitForRequest('**' + conversation + '/messages'), page.waitForRequest('**' + run + '/events'),
+    page.waitForRequest('**' + run), input.press('Enter'),
+  ]);
+  const { requestId, ...body } = ask.postDataJSON();
+  assert.ok(requestId);
+  assert.deepEqual(body, { intent: 'ask', scope: { mode: 'selectedOnly', files: [older, source] }, text });
+  assert.equal(ask.headers()['x-nexus-csrf'], '1');
+  assert.equal(replay.headers()['last-event-id'], '0');
+  assert.equal(read.method(), 'GET');
+  const article = page.getByRole('article');
+  await article.getByText('sample.txt · V3 · 第 4 行').waitFor();
+  assert.equal(await article.getByText(/75℃/).count(), 1);
+  assert.equal(await article.getByRole('button', { name: /核验引用|预览|下载/ }).count(), 0);
+});
+
+test('刷新后追问沿用原版，编辑追问保留原父消息，撤权后隐藏已有回答', async t => {
+  const followUp = { ...snapshot, runId: crypto.randomUUID(), inputMessageId: crypto.randomUUID(),
+    outputMessageId: crypto.randomUUID(), parentMessageId: snapshot.outputMessageId, scope,
+    text: '事故原因呢？', segments: [{ kind: 'gap', text: '证据不足。', evidenceIds: [] }] };
+  const page = await open(t, { actions: 'FileQa.Ask', turns: [{ ...snapshot, text, scope }, followUp] });
+  const article = page.getByRole('article');
+  assert.match(await page.locator('body').innerText(), /75℃/);
+  await article.getByText(/证据不足/).waitFor();
+  assert.equal(await article.getByRole('button', { name: /核验引用/ }).count(), 0);
+  const input = page.getByLabel('输入问题');
+  async function submit(status, question, branch) {
+    await page.route('**' + conversation + '/messages', route => route.fulfill({ status }), { times: 1 });
+    await input.fill(question);
+    const [ask] = await Promise.all([page.waitForRequest('**' + conversation + '/messages'), input.press('Enter')]);
+    const { requestId, ...body } = ask.postDataJSON();
+    assert.ok(requestId);
+    assert.deepEqual(body, { intent: 'ask', scope, text: question, ...branch });
+  }
+  await submit(409, '有现场记录吗？', { parentMessageId: followUp.outputMessageId });
+  await page.getByRole('alert').waitFor();
+  await article.getByRole('button', { name: '编辑提问' }).last().click();
+  assert.equal(await input.inputValue(), followUp.text);
+  await submit(403, 'E002 呢？', { editMessageId: followUp.inputMessageId, parentMessageId: snapshot.outputMessageId });
+  await page.getByRole('alert').filter({ hasText: '重新选择' }).waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /75℃|sample\.txt|事故原因/);
+  assert.equal(await input.count(), 0);
+});

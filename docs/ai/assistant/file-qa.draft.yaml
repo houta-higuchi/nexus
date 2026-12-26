@@ -83,6 +83,10 @@ paths:
       responses:
         '200':
           description: 本次获准结果
+          headers:
+            X-Nexus-Actions:
+              description: 以逗号分隔的当前可用操作提示。缺省不显示，调用仍须重新核验。
+              schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Conversation' }

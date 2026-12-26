@@ -31,9 +31,10 @@ type Segment = {
 export type Turn = {
   skills?: Skill[];
   runId: string; inputMessageId: string; parentMessageId?: string; outputMessageId?: string;
-  model: Model; scope: Scope; text: string; state: Task['state']; stage?: Task['stage']; reason?: Task['reason']; retryable?: boolean; additions?: string[];
+  model?: Model; scope: Scope; text: string; state: Task['state']; stage?: Task['stage']; reason?: Task['reason']; retryable?: boolean; additions?: string[];
   sequence: string; segments: Segment[];
 };
+export type RunSnapshot = Pick<Turn, 'runId' | 'inputMessageId' | 'outputMessageId' | 'state' | 'sequence' | 'segments' | 'stage' | 'reason'>;
 export type LaunchFile = { version?: number; fileId: string; versionId: string; title: string };
 export type Conversation = { launchFiles?: LaunchFile[]; conversationId: string; assistantId: string; temporary: boolean; queued: number; rejected: number; turns: Turn[] };
 
@@ -64,6 +65,17 @@ export async function request<T>(path: string, body?: object): Promise<T> {
   return (await call(path, body)).json();
 }
 
+export async function readFileConversation(id: string) {
+  const response = await call('/api/ai/file-qa/conversations/' + encodeURIComponent(id));
+  const actions = response.headers.get('X-Nexus-Actions')?.split(',').map(action => action.trim()) ?? [];
+  const view: {
+    conversationId: string; assistantId: string; temporary: boolean; mode: 'selectedOnly';
+    turns: (RunSnapshot & Pick<Turn, 'text' | 'scope' | 'parentMessageId'>)[];
+    launchFiles: { fileId: string; versionId: string; version: number; fileName: string }[];
+  } = await response.json();
+  return { view, actions };
+}
+
 export async function manageConversation(id: string, patch?: { title?: string; archived?: boolean; pinned?: boolean }) {
   const path = '/api/ai/conversations/' + encodeURIComponent(id);
   if (patch) await call(path + '/changes', { requestId: crypto.randomUUID(), ...patch });
@@ -79,10 +91,11 @@ export async function signOut() {
 }
 
 // 浏览器原生 EventSource 无法在新订阅时指定快照水位。服务端每帧只发送一行 JSON。
-export function observe(turn: Turn, changed: () => void, disconnected: (error?: unknown) => void) {
+export function observe(turn: Turn, changed: () => void, disconnected: (error?: unknown) => void,
+  api: '/api/ai' | '/api/ai/file-qa' = '/api/ai') {
   const controller = new AbortController();
   async function listen() {
-    const response = await fetch('/api/ai/runs/' + encodeURIComponent(turn.runId) + '/events', {
+    const response = await fetch(api + '/runs/' + encodeURIComponent(turn.runId) + '/events', {
       signal: controller.signal,
       headers: { Accept: 'text/event-stream', 'Last-Event-ID': turn.sequence },
     });

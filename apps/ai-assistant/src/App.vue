@@ -5,10 +5,11 @@ import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
 import ConversationLibrary from './ConversationLibrary.vue';
 import TaskList from './TaskList.vue';
+import FileLocation from './FileLocation.vue';
 import CitationButton from './CitationButton.vue';
 import RunControls from './RunControls.vue';
 import { useBranches } from './branches';
-import { progress, HttpError, observe, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type Scope, type Turn } from './api';
+import { progress, HttpError, observe, readFileConversation, request, signOut, type Assistant, type Conversation, type LaunchFile, type Model, type RunSnapshot, type Scope, type Turn } from './api';
 
 const username = ref('');
 const demo = ref(false);
@@ -41,6 +42,9 @@ const scopeChoice = computed<Scope | 'all' | 'custom'>({
 const launchFiles = ref<LaunchFile[]>();
 const blocked = ref(false);
 const fileChat = ref(false);
+const api = computed(() => fileChat.value ? '/api/ai/file-qa' : '/api/ai');
+const fileActions = ref<string[]>([]);
+const canAsk = computed(() => fileChat.value ? fileActions.value.includes('FileQa.Ask') : !!assistant.value);
 const pinned = computed<Scope | undefined>(() => launchFiles.value && ({
   mode: 'selectedOnly',
   files: launchFiles.value.map(({ fileId, versionId }) => ({ fileId, versionId })),
@@ -120,6 +124,15 @@ function refresh(delay = 0) {
   let closed = false;
   const timer = setTimeout(async () => {
     try {
+      if (fileChat.value && current.value) {
+        const turn = current.value;
+        const snapshot = await request<RunSnapshot>(api.value + '/runs/' + encodeURIComponent(turn.runId));
+        if (closed) return;
+        if (snapshot.runId !== turn.runId || snapshot.inputMessageId !== turn.inputMessageId) return reselect();
+        Object.assign(turn, snapshot);
+        watchTurn();
+        return;
+      }
       const view = await request<Conversation>('/api/ai/conversations/' + encodeURIComponent(id));
       if (closed) return;
       connection.value = '';
@@ -134,6 +147,7 @@ function refresh(delay = 0) {
       watchTurn(view.queued);
     } catch (reason) {
       if (closed) return;
+      if (fileChat.value) return reselect();
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) {
         connection.value = '';
         fail(reason);
@@ -156,7 +170,7 @@ function watchTurn(queued = 0) {
     }, reason => {
       if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) commandError(reason);
       else refresh(250);
-    });
+    }, api.value);
   } else if (waiting.value) {
     refresh(1000);
   } else if (queued) {
@@ -178,7 +192,7 @@ function selectBranch(turn?: Turn) {
 function edit(turn: Turn) {
   editing.value = turn;
   question.value = turn.text;
-  model.value = turn.model;
+  model.value = turn.model ?? 'auto';
   scope.value = turn.scope;
   input.value?.focus();
 }
@@ -233,21 +247,21 @@ async function load() {
         id = created.conversationId;
       }
       if (!id || !/^[a-f0-9-]{36}$/.test(id)) return reselect();
-      const view = await request<{
-        conversationId: string; assistantId: string; temporary: boolean; mode: 'selectedOnly';
-        launchFiles: { fileId: string; versionId: string; version: number; fileName: string }[];
-      }>('/api/ai/file-qa/conversations/' + encodeURIComponent(id));
+      const { view, actions } = await readFileConversation(id);
       if (view.conversationId !== id || view.mode !== 'selectedOnly' || !Array.isArray(view.launchFiles) ||
         view.launchFiles.length < 1 || view.launchFiles.length > 10 ||
         new Set(view.launchFiles.map(f => f.fileId + '/' + f.versionId)).size !== view.launchFiles.length ||
         !view.launchFiles.every(f => f.fileName && f.fileId && f.versionId && Number.isInteger(f.version) && f.version > 0))
         return reselect();
       history.replaceState(null, '', '?fileConversation=' + id);
+      fileActions.value = actions;
       launchFiles.value = view.launchFiles.map(f => ({ ...f, title: f.fileName }));
       conversationId.value = id;
       assistantId.value = view.assistantId;
       temporary.value = view.temporary;
-      busy.value = false;
+      turns.value = view.turns;
+      selectBranch(branchFor(params.get('branch')) ?? leaves.value.at(-1));
+      watchTurn();
       return;
     }
     assistants.value = await request('/api/ai/assistants');
@@ -314,7 +328,7 @@ async function submit(data: object) {
   const key = JSON.stringify(data);
   if (pending?.key !== key) pending = { key, id: crypto.randomUUID() };
   const result = await request<Pick<Turn, 'runId' | 'inputMessageId'>>(
-    '/api/ai/conversations/' + encodeURIComponent(conversationId.value) + '/messages',
+    api.value + '/conversations/' + encodeURIComponent(conversationId.value) + '/messages',
     { requestId: pending.id, ...data },
   );
   pending = undefined;
@@ -352,16 +366,21 @@ async function derive(turn: Turn, intent: 'regenerate' | 'reanalyze') {
 
 async function send() {
   const text = question.value.trim();
-  if (!text || emptyScope.value || !assistant.value || busy.value || blocked.value) return;
+  if (!text || emptyScope.value || !canAsk.value || busy.value || blocked.value) return;
   busy.value = true;
   error.value = '';
   try {
-    await ensureConversation();
+    if (fileChat.value) {
+      if (!conversationId.value || !pinned.value) return reselect();
+    } else await ensureConversation();
     const parentMessageId = editing.value ? editing.value.parentMessageId :
       visible.value.findLast(turn => turn.state === 'Completed')?.outputMessageId;
     const data = {
-      text, model: model.value, parentMessageId, editMessageId: editing.value?.inputMessageId,
-      skill: !pinned.value && scope.value.mode === 'auto' && skill.value || undefined,
+      text, parentMessageId, editMessageId: editing.value?.inputMessageId,
+      ...(!fileChat.value && {
+        model: model.value,
+        skill: !pinned.value && scope.value.mode === 'auto' && skill.value || undefined,
+      }),
       intent: 'ask', scope: pinned.value ?? scope.value,
     };
     const ref = await submit(data);
@@ -464,13 +483,22 @@ onUnmounted(() => closeStream?.());
           <div v-for="turn in visible" :key="turn.runId" :id="'message-' + turn.runId" tabindex="-1">
             <div class="question">{{ turn.text }}</div>
             <small v-for="(text, i) in turn.additions" :key="i" class="addition">补充 · {{ text }}</small>
-            <div v-if="demo" class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
-            <strong>{{ assistant?.name }}<small>{{ label(turn.model) }}</small>
+            <div v-if="demo || (fileChat && canAsk)" class="actions"><button :disabled="busy" @click="edit(turn)">编辑提问</button></div>
+            <strong v-if="fileChat">文件问答</strong>
+            <strong v-else>{{ assistant?.name }}<small v-if="turn.model">{{ label(turn.model) }}</small>
               <small v-for="used in turn.skills" :key="used.name">{{ used.name }} · v{{ used.version }}</small></strong>
             <div class="reply" :class="{ running: turn.state === 'Running' }">
               <span v-for="(segment, index) in turn.segments" :key="index" data-segment :class="{ claim: segment.kind }">
-                <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<CitationButton
-                  v-for="citation in segment.citations" :key="citation.evidenceId" :run-id="turn.runId" :citation="citation" />
+                <small v-if="segment.kind">{{ kinds[segment.kind] }} · </small>{{ segment.text }}<template v-if="fileChat">
+                  <template v-if="turn.state === 'Completed' && launchFiles && fileActions.includes('FileQa.Evidence')">
+                    <FileLocation v-for="id in segment.evidenceIds" :key="id" :run-id="turn.runId"
+                      :evidence-id="id" :files="launchFiles" @denied="reselect" />
+                  </template>
+                </template>
+                <template v-else>
+                  <CitationButton v-for="citation in segment.citations" :key="citation.evidenceId"
+                    :run-id="turn.runId" :citation="citation" />
+                </template>
               </span>
             </div>
             <template v-if="demo && turn.state === 'Completed' && turn.outputMessageId">
@@ -486,7 +514,7 @@ onUnmounted(() => closeStream?.());
         </article>
         <div v-else-if="fileChat && !blocked && !busy" class="welcome">
           <h1>已确认所选资料</h1>
-          <p>此会话仅使用下方版本，提问功能尚未开放。</p>
+          <p>{{ canAsk ? '请根据下方选定的版本提问。' : '此会话仅使用下方版本，提问功能尚未开放。' }}</p>
         </div>
         <div v-else-if="!blocked && !fileChat" class="welcome">
           <svg viewBox="0 0 158 88" width="158" aria-hidden="true" fill="none">
@@ -522,10 +550,10 @@ onUnmounted(() => closeStream?.());
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
-        <div v-if="!blocked && !fileChat" class="composer">
+        <div v-if="!blocked && (!fileChat || canAsk)" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
-          <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !assistant || !question.trim()">↑</button>
+          <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !canAsk || !question.trim()">↑</button>
         </div>
         <p>合成模型演示 · 请勿输入真实资料 · <PrivateAttachments /></p>
       </form>

@@ -196,7 +196,9 @@ public sealed class FileQaDelegationPolicy : IFileQaDelegationPolicy, ITransient
     private async Task<JsonElement[]> OwnerAsync(Guid actor, JsonElement entry, string decisionId, CancellationToken ct)
     {
         if (entry.GetProperty("application").GetString() != "Assistant" ||
-            entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read") ||
+            entry.GetProperty("api").GetString() is not ("FileQa.Issue" or "FileQa.Redeem" or "FileQa.Read" or
+                "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or
+                "FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish") ||
             await EntryAsync(entry, "FileQa", qa, ct) is not { } api ||
             !await roles.IsActiveAsync(actor, ct)) return [];
         var grants = await scoped.SourcesAsync(actor, ct);

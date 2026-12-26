@@ -141,7 +141,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
             ? Path.Combine(AppContext.BaseDirectory, "TestData", "assistant-history.json")
             : Path.Combine(root, "docs", "ai", "assistant", application + ".json");
         var manifest = JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(manifestPath));
-        if (files) manifest = Enabled(manifest, "0", "FileQa.Read", "FileQa.Redeem", "FileQa.Issue");
+        if (files) manifest = Enabled(manifest, "0", ["FileQa.Read", "FileQa.Redeem", "FileQa.Issue", .. AnswerEntries]);
         var catalog = $"applications/{application}/modules/{module}/manifest";
         (await publisher.PutAsJsonAsync("authorization/v1/" + catalog, manifest)).EnsureSuccessStatusCode();
         var active = await AdminAsync(catalog);
@@ -339,6 +339,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         await using var browser = site;
         if (fileEnvironment != null) await fileEnvironment.DisposeAsync();
         storage?.Delete(true);
+        modelDirectory?.Delete(true);
         await using var app = gateway;
         using var process = node;
         if (process is { HasExited: false })

@@ -78,3 +78,17 @@ for api in template['apis']:
         assert api['linkedFeatures'] == api['requiredFeatures'] == 'Assistant.' + api['code']
         assert api['uses'][0]['contributingFeatures'] == [api['linkedFeatures']]
 assert not any(a['code'].startswith('FileQa.') for a in personal['apis'])
+
+check('ai/assistant/file-qa.json', {
+    'FileQa.Ask': ('POST', '/api/ai/file-qa/conversations/{conversationId}/messages', 'ask'),
+    'FileQa.RunRead': ('GET', '/api/ai/file-qa/runs/{runId}', 'snapshot'),
+    'FileQa.Events': ('GET', '/api/ai/file-qa/runs/{runId}/events', 'replay'),
+    'FileQa.Evidence': ('GET', '/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}', 'evidence')
+})
+entries = {a['code']: a for a in template['apis']}
+assert entries['FileQa.Ask']['routes'][0]['selector'] == dict(source='json', name='intent', value='ask', maxBytes=65536)
+for name in ['Parse', 'Retrieve', 'Tool', 'Model', 'Publish']:
+    api = entries['FileQa.' + name]
+    assert not api['enabled'] and api['entryKind'] == 'internal' and not api['routes']
+    assert api['linkedFeatures'] == api['code'] == api['uses'][0]['purpose']
+    assert api['subjects'] == ['user'] and api['mode'] == 'feature'

@@ -41,6 +41,26 @@ internal sealed partial class AiBrowserFixture
 
     public Task StartLaunchAsync() => StartAsync();
 
+    private DirectoryInfo? modelDirectory;
+
+    private string[] AnswerEntries => modelDirectory == null ? [] :
+        ["FileQa.Ask", "FileQa.RunRead", "FileQa.Events", "FileQa.Evidence", "FileQa.Parse", "FileQa.Retrieve",
+            "FileQa.Tool", "FileQa.Model", "FileQa.Publish"];
+
+    private string[] FileEntries => modelDirectory == null ? ["FileRead.Metadata"] :
+        ["FileRead.Metadata", "FileRead.Content", "FileRead.Check"];
+
+    public Task StartAnswerAsync()
+    {
+        modelDirectory = Directory.CreateTempSubdirectory("file-answer-");
+        return StartAsync();
+    }
+
+    public string ModelInput => System.IO.File.ReadAllText(Path.Combine(modelDirectory!.FullName, "input"));
+
+    public void InjectModelFault(string value) =>
+        System.IO.File.WriteAllText(Path.Combine(modelDirectory!.FullName, "fault"), value);
+
     private void PrepareFileGateway()
     {
         var settings = site.Settings;
@@ -131,6 +151,12 @@ internal sealed partial class AiBrowserFixture
         });
     }
 
+    private string[] AssistantFeatures => ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem",
+        "Assistant.FileQa.Read", .. AnswerEntries.Select(code =>
+            code is "FileQa.Ask" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" ? "Assistant." + code : code)];
+
+    public Task RevokeAskAsync() => PermitAsync(member, "Assistant", AssistantFeatures.Except(["Assistant.FileQa.Ask"]).ToArray());
+
     public Task RevokeLaunchAsync() => PermitAsync(onlineRole, "File", [], true);
 
     private async Task<object> PrepareLaunchAsync(Guid owner)
@@ -142,17 +168,18 @@ internal sealed partial class AiBrowserFixture
         await PublishAsync("FileCutover", "r1", null);
         await PublishAsync("VersionGrants", "r2", "version-grants", "File.Eligibility.Qa");
         await PublishAsync("FileGrants", "r3", "file-grants", "File.VersionGrant.GrantAll", "File.VersionGrant.GrantService");
-        await PublishAsync("FileRead", "r4", "file-read", "FileRead.Metadata");
+        await PublishAsync("FileRead", "r4", "file-read", FileEntries);
         await PublishAsync("FileSelection", "r5", "file-selection", "File.Qa.Current", "File.Qa.Versions", "File.Qa.Launch");
-        await PermitAsync(owner, "File", ["Workbench", "SelectCurrent", "SelectVersions", "LaunchAssistant", "VersionQa", "QaMetadata"]);
-        await PermitAsync(owner, "Assistant", ["FileQa.DelegateQa", "Assistant.FileQa.Issue", "Assistant.FileQa.Redeem", "Assistant.FileQa.Read"]);
+        string[] read = modelDirectory == null ? ["QaMetadata"] : ["QaMetadata", "QaCheck", "QaContent"];
+        await PermitAsync(owner, "File", ["Workbench", "SelectCurrent", "SelectVersions", "LaunchAssistant", "VersionQa", .. read]);
+        await PermitAsync(owner, "Assistant", AssistantFeatures);
         manager = await RoleAsync("Publisher", "File.Access");
         await PermitAsync(manager, "File", ["Workbench", "Upload", "GrantWhole", "GrantCaller"]);
         await AdminAsync("users", "POST", new { userName = "editor", name = "editor", password = site.Password });
         var editor = (await AdminAsync("users?userName=editor")).GetProperty("items")[0].GetProperty("id");
         await AdminAsync($"users/{editor}/roles", "PUT", new { roles = new[] { "Publisher" } });
         onlineRole = await RoleAsync("Online", "File.Access");
-        await PermitAsync(onlineRole, "File", ["QaMetadata"], true);
+        await PermitAsync(onlineRole, "File", read, true);
         var callerRole = await RoleAsync("Launch", "Assistant.Access");
         await PermitAsync(callerRole, "Assistant", ["Assistant.FileQa.Issue"], true);
         async Task<string> MachineAsync(string clientId, string app, Guid role)
@@ -190,6 +217,8 @@ internal sealed partial class AiBrowserFixture
             settings[path + "Operations:0"] = operation;
         }
         Bind("online", onlineRole, "FileRead.Metadata");
+        for (var i = 1; i < FileEntries.Length; i++)
+            settings[$"Authorization:FileQa:Bindings:online:Operations:{i}"] = FileEntries[i];
         Bind("launch", callerRole, "FileQa.Issue");
         settings["Authorization:FileQa:Bindings:launch:AssistantId"] = "manual";
         file[prefix + "Authority"] = settings["IAM:Api"];
@@ -208,7 +237,8 @@ internal sealed partial class AiBrowserFixture
         file[prefix + "Launch:AssistantId"] = "manual";
         return new
         {
-            site = Executor("assistant-site", "site", "Assistant", "FileQa.Redeem", "FileQa.Read"),
+            site = Executor("assistant-site", "site", "Assistant", ["FileQa.Redeem", "FileQa.Read", .. AnswerEntries]),
+            modelDirectory = modelDirectory?.FullName,
             target = Executor("launch-target", "target", "Assistant"), caller = "launch", callerRole,
             fileRevision = FileRevision, file = settings["File:Api"],
             online = new { credential = Executor("online-issue", "issue", "Assistant"), clientId = "online", secret = onlineSecret }
@@ -290,7 +320,7 @@ internal sealed partial class AiBrowserFixture
             var response = await page.EvaluateAsync<JsonElement>("""
                 async n => {
                     const body = new FormData();
-                    body.append('file', new File(['manual ' + n], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
+                    body.append('file', new File(['内部手册 '+ n +'\r\nE002 上限为 85℃。\r\n\r\nE001 上限为 ' + (n === 3 ? 75 : 65) + '℃。'], n <= 4 ? 'sample.txt' : 'guide-' + n + '.txt', {type:'text/plain'}));
                     body.append('metadata', '{}');
                     const result = await fetch('/api/file/files', {
                         method:'POST', headers:{'X-Nexus-CSRF':'1'}, body
