@@ -49,7 +49,7 @@ public sealed class ProjectMembershipTests
         }
         var allowed = Option("projectId", first);
         (await SaveAsync(admin, 0, allowed)).EnsureSuccessStatusCode();
-        var policy = (await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/delegations/policies"))![0].GetProperty("id").GetGuid();
+        var policy = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/delegations/policies")).GetProperty("items")[0].GetProperty("id").GetGuid();
         var role = Guid.Parse(path.Split('/')[4]);
         var password = "A!" + Guid.NewGuid();
         (await admin.PostAsJsonAsync("/api/iam/users", new { userName = "planner", name = "计划员", password })).EnsureSuccessStatusCode();

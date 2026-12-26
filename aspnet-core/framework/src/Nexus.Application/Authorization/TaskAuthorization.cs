@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -76,21 +75,14 @@ public sealed class TaskAuthorization
     {
         if (taskId == Guid.Empty || string.IsNullOrWhiteSpace(proof))
             throw new HttpRequestException("Task identity required.", null, HttpStatusCode.Unauthorized);
-        if (authority.BaseAddress is not { Scheme: "https", UserInfo: "" } || credential.Length < 32)
-            throw Unavailable();
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/authorization/v1/decisions");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        using var request = DecisionRequest.Create(authority, credential, proof);
         request.Headers.Add("X-Nexus-Task-Id", taskId.ToString("D"));
-        request.Headers.Add("X-Nexus-Subject-Proof", proof);
         request.Content = JsonContent.Create(new
         {
             schemaVersion = "1.0", application, api, operation, revision, stage, mode, capabilities = Array.Empty<string>()
         });
         using var response = await authority.SendAsync(request, ct);
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Conflict)
-            throw new HttpRequestException("Task denied.", null, response.StatusCode);
-        if (response.StatusCode != HttpStatusCode.OK) throw Unavailable();
+        DecisionRequest.RequireSuccess(response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         if (body.GetProperty("schemaVersion").GetString() != "1.0" || body.GetProperty("stage").GetString() != stage ||
             body.GetProperty("api").GetString() != api || body.GetProperty("operation").GetString() != operation ||

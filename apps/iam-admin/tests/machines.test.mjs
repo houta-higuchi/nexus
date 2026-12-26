@@ -14,7 +14,7 @@ test('机器身份按主体限制角色，创建一次展示密钥，停用清�
     id: '1', username: 'Admin', realName: 'Admin', roles: [], permissions: ['IAM.Access', 'IAM.Roles', 'IAM.Clients'],
   } }));
   await page.route('**/bff/activity', route => route.fulfill({ status: 204 }));
-  await page.route('**/api/iam/machines/roles?*', route => route.fulfill({ json: roles }));
+  await page.route('**/api/iam/machines/roles?*', route => route.fulfill({ json: { items: roles, total: roles.length } }));
   await page.route('**/api/iam/machines?*', route => {
     const items = writes.length ? [{ ...entry, ...writes.at(-1), id: 'machine', version: 1 }] : [];
     return route.fulfill({ json: { items, total: items.length } });
@@ -60,14 +60,14 @@ test('工厂网关与独立设备只能从已启用的工厂中选择归属', as
     permissions: ['IAM.Access', 'IAM.Roles', 'IAM.Clients', 'IAM.Organizations'],
   } }));
   await page.route('**/bff/activity', route => route.fulfill({ status: 204 }));
-  await page.route('**/api/iam/machines/roles?*', route => route.fulfill({ json: [
+  await page.route('**/api/iam/machines/roles?*', route => route.fulfill({ json: { items: [
     { id: 'report', name: '检测上报', machineSubjects: ['factoryGateway', 'device'] },
-  ] }));
-  await page.route('**/api/iam/organizations?*', route => route.fulfill({ json: [
+  ], total: 1 } }));
+  await page.route('**/api/iam/organizations?*', route => route.fulfill({ json: { items: [
     { id: 'first', name: '一厂', kind: '工厂', enabled: true },
     { id: 'second', name: '已停用工厂', kind: '工厂', enabled: false },
     { id: 'office', name: '办公室', kind: '部门', enabled: true },
-  ] }));
+  ], total: 3 } }));
   await page.route('**/api/iam/machines?*', route => route.fulfill({ json: { items: [], total: 0 } }));
   await page.route('**/api/iam/machines', route => {
     writes.push(route.request().postDataJSON());

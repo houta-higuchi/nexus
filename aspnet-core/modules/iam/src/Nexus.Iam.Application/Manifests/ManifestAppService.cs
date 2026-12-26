@@ -201,6 +201,8 @@ public class ManifestAppService : ApplicationService, IManifestAppService
         var next = current.Override(input.Codes, input.Subjects, input.Disabled, checked(active.Max(x => x.Revision) + 1),
             input.LinkedFeatures, resetSubjects: !batch);
         await delegation.RequireApiChangeAsync(current, next, input.Codes, boundary, ct);
+        if (application == "IAM" && module == IamMigration.Management)
+            await guard.RequireManagementAsync(ct, next);
         await _repository.AddAsync(next);
         await _audit.SaveAsync(new AdminSecurityLogContext
         {

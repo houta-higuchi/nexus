@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Machines;
@@ -30,10 +31,15 @@ public sealed class CreateMachineInput
         _organizationId = organizationId;
     }
 
+    [Required]
     public string Name { get { return _name; } }
+    [Required]
     public string Kind { get { return _kind; } }
+    [Required]
     public string ClientId { get { return _clientId; } }
+    [Required]
     public string Application { get { return _application; } }
+    [Required, MaxLength(100)]
     public Guid[] RoleIds { get { return _roleIds; } }
     public Guid? OrganizationId { get { return _organizationId; } }
     public bool Enabled { get { return _enabled; } }

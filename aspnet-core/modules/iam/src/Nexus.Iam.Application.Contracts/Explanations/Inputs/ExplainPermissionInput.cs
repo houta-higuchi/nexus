@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Explanations;
@@ -30,11 +31,15 @@ public sealed class ExplainPermissionInput
     }
 
     public Guid Subject { get { return _subject; } }
+    [Required]
     public string Application { get { return _application; } }
+    [Required]
     public string Api { get { return _api; } }
+    [Required]
     public string Operation { get { return _operation; } }
     public Guid? Organization { get { return _organization; } }
     public string? Resource { get { return _resource; } }
+    [MaxLength(256)]
     public string? Record { get { return _record; } }
     public string? CandidateRevision { get { return _candidateRevision; } }
     public DateTimeOffset? At { get { return _at; } }

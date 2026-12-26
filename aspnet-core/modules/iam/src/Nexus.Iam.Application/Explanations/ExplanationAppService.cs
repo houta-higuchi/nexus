@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using Nexus.Iam.Organizations;
 using System.Data;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -23,6 +25,7 @@ namespace Nexus.Iam.Explanations;
 [DisableAuditing]
 public class ExplanationAppService : ApplicationService, IExplanationAppService
 {
+    private readonly IOrganizationRepository organizations;
     private readonly RoleFeatureEditor editor;
     private readonly IDelegationRepository references;
     private readonly IScopedRoleRepository assignments;
@@ -40,8 +43,9 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
         ICurrentUser actor, ICurrentTenant tenant, DelegationAccess delegation,
         IEnumerable<IExplanationResource> resources, IUserDirectoryRepository users, IUnitOfWorkManager units,
         IdentitySecurityLogManager audit, RoleFeatureEditor editor, IDelegationRepository references,
-        IScopedRoleRepository assignments)
+        IScopedRoleRepository assignments, IOrganizationRepository organizations)
     {
+        this.organizations = organizations;
         this.editor = editor;
         this.references = references;
         this.assignments = assignments;
@@ -102,30 +106,53 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
         }, requiresNew: true);
         if (expected != null) await editor.LockAsync(input.Application, ct);
         var (state, policy, _) = await editor.PrepareAsync(input.Role, input.Application, input.Change, true, ct);
-        var affected = policy == null ? Array.Empty<Guid>() :
-            await references.PolicyRolesAsync(input.Application, policy.Scope, ct);
-        var ids = affected.Append(input.Role).Distinct().Order().ToArray();
-        var roles = new List<RoleDetailDto>();
-        foreach (var id in ids)
-            roles.Add(new RoleDetailDto(id, await assignments.RoleNameAsync(id, ct)));
-
         var boundary = await delegation.CurrentAsync(ct);
-        var all = await assignments.MembersAsync(ids, ct);
-        var members = all.OrderBy(m => m.User).ThenBy(m => m.Role).ThenBy(m => m.Organization).ThenBy(m => m.Source)
-            .Select(m => new SimulationMemberDto(m.User, m.Organization, m.Role, m.Source)).ToArray();
-        var candidate = new SimulationCandidate(state, policy, members);
-        var range = await DirectoryAsync(ct);
+        var directory = await DirectoryAsync(ct);
+        var range = directory?.Compile(preferInterpretation: true);
+        var roles = new List<RoleDetailDto>();
         var visible = new List<SimulationMemberDto>();
-        var primary = all.ToLookup(m => m.User, m => m.Primary);
-        foreach (var member in members)
+        var sampled = new List<SimulationMemberDto>();
+        var incomplete = state.MachineSubjects is { Length: > 0 };
+        const int size = 256;
+        const int limit = 1000;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (var offset = 0; ; offset += size)
         {
-            if (boundary != null && (!boundary.UserIds.Contains(member.Subject) ||
-                member.Organization is not Guid org || !boundary.OrganizationIds.Contains(org) ||
-                await references.IsPlatformAsync(member.Subject, ct))) continue;
-            if (range != null && !range(primary[member.Subject].First(), member.Subject)) continue;
-            visible.Add(member);
+            var affected = policy == null ? Array.Empty<Guid>() :
+                await references.PolicyRolesAsync(input.Application, policy.Scope, offset, size, ct);
+            var ids = affected.Where(id => id != input.Role).ToList();
+            if (offset == 0) ids.Add(input.Role);
+            if (ids.Count != 0)
+            {
+                var batch = ids.ToArray();
+                var names = await organizations.RoleNamesAsync(batch, ct);
+                var versions = (await references.FeaturesAsync(input.Application, batch, ct))
+                    .ToDictionary(r => r.RoleId, r => r.Version);
+                foreach (var id in batch)
+                {
+                    if (!names.TryGetValue(id, out var name)) throw new BusinessException(IamErrorCodes.Missing);
+                    hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(new { id, name, version = versions.GetValueOrDefault(id) }));
+                    if (roles.Count < limit) roles.Add(new RoleDetailDto(id, name));
+                    else incomplete = true;
+                }
+                for (var skip = 0; ; skip += size)
+                {
+                    var rows = await assignments.MembersAsync(batch, boundary, directory, skip, size, ct);
+                    foreach (var row in rows)
+                    {
+                        var member = new SimulationMemberDto(row.User, row.Organization, row.Role, row.Source);
+                        hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(new { member, row.Visible }));
+                        if (row.Role == input.Role && input.Samples.Any(s => s?.Subject == row.User))
+                            sampled.Add(member);
+                        if (row.Visible && visible.Count < limit) visible.Add(member);
+                        else incomplete = true;
+                    }
+                    if (rows.Count < size) break;
+                }
+            }
+            if (affected.Length < size) break;
         }
-
+        var candidate = new SimulationCandidate(state, policy, sampled.ToArray());
         var records = new List<SimulationRecordDto>();
         foreach (var sample in input.Samples)
         {
@@ -136,15 +163,10 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
             var (before, after) = await EvaluateAsync(sample, actor.GetId(), boundary, ct, candidate);
             records.Add(new SimulationRecordDto(Compare(before, after), before, after));
         }
-        var incomplete = visible.Count != members.Length || state.MachineSubjects is { Length: > 0 } ||
-            visible.Any(m => !input.Samples.Any(s => s.Subject == m.Subject &&
+        incomplete |= visible.Any(m => !input.Samples.Any(s => s.Subject == m.Subject &&
                 (s.Organization == null || m.Organization == null || s.Organization == m.Organization)));
-        var versions = (await references.FeaturesAsync(input.Application, ids, ct))
-            .OrderBy(r => r.RoleId).Select(r => new { r.RoleId, r.Version });
-        var baseline = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            tenant = tenant.Id, manager = actor.GetId(), input, versions, members, records
-        })));
+        hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(new { tenant = tenant.Id, manager = actor.GetId(), input, records }));
+        var baseline = Convert.ToHexString(hash.GetHashAndReset());
         if (expected != null)
         {
             if (expected != baseline) throw new BusinessException(IamErrorCodes.ConcurrencyConflict);
@@ -180,14 +202,13 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
             input.CandidateRevision != null || input.At != null) throw new BusinessException(IamErrorCodes.InvalidRequest);
     }
 
-    private async Task<Func<Guid, Guid, bool>?> DirectoryAsync(CancellationToken ct)
+    private async Task<Expression<Func<Guid, Guid, bool>>?> DirectoryAsync(CancellationToken ct)
     {
         var manager = actor.GetId();
         var directory = typeof(IUserAppService).GetMethod(nameof(IUserAppService.GetListAsync))!;
         var access = await decisions.DecideAsync(manager, Requirement(directory), directory, ct)
             ?? throw new AbpAuthorizationException();
-        return (access as RowGrants)?.Rows.Predicate(manager, tenant.Id, ("User", "Read", "List"))
-            .Compile(preferInterpretation: true);
+        return (access as RowGrants)?.Rows.Predicate(manager, tenant.Id, ("User", "Read", "List"));
     }
 
     private async Task<AdminDelegation?> RequireSubjectAsync(ExplainPermissionInput input,
@@ -210,7 +231,7 @@ public class ExplanationAppService : ApplicationService, IExplanationAppService
         {
             IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
         }, requiresNew: true);
-        var boundary = await RequireSubjectAsync(input, await DirectoryAsync(ct), ct);
+        var boundary = await RequireSubjectAsync(input, (await DirectoryAsync(ct))?.Compile(preferInterpretation: true), ct);
         var (result, _) = await EvaluateAsync(input, actor.GetId(), boundary, ct);
         await audit.SaveAsync(new AdminSecurityLogContext
         {

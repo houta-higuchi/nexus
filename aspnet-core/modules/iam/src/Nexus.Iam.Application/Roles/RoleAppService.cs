@@ -1,3 +1,5 @@
+using Volo.Abp.ObjectMapping;
+using Nexus.Application.Contracts.Pagination;
 using Nexus.Application.Contracts.Authorization;
 using Nexus.Iam.Manifests;
 using Nexus.Iam.Users;
@@ -5,7 +7,7 @@ using Volo.Abp;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
-using Nexus.Iam.Pagination;
+using PageLimits = Nexus.Iam.Pagination.PageLimits;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
 using Volo.Abp.Users;
@@ -21,6 +23,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     private readonly IScopedRoleRepository scoped;
     private readonly IManifestRepository manifests;
     private readonly AdministratorGuard guard;
+    private readonly IObjectMapper<NexusIamApplicationModule> mapper;
     private readonly ICurrentUser actor;
     private readonly RoleManager roles;
     private readonly IRoleRepository repository;
@@ -38,13 +41,14 @@ public class RoleAppService : ApplicationService, IRoleAppService
         RoleManager roles,
         IRoleRepository repository,
         IAdminOperationAccess authorization,
-        IdentitySecurityLogManager audit)
+        IdentitySecurityLogManager audit, IObjectMapper<NexusIamApplicationModule> mapper)
     {
         this.business = business;
         this.delegation = delegation;
         this.editor = editor;
         this.scoped = scoped;
         this.manifests = manifests;
+        this.mapper = mapper;
         this.guard = guard;
         this.actor = actor;
         this.roles = roles;
@@ -53,13 +57,13 @@ public class RoleAppService : ApplicationService, IRoleAppService
         this.audit = audit;
     }
 
-    public virtual async Task<List<RoleDetailDto>> GetAssignableAsync(int? page, CancellationToken ct)
+    public virtual async Task<PageResultDto<RoleDetailDto>> GetAssignableAsync(PageInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IRoleAppService>(ct);
         var scope = await delegation.CurrentAsync(ct);
-        var rows = await repository.ListAsync(PageLimits.Catalog(page), ct, scope?.AssignableRoleIds,
+        var (total, rows) = await repository.ListAsync(input.GetOffset(), input.PageSize, ct, scope?.AssignableRoleIds,
             businessOnly: scope != null);
-        return rows.Select(r => new RoleDetailDto(r.Id, r.Name)).ToList();
+        return new(total, rows.Select(mapper.Map<RoleGrants, RoleDetailDto>).ToList());
     }
 
     public virtual async Task<RoleDetailDto> GetAsync(Guid id, CancellationToken ct)
@@ -197,7 +201,7 @@ public class RoleAppService : ApplicationService, IRoleAppService
     private async Task<List<RoleSummaryDto>> ListAsync(int page, CancellationToken ct)
     {
         var scope = await delegation.CurrentAsync(ct);
-        return (await repository.ListAsync(page, ct, scope?.RoleIds))
+        return (await repository.ListAsync((page - 1) * PageLimits.CatalogPageSize, PageLimits.CatalogPageSize, ct, scope?.RoleIds)).Items
             .Select(r => new RoleSummaryDto(r.Id, r.Name, scope == null ? r.Permissions : r.Permissions.Where(p =>
                 scope.Applications.Contains(p.Split('.')[0])).ToArray())).ToList();
     }

@@ -47,14 +47,15 @@ public sealed class EfCoreMachineRepository : IMachineRepository, ITransientDepe
             .OrderBy(m => m.ClientId).Skip(offset).Take(size).ToListAsync(ct));
     }
 
-    public async Task<List<RoleFeatures>> ChoicesAsync(int page, int size, CancellationToken ct)
+    public async Task<(long Total, List<RoleFeatures> Items)> ChoicesAsync(int offset, int size, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        return await (from a in db.RoleFeatures.AsNoTracking()
+        var query = from a in db.RoleFeatures.AsNoTracking()
                       join role in db.Set<IdentityRole>() on a.RoleId equals role.Id
                       where a.MachineSubjects != null && a.MachineSubjects.Length > 0
                       orderby role.Name, role.Id, a.Application
-                      select a).Skip((page - 1) * size).Take(size).ToListAsync(ct);
+                      select a;
+        return (await query.LongCountAsync(ct), await query.Skip(offset).Take(size).ToListAsync(ct));
     }
 
     private static IQueryable<RoleFeatures> Eligible(IamDbContext db, string kind, Guid[] ids) =>

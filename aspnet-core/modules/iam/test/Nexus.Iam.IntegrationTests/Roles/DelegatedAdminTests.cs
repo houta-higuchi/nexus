@@ -54,7 +54,7 @@ public sealed class DelegatedAdminTests
         var outside = await FindAsync("external");
         foreach (var name in new[] { "一厂", "二厂" })
             (await admin.PostAsJsonAsync(Organizations, new { name, kind = "工厂" })).EnsureSuccessStatusCode();
-        var orgs = (await admin.GetFromJsonAsync<JsonElement[]>(Organizations))!;
+        var orgs = (await admin.GetFromJsonAsync<JsonElement>(Organizations)).GetProperty("items").EnumerateArray().ToArray();
         var first = orgs[0].GetProperty("id").GetGuid();
         var second = orgs[1].GetProperty("id").GetGuid();
         string Member(Guid user) => $"{Organizations}/members/{user}";
@@ -69,10 +69,10 @@ public sealed class DelegatedAdminTests
         var end = now.AddHours(1);
         var scope = new SetDelegationInput([worker], [first], [Role("维护")], [business], ["File"], [], now, end, 1);
         (await admin.PutAsJsonAsync(path, scope)).EnsureSuccessStatusCode();
-        var visible = Assert.Single((await manager.GetFromJsonAsync<JsonElement[]>(Organizations))!);
+        var visible = Assert.Single((await manager.GetFromJsonAsync<JsonElement>(Organizations)).GetProperty("items").EnumerateArray().ToArray());
         Assert.Equal(first, visible.GetProperty("id").GetGuid());
         Assert.Equal("维护", Assert.Single((await manager.GetFromJsonAsync<JsonElement[]>(Roles))!).GetProperty("name").GetString());
-        Assert.Equal("业务", Assert.Single((await manager.GetFromJsonAsync<JsonElement[]>(Roles + "/assignable"))!)
+        Assert.Equal("业务", Assert.Single((await manager.GetFromJsonAsync<JsonElement>(Roles + "/assignable")).GetProperty("items").EnumerateArray().ToArray())
             .GetProperty("name").GetString());
         Assert.Equal("File", Assert.Single((await manager.GetFromJsonAsync<JsonElement[]>("/api/iam/applications"))!)
             .GetProperty("code").GetString());
@@ -104,7 +104,7 @@ public sealed class DelegatedAdminTests
         Assert.Equal(1, (await admin.GetFromJsonAsync<JsonElement>(history)).GetProperty("total").GetInt32());
         (await admin.PostAsJsonAsync(Member(worker) + "/roles", new GrantScopedRoleInput(second, business,
             "二厂", 1))).EnsureSuccessStatusCode();
-        var otherId = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>(Member(worker) + "/roles"))!,
+        var otherId = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(Member(worker) + "/roles")).GetProperty("items").EnumerateArray().ToArray(),
             a => a.GetProperty("organizationId").GetGuid() == second).GetProperty("id").GetGuid();
         await DeniedAsync(manager.DeleteAsync($"{Member(worker)}/roles/{otherId}"));
         Assert.Equal(1, (await manager.GetFromJsonAsync<JsonElement>(history)).GetProperty("total").GetInt32());
@@ -144,11 +144,11 @@ public sealed class DelegatedAdminTests
                 { type = "and", children = new[] { new
                     { type = "comparison", field = "organization", @operator = "eq", binding = "assignment" } } } }
         })).EnsureSuccessStatusCode();
-        var policy = Assert.Single((await admin.GetFromJsonAsync<DelegationPolicyDto[]>("/api/iam/delegations/policies"))!);
+        var policy = Assert.Single(((await admin.GetFromJsonAsync<JsonElement>("/api/iam/delegations/policies")).GetProperty("items").Deserialize<DelegationPolicyDto[]>(JsonSerializerOptions.Web))!);
         var roles = (await admin.GetFromJsonAsync<JsonElement[]>(Roles))!;
         Guid Role(string name) => roles.Single(r => r.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
         var grants = $"{Organizations}/members/{reader}/roles";
-        var active = (await admin.GetFromJsonAsync<JsonElement[]>(grants))!;
+        var active = (await admin.GetFromJsonAsync<JsonElement>(grants)).GetProperty("items").EnumerateArray().ToArray();
         var source = active.Single(r => r.GetProperty("roleId").GetGuid() == Role("主管"));
         (await admin.DeleteAsync($"{grants}/{source.GetProperty("id").GetGuid()}")).EnsureSuccessStatusCode();
         const string products = "/api/iam/products";
@@ -191,7 +191,7 @@ public sealed class DelegatedAdminTests
         var reader = await FindAsync("reader");
         var original = await FindAsync("admin");
         (await admin.PostAsJsonAsync(Organizations, new { name = "总部", kind = "公司" })).EnsureSuccessStatusCode();
-        var org = (await admin.GetFromJsonAsync<JsonElement[]>(Organizations))![0].GetProperty("id").GetGuid();
+        var org = (await admin.GetFromJsonAsync<JsonElement>(Organizations)).GetProperty("items")[0].GetProperty("id").GetGuid();
         (await admin.PostAsJsonAsync(Roles, new { name = "值班管理", permissions = new[] { "IAM.Roles", "IAM.Users" } }))
             .EnsureSuccessStatusCode();
         var role = (await admin.GetFromJsonAsync<JsonElement[]>(Roles))!
@@ -199,7 +199,7 @@ public sealed class DelegatedAdminTests
         const string positions = Organizations + "/positions";
         (await admin.PostAsJsonAsync(positions, new { name = "值班", organizationId = org, roleIds = new[] { role } }))
             .EnsureSuccessStatusCode();
-        var post = (await admin.GetFromJsonAsync<JsonElement[]>(positions))![0].GetProperty("id").GetGuid();
+        var post = (await admin.GetFromJsonAsync<JsonElement>(positions)).GetProperty("items")[0].GetProperty("id").GetGuid();
         var member = $"{Organizations}/members/{reader}";
         (await admin.PutAsJsonAsync(member + "/transfer", new
         {

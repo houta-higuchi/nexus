@@ -9,13 +9,15 @@ public interface IUserAppService : IApplicationService
 {
     [OperationPermission(IamPermissions.Users)]
     [PermissionApi("IAM.User.List", "用户列表", "IAM.User.List")]
-    [ResourceUse("User", "Read", "List", new[] { "userName", "name", "email", "phoneNumber" }, "User.View",
-        PreviewOperations = new[] { "IAM.User.Get", "IAM.User.Update" })]
+    [ResourceUse("User", "Read", "List", new[] { "userName", "name", "email", "phoneNumber",
+        "isActive", "isLocked", "creationTime", "lastModificationTime", "lastLoginTime", "roles" }, "User.View",
+        FilterFields = new[] { "userName" }, PreviewOperations = new[] { "IAM.User.Get", "IAM.User.Update" })]
     Task<PageResultDto<UserSummaryDto>> GetListAsync(string? userName, int? page, int? pageSize, CancellationToken ct = default);
 
     [OperationPermission(IamPermissions.Users)]
     [PermissionApi("IAM.User.Get", "用户详情", "IAM.User.Get")]
-    [ResourceUse("User", "Read", "Detail", new[] { "userName", "name", "email", "phoneNumber" }, "User.View",
+    [ResourceUse("User", "Read", "Detail", new[] { "userName", "name", "email", "phoneNumber",
+        "isActive", "isLocked", "creationTime", "lastModificationTime", "lastLoginTime", "roles" }, "User.View",
         PreviewOperations = new[] { "IAM.User.Update" })]
     Task<UserSummaryDto> GetAsync(Guid id, CancellationToken ct = default);
 

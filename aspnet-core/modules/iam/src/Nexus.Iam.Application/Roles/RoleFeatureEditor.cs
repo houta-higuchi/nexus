@@ -126,6 +126,7 @@ public sealed class RoleFeatureEditor : ITransientDependency
             });
         }
         if (state.Version == 1) await repository.AddAsync(state);
+        if (application == "IAM") await guard.RequireManagementAsync(ct);
         await audit.SaveAsync(new AdminSecurityLogContext
         {
             ClientId = application, Action = "RoleFeaturesChanged",

@@ -34,6 +34,7 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
             .Select(key => key[4..]).ToHashSet(StringComparer.Ordinal);
         if (!FeatureRule.Allows(api, operation, features)) return null;
         var plans = new Dictionary<(string, string, string), Expression<Func<Guid, Guid, bool>>>();
+        var filters = new Dictionary<(string, string, string, string), Expression<Func<Guid, Guid, bool>>>();
         var projectPlans = new Dictionary<(string, string, string), Expression<Func<Guid, Guid, Guid, bool, bool>>>();
         var writes = new Dictionary<(string, string, string), string[]>();
         var fields = new Dictionary<(string, string, string), FieldPlan>();
@@ -86,12 +87,14 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
             .ToDictionary(r => r.GetProperty("code").GetString()!, r => r.GetProperty("parent").GetString()!);
         return new RowGrants(grants, new RowAuthorization(actor, tenant, operation, plans, writes,
             selected ?? context.Primary, context.Organizations, fields, previews, parents: parents, mandatory: mandatory,
-            previewFields: previewFields, projectPlans: projectPlans), describe);
+            previewFields: previewFields, projectPlans: projectPlans, filters: filters), describe);
 
         (Expression<Func<Guid, Guid, bool>> Rows, FieldPlan Fields, Expression<Func<Guid, Guid, Guid, bool, bool>>? Related) Compile(JsonElement target,
             JsonElement declared, string[] readFields, ResourceUseAttribute? mapping = null)
         {
             var ranges = new Dictionary<string, Expression<Func<Guid, Guid, Guid, bool, bool>>>();
+            var filterRanges = new Dictionary<(string Field, bool Plain), Dictionary<string,
+                Expression<Func<Guid, Guid, Guid, bool, bool>>>>();
             var needsProject = false;
             var reads = new Dictionary<string, FieldPlan>();
             var definitions = RoleFeatures.Fields(module, declared).ToArray();
@@ -105,6 +108,11 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
                 }.Where(p => p.Item2.Contains(f.Code) && RoleFeatures.Allows(declared, f.Code, p.Item1))
                     .Select(p => (f.Code, f.Classification, Permission: p.Item1))).ToArray()
                 : [];
+            foreach (var query in queries.Where(q => q.Permission == "filter"))
+            {
+                filterRanges[(query.Code, true)] = [];
+                filterRanges[(query.Code, false)] = [];
+            }
             var editable = definitions.Where(f => declared.GetProperty("action").GetString() == "Edit" &&
                 RoleFeatures.Allows(declared, f.Code, "write")).ToArray();
             foreach (var item in declared.GetProperty("contributingFeatures").EnumerateArray())
@@ -125,6 +133,16 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
                     needsProject |= condition.RequiresProject;
                 }
                 ranges.Add(feature, Range(actor, selected, feature, scope, matches, context, policies));
+                foreach (var ((field, plain), byFeature) in filterRanges)
+                {
+                    var definition = readable.Single(f => f.Code == field);
+                    var key = RoleFeatures.FieldKey(scope, field);
+                    var allowed = matches.Where(source => plain
+                        ? FieldRead.For(definition.Classification, definition.Ceiling,
+                            source.Range("IAM:" + feature, key), definition.Mask).Describe().Read == "plain"
+                        : definition.Classification == "ordinary" || source.Range("IAM:" + feature, key + "/filter") == "filter");
+                    byFeature[feature] = Range(actor, selected, feature, scope, allowed, context, policies);
+                }
                 var plan = FieldPlan.Empty;
                 foreach (var source in matches)
                 {
@@ -164,6 +182,16 @@ internal sealed class RowGrants : HashSet<string>, IAdminReadPlan
             var member = Expression.Parameter(typeof(bool), "member");
             var result = Evaluate(target.GetProperty("linkedFeatures"), features, ranges, reads, organization, owner,
                 needsProject ? project : Expression.Constant(Guid.Empty), needsProject ? member : Expression.Constant(false));
+            if (!needsProject && mapping != null)
+                foreach (var (field, _) in filterRanges.Keys.Where(k => k.Plain))
+                {
+                    // Independent grants can contribute plaintext and filter rights on the same row.
+                    Expression Allowed(bool plain) => Evaluate(target.GetProperty("linkedFeatures"), features,
+                        filterRanges[(field, plain)], reads, organization, owner,
+                        Expression.Constant(Guid.Empty), Expression.Constant(false)).Rows;
+                    filters[(mapping.Resource, mapping.Action, mapping.Purpose, field)] =
+                        Expression.Lambda<Func<Guid, Guid, bool>>(Expression.AndAlso(Allowed(true), Allowed(false)), organization, owner);
+                }
             var rows = result.Rows;
             if (requireOwnership)
             {

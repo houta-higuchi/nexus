@@ -18,6 +18,7 @@ public sealed class RowAuthorization
     private readonly string _operation;
     private readonly Dictionary<(string Resource, string Action, string Purpose), Expression<Func<Guid, Guid, bool>>> _plans;
 
+    private readonly Dictionary<(string, string, string, string), Expression<Func<Guid, Guid, bool>>> _filters;
     private readonly Dictionary<(string, string, string), HashSet<string>> _writes;
     private readonly Guid? _defaultOrganization;
     private readonly HashSet<Guid> _organizations;
@@ -34,8 +35,10 @@ public sealed class RowAuthorization
         Dictionary<string, string>? parents = null,
         Dictionary<string, Expression<Func<Guid, int, bool>>>? mandatory = null,
         Dictionary<(string, string, string, string), FieldPlan>? previewFields = null,
-        Dictionary<(string, string, string), Expression<Func<Guid, Guid, Guid, bool, bool>>>? projectPlans = null)
+        Dictionary<(string, string, string), Expression<Func<Guid, Guid, Guid, bool, bool>>>? projectPlans = null,
+        Dictionary<(string, string, string, string), Expression<Func<Guid, Guid, bool>>>? filters = null)
     {
+        _filters = filters?.ToDictionary() ?? [];
         _projectPlans = projectPlans?.ToDictionary() ?? [];
         _previewFields = previewFields?.ToDictionary() ?? [];
         _mandatory = mandatory?.ToDictionary() ?? [];
@@ -124,12 +127,17 @@ public sealed class RowAuthorization
 
     // For repositories that project organizational ownership separately from the entity.
     public Expression<Func<Guid, Guid, bool>> Predicate(Guid? actor, Guid? tenant,
-        (string Resource, string Action, string Purpose) use)
+        (string Resource, string Action, string Purpose) use, string? filterField = null)
     {
         if (_actor != actor || _tenant != tenant || _parents.ContainsKey(use.Resource) ||
             _mandatory.ContainsKey(use.Resource) || _projectPlans.ContainsKey(use) || !_plans.TryGetValue(use, out var plan))
             throw new AbpAuthorizationException();
-        return plan;
+        if (filterField == null) return plan;
+        if (!_filters.TryGetValue((use.Resource, use.Action, use.Purpose, filterField), out var filter))
+            return (_, _) => false;
+        // Both expressions are bound against the same row. Do not rebind its parameters inside a nested lambda.
+        if (!plan.Parameters.SequenceEqual(filter.Parameters)) throw new AbpAuthorizationException();
+        return Expression.Lambda<Func<Guid, Guid, bool>>(Expression.AndAlso(plan.Body, filter.Body), plan.Parameters);
     }
 
     public (string[] Masked, string[] Writable) Describe(Guid? actor, Guid? tenant,

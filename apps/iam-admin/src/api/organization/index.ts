@@ -1,4 +1,4 @@
-import { adminApi, listAll } from '#/api/admin';
+import { adminApi, listPages } from '#/api/admin';
 
 export interface Organization {
   enabled: boolean;
@@ -15,7 +15,7 @@ export interface Membership {
   version: number;
 }
 
-export const getOrganizations = () => listAll<Organization>('organizations');
+export const getOrganizations = () => listPages<Organization>('organizations');
 
 export function createOrganization({ name, kind, parentId }: Pick<Organization, 'kind' | 'name' | 'parentId'>) {
   return adminApi('organizations', 'POST', { kind, name, parentId });

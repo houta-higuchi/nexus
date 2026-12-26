@@ -32,7 +32,7 @@ async function search({ name }: { name: string }) {
     const { items } = await getUserList({ userName: name.trim(), page: 1, pageSize: 20 });
     if (id !== lookup) return;
     if (!items.length) error.value = '未找到匹配用户';
-    users.value = items.map(user => ({ label: user.name + '（' + user.userName + '）', value: user.id }));
+    users.value = items.map(user => ({ label: user.userName ? user.name + '（' + user.userName + '）' : user.name || user.id, value: user.id }));
   } catch {
     if (id === lookup) error.value = '无法检索用户，请填写用户 UUID';
   }

@@ -21,7 +21,7 @@
 
 | HTTP | 行为 |
 | --- | --- |
-| `GET /api/iam/machines/roles?page=1` | 返回按应用登记的适用角色与机器种类，每页 50 项。页面按所选种类筛选并按角色 ID 去重，提交时 IAM 再校验 |
+| `GET /api/iam/machines/roles?page=1` | 返回按应用登记的适用角色与机器种类，响应含 total 和 items，pageSize 默认 20，最大 100。页面按所选种类筛选并按角色 ID 去重，提交时 IAM 再校验 |
 | `POST /api/iam/machines` | 提交 `name`、`kind`、`application`、`clientId`、`enabled`、`roleIds`。原子创建独立主体和专用机密客户端，只在响应返回一次 `secret`，请立即写入调用方的受保护配置 |
 | `GET /api/iam/machines?page=1&pageSize=20` | 按客户端编号稳定分页，返回 `total` 和 `items`。列表带主体 `id` 和变更 `version`，不回传密钥 |
 | `PUT /api/iam/machines/{id}` | 按 `version` 替换 `roleIds` 和 `enabled`。空数组清除角色。冲突时重新读取，不可改绑客户端或改变机器种类 |

@@ -16,7 +16,7 @@ public interface IRoleRepository
     Task<bool> AllExistAsync(string[] requested, CancellationToken ct);
     Task<string[]> AccessNamesAsync(int offset, int count, CancellationToken ct);
     Task<bool> AllApplicationsExistAsync(string[] requested, CancellationToken ct);
-    Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct, Guid[]? allowed = null, bool businessOnly = false);
+    Task<(long Total, List<RoleGrants> Items)> ListAsync(int offset, int size, CancellationToken ct, Guid[]? allowed = null, bool businessOnly = false);
     Task<string[]> PermissionsAsync(Guid roleId, CancellationToken ct);
     Task<string[]> ReplaceGrantsAsync(string name, string[] desired, CancellationToken ct);
     Task<List<string>> GrantsAsync(Guid userId, string code, CancellationToken ct, bool cacheable = true);

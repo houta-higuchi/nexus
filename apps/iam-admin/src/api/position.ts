@@ -1,6 +1,6 @@
 import type { Membership } from '#/api/organization';
 
-import { adminApi, listAll } from '#/api/admin';
+import { adminApi, listPages } from '#/api/admin';
 
 export interface Position {
   enabled: boolean;
@@ -15,7 +15,7 @@ export type PositionFormValues = Pick<Position, 'name' | 'organizationId' | 'rol
 
 const path = 'organizations/positions';
 
-export const getPositions = () => listAll<Position>(path);
+export const getPositions = () => listPages<Position>(path);
 
 export function createPosition({ name, organizationId, roleIds }: PositionFormValues) {
   return adminApi(path, 'POST', { name: name.trim(), organizationId, roleIds });

@@ -24,7 +24,7 @@ export function delegationForm(data?: DelegationOptions): FormConfig {
   return {
     layout: 'vertical',
     schema: [
-      select('userIds', '可管理人员', data?.users.map(u => ({ label: u.userName, value: u.id })) ?? []),
+      select('userIds', '可管理人员', data?.users.map(u => ({ label: u.userName ?? u.name ?? u.id, value: u.id })) ?? []),
       select('organizationIds', '可管理组织', data?.organizations.map(named) ?? []),
       select('roleIds', '可维护角色', data?.roles.map(named) ?? []),
       select('assignableRoleIds', '可代授角色', data?.assignable.map(named) ?? []),

@@ -50,7 +50,7 @@ public sealed class ScopedRoleBrowserTests
         foreach (var name in new[] { "北方工厂", "南方工厂" })
             await WriteAsync("POST", "organizations", new { name, kind = "工厂" });
         var api = admin.APIRequest;
-        var nodes = (await (await api.GetAsync(site.Home + "api/iam/organizations")).JsonAsync())!.Value;
+        var nodes = (await (await api.GetAsync(site.Home + "api/iam/organizations")).JsonAsync())!.Value.GetProperty("items");
         var ids = nodes.EnumerateArray().Select(o => o.GetProperty("id").GetGuid()).ToArray();
         var users = (await (await api.GetAsync(site.Home + "api/iam/users?userName=reader")).JsonAsync())!.Value;
         var userId = users.GetProperty("items")[0].GetProperty("id").GetGuid();

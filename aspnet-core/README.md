@@ -143,11 +143,13 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 ## 组织与人员
 
+组织、岗位、当前组织角色分配、可代授角色、委派策略和机器角色列表采用统一分页契约。查询参数 `page` 从 1 开始，`pageSize` 默认 20，最大 100，不接受自定义排序。结果含授权范围内的总数 `total` 和当前页 `items`。调用方和管理端需同步升级。
+
 组织管理员需要 `IAM.Access` 和显式分配的 `IAM.Organizations`。查询和调整人员任职还需要 `IAM.Users`。沿用用户管理的会话与 CSRF 约定。先备份并用 DbMigrator 执行 `OrganizationTree` 迁移。回退迁移会删除新增组织及任职数据，先导出保存。
 
 | 方法与路径（相对 `/api/iam/organizations`） | 请求与结果 |
 | --- | --- |
-| GET | 按 id 排序，每页 50 项，page 从 1 开始。包含 id、name、kind、parentId、enabled、version。 |
+| GET | 按 id 排序。包含 id、name、kind、parentId、enabled、version。 |
 | POST | 提交 name（1 至 100 个字符）、kind（1 至 32 个字符）和可选 parentId。 |
 | PUT /{id}/parent | 提交 version 和 parentId，显式传 null 表示移至顶层。 |
 | PUT /{id}/disable | 提交 version。有效子组织和成员必须先转移。 |
@@ -162,7 +164,7 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 | 方法与路径（相对 `/api/iam/organizations`） | 请求与结果 |
 | --- | --- |
-| GET /positions | page 从 1 开始，每页 50 项。返回 id、organizationId、name、roleIds、enabled、version。 |
+| GET /positions | 返回 id、organizationId、name、roleIds、enabled、version。 |
 | POST /positions | 提交 organizationId、name（1 至 100 个字符）和 roleIds。同一组织内岗位名称唯一。 |
 | PUT /positions/{id}/roles | 提交 version 和完整 roleIds，空数组移除全部关联。禁止给本人任职的岗位增加角色。 |
 | PUT /positions/{id}/disable | 提交 version。所有成员随后失去该岗位来源，历史岗位仍可查询。 |
@@ -176,7 +178,7 @@ PUT /api/iam/users/{id}/roles 另需 IAM.Users。提供 roles（角色名数组�
 
 | 方法与路径（相对 `/api/iam/organizations/members/{userId}/roles`） | 请求与结果 |
 | --- | --- |
-| GET | 返回当前有效组织分配的 id、organizationId、roleId、reason、source、startsAt、endsAt、grantedBy、grantedAt、revokedBy、revokedAt。source 区分直接永久（Direct）和临时代理（Temporary）。page 从 1 开始，每页 50 项。 |
+| GET | 返回当前有效组织分配的 id、organizationId、roleId、reason、source、startsAt、endsAt、grantedBy、grantedAt、revokedBy、revokedAt。source 区分直接永久（Direct）和临时代理（Temporary）。 |
 | GET /history | 按授予时间倒序查询全部组织分配，含未生效、已到期和已撤销记录。结果含 total 和 items，字段同当前分配，操作者为用户 ID。page 从 1 开始，pageSize 默认 20，最大 100。 |
 | POST | 提交任职 version、organizationId、roleId 和 reason（1 至 200 字符）。临时代理还须同时提供 startsAt 和 endsAt，均为带时区的 ISO 8601 时间，最细精度为微秒。开始须早于结束，否则返回 400。二者均省略时永久有效。禁止向本人授予。系统管理员、重复永久分配、过期版本或无效任职返回 409。 |
 | DELETE /{id} | 使用分配 id 撤销该来源，保留其他组织及全局分配。 |
@@ -236,4 +238,4 @@ IAM API 宿主通过 [Nexus.BackgroundWorkers](framework/src/Nexus.BackgroundWor
 
 先设置委派范围，再授予办理操作所需的 IAM 功能。范围只收窄已有权限。未设置过委派的人员沿用原有管理权限。起止时间均为空表示长期有效，指定时间时按前闭后开区间生效。到期保留限制。撤销全部管理范围时提交六组空数组并收回管理功能。参见[管理边界](../docs/iam/authorization/domain-model.md#管理边界)与[迁移说明](modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md#管理委派)。
 
-管理端用 `GET /api/iam/roles/assignable?page=1` 获取可代授角色名称和 ID，维护角色仍通过 `GET /api/iam/roles` 查询。平台管理员用 `GET /api/iam/delegations/policies?page=1` 获取共享策略 ID、名称和所属应用。两者沿用目录分页，每页 50 条。代授要求 IAM.Users、IAM.Roles 及 IAM.Organizations，权限、目标、期限、版本通过校验后调用[组织角色](#按组织分配角色)接口。含 IAM 内置管理权限的角色不能作为受委派人员代授的业务角色。
+管理端用 `GET /api/iam/roles/assignable?page=1` 获取可代授角色名称和 ID，维护角色仍通过 `GET /api/iam/roles` 查询。平台管理员用 `GET /api/iam/delegations/policies?page=1` 获取共享策略 ID、名称和所属应用。两者使用[统一分页契约](#组织与人员)。代授要求 IAM.Users、IAM.Roles 及 IAM.Organizations，权限、目标、期限、版本通过校验后调用[组织角色](#按组织分配角色)接口。含 IAM 内置管理权限的角色不能作为受委派人员代授的业务角色。

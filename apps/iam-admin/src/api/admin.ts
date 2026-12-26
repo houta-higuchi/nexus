@@ -33,3 +33,12 @@ export async function listAll<T>(path: string): Promise<T[]> {
     if (batch.length < 50) return items;
   }
 }
+
+export async function listPages<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await adminApi<{ items: T[]; total: number }>(`${path}?page=${page}&pageSize=50`);
+    items.push(...batch.items);
+    if (!batch.items.length || items.length >= batch.total) return items;
+  }
+}

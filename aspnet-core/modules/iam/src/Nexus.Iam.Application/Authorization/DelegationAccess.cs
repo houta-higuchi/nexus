@@ -50,10 +50,15 @@ public sealed class DelegationAccess : ITransientDependency
 
     public async Task RequirePolicyEditAsync(RowPolicy policy, AdminDelegation? boundary, CancellationToken ct)
     {
-        var references = await repository.PolicyRolesAsync(policy.Application, policy.Scope, ct);
         var held = await BeneficiaryRolesAsync(ct);
-        await RequireAsync(!references.Intersect(held).Any() &&
-            (boundary == null || !references.Except(boundary.RoleIds).Any()));
+        const int size = 256;
+        for (var offset = 0; ; offset += size)
+        {
+            var references = await repository.PolicyRolesAsync(policy.Application, policy.Scope, offset, size, ct);
+            await RequireAsync(!references.Intersect(held).Any() &&
+                (boundary == null || !references.Except(boundary.RoleIds).Any()));
+            if (references.Length < size) return;
+        }
     }
 
     public async Task RequireApiChangeAsync(PermissionManifest current, PermissionManifest next,

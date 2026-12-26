@@ -1,3 +1,6 @@
+using Nexus.Iam.Errors;
+using Volo.Abp;
+
 namespace Nexus.Iam.Roles;
 
 public sealed class AdminDelegation
@@ -18,6 +21,9 @@ public sealed class AdminDelegation
         Guid[] policyIds, DateTimeOffset? startsAt, DateTimeOffset? endsAt,
         int version)
     {
+        if (startsAt.HasValue != endsAt.HasValue || startsAt >= endsAt ||
+            startsAt?.Ticks % TimeSpan.TicksPerMicrosecond > 0 || endsAt?.Ticks % TimeSpan.TicksPerMicrosecond > 0)
+            throw new BusinessException(IamErrorCodes.InvalidRequest);
         _managerId = managerId;
         _userIds = [.. userIds];
         _organizationIds = [.. organizationIds];

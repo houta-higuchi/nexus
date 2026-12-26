@@ -1,5 +1,4 @@
 using Nexus.Application.Contracts.Pagination;
-using PageLimits = Nexus.Iam.Pagination.PageLimits;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
@@ -44,13 +43,13 @@ public class ScopedRoleAppService : ApplicationService, IScopedRoleAppService
         this.audit = audit;
     }
 
-    public virtual async Task<List<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, int? page, CancellationToken ct)
+    public virtual async Task<PageResultDto<ScopedRoleDto>> GetAssignmentsAsync(Guid userId, PageInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IScopedRoleAppService>(ct);
         var scope = await delegation.UserAsync(userId, ct);
         await organizations.GetMembershipAsync(userId, ct);
-        var assignments = await roles.ListAsync(userId, PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct, scope);
-        return assignments.Select(mapper.Map<ScopedRoleAssignment, ScopedRoleDto>).ToList();
+        var (total, assignments) = await roles.ListAsync(userId, input.GetOffset(), input.PageSize, ct, scope);
+        return new(total, assignments.Select(mapper.Map<ScopedRoleAssignment, ScopedRoleDto>).ToList());
     }
 
     public virtual async Task<PageResultDto<ScopedRoleDto>> GetHistoryAsync(

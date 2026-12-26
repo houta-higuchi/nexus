@@ -4,8 +4,14 @@
   "resources":[{"code":"User","name":"用户资料","classification":"controlled","organizationField":"primaryId",
     "fields":[
       {"code":"primaryId","type":"id","classification":"protected"},
-      {"code":"userName","type":"string","classification":"ordinary"},
+      {"code":"userName","type":"string","classification":"controlled"},
       {"code":"name","type":"string","classification":"ordinary"},
+      {"code":"isActive","type":"boolean","classification":"sensitive"},
+      {"code":"isLocked","type":"boolean","classification":"sensitive"},
+      {"code":"creationTime","type":"instant","classification":"sensitive"},
+      {"code":"lastModificationTime","type":"instant","classification":"sensitive"},
+      {"code":"lastLoginTime","type":"instant","classification":"sensitive"},
+      {"code":"roles","type":"string","classification":"sensitive"},
       {"code":"email","type":"string","classification":"sensitive","mask":"Email"},
       {"code":"phoneNumber","type":"string","classification":"sensitive","mask":"Phone"}
     ]}],
@@ -17,6 +23,12 @@
         "previewOperations":["IAM.User.Get","IAM.User.Update"],
         "fieldCeiling":{
           "userName":{"read":"plain","permissions":["filter"]},"name":{"read":"plain","permissions":[]},
+          "isActive":{"read":"plain","permissions":[]},
+          "isLocked":{"read":"plain","permissions":[]},
+          "creationTime":{"read":"plain","permissions":[]},
+          "lastModificationTime":{"read":"plain","permissions":[]},
+          "lastLoginTime":{"read":"plain","permissions":[]},
+          "roles":{"read":"plain","permissions":[]},
           "email":{"read":"plain","permissions":[]},"phoneNumber":{"read":"plain","permissions":[]}
         }}]},
     {"code":"IAM.User.Get","name":"用户详情","operation":"IAM.User.Get","mode":"feature",
@@ -26,6 +38,12 @@
         "previewOperations":["IAM.User.Update"],
         "fieldCeiling":{
           "userName":{"read":"plain","permissions":[]},"name":{"read":"plain","permissions":[]},
+          "isActive":{"read":"plain","permissions":[]},
+          "isLocked":{"read":"plain","permissions":[]},
+          "creationTime":{"read":"plain","permissions":[]},
+          "lastModificationTime":{"read":"plain","permissions":[]},
+          "lastLoginTime":{"read":"plain","permissions":[]},
+          "roles":{"read":"plain","permissions":[]},
           "email":{"read":"plain","permissions":[]},"phoneNumber":{"read":"plain","permissions":[]}
         }}]},
     {"code":"IAM.User.Update","name":"更新用户资料","operation":"IAM.User.Update","mode":"feature",

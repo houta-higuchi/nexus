@@ -1,4 +1,4 @@
-import { adminApi, listAll } from './admin';
+import { adminApi, listPages } from './admin';
 
 export const kinds = {
   service: '内部服务',
@@ -28,7 +28,7 @@ export function getMachines(page: number, pageSize: number) {
 }
 
 export async function getMachineRoles(kind: Kind) {
-  const roles = await listAll<RoleChoice>('machines/roles');
+  const roles = await listPages<RoleChoice>('machines/roles');
   return [...new Map(roles.filter(role => role.machineSubjects.includes(kind)).map(role => [role.id, role.name]))]
     .map(([value, label]) => ({ value, label }));
 }

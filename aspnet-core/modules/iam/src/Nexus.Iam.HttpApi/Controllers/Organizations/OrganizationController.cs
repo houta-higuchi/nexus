@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Pagination;
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Organizations;
 using Volo.Abp.AspNetCore.Mvc;
@@ -19,8 +20,8 @@ public class OrganizationController : AbpControllerBase, IOrganizationAppService
     }
 
     [HttpGet]
-    public Task<List<OrganizationDto>> GetListAsync(int? page, CancellationToken ct) =>
-        service.GetListAsync(page, ct);
+    public Task<PageResultDto<OrganizationDto>> GetListAsync([FromQuery] PageInput input, CancellationToken ct) =>
+        service.GetListAsync(input, ct);
 
     [HttpPost]
     public Task CreateAsync([FromBody] CreateOrganizationInput input, CancellationToken ct) =>
@@ -43,8 +44,8 @@ public class OrganizationController : AbpControllerBase, IOrganizationAppService
         service.SetMembershipAsync(userId, input, ct);
 
     [HttpGet("positions")]
-    public Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct) =>
-        service.GetPositionsAsync(page, ct);
+    public Task<PageResultDto<PositionDto>> GetPositionsAsync([FromQuery] PageInput input, CancellationToken ct) =>
+        service.GetPositionsAsync(input, ct);
 
     [HttpPost("positions")]
     public Task CreatePositionAsync([FromBody] CreatePositionInput input, CancellationToken ct) =>

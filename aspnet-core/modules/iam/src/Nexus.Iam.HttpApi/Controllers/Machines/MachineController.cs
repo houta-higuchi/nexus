@@ -21,8 +21,8 @@ public class MachineController : AbpControllerBase, IMachineAppService
     }
 
     [HttpGet("roles")]
-    public Task<List<MachineRoleDto>> GetRolesAsync(int? page, CancellationToken ct) =>
-        service.GetRolesAsync(page, ct);
+    public Task<PageResultDto<MachineRoleDto>> GetRolesAsync([FromQuery] PageInput input, CancellationToken ct) =>
+        service.GetRolesAsync(input, ct);
 
     [HttpGet]
     public Task<PageResultDto<MachineDto>> GetListAsync([FromQuery] PageInput input, CancellationToken ct) =>

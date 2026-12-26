@@ -1,3 +1,4 @@
+using Nexus.Application.Contracts.Pagination;
 using Nexus.Application.Contracts.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Iam.Roles;
@@ -35,8 +36,8 @@ public class RoleController : AbpControllerBase, IRoleAppService
         service.UpdateFeaturesAsync(id, application, input, ct);
 
     [HttpGet("roles/assignable")]
-    public Task<List<RoleDetailDto>> GetAssignableAsync(int? page, CancellationToken ct) =>
-        service.GetAssignableAsync(page, ct);
+    public Task<PageResultDto<RoleDetailDto>> GetAssignableAsync([FromQuery] PageInput input, CancellationToken ct) =>
+        service.GetAssignableAsync(input, ct);
 
     [HttpGet("roles")]
     public Task<List<RoleSummaryDto>> GetListAsync(int? page, CancellationToken ct) =>

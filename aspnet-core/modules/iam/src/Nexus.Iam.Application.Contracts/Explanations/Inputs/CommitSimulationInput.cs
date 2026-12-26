@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Explanations;
@@ -14,6 +15,8 @@ public sealed class CommitSimulationInput
         _baseline = baseline;
     }
 
+    [Required]
     public SimulationInput Simulation { get { return _simulation; } }
+    [Required, MaxLength(64)]
     public string Baseline { get { return _baseline; } }
 }

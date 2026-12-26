@@ -47,6 +47,28 @@ public sealed class EfCoreUserDirectoryRepository : IUserDirectoryRepository, IT
         return (member, other);
     }
 
+    public async Task<List<string[]>> AdministratorFeaturesAsync(DateTimeOffset now, int offset, int size, CancellationToken ct)
+    {
+        var db = await databases.GetDbContextAsync();
+        var candidates = from u in db.Set<IdentityUser>()
+                         join m in db.Set<IdentityUserRole>() on u.Id equals m.UserId
+                         join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
+                         where !u.IsDeleted && r.Name == AdministratorGuard.Role && u.IsActive &&
+                             !string.IsNullOrEmpty(u.PasswordHash) &&
+                             (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now)
+                         orderby u.Id
+                         select u.Id;
+        var ids = await candidates.Skip(offset).Take(size).ToArrayAsync(ct);
+        if (ids.Length == 0) return [];
+        var grants = await (from m in db.Set<IdentityUserRole>()
+                            join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
+                            join f in db.RoleFeatures on r.Id equals f.RoleId
+                            where ids.Contains(m.UserId) && f.Application == "IAM"
+                            select new { m.UserId, f.Features }).ToListAsync(ct);
+        var byUser = grants.ToLookup(g => g.UserId);
+        return ids.Select(id => byUser[id].SelectMany(g => g.Features).ToArray()).ToList();
+    }
+
     public async Task LockLoginAsync(string? normalizedName, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();

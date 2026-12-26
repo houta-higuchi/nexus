@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Machines;
@@ -19,6 +20,7 @@ public sealed class UpdateMachineInput
     }
 
     public long Version { get { return _version; } }
+    [Required, MaxLength(100)]
     public Guid[] RoleIds { get { return _roleIds; } }
     public bool Enabled { get { return _enabled; } }
 }

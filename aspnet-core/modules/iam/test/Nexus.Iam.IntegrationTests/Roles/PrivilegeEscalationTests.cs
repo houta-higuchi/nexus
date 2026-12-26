@@ -93,7 +93,7 @@ public sealed class PrivilegeEscalationTests
         var move = new { parentId = shop.First, version = 1 };
         (await admin.PostAsJsonAsync(orgs + "/positions", new { organizationId = shop.First, name = "高权岗位",
             roleIds = new[] { Id("主管") } })).EnsureSuccessStatusCode();
-        var post = (await admin.GetFromJsonAsync<JsonElement[]>(orgs + "/positions"))![0].GetProperty("id").GetGuid();
+        var post = (await admin.GetFromJsonAsync<JsonElement>(orgs + "/positions")).GetProperty("items")[0].GetProperty("id").GetGuid();
         var membership = new { organizationIds = new[] { shop.First, shop.Second }, primaryId = shop.First, version = 1 };
         using var direct = await shop.ReplicaAsync();
         var responses = new[]
@@ -122,7 +122,7 @@ public sealed class PrivilegeEscalationTests
         {
             permissions = new[] { "IAM.Access", "IAM.Roles", "IAM.MandatoryPolicies" }
         })).EnsureSuccessStatusCode();
-        var policy = Assert.Single((await admin.GetFromJsonAsync<DelegationPolicyDto[]>("/api/iam/delegations/policies"))!);
+        var policy = Assert.Single(((await admin.GetFromJsonAsync<JsonElement>("/api/iam/delegations/policies")).GetProperty("items").Deserialize<DelegationPolicyDto[]>(JsonSerializerOptions.Web))!);
         async Task DelegateAsync(int version, params Guid[] roleIds) =>
             (await admin.PutAsJsonAsync($"/api/iam/delegations/{operatorId}",
                 new SetDelegationInput([], [], roleIds, [], ["IAM"], [policy.Id], null, null, version)))

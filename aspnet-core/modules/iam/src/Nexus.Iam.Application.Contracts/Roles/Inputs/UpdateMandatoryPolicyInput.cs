@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Nexus.Iam.Roles;
@@ -18,8 +19,11 @@ public sealed class UpdateMandatoryPolicyInput
         _maximumLevel = maximumLevel;
     }
 
+    [Required]
     public long? Version { get { return _version; } }
+    [Required]
     public string Executor { get { return _executor; } }
     public Guid CompanyId { get { return _companyId; } }
+    [Required, Range(0, int.MaxValue)]
     public int? MaximumLevel { get { return _maximumLevel; } }
 }

@@ -118,7 +118,7 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
             names.Contains(g.ProviderKey) && g.Name == ApplicationGrants.MandatoryPolicies, ct);
     }
 
-    public async Task<List<RoleGrants>> ListAsync(int page, CancellationToken ct, Guid[]? allowed = null, bool businessOnly = false)
+    public async Task<(long Total, List<RoleGrants> Items)> ListAsync(int offset, int size, CancellationToken ct, Guid[]? allowed = null, bool businessOnly = false)
     {
         var db = await databases.GetDbContextAsync();
         var rows = db.Set<IdentityRole>().AsQueryable();
@@ -128,12 +128,12 @@ public sealed class EfCoreRoleRepository : IRoleRepository, ITransientDependency
             var management = EfCoreDelegationRepository.ManagementRoles(db);
             rows = rows.Where(r => !management.Contains(r.Id));
         }
-        return await rows.OrderBy(r => r.Name).ThenBy(r => r.Id)
-            .Skip((page - 1) * 50).Take(50).Select(r => new RoleGrants(
+        var query = rows.OrderBy(r => r.Name).ThenBy(r => r.Id);
+        return (await query.LongCountAsync(ct), await query.Skip(offset).Take(size).Select(r => new RoleGrants(
             r.Id, r.Name,
             db.Set<PermissionGrant>().Where(g => g.ProviderName == "R" && g.ProviderKey == r.Name)
                 .OrderBy(g => g.Name).Select(g => g.Name).ToArray()
-        )).ToListAsync(ct);
+        )).ToListAsync(ct));
     }
 
     public async Task<string[]> PermissionsAsync(Guid roleId, CancellationToken ct)

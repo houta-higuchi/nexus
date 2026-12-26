@@ -1,7 +1,7 @@
+using Nexus.Application.Contracts.Pagination;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
-using Nexus.Iam.Pagination;
 using Nexus.Iam.Roles;
 using Nexus.Iam.Users;
 using Volo.Abp.Users;
@@ -50,14 +50,14 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         this.mapper = mapper;
     }
 
-    public virtual async Task<List<OrganizationDto>> GetListAsync(int? page, CancellationToken ct)
+    public virtual async Task<PageResultDto<OrganizationDto>> GetListAsync(PageInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
         var scope = await delegation.CurrentAsync(ct);
-        var nodes = await repository.ListAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct, scope?.OrganizationIds);
-        return nodes.Select(n => scope != null && n.ParentId is { } parent && !scope.OrganizationIds.Contains(parent)
+        var (total, nodes) = await repository.ListAsync(input.GetOffset(), input.PageSize, ct, scope?.OrganizationIds);
+        return new(total, nodes.Select(n => scope != null && n.ParentId is { } parent && !scope.OrganizationIds.Contains(parent)
             ? new OrganizationDto(n.Id, n.Name, n.Kind, null, n.Enabled, n.Version)
-            : mapper.Map<Organization, OrganizationDto>(n)).ToList();
+            : mapper.Map<Organization, OrganizationDto>(n)).ToList());
     }
 
     public virtual async Task CreateAsync(CreateOrganizationInput input, CancellationToken ct)
@@ -172,12 +172,12 @@ public class OrganizationAppService : ApplicationService, IOrganizationAppServic
         await RecordAsync("UserMembershipChanged", userId, before, Describe(member));
     }
 
-    public virtual async Task<List<PositionDto>> GetPositionsAsync(int? page, CancellationToken ct)
+    public virtual async Task<PageResultDto<PositionDto>> GetPositionsAsync(PageInput input, CancellationToken ct)
     {
         await authorization.RequireOperationAsync<IOrganizationAppService>(ct);
-        if (await delegation.CurrentAsync(ct) != null) return [];
-        var positions = await repository.ListPositionsAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct);
-        return positions.Select(mapper.Map<Position, PositionDto>).ToList();
+        if (await delegation.CurrentAsync(ct) != null) return new(0, []);
+        var (total, positions) = await repository.ListPositionsAsync(input.GetOffset(), input.PageSize, ct);
+        return new(total, positions.Select(mapper.Map<Position, PositionDto>).ToList());
     }
 
     public virtual async Task CreatePositionAsync(CreatePositionInput input, CancellationToken ct)

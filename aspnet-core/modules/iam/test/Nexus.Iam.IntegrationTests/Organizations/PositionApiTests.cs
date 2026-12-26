@@ -32,7 +32,7 @@ public sealed class PositionApiTests
             .GetProperty("items")[0].GetProperty("id").GetGuid();
         var member = $"{orgs}/members/{user}";
         (await admin.PostAsJsonAsync(orgs, new { name = "总部", kind = "公司" })).EnsureSuccessStatusCode();
-        var org = (await admin.GetFromJsonAsync<JsonElement[]>(orgs))![0].GetProperty("id").GetGuid();
+        var org = (await admin.GetFromJsonAsync<JsonElement>(orgs)).GetProperty("items")[0].GetProperty("id").GetGuid();
         (await admin.PostAsJsonAsync("/api/iam/roles", new
         {
             name = "主管", permissions = new[] { "IAM.Audit" }
@@ -50,7 +50,7 @@ public sealed class PositionApiTests
 
         Assert.Equal(HttpStatusCode.Conflict, (await AddAsync("系统管理员")).StatusCode);
         (await AddAsync("主管")).EnsureSuccessStatusCode();
-        var post = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>(posts))!).GetProperty("id").GetGuid();
+        var post = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(posts)).GetProperty("items").EnumerateArray().ToArray()).GetProperty("id").GetGuid();
         var transfer = new
         {
             membership = new { organizationIds = new[] { org }, primaryId = org, version = 0 },
@@ -64,7 +64,7 @@ public sealed class PositionApiTests
                 .GetProperty("permissions");
             foreach (var feature in new[] { "IAM.Audit", "IAM:Team.View" })
             {
-                if (granted) Assert.Equal([org], permissions.GetProperty(feature).Deserialize<Guid[]>());
+                if (granted) Assert.Equal([org], permissions.GetProperty(feature).Deserialize<Guid[]>()!);
                 else Assert.False(permissions.TryGetProperty(feature, out _));
             }
         }

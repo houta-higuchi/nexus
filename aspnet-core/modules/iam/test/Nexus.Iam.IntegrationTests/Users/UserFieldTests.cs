@@ -68,7 +68,7 @@ public sealed class UserFieldTests
         var id = Guid.Parse(path.Split('/').Last());
         const string orgs = "/api/iam/organizations";
         (await admin.PostAsJsonAsync(orgs, new { name = "一厂", kind = "工厂" })).EnsureSuccessStatusCode();
-        var primaryId = (await admin.GetFromJsonAsync<JsonElement>(orgs))[0].GetProperty("id").GetGuid();
+        var primaryId = (await admin.GetFromJsonAsync<JsonElement>(orgs)).GetProperty("items")[0].GetProperty("id").GetGuid();
         (await admin.PutAsJsonAsync($"{orgs}/members/{id}", new { primaryId, organizationIds = new[] { primaryId }, version = 0 }))
             .EnsureSuccessStatusCode();
         var subject = (await admin.GetFromJsonAsync<JsonElement>(Users + "?userName=reader"))
@@ -87,15 +87,21 @@ public sealed class UserFieldTests
         var reader = (await admin.GetFromJsonAsync<JsonElement[]>("/api/iam/roles"))!
             .Single(r => r.GetProperty("name").GetString() == "Reader").GetProperty("id").GetGuid();
         var role = $"/api/iam/roles/{reader}/features/IAM";
+        var filterAllowed = false;
         async Task GrantAsync(string mode, params string[] writes)
         {
             var state = await admin.GetFromJsonAsync<JsonElement>(role);
             Assert.Contains(edit + "/phoneNumber", state.GetProperty("writeOptions").Deserialize<string[]>()!);
             var revision = state.GetProperty("revision").GetString();
             var scopes = new[] { list, detail, visible, edit }.ToDictionary(key => key, _ => "all");
-            var reads = new Dictionary<string, string> { [list + "/phoneNumber"] = mode, [detail + "/phoneNumber"] = mode };
+            var reads = new Dictionary<string, string>
+            {
+                [list + "/phoneNumber"] = mode, [detail + "/phoneNumber"] = mode,
+                [list + "/userName"] = "plain", [detail + "/userName"] = "plain"
+            };
             var features = new[] { "User.View", "User.Edit" };
-            (await admin.PutAsJsonAsync(role, new { revision, features, scopes, reads, writes })).EnsureSuccessStatusCode();
+            var queries = filterAllowed ? new[] { list + "/userName/filter" } : [];
+            (await admin.PutAsJsonAsync(role, new { revision, features, scopes, reads, writes, queries })).EnsureSuccessStatusCode();
         }
 
         await GrantAsync("masked");
@@ -152,12 +158,30 @@ public sealed class UserFieldTests
         Assert.Equal(HttpStatusCode.Forbidden, (await gateway.PutAsJsonAsync(role, escalation)).StatusCode);
         Assert.Equal(before.GetProperty("revision").GetString(),
             (await admin.GetFromJsonAsync<JsonElement>(role)).GetProperty("revision").GetString());
+        var unfiltered = await gateway.GetFromJsonAsync<JsonElement>(Users);
+        Assert.Contains(unfiltered.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("userName").GetString() == "ticket21");
+        await Inspection.RunAsync<ManagementFixture>(fixture.Settings, async services =>
+        {
+            using var principal = services.Principals.Change(new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(AbpClaimTypes.UserId, subject.ToString())], "Test")));
+            var result = await services.UserService.GetListAsync("ticket21", 1, 10);
+            Assert.Equal(0, result.Total);
+            Assert.Empty(result.Items);
+        });
+        var denied = await gateway.GetFromJsonAsync<JsonElement>(Users + "?userName=ticket21");
+        Assert.Equal(0, denied.GetProperty("total").GetInt32());
+        Assert.Empty(denied.GetProperty("items").EnumerateArray());
+        filterAllowed = true;
+        await GrantAsync("masked");
         var row = await ReadAsync(gateway);
         var profile = await gateway.GetFromJsonAsync<JsonElement>(path);
         foreach (var record in new[] { row, profile })
         {
             Assert.Equal("138****5678", record.GetProperty("phoneNumber").GetString());
-            Assert.False(record.TryGetProperty("email", out _));
+            foreach (var hidden in new[] { "email", "isActive", "isLocked", "creationTime",
+                "lastLoginTime", "lastModificationTime", "roles" })
+                Assert.False(record.TryGetProperty(hidden, out _), hidden);
             Assert.Equal(["name"], record.GetProperty("writableFields").Deserialize<string[]>()!);
             Assert.Equal(["phoneNumber"], record.GetProperty("maskedFields").Deserialize<string[]>()!);
             Assert.DoesNotContain(Phone, record.ToString());

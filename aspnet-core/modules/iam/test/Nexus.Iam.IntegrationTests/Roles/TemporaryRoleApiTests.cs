@@ -40,7 +40,7 @@ public sealed class TemporaryRoleApiTests
         var member = $"{organizations}/members/{user}";
         var path = $"{member}/roles";
         (await admin.PostAsJsonAsync(organizations, new { name = "北厂", kind = "工厂" })).EnsureSuccessStatusCode();
-        var org = (await admin.GetFromJsonAsync<JsonElement[]>(organizations))![0].GetProperty("id").GetGuid();
+        var org = (await admin.GetFromJsonAsync<JsonElement>(organizations)).GetProperty("items")[0].GetProperty("id").GetGuid();
         (await admin.PutAsJsonAsync(member, new { primaryId = org, organizationIds = new[] { org }, version = 0 }))
             .EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync("/api/iam/roles", new { name = "主管", permissions = new[] { "IAM.Audit" } }))
@@ -79,7 +79,7 @@ public sealed class TemporaryRoleApiTests
 
         var history = path + "/history";
         Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync(history)).StatusCode);
-        Assert.Empty((await admin.GetFromJsonAsync<JsonElement[]>(path))!);
+        Assert.Empty((await admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray().ToArray());
         var adminId = (await admin.GetFromJsonAsync<JsonElement>("/api/iam/users?userName=admin"))
             .GetProperty("items")[0].GetProperty("id").GetGuid();
         var expired = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(history))
@@ -94,7 +94,7 @@ public sealed class TemporaryRoleApiTests
         (await admin.PostAsJsonAsync(path, permanent)).EnsureSuccessStatusCode();
         var extra = new GrantScopedRoleInput(org, role, "临时交接", 1, end, end.AddMinutes(1));
         (await admin.PostAsJsonAsync(path, extra)).EnsureSuccessStatusCode();
-        var overlap = (await admin.GetFromJsonAsync<JsonElement[]>(path))!;
+        var overlap = (await admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(2, overlap.Length);
         var revocable = overlap.Single(a => a.GetProperty("source").GetString() == "Temporary");
         var id = revocable.GetProperty("id").GetGuid();
@@ -104,7 +104,7 @@ public sealed class TemporaryRoleApiTests
         (await admin.PostAsJsonAsync(path, extra)).EnsureSuccessStatusCode();
         clock.SetUtcNow(end.AddMinutes(1));
         await CheckBothAsync(true, warm: false);
-        var remaining = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>(path))!);
+        var remaining = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray().ToArray());
         Assert.Equal("Direct", remaining.GetProperty("source").GetString());
         var page = await admin.GetFromJsonAsync<JsonElement>(history);
         Assert.Equal(4, page.GetProperty("total").GetInt32());

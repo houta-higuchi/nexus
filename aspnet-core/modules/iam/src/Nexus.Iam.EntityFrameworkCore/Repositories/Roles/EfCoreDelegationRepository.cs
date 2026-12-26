@@ -31,16 +31,16 @@ public sealed class EfCoreDelegationRepository : IDelegationRepository, ITransie
         return await PlatformMembers(db).ContainsAsync(userId, ct);
     }
 
-    private static IQueryable<Guid> PlatformMembers(IamDbContext db) =>
+    internal static IQueryable<Guid> PlatformMembers(IamDbContext db) =>
         from m in db.Set<IdentityUserRole>()
         join r in db.Set<IdentityRole>() on m.RoleId equals r.Id
         where r.Name == AdministratorGuard.Role select m.UserId;
 
-    public async Task<List<RowPolicy>> PoliciesAsync(int offset, int size, CancellationToken ct)
+    public async Task<(long Total, List<RowPolicy> Items)> PoliciesAsync(int offset, int size, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
-        return await db.RowPolicies.AsNoTracking().OrderBy(p => p.Application).ThenBy(p => p.Name)
-            .Skip(offset).Take(size).ToListAsync(ct);
+        var query = db.RowPolicies.AsNoTracking().OrderBy(p => p.Application).ThenBy(p => p.Name);
+        return (await query.LongCountAsync(ct), await query.Skip(offset).Take(size).ToListAsync(ct));
     }
 
     internal static IQueryable<Guid> ManagementRoles(IamDbContext db) =>
@@ -69,14 +69,14 @@ public sealed class EfCoreDelegationRepository : IDelegationRepository, ITransie
             r.Features.Any(feature => features.Contains(feature)), ct);
     }
 
-    public async Task<Guid[]> PolicyRolesAsync(string application, string scope, CancellationToken ct)
+    public async Task<Guid[]> PolicyRolesAsync(string application, string scope, int offset, int size, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
         return await db.RoleFeatures.FromSqlInterpolated($"""
             SELECT r.* FROM "RoleFeatures" r
             WHERE r."Application" = {application}
             AND EXISTS (SELECT FROM jsonb_each_text(r."Ranges") p WHERE p.value = {scope})
-            """).Select(r => r.RoleId).ToArrayAsync(ct);
+            """).OrderBy(r => r.RoleId).Select(r => r.RoleId).Skip(offset).Take(size).ToArrayAsync(ct);
     }
 
     public async Task<Guid[]> BeneficiaryRolesAsync(Guid userId, DateTimeOffset now, CancellationToken ct)

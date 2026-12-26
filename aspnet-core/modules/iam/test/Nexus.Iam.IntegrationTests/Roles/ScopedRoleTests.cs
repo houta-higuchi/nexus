@@ -37,7 +37,7 @@ public sealed class ScopedRoleTests
 
         foreach (var name in new[] { "一厂", "二厂" })
             (await manager.PostAsJsonAsync(organizations, new { name, kind = "工厂" })).EnsureSuccessStatusCode();
-        var nodes = await manager.GetFromJsonAsync<JsonElement[]>(organizations);
+        var nodes = (await manager.GetFromJsonAsync<JsonElement>(organizations)).GetProperty("items").EnumerateArray().ToArray();
         var first = nodes![0].GetProperty("id").GetGuid();
         var second = nodes[1].GetProperty("id").GetGuid();
         var both = new[] { first, second };
@@ -95,7 +95,7 @@ public sealed class ScopedRoleTests
         Assert.Equal([first, second], (await EffectiveAsync("IAM.Users")).Order());
         await AssignAsync(1, second, both);
         Assert.Equal([first], await EffectiveAsync("IAM.Users", first));
-        var grants = await manager.GetFromJsonAsync<JsonElement[]>(path);
+        var grants = (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray().ToArray();
         var id = Assert.Single(grants!, g => g.GetProperty("organizationId").GetGuid() == first).GetProperty("id").GetGuid();
         var priorVersion = await UserVersionAsync();
         (await manager.DeleteAsync($"{path}/{id}")).EnsureSuccessStatusCode();
@@ -104,7 +104,7 @@ public sealed class ScopedRoleTests
         await AssignAsync(2, first, [first]);
         await AssignAsync(3, first, both);
         Assert.Empty(await EffectiveAsync("IAM.Users"));
-        Assert.Empty((await manager.GetFromJsonAsync<JsonElement[]>(path))!);
+        Assert.Empty((await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray().ToArray());
         Assert.Equal([null], await EffectiveAsync("IAM.Access"));
     }
 }

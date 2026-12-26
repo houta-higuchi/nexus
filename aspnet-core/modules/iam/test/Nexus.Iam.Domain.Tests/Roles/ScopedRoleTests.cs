@@ -10,6 +10,15 @@ public sealed class ScopedRoleTests
     }
 
     [Fact]
+    public void Delegation_requires_a_complete_increasing_interval()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        foreach (var end in new DateTimeOffset?[] { null, now, now.AddDays(-1), now.AddTicks(1) })
+            Assert.Throws<Volo.Abp.BusinessException>(() => new AdminDelegation(Guid.NewGuid(),
+                [], [], [], [], [], [], now, end, 1));
+    }
+
+    [Fact]
     public void All_data_stays_inside_the_assignment_that_granted_the_operation()
     {
         var first = Guid.NewGuid();

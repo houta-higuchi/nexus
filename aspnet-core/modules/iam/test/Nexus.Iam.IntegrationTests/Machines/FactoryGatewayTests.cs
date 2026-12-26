@@ -246,7 +246,7 @@ public sealed class FactoryGatewayTests
     private static async Task<Guid> OrganizationAsync(HttpClient admin, string name, string kind = "工厂")
     {
         (await admin.PostAsJsonAsync(Organizations, new { name, kind })).EnsureSuccessStatusCode();
-        return (await admin.GetFromJsonAsync<JsonElement[]>(Organizations))!
+        return (await admin.GetFromJsonAsync<JsonElement>(Organizations)).GetProperty("items").EnumerateArray().ToArray()
             .Single(o => o.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
     }
 }

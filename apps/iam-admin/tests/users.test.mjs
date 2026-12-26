@@ -670,7 +670,7 @@ test('临时代理校验起止时间并提交带时区的期限，历史中可�
   const recorded = [];
   const grants = [];
   await page.route('**/api/iam/organizations?*', route => route.fulfill({
-    json: [{ id: 'org', enabled: true, name: '一厂' }],
+    json: { items: [{ id: 'org', enabled: true, name: '一厂' }], total: 1 },
   }));
   await page.route(member, route => route.fulfill({ json: { version: 3, organizationIds: ['org'] } }));
   await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [{ id: 'role', name: '主管' }] }));
@@ -735,11 +735,11 @@ test('管理委派分别保存可维护和可代授角色，加载和校验失�
   };
   const submissions = [];
   await page.route('**/api/iam/delegations/policies?*', route =>
-    route.fulfill({ json: [{ id: 'policy', name: '工厂规则', application: 'File' }] }));
+    route.fulfill({ json: { items: [{ id: 'policy', name: '工厂规则', application: 'File' }], total: 1 } }));
   await page.route('**/api/iam/applications?*', route =>
     route.fulfill({ json: [{ code: 'File', name: '文件' }] }));
   await page.route('**/api/iam/organizations?*', route =>
-    route.fulfill({ json: [{ id: 'org', enabled: true, name: '一厂' }] }));
+    route.fulfill({ json: { items: [{ id: 'org', enabled: true, name: '一厂' }], total: 1 } }));
   await page.route('**/api/iam/roles?*', route => route.fulfill({ json: [
     { id: 'editor', name: '编辑', permissions: [] }, { id: 'operator', name: '操作员', permissions: [] },
   ] }));

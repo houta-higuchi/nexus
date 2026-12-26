@@ -107,13 +107,13 @@ internal sealed class ProductFixture : IAsyncDisposable
         const string orgs = "/api/iam/organizations";
         foreach (var name in new[] { "一厂", "二厂" })
             (await admin.PostAsJsonAsync(orgs, new { name, kind = "工厂" })).EnsureSuccessStatusCode();
-        var nodes = (await admin.GetFromJsonAsync<JsonElement[]>(orgs))!;
+        var nodes = (await admin.GetFromJsonAsync<JsonElement>(orgs)).GetProperty("items").EnumerateArray().ToArray();
         Guid Org(string name) => nodes.Single(n => n.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
         first = Org("一厂");
         second = Org("二厂");
         (await admin.PostAsJsonAsync(orgs, new { name = "一车间", kind = "车间", parentId = first }))
             .EnsureSuccessStatusCode();
-        nodes = (await admin.GetFromJsonAsync<JsonElement[]>(orgs))!;
+        nodes = (await admin.GetFromJsonAsync<JsonElement>(orgs)).GetProperty("items").EnumerateArray().ToArray();
         var workshop = Org("一车间");
         var member = $"{orgs}/members/{reader}";
         (await admin.PutAsJsonAsync(member, new { primaryId = first, organizationIds = new[] { first, second }, version = 0 }))

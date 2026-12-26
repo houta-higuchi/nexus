@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
@@ -55,11 +56,11 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
             (scope.StartsAt == null || a.StartsAt >= scope.StartsAt && a.EndsAt <= scope.EndsAt));
     }
 
-    public async Task<List<ScopedRoleAssignment>> ListAsync(Guid userId, int page, int size, CancellationToken ct, AdminDelegation? scope = null)
+    public async Task<(long Total, List<ScopedRoleAssignment> Items)> ListAsync(Guid userId, int offset, int size, CancellationToken ct, AdminDelegation? scope = null)
     {
         var db = await databases.GetDbContextAsync();
-        return await Visible(Active(db, userId), scope).AsNoTracking().OrderBy(a => a.OrganizationId).ThenBy(a => a.Id)
-            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var query = Visible(Active(db, userId), scope).AsNoTracking().OrderBy(a => a.OrganizationId).ThenBy(a => a.Id);
+        return (await query.LongCountAsync(ct), await query.Skip(offset).Take(size).ToListAsync(ct));
     }
 
     public async Task<(long Total, List<ScopedRoleAssignment> Items)> HistoryAsync(
@@ -99,8 +100,9 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
         return await db.Organizations.AsNoTracking().Where(o => o.Enabled).ToListAsync(ct);
     }
 
-    public async Task<List<(Guid Role, Guid User, Guid? Organization, string Source, Guid Primary)>> MembersAsync(
-        Guid[] roles, CancellationToken ct)
+    public async Task<List<(Guid Role, Guid User, Guid? Organization, string Source, bool Visible)>> MembersAsync(
+        Guid[] roles, AdminDelegation? boundary, Expression<Func<Guid, Guid, bool>>? range,
+        int offset, int size, CancellationToken ct)
     {
         var db = await databases.GetDbContextAsync();
         var global = db.Set<IdentityUserRole>().Where(m => roles.Contains(m.RoleId))
@@ -113,16 +115,30 @@ public sealed class EfCoreScopedRoleRepository : IScopedRoleRepository, ITransie
                         from role in position.RoleIds
                         where org.Enabled && position.Enabled && member.OrganizationIds.Contains(org.Id) && roles.Contains(role)
                         select new { RoleId = role, member.UserId, Organization = (Guid?)org.Id, Source = "position" };
+        var visible = db.Set<IdentityUser>().Where(u => !u.IsDeleted);
+        if (range != null)
+        {
+            Expression<Func<IdentityUser, Guid>> primary = u =>
+                db.UserMemberships.Where(m => m.UserId == u.Id).Select(m => m.PrimaryId).FirstOrDefault() ?? Guid.Empty;
+            var user = primary.Parameters[0];
+            visible = visible.Where(Expression.Lambda<Func<IdentityUser, bool>>(
+                Expression.Invoke(range, primary.Body, Expression.Property(user, nameof(IdentityUser.Id))), user));
+        }
+        var allowed = boundary?.UserIds;
+        var organizations = boundary?.OrganizationIds;
+        var platform = EfCoreDelegationRepository.PlatformMembers(db);
+        if (allowed != null) visible = visible.Where(u => allowed.Contains(u.Id) && !platform.Contains(u.Id));
         var members = await (from m in global.Concat(assigned).Concat(positions)
                              join user in db.Set<IdentityUser>() on m.UserId equals user.Id
                              where !user.IsDeleted
+                             orderby m.UserId, m.RoleId, m.Organization, m.Source
                              select new
                              {
                                  m.RoleId, m.UserId, m.Organization, m.Source,
-                                 Primary = db.UserMemberships.Where(u => u.UserId == m.UserId)
-                                     .Select(u => u.PrimaryId).FirstOrDefault() ?? Guid.Empty
-                             }).ToListAsync(ct);
-        return members.Select(m => (m.RoleId, m.UserId, m.Organization, m.Source, m.Primary)).ToList();
+                                 Visible = (organizations == null || m.Organization.HasValue &&
+                                     organizations.Contains(m.Organization.Value)) && visible.Any(u => u.Id == m.UserId)
+                             }).Skip(offset).Take(size).ToListAsync(ct);
+        return members.Select(m => (m.RoleId, m.UserId, m.Organization, m.Source, m.Visible)).ToList();
     }
 
     public async Task<List<RoleScope>> SourcesAsync(Guid userId, CancellationToken ct)

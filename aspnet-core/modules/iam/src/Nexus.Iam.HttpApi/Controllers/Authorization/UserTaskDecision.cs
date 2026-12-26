@@ -30,41 +30,40 @@ internal sealed class UserTaskDecision
         this.correlations = correlations;
     }
 
-    public async Task<IResult> DecideHttpAsync(HttpContext http, string caller, string application, string api,
-        string operation, string stage, string revision)
+    public async Task<IResult> DecideHttpAsync(HttpContext http, string caller, TaskDecisionContext request)
     {
         var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
         var status = proof.Count == 1 && !string.IsNullOrWhiteSpace(proof[0])
-            ? await session.AuthenticateAsync(http, "Bearer " + proof[0], application) : 401;
+            ? await session.AuthenticateAsync(http, "Bearer " + proof[0], request.Application) : 401;
         if (status != 200)
             return Results.Json(new { code = "Subject", correlationId = correlations.Get() ?? http.TraceIdentifier },
                 statusCode: status);
         var actor = Guid.Parse(http.User.FindFirst(AbpClaimTypes.UserId)!.Value);
-        return await EvaluateAsync(http, actor, null, caller, "", application, api, operation, stage, revision, null);
+        return await EvaluateAsync(http, actor, null, caller, "", request, null);
     }
 
-    public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, string application,
-        string api, string operation, string stage, string mode, string revision)
+    public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, TaskDecisionContext request,
+        string mode)
     {
         IResult Failure(int status, string code) =>
             Results.Json(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }, statusCode: status);
 
-        var submit = stage == "service";
+        var submit = request.Stage == "service";
         var source = submit ? executor.Key : executor["Source"];
         var worker = submit ? executor["Worker"] : executor.Key;
-        if (executor["TaskApi"] != api || string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(worker)
-            || stage is not ("service" or "task") || mode != (submit ? "user" : "onBehalfTask"))
+        if (executor["TaskApi"] != request.Api || string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(worker)
+            || request.Stage is not ("service" or "task") || mode != (submit ? "user" : "onBehalfTask"))
             return Failure(403, "Operation");
         var proof = http.Request.Headers["X-Nexus-Subject-Proof"];
         if (proof.Count != 1 || string.IsNullOrWhiteSpace(proof[0]) ||
             !Guid.TryParseExact(http.Request.Headers["X-Nexus-Task-Id"], "D", out var id) || id == Guid.Empty)
             return Failure(401, "Subject");
 
-        var protector = keys.CreateProtector("Nexus.Iam.UserTask.v1", source, worker, application, api, operation, id.ToString("D"));
+        var protector = keys.CreateProtector("Nexus.Iam.UserTask.v1", source, worker, request.Application, request.Api, request.Operation, id.ToString("D"));
         Guid actor;
         if (submit)
         {
-            var status = await session.AuthenticateAsync(http, "Bearer " + proof[0], application);
+            var status = await session.AuthenticateAsync(http, "Bearer " + proof[0], request.Application);
             if (status != 200) return Failure(status, "Subject");
             actor = Guid.Parse(http.User.FindFirst(AbpClaimTypes.UserId)!.Value);
         }
@@ -80,12 +79,12 @@ internal sealed class UserTaskDecision
                 return Failure(401, "Subject");
             }
         }
-        return await EvaluateAsync(http, actor, id, source, worker, application, api, operation, stage, revision,
+        return await EvaluateAsync(http, actor, id, source, worker, request,
             submit ? protector : null);
     }
 
     private async Task<IResult> EvaluateAsync(HttpContext http, Guid actor, Guid? taskId, string source, string worker,
-        string application, string api, string operation, string stage, string revision, IDataProtector? submit)
+        TaskDecisionContext request, IDataProtector? submit)
     {
         IResult Failure(int status, string code) =>
             Results.Json(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }, statusCode: status);
@@ -98,8 +97,8 @@ internal sealed class UserTaskDecision
             {
                 IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead
             });
-            var snapshot = await policy.EvaluateAsync(actor, taskId, source, worker, application, api, operation, stage,
-                revision, decisionId, ct);
+            var snapshot = await policy.EvaluateAsync(actor, taskId, source, worker, request.Application, request.Api, request.Operation, request.Stage,
+                request.Revision, decisionId, ct);
             await unit.CompleteAsync(ct);
             if (snapshot == null) return Failure(403, "Operation");
             if (taskId is Guid id)
@@ -110,7 +109,8 @@ internal sealed class UserTaskDecision
             }
             return Results.Ok(new
             {
-                schemaVersion = "1.0", decisionId, revision, snapshot, stage, api, operation, plans = Array.Empty<object>()
+                schemaVersion = "1.0", decisionId, revision = request.Revision, snapshot, stage = request.Stage,
+                api = request.Api, operation = request.Operation, plans = Array.Empty<object>()
             });
         }
         catch (BusinessException e) when (e.Code == IamErrorCodes.ConcurrencyConflict)

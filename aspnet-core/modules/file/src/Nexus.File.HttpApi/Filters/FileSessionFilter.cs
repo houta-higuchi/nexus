@@ -138,6 +138,13 @@ public sealed class FileSessionFilter : IAsyncAuthorizationFilter, IAlwaysRunRes
                     return;
                 }
             }
+            else if (context.ActionDescriptor is ControllerActionDescriptor list &&
+                list.ControllerTypeInfo.AsType() == typeof(Tasks.FileTaskController) &&
+                list.MethodInfo.Name == nameof(Tasks.FileTaskController.GetListAsync))
+            {
+                // Both the trusted startup snapshot and the current session predate cutover.
+                FileEntry.Bind(http, id, IFileEntry.LegacyTaskList);
+            }
             http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AbpClaimTypes.UserId, id.ToString()), FileAccessGrant.Verified(id)], "Bearer"));
         }
         catch (Exception error) when (!ct.IsCancellationRequested &&

@@ -2,7 +2,6 @@ using Nexus.Application.Contracts.Pagination;
 using Nexus.Iam.Auditing;
 using Nexus.Iam.Authorization;
 using Nexus.Iam.Errors;
-using PageLimits = Nexus.Iam.Pagination.PageLimits;
 using Nexus.Iam.Registration;
 using Nexus.Iam.Users;
 using Volo.Abp;
@@ -35,11 +34,11 @@ public class MachineAppService : ApplicationService, IMachineAppService
         this.ids = ids;
     }
 
-    public virtual async Task<List<MachineRoleDto>> GetRolesAsync(int? page, CancellationToken ct)
+    public virtual async Task<PageResultDto<MachineRoleDto>> GetRolesAsync(PageInput input, CancellationToken ct)
     {
         await access.RequireOperationAsync<IMachineAppService>(ct);
-        var rows = await machines.ChoicesAsync(PageLimits.Catalog(page), PageLimits.CatalogPageSize, ct);
-        return rows.Select(r => new MachineRoleDto(r.RoleId, r.RoleName, r.MachineSubjects!)).ToList();
+        var (total, rows) = await machines.ChoicesAsync(input.GetOffset(), input.PageSize, ct);
+        return new(total, rows.Select(r => new MachineRoleDto(r.RoleId, r.RoleName, r.MachineSubjects!)).ToList());
     }
 
     public virtual async Task<PageResultDto<MachineDto>> GetListAsync(PageInput input, CancellationToken ct)
