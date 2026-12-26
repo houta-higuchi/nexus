@@ -8,6 +8,7 @@ namespace Nexus.Bff.Middleware;
 
 internal sealed class GatewayAuthorizationMiddleware
 {
+    internal const string VersionGrantList = "File.VersionGrant.List";
     private readonly RequestDelegate next;
     private readonly Uri origin;
     private readonly string application;
@@ -40,7 +41,7 @@ internal sealed class GatewayAuthorizationMiddleware
         this.machine = machine;
         this.featureOnlyRevisionKey = featureOnlyRevisionKey;
         this.configuration = configuration;
-        if (application == "File" && !machine)
+        if (application == "File")
         {
             fileRevision = configuration["File:Authorization:Revision"];
         }
@@ -77,6 +78,12 @@ internal sealed class GatewayAuthorizationMiddleware
         request.Headers.Remove("X-Nexus-Record-Id");
         request.Headers.Remove("X-Nexus-Operation");
         request.Headers.Remove("X-Nexus-Permissions");
+        if (application == "File")
+        {
+            request.Headers.Remove("X-Nexus-Role");
+            request.Headers.Remove("X-Nexus-Roles");
+            request.Headers.Remove("X-Nexus-Organization");
+        }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         int status;
@@ -92,7 +99,8 @@ internal sealed class GatewayAuthorizationMiddleware
                 if (profile && status is 200 or 403)
                 {
                     http.Items["File.Workbench"] = status == 200;
-                    status = 200;
+                    status = fileBatch == "Transfer"
+                        ? await CheckAsync(request, deadline.Token, fileProfile: true) : 200;
                 }
             }
             else status = await CheckAsync(request, deadline.Token);
@@ -109,14 +117,14 @@ internal sealed class GatewayAuthorizationMiddleware
         await next(http);
     }
 
-    private async Task<int> CheckAsync(HttpRequest request, CancellationToken ct)
+    private async Task<int> CheckAsync(HttpRequest request, CancellationToken ct, bool fileProfile = false)
     {
         if (configuration[application + ":GatewayCredential"] is not { Length: >= 32 } credential) return 503;
         var caller = new AuthenticationHeaderValue("Bearer", credential);
         var cached = directory;
         if (cached != null)
         {
-            var status = await DecideAsync(request, caller, cached, ct);
+            var status = await DecideAsync(request, caller, cached, fileProfile, ct);
             if (status is not (400 or 404 or 409)) return status;
         }
 
@@ -130,23 +138,34 @@ internal sealed class GatewayAuthorizationMiddleware
         var apis = body.GetProperty("apis");
         if (string.IsNullOrWhiteSpace(revision) || apis.ValueKind != JsonValueKind.Array) return 503;
         var fresh = new DirectorySnapshot(revision, apis);
-        var result = await DecideAsync(request, caller, fresh, ct);
+        var result = await DecideAsync(request, caller, fresh, fileProfile, ct);
         if (result == 409) return 503;
         if (result != 503) directory = fresh;
         return result;
     }
 
     private async Task<int> DecideAsync(HttpRequest request, AuthenticationHeaderValue caller,
-        DirectorySnapshot snapshot, CancellationToken ct)
+        DirectorySnapshot snapshot, bool fileProfile, CancellationToken ct)
     {
         var fileBatch = request.HttpContext.Items["File.Cutover"] as string;
         var revision = snapshot.Revision;
         if (fileBatch != null && revision != fileRevision) return 503;
         if (featureOnlyRevisionKey != null && revision != configuration[featureOnlyRevisionKey]) return 503;
+        if (fileProfile)
+        {
+            var list = snapshot.Apis.EnumerateArray().SingleOrDefault(a => a.GetProperty("code").GetString() == VersionGrantList);
+            if (list.ValueKind == JsonValueKind.Undefined || !list.GetProperty("enabled").GetBoolean()) return 200;
+            if (list.GetProperty("operation").GetString() != VersionGrantList) return 503;
+            var result = await DecideOperationAsync(request, caller, revision, VersionGrantList, VersionGrantList, ct);
+            if (result == 200) request.HttpContext.Items[VersionGrantList] = true;
+            return result == 403 ? 200 : result;
+        }
         var (status, entry) = await OperationRoutes.MatchAsync(request, snapshot.Apis, ct);
         if (status != 200) return status;
         var api = entry.GetProperty("code").GetString();
         var operation = entry.GetProperty("operation").GetString();
+        if (application == "File" && machine && operation == "File.Eligibility.Index" && revision != fileRevision)
+            return 503;
         if (fileBatch == "Workbench" && !request.Path.StartsWithSegments("/api/file/tasks/batch")) return 403;
         return await DecideOperationAsync(request, caller, revision, api, operation, ct);
     }
@@ -177,11 +196,14 @@ internal sealed class GatewayAuthorizationMiddleware
         }
         if (response.StatusCode != HttpStatusCode.OK) return 503;
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var versionDecision = application == "File" && (operation?.StartsWith("File.VersionGrant.", StringComparison.Ordinal) == true
+            || operation?.StartsWith("File.Eligibility.", StringComparison.Ordinal) == true);
         if (result.GetProperty("schemaVersion").GetString() != "1.0" || result.GetProperty("stage").GetString() != "gateway"
             || result.GetProperty("revision").GetString() != revision || result.GetProperty("api").GetString() != api
             || result.GetProperty("operation").GetString() != operation || string.IsNullOrWhiteSpace(operation)
             || string.IsNullOrWhiteSpace(result.GetProperty("decisionId").GetString())
             || string.IsNullOrWhiteSpace(result.GetProperty("snapshot").GetString())
+            || versionDecision && result.EnumerateObject().Count() != 8
             || featureOnlyRevisionKey != null && result.EnumerateObject().Any(field => field.Name is not
                 ("schemaVersion" or "stage" or "revision" or "api" or "operation" or "decisionId" or "snapshot" or "plans"))
             || result.GetProperty("plans").GetArrayLength() != 0) return 503;
