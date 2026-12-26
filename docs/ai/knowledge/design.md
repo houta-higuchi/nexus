@@ -40,7 +40,9 @@ File 唯一管理原始文件、标签、目录、版本和删除。Knowledge �
 
 [源端委派](../assistant/changes/0035-31-revocation.md)使用 IAM 33 的受控单记录 Read 协议。宿主通过 `delegatedRead` 绑定 HTTPS 源、执行器、目标操作、修订、资源、用途与单个明文字段。每次从可信会话和源业务取得原主体、用户令牌、目标机器令牌及记录 ID，调用签发器。只有返回的主体、记录、用途与读取计划完全匹配才取得上游证明。受信适配器将该证明用于本次 `delegated` 调用，目标服务须独立校验机器、证明、实际记录归属和必要的版本许可。禁止透传原用户令牌到目标、重用证明或从记录 ID 推断文件范围。
 
-**T10 联调 BLOCKED**　[身份验证](../assistant/changes/0021-17-file-authorization.md)和[撤权验证](../assistant/changes/0035-31-revocation.md)仅使用隔离数据和受控外部服务。IAM 33 的受控附件示例未提供 AI 访问 File 指定版本的业务映射或授权下载契约。真实宿主未装配文件读取。
+**T10 联调 BLOCKED**　[身份验证](../assistant/changes/0021-17-file-authorization.md)和[撤权验证](../assistant/changes/0035-31-revocation.md)覆盖 AI 消费端。[主线联调](../assistant/changes/0056-17-iam.md)通过独立测试进程把现有客户端的令牌和决策请求交给隔离的 AuthServer 与 IAM。单记录委派仅适用于[质量报告附件](../../iam/authorization/delegated-calls.md)，[任务准入](../../iam/authorization/task-identity.md)仅核验任务身份。IAM 42 验证的是合成索引。
+
+[File 迁移演练](../../iam/authorization/file-migration.md)的指定版本下载仍要求站点用户和文件 ID 范围。机器令牌不能登录站点，缺少资源范围时网关和服务直调均不交付原件。尚缺 AI 的用途登记、File 端三种身份的逐版本授权和下载契约。真实宿主未装配文件读取。
 
 ## 合成来源同步与最新版本
 

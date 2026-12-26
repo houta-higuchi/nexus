@@ -200,6 +200,57 @@ public sealed class FileMigrationTests
         Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync(Workbench)).StatusCode);
     }
 
+    [NodeFileAccessFact]
+    public async Task Node_machine_cannot_download_a_version_and_missing_resource_grants_close_both_routes()
+    {
+        await using var site = new FileAuthorizationFixture();
+        await site.StartAsync(true, "View", "Download", "Workbench");
+        using var upload = await UploadAsync(site.Gateway);
+        var result = await upload.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
+        var file = result.GetProperty("fileId").GetGuid();
+        var version = result.GetProperty("versionId").GetGuid();
+        var path = $"{Files}/{file}/versions/{version}/download";
+        Assert.Equal("content", await site.Gateway.GetStringAsync(path));
+        await site.PublishCutoverAsync("2.0.0", "r1");
+        await site.DeployAsync("r2");
+        using var direct = await site.DirectAsync();
+        using var machine = site.Anonymous();
+        using var auth = site.Auth();
+        (await site.Admin.PostAsJsonAsync("/api/iam/roles", new { name = "Indexer", permissions = new[] { "File.Access" } }))
+            .EnsureSuccessStatusCode();
+        var role = (await site.Admin.GetFromJsonAsync<JsonElement[]>("/api/iam/roles"))!
+            .Single(r => r.GetProperty("name").GetString() == "Indexer").GetProperty("id").GetGuid();
+        await Machines.MachineIdentityTests.PermitAsync(site.Admin, role, "File", "Download");
+        var secret = await Machines.MachineIdentityTests.SecretAsync(await site.Admin.PostAsJsonAsync("/api/iam/machines",
+            new { name = "索引测试", clientId = "index-test", kind = "service", application = "IAM",
+                enabled = true, roleIds = new[] { role } }));
+        var token = await NodeFileAccess.CallAsync(auth, "machineToken",
+            new { clientId = "index-test", secret, targetApplication = "File" }, new { });
+        machine.DefaultRequestHeaders.Authorization = new("Bearer", token.GetString());
+        auth.DefaultRequestHeaders.Authorization = machine.DefaultRequestHeaders.Authorization;
+        var identity = await auth.GetFromJsonAsync<JsonElement>("/auth/session?machine=true&application=File");
+        Assert.Equal("index-test", identity.GetProperty("clientId").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await auth.GetAsync("/auth/session?machine=true&application=IAM")).StatusCode);
+        await ClosedAsync(machine, HttpStatusCode.Unauthorized);
+        await ClosedAsync(site.Gateway, HttpStatusCode.Forbidden);
+        await ClosedAsync(direct, HttpStatusCode.Forbidden);
+        site.RemoveServiceExecutor();
+        await ClosedAsync(site.Gateway, HttpStatusCode.ServiceUnavailable);
+        await ClosedAsync(direct, HttpStatusCode.ServiceUnavailable);
+
+        async Task ClosedAsync(HttpClient client, HttpStatusCode status)
+        {
+            using var response = await client.GetAsync(path);
+            Assert.Equal(status, response.StatusCode);
+            Assert.Null(response.Headers.Location);
+            Assert.Null(response.Content.Headers.ContentDisposition);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("sample.txt", body);
+            Assert.DoesNotContain("content", body);
+            Assert.DoesNotContain(path, body);
+        }
+    }
+
     private static async Task CheckDirectAccessAsync(FileAuthorizationFixture site, Guid actor)
     {
         using (var scope = site.FileScope())

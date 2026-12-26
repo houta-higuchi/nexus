@@ -197,6 +197,13 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
 
     public IServiceScope FileScope() => target.Services.CreateScope();
 
+    public HttpClient Auth() => iam.Auth();
+
+    public void RemoveServiceExecutor()
+    {
+        iam.Settings["Authorization:MachineExecutors:service:Sha256"] = null;
+    }
+
     public HttpClient Anonymous() => target.GetTestClient();
 
     public async Task<HttpClient> DirectAsync()

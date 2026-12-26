@@ -42,6 +42,16 @@ dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQual
 
 [GatewayLogin](Fixtures/GatewayLogin.cs) 通过 HTTP 跟随网关登录挑战，用已有统一会话向认证中心获取授权码，携带本站登录上下文 Cookie 调用回调。测试使用真实 PostgreSQL、Redis 和宿主。认证中心通过 TestServer 提供 OIDC 端点，双向 TLS 关联场景使用 Kestrel 和临时证书，用户列表场景通过 TestServer 连接 IAM 并统计业务请求数。验证浏览器自身的 Cookie 策略及页面交互仍需启用浏览器。
 
+## Node 文件访问客户端互操作
+
+在同一工作树的 [nodejs](../../../../../nodejs/README.md) 安装冻结依赖，使用 Node 24.19.0 执行 `pnpm --filter @nexus/file-access build`。启动本机 Docker，在 `aspnet-core/` 设置相同的 Node 路径后运行以下专项。默认跳过该组。
+
+```sh
+NEXUS_NODE_FILE_ACCESS=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~.Node_'
+```
+
+[测试进程](Fixtures/NodeFileAccess.cs)每次通过管道向 [Node 适配器](../../../../../nodejs/packages/file-access/test/iam-host.mjs)传入隔离凭据，将客户端生成的请求送到真实 AuthServer 或 IAM 的 TestServer。仅支持令牌与决策两个 POST 路径。不要将管道内容写入日志。测试不验证网络 TLS、生产密钥、企业数据或 AI 逐版本许可。参见[联调范围](../../../../../docs/ai/assistant/changes/0056-17-iam.md)。
+
 ## Nacos 配置与审计清理
 
 [真实服务测试](Configuration/NacosIntegrationTests.cs)通过 [NacosFixture](Fixtures/NacosFixture.cs) 启动 `nacos/nacos-server:v3.2.4` 和 `postgres:16-alpine`。使用本机 Docker，Nacos 只向回环地址映射随机端口。夹具启用鉴权，用临时管理员发布配置，IAM API 只持有目标文档的只读账号。运行前清除终端中的 `Audit__RetentionDays` 覆盖。首次运行需拉取镜像。Nacos 只启用配置服务。两个测试容器各自使用临时内存盘存放 Derby 和 PostgreSQL 数据，退出时删除。
