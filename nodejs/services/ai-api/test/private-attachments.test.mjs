@@ -254,3 +254,27 @@ test('任务回查拒绝额外实参、失效租约及附加身份', { skip: !da
   await assert.rejects(lease.finish());
   assert.equal((await store.pending()).some(m => m.taskId === taskId), false);
 });
+
+test('私有附件站点缺少交付审计接收端时拒绝启动', async () => {
+  await assert.rejects(createAttachmentApp({ config, online, site: 's'.repeat(32), submit: 'a'.repeat(32) }), /审计/);
+});
+
+test('附件站点同步审计失败后，其他入口同样拒绝服务', async t => {
+  const events = [];
+  const app = await createAttachmentApp({
+    config, online, site: 's'.repeat(32), submit: 'a'.repeat(32),
+    audit(event) {
+      events.push(event);
+      if (events.length === 1) throw Error('接收端写入失败');
+    },
+  });
+  t.after(() => app.close());
+  await app.init();
+  const api = app.getHttpAdapter().getInstance();
+  const url = '/api/ai/private-attachments';
+  assert.equal((await api.inject({ method: 'POST', url })).statusCode, 401);
+  assert.equal((await api.inject({ method: 'GET', url: url + '/runs/' + uuid() })).statusCode, 503);
+  assert.deepEqual(events.map(e => [e.operation, e.result]), [
+    ['Attachment.Upload', 'denied'], ['Attachment.Result', 'failed'],
+  ]);
+});

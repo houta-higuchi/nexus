@@ -3,7 +3,10 @@ import { request as httpsRequest } from 'node:https';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDeliveryReceiver } from './delivery-receiver.mjs';
 import { controlledStatistics } from '@nexus/knowledge-core';
 import { syntheticTemperature } from '@nexus/tool-core';
 import * as api from '@nexus/ai-api';
@@ -20,7 +23,7 @@ const denial = (status, code) => Response.json({ code, correlationId: 'trace' },
 
 const pem = execFileSync('openssl', ['req', '-nodes', '-newkey', 'rsa:2048', '-x509',
   '-subj', '/CN=localhost', '-keyout', '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
-async function connect(t, send, resolve = async () => scope, audit = () => {}) {
+async function connect(t, send, resolve, audit) {
   const app = await api.createStatisticsApp({ config, site, online, resolve, audit, https: { key: pem, cert: pem } }, send);
   await app.listen(0, '127.0.0.1');
   t.after(() => app.close());
@@ -48,6 +51,9 @@ async function closed(response, status) {
 test('仅接受登记的空 POST，直调须按本人决策，拒绝附带证明和正文', async t => {
   const temperature = apis.find(a => a.code === 'Statistics.Temperature');
   assert.equal(temperature.routes[0].path.replace('{baseId}', 'controlled-csv'), path);
+  const directory = mkdtempSync(join(tmpdir(), 'delivery-audit-'));
+  const receiver = openDeliveryReceiver(directory);
+  t.after(() => { receiver.close(); rmSync(directory, { recursive: true }); });
   let decisions = 0;
   const request = await connect(t, async req => {
     assert.equal(req.url, 'https://iam/authorization/v1/statistics-decisions');
@@ -58,7 +64,7 @@ test('仅接受登记的空 POST，直调须按本人决策，拒绝附带证明
         api: temperature.code, operation: temperature.code, revision: '2' } });
     decisions++;
     return denial(403, 'Operation');
-  });
+  }, async () => scope, receiver.audit);
   await closed(await request({ authorization: 'Basic none' }), 401);
   await closed(await request({ 'x-nexus-upstream-proof': 'other' }), 400);
   await closed(await request({}, '{}'), 400);
@@ -67,6 +73,13 @@ test('仅接受登记的空 POST，直调须按本人决策，拒绝附带证明
   await closed(await request({ 'content-type': 'application/json' }), 403);
   await closed(await request({}, undefined, '', path.replace('controlled', '%63ontrolled')), 400);
   assert.equal(decisions, 2);
+  if (process.platform !== 'win32') assert.equal(statSync(receiver.path).mode & 0o777, 0o600);
+  const events = readFileSync(receiver.path, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(events.map(e => e.status), [401, 400, 400, 400, 403, 403, 400]);
+  for (const event of events) {
+    assert.deepEqual(event, { operation: 'Statistics.Temperature', correlationId: event.correlationId,
+      status: event.status, result: 'denied' });
+  }
 });
 
 const [first, second] = [randomUUID(), randomUUID()].sort();
@@ -267,4 +280,34 @@ test('受控统计用例清零输入，取消期间不再进入交付操作', as
 
 test('统计站点缺少 HTTPS 证书时拒绝启动', async () => {
   await assert.rejects(api.createStatisticsApp({ config, site, online, resolve: async () => scope }), /HTTPS/);
+});
+
+test('统计站点缺少交付审计接收端时拒绝启动', async () => {
+  await assert.rejects(api.createStatisticsApp({
+    config, site, online, resolve: async () => scope, https: { key: pem, cert: pem },
+  }), /审计/);
+});
+
+test('交付审计持久化失败后拒绝新请求，普通日志和指标不接收审计内容', async t => {
+  const { channel } = await import('node:diagnostics_channel');
+  const messages = [], events = [];
+  for (const name of ['nexus.ai.log', 'nexus.ai.duration']) {
+    const output = channel(name);
+    const capture = value => messages.push(value);
+    output.subscribe(capture);
+    t.after(() => output.unsubscribe(capture));
+  }
+  let calls = 0;
+  const request = await connect(t, async () => {
+    calls++;
+    return denial(403, 'Operation');
+  }, async () => scope, async event => {
+    events.push(event);
+    if (events.length === 1) throw Error('审计接收端不可用');
+  });
+  await closed(await request(), 403);
+  await closed(await request(), 503);
+  assert.equal(calls, 1);
+  assert.deepEqual(events.map(e => e.result), ['denied', 'failed']);
+  assert.deepEqual(messages, []);
 });

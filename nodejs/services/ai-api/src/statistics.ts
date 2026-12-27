@@ -31,20 +31,20 @@ class StatisticsModule {}
 
 type Options = {
   config: ScopeConfig; site: string; online: ScopeService; https: { key: Buffer; cert: Buffer };
-  audit?: AuditSink; resolve: ResolveStatistics;
+  audit: AuditSink; resolve: ResolveStatistics;
 };
 
 export async function createStatisticsApp(options: Options, send: (request: Request) => Promise<Response> = fetch) {
   if (!options.https?.key?.length || !options.https.cert?.length) throw Error('统计站点需要 HTTPS 证书');
-  const audit = deliveryAudit(entry, options.audit);
+  const audit = deliveryAudit(options.audit);
   const adapter = new FastifyAdapter({ requestIdHeader: false, genReqId: () => randomUUID(), bodyLimit: 1, https: options.https });
   const app = await NestFactory.create<NestFastifyApplication>(StatisticsModule, adapter,
     { logger: false, abortOnError: false, bodyParser: false });
   const http: FastifyInstance = adapter.getInstance();
   http.post<{ Params: { baseId: string } }>('/api/ai/statistics/knowledge-bases/:baseId/temperature', {
     async onRequest(request, reply) {
-      audit.start(reply);
       reply.header('cache-control', 'no-store');
+      if (!audit.start(reply, entry)) return reject(reply, new ScopeError(503));
       if (request.headers['transfer-encoding'] || (request.headers['content-length'] ?? '0') !== '0' ||
           request.url !== '/api/ai/statistics/knowledge-bases/' + request.params.baseId + '/temperature' ||
           !/^[A-Za-z0-9_-]{1,128}$/.test(request.params.baseId)) {

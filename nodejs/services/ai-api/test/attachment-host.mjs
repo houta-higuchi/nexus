@@ -1,6 +1,7 @@
 // Isolated SSO tests. The worker receives a separate set of credentials on stdin.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openDeliveryReceiver } from './delivery-receiver.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import Fastify from 'fastify';
 import { machineToken } from '@nexus/file-access';
@@ -89,7 +90,9 @@ async function run() {
     verification.addHook('onResponse', async (_, reply) => record('verify ' + reply.statusCode));
     registerAttachmentVerification(verification, { store, config, ...settings.verify }, send);
     await verification.listen({ port: settings.verificationPort, host: '127.0.0.1' });
-    const app = await createAttachmentApp({ ...settings, store, https }, send);
+    const receiver = openDeliveryReceiver(directory);
+    const app = await createAttachmentApp({ ...settings, store, https, audit: receiver.audit }, send);
+    app.getHttpServer().once('close', receiver.close);
     await app.listen(0, '127.0.0.1');
     console.log(app.getHttpServer().address().port);
   }
