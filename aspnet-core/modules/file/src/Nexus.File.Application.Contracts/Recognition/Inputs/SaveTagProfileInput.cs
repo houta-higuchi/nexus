@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Nexus.File.Recognition;
@@ -6,22 +7,24 @@ namespace Nexus.File.Recognition;
 public sealed class SaveTagProfileInput
 {
     private readonly long _revision;
-    private readonly TagDefinitionDto _definition;
+    private readonly SaveTagDefinitionInput _definition;
 
     public SaveTagProfileInput(
         long revision,
-        TagDefinitionDto definition)
+        SaveTagDefinitionInput definition)
     {
         _revision = revision;
         _definition = definition;
     }
 
+    [Range(0, long.MaxValue)]
     public long Revision
     {
         get { return _revision; }
     }
 
-    public TagDefinitionDto Definition
+    [Required]
+    public SaveTagDefinitionInput Definition
     {
         get { return _definition; }
     }

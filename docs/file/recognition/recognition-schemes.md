@@ -24,12 +24,12 @@
 
 ### 一级标签定义的隔离实现
 
-[本地定义维护](changes/0005-tag-profiles.md)只涉及第一步。File 的 [ITagProfileAppService](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/ITagProfileAppService.cs) 以一级标签 ID 读写。没有定义时返回修订 0、关闭状态和空定义。首次保存携带 0，后续整份保存携带读到的修订，成功后返回下一修订。改名不改定义。标签停用后有效状态关闭，保留原配置。删除仍有定义的一级标签返回「标签仍在使用」。不自动生成任何子值。
+[本地定义维护](changes/0005-tag-profiles.md)只涉及第一步。File 的 [ITagProfileAppService](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/ITagProfileAppService.cs) 以一级标签 ID 读写。没有定义时返回修订 0、关闭状态和空定义。首次保存携带 0，后续整份保存携带读到的修订，成功后返回下一修订。[保存契约](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/Inputs/SaveTagProfileInput.cs)要求非负修订和独立的[定义输入](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/Inputs/SaveTagDefinitionInput.cs)。缺少必填项、长度或范围越界时拒绝保存。改名不改定义。标签停用后有效状态关闭，保留原配置。删除仍有定义的一级标签返回「标签仍在使用」。不自动生成任何子值。
 
 | 设置 | 本地校验 |
 | --- | --- |
 | 业务含义、别名与排除词 | 含义必填，别名不能同时是排除词。每项文字非空，最多 1024 个 UTF-16 代码单元。别名、排除词、正反例每组最多 64 项 |
-| 正例、反例与格式 | 正反例不能完全相同。正例须整串匹配所填格式。反例可能符合格式但语义不对。格式最多 256 个 UTF-16 代码单元，限 .NET 非回溯正则，不接受空串匹配 |
+| 正例、反例与格式 | 正反例不能完全相同。格式本身须为合法表达式，正例须整串匹配所填格式。反例可能符合格式但语义不对。格式最多 256 个 UTF-16 代码单元，限 .NET 非回溯正则，不接受空串匹配 |
 | 值数、新子值与更新上限 | 普通标签限 Single，不配置子值格式或新增子值。分类可选 Single 或 Multiple。允许新增子值须配置格式。更新上限为 Review（逐项审核）、AddOnly（仅新增）、Update（可更新）或 Remove（有依据时可移除） |
 | 范围与启用 | 可指定非空业务范围 ID。单独保存启用意图，不发布方案。配置不会自行触发识别 |
 

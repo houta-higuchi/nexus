@@ -54,11 +54,11 @@ public sealed class TagRecognitionDefinition
     }
 
     private static bool ValidText(string value) =>
-        !string.IsNullOrWhiteSpace(value) && value.Length <= 1024 && !value.Contains('\0');
+        !string.IsNullOrWhiteSpace(value) && value.Length <= TagDefinitionLimits.MaxTextLength && !value.Contains('\0');
 
     private static IReadOnlyList<string> CopyTerms(IReadOnlyList<string> source)
     {
-        if (source == null || source.Count > 64 || source.Any(term => !ValidText(term)) ||
+        if (source == null || source.Count > TagDefinitionLimits.MaxTerms || source.Any(term => !ValidText(term)) ||
             source.Distinct(StringComparer.Ordinal).Count() != source.Count)
             throw new BusinessException(TagProfileErrorCodes.Invalid);
         return Array.AsReadOnly(source.ToArray());
@@ -66,13 +66,19 @@ public sealed class TagRecognitionDefinition
 
     private void ValidateFormat(string pattern)
     {
-        if (!ValidText(pattern) || pattern.Length > 256)
+        if (!ValidText(pattern) || pattern.Length > TagDefinitionLimits.MaxPatternLength)
             throw new BusinessException(TagProfileErrorCodes.Invalid);
         try
         {
-            var format = new Regex(@"\A(?:" + pattern + @")\z",
-                RegexOptions.NonBacktracking | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
-            if (format.IsMatch("") || _positiveExamples.Any(value => !format.IsMatch(value)))
+            const RegexOptions options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
+            var timeout = TimeSpan.FromSeconds(2);
+            // Parse the original pattern first so unmatched parentheses cannot close the outer group.
+            var patternRegex = new Regex(pattern, options, timeout);
+            if (patternRegex.IsMatch(string.Empty))
+                throw new BusinessException(TagProfileErrorCodes.Invalid);
+
+            var format = new Regex(@"\A(?:" + pattern + @")\z", options, timeout);
+            if (_positiveExamples.Any(value => !format.IsMatch(value)))
                 throw new BusinessException(TagProfileErrorCodes.Invalid);
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or RegexMatchTimeoutException)

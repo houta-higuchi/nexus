@@ -34,6 +34,7 @@ public sealed class TagRecognitionProfileTests
     [InlineData("Category", "Unknown", false, "Review", "SN[0-9]{3}", "SN001", "PK001")]
     [InlineData("Category", "Multiple", false, "Replace", "SN[0-9]{3}", "SN001", "PK001")]
     [InlineData("Category", "Single", false, "Review", "SN[", "SN001", "PK001")]
+    [InlineData("Category", "Single", false, "Review", "SN)|(?:PK", "SN001", "PK001")]
     [InlineData("Category", "Single", false, "Review", "SN[0-9]{3}", "BADSN001", "PK001")]
     [InlineData("Category", "Single", false, "Review", "SN[0-9]{3}", "SN001", "SN001")]
     [InlineData("Category", "Single", true, "Review", null, "SN001", "PK001")]

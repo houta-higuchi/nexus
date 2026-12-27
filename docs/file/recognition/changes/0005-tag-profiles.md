@@ -50,3 +50,36 @@ dotnet test modules/file/test/Nexus.File.Domain.Tests -m:1
 dotnet test modules/file/test/Nexus.File.Application.Tests -m:1
 dotnet test modules/file/test/Nexus.File.EntityFrameworkCore.Tests -m:1
 ```
+
+## #312 审查修复计划
+
+审查发现不配对的括号可能与整串匹配的外层分组拼成合法表达式，导致仅前缀匹配的正例被接受。保存契约还复用了返回类型，缺少独立的输入校验。计划先通过公开领域用例复现，再独立解析原格式，保留全串和非回溯限制。为整份保存单设定义输入，按既有约束验证必填、长度、范围和修订，在隔离宿主通过本地应用服务核对拒绝及重开结果。
+
+仅调整 File 定义校验、本地保存契约、测试和说明。调用者改用新输入类型。输出、持久化和既有授权范围不变，不新增外部契约、依赖、清单或迁移。
+
+集成分支先合入了 [#311 范围标签](0004-scoped-tags.md)。合入该基线后，需基于它重新生成尚未部署的定义迁移设计文件和快照，核对数据库升级仍只增加定义表，保留范围列、唯一索引和两项功能的标签约束。复跑合并后的迁移和宿主用例。不改 #311 迁移及共享库。
+
+### 审查修复与合并经过
+
+- FR04.2 · 在已有公开领域用例中加入 `SN)|(?:PK` 配合 `SN001`，原实现未抛业务异常，10 项中 1 项失败。先单独解析原表达式并拒绝可匹配空串的格式，再以 `\A(?:…)\z` 检查每个正例。两步均使用非回溯、文化无关选项和 2 秒超时。修复后原分支领域全集 33 项通过。
+- FR04.2、FR04.3 · 在隔离 PostgreSQL 16 宿主通过 ITagProfileAppService 提交修订 -1，原实现进入领域并返回业务冲突，未在契约层触发 ABP 校验。保存改用 SaveTagDefinitionInput，只有读取返回 TagDefinitionDto。必填、长度、值数选项、更新策略、业务范围和非负修订由 Data Annotations 和 IValidatableObject 校验。长度与数量上限在 Domain.Shared 统一定义。定义语义和并发冲突仍由领域处理。
+- FR04.1 · 合入 `file-recognition` 的 `0508564d`，保留 TagManager 对定义的删除保护、分类值范围约束与 FileDbContext 的既有查询限制。首次回归在基线变更后中止，不计入合并后结果。使用 dotnet-ef 10.0.6 和 DbMigrator 在 ScopedTagValues 快照上离线重新生成 TagRecognitionProfiles，保留原迁移标识 `20261227105011_TagRecognitionProfiles`。Up、Down 与原文件逐字节一致，生成的快照与合并快照一致。Designer 的增量仅为 ScopeId、联合唯一索引及范围标识不得为全零的约束。EF 运行时 10.0.11 与工具的补丁差异提示仍存在。
+
+### 合并后验证
+
+在 `aspnet-core/` 内沿用上文环境变量和已还原的工程，执行以下命令。
+
+```sh
+dotnet build services/src/Nexus.DbMigrator --no-restore -m:1
+dotnet build "$file" --no-restore -m:1
+dotnet test "$file" --no-build -m:1 --filter 'FullyQualifiedName~Recognition.|FullyQualifiedName~.Tags.TagTests|FullyQualifiedName~.Tags.ScopedTag|FullyQualifiedName~Bootstrap.MigrationTests'
+for suite in Domain Application EntityFrameworkCore
+do
+    dotnet test "modules/file/test/Nexus.File.$suite.Tests" --no-restore -m:1
+done
+```
+
+- Build Verification · DbMigrator 和 File.IntegrationTests 及依赖的 API、Worker、迁移宿主构建均为 0 警告、0 错误。
+- Unit Test 与 Static Analysis · File 领域 36 项、应用 8 项、PostgreSQL 设计时模型与迁移快照一致性 1 项通过。核对本工单变更的 8 份 Markdown 中 110 个相对链接和目录，Git 空白检查通过。
+- Integration Test · PostgreSQL 16 隔离宿主 20 项通过。识别 7 项、既有标签 5 项、范围标签及迁移 7 项、空库迁移 1 项。新增用例中 11 种非法输入均触发 AbpValidationException，重开后仍为修订 1 和原含义。升级前写入的分类值 SN001 及其范围保持不变，原标签没有自动生成识别定义。
+- 合并后四个测试工程共 65 项通过，0 失败、0 跳过。仅验证 File 本地入口、隔离授权和隔离数据库。没有发布清单、远程契约或部署变更，未重复执行全解和网关测试。

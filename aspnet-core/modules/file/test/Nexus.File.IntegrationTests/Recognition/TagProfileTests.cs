@@ -11,6 +11,7 @@ using Nexus.File.Recognition.Authorization;
 using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.Security.Claims;
+using Volo.Abp.Validation;
 using Xunit;
 
 namespace Nexus.File.IntegrationTests.Recognition;
@@ -89,7 +90,7 @@ public sealed class TagProfileTests : FileApiTestBase
 
     private Task<long> SaveAsync(Guid id, long revision, string meaning, Guid? scope, Guid? actor = null, bool enabled = false) =>
         AsUserAsync(actor ?? _access.Actor, service => service.SaveAsync(id, new SaveTagProfileInput(revision,
-            new TagDefinitionDto(meaning, ["Product SN"], ["物料"], ["SN001"], ["PK001"],
+            new SaveTagDefinitionInput(meaning, ["Product SN"], ["物料"], ["SN001"], ["PK001"],
                 "SN[0-9]{3}", "Single", true, "Review", scope, enabled)), default));
 
     [Fact]
@@ -121,6 +122,37 @@ public sealed class TagProfileTests : FileApiTestBase
         Assert.Equal(_access.Scope, definition.ScopeId);
         await ReadAsync(await _client.DeleteAsync($"{Tags}/{id}"), HttpStatusCode.Conflict);
         Assert.Equal(1, (await ReadProfileAsync(id)).Revision);
+    }
+
+    [Fact]
+    public async Task Invalid_save_inputs_fail_contract_validation_and_leave_the_saved_revision_unchanged()
+    {
+        var id = await CreateCategoryAsync();
+        await SaveAsync(id, 0, "成品序列号", _access.Scope);
+
+        SaveTagDefinitionInput Definition(string meaning = "条码", string pattern = "SN[0-9]{3}",
+            string cardinality = "Single", string policy = "Review", string[]? aliases = null, Guid? scope = null) =>
+            new SaveTagDefinitionInput(meaning, aliases ?? [], [], [], [], pattern, cardinality, true, policy,
+                scope ?? _access.Scope, false);
+        Task InvalidAsync(SaveTagDefinitionInput definition, long revision = 1) =>
+            Assert.ThrowsAsync<AbpValidationException>(() => AsUserAsync(_access.Actor,
+                service => service.SaveAsync(id, new SaveTagProfileInput(revision, definition), default)));
+
+        await InvalidAsync(Definition(), -1);
+        await InvalidAsync(null!);
+        await InvalidAsync(Definition(meaning: " "));
+        await InvalidAsync(Definition(meaning: new string('a', 1025)));
+        await InvalidAsync(Definition(pattern: new string('a', 257)));
+        await InvalidAsync(Definition(cardinality: "Any"));
+        await InvalidAsync(Definition(policy: "Replace"));
+        await InvalidAsync(Definition(scope: Guid.Empty));
+        await InvalidAsync(Definition(aliases: [" "]));
+        await InvalidAsync(Definition(aliases: [new string('a', 1025)]));
+        await InvalidAsync(Definition(aliases: Enumerable.Range(1, 65).Select(i => $"SN{i}").ToArray()));
+
+        var saved = await ReadProfileAsync(id);
+        Assert.Equal(1, saved.Revision);
+        Assert.Equal("成品序列号", saved.Definition!.Meaning);
     }
 
     [Fact]

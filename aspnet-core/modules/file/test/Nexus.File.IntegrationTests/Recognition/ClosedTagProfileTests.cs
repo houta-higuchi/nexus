@@ -35,7 +35,7 @@ public sealed class ClosedTagProfileTests : FileApiTestBase
         ], "InProcess");
         using var current = principal.Change(new ClaimsPrincipal(identity));
         var service = scope.ServiceProvider.GetRequiredService<ITagProfileAppService>();
-        var input = new SaveTagProfileInput(0, new TagDefinitionDto("报告", [], [], [], [],
+        var input = new SaveTagProfileInput(0, new SaveTagDefinitionInput("报告", [], [], [], [],
             null, "Single", false, "Review", null, false));
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => service.GetAsync(id, default));
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => service.SaveAsync(id, input, default));
