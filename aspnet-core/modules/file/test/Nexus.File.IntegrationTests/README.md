@@ -34,13 +34,20 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 
 [脚本](Fixtures/run-s3.sh)仅监听本机回环，生成临时端口、目录、桶和测试凭据，退出时关闭服务并移除该次目录。传入一个 VSTest 筛选表达式可单独复跑，例如 `Fixtures/run-s3.sh 'FullyQualifiedName~Range_resume'`（从测试工程根目录执行）。脚本不下载或安装软件。
 
+虚拟主机式测试使用同一脚本，将首个参数设为 `virtual`，可在第二个参数传入筛选表达式。`probe` 专项只跑存储位置和凭据测试，结束后列举独占桶确认无残留分片上传。要求本机能将 `localhost` 和随机桶的 `<桶名>.localhost` 解析至回环地址。脚本启动临时 SeaweedFS 并校验解析，使用 `ap-shanghai` 签名。回环数据传输使用 HTTP，不能证明上海内网连通性、云端证书或 COS 兼容性。不得为运行本脚本配置云地址或正式密钥。
+
+```sh
+modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh probe
+modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh virtual probe
+```
+
 已有独立的回环 S3 临时实例时，可以设置 `NEXUS_FILE_TEST_S3=1` 并向测试进程提供 `S3_URL`（无末尾斜杠）、`S3_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`，直接使用上面的 dotnet test 命令。该方式需自行销毁该次隔离实例。不要使用共享桶或正式密钥。[测试夹具](Fixtures/TransferStorage.cs)只更换空白测试库的默认实例，并清空磁盘配置。另有凭据测试使用同一隔离环境，默认脚本同时执行。
 
 用例通过 File HTTP 接口操作，客户端不签名存储请求。上传路径覆盖 129 MiB 普通上传和 1 GiB 乱序分片，API 重启后补片，Worker 异步合并和冲突重试。完成登记失败时移除分片，等长篡改完整对象应拒绝发布，恢复后直接提交。[S3 请求观察](Fixtures/S3Requests.cs)核实尾部区间实际返回 206 和 3 字节，以及取消时存储端收到中止请求。
 
 [存储管理](Storages/StorageManagementTests.cs) 覆盖登录准入、两种新上传的默认选择、旧会话和历史版本、排空、只读、紧急停用、容量、连接、删除及修改。用暂停的 HTTP 请求验证取消会话后仍在写入时不能转为只读。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~StorageManagementTests`。
 
-[凭据测试](Storages/StorageCredentialsTests.cs) 使用临时保护密钥和失效凭据，检查数据库密文及 API 错误、列表、宿主日志。普通回归使用无法连接的回环地址。隔离 S3 脚本进一步验证真实拒绝、密钥轮换、连接探测、异步完成和下载。专项执行 `Fixtures/run-s3.sh 'FullyQualifiedName~StorageCredentialsTests'`。
+[凭据测试](Storages/StorageCredentialsTests.cs) 使用临时保护密钥和失效凭据，检查数据库密文及 API 错误、列表、宿主日志。普通回归使用无法连接的回环地址。隔离 S3 脚本进一步验证真实拒绝、密钥轮换、连接探测、异步完成和下载。独立 Worker 的等待时间默认 60 秒，资源受限的测试机可通过 `NEXUS_FILE_TEST_WORKER_SECONDS` 调整至 60–900 秒，提前退出即失败。专项执行 `Fixtures/run-s3.sh 'FullyQualifiedName~StorageCredentialsTests'`。
 
 [回收站和清理](Files/RecycleTests.cs) 通过 HTTP 与真实 Worker 验证共享引用、回收站、批量恢复、操作历史和三种保留期。操作日志覆盖未登录拒绝、跨文件分页和按文件及操作筛选。对隔离库调整时间并移除候选分片登记，测试未登记对象的清理。磁盘通过同名目录模拟删除失败。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~RecycleTests`。S3 默认脚本包含该组，专项可传 `'FullyQualifiedName~RecycleTests'`。
 

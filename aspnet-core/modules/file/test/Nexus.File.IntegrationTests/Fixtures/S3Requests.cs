@@ -9,13 +9,19 @@ namespace Nexus.File.IntegrationTests.Fixtures;
 internal sealed class S3Requests : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
 {
     private readonly IDisposable? _listener;
+    private readonly string? _authority;
     private IDisposable? _http;
     private readonly ConcurrentQueue<(string Method, string Path, string? Range, HttpStatusCode Status, long? Size)> _calls =
         new ConcurrentQueue<(string, string, string?, HttpStatusCode, long?)>();
 
     public S3Requests()
     {
-        if (TransferStorage.UsesS3) _listener = DiagnosticListener.AllListeners.Subscribe(this);
+        if (!TransferStorage.UsesS3) return;
+        var endpoint = new UriBuilder(Environment.GetEnvironmentVariable("S3_URL")!);
+        if (TransferStorage.UsesVirtualHost)
+            endpoint.Host = Environment.GetEnvironmentVariable("S3_BUCKET") + "." + endpoint.Host;
+        _authority = endpoint.Uri.GetLeftPart(UriPartial.Authority);
+        _listener = DiagnosticListener.AllListeners.Subscribe(this);
     }
 
     public void OnNext(DiagnosticListener value)
@@ -28,9 +34,17 @@ internal sealed class S3Requests : IObserver<DiagnosticListener>, IObserver<KeyV
     {
         if (value.Value?.GetType().GetProperty("Response")?.GetValue(value.Value) is not HttpResponseMessage response ||
             response.RequestMessage is not { RequestUri: { } uri } request ||
-            uri.GetLeftPart(UriPartial.Authority) != Environment.GetEnvironmentVariable("S3_URL")) return;
+            uri.GetLeftPart(UriPartial.Authority) != _authority) return;
         _calls.Enqueue((request.Method.Method, uri.AbsolutePath + (uri.Query.Contains("uploadId=") ? "?uploadId" : ""), request.Headers.Range?.ToString(),
             response.StatusCode, response.Content.Headers.ContentLength));
+    }
+
+    public void AssertProbeAborted()
+    {
+        var prefix = TransferStorage.UsesVirtualHost ? "/blobs/" : "/" + Environment.GetEnvironmentVariable("S3_BUCKET") + "/blobs/";
+        Assert.Contains(_calls, created => created.Method == "POST" && created.Status == HttpStatusCode.OK &&
+            created.Path.StartsWith(prefix, StringComparison.Ordinal) && _calls.Any(aborted =>
+                aborted.Method == "DELETE" && aborted.Status == HttpStatusCode.NoContent && aborted.Path == created.Path + "?uploadId"));
     }
 
     public void AssertRange(string range, long size)

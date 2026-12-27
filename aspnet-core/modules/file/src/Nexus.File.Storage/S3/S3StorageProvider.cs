@@ -30,18 +30,44 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         _credentials = credentials;
     }
 
-    private static Uri Endpoint(IConfigurationSection section, string code)
+    private static (Uri Endpoint, string Bucket, string Region, bool ForcePathStyle, string Location)
+        Resolve(IConfigurationSection section, string code)
     {
+        var bucket = section["Bucket"];
+        var region = section["Region"] ?? "us-east-1";
+        var forcePathStyle = section["AddressingStyle"] switch
+        {
+            null or "Path" => true,
+            "VirtualHost" => false,
+            _ => throw new BusinessException(code)
+        };
         if (!Uri.TryCreate(section["Endpoint"], UriKind.Absolute, out var endpoint) ||
             endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp) ||
             endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
-            string.IsNullOrWhiteSpace(section["Bucket"]))
+            string.IsNullOrWhiteSpace(bucket) || string.IsNullOrWhiteSpace(region))
             throw new BusinessException(code);
-        return endpoint;
+
+        // 虚拟主机式必须使用单个 DNS 标签，避免 SDK 因桶名或端点不兼容退回路径式。
+        if (!forcePathStyle && (endpoint.HostNameType != UriHostNameType.Dns || endpoint.AbsolutePath != "/" ||
+            endpoint.Host.StartsWith(bucket + ".", StringComparison.OrdinalIgnoreCase) ||
+            bucket.Length is < 3 or > 63 || bucket[0] == '-' || bucket[^1] == '-' ||
+            bucket.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-')))
+            throw new BusinessException(code);
+
+        if (endpoint.IdnHost.TrimEnd('.').EndsWith(".myqcloud.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var suffix = bucket.LastIndexOf('-');
+            if (forcePathStyle || endpoint.Host != "cos.ap-shanghai.myqcloud.com" || !endpoint.IsDefaultPort ||
+                region != "ap-shanghai" || suffix <= 0 || bucket[..suffix] is not ("nexus-files" or "nexus-files-test") ||
+                suffix == bucket.Length - 1 || !bucket[(suffix + 1)..].All(char.IsAsciiDigit))
+                throw new BusinessException(code);
+        }
+
+        // 寻址方式和签名地域不改变物理位置及其凭据保护上下文。
+        return (endpoint, bucket, region, forcePathStyle, endpoint.AbsoluteUri.TrimEnd('/') + "/" + bucket);
     }
 
-    internal static string Location(IConfigurationSection section, string code) =>
-        Endpoint(section, code).AbsoluteUri.TrimEnd('/') + "/" + section["Bucket"];
+    internal static string Location(IConfigurationSection section, string code) => Resolve(section, code).Location;
 
     internal string GetLocation(StorageInstance storage) =>
         Location(_settings.GetSection(storage.RootSetting), UploadErrorCodes.DefaultStorageUnavailable);
@@ -50,22 +76,22 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         CancellationToken ct, string code = UploadErrorCodes.DefaultStorageUnavailable)
     {
         var section = _settings.GetSection(storage.RootSetting);
-        var endpoint = Endpoint(section, code);
-        if (storage.BoundLocation != null && storage.BoundLocation != Location(section, code))
+        var target = Resolve(section, code);
+        if (storage.BoundLocation != null && storage.BoundLocation != target.Location)
             throw new BusinessException(code);
         var (access, secret) = _credentials.Read(storage, section, code);
         try
         {
             using var client = new AmazonS3Client(access, secret, new AmazonS3Config
             {
-                ServiceURL = endpoint.AbsoluteUri,
-                AuthenticationRegion = section["Region"] ?? "us-east-1",
-                ForcePathStyle = true,
+                ServiceURL = target.Endpoint.AbsoluteUri,
+                AuthenticationRegion = target.Region,
+                ForcePathStyle = target.ForcePathStyle,
                 RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
                 Timeout = TimeSpan.FromMinutes(2),
                 MaxErrorRetry = 1
             });
-            return await action(client, section["Bucket"]!);
+            return await action(client, target.Bucket);
         }
         catch (Exception error) when (error is AmazonServiceException or AmazonClientException or IOException or
             HttpRequestException or ArgumentException || error is OperationCanceledException && !ct.IsCancellationRequested)
