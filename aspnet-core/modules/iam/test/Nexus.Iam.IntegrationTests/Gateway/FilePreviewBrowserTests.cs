@@ -7,6 +7,8 @@ namespace Nexus.Iam.IntegrationTests.Gateway;
 
 public sealed class FilePreviewBrowserTests
 {
+    private const string Redeem = "/api/ai/file-qa/launches/redeem";
+
     public FilePreviewBrowserTests()
     {
     }
@@ -18,17 +20,44 @@ public sealed class FilePreviewBrowserTests
         await site.StartPreviewAsync();
         await using var context = await site.NewContextAsync();
         var page = await site.LoginToIamAsync(context, "bob");
+        await page.SetViewportSizeAsync(1366, 860);
         await page.GotoAsync(site.FileHome + "#/file-qa");
-        foreach (var title in new[] { "sample.txt · V3", "pump.md · V1" })
+        var expectedTitles = new[] { "sample.txt · V3", "pump.md · V1" };
+        foreach (var title in expectedTitles)
             await page.Locator("article").Filter(new() { HasText = title })
                 .GetByRole(AriaRole.Button, new() { Name = "加入选择" }).ClickAsync();
-        await page.GetByRole(AriaRole.Region, new() { Name = "已选资料" }).Locator("button.ant-btn-primary").ClickAsync();
+        var selection = page.GetByRole(AriaRole.Region, new() { Name = "已选资料" });
+        Assert.Equal(expectedTitles, await selection.Locator("li strong").AllTextContentsAsync());
+        var navigation = page.WaitForRequestAsync(r => r.IsNavigationRequest && r.Url.StartsWith(site.Home, StringComparison.Ordinal));
+        var redemption = page.WaitForResponseAsync(site.Home.TrimEnd('/') + Redeem);
+        var launch = await page.RunAndWaitForResponseAsync(
+            () => selection.Locator("button.ant-btn-primary").ClickAsync(), site.FileHome + "api/file/assistant-launches");
+        Assert.Equal(200, launch.Status);
+        var start = await navigation;
+        var redeemed = await redemption;
+        Assert.Equal(200, redeemed.Status);
+        var conversationId = (await redeemed.JsonAsync())!.Value.GetProperty("conversationId").GetGuid();
+        var launchId = JsonSerializer.Deserialize<JsonElement>(redeemed.Request.PostData!).GetProperty("launchId").GetGuid();
+        Assert.True(start.Url == site.Home + "?launch=" + launchId, "跳转地址仅允许本次启动标识");
+        Assert.False(start.Headers.ContainsKey("referer"));
         await page.WaitForURLAsync(site.Home + "?fileConversation=*");
+        var scope = page.GetByRole(AriaRole.Region, new() { Name = "仅选中资料" });
+        await scope.WaitForAsync();
+        Assert.Equal(expectedTitles, await scope.Locator("span").AllTextContentsAsync());
         var input = page.GetByLabel("输入问题");
         await input.FillAsync("E001 上限是多少？");
         var reply = await page.RunAndWaitForResponseAsync(() => input.PressAsync("Enter"),
             r => r.Url.EndsWith("/messages", StringComparison.Ordinal));
         Assert.Equal(202, reply.Status);
+        var selected = JsonSerializer.Deserialize<JsonElement>(launch.Request.PostData!).GetProperty("items");
+        var submitted = JsonSerializer.Deserialize<JsonElement>(reply.Request.PostData!).GetProperty("scope");
+        Assert.Equal("selectedOnly", submitted.GetProperty("mode").GetString());
+        var files = submitted.GetProperty("files");
+        Assert.Equal(2, selected.GetArrayLength());
+        Assert.Equal(2, files.GetArrayLength());
+        for (var i = 0; i < 2; i++)
+            foreach (var key in new[] { "fileId", "versionId" })
+                Assert.Equal(selected[i].GetProperty(key).GetGuid(), files[i].GetProperty(key).GetGuid());
         var run = "/api/ai/file-qa/runs/" + (await reply.JsonAsync())!.Value.GetProperty("runId").GetString();
         var txt = page.GetByRole(AriaRole.Button, new() { Name = "sample.txt · V3 · 第 4 行" }).First;
         var md = page.GetByRole(AriaRole.Button, new() { Name = "pump.md · V1 · 第 5～7 行" }).First;
@@ -36,6 +65,7 @@ public sealed class FilePreviewBrowserTests
         await md.WaitForAsync();
         var originals = site.OriginalReads;
         Assert.Equal(2, originals);
+        await VerifyExpiredLaunchAsync(site, launchId, conversationId);
         await site.PublishNextAsync();
         var panel = page.GetByRole(AriaRole.Dialog, new() { Name = "原文预览" });
         var first = await page.RunAndWaitForResponseAsync(() => txt.ClickAsync(),
@@ -105,5 +135,55 @@ public sealed class FilePreviewBrowserTests
         Assert.Equal(403, (await ReadAsync(path)).GetProperty("status").GetInt32());
         Assert.Equal(arrivals, site.Count(path));
         Assert.Equal(originals, site.OriginalReads);
+    }
+
+    private static async Task VerifyExpiredLaunchAsync(AiBrowserFixture site, Guid redeemed, Guid conversationId)
+    {
+        await using var context = await site.NewContextAsync();
+        var page = await site.LoginToIamAsync(context, "bob");
+        await page.GotoAsync(site.FileHome + "#/file-qa");
+        var row = page.Locator("article").Filter(new() { HasText = "sample.txt · V3" });
+        var issued = DateTimeOffset.UtcNow;
+        await site.SetLaunchTimeAsync(issued);
+        var endpoint = site.Home.TrimEnd('/') + Redeem;
+        await page.RouteAsync(endpoint, async route =>
+        {
+            await site.SetLaunchTimeAsync(issued.AddMinutes(2));
+            await route.ContinueAsync();
+        });
+        var reads = site.FileQaReads;
+        Assert.True(reads > 0);
+        var calls = site.ModelCalls;
+        Assert.NotEmpty(calls);
+        var requests = new List<string>();
+        page.Request += (_, request) =>
+        {
+            if (request.Url.StartsWith(site.Home + "api/ai/", StringComparison.Ordinal))
+                requests.Add(new Uri(request.Url).AbsolutePath);
+        };
+        var refused = await page.RunAndWaitForResponseAsync(
+            () => row.Locator("button.ant-btn-primary").ClickAsync(), endpoint);
+        Assert.Equal(409, refused.Status);
+        var error = (await refused.JsonAsync())!.Value;
+        Assert.Equal("Reselect", error.GetProperty("code").GetString());
+        Assert.Equal(["code", "correlationId"], error.EnumerateObject().Select(field => field.Name).Order().ToArray());
+        await page.GetByText("请返回 File Admin 重新选择").WaitForAsync();
+        Assert.Equal(site.Home, page.Url);
+        Assert.Empty(await page.GetByLabel("输入问题").AllAsync());
+        Assert.Empty(await page.GetByRole(AriaRole.Region, new() { Name = "仅选中资料" }).AllAsync());
+        Assert.DoesNotContain("sample.txt", await page.Locator("body").InnerTextAsync());
+        Assert.Equal(Redeem, Assert.Single(requests));
+
+        // An already bound launch would return its original conversation even past the deadline.
+        Task<string> RetryAsync(Guid launchId, int status) => FileHistoryRequests.FetchAsync(page, Redeem, status,
+            command: JsonSerializer.Serialize(new { requestId = Guid.NewGuid(), launchId }));
+        var expired = JsonSerializer.Deserialize<JsonElement>(refused.Request.PostData!).GetProperty("launchId").GetGuid();
+        var retry = JsonSerializer.Deserialize<JsonElement>(await RetryAsync(expired, 409));
+        Assert.Equal("Reselect", retry.GetProperty("code").GetString());
+        Assert.False(retry.TryGetProperty("conversationId", out _));
+        Assert.Equal(reads, site.FileQaReads);
+        Assert.Equal(calls, site.ModelCalls);
+        var original = JsonSerializer.Deserialize<JsonElement>(await RetryAsync(redeemed, 200));
+        Assert.Equal(conversationId, original.GetProperty("conversationId").GetGuid());
     }
 }
