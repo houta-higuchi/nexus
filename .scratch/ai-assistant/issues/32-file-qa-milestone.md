@@ -27,3 +27,5 @@ Phase 2 · 规格用户故事 1、2、3、4、5、7、8、9、10、11、12、13�
 基线 `a105fad`。见[变更与复现](../../../docs/ai/assistant/changes/0036-32-file-qa-milestone.md)。在 apps/ai-assistant 按说明配置临时数据库和页区进程，执行 `node --test --test-name-pattern T16 test/tasks.test.mjs`。合成来源经 Chrome、API、独立 Worker、PostgreSQL 与真实 PDF 解析，断开 SSE、重启、发布 V4 和重复通知后同一 Run 只回答一次 75℃，打开 V3 第 32 页。缺证、显式等最新、等待与回答后撤权、补充、取消、漏通知及重连均通过隔离回归。
 
 正式 T16 **BLOCKED**。第一项缺真实 File Admin，第三项缺真实版本下载与 IAM 委派，第四项已通过 Run ID 和证据 ID 关联浏览器、合成 File 读取、模型请求与事件并重跑 R4，缺真实 File 的执行记录。三项保留未勾选。真实服务具备后须按 T10 和 T16 重跑。
+
+2026-12-27 · [T16 与 R4 真实复验](../../../docs/ai/assistant/changes/0112-32-r4.md)分段通过。经真实 SSO、IAM 和 File Admin 仅选 V3，核对 V2、近似编号及无权资料干扰。解析中断接管和通知重投后，按任务号、File 审计、模型证据号、Run 和 SSE 核对一次 75℃ 与原版第 32 页。缺证、另询 V4、等待中和回答后撤权均通过。T16 首轮等待 V4 引用超时，保留原断言单独复跑通过。R4 补充方重连仅一条回答及一个终态，取消方无回答且仅一个终态，补查与重复唤醒未新增读取或送模。仅限隔离手册和受控模型。

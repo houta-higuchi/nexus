@@ -248,6 +248,11 @@ public sealed class FileMilestoneBrowserTests
         Assert.Equal(arrivals, site.Count(commands));
         Assert.Equal(403, await site.DirectPostAsync(commands, Parse(body)));
         Assert.Contains("WaitingForTask", await FetchAsync(page, run));
+        var waiting = await FetchAsync(page, run + "/events");
+        Assert.StartsWith("id: 1\nevent: state", waiting);
+        Assert.Contains("WaitingForTask", waiting);
+        Assert.DoesNotContain("event: answer", waiting);
+        Assert.DoesNotContain("event: terminal", waiting);
         Assert.Empty(site.ModelCalls);
         Assert.Empty(site.WorkerReads);
         await page.GotoAsync(await page.EvaluateAsync<string>("() => document.querySelector('link[rel=stylesheet]').href"));
@@ -268,6 +273,28 @@ public sealed class FileMilestoneBrowserTests
         Assert.Equal(job.GetProperty("taskId").GetGuid(), Assert.Single(site.WorkerModelReceipts).GetProperty("taskId").GetGuid());
         Assert.All((await site.WorkerAsync("wake", queued)).EnumerateArray(), accepted => Assert.False(accepted.GetBoolean()));
         Assert.Empty((await site.WorkerAsync("reconcile")).EnumerateArray());
+        var snapshot = Parse(answer);
+        Assert.Equal(run, Runs + snapshot.GetProperty("runId").GetGuid());
+        Assert.Equal("Completed", snapshot.GetProperty("state").GetString());
+        Assert.Equal("3", snapshot.GetProperty("sequence").GetString());
+        var segment = Assert.Single(snapshot.GetProperty("segments").EnumerateArray());
+        var resumed = await FetchAsync(page, run + "/events", after: "1");
+        Assert.Equal(waiting + resumed, await FetchAsync(page, run + "/events"));
+        Assert.Collection(resumed.Split("\n\n", StringSplitOptions.RemoveEmptyEntries),
+            frame =>
+            {
+                Assert.StartsWith("id: 2\nevent: answer", frame);
+                Assert.Equal(2, frame.Split("75℃").Length);
+                Assert.DoesNotContain("85℃", frame);
+                Assert.Contains(Assert.Single(segment.GetProperty("evidenceIds").EnumerateArray()).GetString()!, frame);
+            },
+            frame =>
+            {
+                Assert.StartsWith("id: 3\nevent: terminal", frame);
+                Assert.Contains("Completed", frame);
+                Assert.Contains(snapshot.GetProperty("outputMessageId").GetString()!, frame);
+            });
+        Assert.Empty(await FetchAsync(page, run + "/events", after: "3"));
         Assert.Equal(answer, await FetchAsync(page, run));
         Assert.Contains("Cancelled", await FetchAsync(peer, cancelled));
         var replay = await FetchAsync(peer, cancelled + "/events");
