@@ -160,6 +160,8 @@ public sealed class StorageManagementTests : FileApiTestBase
         Login("alice");
         var id = Assert.Single(await ListAsync()).GetProperty("id").GetGuid();
         var path = PathOf(await CreateAsync(new { }, fileSize: 2));
+        var spare = await SpareAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{Root}/{spare}/default", null)).StatusCode);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var part = new PausedContent(release.Task);
         part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
@@ -171,6 +173,7 @@ public sealed class StorageManagementTests : FileApiTestBase
                 await Task.Delay(50, timeout.Token);
             await StatusAsync(id, "Draining");
             Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(path)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await _client.DeleteAsync($"{Root}/{id}")).StatusCode);
             await StatusAsync(id, "ReadOnly", HttpStatusCode.Conflict);
         }
         finally
