@@ -6,6 +6,10 @@
 
 [需求与决策索引](assistant/requirements.md) · [阶段与自动化验收](assistant/tasks.md) · [术语](GLOSSARY.md) · [跨模块变更记录](assistant/changes/0001-architecture.md) · [可编辑架构图](../excalidraw/ai-platform.excalidraw)
 
+## 助手客户端
+
+PC 与 [H5](assistant/h5.md) 在同一 Vue 工程中交付，共用 URL、IAM 应用、会话和任务。两套视图按可用宽度切换，AI Admin 保持独立。首个正式里程碑同时验收桌面文件问答和手机接续、核验原文。H5 首期输入限文本，可选择已有文件或知识库。
+
 ## 系统如何回答一个问题
 
 1. [Assistant](assistant/design.md) 用短期启动上下文承接 File 选择，经 SSO 和资源复核后固定文件版本。消息属于会话的一条分支，一次提交产生一次执行实例。
