@@ -50,7 +50,10 @@ export async function answers(settings, afterParse) {
 }
 
 export default async ({ settings, https }) => {
-  const store = openFileLaunches(settings.database, { tenant: 'isolated', assistantId: 'manual' });
+  // Only advance the isolated launch store's clock. IAM and SSO still use real time.
+  const clockFile = settings.launch.modelDirectory && join(settings.launch.modelDirectory, 'launch-clock');
+  const clock = () => clockFile && existsSync(clockFile) ? JSON.parse(readFileSync(clockFile, 'utf8')) : Date.now();
+  const store = openFileLaunches(settings.database, { tenant: 'isolated', assistantId: 'manual' }, clock);
   await store.migrate();
   const access = settings.launch.jobs;
   const jobs = access && openFileJobs(settings.database);

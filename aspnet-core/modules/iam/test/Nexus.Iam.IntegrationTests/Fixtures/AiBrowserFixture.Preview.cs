@@ -74,6 +74,11 @@ internal sealed partial class AiBrowserFixture
     public volatile string? PreviewFault;
     public volatile int PreviewStatus;
     public int OriginalReads;
+    public int FileQaReads;
+
+    public Task SetLaunchTimeAsync(DateTimeOffset time) =>
+        System.IO.File.WriteAllTextAsync(Path.Combine(modelDirectory!.FullName, "launch-clock"),
+            JsonSerializer.Serialize(time.ToUnixTimeMilliseconds()));
 
     // Only corrupt the incoming File HTTP request after the caller obtained a genuine one-use proof.
     private sealed class PreviewFilter : IStartupFilter
@@ -90,6 +95,8 @@ internal sealed partial class AiBrowserFixture
             app.Use(async (context, resume) =>
             {
                 var request = context.Request;
+                if (request.Path.StartsWithSegments("/internal/file/files"))
+                    Interlocked.Increment(ref fixture.FileQaReads);
                 if (request.Path.Value?.EndsWith("/qa/content", StringComparison.Ordinal) == true)
                     Interlocked.Increment(ref fixture.OriginalReads);
                 if (request.Path.Value is { } original && original.EndsWith("/download", StringComparison.Ordinal))
