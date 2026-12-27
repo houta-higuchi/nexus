@@ -86,6 +86,8 @@ curl --fail-with-body -X PATCH -H 'Content-Type: application/json' -d '{"fileNam
 
 ## 多存储配置
 
+[上海 COS 位置](../../../modules/file/src/Nexus.File.Storage/README.md#上海-cos-位置)要求两个宿主均设 `File__Locations__<别名>__AddressingStyle=VirtualHost`，使用相同的 HTTPS 区域端点、完整桶名及 `Region=ap-shanghai`。普通 S3 省略寻址方式保持路径式。API 探测会创建并中止一次空分片上传，默认实例保持不变，Worker 读写另行验证。
+
 API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<别名>__…` 及 S3 凭据保护密钥 `File__StorageKey`。见[部署与密钥说明](../../../modules/file/src/Nexus.File.Storage/README.md#多实例管理)。配置变动后重启，原位置不可改作其他用途。写入并发占用对应数据库会话，预留管理请求连接。
 
 ## 可选的 kkFileView 预览
