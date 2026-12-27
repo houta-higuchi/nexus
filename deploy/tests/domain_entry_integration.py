@@ -173,12 +173,23 @@ class Domains(Entry):
         _, _, headers = request(NAMES[3], path + "/id/download", context=self.context,
                                 headers={"Range": "bytes=0-4", "If-Range": '"v1"'})
         self.assertEqual('bytes=0-4|"v1"', headers["Download"])
-        for method, url, expected in (("POST", path, 200), ("PUT", "/api/file/uploads/ab-cd/parts/1", 200),
+        part = "/api/file/uploads/ac316154-cb8a-4fb1-b9fd-3f1c7340e4dc/parts/"
+        for method, url, expected in (("POST", path, 200), ("PUT", part + "1", 200),
+                                      ("PUT", "/api/file/uploads/ab-cd/parts/1", 413),
+                                      ("PUT", part + "0", 413), ("POST", part + "1", 413),
                                       ("POST", "/api/file/uploads", 413), ("POST", path + "/other", 413)):
             status, _, headers = request(NAMES[3], url, method, context=self.context, body=b"a" * 1050000)
             self.assertEqual(expected, status, url)
             if expected == 200:
                 self.assertEqual("1050000", headers["Length"])
+
+    def test_upload_limit_before_forwarding(self):
+        part = "/api/file/uploads/ac316154-cb8a-4fb1-b9fd-3f1c7340e4dc/parts/1"
+        for method, path in (("POST", "/api/file/files"), ("PUT", part)):
+            status, _, _ = request(NAMES[3], path, method, context=self.context, body=b"x",
+                                   headers={"Content-Length": str(32 * 1024 * 1024 + 1)})
+            self.assertEqual(413, status, path)
+        self.assertEqual(404, request(NAMES[3], "/_upload/api/file/files", "POST", context=self.context)[0])
 
     def test_backchannel_receipt(self):
         request(NAMES[2], "/bff/backchannel-logout?test=private", "POST", context=self.context)

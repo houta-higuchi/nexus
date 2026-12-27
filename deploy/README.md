@@ -204,7 +204,7 @@ sed 's/openssh-server iproute2/openssh-server netcat-openbsd iproute2/' deploy/t
 python3 -B deploy/tests/domain_entry_integration.py -v
 ```
 
-样本站点用于识别三条回源路径。真实账号、登录和文件验收由后续工单执行。[验证结果与边界](../docs/platform/cicd/changes/0035-domain-entry.md)仅适用于隔离环境。
+样本站点用于识别三条回源路径。真实服务的登录和文件操作分别见下文两个隔离专项。[验证结果与边界](../docs/platform/cicd/changes/0035-domain-entry.md)仅适用于隔离环境。
 
 ### 双模式发布检查
 
@@ -264,3 +264,17 @@ python3 -B deploy/tests/domain_sso.py
 [浏览器场景](tests/domain_sso.cjs)先在私有三站建立基线，再经 IAM 网关回读并更新两套登记。服务重启后，正式域名只在隔离网络内解析。Firefox 使用临时信任库，通过仅接受当前三个名称和精确端口的回环 CONNECT 代理保留 TLS 主机名和外部端口。浏览器和旧会话复检均要求证书有效。首次管理员登录后用只读用户查询确认 IAM 管理代理就绪，仅该探测遇到 503 时最多再试四次。业务断言、登记写入、撤权及退出不重试。查看[验证记录](../docs/platform/cicd/changes/0036-domain-sso.md)了解具体覆盖范围和实际结果。
 
 后续文件与恢复专项可在同一个 `ExitStack` 中复用 `Sites.prepare()` 的空库基线，按阶段调用 `switch(True)` 和 `switch(False)` 切换宿主与入口并保留持久目录。调用 `browser(stage, script)` 在独立 Firefox 配置中运行同目录脚本，从标准输入接收仅限本轮的登录参数。脚本可调用导出的 `browser`、`login`、`switchApp`、`registrations`、`change` 和 `logout`。变更登记前保留恢复所需的受控管理会话。不得把敏感值写到日志、命令行或仓库。
+
+## 正式域名隔离文件传输
+
+按[三站准备步骤](#正式域名隔离登录)构建制品，或使用相同源码和锁文件的本地制品，执行下列命令。该专项自行初始化空库，不需要预先运行登录专项。
+
+```sh
+python3 -B deploy/tests/domain_file.py
+```
+
+[文件专项](tests/domain_file.py)为一次性测试独占两库、缓存和共享磁盘目录。只运行本地已有的镜像。私有三站与正式三站共用这轮数据，切换时保留已有应用、客户端身份、密钥和存储。结束时释放本轮资源。不要传入真实账号或线上配置。
+
+- [Firefox 场景](tests/domain_file.cjs)在切换前通过现有 File 入口上传 v1、v2，记录版本和 SHA-256，切换后按文件及指定历史版本重新下载。校验 Range、当前和过期 If-Range、匿名与撤权后拒绝、PNG 普通上传与 Worker 缩略图。分片上传先写第 1 和第 3 片，刷新页面后按会话进度补第 2 片，重复完成后检查版本列表和下载摘要。
+- 正式入口默认限制请求体为 1 MiB。仅普通上传 POST /api/file/files 与 PUT /api/file/uploads/{uploadId}/parts/{partNumber} 使用 32 MiB 并关闭请求缓冲。分片例外要求标准 UUID 和从 1 起的十进制分片号。File 服务继续复核身份、会话、归属和分片范围。专项只发送声明长度的一小部分，检查匿名写入能提前收到 401，超过相应上限得到 413。
+- 仅用只读查询等待服务就绪。缩略图生成期间允许短暂 404。失败时按[隔离验证记录](../docs/platform/cicd/changes/0037-domain-file.md)核对阶段，切勿对真实环境重放样本写入。此结果不代表公网可用。
