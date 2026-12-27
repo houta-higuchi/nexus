@@ -1,12 +1,16 @@
 import { computed, ref, type Ref } from 'vue';
+import { useRouter } from 'vue-router';
 import type { Turn } from './api';
 
-export function useBranches(turns: Ref<Turn[]>) {
+export function useBranches(turns: Ref<Turn[]>, conversationId: Ref<string>, fileChat: Ref<boolean>) {
+  const router = useRouter();
   const selected = ref('');
   const editing = ref<Turn>();
   const leaves = computed(() => {
     const parents = new Set(turns.value.map(turn => turn.parentMessageId));
-    return turns.value.filter(turn => !turn.outputMessageId || !parents.has(turn.outputMessageId));
+    // 跨端追问会让草稿所在的末条消息变成祖先，保留它作为可选的分支终点。
+    return turns.value.filter(turn => turn.runId === selected.value ||
+      !turn.outputMessageId || !parents.has(turn.outputMessageId));
   });
   function pathTo(turn?: Turn) {
     const path: Turn[] = [];
@@ -22,13 +26,14 @@ export function useBranches(turns: Ref<Turn[]>) {
   }
   const visible = computed(() =>
     pathTo(leaves.value.find(item => item.runId === selected.value) ?? leaves.value.at(-1)));
-  function select(turn?: Turn) {
+  function locate(branch?: string) {
+    const key = fileChat.value ? 'fileConversation' : 'conversation';
+    return router.replace({ query: { [key]: conversationId.value || undefined, branch } });
+  }
+  function select(turn?: Turn, anchor = turn?.runId) {
     editing.value = undefined;
     selected.value = turn?.runId ?? '';
-    const url = new URL(location.href);
-    if (turn) url.searchParams.set('branch', turn.runId);
-    else url.searchParams.delete('branch');
-    history.replaceState(null, '', url);
+    void locate(anchor);
   }
-  return { selected, editing, leaves, visible, branchFor, select };
+  return { selected, editing, leaves, visible, branchFor, locate, select };
 }

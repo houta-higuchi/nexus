@@ -216,3 +216,25 @@ test('独立下载被拒或到期时清空问题、回答、预览和选择，�
   await page.reload();
   await closed();
 });
+
+test('同时具备上传权限和普通助手时，手机对话只接收文本，切换到桌面后可选附件', async t => {
+  const { page, base, user } = await open(t);
+  user.userId = crypto.randomUUID();
+  await page.route('**/api/ai/assistants', route => route.fulfill({
+    json: [{ assistantId: 'general', name: '通用助手', models: ['auto'] }],
+  }));
+  const writes = [];
+  page.on('request', req => {
+    if (req.url().endsWith(root)) writes.push(req.method());
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: /通用助手/ }).waitFor();
+  assert.equal(await page.locator('input[type=file]').count(), 0);
+  for (const type of ['drop', 'paste']) assert.ok(await transfer(page, type));
+  assert.equal(await page.getByLabel('输入问题').inputValue(), '');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByLabel('私有附件').waitFor();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.getByLabel('私有附件').waitFor({ state: 'detached' });
+  assert.deepEqual(writes, []);
+});
