@@ -113,10 +113,18 @@ def check_site_content(release: Path, mode: str, ca: Path, port: int | None = No
             document = json.loads(data[:-3])
             require(isinstance(document, dict) and document.get("issuer") == root
                     and document.get("authorization_endpoint") == root + "connect/authorize"
+                    and document.get("jwks_uri") == root + ".well-known/jwks"
                     and document.get("token_endpoint") == root + "connect/token")
             for field, value in document.items():
-                if field == "jwks_uri" or field.endswith("_endpoint"):
+                if field.endswith("_endpoint"):
                     require(isinstance(value, str) and value.startswith(root))
+            data = run(*args, root + ".well-known/jwks")
+            require(data.endswith(b"200"))
+            jwks = json.loads(data[:-3])
+            require(isinstance(jwks, dict) and isinstance(jwks.get("keys"), list))
+            require(any(isinstance(key, dict) and key.get("use") == "sig" and key.get("kty") == "RSA"
+                        and all(isinstance(key.get(k), str) and key[k] for k in ("kid", "n", "e"))
+                        for key in jwks["keys"]))
         directory = SITES_DIR[SITES[site]]
         expected = (release / directory / "index.html").read_bytes()
         require(bool(expected) and run(*args, root) == expected + b"200")

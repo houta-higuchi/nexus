@@ -24,7 +24,7 @@ DOMAIN = "https://sso.nekopang.site/"
 
 def discovery(root):
     return json.dumps(dict(issuer=root, authorization_endpoint=root + "connect/authorize",
-                           token_endpoint=root + "connect/token")).encode()
+                           jwks_uri=root + ".well-known/jwks", token_endpoint=root + "connect/token")).encode()
 
 
 class LocalTLS(unittest.TestCase):
@@ -65,6 +65,7 @@ class LocalTLS(unittest.TestCase):
     def serve(self, suffix, issuer):
         type(self).responses = {
             ("sso" + suffix, "/.well-known/openid-configuration"): (200, discovery(issuer)),
+            ("sso" + suffix, "/.well-known/jwks"): (200, b'{"keys":[{"kty":"RSA","use":"sig","kid":"sample","n":"sample","e":"AQAB"}]}'),
             ("sso" + suffix, "/"): (200, b"sample:sso"),
             ("iam" + suffix, "/"): (200, b"sample:iam-admin"),
             ("file" + suffix, "/"): (200, b"sample:file-admin"),
@@ -115,6 +116,24 @@ class Sites(LocalTLS):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.responses[key] = (200, data)
                 cloud_apps.check_site_content(self.release, "domain", self.ca, self.port)
+
+    def test_jwks_must_use_exact_path_and_return_signing_keys(self):
+        for mode, suffix, issuer in (("private", ".localhost:18443", PRIVATE), ("domain", ".nekopang.site", DOMAIN)):
+            self.serve(suffix, issuer)
+            for path in (None, "wrong"):
+                doc = json.loads(discovery(issuer))
+                if path is None:
+                    del doc["jwks_uri"]
+                else:
+                    doc["jwks_uri"] = issuer + path
+                self.responses[("sso" + suffix, "/.well-known/openid-configuration")] = (200, json.dumps(doc).encode())
+                with self.subTest(mode=mode, path=path), self.assertRaises(ValueError):
+                    cloud_apps.check_site_content(self.release, mode, self.ca, self.port)
+            self.serve(suffix, issuer)
+            for body in (b'{}', b'{"keys":[]}', b'{"keys":[{}]}', b'{"keys":[{"kty":"RSA","use":"enc"}]}'):
+                self.responses[("sso" + suffix, "/.well-known/jwks")] = (200, body)
+                with self.subTest(mode=mode, body=body), self.assertRaises(ValueError):
+                    cloud_apps.check_site_content(self.release, mode, self.ca, self.port)
 
     def test_rejects_stale_signing_key_address(self):
         self.serve(".nekopang.site", DOMAIN)

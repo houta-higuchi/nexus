@@ -208,7 +208,7 @@ python3 -B deploy/tests/domain_entry_integration.py -v
 
 ### 双模式发布检查
 
-[发布检查](staging.py)在激活、独立状态查询和失败恢复时按当前 Compose 的 Issuer 与两个 Home 选择三站。六项服务和两项 Home 必须一致。私有模式使用 `*.localhost:18443` 与原 `ca.crt`，域名模式使用三站的 `*.nekopang.site` 与受控的 `certificates/domain-ca.crt`。只连接 B 的回环地址，保留外部 Host、SNI 和证书校验，不经环境代理或重定向。发布命令不能指定目标站点或信任源。独立演练可调用 [check_site_content](cloud_apps.py) 并提供静态包目录、`private` 或 `domain`、测试 CA 文件和可选回环映射端口。
+[发布检查](staging.py)在激活、独立状态查询和失败恢复时按当前 Compose 的 Issuer 与两个 Home 选择三站。六项服务和两项 Home 必须一致。私有模式使用 `*.localhost:18443` 与原 `ca.crt`，域名模式使用三站的 `*.nekopang.site` 与受控的 `certificates/domain-ca.crt`。只连接 B 的回环地址，保留外部 Host、SNI 和证书校验，不经环境代理或重定向。发现文档必须指向当前 SSO 的精确 `/.well-known/jwks`，实际读取并检查 RSA 签名公钥集的响应状态和字段，令牌验证仍由业务服务执行。发布命令不能指定目标站点或信任源。独立演练可调用 [check_site_content](cloud_apps.py) 并提供静态包目录、`private` 或 `domain`、测试 CA 文件和可选回环映射端口。
 
 在已具备[入口镜像](#四域名隔离入口)、Docker Compose v2、OpenSSL 3、Python 3 和 curl 的本机，从仓库根目录运行以下命令。
 
