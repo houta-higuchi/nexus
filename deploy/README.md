@@ -288,6 +288,6 @@ python3 -B deploy/tests/domain_file.py
 python3 -B -u deploy/tests/domain_recovery_integration.py -v
 ```
 
-[演练程序](tests/domain_recovery.py)仅使用本轮生成的站点身份、主机指纹和内部网络。普通私有访问和维护者恢复分别经两个受限 SSH 入口，均只可执行站点强制命令。维护者通过原 SSH 通道核对三张私有证书和版本。正式主机名只在本轮内部网络中解析，Firefox 通过临时回环代理保留 SNI 和实际 Host。
+[演练程序](tests/domain_recovery.py)仅使用本轮生成的站点身份、主机指纹和内部网络。普通私有访问和维护者恢复分别经两个受限 SSH 入口，均只可执行站点强制命令。演练开始前从受信构建目录保存三站独立首页副本，固定首页与各宿主 Nexus 程序集 SHA-256 及运行镜像 ID。实际挂载单独复制的站点目录。每次复核时检查六个运行容器的进程、程序集、只读挂载、Issuer 与两站 Home，再经原 SSH 通道核对三张私有证书和首页。替换隔离 Worker 的程序集或把实际 File 首页换成旧版均须拒绝放行。正式主机名只在本轮内部网络中解析，Firefox 通过临时回环代理保留 SNI 和实际 Host。
 
 [浏览器](tests/domain_recovery.cjs)用合成管理员和两版短文本检查身份、权限、版本列表、ETag 和下载摘要。空库初始化只运行一次，切换只重启应用和入口。演练不连接真实节点，不读取云接入表，不产生 staging 发布回执。详见[隔离记录](../docs/platform/cicd/changes/0040-domain-recovery.md)。

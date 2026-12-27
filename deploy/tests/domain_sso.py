@@ -142,6 +142,9 @@ class Sites:
         env[prefix + ("__Path" if name in PROJECT else "")] = f"/run/{name}.pfx"
         env[prefix + ("__Password" if name in PROJECT else "Password")] = self.keys[name]
 
+    def site_dir(self, app):
+        return ROOT / "apps" / app / "dist"
+
     def service(self, name):
         project = PROJECT[name]
         env = dict(DOTNET_ENVIRONMENT="CloudDev", ASPNETCORE_ENVIRONMENT="CloudDev",
@@ -157,7 +160,7 @@ class Sites:
             env["Nexus__DataProtection__KeyDirectory"] = "/keys"
             self.key(name + "-ring", env, mounts, "Nexus__DataProtection__KeyCertificate")
             site = "sso" if name == "auth-server" else name.split("-")[0] + "-admin"
-            mounts.extend(["-v", f"{ring}:/keys", "-v", f"{ROOT}/apps/{site}/dist:/www:ro"])
+            mounts.extend(["-v", f"{ring}:/keys", "-v", f"{self.site_dir(site)}:/www:ro"])
             args.append("--webroot=/www")
         if name == "auth-server":
             for label in ("Signing", "Encryption"):

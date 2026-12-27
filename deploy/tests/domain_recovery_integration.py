@@ -101,6 +101,23 @@ http {
         self.assertEqual(body, saved)
 
 
+class Release(unittest.TestCase):
+    def test_stale_host_assembly_is_rejected(self):
+        from domain_recovery import Rehearsal
+        from domain_sso import RUNTIME
+        with ExitStack() as stack:
+            sites = Rehearsal(stack)
+            sites.freeze_release()
+            sites.root.joinpath("Nexus.File.Worker.tar").touch()
+            container = docker("run", "--pull=never", "-d", "--network", "none", "-w", "/app",
+                               "-v", f"{sites.root}/Nexus.File.Worker.tar:/run/app.tar:ro",
+                               "-e", "Issuer=https://sso.localhost:18443/", RUNTIME, "sleep", "120")
+            stack.callback(docker, "rm", "-fv", container)
+            docker("exec", container, "sh", "-ec", "echo old > /app/Nexus.File.Worker.dll")
+            with self.assertRaisesRegex(ValueError, "assembly"):
+                sites.check_host("file-worker", container, "private")
+
+
 class Recovery(unittest.TestCase):
     def test_private_cutover(self):
         from domain_recovery import Rehearsal
@@ -111,6 +128,16 @@ class Recovery(unittest.TestCase):
             sites.switch(True)
             sites.baseline()
             sites.check_release()
+            # Swap only the disposable tmpfs file, never alter the mapped inode or source build.
+            worker = sites.services["file-worker"]
+            dll = "Nexus.File.Worker.dll"
+            docker("exec", worker, "mv", dll, "original")
+            try:
+                docker("exec", worker, "sh", "-ec", "echo stale > " + dll)
+                with self.assertRaisesRegex(ValueError, "assembly"):
+                    sites.check_release()
+            finally:
+                docker("exec", worker, "mv", "original", dll)
             self.assertEqual(302, request("iam.localhost:18443", "/bff/login", port=sites.user_port,
                                           sni="iam.localhost", context=sites.context)[0])
 
@@ -140,6 +167,8 @@ class Recovery(unittest.TestCase):
             with socket.create_connection(("127.0.0.1", sites.user_port), 20) as probe, \
                     self.assertRaises((ConnectionResetError, ssl.SSLEOFError)):
                 sites.context.wrap_socket(probe, server_hostname=host)
+        index = sites.site_dir("file-admin") / "index.html"
+        index.write_bytes((sites.release / "file-admin/index.html").read_bytes())
         sites.resume()
 
 
