@@ -156,6 +156,16 @@ SigNoz 运行器在重放前记下 Unix 毫秒时间 `start`，调用 `test_iam.
 
 ## File Admin 文件夹传输
 
+[存储和传输授权](Gateway/FileStorageAuthorizationTests.cs)按 [COS 接入规格](../../../../../docs/file/upload/cos-spec.md#操作与权限)用隔离磁盘、PostgreSQL、Redis、认证中心、WebGateway 和 File API 检查 23 个操作。未接管环境沿用 File 应用准入。测试模拟会话接口故障，通过 IAM 管理接口撤权，检查目标请求计数、业务数据、物理对象、操作记录和脱敏。预览未启用且 PDF 不支持缩略图，获准的这两种请求分别验证对应业务错误。另由 [FileMigrationTests](Gateway/FileMigrationTests.cs) 验证隔离 Transfer 的明确文件 ID 范围和版本归属，[批量任务](Tasks/FileBatchAuthorizationTests.cs) 验证 Worker 拒绝后的执行边界。无需云账号或真实桶。
+
+在 aspnet-core 目录构建后执行。
+
+```sh
+unset Audit__RetentionDays
+DOTNET_PROCESSOR_COUNT=2 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests --no-build -m:1 \
+  --filter 'FullyQualifiedName~FileStorageAuthorizationTests|FullyQualifiedName~FileMigrationTests|FullyQualifiedName~FileBatchAuthorizationTests'
+```
+
 [FileTransferTests](Gateway/FileTransferTests.cs) 复用登录夹具并在测试内装配 File API、Worker 及单独迁移的 File PostgreSQL。浏览器通过 HTTPS 同源网关向 File API 传输文件。测试环境本地证书处理仅适用于回环地址。按 [File 回归说明](../../../file/test/Nexus.File.IntegrationTests/README.md#传输进程中断与真实站点)分别运行磁盘和隔离 S3。
 
 ## 首发权限清单

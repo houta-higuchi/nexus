@@ -183,7 +183,8 @@ public sealed class FileMigrationTests
         var result = await first.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
         var id = result.GetProperty("fileId").GetGuid();
         var version = result.GetProperty("versionId").GetGuid();
-        var other = (await second.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("fileId").GetGuid();
+        var secondResult = await second.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
+        var other = secondResult.GetProperty("fileId").GetGuid();
         var report = await site.CompareAsync();
         var actor = report.UserId;
         const string list = "File.File.List";
@@ -207,8 +208,28 @@ public sealed class FileMigrationTests
         Assert.Equal(id, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("fileId").GetGuid());
         Assert.Equal("content", await site.Gateway.GetStringAsync($"{Files}/{id}/download"));
         Assert.Equal("content", await site.Gateway.GetStringAsync($"{Files}/{id}/versions/{version}/download"));
-        Assert.Equal(HttpStatusCode.Forbidden, (await site.Gateway.GetAsync($"{Files}/{other}/download")).StatusCode);
+        var otherVersion = secondResult.GetProperty("versionId").GetGuid();
         using var direct = await site.DirectAsync();
+        var before = await site.FileStateAsync();
+        foreach (var client in new[] { site.Gateway, direct })
+        {
+            foreach (var path in new[] { $"{Files}/{other}/download", $"{Files}/{other}/versions/{otherVersion}/download" })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                request.Headers.Range = new(0, 2);
+                using var denied = await client.SendAsync(request);
+                Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+                Assert.Null(denied.Headers.ETag);
+                Assert.Null(denied.Content.Headers.ContentRange);
+                Assert.Null(denied.Content.Headers.ContentDisposition);
+                Assert.Empty(await denied.Content.ReadAsByteArrayAsync());
+            }
+            using var mismatch = await client.GetAsync($"{Files}/{id}/versions/{otherVersion}/download");
+            Assert.Equal(HttpStatusCode.NotFound, mismatch.StatusCode);
+            Assert.Null(mismatch.Headers.ETag);
+            Assert.Null(mismatch.Content.Headers.ContentDisposition);
+        }
+        Assert.Equal(before, await site.FileStateAsync());
         direct.DefaultRequestHeaders.Add("X-Nexus-Operation", "File.File.List");
         Assert.Equal(HttpStatusCode.Forbidden, (await direct.GetAsync($"{Files}/{id}/download")).StatusCode);
         direct.DefaultRequestHeaders.Remove("X-Nexus-Operation");
