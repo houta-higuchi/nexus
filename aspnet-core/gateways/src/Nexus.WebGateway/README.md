@@ -6,6 +6,8 @@ IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[
 
 隔离的 [AI 个人会话](../../../../docs/ai/assistant/sso.md)使用独立的 `Assistant` 站点。启用 `Assistant` 或 `AiAdmin` 的用户 API 代理时，必须按站点配置 `Authorization__Authority`、`Authorization__Revision` 和独立 `GatewayCredential`。仅代理与目录相符、经用户预判的操作，目标仍独立复核。生产未切换。
 
+[私有附件](../../../../docs/ai/assistant/remaining-review.md)仅限隔离验证。核对 Assistant 和 File 的契约、清单修订、用户与机器授权后，在 Assistant 用户网关设置 `Assistant__Authorization__PrivateAttachments=true`。该开关默认关闭，仅控制上传入口展示。GET /bff/user 重新预判 Attachment.Upload，不能从应用准入推断上传权。上传仍按实际路由和操作鉴权。撤销能力时同步停用对应授权、站点与任务入口，保留到期清理。
+
 File 用户站点可按[批量任务授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)为批量提交单独配置 `File__Authorization__Authority` 和 `File__GatewayCredential`。此地址指向 IAM API，业务请求仍发往 `File__Api`。不要把用户站点配置成机器站点。[接管后](../../../../docs/iam/authorization/file-migration.md#分批启动)按当前受信会话核对部署版本并预判工作台和业务操作。
 
 两站共用本工程。启用 [Nacos](../../../framework/src/Nexus.Configuration.Nacos/README.md) 时，部署端按 Site 分别设置 Nacos__DataId 为 iam-gateway.json 或 file-gateway.json，并分配各自的只读身份。快照在解析 Site 前读取，远端不得设置 Site、Home、Api 或密钥。宿主依赖部署端正确配对站点与文档。

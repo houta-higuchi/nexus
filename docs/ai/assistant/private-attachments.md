@@ -4,6 +4,12 @@
 
 只允许独立单租户隔离环境中使用合成资料。按两应用当前修订发布完整清单，复核现有覆盖和角色，分别启用入口、准入、功能、字段、行范围和 File 本人及机器许可。每一站点、Worker、回查与清理身份均须独立，禁止将凭据放入前端或日志。停用时先关闭入口、提交和调度，撤销对应绑定，保留清理、防重和审计。普通问答、指定文件、统计和索引站点均不启用此入口。
 
+## 页面入口
+
+按 [WebGateway 配置](../../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)设置 Assistant 用户站点及当前目录修订。仅在全部契约可用时启用 `Assistant__Authorization__PrivateAttachments=true`。GET /bff/user 的 permissions 仅在本次 IAM 网关预判通过后包含 Attachment.Upload。回退时关掉开关并撤销相应授权。配置本身不替代网关对每次请求的检查，也不授予目标服务访问权。
+
+[助手首页](../../../apps/ai-assistant/README.md#私有附件问答)允许选择、拖放或粘贴单个 TXT，独立站点不依赖 Personal 授权。成功后浏览器仅以 `?attachment=<conversationId>` 恢复。History 复核，依照服务端 `X-Nexus-Actions` 分别提供 Ask、Result、Replay、Cancel、Reuse、Preview 和 Download。回放读取有限快照，等待期间查询 Result。退出后重新登录回到原地址，需重新核权。到期或拒绝时清空页面，不把答案及附件正文写入本地存储。
+
 ## 装配
 
 使用 [Node 工作区](../../../nodejs/README.md)的构建产物，从 `@nexus/ai-api` 导入下列入口。各进程独立打开同租户受保护的 Assistant PostgreSQL 库，配置不同的最小权限数据库用户。禁止采集绑定变量、模型载荷或请求正文。仅提供 HTTPS，限定可信回环接入。
