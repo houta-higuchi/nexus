@@ -17,7 +17,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Nexus.Integration.TestBase.Fixtures;
-using Npgsql;
+using Nexus.File.IntegrationTests.Fixtures;
 using Yarp.ReverseProxy.Forwarder;
 using static Nexus.Iam.IntegrationTests.Machines.MachineIdentityTests;
 
@@ -339,23 +339,8 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         return worker;
     }
 
-    public async Task<string[]> FileStateAsync()
-    {
-        await using var database = new NpgsqlConnection(Settings["ConnectionStrings:File"]);
-        await database.OpenAsync();
-        var state = new List<string>();
-        foreach (var table in new[] { "StorageInstances", "UploadSessions", "UploadRequests", "UploadParts",
-                     "Files", "FileVersions", "FileTasks", "Blobs", "FileOperationLogs" })
-        {
-            await using var query = new NpgsqlCommand($"SELECT row_to_json(t)::text FROM \"{table}\" t ORDER BY 1", database);
-            await using var rows = await query.ExecuteReaderAsync();
-            while (await rows.ReadAsync())
-                state.Add(table + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rows.GetString(0)))));
-        }
-        foreach (var path in Directory.EnumerateFiles(root.FullName, "*", SearchOption.AllDirectories).Order())
-            state.Add(Path.GetRelativePath(root.FullName, path) + Convert.ToHexString(SHA256.HashData(await System.IO.File.ReadAllBytesAsync(path))));
-        return state.ToArray();
-    }
+    public Task<string[]> FileStateAsync() =>
+        FileStateSnapshot.CaptureAsync(Settings["ConnectionStrings:File"]!, root);
 
     public async Task<Npgsql.NpgsqlConnection> LockFileAsync(Guid id)
     {
