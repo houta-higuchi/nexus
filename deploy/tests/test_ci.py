@@ -219,7 +219,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("needs.verify.outputs.source == github.sha", deploy)
         self.assertIn('test "$receipt" = "active=$SOURCE"', deploy)
         self.assertIn('echo "release_confirmed=true" >> "$GITHUB_OUTPUT"', deploy)
-        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "release_confirmed=true"'))
+        self.assertLess(deploy.index('test "$status" = "active=$SOURCE"'), deploy.index('echo "release_confirmed=true"'))
         self.assertNotIn("confirmed_sha", deploy + report)
         self.assertIn("release_confirmed: ${{ steps.activate.outputs.release_confirmed }}", deploy)
         self.assertIn("RELEASE_CONFIRMED: ${{ needs.deploy.outputs.release_confirmed }}", report)
@@ -229,6 +229,7 @@ class GateTests(unittest.TestCase):
                         RELEASE_CONFIRMED="true", REVISION="current")
         cases = [
             ("部署成功", "notice", {}),
+            ("版本未确认", "error", dict(REVISION="")),
             ("版本未确认", "error", dict(RELEASE_CONFIRMED="")),
             ("版本未确认", "error", dict(RELEASE_CONFIRMED="false")),
             ("部署失败", "error", dict(DEPLOY="failure", RELEASE_CONFIRMED="")),
@@ -301,12 +302,15 @@ query() { test "$1" = status && echo "$SERVER_STATUS"; }
 """ + textwrap.dedent(script)
         source = "1" * 40
         current, previous = "active=" + source, "active=" + "2"*40
-        for receipt, status in [(current, current), (current, previous), (previous, current), ("", "")]:
+        for receipt, status in [
+            (current, current), (current, "stage=sso\nstage=iam\nstage=file\n" + current), (current, previous), (previous, current),
+            ("", ""), (current, ""), ("", current), (current, previous + "\n" + current)
+        ]:
             with self.subTest(receipt=receipt, status=status), TemporaryDirectory() as tmp:
                 output = Path(tmp) / "output"
                 env = dict(SOURCE=source, receipt=receipt, SERVER_STATUS=status, GITHUB_OUTPUT=str(output))
                 proc = subprocess.run(["bash", "-c", shell], env=env, text=True, capture_output=True)
-                if receipt == status == current:
+                if receipt == current and status in (current, "stage=sso\nstage=iam\nstage=file\n" + current):
                     self.assertEqual(0, proc.returncode, proc.stderr)
                     self.assertEqual("release_confirmed=true\n", output.read_text())
                 else:

@@ -43,6 +43,10 @@ def run(args: list[str]) -> dict[str, Any]:
         if args == ["check-access"]:
             return {"localFormat": "ok", "nodes": sorted(targets), "connected": False}
         return preflight(targets, installation(read_environment(root)))
+    if args == ["domain-precheck"]:
+        from domain_precheck import precheck
+        snapshot = json.load(sys.stdin, object_pairs_hook=unique_fields)
+        return precheck(snapshot, installation(read_environment(root)))
     if args == ["preflight"]:
         targets = json.load(sys.stdin, object_pairs_hook=unique_fields)
         return preflight(targets, installation(read_environment(root)))
