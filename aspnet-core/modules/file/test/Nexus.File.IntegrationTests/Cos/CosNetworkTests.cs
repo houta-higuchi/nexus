@@ -34,10 +34,11 @@ public sealed class CosNetworkTests
         Observe(listener, HttpMethod.Get, url);
         Observe(listener, HttpMethod.Put, $"https://other.invalid/{key}");
         Observe(listener, HttpMethod.Put, url, conditional: false);
+        Observe(listener, HttpMethod.Put, url + "?x-id=UploadPart");
         Assert.False(network.Conflict(key, multipart: false));
         Assert.False(network.Conflict(key, multipart: true));
 
-        Observe(listener, HttpMethod.Put, url);
+        Observe(listener, HttpMethod.Put, url + "?x-id=PutObject");
         Assert.True(network.Conflict(key, multipart: false));
         Assert.False(network.Conflict(key, multipart: true));
         Observe(listener, HttpMethod.Post, url + "?uploadId=one");
