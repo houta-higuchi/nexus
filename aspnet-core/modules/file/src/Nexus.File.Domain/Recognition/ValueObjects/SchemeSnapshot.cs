@@ -16,6 +16,10 @@ public sealed class SchemeSnapshot
         _targets = Array.AsReadOnly(targets.ToArray());
     }
 
+    public bool MatchesTargetRevisions(IReadOnlyDictionary<Guid, long> revisions) =>
+        revisions.Count == _targets.Count &&
+        _targets.All(target => revisions.TryGetValue(target.TagId, out var revision) && target.Revision == revision);
+
     public long Revision
     {
         get { return _revision; }

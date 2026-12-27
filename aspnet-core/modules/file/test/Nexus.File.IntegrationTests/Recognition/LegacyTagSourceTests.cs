@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Nexus.File.EntityFrameworkCore;
 using Nexus.File.IntegrationTests.Fixtures;
 using Nexus.File.Permissions;
+using Nexus.File.Recognition.Authorization;
 using Nexus.File.Recognition;
 using Nexus.File.Tags;
 using Nexus.File.Tasks;
@@ -54,6 +55,27 @@ public sealed class LegacyTagSourceTests : FileApiTestBase
         await db.OpenAsync();
         await using var query = new NpgsqlCommand(sql, db);
         return await query.ExecuteScalarAsync();
+    }
+
+    [Fact]
+    public async Task Protected_source_keeps_the_conflict_list_before_any_merge_reservation()
+    {
+        Login("alice");
+        var root = await PostAsync("/api/file/directories", new { name = "历史" });
+        var source = await PostAsync(Tags, new { name = "Old", type = "Normal" });
+        var target = await PostAsync(Tags, new { name = "New", type = "Normal" });
+        await UploadAsync("old", new { tags = new[] { new { name = "Old" } } });
+        var rule = await PostAsync("/api/file/archive-rules", new
+            { name = "冲突", rootDirectoryId = root, tagIds = new[] { source, target }, isEnabled = false });
+        await base.MigrateAsync();
+
+        var response = await ReadAsync(await _client.PostAsync($"{Tags}/{source}/merge/{target}", null),
+            HttpStatusCode.Conflict);
+        var error = response.GetProperty("error");
+        Assert.Equal("Nexus.File:TagMergeConflict", error.GetProperty("code").GetString());
+        var conflict = Assert.Single(error.GetProperty("data").GetProperty("conflicts").EnumerateArray());
+        Assert.Equal(rule, conflict.GetProperty("id").GetGuid());
+        Assert.False(conflict.GetProperty("isEnabled").GetBoolean());
     }
 
     [Fact]
@@ -157,25 +179,6 @@ public sealed class LegacyTagSourceTests : FileApiTestBase
     private SourceGrant? _grant;
     private RemovalDecisions? _decisions;
 
-    private sealed class AuditCapture : ILoggerProvider, ILogger
-    {
-        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _messages =
-            new System.Collections.Concurrent.ConcurrentQueue<string>();
-
-        public AuditCapture()
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-        public void Dispose() { }
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> formatter) =>
-            _messages.Enqueue(formatter(state, error));
-
-        public override string ToString() => string.Join("\n", _messages);
-    }
-
     protected override void ConfigureApi(IServiceCollection services)
     {
         if (_grant != null) services.AddSingleton<ILegacyTagSourceGrant>(_grant);
@@ -252,9 +255,9 @@ public sealed class LegacyTagSourceTests : FileApiTestBase
         _grant.Offline = true;
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => ReadAsync(value));
 
-        Assert.Contains("Legacy tag source read Allowed", audit.ToString());
-        Assert.Contains("Legacy tag source read Denied", audit.ToString());
-        Assert.Contains("Legacy tag source read Unavailable", audit.ToString());
+        Assert.Contains(audit.Entries, line => line.Contains("Legacy tag source read Allowed"));
+        Assert.Contains(audit.Entries, line => line.Contains("Legacy tag source read Denied"));
+        Assert.Contains(audit.Entries, line => line.Contains("Legacy tag source read Unavailable"));
         _grant.Offline = false;
         _grant.Allowed = (user, file, version, tag, value);
         Assert.Null(await service.GetAsync(file, version, 2, tag, value, default));

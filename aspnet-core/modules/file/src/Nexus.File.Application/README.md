@@ -8,7 +8,7 @@
 
 [标签识别定义管理](Recognition/TagProfileAppService.cs)要求受信 File 会话及[独立的本次许可](Recognition/Authorization/ITagProfileAuthorization.cs)。默认无许可，禁止远程调用。未开放部分字段编辑或范围迁移。当前角色、目标标签、操作和整份字段许可均确认后才能返回或保存定义。允许路径仅在隔离测试中装配。
 
-[历史标签来源](Recognition/LegacyTagSourceAppService.cs) 仅允许本地调用。操作员当前 File 会话还须经唯一的[专用授权适配器](Recognition/ILegacyTagSourceGrant.cs)逐次核验文件、版本、标签及子值的来源种类和保护状态。未装配生产适配器。现有文件读取和目录来源查询不会携带标签来源。后台批量移除仅在委派和逐文件范围复核通过时可以撤回，旧任务或未适配的合并不可撤回。见[评审范围](../../../../../docs/file/recognition/changes/0003-legacy-sources.md)。
+[历史标签来源](Recognition/LegacyTagSourceAppService.cs) 仅允许本地调用。操作员当前 File 会话还须经唯一的[专用授权适配器](Recognition/Authorization/ILegacyTagSourceGrant.cs)逐次核验文件、版本、标签及子值的来源种类和保护状态。未装配生产适配器。现有文件读取和目录来源查询不会携带标签来源。后台批量移除仅在委派和逐文件范围复核通过时可以撤回，旧任务或未适配的合并不可撤回。见[评审范围](../../../../../docs/file/recognition/changes/0003-legacy-sources.md)。
 
 [文件名方案草稿](Recognition/SchemeDraftAppService.cs)只在本地提供读取、保存和合成样本预览。[独立许可](Recognition/Authorization/ISchemeDraftAuthorization.cs)按本次主体和方案判定可见范围、目标、整份字段及可预览的合成样本，缺省拒绝。实现边界见[方案说明](../../../../../docs/file/recognition/recognition-schemes.md)。
 

@@ -12,6 +12,7 @@ public sealed class TagRecognitionDefinition
     private readonly IReadOnlyList<string> _positiveExamples;
     private readonly IReadOnlyList<string> _negativeExamples;
     private readonly string? _pattern;
+    private readonly Regex? _format;
     private readonly string _cardinality;
     private readonly bool _allowNewValues;
     private readonly string _updatePolicy;
@@ -50,7 +51,7 @@ public sealed class TagRecognitionDefinition
             _positiveExamples.Intersect(_negativeExamples, StringComparer.Ordinal).Any())
             throw new BusinessException(TagProfileErrorCodes.Invalid);
 
-        if (pattern != null) ValidateFormat(pattern);
+        if (pattern != null) _format = ValidateFormat(pattern);
     }
 
     private static bool ValidText(string value) =>
@@ -64,7 +65,13 @@ public sealed class TagRecognitionDefinition
         return Array.AsReadOnly(source.ToArray());
     }
 
-    private void ValidateFormat(string pattern)
+    internal bool MatchesFormat(string value) => _format == null || _format.IsMatch(value);
+
+    internal bool Excludes(string value) =>
+        _negativeExamples.Contains(value) ||
+        _exclusions.Any(term => value.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+    private Regex ValidateFormat(string pattern)
     {
         if (!ValidText(pattern) || pattern.Length > TagDefinitionLimits.MaxPatternLength)
             throw new BusinessException(TagProfileErrorCodes.Invalid);
@@ -80,6 +87,7 @@ public sealed class TagRecognitionDefinition
             var format = new Regex(@"\A(?:" + pattern + @")\z", options, timeout);
             if (_positiveExamples.Any(value => !format.IsMatch(value)))
                 throw new BusinessException(TagProfileErrorCodes.Invalid);
+            return format;
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or RegexMatchTimeoutException)
         {

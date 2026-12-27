@@ -1,6 +1,4 @@
 using System.Net.Http.Json;
-using System.Collections.Concurrent;
-using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.File.IntegrationTests.Fixtures;
@@ -77,20 +75,4 @@ public abstract class SchemeTestBase : FileApiTestBase
     protected Task<long> SaveAsync(long revision, string name, FilenameRuleInput[] rules, FilenameConditionsInput? advanced = null) =>
         InvokeAsync<ISchemeDraftAppService, long>(s => s.SaveAsync(_access.Scheme,
             new SaveSchemeDraftInput(revision, name, rules, advanced), default));
-
-    protected sealed class AuditCapture : ILoggerProvider, ILogger
-    {
-        public readonly ConcurrentQueue<string> Entries = new ConcurrentQueue<string>();
-
-        public AuditCapture()
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-        public void Dispose() { }
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error,
-            Func<TState, Exception?, string> format) => Entries.Enqueue(format(state, error) + error);
-    }
 }

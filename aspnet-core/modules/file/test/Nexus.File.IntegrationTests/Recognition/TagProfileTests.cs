@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -28,22 +27,6 @@ public sealed class TagProfileTests : FileApiTestBase
     protected override void ConfigureApi(IServiceCollection services)
     {
         services.AddSingleton<ITagProfileAuthorization>(_access);
-    }
-
-    private sealed class AuditCapture : ILoggerProvider, ILogger
-    {
-        public readonly ConcurrentQueue<string> Entries = new ConcurrentQueue<string>();
-
-        public AuditCapture()
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-        public void Dispose() { }
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error,
-            Func<TState, Exception?, string> format) => Entries.Enqueue(format(state, error) + error);
     }
 
     private sealed class ProfileAccess : ITagProfileAuthorization

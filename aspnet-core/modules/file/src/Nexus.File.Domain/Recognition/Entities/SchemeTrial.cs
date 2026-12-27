@@ -28,8 +28,8 @@ public sealed class SchemeTrial : Entity<Guid>
         _expiresAt = expiresAt;
         var definitions = snapshot.Targets.ToDictionary(t => t.TagId, t => t.Definition);
         _fields = Array.AsReadOnly(snapshot.Scheme.Preview(filename, definitions, out _reason).ToArray());
-        _candidateCount = _fields.Count(field => field.Value != null);
-        _rejectedCount = _fields.Count(field => field.Reason is "InvalidFormat" or "ExcludedValue" or "Ambiguous");
+        _candidateCount = _fields.Count(field => field.IsMatched());
+        _rejectedCount = _fields.Count(field => field.IsRejected());
     }
 
     public Guid SchemeId

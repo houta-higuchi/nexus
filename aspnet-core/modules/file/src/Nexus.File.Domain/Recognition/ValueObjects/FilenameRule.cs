@@ -32,25 +32,25 @@ public sealed class FilenameRule
     {
         try
         {
-            var format = definition.Pattern == null ? null :
-                new Regex(@"\A(?:" + definition.Pattern + @")\z",
-                    RegexOptions.NonBacktracking | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
             var fields = new List<FilenameField>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (Match match in _pattern.Matches(filename))
             {
                 if (string.IsNullOrWhiteSpace(match.Value) || !seen.Add(match.Value)) continue;
-                if (format != null && !format.IsMatch(match.Value))
+                if (!definition.MatchesFormat(match.Value))
                     fields.Add(new FilenameField(TagId, null, match.Index, "InvalidFormat"));
-                else if (definition.NegativeExamples.Contains(match.Value) ||
-                    definition.Exclusions.Any(term => match.Value.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                else if (definition.Excludes(match.Value))
                     fields.Add(new FilenameField(TagId, null, match.Index, "ExcludedValue"));
                 else
                     fields.Add(new FilenameField(TagId, match.Value, match.Index, "Matched"));
             }
             if (fields.Count == 0) return [new FilenameField(TagId, null, null, "Missing")];
-            if (definition.Cardinality == "Single" && fields.Count(field => field.Value != null) > 1)
-                return [new FilenameField(TagId, null, null, "Ambiguous")];
+            if (definition.Cardinality == "Single" && fields.Count(field => field.IsMatched()) > 1)
+            {
+                var first = fields.FindIndex(field => field.IsMatched());
+                fields.RemoveAll(field => field.IsMatched());
+                fields.Insert(first, new FilenameField(TagId, null, null, "Ambiguous"));
+            }
             return fields;
         }
         catch (RegexMatchTimeoutException)

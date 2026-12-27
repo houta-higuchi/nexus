@@ -40,10 +40,7 @@ public class SchemeDraftAppService : ApplicationService, ISchemeDraftAppService
         var grant = await RequireGrantAsync(schemeId, "Read", ct);
         var draft = await FindAsync(schemeId, "Read", grant, ct)
             ?? throw new BusinessException(SchemeDraftErrorCodes.Missing);
-        var scheme = draft.Scheme;
-        return new SchemeDraftDto(schemeId, draft.Revision, scheme.Name,
-            scheme.Rules.Select(rule => new FilenameRuleDto(rule.TagId, rule.Pattern)).ToArray(),
-            scheme.Conditions.Required, scheme.Conditions.Any, scheme.Conditions.Excluded);
+        return RecognitionProjection.Draft(schemeId, draft.Revision, draft.Scheme);
     }
 
     [UnitOfWork(isTransactional: true)]
@@ -90,8 +87,7 @@ public class SchemeDraftAppService : ApplicationService, ISchemeDraftAppService
         var fields = draft.Scheme.Preview(input.Filename, definitions, out var reason);
         _audit.LogInformation("SchemeDraft Preview {Reason} {Actor} {SchemeId} {Revision}",
             reason, _user.Id, schemeId, draft.Revision);
-        return new SchemePreviewDto(draft.Revision, reason, fields.Select(field =>
-            new FilenameFieldDto(field.TagId, field.Value, field.Offset, field.Reason)).ToArray());
+        return RecognitionProjection.Preview(draft.Revision, reason, fields);
     }
 
     private async Task<Dictionary<Guid, TagRecognitionDefinition>> RequireTargetsAsync(

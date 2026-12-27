@@ -37,8 +37,6 @@ public class TagMergeManager : DomainService
             pair[id] = await _tags.LockAsync(id, ct);
         if (pair.Values.Any(t => t.Type != "Normal")) throw new BusinessException(TagErrorCodes.Invalid);
         pair[targetId].RequireEnabled(null);
-        // 合并没有逐文件委派复核。在预约标签、修改规则之前拒绝会撤回历史来源的任务。
-        if (await _legacy.HasActiveTagAsync(sourceId, ct)) throw new BusinessException(TagErrorCodes.InUse);
         var rules = await _rules.LockReferencesAsync(sourceId, ct);
         var ids = rules.Select(r => r.Id).ToArray();
         var items = await _items.GetListAsync(i => ids.Contains(i.RuleId) &&
@@ -48,6 +46,8 @@ public class TagMergeManager : DomainService
             throw new BusinessException(TagErrorCodes.MergeConflict).WithData("conflicts",
                 rules.Where(r => duplicates.Contains(r.Id)).Select(r => new { r.Id, r.Name, r.IsEnabled }).ToArray());
 
+        // 合并没有逐文件委派复核。在预约标签、修改规则之前拒绝会撤回历史来源的任务。
+        if (await _legacy.HasActiveTagAsync(sourceId, ct)) throw new BusinessException(TagErrorCodes.InUse);
         var taskId = _ids.Create();
         pair[sourceId].Reserve(taskId, true);
         pair[targetId].Reserve(taskId, false);
