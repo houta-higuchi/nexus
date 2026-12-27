@@ -40,6 +40,16 @@ public class FileDbContext : AbpDbContext<FileDbContext>
         get { return Set<ArchiveRuleDirectory>(); }
     }
 
+    public DbSet<SchemeVersion> SchemeVersions
+    {
+        get { return Set<SchemeVersion>(); }
+    }
+
+    public DbSet<SchemeTrial> SchemeTrials
+    {
+        get { return Set<SchemeTrial>(); }
+    }
+
     public DbSet<SchemeDraft> SchemeDrafts
     {
         get { return Set<SchemeDraft>(); }

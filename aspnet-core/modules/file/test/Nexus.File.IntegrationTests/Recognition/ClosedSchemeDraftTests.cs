@@ -25,6 +25,7 @@ public sealed class ClosedSchemeDraftTests : FileApiTestBase
             .OfType<ControllerActionDescriptor>().Select(action => action.ControllerTypeInfo.AsType()).ToArray();
         Assert.Contains(actions, typeof(ITagAppService).IsAssignableFrom);
         Assert.DoesNotContain(actions, typeof(ISchemeDraftAppService).IsAssignableFrom);
+        Assert.DoesNotContain(actions, typeof(ISchemeVersionAppService).IsAssignableFrom);
 
         using var scope = _services.CreateScope();
         var principal = scope.ServiceProvider.GetRequiredService<ICurrentPrincipalAccessor>();
@@ -40,5 +41,17 @@ public sealed class ClosedSchemeDraftTests : FileApiTestBase
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => service.SaveAsync(id, input, default));
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => service.PreviewAsync(id,
             new PreviewSchemeInput(1, "SN001_检测报告.pdf"), default));
+
+        var versions = scope.ServiceProvider.GetRequiredService<ISchemeVersionAppService>();
+        var trial = Guid.NewGuid();
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() =>
+            versions.RunTrialAsync(id, new PreviewSchemeInput(1, "A123_合成样本.pdf"), default));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.GetTrialAsync(id, trial, default));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.GetSelectionAsync(id, default));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.GetVersionAsync(id, 1, default));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() =>
+            versions.PublishAsync(id, new PublishSchemeInput(1, 0, trial), default));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.RollbackAsync(id, 2, 1, default));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.DisableAsync(id, 1, default));
     }
 }
