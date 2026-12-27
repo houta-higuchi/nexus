@@ -21,7 +21,7 @@ async function connect(t, send, resolve = async () => scope) {
   await app.listen(0, '127.0.0.1');
   t.after(() => app.close());
   const url = await app.getUrl();
-  return (headers = {}, body, query = '') => fetch(url + path + query,
+  return (headers = {}, body, query = '', route = path) => fetch(url + route + query,
     { method: 'POST', headers: { authorization: 'Bearer session', ...headers }, body });
 }
 async function closed(response, status) {
@@ -51,11 +51,13 @@ test('仅接受登记的空 POST，直调须按本人决策，拒绝附带证明
   await closed(await request({}, '{}'), 400);
   await closed(await request({}, undefined, '?scope=extra'), 400);
   await closed(await request(), 403);
-  assert.equal(decisions, 1);
+  await closed(await request({ 'content-type': 'application/json' }), 403);
+  await closed(await request({}, undefined, '', path.replace('controlled', '%63ontrolled')), 400);
+  assert.equal(decisions, 2);
 });
 
 const [first, second] = [randomUUID(), randomUUID()].sort();
-const versionId = randomUUID();
+const versionId = randomUUID(), secondVersion = randomUUID();
 async function fixture(t) {
   const id = randomUUID(), cutoff = Date.now();
   const state = { id, operations: [], calls: [], resolve: async () => scope };
@@ -117,12 +119,12 @@ async function fixture(t) {
       assert.equal(url.pathname, root + '/' + id + '/pages');
       const { offset } = await req.json();
       assert.equal(offset, call.offset);
-      const item = { fileId: offset ? second : first, versionId, matches: offset ? 1 : 2 };
+      const item = { fileId: offset ? second : first, versionId: offset ? secondVersion : versionId, matches: offset ? 1 : 2 };
       return Response.json({ id, offset, items: [item], end: offset === 1 });
     }
     assert.equal(target.api, 'FileStatistics.Input');
     assert.equal(req.method, 'GET');
-    assert.equal(url.pathname, root + '/' + id + '/files/' + call.fileId + '/versions/' + versionId);
+    assert.equal(url.pathname, root + '/' + id + '/files/' + call.fileId + '/versions/' + (call.fileId === first ? versionId : secondVersion));
     return new Response('设备,温度(℃)\nE001,' + (call.fileId === first ? '75' : '76'),
       { headers: { 'content-type': 'text/csv' } });
   };
@@ -140,7 +142,10 @@ test('按清单实际字段与聚合能力核权，连续两页读取同版，�
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.overallExceeded, 1);
-  assert.deepEqual(result.inputs, [first, second].map(fileId => ({ fileId, versionId, status: 'success' })));
+  assert.deepEqual(result.inputs, [
+    { fileId: first, versionId, status: 'success' },
+    { fileId: second, versionId: secondVersion, status: 'success' },
+  ]);
   assert.deepEqual(result.coverage, { matched: 3, duplicates: 1, total: 2, unique: 2, success: 2,
     failed: 0, excluded: 0, missing: 0, ratio: 1 });
   assert.deepEqual(new Set(state.operations), new Set(apis.map(a => a.code)));
@@ -172,7 +177,7 @@ test('错序、漏项、重复、结束异常只统计已核验的页，已授�
     { items: [{ fileId: first, versionId, matches: 1 }] },
     { items: [{ fileId: '00000000-0000-0000-0000-000000000001', versionId, matches: 1 }] }]) {
     state.file = (api, call) => api === 'FileStatistics.Page' && call.offset === 1 &&
-      Response.json({ id: call.id, offset: 1, items: [{ fileId: second, versionId, matches: 1 }], end: true, ...fault });
+      Response.json({ id: call.id, offset: 1, items: [{ fileId: second, versionId: secondVersion, matches: 1 }], end: true, ...fault });
     const report = await (await request()).json();
     assert.equal(report.reason, 'incomplete-manifest');
     assert.equal(report.coverage.missing, 1);
