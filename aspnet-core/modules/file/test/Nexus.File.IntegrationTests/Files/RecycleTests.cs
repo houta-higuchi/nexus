@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
 using Nexus.File.Storage;
 using Volo.Abp.Domain.Repositories;
 using System.Security.Claims;
@@ -94,6 +98,58 @@ public sealed class RecycleTests : FileApiTestBase
         Assert.Equal(["linked","manual","parent","rule"], (await ItemsAsync($"{path}?parentId={root}"))
             .Select(i => i.GetProperty("name").GetString()).Order());
         await worker.StopAsync(default);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Truncated_S3_page_without_a_cursor_preserves_session_for_retry(bool multipart)
+    {
+        Login("alice");
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        var server = builder.Build();
+        server.Urls.Add("http://127.0.0.1:0");
+        server.Run(async context =>
+        {
+            var request = context.Request;
+            if (HttpMethods.IsDelete(request.Method))
+            {
+                context.Response.StatusCode = 204;
+                return;
+            }
+            context.Response.ContentType = "application/xml";
+            if (HttpMethods.IsPost(request.Method))
+            {
+                await context.Response.WriteAsync("<InitiateMultipartUploadResult><UploadId>session</UploadId></InitiateMultipartUploadResult>");
+                return;
+            }
+            var uploads = request.Query.ContainsKey("uploads");
+            var root = uploads ? "ListMultipartUploadsResult" : "ListBucketResult";
+            var truncated = uploads == multipart && request.Query["prefix"].ToString().StartsWith("parts/", StringComparison.Ordinal);
+            await context.Response.WriteAsync($"<{root}><IsTruncated>{(truncated ? "true" : "false")}</IsTruncated></{root}>");
+        });
+        await _environment.StartHostAsync(server);
+        var settings = _environment.Settings;
+        settings["File:StorageKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        settings["File:Locations:partial:Endpoint"] = server.Urls.Single();
+        settings["File:Locations:partial:Bucket"] = "partial";
+        var instance = await ReadAsync(await _client.PostAsJsonAsync("/api/file/storages", new
+        {
+            provider = "S3", name = "partial", location = "partial",
+            accessKey = Guid.NewGuid().ToString("N"), secretKey = Guid.NewGuid().ToString("N")
+        }));
+        var storageId = instance.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"/api/file/storages/{storageId}/default", null)).StatusCode);
+        var session = await CreateAsync(new { }, fileSize: 3);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(PathOf(session))).StatusCode);
+        using var worker = await StartAsync("Cleanup");
+        await WaitAsync(async () => await SqlAsync<bool>("""
+            SELECT EXISTS (SELECT FROM "FileTasks" WHERE "Type"='Cleanup' AND ("RetryCount">0 OR "Status"='Completed'))
+            """));
+        await worker.StopAsync(default);
+        Assert.False(await SqlAsync<bool>("""SELECT "Cleaned" FROM "UploadSessions" """));
+        Assert.True(await SqlAsync<bool>("""SELECT "RetryCount">0 FROM "FileTasks" WHERE "Type"='Cleanup' """));
     }
 
     [Fact]
