@@ -53,6 +53,8 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh virtual probe
 
 [回收站和清理](Files/RecycleTests.cs) 通过 HTTP 与真实 Worker 验证共享引用、回收站、批量恢复、操作历史和三种保留期。操作日志覆盖未登录拒绝、跨文件分页和按文件及操作筛选。对隔离库调整时间并移除候选分片登记，测试未登记对象的清理。磁盘通过同名目录模拟删除失败。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~RecycleTests`。S3 默认脚本包含该组，专项可传 `'FullyQualifiedName~RecycleTests'`。
 
+T06 清理专项须另用独占回环桶。在本目录执行 `Fixtures/run-s3.sh cleanup` 和 `Fixtures/run-s3.sh virtual cleanup`。专项通过 File HTTP 取消上传，在隔离库调整到期时间。独立 Cleanup Worker 清理会话分片和未登记的上传句柄，保留使用中的内容，完整对象清单跨页后报告孤立对象。仅在独占环境临时更换测试凭据来模拟删除失败，核对另一个磁盘实例的回收结果、任务重试和脱敏。实际上海验证仍受[实测前提](../../../../../docs/file/upload/cos-acceptance.md)限制。
+
 [检索](Files/SearchTests.cs)在隔离 PostgreSQL 验证扫码排序、组合筛选、子树去重和分页。[批量任务](Tasks/MergeBatchTests.cs)验证列表与 Worker 使用相同条件，并保护回收站全选。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~SearchTests|FullyQualifiedName~MergeBatchTests'`。
 
 ## 版本预览与图片缩略图

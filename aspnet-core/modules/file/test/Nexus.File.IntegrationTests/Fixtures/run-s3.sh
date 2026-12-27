@@ -79,9 +79,13 @@ unset Audit__RetentionDays
 export NEXUS_FILE_TEST_S3=1
 project=modules/file/test/Nexus.File.IntegrationTests
 check_uploads=false
+unset NEXUS_FILE_TEST_CLEANUP
 if [[ "${1:-}" == probe ]]; then
     check_uploads=true
     set -- 'FullyQualifiedName~StorageCredentialsTests|FullyQualifiedName~S3LocationTests'
+elif [[ "${1:-}" == cleanup ]]; then
+    export NEXUS_FILE_TEST_CLEANUP=1
+    set -- 'FullyQualifiedName~S3CleanupTests'
 elif [[ "${1:-}" == browser ]]; then
     project=modules/iam/test/Nexus.Iam.IntegrationTests
     export NEXUS_BROWSER=1
