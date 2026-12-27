@@ -40,6 +40,32 @@ public sealed class ArchiveMatch
         return new ArchiveMatch(paths);
     }
 
+    internal static ArchiveMatch ForSample(ArchiveSimulationSample sample, Guid file)
+    {
+        var rows = sample.Rows[file].GroupBy(r => r.TagId).ToDictionary(g => g.Key, g => g.ToArray());
+        var tags = rows.ToDictionary(pair => pair.Key,
+            pair => pair.Value.Select(r => r.Value?.Value ?? r.Name).ToArray());
+        var match = Compute(sample.Order, tags);
+        if (match.Paths.Length == 0) return match;
+
+        // 先沿用有序匹配的单分类展开顺序，再把同一项替换为范围和原值两段。
+        if (rows.Any(pair => pair.Key != sample.ScopedCategory && pair.Value.Any(r => r.Value?.ScopeId != null)))
+            return new ArchiveMatch([], "ScopeConflict");
+        if (sample.ScopedCategory is not Guid category) return match;
+        var index = Array.IndexOf(sample.Order, category);
+        var values = rows[category];
+        for (var i = 0; i < match.Paths.Length; i++)
+        {
+            var value = values[values.Length == 1 ? 0 : i].Value;
+            if (value == null) return new ArchiveMatch([], "ScopeConflict");
+            var scoped = ForScope(value, sample.Layers);
+            if (scoped.Error != null) return scoped;
+            var path = match.Paths[i];
+            match.Paths[i] = [.. path[..index], .. scoped.Paths[0], .. path[(index + 1)..]];
+        }
+        return match;
+    }
+
     // 调用方需提供同一归档根下的完整范围映射。不能仅凭当前文件判断路径唯一。
     public static ArchiveMatch ForScope(TagValue value, IReadOnlyDictionary<Guid, string> layers)
     {

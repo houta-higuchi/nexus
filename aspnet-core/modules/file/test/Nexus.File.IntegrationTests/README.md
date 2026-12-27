@@ -124,3 +124,5 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filt
 [存量升级](Recognition/TagProfileMigrationTests.cs)在 PostgreSQL 16 中迁移到 AssistantFiles，写入既有分类，再迁移到 ScopedTagValues 并增加范围值。升级后检查范围值未变且无识别定义。[定义维护](Recognition/TagProfileTests.cs)使用 File 宿主和隔离许可，覆盖改名重开、非法保存输入不改变修订、停用、受限字段、撤权、超时、日志和首次保存及更新的并发冲突。[默认关闭](Recognition/ClosedTagProfileTests.cs)不替换许可提供者，检查仅有 File 会话不能读写且 MVC 未发布管理服务。没有新增 HTTP 路由或真实授权。
 
 在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~Recognition.'`。
+
+[只读归档预演](Archives/ArchiveSimulationTests.cs)在隔离 PostgreSQL 16 验证同码分层、缺值、多分类多值、来源差异、撤权和修订变化。对比数据库内容，检查任务和事件。测试读取器仅获准访问本用例的合成样本。执行 `DOTNET_PROCESSOR_COUNT=1 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveSimulationTests`。
