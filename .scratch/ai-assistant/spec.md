@@ -265,3 +265,5 @@ Phase 0 对应 01～02。Phase 1 对应 03～07，提供最小可用的单 Agent
 2026-12-26 · 47 张[实施工单](issues/)已合入 `ai-assistant-integration`，隔离回归基线为 `26215f2`。143 项验收条件已勾选 125 项，另有 9 张工单的 18 项条件等待真实系统联调。T10 与正式 T16 仍为 **BLOCKED**。工单 25 仅验证合成通知与对账。详见[验收与复现](../../docs/ai/assistant/tasks.md)和[集成记录](../../docs/ai/assistant/changes/0054-integration.md)。
 
 2026-12-26 · 主线 `614142da` 经 `aa62be91` 合入，集成至 `a1bce44f`。工单 10 和 33 已在隔离环境验证真实登录。47 张工单中 40 张全勾选，合计 127 / 143 项。17、18、20、30、31、32、40 共 16 项仍待 File 联调。25 仅验证合成来源同步。T06 已复验双标签重试、历史分支与返回原等待项，29 成功复用原证据仍限合成场景。真实资料未开放，T10 与正式 T16 仍为 **BLOCKED**。业务代码 `efe66a10` 的合成回归 23 组 326 次全部通过，零跳过。见[复验范围](../../docs/ai/assistant/tasks.md)与[集成评审](../../docs/ai/assistant/changes/0061-integration.md)。
+
+2026-12-27 · [指定文件问答](../../docs/ai/assistant/changes/0099-integration.md)通过首批隔离验收。后续补验双选、首次兑换过期、等待后同版预览、跨账号撤权及 T16 与 R4 重连。按[新的批准范围](../../docs/ai/assistant/changes/0105-remaining-approval.md)分别验证本人私有 TXT 和两个受控目录的 CSV 统计。原 47 张工单保持 127 / 143 项勾选，7 张工单的 16 项补充证据及另列的 25、29 见[验收表](../../docs/ai/assistant/tasks.md#原工单基线与真实联调条件)和[本轮集成记录](../../docs/ai/assistant/changes/0114-integration.md)。完整混合检索仍须另验，未据此放行完整 Phase 2、Phase 4 或生产。
