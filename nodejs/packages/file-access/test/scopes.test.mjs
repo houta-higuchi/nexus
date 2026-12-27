@@ -125,3 +125,15 @@ test('创建绑定实际摘要，线上检查、原行、原件和任务逐次�
   await assert.rejects(app.create('session', { ...input, fileName: '../bad.txt' }), { status: 400 });
   assert.deepEqual(calls, ['Attachment.Upload', 'Attachment.Reuse', 'Attachment.Preview', 'Attachment.Download', 'Attachment.Run']);
 });
+
+test('私有上传的非 UTF-8、空文本和 NUL 在签发前按 400 拒绝', async () => {
+  let sent = false;
+  const app = access.attachmentSite(config, site, service, async () => {
+    sent = true;
+    throw Error();
+  });
+  for (const content of ['/w==', '77u/', 'YQBi']) {
+    await assert.rejects(app.create('session', { requestId: randomUUID(), fileName: 'test.txt', content }), { status: 400 });
+  }
+  assert.equal(sent, false);
+});

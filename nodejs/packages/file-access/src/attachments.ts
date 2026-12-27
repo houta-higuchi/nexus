@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import type { Version } from './validation.js';
 import { json, type TaskRecord } from './iam.js';
@@ -63,7 +64,8 @@ export function attachmentSite(config: ScopeConfig, site: string, online: ScopeS
         typeof content === 'string' && content.length <= 1398104, 400);
       const body = Buffer.from(content, 'base64');
       const length = body.length;
-      requireScope(length && length <= limit && body.toString('base64') === content, 400);
+      requireScope(length && length <= limit && body.toString('base64') === content &&
+        isUtf8(body) && !body.includes(0) && !(length === 3 && body.toString() === '\uFEFF'), 400);
       const sha256 = createHash('sha256').update(body).digest('hex');
       return call({ source: 'Attachment.Upload', target: 'FileAttachment.Create', token, purpose: 'upload',
         path: '', method: 'POST', args: { requestId, fileName, length, sha256 }, body: { requestId, fileName, content } },
