@@ -32,6 +32,8 @@ test -s dist/index.html
 
 ## 首次部署与升级
 
+**含文件识别迁移的制品仅限隔离环境。** 迁移程序会执行全部待处理项。使用这类制品前先按[识别部署指南](../recognition/deployment.md)排空标签转移并检查恢复条件。
+
 1. **首次部署**先按[统一登录指南](../../iam/login/deployment.md)准备认证中心、Redis 7、File 应用及 `file-web` 客户端。已有这些资源时复用它们。使用 PostgreSQL 16，在确认过的目标集群中为 File 单独建库，库名建议为 `nexus_file`。迁移身份需要建表、索引、函数、过程及触发器权限。运行身份需要访问 File 表及执行相应数据库例程。为磁盘实例准备独立持久目录。此次不需要修改 IAM 表或轮换现有登录密钥。
 2. **已有 File 库升级**先关闭入口，等活动上传、合并和数据库事务结束，暂停所有旧 API 和 Worker 副本。记录原存储实例与物理路径、桶、密钥版本的对应关系。旧实例在首次写入或连接测试时绑定位置，启动前需确认指向原位置。保持停写，按下节保存配套备份，再迁移。旧版本浏览器仍有待续传操作时保留站点域名和站点数据。
 3. **两个场景都要执行 File 迁移**。只启动一个迁移进程，失败时保持入口关闭。首次会初始化默认磁盘实例。升级包含 `DeferBlockedArchive`、`CleanupInventory`，保留已脱离规则维护且无法确认人工配置状态的旧目录。不会为旧图片回填缩略图或重写历史 MIME。见[迁移说明](../../../aspnet-core/modules/file/src/Nexus.File.EntityFrameworkCore/README.md)。
@@ -61,7 +63,7 @@ dotnet Nexus.DbMigrator/Nexus.DbMigrator.dll file
 psql -X -v ON_ERROR_STOP=1 -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId" DESC LIMIT 1'
 ```
 
-从 `20261225021423_CleanupInventory` 升级时，按[助手隔离部署指南](../../ai/assistant/deployment.md)核对新增的五个迁移。本版末项应为 `20261227060000_AssistantFiles`。迁移不会启用助手入口。重复执行同版迁移不会重复建表。成功后撤下迁移身份，改用运行身份。
+从 `20261225021423_CleanupInventory` 升级时，按[助手隔离部署指南](../../ai/assistant/deployment.md)核对新增的五个迁移。助手版本末项为 `20261227060000_AssistantFiles`。含识别迁移的版本继续执行五项，末项为 `20261227152746_SchemeVersions`。迁移不会启用助手入口。重复执行同版迁移不会重复建表。成功后撤下迁移身份，改用运行身份。
 
 ## 运行配置与网络
 
