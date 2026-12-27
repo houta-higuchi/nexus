@@ -23,12 +23,12 @@ public sealed class S3CleanupTests : FileApiTestBase
         settings["File:Locations:local:DiskRoot"] = _root.FullName;
     }
 
-    private async Task<T> SqlAsync<T>(string sql)
+    private async Task<T> SqlAsync<T>(string sql, CancellationToken ct = default)
     {
         await using var db = new NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
-        await db.OpenAsync();
+        await db.OpenAsync(ct);
         await using var command = new NpgsqlCommand(sql, db);
-        return (T)(await command.ExecuteScalarAsync())!;
+        return (T)(await command.ExecuteScalarAsync(ct))!;
     }
 
     private sealed class CleanupBucketFactAttribute : FactAttribute
@@ -42,7 +42,7 @@ public sealed class S3CleanupTests : FileApiTestBase
 
     private async Task WaitForAsync(string sql, CancellationToken ct)
     {
-        while (!await SqlAsync<bool>(sql)) await Task.Delay(250, ct);
+        while (!await SqlAsync<bool>(sql, ct)) await Task.Delay(250, ct);
     }
 
     private async Task RunCleanupAsync(Func<CancellationToken, Task> verify, string interval = "1")
@@ -51,10 +51,9 @@ public sealed class S3CleanupTests : FileApiTestBase
         settings["File:Worker:Groups:Cleanup"] = "1";
         settings["File:Worker:PollMilliseconds"] = "250";
         settings["File:Worker:Cleanup:IntervalSeconds"] = interval;
-        using var worker = StartMergeWorker("File:Worker:Groups:Cleanup", "File:Worker:PollMilliseconds",
+        using var worker = StartMergeWorker(["File:Worker:Groups:Cleanup", "File:Worker:PollMilliseconds",
             "File:Worker:Cleanup:IntervalSeconds", "File:Locations:local:DiskRoot", "File:StorageKey",
-            "File:S3:Endpoint", "File:S3:Bucket", "File:S3:AddressingStyle", "File:S3:Region",
-            "File:S3:AccessKey", "File:S3:SecretKey");
+            .. TransferStorage.WorkerLocation("File:S3"), "File:S3:AccessKey", "File:S3:SecretKey"]);
         var output = worker.StandardOutput.ReadToEndAsync();
         var errors = worker.StandardError.ReadToEndAsync();
         try
@@ -78,7 +77,7 @@ public sealed class S3CleanupTests : FileApiTestBase
     }
 
     [CleanupBucketFact]
-    public async Task Worker_cleans_cancelled_and_expired_sessions_across_pages_but_preserves_active_upload_and_orphan()
+    public async Task Worker_cleans_cancelled_and_expired_sessions_across_pages_but_preserves_active_upload_and_orphanAsync()
     {
         Login("alice");
         var cancelled = await CreateAsync(new { }, fileSize: 3);
@@ -129,7 +128,7 @@ public sealed class S3CleanupTests : FileApiTestBase
     }
 
     [CleanupBucketFact]
-    public async Task Denied_deletion_preserves_shared_blob_for_retry_and_does_not_block_another_instance()
+    public async Task Denied_deletion_preserves_shared_blob_for_retry_and_does_not_block_another_instanceAsync()
     {
         Login("alice");
         const string storages = "/api/file/storages";

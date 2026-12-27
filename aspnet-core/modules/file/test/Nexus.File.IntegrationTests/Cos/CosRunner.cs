@@ -54,6 +54,7 @@ internal static class CosRunner
                 await Console.In.ReadLineAsync();
                 await host.StopAsync();
                 report.WriteLine(network.Evidence());
+                report.WriteLine(network.CreatedDigests());
                 return 0;
             }
 
@@ -68,16 +69,10 @@ internal static class CosRunner
             {
                 await smoke.InitializeAsync();
                 using var network = new CosNetwork(target);
-                try
-                {
-                    await smoke.TestAsync(access, secret, inventory, network, acceptance);
-                }
-                finally
-                {
-                    report.WriteLine("cleanup");
-                    await inventory.CleanAsync(network);
-                    report.WriteLine("cleanup OK");
-                }
+                await smoke.TestAsync(access, secret, inventory, network, acceptance);
+                report.WriteLine("cleanup");
+                await inventory.CleanAsync(network);
+                report.WriteLine("cleanup OK");
             }
             finally
             {

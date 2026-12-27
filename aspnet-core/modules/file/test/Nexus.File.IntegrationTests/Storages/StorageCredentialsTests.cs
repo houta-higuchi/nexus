@@ -98,8 +98,7 @@ public sealed class StorageCredentialsTests : FileApiTestBase
         part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(upload + "/parts/1", part)).StatusCode);
         await ReadAsync(await _client.PostAsync(upload + "/complete", null), HttpStatusCode.Accepted);
-        using var worker = StartMergeWorker("File:StorageKey", "File:Locations:remote:Endpoint", "File:Locations:remote:Bucket",
-            "File:Locations:remote:Region", "File:Locations:remote:AddressingStyle");
+        using var worker = StartMergeWorker(["File:StorageKey", .. TransferStorage.WorkerLocation("File:Locations:remote")]);
         var output = worker.StandardOutput.ReadToEndAsync();
         var errors = worker.StandardError.ReadToEndAsync();
         try

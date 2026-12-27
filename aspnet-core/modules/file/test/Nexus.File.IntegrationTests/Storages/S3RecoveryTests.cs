@@ -24,7 +24,7 @@ public sealed class S3RecoveryTests
     [InlineData(404, "NoSuchBucket")]
     [InlineData(403, "AccessDenied")]
     [InlineData(400, "RequestTimeout")]
-    public async Task Recovery_does_not_start_writing_when_object_lookup_fails(int status, string code)
+    public async Task Recovery_does_not_start_writing_when_object_lookup_failsAsync(int status, string code)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -58,12 +58,19 @@ public sealed class S3RecoveryTests
         Assert.DoesNotContain("sensitive-marker", error.ToString());
     }
 
-    [Theory]
+    private sealed class S3TheoryAttribute : TheoryAttribute
+    {
+        public S3TheoryAttribute()
+        {
+            if (!TransferStorage.UsesS3) Skip = "需要 Fixtures/run-s3.sh 的隔离回环桶";
+        }
+    }
+
+    [S3Theory]
     [InlineData(3)]
     [InlineData(8 * 1024 * 1024 + 1)]
-    public async Task Existing_object_survives_a_conditional_put_or_multipart_completion(int size)
+    public async Task Existing_object_survives_a_conditional_put_or_multipart_completionAsync(int size)
     {
-        if (!TransferStorage.UsesS3) return;
         using var settings = new ConfigurationManager();
         TransferStorage.ConfigureLocation(settings.GetSection("File:S3"));
         settings["File:S3:AccessKey"] = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID");

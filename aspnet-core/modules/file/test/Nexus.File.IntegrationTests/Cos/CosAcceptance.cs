@@ -29,16 +29,16 @@ internal sealed partial class CosSmoke
         _report.WriteLine($"aborted, inventory pages={await inventory.CheckPagesAsync(network)}");
 
         _report.WriteLine("disk to COS");
-        await SelectAsync(disk);
+        await SetDefaultStorageAsync(disk);
         var first = await UploadAsync("on disk", new { });
         var fileId = first.GetProperty("fileId").GetGuid();
-        await SelectAsync(cos);
+        await SetDefaultStorageAsync(cos);
         var second = await UploadAsync("on COS", new { fileId, baseVersion = 1 });
         await DeniedAsync(DownloadPath(second));
         _report.WriteLine("resume, rollback and drain");
-        await ResumeAsync(cos, disk);
+        await ResumeAsync(cos, disk, network);
         _report.WriteLine($"cleanup worker, inventory pages={await inventory.CheckPagesAsync(network)}");
-        await RunWorkerAsync(async worker =>
+        await RunWorkerAsync(network, async worker =>
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             while (!worker.HasExited)
@@ -51,31 +51,19 @@ internal sealed partial class CosSmoke
             throw new InvalidOperationException();
         }, cleanup: true);
         await inventory.CheckCancelledAsync(upload, true);
-        await StatusAsync(cos, "ReadOnly");
+        await SetStorageStatusAsync(cos, "ReadOnly");
         await DownloadAsync(first, "on disk"u8.ToArray());
         await DownloadAsync(second, "on COS"u8.ToArray());
         var version = $"/api/file/files/{fileId}/versions/{first.GetProperty("versionId")}";
         var restored = await ReadAsync(await _client.PostAsJsonAsync(version + "/restore", new { baseVersion = 2 }));
         Assert.Equal(3, restored.GetProperty("version").GetInt32());
         Assert.Equal("on disk", await _client.GetStringAsync($"/api/file/files/{fileId}/download"));
-        await StatusAsync(cos, "Disabled");
+        await SetStorageStatusAsync(cos, "Disabled");
         using var blocked = await _client.GetAsync(DownloadPath(second));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, blocked.StatusCode);
-        await StatusAsync(cos, "Enabled");
+        await SetStorageStatusAsync(cos, "Enabled");
         await DownloadAsync(second, "on COS"u8.ToArray());
         await inventory.CheckAsync(3);
-    }
-
-    private async Task SelectAsync(Guid id)
-    {
-        using var response = await _client.PostAsync($"{Storages}/{id}/default", null);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    private async Task StatusAsync(Guid id, string status, HttpStatusCode expected = HttpStatusCode.NoContent)
-    {
-        using var response = await _client.PutAsJsonAsync($"{Storages}/{id}/status", new { status });
-        Assert.Equal(expected, response.StatusCode);
     }
 
     private static string DownloadPath(JsonElement result) =>
@@ -116,17 +104,18 @@ internal sealed partial class CosSmoke
 
     private async Task CheckDigestAsync(JsonElement result, int size, byte[] expected)
     {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         Assert.Equal(size, result.GetProperty("size").GetInt32());
-        using var response = await _client.GetAsync(DownloadPath(result), HttpCompletionOption.ResponseHeadersRead);
+        using var response = await _client.GetAsync(DownloadPath(result), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(size, response.Content.Headers.ContentLength);
-        await using var body = await response.Content.ReadAsStreamAsync();
-        var digest = await SHA256.HashDataAsync(body);
+        await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
+        var digest = await SHA256.HashDataAsync(body, timeout.Token);
         Assert.Equal(expected, digest);
         _report.WriteLine($"bytes={size} SHA256={Convert.ToHexStringLower(digest)}");
     }
 
-    private async Task ResumeAsync(Guid cos, Guid disk)
+    private async Task ResumeAsync(Guid cos, Guid disk, CosNetwork network)
     {
         const int chunk = 8 * 1024 * 1024;
         const int size = 128 * chunk;
@@ -154,9 +143,9 @@ internal sealed partial class CosSmoke
             (range.GetProperty("start").GetInt32(), range.GetProperty("end").GetInt32())).ToArray();
         Assert.Equal([(2, 2), (128, 128)], received);
 
-        await SelectAsync(disk);
-        await StatusAsync(cos, "Draining");
-        await StatusAsync(cos, "ReadOnly", HttpStatusCode.Conflict);
+        await SetDefaultStorageAsync(disk);
+        await SetStorageStatusAsync(cos, "Draining");
+        await SetStorageStatusAsync(cos, "ReadOnly", HttpStatusCode.Conflict);
         await DownloadAsync(await UploadAsync("rollback", new { }), "rollback"u8.ToArray());
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         for (var i = 1; i <= 128; i++)
@@ -166,7 +155,7 @@ internal sealed partial class CosSmoke
             if (i is not (2 or 128)) await PartAsync(path, i, data);
         }
         await ReadAsync(await _client.PostAsync(path + "/complete", null), HttpStatusCode.Accepted);
-        await RunWorkerAsync(async worker =>
+        await RunWorkerAsync(network, async worker =>
         {
             var result = await WaitAsync(worker, path);
             Assert.Equal(1, result.GetProperty("version").GetInt32());

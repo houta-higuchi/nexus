@@ -39,7 +39,24 @@ public sealed class S3LocationTests : FileApiTestBase
         });
 
     [Fact]
-    public async Task Only_approved_locations_with_known_addressing_can_be_registered()
+    public async Task Legacy_path_targets_remain_available_except_for_reserved_COS_bucketsAsync()
+    {
+        Login("alice");
+        Configure("omitted", null, bucket: "legacy-1234567890");
+        Configure("explicit", "Path", "https://cos.ap-guangzhou.myqcloud.com", "legacy-1234567890", "ap-guangzhou");
+        await ReadAsync(await RegisterAsync("omitted"));
+        await ReadAsync(await RegisterAsync("explicit"));
+
+        Configure("backup", null, bucket: "nexus-backups-1234567890");
+        Configure("backupHost", "Path", "https://nexus-backups-1234567890.cos.ap-shanghai.myqcloud.com", "legacy");
+        Configure("business", "Path");
+        Configure("sandbox", null, bucket: "nexus-files-test-1234567890");
+        foreach (var alias in new[] { "backup", "backupHost", "business", "sandbox" })
+            await ReadAsync(await RegisterAsync(alias), HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Only_approved_locations_with_known_addressing_can_be_registeredAsync()
     {
         Login("alice");
         Configure("wrong", "Unknown");

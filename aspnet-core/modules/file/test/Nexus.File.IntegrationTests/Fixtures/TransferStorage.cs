@@ -19,6 +19,9 @@ internal static class TransferStorage
     private static string Require(string name) =>
         Environment.GetEnvironmentVariable(name) ?? throw new InvalidOperationException(name);
 
+    public static string[] WorkerLocation(string section) =>
+        [$"{section}:Endpoint", $"{section}:Bucket", $"{section}:Region", $"{section}:AddressingStyle"];
+
     public static void ConfigureLocation(IConfiguration location)
     {
         var endpoint = new Uri(Require("S3_URL"));

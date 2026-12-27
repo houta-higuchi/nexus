@@ -62,7 +62,7 @@ public sealed class StorageRollbackTests : FileApiTestBase
     }
 
     [VirtualHostFact]
-    public async Task Switching_back_to_disk_preserves_both_sessions_and_version_history()
+    public async Task Switching_back_to_disk_preserves_both_sessions_and_version_historyAsync()
     {
         Login("alice");
         var disk = Assert.Single(await ListAsync()).GetProperty("id").GetGuid();
@@ -79,7 +79,7 @@ public sealed class StorageRollbackTests : FileApiTestBase
             secretKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY")
         }));
         var remote = registered.GetProperty("id").GetGuid();
-        await SetDefaultAsync(remote);
+        await SetDefaultStorageAsync(remote);
         var oldSession = await FinishAsync(onDisk, "old"u8.ToArray(), 1);
         await AssertDownloadAsync(VersionPath(oldSession), "old"u8.ToArray());
         var second = await PublishAsync(secondImage, new { fileId, baseVersion = 1 });
@@ -88,10 +88,10 @@ public sealed class StorageRollbackTests : FileApiTestBase
         await AssertUsageAsync(disk, firstImage.Length + 3, secondImage.Length);
 
         var onRemote = PathOf(await CreateAsync(new { }, fileSize: 6));
-        await SetDefaultAsync(disk);
-        await StatusAsync(remote, "Draining");
-        await SetDefaultAsync(remote, HttpStatusCode.Conflict);
-        await StatusAsync(remote, "ReadOnly", HttpStatusCode.Conflict);
+        await SetDefaultStorageAsync(disk);
+        await SetStorageStatusAsync(remote, "Draining");
+        await SetDefaultStorageAsync(remote, HttpStatusCode.Conflict);
+        await SetStorageStatusAsync(remote, "ReadOnly", HttpStatusCode.Conflict);
         Assert.Equal(HttpStatusCode.Conflict, (await _client.DeleteAsync($"{Storages}/{remote}")).StatusCode);
         var local = await UploadAsync("back", new { });
 
@@ -102,8 +102,8 @@ public sealed class StorageRollbackTests : FileApiTestBase
         _client = restarted.GetTestClient();
         Login("alice");
         var drained = await FinishAsync(onRemote, "remote"u8.ToArray(), 2);
-        await StatusAsync(remote, "ReadOnly");
-        await SetDefaultAsync(remote, HttpStatusCode.Conflict);
+        await SetStorageStatusAsync(remote, "ReadOnly");
+        await SetDefaultStorageAsync(remote, HttpStatusCode.Conflict);
         Assert.Equal(HttpStatusCode.Conflict, (await _client.DeleteAsync($"{Storages}/{remote}")).StatusCode);
         await AssertDownloadAsync(VersionPath(drained), "remote"u8.ToArray());
         await AssertDownloadAsync(VersionPath(local), "back"u8.ToArray());
@@ -120,8 +120,8 @@ public sealed class StorageRollbackTests : FileApiTestBase
         await AssertDownloadAsync(VersionPath(second), secondImage);
         await AssertUsageAsync(disk, firstImage.Length + 7, secondImage.Length + 6);
 
-        await StatusAsync(remote, "Disabled");
-        await SetDefaultAsync(remote, HttpStatusCode.Conflict);
+        await SetStorageStatusAsync(remote, "Disabled");
+        await SetDefaultStorageAsync(remote, HttpStatusCode.Conflict);
         foreach (var suffix in new[] { "/download", "/preview", "/thumbnail?size=small" })
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(VersionPath(second) + suffix)).StatusCode);
         await AssertDownloadAsync(file, firstImage);
@@ -138,27 +138,14 @@ public sealed class StorageRollbackTests : FileApiTestBase
         Assert.Equal(diskBytes, new DirectoryInfo(Path.Combine(_root.FullName, "blobs")).GetFiles("*", SearchOption.AllDirectories).Sum(f => f.Length));
     }
 
-    private async Task SetDefaultAsync(Guid id, HttpStatusCode expected = HttpStatusCode.NoContent)
-    {
-        using var response = await _client.PostAsync($"{Storages}/{id}/default", null);
-        Assert.Equal(expected, response.StatusCode);
-    }
-
-    private async Task StatusAsync(Guid id, string status, HttpStatusCode expected = HttpStatusCode.NoContent)
-    {
-        using var response = await _client.PutAsJsonAsync($"{Storages}/{id}/status", new { status });
-        Assert.Equal(expected, response.StatusCode);
-    }
-
     private async Task<JsonElement> FinishAsync(string path, byte[] bytes, int thumbnails)
     {
         using var part = new ByteArrayContent(bytes);
         part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(path + "/parts/1", part)).StatusCode);
         await ReadAsync(await _client.PostAsync(path + "/complete", null), HttpStatusCode.Accepted);
-        using var worker = StartMergeWorker("File:DiskRoot", "File:StorageKey", "File:Worker:Groups:Thumbnail",
-            "File:Locations:remote:Endpoint", "File:Locations:remote:Bucket", "File:Locations:remote:Region",
-            "File:Locations:remote:AddressingStyle");
+        using var worker = StartMergeWorker(["File:DiskRoot", "File:StorageKey", "File:Worker:Groups:Thumbnail",
+            .. TransferStorage.WorkerLocation("File:Locations:remote")]);
         worker.BeginOutputReadLine();
         worker.BeginErrorReadLine();
         try
