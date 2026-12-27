@@ -49,7 +49,13 @@ dotnet test "$iam" --no-build -m:1 --logger trx \
 "$file/Fixtures/run-s3.sh" virtual probe
 "$file/Fixtures/run-s3.sh"
 "$file/Fixtures/run-s3.sh" virtual
+"$file/Fixtures/run-s3.sh" virtual \
+  'FullyQualifiedName~StorageRollbackTests|FullyQualifiedName~Drain_allows|FullyQualifiedName~Cancelled_session_with_inflight_part'
+"$file/Fixtures/run-s3.sh" cleanup
+"$file/Fixtures/run-s3.sh" virtual cleanup
 ```
+
+磁盘回归会跳过需要专用桶的用例。T05 另在虚拟主机式回环桶执行[跨实例回退](deployment.md#将新上传从-cos-切回磁盘)。T06 两次 `cleanup` 调用各自启动独占回环桶，执行[跨页清理与删除重试](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/Files/S3CleanupTests.cs)。分别核对这三次专项的 TRX。
 
 脚本生成回环专用凭据、临时数据目录和独占桶。**禁止提供云地址、真实凭据或改指共享实例。** 默认 TRX 位于各测试项目的 `TestResults/`，S3 脚本输出到 File 集成工程的 `obj/s3-results/`。逐条保存命令、退出码、对应 TRX 和通过、失败、跳过数量。零匹配或必需用例跳过均不能通过。按各工单的同版说明补跑专用筛选或依赖外部服务的用例。
 
