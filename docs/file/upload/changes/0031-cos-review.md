@@ -26,5 +26,6 @@
 
 - Integration Test 旧版本登记路径式位置返回 400。修正后两项位置 HTTP 测试通过。为缩短 Docker 排队时间，复验在临时产物副本中用独立 PostgreSQL 16 的逐例新库代替 Testcontainers，保留迁移和真实 File 宿主。回环分页在修正前 3 项失败，修正后 4 项均通过，包括同键多页上传。
 - File 集成工程构建后筛选 COS 离线保护、S3 分页及恢复，21 项通过，未启用回环桶时冲突理论测试正确报告 1 项跳过。另启虚拟主机式回环 SeaweedFS 4.59，两个写入冲突用例均通过。
-- Static Analysis 检查 75 个相对链接、目录和差异格式。WebGateway、File 公开契约、路由及授权清单无变更。
+- 独立回环演练发现现用 SDK 的普通 PUT 携带 `x-id=PutObject`，仅接受空查询会漏记 412。按实际协议补充这一种查询，继续拒绝 UploadPart 等其他操作。离线观察测试修正前 1 项失败，修正后 3 项均通过。
+- Static Analysis 检查 77 个相对链接、目录和差异格式。WebGateway、File 公开契约、路由及授权清单无变更。
 - T07 缺少上海隔离环境，保持 BLOCKED。完整候选的构建、授权及回归结果按[集成记录](0023-cos-implementation.md)汇总。

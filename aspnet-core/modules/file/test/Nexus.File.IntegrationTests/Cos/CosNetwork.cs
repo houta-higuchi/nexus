@@ -114,7 +114,7 @@ internal sealed class CosNetwork : EventListener, IObserver<DiagnosticListener>,
 
         var multipart = request.Method == HttpMethod.Post;
         if (multipart ? !Regex.IsMatch(uri.Query, @"\A\?uploadId=[^&]+\z") :
-            request.Method != HttpMethod.Put || uri.Query.Length != 0) return;
+            request.Method != HttpMethod.Put || uri.Query is not ("" or "?x-id=PutObject")) return;
         if (response.StatusCode == HttpStatusCode.PreconditionFailed)
             _conflicts.TryAdd((uri.AbsolutePath[1..], multipart), 0);
         else if (response.StatusCode == HttpStatusCode.OK)
