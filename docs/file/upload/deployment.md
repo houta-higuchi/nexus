@@ -82,13 +82,15 @@ psql -X -v ON_ERROR_STOP=1 -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory"
 
 ## 上海 COS 上线前检查
 
-**当前禁止切换。** [T07 完整实测](cos-acceptance.md) 尚缺上海隔离环境。初装和演练前保持磁盘默认。下列操作只供获授权的运维在满足对应条件后执行。
+**当前禁止切换。** [本地集成验证](changes/0023-cos-implementation.md#候选版本与验证范围)覆盖磁盘和回环 SeaweedFS。候选 `175e7c07` 的 62 个项目构建通过，10 组共 303 次测试执行通过。[T07 上海实测](cos-acceptance.md#t07-上海内网实测)仍为 BLOCKED，尚缺专用环境和真实 COS 验证。下列操作只供获授权的运维在满足对应条件后执行。
+
+首次部署按[初始化与迁移步骤](#首次部署与升级)建立 File 库，保留默认磁盘。已完成当前基线迁移的环境单独升级本功能时，无新增数据库迁移，无需重建存储实例、修改网关或发布授权清单。按[制品步骤](#生成同一版本的制品)准备同版 File API 和 Worker，先核对备份及共享位置，再按[启动顺序](#启动与验证)更新全部副本。保留原默认实例。普通 S3 未配置 `AddressingStyle` 时沿用 `Path`。任何副本仍运行仅支持路径式寻址的版本时，不启用上海位置。
 
 1. 按[多实例配置](../../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md#多实例管理)在每个 API 和 Worker 上用相同位置别名设置 `Endpoint=https://cos.ap-shanghai.myqcloud.com`、`Region=ap-shanghai`、`AddressingStyle=VirtualHost` 和完整 `Bucket`。仅业务部署指向已批准的私有标准存储桶 `nexus-files-<APPID>`。隔离验收只用专用测试桶。禁止登记、探测或清理备份桶。保持原有位置绑定。重启后逐个核对，禁止用新别名重绑同一桶。
 2. 从密钥服务注入同一版 `File__StorageKey`。经 HTTPS 管理入口提交仅限当前桶对象操作的运行身份凭据，禁止使用建桶或备份身份。按需成对轮换并验证探测和历史版本读取。保留现存密文所需的保护密钥，禁止把凭据写入命令行、日志或证据。保持匿名上传关闭。
 3. 各副本检查 DNS、代理与出口策略，在受限网络审计中按时间窗关联 API 上传下载和 Worker 合并清理的实际 TLS 主机与连接对端。主机应为 `<完整桶名>.cos.ap-shanghai.myqcloud.com`，仅出现一次桶名。核对实际对端均在批准的上海内网范围，且无备份桶访问。仅解析出内网地址、桶为私有或探测成功均不足以放行。代理后段无法核实时停止。
 4. 按峰值并发汇总候选分片、合并中对象、已保留版本、失败重传和待回收对象。例如 1 GiB 的分片上传单次至少预留 2 GiB 的对象空间，另计重传、未中止分片和其他文件。管理页只统计已登记的 Blob，多个版本共享同一 Blob 时只计一份，候选分片和未登记的合并对象另计。另核算 API 临时盘、请求费用和当时有效额度。
-5. 对照[验收记录](changes/0030-cos-acceptance.md)核实同一候选版本的 T01 至 T09。缺证据、目标漂移、权限异常、条件写冲突被覆盖、摘要不符或清场失败时保持原默认并停止。全部通过后，获授权的运维才可在目标部署登记实例，执行 `POST /api/file/storages/{id}/test`，复核默认未变，再显式执行 `POST /api/file/storages/{id}/default`。确认新会话与旧版本读取，发现异常先切回已验证可写的磁盘，再排空 COS。保留被引用位置、凭据和读取能力。
+5. 对照[集成结果](changes/0023-cos-implementation.md)和[同版复跑步骤](cos-acceptance.md)核实同一候选版本的 T01 至 T09。缺证据、目标漂移、权限异常、条件写冲突被覆盖、摘要不符或清场失败时保持原默认并停止。全部通过后，获授权的运维才可在目标部署登记实例，执行 `POST /api/file/storages/{id}/test`，复核默认未变，再显式执行 `POST /api/file/storages/{id}/default`。确认新会话与旧版本读取，发现异常先切回已验证可写的磁盘，再排空 COS。保留被引用位置、凭据和读取能力。
 
 ## 启动与验证
 
@@ -118,7 +120,7 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests -c Release --no-build 
 
 ## 将新上传从 COS 切回磁盘
 
-此处仅回退默认存储，保留 API、Worker 和两套位置。切换生产前仍须满足[上线前检查](#上海-cos-上线前检查)。以下管理操作由已获授权的人员经 HTTPS 执行。
+此处仅回退默认存储，保留 API、Worker 和两套位置。仍有 COS 会话或版本引用时，不得将任一宿主降级到仅支持路径式寻址的旧版本。切换生产前仍须满足[上线前检查](#上海-cos-上线前检查)。以下管理操作由已获授权的人员经 HTTPS 执行。
 
 1. 在 `GET /api/file/storages` 核对两个实例的 ID、默认标记和状态。先确认各副本共享原磁盘挂载、剩余容量足够且实例为 `Enabled`，再执行 `POST /api/file/storages/{diskId}/test`。探测失败先修复，切勿先停用 COS。默认实例不可写时，两种新上传均返回 503，不会自动改投。
 2. 执行 `POST /api/file/storages/{diskId}/default`，复查磁盘为唯一默认。用新请求标识上传小样本并核对落点。已创建的会话仍在原实例续传，重放同一请求标识也不会迁移会话。
