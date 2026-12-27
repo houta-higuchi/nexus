@@ -1,3 +1,4 @@
+import { findPageLimit, pdfCoverage, pdfTextRevision, type SelectedDocument } from './pages.js';
 import { limitCode } from './alarm.js';
 import { selectedLines, type parseText } from './text.js';
 import { readSelectedClause } from './selected-clause.js';
@@ -59,4 +60,14 @@ export async function searchSelectedText(document: Document, original: string,
   const excerpt = lines[match.index + 1];
   if (!excerpt || limitCode(excerpt) !== match.code) return none;
   return { original, source: source(match.index + 2) };
+}
+
+// 在同一选版查询内按已验证的解析修订选择定位方式。
+export async function findSelectedEvidence(document: SelectedDocument, query: string, expand: () => Promise<Version[]>) {
+  if ('pages' in document) {
+    if (document.parser !== pdfTextRevision || document.kind !== 'page') return;
+    return { source: findPageLimit(document, query), coverage: pdfCoverage(document) };
+  }
+  const { source } = await searchSelectedText(document, query, expand);
+  return { source, lines: document.lines };
 }

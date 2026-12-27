@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { AccessDenied, fileAccess, HiddenVersion, Recheck, isTextSource, NotReady, Reanalyze, type Answers } from './file-answer.js';
-import { acceptsFileQuestion, deriveFileQuestion, fileUuid, isFileLaunch, type VerifiedClaim, type openFileJobs, type openFileLaunches } from '@nexus/assistant-core';
+import { AccessDenied, fileAccess, HiddenVersion, Recheck, isTextSource, type Answers } from './file-answer.js';
+import { prepareDisclosure, selectedEvidence, submitFileQuestion, InvalidFileQuestion, NotReady, Reanalyze, fileUuid, isFileLaunch, type VerifiedClaim, type openFileJobs, type openFileLaunches } from '@nexus/assistant-core';
 import { pdfTextRevision } from '@nexus/knowledge-core';
-import { machineToken, onlineFileReader, taskSubmitter, type Version } from '@nexus/file-access';
+import { decodeFileJson, iamDenial, readFileJson, machineToken, onlineFileReader, taskSubmitter, type Version } from '@nexus/file-access';
 import { assistantSession } from './session.js';
+
+class SubjectDenied extends Error {}
 
 type Settings = {
   answers?: Answers;
@@ -61,13 +63,6 @@ export const contracts = {
 };
 type Action = keyof typeof contracts;
 
-export function parse(raw: string) {
-  const body = JSON.parse(raw);
-  const count = (json: string) => json.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length;
-  if (count(raw) !== count(JSON.stringify(body))) throw Error();
-  return body;
-}
-
 export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
   const { authority, revision, store, online, issuer, target, site, caller, callerRole } = settings;
   const tasks = settings.tasks;
@@ -109,19 +104,10 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
       method: 'POST', headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
       body: JSON.stringify({ ...expected, capabilities: ['fileQaAssignment'] }),
     });
-    if (!response.ok || !response.body) {
-      await response.body?.cancel();
-      if (response.status === 403 || response.status === 401) return null;
-      throw Error();
-    }
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of response.body) {
-      size += chunk.byteLength;
-      if (size > 65536) throw Error();
-      chunks.push(chunk);
-    }
-    const data = parse(Buffer.concat(chunks).toString('utf8'));
+    const denied = await iamDenial(response);
+    if (denied === 'Subject') throw new SubjectDenied();
+    if (denied) return null;
+    const data = await readFileJson(response);
     const { decisionId, snapshot, subject, service, chainId } = data;
     const ids = new Set<string>();
     function rows(items: {roleId: string; sourceId: string}[], machine: boolean) {
@@ -153,43 +139,28 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
 
   app.register(async routes => {
     routes.removeAllContentTypeParsers();
-    routes.addContentTypeParser('application/json', { parseAs: 'string', bodyLimit: 65536 }, (_, raw, done) => {
-      try { done(null, parse(String(raw))); } catch { done(Error('Request')); }
+    routes.addContentTypeParser<Buffer>('application/json', { parseAs: 'buffer', bodyLimit: 65536 }, (_, raw, done) => {
+      try { done(null, decodeFileJson(raw)); } catch { done(Error('Request')); }
     });
     routes.setErrorHandler((_, req, reply) => reply.code(400).send({ code: 'Request', correlationId: req.id }));
-    const route = (url: string, routeAction: Action) => routes.route({
-      method: routeAction === 'Delete' ? 'DELETE' : ['Search', 'Tasks', 'Read', 'RunRead', 'Events', 'Evidence', 'Preview', 'Download'].includes(routeAction) ? 'GET' : 'POST', url,
+    type Body = { fileId: string; launchId: string; requestId: string; temporary?: boolean; action?: string; text: string; intent?: string };
+    type Input = { body: Body; q: string; query: object; id?: string; runId?: string; evidenceId?: string };
+    type Select = (input: Input) => Action | false | undefined;
+    const route = (method: 'POST' | 'GET' | 'DELETE', url: string, select: Select, submitting = false) => routes.route({
+      method, url,
       exposeHeadRoute: false,
       async handler(req, reply) {
         reply.header('cache-control', 'no-store');
         const deny = (status: number, code: string) => reply.code(status).send({ code, correlationId: req.id });
         const token = /^Bearer ([^\s,]+)$/.exec(req.headers.authorization ?? '')?.[1];
         if (!token || !req.raw.socket || req.protocol !== 'https') return deny(401, 'Subject');
-        const body = req.body as { fileId: string; launchId: string; requestId: string; temporary?: boolean; action?: string; text: string; intent?: string; parentMessageId?: string };
-        const action = routeAction === 'Cancel' && body?.action === 'steer' ? 'Steer' :
-          routeAction !== 'Ask' ? routeAction :
-          body?.intent === 'regenerate' ? 'Regenerate' : body?.intent === 'reanalyze' ? 'Reanalyze' : 'Ask';
+        const body = req.body as Body;
         const { conversationId: id, runId, evidenceId } = req.params as Record<string, string>;
         const expectedUrl = url.replace(':conversationId', id ?? '').replace(':runId', runId ?? '')
           .replace(':evidenceId', evidenceId ?? '');
         const { q = '' } = req.query as { q?: string };
-        const path = action === 'Search' ? req.url.split('?')[0] : req.url;
-        if (path !== expectedUrl || (action === 'Issue' ? !isFileLaunch(body) :
-            action === 'Redeem' ? !fileUuid(body?.launchId) || !fileUuid(body.requestId) ||
-              !Object.keys(body).every(k => ['launchId','requestId','temporary'].includes(k)) ||
-              'temporary' in body && typeof body.temporary !== 'boolean' :
-            action === 'Latest' ? !fileUuid(id) || !fileUuid(body?.requestId) || !fileUuid(body.fileId) ||
-              Object.keys(body).length !== 2 :
-            action === 'Search' ? req.body !== undefined || !Object.keys(req.query as object).every(k => k === 'q') ||
-              typeof q !== 'string' || Array.from(q).length > 128 || q.includes('\0') :
-            action === 'Tasks' ? req.body !== undefined :
-            action === 'Steer' ? !fileUuid(runId) || !fileUuid(body.requestId) || Object.keys(body).length !== 3 ||
-              typeof body.text !== 'string' || !body.text.trim() || body.text.length > 8000 || body.text.includes('\0') :
-            action === 'Cancel' ? !fileUuid(runId) || !fileUuid(body?.requestId) || Object.keys(body).length !== 2 ||
-              body.action !== 'cancel' :
-            routeAction === 'Ask' ? !fileUuid(id) || body?.intent !== action.toLowerCase() :
-            req.body !== undefined || !fileUuid(id ?? runId) ||
-              (action === 'Evidence' || action === 'Preview' || action === 'Download') && (!evidenceId?.startsWith('ev_') || !fileUuid(evidenceId.slice(3)))))
+        const action = select({ body, q, query: req.query as object, id, runId, evidenceId });
+        if (!action || (action === 'Search' ? req.url.split('?')[0] : req.url) !== expectedUrl)
           return deny(400, 'Request');
         try {
           const actor = await authorize(req, action, token);
@@ -210,15 +181,8 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
           };
           // Only routed, authorized response fields participate. Never reserve on submission or a skipped frame.
           const disclose = async (turns: { runId: string; segments: VerifiedClaim[] }[], citation?: string) => {
-            const limits = answers?.excerpts;
-            if (!limits) return;
-            const deliveries = turns.map(turn => ({ runId: turn.runId,
-              evidenceIds: citation ? [citation] : turn.segments.flatMap(segment => segment.kind === 'fact' ? segment.evidenceIds : []),
-            })).filter(turn => turn.evidenceIds.length);
-            if (!deliveries.length || action !== 'Evidence' && await permit('Evidence') !== actor ||
-                await permit('Meter') !== actor) return;
-            const delivery = await store.excerpts(actor, deliveries, limits === true ? undefined : limits);
-            if (!delivery.quotes.size) return;
+            const delivery = await prepareDisclosure(store, actor, turns, answers?.excerpts, permit, citation);
+            if (!delivery) return;
             const response = reply.raw;
             if (response.destroyed) {
               await delivery.finish('unsent');
@@ -230,8 +194,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             };
             response.once('finish', () => settle(response.statusCode === 200 ? 'sent' : 'unsent'));
             response.once('close', () => { if (!response.headersSent) settle('unsent'); });
-            if (citation) return delivery.quotes.get(citation);
-            for (const turn of turns) delivery.annotate(turn.segments);
+            return delivery.excerpt;
           };
           if (action === 'Tasks' || action === 'Search') {
             if (!answers) return deny(403, 'Operation');
@@ -269,7 +232,7 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             let latest = false;
             let pendingRuns: string[] = [];
             const view = await store.read(actor, id, metadata, runs => { latest = true; pendingRuns = runs; });
-            const access = latest && (routeAction === 'Ask' || action === 'Read' && (pendingRuns.length || !view?.turns.length))
+            const access = latest && (submitting || action === 'Read' && (pendingRuns.length || !view?.turns.length))
               ? current : fixed;
             if (!view) return deny(404, 'NotFound');
             if (action === 'Latest') {
@@ -313,41 +276,25 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
               return view;
             }
             if (!answers) return deny(403, 'Operation');
-            if (action === 'Regenerate' || action === 'Reanalyze') {
-              const question = deriveFileQuestion(req.body, view);
-              if (!question) return deny(400, 'Request');
-              await access.check(question.scope.files);
-              const result = await store.answer(actor, id, question, async run => {
-                if (question.intent === 'reanalyze') return access.answer(answers, run, question);
-                const prior = await store.run(actor, question.derivedFrom);
-                if (!prior || prior.snapshot.runId !== question.derivedFrom || prior.snapshot.state !== 'Completed' ||
-                    prior.snapshot.outputMessageId !== body.parentMessageId ||
-                    !isDeepStrictEqual(prior.items, question.scope.files)) throw new Reanalyze();
-                return access.regenerate(answers, run, question, {
-                  runId: question.derivedFrom, segments: prior.snapshot.segments, sources: prior.sources,
-                });
-              });
-              return result ? reply.code(202).send(result) : deny(409, 'Conflict');
-            }
-            const question = req.body;
-            if (!acceptsFileQuestion(question, view)) return deny(400, 'Request');
-            await access.check(question.scope.files);
-            if (tasks && accept && !await access.ready(answers, question.scope.files)) {
-              if (!view.launchFiles.every(item => isTextSource(item, answers))) return deny(409, 'Conflict');
-              const pending = await tasks.jobs.wait(store, actor, id, question, async taskId => {
+            const result = await submitFileQuestion(req.body, view, {
+              check: access.check,
+              ready: files => access.ready(answers, files),
+              supported: () => view.launchFiles.every(item => isTextSource(item, answers)),
+              wait: tasks && accept ? question => tasks.jobs.wait(store, actor, id, question, async taskId => {
                 const task = await accept(taskId, token);
                 if (!task || task.actor !== actor) throw new AccessDenied();
                 return task;
-              });
-              return pending ? reply.code(202).send(pending) : deny(409, 'Conflict');
-            }
-            const result = await store.answer(actor, id, question, run => access.answer(answers, run, question));
+              }) : undefined,
+              original: run => store.run(actor, run),
+              answer: (question, original) => store.answer(actor, id, question, async (run, reserve) =>
+                access.answer(answers, run, question, reserve, await original?.())),
+            });
             return result ? reply.code(202).send(result) : deny(409, 'Conflict');
           }
           if (!answers || !runId) return deny(403, 'Operation');
           const run = await store.run(actor, runId);
           if (!run) return deny(404, 'NotFound');
-          const { snapshot, sources, items } = run;
+          const { snapshot, items } = run;
           const guarded = run.requireCurrent && action !== 'Cancel' && action !== 'Ack';
           await (guarded ? current : fixed).check(items);
           if (action === 'Ack') {
@@ -368,47 +315,30 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
           }
           if (action === 'Evidence' || action === 'Preview' || action === 'Download') {
             if (action !== 'Evidence' && await permit('Evidence') !== actor) return deny(403, 'Operation');
-            const entry = sources.find(([key, source]) => key === evidenceId && source.runId === runId)?.[1];
-            if (!entry || !('fileId' in entry.source)) return deny(404, 'NotFound');
-            const { fileId, versionId, line } = entry.source;
-            if (!items.some(item => item.fileId === fileId && item.versionId === versionId)) return deny(404, 'NotFound');
+            const selected = selectedEvidence(run, runId, evidenceId!, pdfTextRevision);
+            if (!selected) return deny(404, 'NotFound');
+            const { item, locator } = selected;
+            const session = { userToken: token, selection: items };
             if (action === 'Download') {
-              if (snapshot.state !== 'Completed' || !snapshot.segments.some(segment =>
-                segment.kind === 'fact' && segment.evidenceIds.includes(evidenceId!))) return deny(404, 'NotFound');
-              const result = await reader.download({ userToken: token, selection: items }, { fileId, versionId });
+              const result = await reader.download(session, item);
               if (!result) return deny(403, 'Operation');
               const { content, fileName } = result.value;
               const name = encodeURIComponent(fileName).replace(/['()*!]/g, ch => '%' + ch.charCodeAt(0).toString(16));
               return reply.type('application/octet-stream').header('Content-Disposition', "attachment; filename*=UTF-8''" + name)
                 .send(content);
             }
-            if (entry.source.parser === pdfTextRevision) {
-              const location = entry.source.locator;
-              if (location?.kind !== 'page' || location.method !== 'text' || location.parseId !== entry.source.parseId ||
-                  location.line !== line || entry.source.blockId !== 'p' + location.page + '-' + line ||
-                  !Number.isSafeInteger(location.page) || location.page < 1 || location.page > 128)
-                return deny(404, 'NotFound');
-              const { page, rect } = location;
-              if (action === 'Preview') {
-                const result = await reader.page({ userToken: token, selection: items }, { fileId, versionId }, page);
+            if (action === 'Preview') {
+              if (locator.kind === 'page') {
+                const result = await reader.page(session, item, locator.page);
                 if (!result) return deny(403, 'Operation');
                 return reply.header('X-Content-Type-Options', 'nosniff').type('image/png').send(result.value);
               }
-              const region = location.precision === 'region' && Array.isArray(rect) && rect.length === 4 &&
-                rect.every(n => Number.isFinite(n) && n >= 0 && n <= 1) && rect[0] < rect[2] && rect[1] < rect[3];
-              return { evidenceId, source: { fileId, versionId }, locator: { kind: 'page', page,
-                ...region ? { precision: 'region', rect } : { precision: 'page' } } };
-            }
-            const first = entry.source.first ?? line;
-            if (action === 'Preview') {
-              if (entry.source.parser !== 'text-lines-v1' && entry.source.parser !== 'markdown-lines-v1')
-                return deny(404, 'NotFound');
-              const result = await reader.lines({ userToken: token, selection: items }, { fileId, versionId }, first, line);
-              if (!result || result.value.lines.at(-1) !== entry.source.excerpt) return deny(403, 'Operation');
+              const result = await reader.lines(session, item, locator.first, locator.last);
+              if (!result || result.value.lines.at(-1) !== selected.excerpt) return deny(403, 'Operation');
               return result.value;
             }
-            const excerpt = await disclose([{ runId, segments: [] }], evidenceId!);
-            return { evidenceId, ...excerpt && { excerpt }, source: { fileId, versionId }, locator: { kind: 'lines', first, last: line } };
+            const excerpt = locator.kind === 'lines' ? await disclose([{ runId, segments: [] }], evidenceId!) : undefined;
+            return { evidenceId, ...excerpt && { excerpt }, source: item, locator };
           }
           const after = req.headers['last-event-id'] ?? '0';
           if (typeof after !== 'string' || !/^\d+$/.test(after) || Number(after) > Number(snapshot.sequence))
@@ -429,6 +359,8 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
             'id: ' + (index + 1) + '\nevent: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'
           ).slice(Number(after)).join(''));
         } catch (error) {
+          if (error instanceof InvalidFileQuestion) return deny(400, 'Request');
+          if (error instanceof SubjectDenied) return deny(401, 'Subject');
           if (error instanceof Recheck) return deny(409, 'Recheck');
           if (error instanceof HiddenVersion) return deny(404, 'NotFound');
           if (error instanceof AccessDenied) return deny(403, 'Operation');
@@ -438,20 +370,39 @@ export function registerFileLaunches(app: FastifyInstance, settings: Settings) {
         }
       },
     });
-    route('/api/ai/file-qa/conversations/:conversationId/latest', 'Latest');
-    route('/api/ai/file-qa/conversations/:conversationId/messages', 'Ask');
-    route('/api/ai/file-qa/runs/:runId', 'RunRead');
-    route('/api/ai/file-qa/tasks', 'Tasks');
-    route('/api/ai/file-qa/tasks/:runId/ack', 'Ack');
-    route('/api/ai/file-qa/runs/:runId/commands', 'Cancel');
-    route('/api/ai/file-qa/runs/:runId/events', 'Events');
-    route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId', 'Evidence');
-    route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId/download', 'Download');
-    route('/api/ai/file-qa/runs/:runId/evidence/:evidenceId/preview', 'Preview');
-    route('/internal/ai/file-launches', 'Issue');
-    route('/api/ai/file-qa/launches/redeem', 'Redeem');
-    route('/api/ai/file-qa/conversations', 'Search');
-    route('/api/ai/file-qa/conversations/:conversationId', 'Read');
-    route('/api/ai/file-qa/conversations/:conversationId', 'Delete');
+    const base = '/api/ai/file-qa';
+    const conversation = base + '/conversations/:conversationId';
+    const run = base + '/runs/:runId';
+    const evidence = run + '/evidence/:evidenceId';
+    const read = (action: Action): Select => ({ id, runId, body }) => body === undefined && fileUuid(id ?? runId) && action;
+    const citation = (action: Action): Select => input => input.evidenceId?.startsWith('ev_') &&
+      fileUuid(input.evidenceId.slice(3)) && read(action)(input);
+    const message: Select = ({ id, body }) => fileUuid(id) && (body?.intent === 'ask' ? 'Ask' :
+      body?.intent === 'regenerate' ? 'Regenerate' : body?.intent === 'reanalyze' ? 'Reanalyze' : false);
+    route('POST', conversation + '/messages', message, true);
+    route('POST', conversation + '/latest', ({ body, id }) => fileUuid(id) && fileUuid(body?.requestId) &&
+      fileUuid(body.fileId) && Object.keys(body).length === 2 && 'Latest');
+    route('GET', run, read('RunRead'));
+    route('GET', base + '/tasks', ({ body }) => body === undefined && 'Tasks');
+    route('POST', base + '/tasks/:runId/ack', read('Ack'));
+    route('POST', run + '/commands', ({ runId, body }) => {
+      if (!fileUuid(runId) || !fileUuid(body?.requestId)) return false;
+      if (body.action === 'cancel') return Object.keys(body).length === 2 && 'Cancel';
+      return body.action === 'steer' && Object.keys(body).length === 3 && typeof body.text === 'string' &&
+        !!body.text.trim() && body.text.length <= 8000 && !body.text.includes('\0') && 'Steer';
+    });
+    route('GET', run + '/events', read('Events'));
+    route('GET', evidence, citation('Evidence'));
+    route('GET', evidence + '/download', citation('Download'));
+    route('GET', evidence + '/preview', citation('Preview'));
+    route('POST', '/internal/ai/file-launches', ({ body }) => isFileLaunch(body) && 'Issue');
+    route('POST', base + '/launches/redeem', ({ body }) => fileUuid(body?.launchId) && fileUuid(body.requestId) &&
+      Object.keys(body).every(k => ['launchId','requestId','temporary'].includes(k)) &&
+      (!('temporary' in body) || typeof body.temporary === 'boolean') && 'Redeem');
+    route('GET', base + '/conversations', ({ body, query, q }) => body === undefined &&
+      Object.keys(query).every(k => k === 'q') && typeof q === 'string' &&
+      Array.from(q).length <= 128 && !q.includes('\0') && 'Search');
+    route('GET', conversation, read('Read'));
+    route('DELETE', conversation, read('Delete'));
   });
 }

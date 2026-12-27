@@ -1,9 +1,9 @@
 import type { ModelOptions } from '@nexus/model-core';
 import { isDeepStrictEqual } from 'node:util';
 import { fileUuid, type openFileJobs } from '@nexus/assistant-core';
-import { machineToken, taskExecutor, workerFileReader, type TaskRecord, type Version } from '@nexus/file-access';
+import { iamDenial, readFileJson, machineToken, taskExecutor, workerFileReader, type TaskRecord, type Version } from '@nexus/file-access';
 import { answerFile, AccessDenied, fileAnswerResource, isTextSource, type Answers, type Processing, type Usage } from './file-answer.js';
-import { contracts, parse } from './file-launch.js';
+import { contracts } from './file-launch.js';
 
 type Jobs = ReturnType<typeof openFileJobs>;
 type Config = {
@@ -24,30 +24,19 @@ async function taskUse(config: Config, task: TaskRecord, use: Usage, send: Send,
     headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + config.data, 'X-Nexus-Subject-Proof': task.proof },
     body: JSON.stringify({ ...expected, capabilities: ['fileQaAssignment'] }),
   }));
-  if (response.status !== 200 || !response.body) {
-    await response.body?.cancel();
-    if ([401, 403].includes(response.status)) throw new AccessDenied();
-    throw Error('IAM 不可用');
-  }
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > 65536) throw Error('响应过大');
-    chunks.push(chunk);
-  }
-  const body = parse(Buffer.concat(chunks).toString('utf8'));
+  if (await iamDenial(response)) throw new AccessDenied();
+  const body = await readFileJson(response);
   const { subject, decisionId, snapshot } = body;
   const seen = new Set<string>();
   const assignments = subject.assignments.map(({ roleId, sourceId }: { roleId: string; sourceId: string }) => {
-    if (!fileUuid(roleId) || typeof sourceId !== 'string' || !sourceId.trim() || seen.has(sourceId)) throw new AccessDenied();
+    if (!fileUuid(roleId) || typeof sourceId !== 'string' || !sourceId.trim() || seen.has(sourceId)) throw Error('无效分配');
     seen.add(sourceId);
     return { roleId, sourceId, organizationId: null, feature: api, source: 'global', boundary: 'self',
       mandatory: { type: 'all' }, ...contracts[use] };
   });
   if (!assignments.length || typeof decisionId !== 'string' || !decisionId.trim() || typeof snapshot !== 'string' ||
       !snapshot.trim() || !isDeepStrictEqual(body, { ...expected, decisionId, snapshot,
-        subject: { kind: 'user', subjectId: task.actor, assignments } })) throw new AccessDenied();
+        subject: { kind: 'user', subjectId: task.actor, assignments } })) throw Error('无效决策');
 }
 
 export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantId: string }, config: Config,
@@ -59,7 +48,8 @@ export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantI
     origin: config.authority, revision: config.sourceRevision, credential: worker }, send);
   const reader = workerFileReader({ ...config, credential: issue.credential },
     machineToken({ ...issue, origin: config.issuer, targetApplication: 'File' }, send), send);
-  const wake = (message: { taskId: string }, signal?: AbortSignal) => jobs.wake(realm, message, {
+  const wake = (message: { taskId: string }, signal?: AbortSignal,
+    notifyReady?: (message: { taskId: string }) => Promise<void>) => jobs.wake(realm, message, {
     admit, clientId: issue.clientId, targetRevision,
     async execute(task) {
       const { question, actor, runId, call, signal, active, reserveModel } = task;
@@ -104,6 +94,11 @@ export function fileAnswerWorker(jobs: Jobs, realm: { tenant: string; assistantI
           if (denied) return 'revoked';
           if (state.status === 'pending') return null;
           if (state.status !== 'ready') return state.status === 'version' ? 'unavailable' : state.status;
+        }
+        if (notifyReady) {
+          await active();
+          await notifyReady({ taskId: task.taskId });
+          return null;
         }
         return await answerFile(answers, runId, question, { required, check, job, reserveModel, rerank: answers.rerank });
       } catch (error) {

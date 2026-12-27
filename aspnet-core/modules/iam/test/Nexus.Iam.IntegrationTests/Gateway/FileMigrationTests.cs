@@ -22,6 +22,35 @@ public sealed class FileMigrationTests
     }
 
     [Fact]
+    public async Task Legacy_site_blocks_each_controlled_route_before_forwardingAsync()
+    {
+        await using var site = new FileAuthorizationFixture();
+        await site.StartAsync(true, "Workbench");
+        Assert.Equal(HttpStatusCode.OK, (await site.Gateway.GetAsync(Workbench)).StatusCode);
+        var file = $"{Files}/{Guid.NewGuid()}";
+        var version = $"{file}/versions/{Guid.NewGuid()}";
+        (string method, string path)[] routes =
+        [
+            ("GET", "/api/file/qa/files"), ("POST", "/api/file/assistant-launches"),
+            ("GET", file + "/qa/versions"), ("POST", file + "/delegate-grants"),
+            ("DELETE", file + $"/delegate-grants/{Guid.NewGuid()}"),
+            ("POST", file + "/grants"), ("DELETE", file + $"/grants/{Guid.NewGuid()}"),
+            ("GET", version + "/grant-sources"), ("POST", version + "/remaining-access"),
+            ("GET", version + "/grants"), ("POST", version + "/grants"),
+            ("DELETE", version + $"/grants/{Guid.NewGuid()}"), ("POST", version + "/eligibility/qa"),
+            ("GET", version + "/index/content"), ("GET", version + "/index/metadata"),
+            ("GET", version.ToUpperInvariant() + "/GRANT-SOURCES/")
+        ];
+        foreach (var (method, path) in routes)
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), path);
+            using var response = await site.Gateway.SendAsync(request);
+            Assert.Equal(0, site.Arrivals);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Published_cutover_blocks_old_tickets_and_restarts_without_migration_settings()
     {
         await using var site = new FileAuthorizationFixture();

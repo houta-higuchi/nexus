@@ -28,7 +28,7 @@ internal static class VersionPublication
     }
 
     // Seed an approved second page in File itself. All observations go through HTTP.
-    internal static async Task CopyPageAsync(IServiceScope scope, Guid sample, Guid role)
+    internal static async Task CopyPageAsync(IServiceScope scope, Guid sample, Guid role, string purpose = "index")
     {
         using (scope)
         {
@@ -41,7 +41,10 @@ internal static class VersionPublication
             {
                 var copy = await versions.CopyAsync(sample, default);
                 await grants.GrantAsync(new VersionGrant(Guid.NewGuid(), copy.Id, copy.CurrentVersionId,
-                    role, null, "index", actor, DateTime.UtcNow), default);
+                    role, null, purpose, actor, DateTime.UtcNow), default);
+                if (purpose == "qa")
+                    await grants.GrantAsync(new VersionGrant(Guid.NewGuid(), copy.Id, null,
+                        role, null, purpose, actor, DateTime.UtcNow), default);
             }
             await unit.CompleteAsync();
         }

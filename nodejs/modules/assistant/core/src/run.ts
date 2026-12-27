@@ -314,7 +314,9 @@ function revisedInputs(text: string, additions: string[]) {
   const inputs = [text, ...additions];
   const correction = inputs.findLastIndex((part, index) =>
     index > 0 && part.match(/\bE\d{3}\b/gi)?.length === 1);
-  return inputs.map((part, index) => index < correction ? part.replace(/\bE\d{3}\b/gi, '') : part);
+  return inputs.map((part, index) => index < correction
+    ? part.replace(/^(?:请)?(?:更正为|改为|改成)\s*(?=E\d{3}\b)/gim, '').replace(/\bE\d{3}\b/gi, '')
+    : part).filter(part => part.trim());
 }
 
 export function revisedQuestion(text: string, additions: string[]) {

@@ -83,12 +83,7 @@ internal sealed class SessionMiddleware
             var marker = permissions.SingleOrDefault(p => p?.StartsWith("File.Cutover.", StringComparison.Ordinal) == true);
             if (marker == null)
             {
-                // A site without a cutover marker would otherwise proxy new routes without a decision.
-                if (ctx.Request.Path.StartsWithSegments("/api/file/files", out var files) &&
-                    files.Value?.Split('/') is ["", _, var versions, _, var resource, ..] &&
-                    versions.Equals("versions", StringComparison.OrdinalIgnoreCase) &&
-                    (resource.Equals("grants", StringComparison.OrdinalIgnoreCase) ||
-                     resource.Equals("eligibility", StringComparison.OrdinalIgnoreCase)))
+                if (isApi && RequiresFileCutover(path))
                 {
                     ctx.Response.StatusCode = 403;
                     return;
@@ -124,4 +119,11 @@ internal sealed class SessionMiddleware
         }
         await next(ctx);
     }
+
+    private static bool RequiresFileCutover(string path) =>
+        path.ToLowerInvariant().Split('/', StringSplitOptions.RemoveEmptyEntries) is
+            ["file", "qa" or "assistant-launches", ..] or
+            ["file", "files", _, "qa" or "grants" or "delegate-grants", ..] or
+            ["file", "files", _, "versions", _,
+                "grants" or "grant-sources" or "remaining-access" or "eligibility" or "index", ..];
 }

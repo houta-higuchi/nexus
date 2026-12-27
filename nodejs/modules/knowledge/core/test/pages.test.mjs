@@ -52,6 +52,13 @@ test('首批 PDF 只有可定位的文字能成为依据，缺少覆盖信息时
   assert.equal(knowledge.findPageLimit(doc, '图纸上 E001 上限开关接线方式？'), undefined);
   assert.equal(knowledge.findPageLimit(doc, '最新 E001 上限？\n仅列出条款')?.excerpt, 'E001 上限为 75℃。');
   assert.equal(knowledge.findPageLimit(doc, '请核实手册中 E001 的上限，简短回答')?.excerpt, 'E001 上限为 75℃。');
+  for (const coverage of ['none', 'graphics']) {
+    page.coverage = coverage;
+    for (const query of ['E001-A 上限是多少？', 'BS-90 E001 的压力上限是多少？', 'BS-90 E001 上限', 'E001 压力上限']) {
+      assert.equal(knowledge.findPageLimit(doc, query), undefined);
+    }
+    assert.equal(knowledge.findPageLimit(doc, '请核实手册中 E001 的上限，简短回答')?.excerpt, 'E001 上限为 75℃。');
+  }
   page.blocks[0].rect = [-1, 0, 1, 1];
   assert.equal(knowledge.findPageLimit(doc, 'E001'), undefined);
 });

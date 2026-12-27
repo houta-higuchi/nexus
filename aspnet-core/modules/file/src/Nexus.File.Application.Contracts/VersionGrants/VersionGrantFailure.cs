@@ -1,13 +1,10 @@
+using Volo.Abp;
+
 namespace Nexus.File.VersionGrants;
 
-public sealed class VersionGrantFailure : Exception
+public sealed class VersionGrantFailure : BusinessException
 {
-    private readonly int status;
-
-    public VersionGrantFailure(int status)
+    public VersionGrantFailure(string code) : base(code)
     {
-        this.status = status;
     }
-
-    public int Status { get { return status; } }
 }

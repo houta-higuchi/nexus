@@ -105,3 +105,47 @@ test('指定 PDF 的覆盖限制与已核验事实一同交付，重生成保留
   assert.deepEqual(result.segments.map(s => s.text), ['E001 的温度上限是 75℃。', coverage]);
   assert.deepEqual(result.sources[0][1].coverage, [coverage]);
 });
+
+test('确认重新分析后，解析结果已回收时只安排一次原版等待，保留原提问归属', async () => {
+  const { submitFileQuestion } = await import('@nexus/assistant-core');
+  const file = { fileId: crypto.randomUUID(), versionId: crypto.randomUUID() };
+  const scope = { mode: 'selectedOnly', files: [file] };
+  const original = { text: 'E001 上限', scope, state: 'Completed', runId: 'r1', inputMessageId: 'i1', outputMessageId: 'o1' };
+  const body = { intent: 'reanalyze', parentMessageId: 'o1', requestId: 'q2' };
+  const waits = [];
+  const receipt = await submitFileQuestion(body, { launchFiles: [file], turns: [original] }, {
+    check: async () => {}, ready: async () => false, supported: () => true,
+    wait: async question => { waits.push(question); return { runId: 'r2', inputMessageId: question.inputMessageId }; },
+    answer: assert.fail, original: assert.fail,
+  });
+  assert.deepEqual(receipt, { runId: 'r2', inputMessageId: 'i1' });
+  assert.deepEqual(waits, [{ requestId: 'q2', text: 'E001 上限', scope, intent: 'reanalyze', derivedFrom: 'r1', inputMessageId: 'i1' }]);
+});
+
+test('共享查证用例在模型出站前重核范围，缺少发布许可不返回结论', async () => {
+  const { answerSelectedFiles } = await import('@nexus/assistant-core');
+  const item = { fileId: randomUUID(), versionId: randomUUID() };
+  const question = { text: 'E001 上限', scope: { mode: 'selectedOnly', files: [item] } };
+  const source = { ...item, title: '手册', line: 3, blockId: 'line-3', parser: 'text-lines-v1',
+    parseId: 'p', excerpt: 'E001 上限为 75℃。' };
+  let denied;
+  let sent = 0;
+  const run = () => answerSelectedFiles(randomUUID(), question, {
+    required: async use => { if (use === denied) throw Error('拒绝'); },
+    check: async files => { assert.deepEqual(files, [item]); return [{ callId: 'file-call' }]; },
+    find: async () => ({ source }),
+    readSelectedClause: () => ({ subject: 'E001', metric: '温度上限', value: '75', unit: '℃' }),
+    async model(text, candidates, authorize) {
+      await authorize();
+      sent++;
+      return JSON.stringify([{ kind: 'fact', text: source.excerpt, evidenceIds: [candidates[0].evidenceId] }]);
+    },
+  });
+  assert.match((await run()).segments[0].text, /75℃/);
+  denied = 'Model';
+  await assert.rejects(run(), /拒绝/);
+  assert.equal(sent, 1);
+  denied = 'Publish';
+  await assert.rejects(run(), /拒绝/);
+  assert.equal(sent, 2);
+});

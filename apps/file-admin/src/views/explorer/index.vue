@@ -4,7 +4,7 @@ import type { PreviewTarget } from '#/api/file/preview';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useUserStore } from '@vben/stores';
+import { useAccessStore, useUserStore } from '@vben/stores';
 import { Modal, Pagination, message } from 'ant-design-vue';
 import {
   ArrowUp, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Download, Folder, FolderPlus, Folders,
@@ -30,6 +30,7 @@ type Place = 'directory' | 'all' | 'unfiled' | 'recent';
 type Location = { place: Place; id?: string };
 type Entry = { id: string; name: string; dir?: Directory; file?: FileItem };
 
+const access = useAccessStore();
 const route = useRoute();
 const router = useRouter();
 const linkedId = computed(() => typeof route.query.fileId === 'string' ? route.query.fileId : undefined);
@@ -483,6 +484,8 @@ onMounted(() => {
           <button title="移除手动关联" :disabled="!single?.file || !sourceId" @click="unlink"><Unlink /></button>
           <button title="重命名" :disabled="!single || single.dir?.isMaintained" @click="edit(single)"><Pencil /></button>
           <button title="删除" :disabled="!single || single.dir?.isMaintained || single.dir?.isRuleRoot" @click="confirmDelete()"><Trash2 /></button>
+          <button v-if="single?.file && access.accessCodes.includes('File.Qa.Versions')" :disabled="busy || loading"
+            @click="router.push({ name: 'FileQa', state: { qaFile: single.id } })">问答版本</button>
           <button title="详细信息" :aria-pressed="details" :disabled="!single?.file"
             @click="previewPane = false; details = !details; locations = false"><Info /></button>
           <button title="预览窗格" :aria-pressed="previewPane" @click="togglePreview"><PanelRight /></button>

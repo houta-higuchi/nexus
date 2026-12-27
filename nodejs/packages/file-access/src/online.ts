@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { endpoint, json } from './iam.js';
+import { endpoint, iamDenial, json } from './iam.js';
 import { id, proof, type Version } from './validation.js';
 
 type Session = Readonly<{ userToken: string; selection: readonly Version[]; requireCurrent?: boolean }>;
@@ -68,10 +68,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
               : { callId, taskId: job?.taskId, purpose: 'qa', fileId, versionId, requireCurrent },
           }),
         }));
-        if ([401, 403].includes(response.status)) {
-          await response.body?.cancel();
-          return null;
-        }
+        if (await iamDenial(response)) return null;
         const receipt = await json(response);
         const upstream = response.headers.get('X-Nexus-Delegation-Proof');
         const { chainId, expiresAt } = receipt;
@@ -124,7 +121,7 @@ function reader<S extends Session | Job>(config: Config, token: Token, send: Tra
           first < 1 || last < first || last - first >= 100) return null;
       return operation('Lines', async response => {
         // JSON escaping can occupy up to six bytes per source byte.
-        const data = await json(response, true, 6 * 65536 + 1024);
+        const data = await json(response, 6 * 65536 + 1024);
         const { lines } = data;
         if (Object.keys(data).length !== 2 || data.first !== first || !Array.isArray(lines) ||
             lines.length !== last - first + 1 || lines.some(line => typeof line !== 'string' || /[\r\n\0]/.test(line)) ||

@@ -390,6 +390,6 @@ for test in FileMilestoneBrowserTests FileAnswerBrowserTests FileLatestBrowserTe
 done
 ```
 
-[主场景](Gateway/FileMilestoneBrowserTests.cs)按真实浏览器发出的 scope 固定 V3。模型接收端只在测试进程内按实际投递的 taskId 登记证据号，再与 File 请求的 taskId、callId、双 ID、IAM 决策及浏览器 Run 的快照、SSE、原版引用核对。不要把任务身份发给模型。Worker 每次命令均为独立进程。用两个进程并发重投，再重启助手，核对同一回答、同一完成通知、原文高亮与重连水位。另询 V4 后，撤回用户唯一的整件问答许可，分别核对另一人的等待任务和原用户的已答分支。V5 切换与不可见新版由[最新版本专项](Gateway/FileLatestBrowserTests.cs)覆盖。
+[主场景](Gateway/FileMilestoneBrowserTests.cs)按真实浏览器发出的 scope 固定 V3。模型接收端只在测试进程内按实际投递的 taskId 登记证据号，再与 File 请求的 taskId、callId、双 ID、IAM 决策及浏览器 Run 的快照、SSE、原版引用核对。不要把任务身份发给模型。Worker 每次命令均为独立进程。首次解析在得到原版文字且尚未提交产物时退出。旧租约有效时立即重投不得领取。发布 V4，等待旧租约到期，核对同任务仅以两个不同调用号各读取一次 V3。接管完成解析后再用两个进程并发重投同一完成通知，核对模型只收到一次调用。重启助手，核对同一回答、同一完成通知、原文高亮与重连水位。另询 V4 后，撤回用户唯一的整件问答许可，分别核对另一人的等待任务和原用户的已答分支。V5 切换与不可见新版由[最新版本专项](Gateway/FileLatestBrowserTests.cs)覆盖。
 
 R4 还在两个浏览器中同时等待。仅允许本人补充或停止，丢失唤醒后由补查恢复，撤回补充授权后重试同一命令需重新验证。与原版 PDF 分开验证 TXT 条款中的补充更正，重生成和跨分支计量另跑[复用专项](Gateway/FileRegenerationBrowserTests.cs)。[验收记录](../../../../../docs/ai/assistant/changes/0095-milestone-t16.md)限定首批用途和格式。

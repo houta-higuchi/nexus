@@ -20,7 +20,7 @@ test('按 IAM 任务协议使用绑定执行器和受保护的发起关系，每
   const requests = [];
   const admit = taskExecutor(config, async request => {
     requests.push(request);
-    if (requests.length > 1) return new Response(null, { status: 403 });
+    if (requests.length > 1) return Response.json({ code: 'Operation', correlationId: 'test' }, { status: 403 });
     return Response.json(response, { headers });
   });
   const access = fileAccess({

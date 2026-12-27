@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using System.Data;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -81,20 +82,20 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
         var call = decision.GetProperty("call");
         var purpose = call.GetProperty("purpose").GetString()!;
         if (operation == "FileRead.Download" && (purpose != "download" || decision.GetProperty("mode").GetString() != "delegated"))
-            throw new VersionGrantFailure(403);
+            throw new VersionGrantFailure(VersionGrantErrorCodes.Denied);
         if (operation == "FileRead.Page" && (page == null || purpose != "preview" ||
             call.GetProperty("page").GetInt32() != page.Page || decision.GetProperty("mode").GetString() != "delegated"))
-            throw new VersionGrantFailure(403);
+            throw new VersionGrantFailure(VersionGrantErrorCodes.Denied);
         if (range != null && (purpose != "preview" || call.GetProperty("first").GetInt32() != range.First ||
             call.GetProperty("last").GetInt32() != range.Last || decision.GetProperty("mode").GetString() != "delegated"))
-            throw new VersionGrantFailure(403);
+            throw new VersionGrantFailure(VersionGrantErrorCodes.Denied);
         var matches = new HashSet<Guid>();
         var subject = decision.GetProperty("subject");
         var service = decision.GetProperty("service");
         if (current && await reader.CurrentIdAsync(file, ct) != version ||
             !await grants.ExistsAsync(file, version, false, ct) ||
             !await AllowsAsync(subject, "user") || !await AllowsAsync(service, decision.GetProperty("mode").GetString() == "onBehalfTask" ? "worker" : "online"))
-            throw new VersionGrantFailure(404);
+            throw new VersionGrantFailure(VersionGrantErrorCodes.Hidden);
         log.LogInformation("File authorized {Purpose} {Operation} {FileId} {VersionId} actor {Actor} machine {Machine} grants {GrantIds} chain {ChainId} decision {DecisionId} call {CallId}",
             purpose, operation, file, version, subject.GetProperty("subjectId").GetGuid(), service.GetProperty("subjectId").GetGuid(),
             string.Join(",", matches), decision.GetProperty("chainId").GetString(), decision.GetProperty("decisionId").GetString(),
@@ -102,19 +103,20 @@ public class FileReadAppService : ApplicationService, IFileReadAppService
 
         async Task<bool> AllowsAsync(JsonElement party, string principal)
         {
-            var found = false;
             var required = fields.ToHashSet(StringComparer.Ordinal);
-            foreach (var row in party.GetProperty("assignments").EnumerateArray())
+            var assignments = party.GetProperty("assignments").EnumerateArray().Select(row =>
+                (Row: row, Key: (row.GetProperty("roleId").GetGuid(), row.GetProperty("organizationId").Deserialize<Guid?>()))).ToArray();
+            var items = await grants.MatchAsync(file, version, assignments.Select(a => a.Key), purpose, principal, ct);
+            if (items.Count == 0) return false;
+            matches.UnionWith(items.Select(x => x.Id));
+            var allowed = items.Select(x => (x.RoleId, x.OrganizationId)).ToHashSet();
+            foreach (var (row, key) in assignments)
             {
-                var items = await grants.MatchAsync(file, version, row.GetProperty("roleId").GetGuid(),
-                    row.GetProperty("organizationId").Deserialize<Guid?>(), purpose, principal, ct);
-                if (items.Count == 0) continue;
-                found = true;
-                matches.UnionWith(items.Select(x => x.Id));
+                if (!allowed.Contains(key)) continue;
                 foreach (var field in row.GetProperty("fields").EnumerateObject())
                     if (field.Value.GetProperty("read").GetString() == "plain") required.Remove(field.Name);
             }
-            return found && required.Count == 0;
+            return required.Count == 0;
         }
     }
 }

@@ -61,11 +61,11 @@ const kinds = { fact: '事实', inference: '推断', gap: '缺证' };
 const temporary = ref(false);
 const conversationId = ref('');
 const turns = ref<Turn[]>([]);
-const current = computed(() => turns.value.at(-1));
+const { selected, editing, leaves, visible, branchFor, select } = useBranches(turns);
+const current = computed(() => fileChat.value ? visible.value.at(-1) : turns.value.at(-1));
 const waiting = computed(() => current.value?.state === 'WaitingForTask' || current.value?.state === 'WaitingForUser');
 const canSteerFile = computed(() => fileChat.value && waiting.value && fileActions.value.includes('FileQa.Steer'));
 const activeId = computed(() => current.value?.state === 'Running' || waiting.value ? current.value?.runId : undefined);
-const { selected, editing, leaves, visible, branchFor, select } = useBranches(turns);
 const question = ref('');
 const connection = ref('');
 const busy = ref(true);
@@ -107,7 +107,7 @@ function fail(reason: unknown) {
 }
 
 function sync() {
-  const turn = turns.value.at(-1);
+  const turn = current.value;
   busy.value = !!activeId.value;
   nextTick(() => feed.value?.scrollTo({ top: feed.value.scrollHeight }));
   if (turn?.state === 'Failed' && !turn.reason) error.value = '回答未完成，请尝试缩小问题范围。';
@@ -187,7 +187,7 @@ function refresh(delay = 0) {
 
 function watchTurn(queued = 0) {
   sync();
-  const turn = turns.value.at(-1);
+  const turn = current.value;
   if (turn?.state === 'Running') {
     closeStream = observe(turn, () => {
       if (turn.state === 'Running') sync();

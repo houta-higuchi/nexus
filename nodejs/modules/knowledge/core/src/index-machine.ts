@@ -1,4 +1,4 @@
-import { machineToken, type Version } from '@nexus/file-access';
+import { decodeFileJson, machineToken, type Version } from '@nexus/file-access';
 
 interface IndexMachine {
   issuer: string;
@@ -60,7 +60,7 @@ export function createIndexReader(config: IndexMachine, send: (request: Request)
       };
       const body = await bytes(await get('metadata'), 'application/json', 65_536);
       if (!body) return denied;
-      const meta = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+      const meta = decodeFileJson(body);
       if (Object.keys(meta).length !== 5 || meta.fileId !== fileId.toLowerCase() ||
           meta.versionId !== versionId.toLowerCase() || !Number.isSafeInteger(meta.version) || meta.version < 1 ||
           typeof meta.fileName !== 'string' || !meta.fileName.trim() ||

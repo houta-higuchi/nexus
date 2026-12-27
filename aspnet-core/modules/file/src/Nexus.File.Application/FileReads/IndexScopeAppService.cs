@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using Microsoft.Extensions.Configuration;
 using System.Text.Json;
 using Nexus.File.VersionGrants;
@@ -26,7 +27,7 @@ public class IndexScopeAppService : ApplicationService, IIndexScopeAppService
         var client = decision.GetProperty("subject").GetProperty("clientId").GetString()!;
         if (settings["File:Source:Tenant"] is not { Length: > 0 } tenant ||
             await sources.RevisionAsync(tenant, scope, client, ct) is not long revision)
-            throw new VersionGrantFailure(404);
+            throw new VersionGrantFailure(VersionGrantErrorCodes.Hidden);
         return new SourceRevisionDto(revision, decision.GetProperty("authorizationVersion").GetString()!);
     }
 
@@ -37,7 +38,7 @@ public class IndexScopeAppService : ApplicationService, IIndexScopeAppService
         void Check(SourceRevisionDto value)
         {
             if (input.Expected.Revision != value.Revision || input.Expected.AuthorizationVersion != value.AuthorizationVersion)
-                throw new VersionGrantFailure(409);
+                throw new VersionGrantFailure(VersionGrantErrorCodes.Revision);
         }
         Check(actual);
         var subject = decision.GetProperty("subject");

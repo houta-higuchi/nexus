@@ -2,15 +2,15 @@ namespace Nexus.File.VersionGrants;
 
 public sealed class VersionChoice
 {
-    private readonly Guid file;
-    private readonly Guid version;
-    private readonly string name;
-    private readonly int number;
-    private readonly string type;
-    private readonly bool current;
-    private readonly Guid grant;
+    private Guid file;
+    private Guid version;
+    private string name;
+    private int number;
+    private string type;
+    private bool current;
+    private long revision;
 
-    public VersionChoice(Guid file, Guid version, string name, int number, string type, bool current, Guid grant)
+    public VersionChoice(Guid file, Guid version, string name, int number, string type, bool current, long revision)
     {
         this.file = file;
         this.version = version;
@@ -18,14 +18,14 @@ public sealed class VersionChoice
         this.number = number;
         this.type = type;
         this.current = current;
-        this.grant = grant;
+        this.revision = revision;
     }
 
-    public Guid File { get { return file; } }
-    public Guid Version { get { return version; } }
-    public string Name { get { return name; } }
-    public int Number { get { return number; } }
-    public string Type { get { return type; } }
-    public bool Current { get { return current; } }
-    public Guid Grant { get { return grant; } }
+    public Guid File { get { return file; } private set { file = value; } }
+    public Guid Version { get { return version; } private set { version = value; } }
+    public string Name { get { return name; } private set { name = value; } }
+    public int Number { get { return number; } private set { number = value; } }
+    public string Type { get { return type; } private set { type = value; } }
+    public bool Current { get { return current; } private set { current = value; } }
+    public long Revision { get { return revision; } private set { revision = value; } }
 }

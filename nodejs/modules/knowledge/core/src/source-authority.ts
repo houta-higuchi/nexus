@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { machineToken } from '@nexus/file-access';
+import { decodeFileJson, machineToken } from '@nexus/file-access';
 import { bytes, uuid } from './index-machine.js';
 import type { KnowledgeFile } from './membership.js';
 
@@ -66,7 +66,7 @@ export function sourceAuthority(config: SourceAccess, send: (r: Request) => Prom
     }));
     const data = await bytes(response, 'application/json', headers ? 65536 : 8 * 1024 * 1024);
     valid(data);
-    return { json: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)), headers: response.headers };
+    return { json: decodeFileJson(data), headers: response.headers };
   }
 
   async function authorize(taskId: string, signal: AbortSignal, operation: Operation) {

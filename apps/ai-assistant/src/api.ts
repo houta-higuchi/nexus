@@ -47,6 +47,13 @@ export class HttpError extends Error {
   }
 }
 
+async function checkResponse(response: Response) {
+  if (!response.ok) {
+    const error = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
+    throw new HttpError(response.status, error?.code);
+  }
+}
+
 async function call(path: string, body?: object | null) {
   const response = await fetch(path, body === null ? {
     method: 'DELETE', headers: { 'X-Nexus-CSRF': '1' },
@@ -54,10 +61,7 @@ async function call(path: string, body?: object | null) {
     method: 'POST', headers: { 'X-Nexus-CSRF': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    const error = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
-    throw new HttpError(response.status, error?.code);
-  }
+  await checkResponse(response);
   return response;
 }
 
@@ -106,7 +110,8 @@ export function observe(turn: Turn, changed: () => void, disconnected: (error?: 
       signal: controller.signal,
       headers: { Accept: 'text/event-stream', 'Last-Event-ID': turn.sequence },
     });
-    if (!response.ok || !response.body) throw new HttpError(response.status);
+    await checkResponse(response);
+    if (!response.body) throw new HttpError(response.status);
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending = '';
     while (!controller.signal.aborted) {

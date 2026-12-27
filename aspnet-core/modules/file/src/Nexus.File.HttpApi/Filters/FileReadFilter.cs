@@ -233,9 +233,9 @@ public sealed class FileReadFilter : IAsyncActionFilter, IAsyncResourceFilter
             return;
         }
         var executed = await next();
-        if (executed.Exception is VersionGrantFailure or DbException or TimeoutException or IOException or Volo.Abp.BusinessException)
+        if (executed.Exception is DbException or TimeoutException or IOException or Volo.Abp.BusinessException)
         {
-            Reject(executed.Exception is VersionGrantFailure failure ? failure.Status : 503);
+            Reject(executed.Exception is VersionGrantFailure failure ? VersionGrantStatus.Map(failure.Code) : 503);
             executed.ExceptionHandled = true;
             executed.Result = context.Result;
         }

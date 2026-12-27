@@ -240,3 +240,9 @@ test('准入在途补充使旧执行失效，重新领取后外发预留与新�
     },
   }), true);
 });
+
+test('连续两次更正只保留最后编号与其他限制', async () => {
+  const { revisedQuestion } = await import('@nexus/assistant-core');
+  const result = revisedQuestion('E001 上限', ['更正为 E002', '仅列出条款', '改为 E003']);
+  assert.equal(result.trim(), '上限\n仅列出条款\n改为 E003');
+});

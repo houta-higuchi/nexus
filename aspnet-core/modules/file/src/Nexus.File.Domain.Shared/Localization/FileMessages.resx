@@ -43,4 +43,11 @@
   <data name="Nexus.File:InvalidUpload"><value>上传参数或文件内容无效。</value></data>
   <data name="Nexus.File:DefaultStorageUnavailable"><value>默认存储暂时不可写。</value></data>
   <data name="Nexus.File:UploadUnavailable"><value>存储或上传服务暂时不可用，请稍后重试。</value></data>
+  <data name="Nexus.File:InvalidGrantInput"><value>请检查许可参数与版本范围。</value></data>
+  <data name="Nexus.File:GrantOperationDenied"><value>没有操作权限。</value></data>
+  <data name="Nexus.File:GrantTargetUnavailable"><value>资料不可用。</value></data>
+  <data name="Nexus.File:GrantCursorConflict"><value>分页状态已变化，请重新查询。</value></data>
+  <data name="Nexus.File:SourceRevisionConflict"><value>来源修订已变化，请重新对账。</value></data>
+  <data name="Nexus.File:LaunchConflict"><value>启动请求冲突。</value></data>
+  <data name="Nexus.File:GrantDependencyUnavailable"><value>暂时无法确认许可。</value></data>
 </root>

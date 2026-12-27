@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
 using Nexus.File.FileReads;
@@ -33,7 +34,7 @@ internal sealed class IndexReadRequest : IIndexReadRequest
                 Guid.TryParse(parts[1], out var after) && after != Guid.Empty) return (page, after);
         }
         catch (System.Security.Cryptography.CryptographicException) { }
-        throw new Nexus.File.VersionGrants.VersionGrantFailure(409);
+        throw new Nexus.File.VersionGrants.VersionGrantFailure(VersionGrantErrorCodes.Cursor);
     }
 
     public JsonElement RequireScope(Guid scope, string operation)

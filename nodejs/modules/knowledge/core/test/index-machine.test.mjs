@@ -33,7 +33,8 @@ test('只提交 File 受众，按固定版先取元数据再取正文，撤权�
     }
     assert.equal(request.headers.get('authorization'), 'Bearer machine');
     calls.push(request.url);
-    return request.url === base + 'metadata' ? Response.json(data) : response();
+    if (request.url !== base + 'metadata') return response();
+    return data instanceof Response ? data : Response.json(data);
   });
   const result = await read(version);
   assert.deepEqual(calls, [base + 'metadata', base + 'content']);
@@ -48,4 +49,8 @@ test('只提交 File 受众，按固定版先取元数据再取正文，撤权�
   data = { ...metadata, versionId: version.fileId };
   assert.deepEqual(await read(version), { status: 'unavailable' });
   assert.equal(calls.length, before + 1);
+  data = new Response('{"versionId":"other",' + JSON.stringify(metadata).slice(1),
+    { headers: { 'content-type': 'application/json' } });
+  assert.deepEqual(await read(version), { status: 'unavailable' });
+  assert.equal(calls.length, before + 2);
 });

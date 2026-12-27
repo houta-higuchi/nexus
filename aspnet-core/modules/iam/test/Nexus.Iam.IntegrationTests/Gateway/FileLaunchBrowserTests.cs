@@ -46,7 +46,15 @@ public sealed class FileLaunchBrowserTests
                 }
                 site.LaunchFault = null;
             }
-            if (mobile) await page.GetByRole(AriaRole.Button, new() { Name = "版本详情" }).ClickAsync();
+            if (mobile)
+            {
+                var file = (await choices.JsonAsync())!.Value.GetProperty("items")[0].GetProperty("fileId").GetString();
+                var lookup = page.GetByPlaceholder("文件 UUID");
+                Assert.True(await lookup.IsVisibleAsync());
+                await lookup.FillAsync(file!);
+                await lookup.PressAsync("Enter");
+                await page.GetByText("sample.txt · V3").WaitForAsync();
+            }
             if (mobile)
             {
                 var status = await page.EvaluateAsync<int>("""

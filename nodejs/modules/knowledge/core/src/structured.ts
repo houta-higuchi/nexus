@@ -27,7 +27,20 @@ function updateHeading(path: string[], level: number, title: string) {
 
 export function markdownClassifier() {
   let fence: string | undefined;
+  let comment = false;
   return (value: string) => {
+    // 混有注释的行不能可靠映射为连续原文，整行排除，保留原行号。
+    if (!fence && (comment || value.includes('<!--'))) {
+      let offset = 0;
+      while (offset < value.length) {
+        const token = comment ? '-->' : '<!--';
+        const start = value.indexOf(token, offset);
+        if (start < 0) break;
+        comment = !comment;
+        offset = start + token.length;
+      }
+      return { kind: 'hidden' as const };
+    }
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(value);
     if (fence || marker) {
       if (!fence) fence = marker![1];
@@ -48,6 +61,7 @@ function* textBlocks(bytes: Uint8Array, markdown: boolean): Generator<Block> {
   for (const [index, value] of text.split(/\r\n?|\n/).entries()) {
     if (!value) continue;
     const { kind, heading } = markdown ? classify(value) : { kind: 'text' as const, heading: undefined };
+    if (kind === 'hidden') continue;
     if (heading) updateHeading(headings, heading[1]!.length, heading[2]!);
     yield { kind, text: value, position: { kind: 'lines', line: index + 1, headings: headings.filter(Boolean) } };
   }

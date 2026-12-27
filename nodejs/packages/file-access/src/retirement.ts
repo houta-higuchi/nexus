@@ -24,7 +24,7 @@ export function retirementAuthority(config: Config, send: (request: Request) => 
       },
       redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     }));
-    return { result: await json(response, true), headers: response.headers };
+    return { result: await json(response), headers: response.headers };
   }
   async function authorize(taskId: string, scope: string, signal: AbortSignal) {
     if (!id(taskId) || scope !== tenant) throw Error('清理范围无效');

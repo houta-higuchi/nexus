@@ -5,15 +5,23 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // 只在本地夹具中准备已就绪材料。通过实际用户和机器授权读取 File，不预置证据或答案。
-export async function answers(settings) {
+export async function answers(settings, afterParse) {
   const directory = settings.launch.modelDirectory;
   if (!directory) return;
   const file = join(directory, 'fault');
   const fault = () => existsSync(file) ? readFileSync(file, 'utf8') : '';
   const root = settings.launch.pageReader;
-  const processing = openFileProcessing(settings.database, root ? selectedParser({
+  const parser = root ? selectedParser({
     python: join(root, '.venv', 'bin', 'python'), script: join(root, 'reader.py'),
-  }) : textParser);
+  }) : textParser;
+  const processing = openFileProcessing(settings.database, afterParse ? {
+    revision: parser.revision,
+    async parse(input, signal) {
+      const document = await parser.parse(input, signal);
+      await afterParse(document);
+      return document;
+    },
+  } : parser);
   await processing.migrate();
   return {
     processing,

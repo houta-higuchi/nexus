@@ -20,8 +20,8 @@ export function endpoint(origin: string, path: string) {
 }
 
 // 只处理小型准入响应。分块、压缩传输也以实际读取的字节数为限。
-export async function json(response: Response, unique = false, maxBytes = 65536): Promise<Record<string, unknown>> {
-  if (response.status !== 200 || !response.body ||
+export async function json(response: Response, maxBytes = 65536, expected = 200) {
+  if (response.status !== expected || !response.body ||
       !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
     await response.body?.cancel();
     throw Error('IAM unavailable');
@@ -33,11 +33,27 @@ export async function json(response: Response, unique = false, maxBytes = 65536)
     if (size > maxBytes) throw Error('IAM unavailable');
     chunks.push(chunk);
   }
-  const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+  return decodeFileJson(Buffer.concat(chunks));
+}
+
+// 调用方在流式读取时限制大小，再拒绝无效编码和各层重复键。
+export function decodeFileJson(bytes: Uint8Array) {
+  const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const value = JSON.parse(raw);
   const keys = (text: string) => text.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length;
-  if (unique && keys(raw) !== keys(JSON.stringify(value))) throw Error('响应字段不唯一');
+  if (keys(raw) !== keys(JSON.stringify(value))) throw Error('响应字段不唯一');
   return value;
+}
+
+export async function iamDenial(response: Response) {
+  if (response.status === 200) return;
+  const { status } = response;
+  const body = await json(response, 65536, status);
+  if (Object.keys(body).length === 2 && typeof body.correlationId === 'string' && body.correlationId.trim()) {
+    if (status === 401 && body.code === 'Subject') return 'Subject';
+    if (status === 403 && body.code === 'Operation') return 'Operation';
+  }
+  throw Error('IAM unavailable');
 }
 
 function taskDecision(config: Executor, send: Transport, stage: 'service' | 'task') {
@@ -63,10 +79,7 @@ function taskDecision(config: Executor, send: Transport, stage: 'service' | 'tas
           stage, mode: stage === 'task' ? 'onBehalfTask' : 'user', capabilities: [],
         }),
       }));
-      if ([401, 403].includes(response.status)) {
-        await response.body?.cancel();
-        return null;
-      }
+      if (await iamDenial(response)) return null;
       const decision = await json(response);
       const actor = response.headers.get('X-Nexus-Task-Actor');
       if (Object.keys(decision).length !== 8 || decision.schemaVersion !== '1.0' ||
