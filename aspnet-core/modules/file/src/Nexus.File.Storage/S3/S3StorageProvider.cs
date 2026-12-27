@@ -216,29 +216,37 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         {
             // 覆盖数据库登记前中断的候选分片和普通上传遗留的远端分片句柄。
             var prefix = $"parts/{session.Id:N}/";
-            var list = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix };
-            do
+            var list = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix, MaxKeys = 500 };
+            while (true)
             {
                 var page = await client.ListObjectsV2Async(list, ct);
                 foreach (var item in page.S3Objects ?? [])
                     if (item.Key.StartsWith(prefix, StringComparison.Ordinal))
                         await client.DeleteObjectAsync(bucket, item.Key, ct);
+                if (page.IsTruncated == false) break;
+                // 未能确认末页且缺少有效游标时，保留会话供下一轮重试。
+                if (string.IsNullOrEmpty(page.NextContinuationToken) ||
+                    page.NextContinuationToken == list.ContinuationToken)
+                    throw new BusinessException(UploadErrorCodes.UploadUnavailable);
                 list.ContinuationToken = page.NextContinuationToken;
-            } while (!string.IsNullOrEmpty(list.ContinuationToken));
+            }
 
             foreach (var key in new[] { prefix, session.ObjectKey })
             {
-                var uploads = new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key };
-                do
+                var uploads = new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key, MaxUploads = 500 };
+                while (true)
                 {
                     var page = await client.ListMultipartUploadsAsync(uploads, ct);
                     foreach (var upload in page.MultipartUploads ?? [])
                         if (upload.Key == session.ObjectKey || upload.Key.StartsWith(prefix, StringComparison.Ordinal))
                             await client.AbortMultipartUploadAsync(bucket, upload.Key, upload.UploadId, ct);
+                    if (page.IsTruncated == false) break;
+                    if (string.IsNullOrEmpty(page.NextKeyMarker) ||
+                        page.NextKeyMarker == uploads.KeyMarker && page.NextUploadIdMarker == uploads.UploadIdMarker)
+                        throw new BusinessException(UploadErrorCodes.UploadUnavailable);
                     uploads.KeyMarker = page.NextKeyMarker;
                     uploads.UploadIdMarker = page.NextUploadIdMarker;
-                    if (page.IsTruncated != true) break;
-                } while (!string.IsNullOrEmpty(uploads.KeyMarker));
+                }
             }
             if (!keepObject) await client.DeleteObjectAsync(bucket, session.ObjectKey, ct);
             return true;
