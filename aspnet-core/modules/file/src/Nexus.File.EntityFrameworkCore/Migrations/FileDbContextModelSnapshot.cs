@@ -574,6 +574,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("ScopeId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TagId")
                         .HasColumnType("uuid");
 
@@ -590,11 +593,15 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.HasIndex("TagId", "Type");
 
-                    b.HasIndex("TagId", "Value")
+                    b.HasIndex("TagId", "ScopeId", "Value")
                         .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TagId", "ScopeId", "Value"), false);
 
                     b.ToTable("TagValues", null, t =>
                         {
+                            t.HasCheckConstraint("CK_TagValues_ScopeId", "(\"ScopeId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
+
                             t.HasCheckConstraint("CK_TagValues_Type", "(\"Type\" = 'Category')");
                         });
                 });

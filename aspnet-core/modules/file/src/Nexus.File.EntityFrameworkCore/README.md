@@ -29,3 +29,5 @@ BlobThumbnails 迁移只新增图片衍生表，主键同时引用 Blobs.Id。�
 [VersionGrants](Migrations/20261226135419_VersionGrants.cs) 为指定版本许可新增独立表。依赖 PostgreSQL 15 及以上的 NULLS NOT DISTINCT，防止空组织的全局许可重复。无文件级权限回填。先停写、备份并执行 File 迁移，再按[指定版本许可](../../../../../docs/file/authorization/version-grants.md)部署。回退关闭新增入口，保留许可和审计。向下迁移会删除该表。
 
 [WholeFileGrants](Migrations/20261226143539_WholeFileGrants.cs) 将历史行限定为 fixed，index 用途映射为 index，其余为 user。新行显式记录主体种类与版本范围。整件许可的 VersionId 为空，部分唯一索引按主体、角色、授权组织、文件、版本范围、版本和用途对有效记录去重。沿用单租户隔离库。先停写、备份并隔离旧节点，完成迁移再启用。存在整件或服务历史时禁止降级，停用入口并保留数据，必要时用配套备份恢复。
+
+[ScopedTagValues](Migrations/20261227102447_ScopedTagValues.cs) 为分类值增加可空 ScopeId。PostgreSQL 15 以上按分类、范围和区分大小写的值联合判重，空范围同样判重。当前限[隔离验证](../../../../../docs/file/recognition/changes/0004-scoped-tags.md)。新旧写入者使用不同冲突目标，禁止混跑。降级前停写并备份，存在范围值时拒绝降级。
