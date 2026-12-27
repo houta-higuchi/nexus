@@ -87,7 +87,7 @@ def render(version: str) -> bytes:
     map "$request_method:$uri" $upload {{
         default 0;
         "POST:/api/file/files" 1;
-        ~^PUT:/api/file/uploads/[A-Fa-f0-9-]+/parts/[0-9]+$ 1;
+        "~^PUT:/api/file/uploads/[a-fA-F0-9]{{8}}-(?:[a-fA-F0-9]{{4}}-){{3}}[a-fA-F0-9]{{12}}/parts/[1-9][0-9]*$" 1;
     }}
     log_format logout '$server_name $request_method /bff/backchannel-logout $status';
     server {{ listen 443 ssl default_server; ssl_reject_handshake on; return 403; }}
@@ -144,14 +144,15 @@ def _special(site: str, backend: str) -> str:
             proxy_pass https://{backend}:8443;
         }}"""
     if site == "file":
-        # Decide before selecting a location. GET /api/file/files remains a normal list request.
+        # Select a regular internal location so Nginx checks Content-Length before proxying.
+        # Strip the private prefix at the fixed upstream. GET /api/file/files keeps the 1 MiB limit.
         routes += f"""
-        error_page 418 = @upload;
-        if ($upload) {{ return 418; }}
-        location @upload {{
+        if ($upload) {{ rewrite ^ /_upload$uri last; }}
+        location ^~ /_upload/ {{
+            internal;
             client_max_body_size 32m;
             proxy_request_buffering off;
-            proxy_pass https://{backend}:8443;
+            proxy_pass https://{backend}:8443/;
         }}"""
     return routes
 
