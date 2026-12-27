@@ -96,6 +96,13 @@ public abstract class FileApiTestBase : IAsyncLifetime
         start.Environment.Clear();
         foreach (var name in new[] { "HOME", "PATH", "DOTNET_ROOT", "DOTNET_PROCESSOR_COUNT", "SystemRoot" })
             if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
+        // 没有显式代理时 .NET 可能改用系统代理，后者不一定绕过 <桶名>.localhost。
+        if (TransferStorage.UsesVirtualHost)
+        {
+            start.Environment["HTTP_PROXY"] = "http://127.0.0.1:1";
+            start.Environment["HTTPS_PROXY"] = "http://127.0.0.1:1";
+            start.Environment["NO_PROXY"] = "127.0.0.1,localhost,.localhost";
+        }
         string[] keys = ["ConnectionStrings:File", "Nacos:Enabled", "File:Worker:Groups:UploadMerge", .. configuration];
         foreach (var key in keys)
             if (_environment.Settings[key] is { } value) start.Environment[key.Replace(":", "__")] = value;

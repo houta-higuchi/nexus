@@ -113,7 +113,8 @@ public sealed class StorageCredentialsTests : FileApiTestBase
                 Assert.False(worker.HasExited);
                 await Task.Delay(100, limit.Token);
                 session = await _client.GetFromJsonAsync<JsonElement>(upload, limit.Token);
-                Assert.False(session.TryGetProperty("completionError", out _));
+                if (session.TryGetProperty("completionError", out var code))
+                    Assert.Fail($"Worker 合并失败，错误码 {code.GetString()}");
             } while (session.GetProperty("status").GetString() != "Completed");
             Assert.Equal("xyz", await _client.GetStringAsync($"/api/file/files/{session.GetProperty("fileId")}/versions/{session.GetProperty("versionId")}/download"));
         }

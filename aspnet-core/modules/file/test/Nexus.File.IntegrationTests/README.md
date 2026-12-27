@@ -34,7 +34,7 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 
 [脚本](Fixtures/run-s3.sh)仅监听本机回环，生成临时端口、目录、桶和测试凭据，退出时关闭服务并移除该次目录。传入一个 VSTest 筛选表达式可单独复跑，例如 `Fixtures/run-s3.sh 'FullyQualifiedName~Range_resume'`（从测试工程根目录执行）。脚本不下载或安装软件。
 
-虚拟主机式测试使用同一脚本，将首个参数设为 `virtual`，可在第二个参数传入筛选表达式。`probe` 专项只跑存储位置和凭据测试，结束后列举独占桶确认无残留分片上传。要求本机能将 `localhost` 和随机桶的 `<桶名>.localhost` 解析至回环地址。脚本启动临时 SeaweedFS 并校验解析，使用 `ap-shanghai` 签名。回环数据传输使用 HTTP，不能证明上海内网连通性、云端证书或 COS 兼容性。不得为运行本脚本配置云地址或正式密钥。
+虚拟主机式测试使用同一脚本，将首个参数设为 `virtual`，可在第二个参数传入筛选表达式。`probe` 专项只跑存储位置和凭据测试，结束后列举独占桶确认无残留分片上传。要求本机能将 `localhost` 和随机桶的 `<桶名>.localhost` 解析至回环地址。脚本启动临时 SeaweedFS 并校验解析，使用 `ap-shanghai` 签名。虚拟主机式脚本和测试子进程对回环地址设置代理例外，使用不可达的本机代理，防止系统代理转发临时桶请求。回环数据传输使用 HTTP，不能证明上海内网连通性、云端证书或 COS 兼容性。不得为运行本脚本配置云地址或正式密钥。
 
 ```sh
 modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh probe
