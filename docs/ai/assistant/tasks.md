@@ -4,7 +4,7 @@
 
 **[指定文件问答](changes/0099-integration.md)已通过首批隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。首批仅限获准文字层 PDF、TXT 和 Markdown。[本人私有 TXT](changes/0110-30-real.md)和[受控目录 CSV 统计](changes/0109-40-real.md)另有独立的隔离联调。均使用合成资料，涉及模型的场景使用受控接收端。未接入企业资料，生产保持关闭。完整 Phase 2 仍为 BLOCKED。
 
-[原始集成记录](changes/0061-integration.md)的 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，原未勾选的 7 张共 16 项。按[增量规格](../../../.scratch/ai-file-qa/spec.md#out-of-scope)保留原勾选和历史，后续证据见下表及[本轮集成记录](changes/0114-integration.md)。工单条件、T01～T25 场景和测试执行次数分别统计。
+[原始集成记录](changes/0061-integration.md)的 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，原未勾选的 7 张共 16 项。按[增量规格](../../../.scratch/ai-file-qa/spec.md#out-of-scope)保留原勾选和历史，后续证据见下表及[本轮集成记录](changes/0114-integration.md)。工单条件、T01～T25 场景和测试执行次数分别统计。H5 为工单 18 追加一项、工单 32 追加两项双端验收后，前 47 张共 146 项，其中 127 项已勾选。[工单 48～54](#h5-验收环境)单列。
 
 ## 隔离登录及授权
 
@@ -65,7 +65,7 @@
 
 工单 25、30、40 的专项结果见上文。仅启用指定文件问答时，其他入口仍关闭。[完整 T14](../knowledge/retrieval.md) 的向量与混合召回、重排故障、索引切换和回退仍需在真实授权链路另验。隔离重排撤权和合成检索回归不能替代该项验收。
 
-H5 的 T26～T28 计划见 [H5 记录](changes/0005-h5.md)。
+H5 的 T26～T28 计划见 [H5 记录](changes/0005-h5.md)，合入结果见[双端集成](changes/0117-h5-merge.md)。
 
 ## 路径与并行依赖
 
@@ -130,6 +130,8 @@ H5 的 T26～T28 计划见 [H5 记录](changes/0005-h5.md)。
 | Phase 1 | [53 回答反馈](../../../.scratch/ai-assistant/issues/53-h5-feedback.md) | 16、49 | T27 |
 | Phase 2 | [50 引用阅读与重新生成](../../../.scratch/ai-assistant/issues/50-h5-evidence.md) | 21、29、49 | T28 |
 | Phase 2 | [54 文件与知识库选择](../../../.scratch/ai-assistant/issues/54-h5-sources.md) | 20、24、49 | T28 |
+
+[H5 集成结果](changes/0100-h5-implementation.md)按提交列出桌面 Chrome 与隔离 IAM 复验。七张专项工单的 30 项条件已勾选 9 项，缺少真实宿主或服务的场景仍为 **BLOCKED**。
 
 同一验收编号下的工单共同覆盖该项。T27 包含复制、评价和错误反馈，须在 Phase 1 验收。[32 双端回归](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md)依赖 31、50、51、52、54，验证 T16。Phase 3～5 回归受影响的双端能力。
 

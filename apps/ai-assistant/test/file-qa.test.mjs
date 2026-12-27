@@ -10,13 +10,13 @@ const source = { fileId: crypto.randomUUID(), versionId: crypto.randomUUID() };
 const scope = { mode: 'selectedOnly', files: [source] };
 const manual = { ...source, fileName: 'sample.txt', version: 3, type: 'text/plain' };
 
-async function open(t, view) {
+async function open(t, view, { hasTouch = false } = {}) {
   const server = await createServer({ server: { port: 0 } });
   await server.listen();
   t.after(() => server.close());
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const page = await browser.newPage({ hasTouch, viewport: { width: 375, height: 800 } });
   page.setDefaultTimeout(15000);
   await page.route('**/bff/user', route => route.fulfill({ json: { username: '林舟' } }));
   await page.route('**' + conversation, route => route.fulfill({
@@ -435,7 +435,10 @@ test('双等待任务回到较早分支后只轮询、补充和停止该分支',
   const view = { actions: 'FileQa.Tasks,FileQa.Cancel,FileQa.Steer', turns: [first, second],
     tasks: [first, second].map(turn => ({ ...turn, conversationId, unread: false, retryable: false })) };
   const page = await open(t, view);
-  await page.route('**/api/ai/file-qa/runs/*', route => route.fulfill({ json: first }));
+  // 首次打开默认观察较晚的分支。按实际 Run 返回快照，不让首次轮询误触发跨分支拒绝。
+  for (const turn of [first, second]) {
+    await page.route('**/api/ai/file-qa/runs/' + turn.runId, route => route.fulfill({ json: turn }));
+  }
   await page.route('**/api/ai/file-qa/runs/*/commands', route =>
     route.fulfill({ status: 202, json: { commandId: crypto.randomUUID() } }));
   await page.getByRole('button', { name: /我的任务/ }).click();
@@ -460,4 +463,23 @@ test('另询最新在事件首帧前换版时提示重查', async t => {
   await page.getByLabel('发送').click();
   assert.match(await page.getByRole('alert').innerText(), /请重新查询/);
   assert.doesNotMatch(await page.locator('body').innerText(), /重新选择|75℃/);
+});
+
+test('触屏文件会话回车只换行，点击发送才提交一次原版提问', async t => {
+  const page = await open(t, { actions: 'FileQa.Ask' }, { hasTouch: true });
+  const writes = [];
+  await page.route('**' + conversation + '/messages', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 409 });
+  });
+  const input = page.getByLabel('输入问题');
+  await input.fill(text);
+  await input.press('Enter');
+  assert.equal(await input.inputValue(), text + '\n');
+  assert.equal(writes.length, 0);
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].text, text);
+  assert.deepEqual(writes[0].scope, scope);
 });

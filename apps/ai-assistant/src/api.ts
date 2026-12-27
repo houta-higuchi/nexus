@@ -54,6 +54,10 @@ async function checkResponse(response: Response) {
   }
 }
 
+export function isAccessDenied(reason: unknown): reason is HttpError & { status: 401 | 403 | 404 } {
+  return reason instanceof HttpError && [401, 403, 404].includes(reason.status);
+}
+
 async function call(path: string, body?: object | null) {
   const response = await fetch(path, body === null ? {
     method: 'DELETE', headers: { 'X-Nexus-CSRF': '1' },

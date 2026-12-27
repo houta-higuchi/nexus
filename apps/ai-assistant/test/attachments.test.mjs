@@ -41,12 +41,33 @@ test('未接通受控附件时不能选择、拖放或粘贴文件，普通问�
     page.on('request', req => {
       if (req.method() === 'POST') writes.push(req.postData());
     });
+    if (width === 375) {
+      await page.getByRole('button', { name: '选择资料' }).click();
+      const picker = page.getByRole('dialog', { name: '选择资料' });
+      await picker.waitFor();
+      assert.doesNotMatch(await picker.innerText(), /上传|拍照|相册|语音|扫码/);
+      assert.equal(await page.locator('input[type=file], [capture]').count(), 0);
+      await picker.getByRole('button', { name: '完成' }).click();
+      await picker.waitFor({ state: 'hidden' });
+      const blocked = await question.evaluate(el => {
+        const image = new DataTransfer();
+        image.items.add(new File(['合成图片'], '现场.png', { type: 'image/png' }));
+        const paste = () => !el.dispatchEvent(new ClipboardEvent('paste', {
+          bubbles: true, cancelable: true, clipboardData: image,
+        }));
+        const onlyImage = paste();
+        image.setData('text/plain', '现场说明');
+        return [onlyImage, paste()];
+      });
+      assert.deepEqual(blocked, [true, true]);
+      assert.doesNotMatch(await page.locator('body').textContent(), /现场.png|现场说明/);
+    }
     assert.deepEqual(await transfer(question), [true, true, true, false]);
     assert.equal(await question.inputValue(), '准备会议');
     assert.deepEqual(writes, []);
     await page.getByRole('button', { name: '发送' }).click();
     await page.locator('.reply:not(.running)').waitFor();
-    assert.doesNotMatch(JSON.stringify(writes), /private|附件正文/);
+    assert.doesNotMatch(JSON.stringify(writes), /private|附件正文|现场|合成图片/);
     await page.close();
   }
 });

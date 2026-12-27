@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { HttpError, request } from './api';
+import { useViewport } from './stores/viewport';
+import { HttpError, isAccessDenied, request } from './api';
 
 const props = defineProps<{ runId: string }>();
 const emit = defineEmits<{ denied: [error: HttpError] }>();
+const viewport = useViewport();
+const vReveal = {
+  mounted(element: HTMLElement) {
+    if (viewport.mobile) element.scrollIntoView({ block: 'nearest' });
+  },
+};
+const ratingOpen = ref(false);
+const rating = ref('');
 const opened = ref(false);
 const busy = ref(false);
 const category = ref('');
@@ -28,7 +37,7 @@ async function submit() {
     correction.value = '';
     pending = undefined;
   } catch (reason) {
-    if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) emit('denied', reason);
+    if (isAccessDenied(reason)) emit('denied', reason);
     else error.value = '无法确认反馈是否已提交，请重试。';
   } finally {
     busy.value = false;
@@ -37,9 +46,15 @@ async function submit() {
 </script>
 
 <template>
+  <button v-if="viewport.mobile" class="report" :aria-expanded="ratingOpen" @click="ratingOpen = !ratingOpen">评价</button>
+  <button v-if="!receipt && !opened" class="report" @click="opened = true">反馈问题</button>
+  <div v-if="viewport.mobile && ratingOpen" v-reveal class="rating" role="group" aria-label="回答评价">
+    <button v-for="choice in ['有帮助', '没帮助']" :key="choice" :aria-pressed="rating === choice"
+      @click="rating = rating === choice ? '' : choice">{{ choice }}</button>
+    <small>评价仅在当前页面可见</small>
+  </div>
   <small v-if="receipt" role="status">已提交反馈 · 编号 {{ receipt }}</small>
-  <button v-else-if="!opened" class="report" @click="opened = true">反馈问题</button>
-  <form v-else aria-label="回答反馈" @submit.prevent="submit">
+  <form v-else-if="opened" v-reveal aria-label="回答反馈" @submit.prevent="submit">
     <label>错误类别
       <select v-model="category" required :disabled="busy">
         <option disabled value="">请选择</option>
@@ -68,4 +83,12 @@ textarea { display: block; width: 100%; margin-top: 6px; padding: 8px; backgroun
 textarea:focus { border-color: var(--accent) }
 form > div:last-child { text-align: right }
 button[type=submit] { font-size: 14px; width: auto; height: auto; padding: 8px 14px; border-radius: 10px }
+@media (max-width: 760px) {
+  .rating { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 6px }
+  .rating button { font-size: 14px; background: var(--side); color: var(--muted) }
+  .rating button[aria-pressed=true] { background: var(--soft); color: var(--accent); box-shadow: inset 0 0 0 1px }
+  .report { padding-right: 10px }
+  [role=status] { display: block }
+  select, textarea { font-size: 16px }
+}
 </style>

@@ -10,6 +10,27 @@
 | 个人会话或管理演示 | 在 nodejs 分别运行 `node services/ai-api/test/demo.mjs` 或 `node services/ai-api/test/admin-demo.mjs`，另在对应前端根目录执行 `pnpm dev` | [助手](../../../apps/ai-assistant/README.md)和[管理站](../../../apps/ai-admin/README.md)的演示 BFF 默认监听回环 3001、3002。重启清空，管理站可用 AI_TOOL_DEMO_DB 指向专用 SQLite 文件 |
 | 真实登录与文件联调 | 按下文运行 IAM 集成测试，由夹具启动、装配并释放独立服务 | 真实 SSO、网关、IAM、File 和浏览器，模型与重排为受控接收端。只开放所测用途 |
 
+## PC 与 H5 共用的助手站点
+
+[H5 变更](changes/0117-h5-merge.md)只更新 `apps/ai-assistant/dist/`。普通助手按浏览器可用宽度切换，760 CSS 像素及以下使用移动布局。桌面和手机使用同一根地址、同一 IAM 应用和同一版本的静态资源。主题和按用户区分的助手标识保存在浏览器，授权仍取自服务端。没有新增前端环境变量、密钥、独立端口、数据库迁移、初始化任务或清单发布。
+
+- 首次搭建隔离环境时先按下方步骤准备依赖、服务与授权。需要登录验证时由 WebGateway 托管完整的助手 `dist/`。站点使用浏览器信任的 HTTPS 证书，按[同源登录说明](sso.md)配置回调和服务器端凭据，禁止将机密写入前端。保留查询参数，静态资源回退不得覆盖 `/bff/` 与 `/api/`。检查 SSE 响应能逐段到达浏览器。
+- 从相同主线服务版本升级前，记录当前制品版本并备份整个静态目录。在 `apps/ai-assistant/` 执行下列命令。将构建产物放入独立版本目录，核对入口引用的资源都存在，再整体切换站点静态根目录。保留旧版资源供未刷新的会话加载。仅此增量无需重启 Worker 或迁移数据。
+- 本地演示使用 `pnpm dev`，只监听 `127.0.0.1:5669`，同源 API 和 BFF 代理到回环 3001。端口占用会启动失败。真实移动宿主不能用手机的回环地址访问电脑。使用可达且获准的隔离 HTTPS 站点，禁止对外暴露演示进程。
+
+```bash
+set -eu
+corepack pnpm install --frozen-lockfile
+corepack pnpm typecheck
+corepack pnpm build
+test -s dist/index.html
+test -d dist/assets
+```
+
+按[助手运行说明](../../../apps/ai-assistant/README.md)准备同版本 API、Chrome、专用可丢弃的 PostgreSQL 测试库和页区解析器。设置 `ASSISTANT_TEST_DB`、`NEXUS_PAGE_READER`、`TESSDATA_PREFIX` 后在助手应用根目录执行 `node --test --test-concurrency=1 test/*.test.mjs`。预期桌面和手机视口均可提问，重连不重复提交，文件问答按当前许可读取同版引用。普通 H5 对话只接收文本，独立附件站点保留原有 TXT 专项权限。模拟数据、隔离授权与四类真实移动宿主的结果[分别记录](tasks.md#h5-验收环境)。
+
+若登录循环，核对站点根地址、回调、Cookie 与证书信任。若只在结束时收到整段回答，检查事件流代理缓冲与超时。刷新后资源缺失时核对入口缓存和制品版本。仅前端升级异常时切回已备份的完整静态目录，刷新入口后复验登录、原会话与订阅。服务已接收的问题和任务不会随页面回退而撤销，先按会话核对执行结果。无需恢复数据库。涉及服务与数据的回退见文末。
+
 ## 制品与运行条件
 
 从仓库根目录执行。按 [IAM 制品步骤](../../iam/authorization/deployment.md#同版本制品)构建 SSO、IAM Admin、File Admin 和同版本 .NET 10 的 DbMigrator、AuthServer、IAM API、File API、File Worker 与 WebGateway，保留上版制品和配置。Node.js 24.19.0、pnpm 10.33.4 分别安装各工作区，保留 Node 包的 dist、清单和锁定依赖，两个 AI 站点各自使用自己的 dist。页区解析使用 Python 3.13、uv、Tesseract 的 eng 与 chi_sim 语言包。
