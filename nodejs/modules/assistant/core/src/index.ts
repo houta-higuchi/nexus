@@ -710,3 +710,4 @@ export { submitFileQuestion, InvalidFileQuestion, NotReady, Reanalyze, verifyFil
 export { planDisclosure, textPosition, visibleCount, type ExcerptLimits } from './excerpt.js';
 export { cleanupDisclosures } from './disclosure-cleanup.js';
 export { prepareDisclosure, selectedEvidence, answerSelectedFiles, type FileUse } from './file-flow.js';
+export { openAttachments, AttachmentFailure } from './attachments.js';
