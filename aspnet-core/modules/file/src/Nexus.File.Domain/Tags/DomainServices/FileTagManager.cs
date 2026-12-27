@@ -106,11 +106,11 @@ public class FileTagManager : DomainService
             if (key.Value != null) candidates.Add(new TagValue(_ids.Create(), tag, key.Value));
         }
         var values = (await _tags.ResolveValuesAsync(candidates.ToArray(), create, ct))
-            .ToDictionary(v => (v.TagId, v.Value));
+            .ToDictionary(v => v.Identity());
         foreach (var key in keys)
         {
             var tag = tags[key.Name];
-            var value = key.Value == null ? null : values.GetValueOrDefault((tag.Id, key.Value));
+            var value = key.Value == null ? null : values.GetValueOrDefault((tag.Id, null, key.Value));
             if ((create || current == null) && current?.Contains((tag.Id, value?.Id)) != true)
                 tag.RequireEnabled(value);
             result.Add((tag, value));

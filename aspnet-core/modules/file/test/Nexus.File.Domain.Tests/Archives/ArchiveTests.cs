@@ -1,3 +1,4 @@
+using Nexus.File.Tags;
 using Nexus.File.Archives;
 using Xunit;
 
@@ -33,5 +34,23 @@ public sealed class ArchiveTests
         Assert.Equal("WO%2F2026%5C001%252F", segment);
         Assert.Equal(original, ArchiveMatch.Decode(segment));
         Assert.NotEqual("WO_1", ArchiveMatch.Encode("WO/1"));
+    }
+
+    [Fact]
+    public void Scope_layers_must_be_unambiguous_even_when_the_other_factory_uses_a_different_file()
+    {
+        var barcode = new Tag(Guid.NewGuid(), "Barcode", "Category");
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var value = new TagValue(Guid.NewGuid(), barcode, "SN/001", first);
+        var layers = new Dictionary<Guid, string> { [first] = "工厂/A", [second] = "工厂/B" };
+        Assert.Equal(["工厂%2FA", "SN%2F001"], Assert.Single(ArchiveMatch.ForScope(value, layers).Paths));
+        layers[second] = "工厂/A";
+        var conflict = ArchiveMatch.ForScope(value, layers);
+        Assert.Equal("ScopeConflict", conflict.Error);
+        Assert.Empty(conflict.Paths);
+        layers.Remove(first);
+        Assert.Empty(ArchiveMatch.ForScope(value, layers).Paths);
+        Assert.Empty(ArchiveMatch.ForScope(new TagValue(Guid.NewGuid(), barcode, "SN/001"), layers).Paths);
     }
 }

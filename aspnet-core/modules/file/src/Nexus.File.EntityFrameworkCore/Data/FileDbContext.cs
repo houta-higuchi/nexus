@@ -128,5 +128,8 @@ public class FileDbContext : AbpDbContext<FileDbContext>
     {
         base.OnModelCreating(builder);
         builder.ApplyNexusConfigurations<FileDbContext>();
+        // 旧协议无法表达范围。统一限制详情、检索、全量替换、归档与索引来源。
+        builder.Entity<FileTag>().HasQueryFilter("UnscopedLinks", link => link.TagValueId == null ||
+            TagValues.Any(value => value.Id == link.TagValueId && value.ScopeId == null));
     }
 }

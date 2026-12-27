@@ -1,3 +1,5 @@
+using Nexus.File.Errors;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities;
 
 namespace Nexus.File.Tags;
@@ -21,6 +23,7 @@ public class TagValue : Entity<Guid>
     }
 
     private Guid _tagId;
+    private Guid? _scopeId;
     private string _value;
 
     private TagValue()
@@ -28,12 +31,22 @@ public class TagValue : Entity<Guid>
         _value = null!;
     }
 
-    public TagValue(Guid id, Tag category, string value) : base(id)
+    public TagValue(Guid id, Tag category, string value, Guid? scopeId = null) : base(id)
     {
         category.ValidateValue(value);
+        if (category.Type != "Category" || scopeId == Guid.Empty) throw new BusinessException(TagErrorCodes.Invalid);
+        _scopeId = scopeId;
         _tagId = category.Id;
         _value = value;
     }
+
+    public Guid? ScopeId
+    {
+        get { return _scopeId; }
+        private set { _scopeId = value; }
+    }
+
+    public (Guid TagId, Guid? ScopeId, string Value) Identity() => (TagId, ScopeId, Value);
 
     public void SetEnabled(bool enabled)
     {
