@@ -116,6 +116,23 @@ dotnet test test/Nexus.Architecture.Tests -c Release --no-build -m:1
 dotnet test modules/file/test/Nexus.File.IntegrationTests -c Release --no-build -m:1 --filter 'FullyQualifiedName~MigrationTests|FullyQualifiedName~HostTests'
 ```
 
+## 将新上传从 COS 切回磁盘
+
+此处仅回退默认存储，保留 API、Worker 和两套位置。切换生产前仍须满足[上线前检查](#上海-cos-上线前检查)。以下管理操作由已获授权的人员经 HTTPS 执行。
+
+1. 在 `GET /api/file/storages` 核对两个实例的 ID、默认标记和状态。先确认各副本共享原磁盘挂载、剩余容量足够且实例为 `Enabled`，再执行 `POST /api/file/storages/{diskId}/test`。探测失败先修复，切勿先停用 COS。默认实例不可写时，两种新上传均返回 503，不会自动改投。
+2. 执行 `POST /api/file/storages/{diskId}/default`，复查磁盘为唯一默认。用新请求标识上传小样本并核对落点。已创建的会话仍在原实例续传，重放同一请求标识也不会迁移会话。
+3. 通过 `PUT /api/file/storages/{cosId}/status` 提交 `{"status":"Draining"}`。保留 COS 的读写权限和 UploadMerge 组，等待现有会话完成、取消或过期，确认分片写入、合并等在途写入已结束。保留失败会话的重试依据。客户端遇到 `Merged` 须再次请求完成。
+4. 在同一接口显式提交 `{"status":"ReadOnly"}`。返回 409 时复核当前状态和剩余工作，仍在排空时等候后重试。成功后可继续读取历史版本。`Disabled` 连已有版本的读取也会阻断，仅供紧急停用。
+5. 保留实例、位置绑定、受保护凭据及所有副本对应的 `File__StorageKey`。有 Blob、会话引用或在途写入时不可删除实例。在回退演练中重启 API 与 Worker，按同一文件 ID 核对两处历史版本及当前版本的下载摘要、受支持的预览与缩略图。只在隔离样本上演练恢复，确认追加版本且源版本仍可读。
+
+在 `aspnet-core/` 构建后按[隔离测试说明](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md#同一组传输测试切换磁盘和隔离-s3)准备环境，执行以下 T05 回归。PNG 预览使用回环服务模拟 kkFileView 透传，回源、下载和 Worker 缩略图走 File 实际实现。该测试不验证真实渲染器或上海 COS。
+
+```sh
+modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh virtual \
+  'FullyQualifiedName~StorageRollbackTests|FullyQualifiedName~Drain_allows|FullyQualifiedName~Cancelled_session_with_inflight_part'
+```
+
 ## 故障定位与回退
 
 | 现象 | 处理 |
@@ -125,6 +142,6 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests -c Release --no-build 
 | 任务无进度或上传返回 202 | 检查任务组、数据库连接及租约。同步合并中断时等 15 分钟租约到期后重试。已到 Merged 的会话需客户端再次请求完成。关闭异步模式前先排空已受理的 UploadMerge 任务。 |
 | 预览失败 | 核对回源是否直达签票副本、可信主机、文件大小和转换超时。可撤下预览配置并重启 API，浏览和传输仍可用。 |
 
-回退先关闭入口，停止 API 和 Worker 并保存故障现场。仅配置或前端变动且旧制品与当前库兼容时，可恢复同版配置和站点。发生不兼容迁移时，在独立恢复目标用 `pg_restore --exit-on-error --dbname="$PGDATABASE" "$BACKUP_DIR/file.dump"` 将备份恢复至已核对的空库，配套恢复原存储快照、配置及密钥版本，确认文件引用后切回旧制品。恢复点之后的写入须先保全并核对，禁止直接覆盖。单独降级无法找回已清理的对象，也可能丢失历史、快照和目录保护标记。首次部署失败时保持入口关闭，保留新库和存储供排查。
+制品或数据库回退先关闭入口，停止 API 和 Worker 并保存故障现场。仅配置或前端变动且旧制品与当前库兼容时，可恢复同版配置和站点。发生不兼容迁移时，在独立恢复目标用 `pg_restore --exit-on-error --dbname="$PGDATABASE" "$BACKUP_DIR/file.dump"` 将备份恢复至已核对的空库，配套恢复原存储快照、配置及密钥版本，确认文件引用后切回旧制品。恢复点之后的写入须先保全并核对，禁止直接覆盖。单独降级无法找回已清理的对象，也可能丢失历史、快照和目录保护标记。首次部署失败时保持入口关闭，保留新库和存储供排查。
 
 本次为本地交付。[传输与双存储回归](changes/0018-review.md)使用磁盘和 SeaweedFS 4.59，[预览](../explorer/changes/0009-review.md)使用 kkFileView 5.0.3 与 LibreOffice 26.8.4.1 验证 PNG、PDF、DOCX。实传上限按约定测至 1 GiB，10 GiB 只验证逻辑边界。[全量容量结果](../organization/changes/0011-capacity.md)来自评审修复前，修复后复跑了[容量校准](../organization/changes/0012-review.md)。未执行生产部署或生产数据恢复。
