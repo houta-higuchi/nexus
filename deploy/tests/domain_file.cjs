@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { browser, homes, login, switchApp, api, registrations, change, withHomes } = require('./domain_sso.cjs');
+const { browser, homes, login, switchApp, api, revoke, registrations, change, withHomes } = require('./domain_sso.cjs');
 
 const files = '/api/file/files';
 const digest = data => require('node:crypto').createHash('sha256').update(data).digest('hex');
@@ -87,7 +87,7 @@ async function verify(page, { first, current }) {
 }
 
 async function denials(config, admin, page, issuer, iam, file, baseline) {
-  const {current, roles} = baseline;
+  const {current} = baseline;
   const check = async (tab, status) => {
     await write(tab, 'new file', {}, status, status === 401);
     await write(tab, 'new version', {fileId:current.fileId, baseVersion:2}, status, status === 401);
@@ -106,10 +106,8 @@ async function denials(config, admin, page, issuer, iam, file, baseline) {
     const user = await login(visitor, issuer, iam, config.reader, undefined, 'invited');
     const limited = await switchApp(user, file);
     await api(limited, files);
-    await api(admin, roles, 'PUT', {roles:[]});
+    await revoke(admin, 'invited');
     await check(limited, 403);
-    const audit = await api(admin, '/api/iam/audit');
-    assert(audit.some(event => event.action === 'UserRolesChanged'));
   } finally {
     await visitor.close();
   }

@@ -183,21 +183,43 @@ async function baselineUser(page, password) {
   await api(page, users + '/' + id + '/roles', 'PUT', {roles:['Reader']});
 }
 
+const auditPath = '/api/iam/audit';
+
+function assertNewAudit(before, after, expected) {
+  const seen = new Set(before.map(event => event.id));
+  const matches = after.filter(event => event.id && !seen.has(event.id) &&
+    Object.entries(expected).every(([key, value]) => event[key] === value));
+  assert(matches.length > 0, 'Missing new ' + expected.action + ' audit event');
+}
+
+// For these management events the public target is the operator name.
+// Check the affected account or registration separately by reading it back.
+async function auditedPut(page, path, body, action, application, actorId) {
+  const before = await api(page, auditPath);
+  await api(page, path, 'PUT', body);
+  const after = await api(page, auditPath);
+  assertNewAudit(before, after, {action, application, result:'成功', target:'admin', actorId});
+  assert(!after.some(event => event.action === 'ClientSecretRotated'));
+}
+
+async function revoke(page, name) {
+  const subject = await user(page, name);
+  assert(subject.roles.length > 0);
+  await auditedPut(page, users + '/' + subject.id + '/roles', {roles:[]},
+    'UserRolesChanged', 'IAM', (await user(page, 'admin')).id);
+  assert.deepEqual((await user(page, name)).roles, []);
+}
+
 async function change(page, target) {
+  const actor = (await user(page, 'admin')).id;
   for (const {app, client} of target) {
-    await api(page, applications + '/' + app.code, 'PUT', app);
+    await auditedPut(page, applications + '/' + app.code, app, 'ApplicationUpdated', app.code, actor);
     assert.deepEqual((await api(page, applications)).find(a => a.code === app.code), app);
-    await api(page, clients + '/' + client.clientId, 'PUT', client);
+    await auditedPut(page, clients + '/' + client.clientId, client, 'ClientUpdated', app.code, actor);
     assert.deepEqual((await api(page, clients)).find(c => c.clientId === client.clientId), client);
   }
   assert.deepEqual(await registrations(page), target);
-  const events = await api(page, '/api/iam/audit');
-  for (const {app} of target) {
-    for (const action of ['ApplicationUpdated', 'ClientUpdated']) {
-      assert(events.some(event => event.action === action && event.application === app.code));
-    }
-  }
-  assert(!events.some(event => event.action === 'ClientSecretRotated'));
+  assert(!(await api(page, auditPath)).some(event => event.action === 'ClientSecretRotated'));
   console.log('Both Home, callback and logout changes read back and audited');
 }
 
@@ -268,6 +290,7 @@ async function denials(config, page, current, issuer, iam, file) {
   try {
     const limited = await login(reader, issuer, iam, config.reader, undefined, 'reader');
     const other = await reader.newPage();
+    const before = await api(page, auditPath);
     const denied = await other.goto(file + 'bff/login');
     assert.equal(denied.status(), 403);
     assert.equal(new URL(other.url()).pathname, '/connect/authorize');
@@ -277,12 +300,10 @@ async function denials(config, page, current, issuer, iam, file) {
     const subject = await user(page, 'reader');
     assert.deepEqual(subject.roles, ['Reader']);
     await api(limited, '/bff/user');
-    await api(page, users + '/' + subject.id + '/roles', 'PUT', {roles:[]});
+    assertNewAudit(before, await api(page, auditPath), {action:'AccessDenied', application:'File',
+      result:'拒绝', target:'reader', actorId:subject.id});
+    await revoke(page, 'reader');
     await api(limited, '/bff/user', 'GET', undefined, 403);
-    assert.deepEqual((await user(page, 'reader')).roles, []);
-    const events = await api(page, '/api/iam/audit');
-    assert(events.some(e => e.action === 'AccessDenied' && e.application === 'File' && e.result === '拒绝'));
-    assert(events.some(e => e.action === 'UserRolesChanged'));
     console.log('File entry, unauthorized write and next request after revocation 403, AccessDenied audited');
   } finally {
     await reader.close();
@@ -319,4 +340,4 @@ if (require.main === module) {
     .catch(error => { console.error(error.name, error.name === 'TypeError' && /^[A-Za-z ()'.,_]+$/.test(error.message) ? error.message : '', error.stack.split('\n').filter(l => l.includes('domain_sso.cjs:')).join(' ')); process.exitCode = 1; });
 }
 
-module.exports = { scenario, browser, homes, api, login, switchApp, identity, registrations, withHomes, change, logout };
+module.exports = { assertNewAudit, revoke, scenario, browser, homes, api, login, switchApp, identity, registrations, withHomes, change, logout };

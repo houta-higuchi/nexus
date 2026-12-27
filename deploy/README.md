@@ -256,12 +256,13 @@ done
     dotnet build "$project" -c Debug
   done
 )
+node --test deploy/tests/domain_audit.test.cjs
 python3 -B deploy/tests/domain_sso.py
 ```
 
 若已对比上述工程源码及锁文件一致，可将 `NEXUS_SITE_BUILD_ROOT` 指向准备好这批制品和 IAM Admin 依赖的受信本地工作树，直接运行最后一条命令。仅复用只读构建结果，不复用环境、账号和会话。
 
-[浏览器场景](tests/domain_sso.cjs)先在私有三站建立基线，再经 IAM 网关回读并更新两套登记。服务重启后，正式域名只在隔离网络内解析。Firefox 使用临时信任库，通过仅接受当前三个名称和精确端口的回环 CONNECT 代理保留 TLS 主机名和外部端口。浏览器和旧会话复检均要求证书有效。首次管理员登录后用只读用户查询确认 IAM 管理代理就绪，仅该探测遇到 503 时最多再试四次。业务断言、登记写入、撤权及退出不重试。查看[验证记录](../docs/platform/cicd/changes/0036-domain-sso.md)了解具体覆盖范围和实际结果。
+[浏览器场景](tests/domain_sso.cjs)先在私有三站建立基线，再经 IAM 网关回读并更新两套登记。服务重启后，正式域名只在隔离网络内解析。Firefox 使用临时信任库，通过仅接受当前三个名称和精确端口的回环 CONNECT 代理保留 TLS 主机名和外部端口。浏览器和旧会话复检均要求证书有效。首次管理员登录后用只读用户查询确认 IAM 管理代理就绪，仅该探测遇到 503 时最多再试四次。业务断言、登记写入、撤权及退出不重试。每次更新登记（含回切）、撤权和拒绝准入都对比审计 ID，校验新增事件的动作、应用、操作者、目标和结果。管理事件的公开目标为操作人用户名，另按登记或账号回读实际变更。查看[验证记录](../docs/platform/cicd/changes/0036-domain-sso.md)了解具体覆盖范围和实际结果。
 
 后续文件与恢复专项可在同一个 `ExitStack` 中复用 `Sites.prepare()` 的空库基线，按阶段调用 `switch(True)` 和 `switch(False)` 切换宿主与入口并保留持久目录。调用 `browser(stage, script)` 在独立 Firefox 配置中运行同目录脚本，从标准输入接收仅限本轮的登录参数。脚本可调用导出的 `browser`、`login`、`switchApp`、`registrations`、`change` 和 `logout`。变更登记前保留恢复所需的受控管理会话。不得把敏感值写到日志、命令行或仓库。
 
