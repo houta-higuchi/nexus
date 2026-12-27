@@ -2,9 +2,9 @@
 
 [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
-**[指定文件问答里程碑](changes/0099-integration.md)通过隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。模型为受控接收端。仅限获准文字层 PDF、TXT 和 Markdown，不接入企业资料，不发布生产。完整 Phase 2 仍为 BLOCKED。
+**[指定文件问答](changes/0099-integration.md)已通过首批隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。首批仅限获准文字层 PDF、TXT 和 Markdown。[本人私有 TXT](changes/0110-30-real.md)和[受控目录 CSV 统计](changes/0109-40-real.md)另有独立的隔离联调。均使用合成资料，涉及模型的场景使用受控接收端。未接入企业资料，生产保持关闭。完整 Phase 2 仍为 BLOCKED。
 
-[原始集成记录](changes/0061-integration.md)的 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，剩余 7 张的 16 项见下表。勾选范围以各工单 Comments 为准。工单条件、T01～T25 场景和测试执行次数分别统计。
+[原始集成记录](changes/0061-integration.md)的 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，原未勾选的 7 张共 16 项。按[增量规格](../../../.scratch/ai-file-qa/spec.md#out-of-scope)保留原勾选和历史，后续证据见下表及[本轮集成记录](changes/0114-integration.md)。工单条件、T01～T25 场景和测试执行次数分别统计。
 
 ## 隔离登录及授权
 
@@ -20,19 +20,37 @@
 
 ## 原工单基线与真实联调条件
 
-| 工单 | 原勾选 / 总数 | 验收条件与进展 |
+条目号取原票编号和验收条件在票内的顺序，保留已勾选项所在的序号。表中 16 项均有对应的隔离证据，部分条件由多个用例分别验证。原票计数不随补验变化。各项只说明记录所列基线上的实际观察，评审问题和最终回归单列于[集成记录](changes/0114-integration.md)。
+
+| 原条目 | 隔离结果 | 证据 |
 | --- | --- | --- |
-| [17 文件授权](../../../.scratch/ai-assistant/issues/17-file-authorization.md) | 0 / 3 | 登记 AI 文件用途，由 File 逐版本复核并提供受控读取。比对委派、索引机器与后台任务对同一版本的权限，覆盖快照、撤权、缓存及授权故障 |
-| [18 从 File 启动](../../../.scratch/ai-assistant/issues/18-file-launch.md) | 0 / 3 | File 后端核验选版，AI 后端签发标识。通过 SSO 验证两分钟首次兑换、并发打开唯一会话、主体替换、失效和提问范围 |
-| [20 等待文件](../../../.scratch/ai-assistant/issues/20-file-wait.md) | 2 / 3 | 真实服务提供隔离文本版本，等待期间不回退、不重复调用模型，完成后打开同版原文 |
-| [30 私有附件](../../../.scratch/ai-assistant/issues/30-private-attachments.md) | 0 / 3 | 接通受控创建、私有读取、下载、到期和 IAM 映射，验证跨账号隔离、跨会话复核与搜索排除。实际入口保持关闭 |
-| [31 撤权](../../../.scratch/ai-assistant/issues/31-revocation.md) | 1 / 3 | 在真实链路验证缓存预热后逐环节撤权，并检查历史、派生回答、回放、引用与原版下载 |
-| [32 文件问答里程碑](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | 1 / 4 | 补齐真实启动、版本下载、委派及 File 执行记录。按下文 T16 贯通同一 Run，重跑 R4 |
-| [40 稳定清单](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 2 / 3 | File 按授权和截止点冻结带有效期的版本集合，核对跨页去重、总数与结束标志。普通分页不能支撑全量结论 |
+| [17.1](../../../.scratch/ai-assistant/issues/17-file-authorization.md) | 在线委派、索引机器和代用户任务分别读取同一 V3。逐项撤回用户、服务和机器许可，按主体及用途核对授权交集 | [同版读取和两跳审计](changes/0079-same-version-access.md) |
+| 17.2 | IAM 决策后收窄索引权限，本次读取成功，下次经网关及直调均拒绝。另验撤权后 Worker 重启恢复和重试、伪造主体与任务号均被拒绝 | [索引快照与任务](changes/0079-same-version-access.md)、[在线委派](changes/0074-online-delegation.md) |
+| 17.3 | 预热后换窄权限用户返回 404，授权中断返回 503。拒绝时未返回文件名、内容、下载地址或重定向 | [预热换人](changes/0079-same-version-access.md)、[原件下载](changes/0089-original-download.md) |
+| [18.1](../../../.scratch/ai-assistant/issues/18-file-launch.md) | 桌面双选 TXT V3、Markdown V1，跨站仅传启动标识。手机另选同一文件 V3、V2。核对范围、版本和提交顺序 | [桌面双选](changes/0103-18-real-launch.md)、[手机问答](changes/0082-text-answer.md)、[双屏跳转](changes/0078-file-launch.md) |
+| 18.2 | 错误来源、目标或主体被拒绝。版本失效、撤权或首次兑换恰满 120 秒须重选。过期重试未新增会话、读取或送模 | [启动](changes/0078-file-launch.md)、[整组失效](changes/0081-multiple-file-launch.md)、[时钟控制](changes/0103-18-real-launch.md) |
+| 18.3 | 双屏十项有序选择，展示与提交一致。空选择、缺版本、换版或额外加入未经授权文件均不能扩大范围 | [多选](changes/0081-multiple-file-launch.md)、[启动实参](changes/0101-launch-argument-denial.md)、[提问](changes/0082-text-answer.md) |
+| [20.1](../../../.scratch/ai-assistant/issues/20-file-wait.md) | TXT 等待期间发布 V4，模型只收到一次 V3 的依据。重新登录，从原 Run 打开 V3 第 4 行并核对高亮 | [等待与同版预览](changes/0104-20-wait-preview.md) |
+| [30.1](../../../.scratch/ai-assistant/issues/30-private-attachments.md) | 桌面、小屏分别选择、拖放和粘贴单份 TXT。经 File 创建后按同版回答，核对第 2 行和下载字节 | [附件正向联调](changes/0110-30-real.md) |
+| 30.2 | 同角色另一人持标识查看、下载或复用均返回 404。普通列表、搜索、索引专机和默认库对账只命中普通样本 | [账号与来源隔离](changes/0110-30-real.md) |
+| 30.3 | 本人另开会话复用须复核，期限不重置。满 24 小时拒绝访问，清理失败后补扫，旧页隐藏。未装配时无上传请求 | [到期、补扫与入口关闭](changes/0110-30-real.md) |
+| [31.1](../../../.scratch/ai-assistant/issues/31-revocation.md) | 宽权限用户预热两份手册，窄权限用户仅能使用其中一版。分别在启动、恢复、重试、工具、重排、推理、发布和交付时撤权，核对实际出站次数及受限标记 | [同一解析产物跨账号复验](changes/0111-31-warm-revocation.md) |
+| 31.2 | 撤权后检查历史、分支、搜索、引用、下载、重生成、快照和 SSE 回放，受限正文、标题和派生摘要均未交付 | [历史裁剪](changes/0093-revoked-history.md)、[下载](changes/0089-original-download.md)、[T10](changes/0094-revocation-t10.md) |
+| [32.1](../../../.scratch/ai-assistant/issues/32-file-qa-milestone.md) | File Admin 仅选 V3，询问 E001 时先等待。核对 V2、近似编号和无权手册未干扰本次回答 | [PDF 里程碑](changes/0095-milestone-t16.md)、[复验](changes/0112-32-r4.md) |
+| 32.3 | 事故原因缺证未新增送模，另询最新等待 V4 后答 80℃。V3 等待时撤权阻止送模，回答后撤权阻止历史、搜索、回放和下载 | [T16 分段复验](changes/0112-32-r4.md) |
+| 32.4 | 同一 Run 关联浏览器、File 审计、模型证据和事件。R4 补充方漏通知后补查、重连仅一次回答和一个终态，取消方仅一个终态，重复唤醒无新读取或送模 | [中断接管](changes/0098-review-fixes.md)、[R4 重连](changes/0112-32-r4.md) |
+| [40.1](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | 两目录三次命中，去重为两份 CSV。页间发布 V2，原清单仍读 V1，总数和结束标记一致，新清单才读 V2 | [T20 跨页换版](changes/0109-40-real.md) |
 
-[File 迁移协议](../../iam/authorization/file-migration.md)只核验站点用户。[三类身份的逐版读取](changes/0079-same-version-access.md)、[PDF 单页预览](changes/0088-pdf-preview.md)和[引用原件下载](changes/0089-original-download.md)另有独立契约与隔离验证。[增量工单 22](changes/0094-revocation-t10.md)已在隔离环境复验原工单 17、31 的真实 T10 与 R0 条件。[增量工单 23](changes/0095-milestone-t16.md)汇合 18、20、29、32 的真实链路。上表保留原勾选。普通上传不能保证 30 的私有归属和生命周期。40 只限制全量结论，不阻塞指定版本阅读。
+### 单列的已勾选专项
 
-[工单 25 来源同步](../../../.scratch/ai-assistant/issues/25-source-sync.md)的 3 项勾选仅覆盖合成消费端，未计入上表 7 张。真实 T12 拆分为 [File 来源修订通知与增量消费](../../../.scratch/ai-file-qa/issues/24-source-events.md)和[来源完整对账](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)，两项均已通过[单租户隔离联调](changes/0080-source-reconciliation.md)。[目录分页](../../file/organization/openapi.yaml)不能证明增量完整或集合稳定。真实业务服务、模型供应商和生产留存须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
+- [原 25](../../../.scratch/ai-assistant/issues/25-source-sync.md) 的第 1、2 项在单租户下对接真实 File、RabbitMQ 和 Node，验证[重复和乱序事件](changes/0077-source-events.md)、[漏删、恢复和完整对账](changes/0080-source-reconciliation.md)。逐类变更和规则与权限同时变化的组合仍见[受控用例](../../../nodejs/modules/knowledge/core/test/source-sync.test.mjs)。第 3 项由独立 FileQa 验证[固定 V3、等待 V4 和防止 V5 换版误答](changes/0084-latest.md)。来源同步与指定版读取分开验证，未贯通企业知识库检索。
+- [原 29](../../../.scratch/ai-assistant/issues/29-regeneration.md) 的[真实 SSO 复用](changes/0092-regeneration.md)在独立 FileQa 保留原分支，新回答重新关联同版同位置证据，未重复检索或计算。缺证时需确认范围再分析，跨人、跨会话或夹带新范围均拒绝。个人会话仍未因此获得文件用途。
+
+### 各专项的适用范围
+
+- [批准 A](changes/0105-remaining-approval.md) 仅限单租户本人上传一份不超过 1 MiB 的合成 UTF-8 TXT。File 成功提交起保留 24 小时。与指定文件问答、个人会话和知识库检索分开授权，禁止混选。
+- [批准 B](changes/0105-remaining-approval.md) 属于 Phase 4 的 T20。仅经独立 API 对两个受控目录的合成 CSV 统计 E001 严格超过 75℃ 的读数。[实测](changes/0109-40-real.md)缺页或缺测只交付允许的部分结果，满 15 分钟、撤权或依赖故障均不披露计数。未验收通用盘点或完整 Phase 4。
+- 真实业务服务、模型供应商和生产留存须在相应服务接通后复验。开发 Runner 的结果不放行生产动态代码，评测基线不设未获确认的质量阈值。
 
 ## 指定文件问答的独立验收
 
@@ -45,7 +63,7 @@
 - 工单 29 用真实 SSO、IAM、File 下获准的隔离手册重生成。验证原分支保留、新证据标识、无重复检索计算、相同原文位置不重复计量和撤权后拒绝。无需为此额外开放业务工具。
 - 工单 32 完整执行 T16 并重跑 R4。按同一 Run 关联浏览器、File、模型和事件，核对恢复、唯一终态及无重复副作用。
 
-工单 25 的知识库真实来源同步及完整对账、30 的私有附件正向流程独立验收。来源同步仅完成单租户隔离联调。私有附件及完整混合检索仍待验收。仅指定文件问答获准时，这些未通过的入口保持关闭。工单 40 保留在 Phase 4，缺少稳定清单时禁止发布全量结论。
+工单 25、30、40 的专项结果见上文。仅启用指定文件问答时，其他入口仍关闭。[完整 T14](../knowledge/retrieval.md) 的向量与混合召回、重排故障、索引切换和回退仍需在真实授权链路另验。隔离重排撤权和合成检索回归不能替代该项验收。
 
 ## 路径与并行依赖
 

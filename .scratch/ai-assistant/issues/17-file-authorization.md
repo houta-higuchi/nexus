@@ -46,3 +46,5 @@ T10 仍为 **BLOCKED**。主线 42 的合成索引、43 的站点文件 ID 范�
 任务审计专项在主线复现拒绝事件错误显示为成功。使用工单 10 修正后的 UserTaskPolicy 复验，撤权前后各 3 条审计与实际准入一致。仅验证新事件，未修改历史审计。
 
 2026-12-26 · 基线 `79c6b770` 的[复审](../../../docs/ai/assistant/changes/0059-review.md)仅为本票三项异步测试补齐 Async 后缀。原 `FullyQualifiedName~.Node_` 过滤器仍匹配全部三项，委派、任务身份与文件版本拒绝复验通过。真实 File 逐版本授权仍为 **BLOCKED**。
+
+2026-12-27 · [同版联调](../../../docs/ai/assistant/changes/0079-same-version-access.md)在真实 IAM 和 File 上核对在线委派、索引机器及代用户任务读取同一 V3 的许可与审计。索引决策通过后收窄权限，本次读取成功，下一次网关与直调均拒绝。另验 Worker 重启后恢复与重试、伪造任务号、换人和授权中断。补充见[在线委派](../../../docs/ai/assistant/changes/0074-online-delegation.md)、[原件下载](../../../docs/ai/assistant/changes/0089-original-download.md)和[跨账号撤权](../../../docs/ai/assistant/changes/0111-31-warm-revocation.md)。仅限隔离样本，保留原勾选。
