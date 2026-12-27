@@ -110,12 +110,23 @@ public sealed class SchemeVersionTests : SchemeTestBase, ISchemeVersionAuthoriza
         Assert.Equal(category, await hold.ExecuteScalarAsync());
 
         var read = CallAsync(s => s.GetTrialAsync(_access.Scheme, trial.TrialId, default));
+        // pg_stat_activity 的事务快照可能漏掉稍后建立的读取连接，直接检查当前锁等待。
         await using var waiting = new NpgsqlCommand("""
-            SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+            SELECT EXISTS (
+                SELECT FROM pg_locks
+                WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            )
             """, blocker);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
+        {
+            if (read.IsCompleted)
+            {
+                await read;
+                Assert.Fail("读取试运行在目标锁释放前已完成。");
+            }
             await Task.Delay(25, timeout.Token);
+        }
 
         _time.Now = originalDeadline;
         await transaction.CommitAsync();
