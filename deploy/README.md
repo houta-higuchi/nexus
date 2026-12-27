@@ -205,3 +205,16 @@ python3 -B deploy/tests/domain_entry_integration.py -v
 ```
 
 样本站点用于识别三条回源路径。真实账号、登录和文件验收由后续工单执行。[验证结果与边界](../docs/platform/cicd/changes/0035-domain-entry.md)仅适用于隔离环境。
+
+### 双模式发布检查
+
+[发布检查](staging.py)在激活、独立状态查询和失败恢复时按当前 Compose 的 Issuer 与两个 Home 选择三站。六项服务和两项 Home 必须一致。私有模式使用 `*.localhost:18443` 与原 `ca.crt`，域名模式使用三站的 `*.nekopang.site` 与受控的 `certificates/domain-ca.crt`。只连接 B 的回环地址，保留外部 Host、SNI 和证书校验，不经环境代理或重定向。发布命令不能指定目标站点或信任源。独立演练可调用 [check_site_content](cloud_apps.py) 并提供静态包目录、`private` 或 `domain`、测试 CA 文件和可选回环映射端口。
+
+在已具备[入口镜像](#四域名隔离入口)、Docker Compose v2、OpenSSL 3、Python 3 和 curl 的本机，从仓库根目录运行以下命令。
+
+```sh
+python3 -B deploy/tests/domain_release_integration.py -v
+python3 -B -m unittest discover -s deploy/tests
+```
+
+[专项](tests/domain_release_integration.py)只在临时目录、随机回环端口和独立 Compose 网络运行。七个样本容器复用已锁定镜像，使用一次性提交标识、标签、签名和测试 CA。HTTPS 样本提供发现文档、静态首页和内部 API 响应。在 Docker Desktop 上仅将传输地址映射至测试监听器。输出中的 ISOLATED ONLY 表示未触发托管发布。验收范围见[检查记录](../docs/platform/cicd/changes/0039-domain-release.md)。

@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from cloud_apps import PROJECT, SITES, check_sites, pending, webroot
+from cloud_apps import PROJECT, SITES_DIR, check_runtime, check_sites, pending
 from cloud_data import CERTS, CONFIG, compose
 from cloud_host import ROOT, require, run
 from cloud_receive import import_candidate, verified_images, verify_staged
@@ -25,7 +25,6 @@ PREVIOUS = ROOT / "state/staging-pending"
 FIRST = ROOT / "state/first-release"
 RELEASES = ROOT / "releases"
 MAX_SIZE = 1024 ** 3
-SITES_DIR = {"iam-gateway": "iam-admin", "file-gateway": "file-admin", "auth-server": "sso"}
 
 
 def parse_header(row: bytes) -> tuple[str, int, str, str]:
@@ -91,29 +90,22 @@ def confirm_revision(source: str) -> None:
 
 
 def check_running(source: str) -> None:
-    check_sites(APPS)
-    services = json.loads(APPS.read_bytes())["services"]
-    for name, service in services.items():
-        container = compose(APPS, "ps", "--status", "running", "-q", name).decode().strip()
-        image = run("docker", "inspect", "--format", "{{.Image}}", container)
-        require(image == run("docker", "image", "inspect", "--format", "{{.Id}}", service["image"]))
-        if name in ("iam-api", "file-api"):
-            address = run("docker", "inspect", "--format",
-                          '{{(index .NetworkSettings.Networks "nexus-apps_backend").IPAddress}}', container)
-            endpoint = "/api/iam/users" if name == "iam-api" else "/api/file/files"
-            args = ["curl", "-qsS", "--max-time", "10", "--retry", "8", "--retry-delay", "2",
-                    "--retry-connrefused", "--cacert", str(CERTS / "trust.pem"), "--resolve",
-                    name + ":8443:" + address.decode().strip()]
-            url = "https://" + name + ":8443"
-            require(run(*args, "-o", "/dev/null", "-w", "%{http_code}", url + endpoint) == b"401")
-            if name == "file-api":
-                require(run(*args, url + "/health") == b"Healthy")
-        if name in PROJECT:
-            require(service["image"] == "nexus/" + PROJECT[name].lower() + ":" + source)
-    for site, name in SITES.items():
-        index = RELEASES / source / SITES_DIR[name] / "index.html"
-        body = run("curl", "-qfsS", "--max-time", "12", "--cacert", str(CERTS / "ca.crt"), webroot(site))
-        require(body == index.read_bytes())
+    require(re.fullmatch("[a-f0-9]{40}", source) is not None)
+    release = RELEASES / source
+    info = verify_staged(release, staging=source != FIRST.read_text())
+    images = verified_images(info)
+    require(set(images) == set(PROJECT.values()) | {"Nexus.DbMigrator"})
+    check_sites(APPS, release)
+    nginx = json.loads((CONFIG / "staging-images.json").read_text())["nginx"]
+    for name, address in check_runtime(APPS, release, images, nginx).items():
+        endpoint = "/api/iam/users" if name == "iam-api" else "/api/file/files"
+        args = ["curl", "-qsS", "--noproxy", "*", "--max-time", "10", "--retry", "8", "--retry-delay", "2",
+                "--retry-connrefused", "--cacert", str(CERTS / "trust.pem"), "--resolve",
+                name + ":8443:" + address]
+        url = "https://" + name + ":8443"
+        require(run(*args, "-o", "/dev/null", "-w", "%{http_code}", url + endpoint) == b"401")
+        if name == "file-api":
+            require(run(*args, url + "/health") == b"Healthy")
 
 
 def apply(source: str, content: bytes) -> None:

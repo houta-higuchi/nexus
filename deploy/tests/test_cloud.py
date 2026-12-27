@@ -206,6 +206,39 @@ class CloudTests(unittest.TestCase):
                 install_command(path, content)
             self.assertEqual(b"unknown", path.read_bytes())
 
+    def test_release_mode_requires_consistent_issuer_and_gateway_homes(self):
+        from cloud_apps import PROJECT, access_mode
+        for suffix, expected in [("localhost:18443", "private"), ("nekopang.site", "domain")]:
+            issuer = f"https://sso.{suffix}/"
+            services = {name: {"environment": {"Issuer": issuer}} for name in PROJECT}
+            services["iam-gateway"]["environment"]["IAM__Home"] = f"https://iam.{suffix}/"
+            services["file-gateway"]["environment"]["File__Home"] = f"https://file.{suffix}/"
+            services["edge"] = {}
+            self.assertEqual(expected, access_mode(services))
+            for service in services.values():
+                for key in service.get("environment", {}):
+                    with self.subTest(field=key), self.assertRaises(ValueError):
+                        value = service["environment"][key]
+                        service["environment"][key] = "https://old.invalid/"
+                        try:
+                            access_mode(services)
+                        finally:
+                            service["environment"][key] = value
+
+    def test_running_site_must_use_target_image_and_readonly_release(self):
+        from cloud_apps import check_container
+        release = Path("/opt/nexus/releases") / ("a" * 40)
+        name = "nexus/nexus.webgateway:" + release.name
+        config = dict(Image=name, Env=["Issuer=https://sso.nekopang.site/", "IAM__Home=https://iam.nekopang.site/"])
+        mount = dict(Destination="/www", Source=str(release / "iam-admin"), RW=False)
+        actual = dict(Image="current-image", Config=config, Mounts=[mount])
+        check_container("iam-gateway", actual, release, name, "current-image", "domain")
+        for change in (dict(Image="old-image"), dict(Config=dict(config, Image=name[:-1] + "b")),
+                       dict(Config=dict(config, Env=["Issuer=https://sso.localhost:18443/"])),
+                       dict(Mounts=[dict(mount, RW=True)]), dict(Mounts=[dict(mount, Source="/old/iam-admin")])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_container("iam-gateway", {**actual, **change}, release, name, "current-image", "domain")
+
     def test_staging_header_restricts_command_and_transfer(self):
         from staging import parse_header
         row = b"f"*40 + b" 512 " + b"a"*64 + b" " + b"A"*86 + b"==\n"
