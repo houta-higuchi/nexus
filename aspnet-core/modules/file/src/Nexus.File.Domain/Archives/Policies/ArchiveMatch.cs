@@ -1,3 +1,5 @@
+using Nexus.File.Tags;
+
 namespace Nexus.File.Archives;
 
 public sealed class ArchiveMatch
@@ -36,6 +38,21 @@ public sealed class ArchiveMatch
                 return new ArchiveMatch([], "InvalidSegment");
         }
         return new ArchiveMatch(paths);
+    }
+
+    // 调用方需提供同一归档根下的完整范围映射。不能仅凭当前文件判断路径唯一。
+    public static ArchiveMatch ForScope(TagValue value, IReadOnlyDictionary<Guid, string> layers)
+    {
+        if (value.ScopeId is not Guid id || !layers.TryGetValue(id, out var layer) ||
+            layers.Any(pair => pair.Key != id && pair.Value == layer))
+            return new ArchiveMatch([], "ScopeConflict");
+        if (string.IsNullOrWhiteSpace(layer) || layer.Contains('\0') || string.IsNullOrWhiteSpace(value.Value))
+            return new ArchiveMatch([], "InvalidSegment");
+
+        string[] path = [Encode(layer), Encode(value.Value)];
+        return path.Any(segment => segment.Length > 512)
+            ? new ArchiveMatch([], "InvalidSegment")
+            : new ArchiveMatch([path]);
     }
 
     public static string Encode(string value) =>

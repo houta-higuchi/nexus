@@ -61,12 +61,12 @@ erDiagram
 | 对象 | 主要字段 | 业务约束 |
 | --- | --- | --- |
 | Tag | Id、Name、Type、启停状态 | 一级标签名称不区分大小写。类型为普通标签 Normal 或分类标签 Category |
-| TagValue | Id、TagId、Value、启停状态 | 仅属于分类标签，同一分类下原值唯一且区分大小写 |
+| TagValue | Id、TagId、ScopeId、Value、启停状态 | 仅属于分类标签。同一分类、同一范围内原值唯一且区分大小写。旧入口固定为空范围 |
 | FileTag | FileId、TagId、TagValueId | 普通标签的 TagValueId 为空。分类标签必须指定本分类的子标签 |
 | ArchiveRule | Id、Name、RootDirectoryId、IsEnabled、Revision | 根目录引用虚拟目录，Revision 标识计算所依据的规则修订 |
 | ArchiveRuleItem | RuleId、TagId、SortOrder | 同一规则内位置唯一。按位置升序还原接口中的有序一级标签数组 |
 
-[FileTags 迁移](changes/0007-tags.md) 将一级名称以 ToUpperInvariant 规范化，保留原名。NormalizedName 与子标签原值使用 PostgreSQL 的 C 排序规则。TagValue 和 FileTag 用复合外键引用 Tag 的 Id 和 Type，FileTag 另用 TagId 和 TagValueId 引用同一分类的子标签。检查约束限定类型及值的有无。单文件替换标签时锁定文件行并校验 TagRevision，按一级标签 ID 顺序取共享锁，管理变更在同一一级标签上取排他锁。动态创建子标签时以分类及原值判重，竞争方读取同一 ID。
+[FileTags 迁移](changes/0007-tags.md) 将一级名称以 ToUpperInvariant 规范化，保留原名。NormalizedName 与子标签原值使用 PostgreSQL 的 C 排序规则。TagValue 和 FileTag 用复合外键引用 Tag 的 Id 和 Type，FileTag 另用 TagId 和 TagValueId 引用同一分类的子标签。检查约束限定类型及值的有无。单文件替换标签时锁定文件行并校验 TagRevision，按一级标签 ID 顺序取共享锁，管理变更在同一一级标签上取排他锁。动态创建子标签时以分类、范围与原值判重，竞争方读取同一 ID。见[范围隔离与迁移](../recognition/changes/0004-scoped-tags.md)。
 
 数据库需要区分两种重复关联。普通标签按 `(FileId, TagId)` 判重，分类标签按 `(FileId, TagId, TagValueId)` 判重。普通标签的空值不能使重复数据通过校验。子标签归属关系也须受数据库约束，例如不能把工单分类下的值关联为条码。
 
