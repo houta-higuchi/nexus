@@ -18,6 +18,15 @@ internal sealed partial class AiBrowserFixture
         CaptureFileAudit(log);
     }
 
+    private async Task<Guid> CreateGuideReaderAsync()
+    {
+        var role = await RoleAsync("GuideReader", "File.Access");
+        await PermitAsync(role, "File", ["SelectCurrent", "LaunchAssistant", "VersionQa", "QaMetadata", "QaCheck", "QaContent"]);
+        var alice = (await AdminAsync("users?userName=alice")).GetProperty("items")[0].GetProperty("id");
+        await AdminAsync($"users/{alice}/roles", "PUT", new { roles = new[] { "Member", "GuideReader" } });
+        return role;
+    }
+
     public void CaptureFileAudit(CapturedLogs log) =>
         fileApp.Services.GetRequiredService<ILoggerFactory>().AddProvider(log);
 
@@ -80,13 +89,13 @@ internal sealed partial class AiBrowserFixture
         }
     }
 
-    public Task VerifyWorkerCheckAsync(CapturedLogs log, JsonElement task, bool allowed) =>
-        VerifyWorkerCallAsync(log, task, "FileRead.Check", allowed ? 204 : 404);
+    public Task VerifyWorkerCheckAsync(CapturedLogs log, JsonElement task, bool allowed, Guid? actor = null) =>
+        VerifyWorkerCallAsync(log, task, "FileRead.Check", allowed ? 204 : 404, actor: actor);
 
-    public Task VerifyWorkerContentAsync(CapturedLogs log, JsonElement task, int count = 1) =>
-        VerifyWorkerCallAsync(log, task, "FileRead.Content", 200, count);
+    public Task VerifyWorkerContentAsync(CapturedLogs log, JsonElement task, int count = 1, Guid? actor = null) =>
+        VerifyWorkerCallAsync(log, task, "FileRead.Content", 200, count, actor);
 
-    private async Task VerifyWorkerCallAsync(CapturedLogs log, JsonElement task, string operation, int status, int count = 1)
+    private async Task VerifyWorkerCallAsync(CapturedLogs log, JsonElement task, string operation, int status, int count = 1, Guid? actor = null)
     {
         var content = operation == "FileRead.Content";
         var calls = WorkerCalls.Where(row => row.GetProperty("taskId").GetGuid() == task.GetProperty("taskId").GetGuid());
@@ -95,10 +104,10 @@ internal sealed partial class AiBrowserFixture
         Assert.Equal(count, matching.Length);
         Assert.Equal(count, matching.Select(row => row.GetProperty("callId").GetGuid()).Distinct().Count());
         foreach (var call in matching)
-            await VerifyWorkerAuditAsync(log, operation, status, content, call);
+            await VerifyWorkerAuditAsync(log, operation, status, content, call, actor);
     }
 
-    private async Task VerifyWorkerAuditAsync(CapturedLogs log, string operation, int status, bool content, JsonElement call)
+    private async Task VerifyWorkerAuditAsync(CapturedLogs log, string operation, int status, bool content, JsonElement call, Guid? actor)
     {
         Assert.EndsWith(content ? "/qa/content" : "/qa/check", call.GetProperty("path").GetString());
         Assert.Equal(content ? "GET" : "POST", call.GetProperty("method").GetString());
@@ -111,7 +120,9 @@ internal sealed partial class AiBrowserFixture
         var decision = Assert.Single(file, pair => pair.Key == "DecisionId").Value;
         Assert.NotNull(decision);
         var audit = await AdminAsync("audit?decisionId=" + decision);
-        var events = audit.EnumerateArray().Where(e => e.GetProperty("action").GetString() == "DelegatedCallAllowed")
+        var delegated = audit.EnumerateArray().Where(e => e.GetProperty("action").GetString() == "DelegatedCallAllowed");
+        if (actor.HasValue) Assert.All(delegated, row => Assert.Equal(actor.Value, row.GetProperty("actor").GetGuid()));
+        var events = delegated
             .Select(e => JsonSerializer.Deserialize<JsonElement>(e.GetProperty("after").GetString()!))
             .ToArray();
         Assert.Equal(2, events.Select(e => e.GetProperty("decisionId").GetString()).Distinct().Count());

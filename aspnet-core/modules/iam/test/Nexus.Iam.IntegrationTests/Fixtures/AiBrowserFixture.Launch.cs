@@ -480,6 +480,7 @@ internal sealed partial class AiBrowserFixture
         next = await UploadAsync(4);
         if (waiting && !corruptWaitVersion) fifth = await UploadAsync(5);
         await AuthorizeAsync(document, 0);
+        if (verifyRevocation) await AuthorizeAsync(fifth, 1, await CreateGuideReaderAsync());
         if (pdf != null)
         {
             await UploadAsync(10);
@@ -504,7 +505,7 @@ internal sealed partial class AiBrowserFixture
             }
         }
 
-        async Task AuthorizeAsync(Guid file, int index)
+        async Task AuthorizeAsync(Guid file, int index, Guid? reader = null)
         {
             foreach (var group in new[] { "WholeGrantAdministrators", "ServiceGrantAdministrators" })
             {
@@ -550,7 +551,7 @@ internal sealed partial class AiBrowserFixture
                 await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "preview", versionScope = "wholeFile" });
                 await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "preview", versionScope = "wholeFile" });
             }
-            await GrantAsync("grants", new { roleId = member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
+            await GrantAsync("grants", new { roleId = reader ?? member, scope = "global", organizationId = (Guid?)null, purpose = "qa", versionScope = "wholeFile" });
             await GrantAsync("delegate-grants", new { roleId = onlineRole, principal = "online", purpose = "qa", versionScope = "wholeFile" });
         }
     }
