@@ -1,13 +1,13 @@
 # 私有附件与稳定清单联合评审稿
 
-**两组均未批准，真实联调均为 BLOCKED。** [0073](changes/0073-file-qa-approval.md) 只批准指定文件问答等既有范围。本稿的 A、B 独立编号，互不依赖。[变更登记](changes/0102-remaining-review.md) · [现有边界](design.md) · [原规格](../../../.scratch/ai-assistant/spec.md)
+**A、B 两组均已获批，真实联调仍为 BLOCKED。** [本次批准范围](changes/0105-remaining-approval.md)仅适用于本稿，两组独立编号、互不依赖。[0073](changes/0073-file-qa-approval.md) 单独记录指定文件问答的批准范围。[评审登记](changes/0102-remaining-review.md) · [现有边界](design.md) · [原规格](../../../.scratch/ai-assistant/spec.md)
 
-| 待决项 | 建议批准的最小公开契约与隔离实施 | 未批准或前置缺失时 |
+| 已批准组别 | 最小公开契约与隔离实施 | 前置缺失时 |
 | --- | --- | --- |
 | A · [原 30](../../../.scratch/ai-assistant/issues/30-private-attachments.md) | 单次一份合成 TXT，仅提交人可在不同会话问同版。File 成功提交起 **24 小时** | 入口关闭，保留 0/3 |
 | B · [原 40](../../../.scratch/ai-assistant/issues/40-stable-manifest.md) | Phase 4 专项，两个受控目录、合成 CSV、固定超温规则。File 截止点起 **15 分钟**，允许同次统计翻页 | 禁止全量结论，保留合成消费端 2/3 |
 
-可回复「批准本稿 A」「批准本稿 B」「批准本稿 A 和 B」或指定调整项。批准涵盖所选组下文的契约、用途、期限、隔离实现与验证。各提供方据此逐票登记变更、同步 OpenAPI 与清单。仅限单租户隔离环境，期限均不设定生产策略。批准不自动发布或授权。
+用户已批准下文两组的契约、用途、期限、隔离实现与验证。各提供方据此逐票登记变更、同步 OpenAPI 与清单。仅限单租户隔离环境，期限均不设定生产策略。批准不自动发布或授权。
 
 ## 两组共同遵守的约束
 
