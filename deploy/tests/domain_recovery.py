@@ -141,8 +141,21 @@ class Rehearsal(Sites):
             self.verify()
             self.user_edge = self.private_edge(self.users)
 
-    def cutover(self, fault):
-        if fault not in ("registration", "recheck"):
+    def admit_domain(self):
+        # No user listener exists while the operator is checking the candidate.
+        edge = docker("create", "--pull=never", "--network", self.network + "-front", *self.mounts,
+                      "-p", "127.0.0.1::443", "--entrypoint", "nginx", IMAGE,
+                      "-c", "/entry/isolated/nginx.conf", "-g", "daemon off;")
+        self.phase.callback(docker, "rm", "-fv", edge)
+        docker("network", "connect", self.network, edge)
+        docker("start", edge)
+        port = int(docker("port", edge, "443/tcp").split(":")[-1])
+        check_site_content(self.release, "domain", self.browser_ca, port)
+        self.user_edge = edge
+        self.user_port = port
+
+    def cutover(self, fault=None):
+        if fault not in (None, "registration", "recheck", "entry"):
             raise ValueError("Unexpected scenario")
         with maintenance(self.root):
             self.check_release()
@@ -150,9 +163,25 @@ class Rehearsal(Sites):
                 drain(self.user_edge)
                 try:
                     change("apply")
-                    raise InterruptedError("After IAM registration")
+                    if fault in ("registration", "recheck"):
+                        raise InterruptedError("After IAM registration")
+                    self.switch(False)
+                    if fault == "entry":
+                        self.check_release()
+                        raise InterruptedError("After switching the entrance")
+                    self.verify()
+                    self.admit_domain()
+                    return {"ok": True, "stage": "verified", "access": "domain"}
                 except Exception as error:
                     try:
+                        if not self.private:
+                            candidate = self.port
+                            self.switch(True)
+                            with socket.socket() as probe:
+                                probe.settimeout(5)
+                                if probe.connect_ex(("127.0.0.1", candidate)) == 0:
+                                    raise RuntimeError("Candidate listener remained open")
+                            print("Candidate closed, private services restarted", flush=True)
                         change("restore")
                         if fault == "recheck":
                             # Deliberately supply a stale File index to the real release verifier.

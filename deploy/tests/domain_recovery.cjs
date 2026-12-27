@@ -83,6 +83,15 @@ async function operator(config, input, context, issuer, iam) {
     assert(['apply', 'restore'].includes(command));
     const target = command === 'restore' ? saved.current : withHomes(saved.current, homes(false).slice(1));
     try {
+      if (command === 'restore') {
+        // Wait for the restarted IAM route catalogue using only a read, as in the login fixture.
+        for (let attempt = 1; ; attempt++) {
+          const status = await page.evaluate(async () => (await fetch('/api/iam/users?userName=admin')).status);
+          if (status === 200) break;
+          assert.equal(status, 503);
+          assert(attempt < 5, 'IAM administration unavailable');
+        }
+      }
       await change(page, target);
       console.log('ready');
     } catch (error) {

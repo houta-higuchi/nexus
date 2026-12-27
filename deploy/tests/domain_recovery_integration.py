@@ -33,7 +33,30 @@ class Drain(Entry):
     def test_private_quiesce(self):
         authority(self.root / "browser")
         authority(self.root / "backend")
-        self.backends()
+        # The sample HTTPS upstream must consume every byte before acknowledging the PUT.
+        backend = self.root / "upstream"
+        issue(backend, self.root / "backend", "auth-server", "iam-gateway", "file-gateway")
+        (backend / "nginx.conf").write_text("""
+events {}
+http {
+    access_log off;
+    server {
+        listen 8443 ssl;
+        ssl_certificate /site/fullchain.pem;
+        ssl_certificate_key /site/privkey.pem;
+        location / { return 200 ready; }
+        location /api/file/uploads/ {
+            root /tmp;
+            client_max_body_size 32m;
+            dav_methods PUT;
+            create_full_put_path on;
+        }
+    }
+}
+""")
+        self.start("--network-alias", "auth-server", "--network-alias", "iam-gateway",
+                   "--network-alias", "file-gateway", "-v", f"{backend}:/site:ro", "--entrypoint",
+                   "nginx", IMAGE, "-c", "/site/nginx.conf", "-g", "daemon off;")
 
         context = ssl.create_default_context(cafile=str(self.root / "browser/ca.pem"))
         path = self.root / "private.conf"
@@ -47,13 +70,16 @@ class Drain(Entry):
         edge = docker("run", "--pull=never", "-d", "--network", f"container:{sshd}", *mounts,
                       "--entrypoint", "nginx", IMAGE, "-g", "daemon off;")
         self.stack.callback(docker, "rm", "-f", edge)
-        self.assertEqual((200, b"iam-gateway"),
+        self.assertEqual((200, b"ready"),
                          request("iam.localhost:18443", sni="iam.localhost", port=port, context=context)[:2])
+        part = "/api/file/uploads/8fe7584d-9f0d-4755-9176-d318445d8d53/parts/1"
+        body = b"upload" * 180000
         with ThreadPoolExecutor(max_workers=1) as pool, socket.create_connection(("127.0.0.1", port), 40) as raw, \
                 context.wrap_socket(raw, server_hostname="file.localhost") as active:
-            active.sendall(b"POST /api/file/uploads HTTP/1.1\r\nHost: file.localhost:18443\r\n"
-                           b"Content-Length: 2\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n")
+            active.sendall((f"PUT {part} HTTP/1.1\r\nHost: file.localhost:18443\r\n"
+                            f"Content-Length: {len(body)}\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n").encode())
             self.assertIn(b"100 Continue", active.recv(512))
+            active.sendall(body[:4096])
             waiting = pool.submit(drain, edge)
             deadline = time.monotonic() + 30
             while time.monotonic() < deadline:
@@ -66,9 +92,13 @@ class Drain(Entry):
             else:
                 self.fail("new logins still possible")
             self.assertFalse(waiting.done())
-            active.sendall(b"{}")
-            self.assertIn(b"200 OK", active.recv(1024))
+            active.sendall(body[4096:])
+            self.assertIn(b"201 Created", active.recv(1024))
             waiting.result(timeout=60)
+        docker("start", edge)
+        status, saved, _ = request("file.localhost:18443", part, sni="file.localhost", port=port, context=context)
+        self.assertEqual(200, status)
+        self.assertEqual(body, saved)
 
 
 class Recovery(unittest.TestCase):
@@ -84,11 +114,22 @@ class Recovery(unittest.TestCase):
             self.assertEqual(302, request("iam.localhost:18443", "/bff/login", port=sites.user_port,
                                           sni="iam.localhost", context=sites.context)[0])
 
-
             result = sites.cutover(fault="registration")
             self.assertEqual({"ok": False, "stage": "registration", "access": "private"}, result)
             sites.prove_write()
             self.recheck_failure(sites)
+            self.entry_failure(sites)
+            self.success(sites)
+
+    def success(self, sites):
+        result = sites.cutover()
+        self.assertEqual({"ok": True, "stage": "verified", "access": "domain"}, result)
+        sites.prove_write()
+
+    def entry_failure(self, sites):
+        result = sites.cutover(fault="entry")
+        self.assertEqual({"ok": False, "stage": "entry", "access": "private"}, result)
+        sites.prove_write()
 
     def recheck_failure(self, sites):
         with self.assertLogs("recovery", level="ERROR") as alerts:
