@@ -25,9 +25,11 @@
 
 ## 跨模块契约的实施边界
 
-[API 草案](openapi.yaml)覆盖消息提交、任务控制、恢复与核验的关键边界。现有 File 入口见[管理](../../file/organization/openapi.yaml)、[版本下载](../../file/upload/openapi.yaml)与[预览](../../file/explorer/openapi.yaml)。启动上下文签发、受控附件、增量与盘点、各管理 CRUD 的具体路由另随实现评审。未上线的契约不能当作已有接口调用。
+[API 草案](openapi.yaml)覆盖消息提交、任务控制、恢复与核验的关键边界。现有 File 入口见[管理](../../file/organization/openapi.yaml)、[版本下载](../../file/upload/openapi.yaml)与[预览](../../file/explorer/openapi.yaml)。[启动与问答](file-qa.draft.yaml)、[File 选版与来源同步](../../file/authorization/file-qa.draft.yaml)已按[联合评审](changes/0073-file-qa-approval.md)隔离验证。受控附件、稳定清单和管理操作另行评审。未上线的契约不能当作已有接口调用。
 
-## 从 File Admin 启动（已确认设计，待联调）
+## 从 File Admin 启动
+
+[选版与启动](file-launch.md)已通过隔离联调。仅获准历史版时，可从可见文件的“问答版本”入口或凭已知文件 ID 查询获准版本。
 
 1. 用户可从列表选当前版，也可在详情选历史版。按文件 ID 和版本 ID 的组合去重，每次选择 1～10 个不同版本。允许同时选中同一手册 V2、V3 和维修记录 V1。File 后端逐项核验，把当前版解析为明确的版本标识。助手展示获准的文件名、可读版本号和选择范围。
 2. File 后端向 AI 后端申请[启动上下文](../GLOSSARY.md)。AI 后端绑定用户、租户、来源应用、目标应用、助手和已选版本，签发短期不透明标识。跨应用跳转仅携带该标识。启动只传递选择意图，每次读取仍独立鉴权。

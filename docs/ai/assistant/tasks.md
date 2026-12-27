@@ -2,7 +2,7 @@
 
 [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
-**[指定文件问答里程碑](changes/0095-milestone-t16.md)通过隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。模型为受控接收端。仅限获准文字层 PDF、TXT 和 Markdown，不接入企业资料，不发布生产。完整 Phase 2 仍为 BLOCKED。
+**[指定文件问答里程碑](changes/0099-integration.md)通过隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。模型为受控接收端。仅限获准文字层 PDF、TXT 和 Markdown，不接入企业资料，不发布生产。完整 Phase 2 仍为 BLOCKED。
 
 [原始集成记录](changes/0061-integration.md)的 [47 张工单](../../../.scratch/ai-assistant/issues/)中，40 张的验收项已全部勾选。共 143 项，已勾选 127 项，剩余 7 张的 16 项见下表。勾选范围以各工单 Comments 为准。工单条件、T01～T25 场景和测试执行次数分别统计。
 
@@ -36,7 +36,7 @@
 
 ## 指定文件问答的独立验收
 
-[Q242](requirements.md)允许指定文件问答在完整 Phase 2 前独立验收。[验收证据与基线](changes/0095-milestone-t16.md#验收证据范围)按[跨模块交接](file-qa-handoff.md)逐项核对了下列条件。
+[Q242](requirements.md)允许指定文件问答在完整 Phase 2 前独立验收。[验收证据与基线](changes/0095-milestone-t16.md#验收证据范围)按[跨模块交接](file-qa-handoff.md)逐项核对了下列条件。原 T16 在首次领取前重启。[补充验证](changes/0098-review-fixes.md)覆盖解析途中进程中断、租约到期后接管和完成通知并发重投。
 
 - 工单 17 及真实 T10 通过后方可接入企业资料。工单 18、20 贯通真实选版、等待、恢复和同版原文读取。工单 31 贯通逐环节撤权。
 - 按实际开放范围验证 T11～T15。T11 验证启动并确认私有附件入口关闭。T12 验证共享等待、独立取消、恢复、指定版本与另询最新。T13 按[首批格式](../knowledge/processing.md)逐项运行。T14 按[首批检索范围](../knowledge/retrieval.md)验证获准候选、版本和邻段补全。完整混合检索和换代回退另行验收。[T10](changes/0094-revocation-t10.md)已独立验证重排前撤权。T15 检验事实、引用和撤权后的派生内容。
