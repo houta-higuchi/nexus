@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue';
 
-const props = defineProps<{ url: string }>();
+const props = defineProps<{ url: string; expiresAt?: number }>();
+const emit = defineEmits<{ denied: [] }>();
 const pending = ref(false);
 const denied = ref(false);
 const lifetime = new AbortController();
@@ -20,6 +21,7 @@ async function download() {
     if (!filename.trim() || filename === '.' || filename === '..' || /[\p{Cc}\p{Cf}\\/:*?"<>|]/u.test(filename)) throw Error();
     const blob = await response.blob();
     signal.throwIfAborted();
+    if (props.expiresAt !== undefined && Date.now() >= props.expiresAt) throw Error();
     if (!blob.size || blob.size > 16 * 1024 ** 2) throw Error();
     const link = document.createElement('a');
     link.download = filename;
@@ -31,6 +33,7 @@ async function download() {
     }
   } catch {
     denied.value = true;
+    if (!lifetime.signal.aborted) emit('denied');
   } finally {
     pending.value = false;
   }

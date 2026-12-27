@@ -43,9 +43,12 @@ export async function createStatisticsApp(options: Options, send: (request: Requ
     async onRequest(request, reply) {
       reply.header('cache-control', 'no-store');
       if (request.headers['transfer-encoding'] || (request.headers['content-length'] ?? '0') !== '0' ||
-          request.url.includes('?') || !/^[A-Za-z0-9_-]{1,128}$/.test(request.params.baseId)) {
+          request.url !== '/api/ai/statistics/knowledge-bases/' + request.params.baseId + '/temperature' ||
+          !/^[A-Za-z0-9_-]{1,128}$/.test(request.params.baseId)) {
         return reject(reply, new ScopeError(400));
       }
+      // 空正文没有媒体类型。避免空 JSON 在 Fastify 的解析阶段提前生成另一种错误结构。
+      delete request.headers['content-type'];
     },
   }, async (request, reply) => {
     const disconnect = new AbortController();

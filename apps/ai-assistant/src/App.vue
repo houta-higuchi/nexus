@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import AttachmentChat from './AttachmentChat.vue';
 import PrivateAttachments from './PrivateAttachments.vue';
 import PersonalMemory from './PersonalMemory.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
@@ -13,6 +14,32 @@ import { progress, HttpError, observe, readFileConversation, request, signOut, t
 
 const username = ref('');
 const demo = ref(false);
+const attachment = ref('');
+const canUpload = ref(false);
+const attachmentOnly = computed(() => canUpload.value && !assistant.value && !attachment.value);
+
+async function upload(file: File) {
+  if (file.size < 1 || file.size > 1048576 || file.name.length > 128 || file.name.trim() !== file.name ||
+      !/\.txt$/i.test(file.name) || file.name.startsWith('.') || /[\p{Cc}\p{Cf}\\/:*?"<>|]/u.test(file.name)) throw Error();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+  if (!text || text.includes('\0')) throw Error();
+  let binary = '';
+  for (let i = 0; i < data.length; i += 8192) binary += String.fromCharCode(...data.subarray(i, i + 8192));
+  if (!canUpload.value || blocked.value || conversationId.value) return;
+  busy.value = true;
+  try {
+    const result = await request<{ conversationId: string }>('/api/ai/private-attachments', {
+      requestId: crypto.randomUUID(), fileName: file.name, content: btoa(binary),
+    });
+    if (!/^[a-f0-9-]{36}$/.test(result.conversationId)) throw Error();
+    location.assign('?attachment=' + result.conversationId);
+  } catch {
+    canUpload.value = false;
+    error.value = '无法上传附件，请刷新后重新确认权限。';
+    busy.value = false;
+  }
+}
 const assistants = ref<Assistant[]>([]);
 const assistantId = ref('');
 const assistant = computed(() => assistants.value.find(item => item.assistantId === assistantId.value));
@@ -290,7 +317,7 @@ async function load() {
     return;
   }
   try {
-    const user = await request<{ username: string; demo?: boolean }>('/bff/user');
+    const user = await request<{ username: string; demo?: boolean; permissions?: string[] }>('/bff/user');
     username.value = user.username;
     demo.value = user.demo === true;
     if (!demo.value && (opening || params.has('fileConversation'))) {
@@ -321,7 +348,23 @@ async function load() {
       watchTurn();
       return;
     }
-    assistants.value = await request('/api/ai/assistants');
+    if (!demo.value && params.has('attachment')) {
+      const id = params.get('attachment')!;
+      if (params.size !== 1 || location.hash || !/^[a-f0-9-]{36}$/.test(id)) return reselect();
+      attachment.value = id;
+      return;
+    }
+    canUpload.value = !demo.value && !params.size && Array.isArray(user.permissions) &&
+      user.permissions.includes('Attachment.Upload');
+    try {
+      assistants.value = await request('/api/ai/assistants');
+    } catch (reason) {
+      if (canUpload.value && reason instanceof HttpError && [403, 404].includes(reason.status)) {
+        busy.value = false;
+        return;
+      }
+      throw reason;
+    }
     assistantId.value = assistants.value[0]?.assistantId ?? '';
     let id = params.get('conversation');
     if (opening) {
@@ -500,10 +543,11 @@ onUnmounted(() => {
         </svg>
         Nexus <small>AI 助手</small>
       </div>
-      <button class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
+      <a v-if="attachment" class="new" href="/">返回首页</a>
+      <button v-else-if="!attachmentOnly" class="new" :disabled="busy || !assistant" @click="newChat">＋ 新建会话</button>
       <ConversationLibrary v-if="demo || (!blocked && fileChat && fileActions.includes('FileQa.Search'))"
         :file-chat="fileChat" :current="conversationId" @removed="newChat" />
-      <section v-if="!fileChat">
+      <section v-if="!fileChat && !attachment && !attachmentOnly">
         <label>选择助手
           <select v-model="assistantId" :disabled="!!conversationId || busy" @change="skill = ''; model = 'auto'; scope = { mode: 'auto' }">
             <option v-for="item in assistants" :key="item.assistantId" :value="item.assistantId">{{ item.name }}</option>
@@ -551,7 +595,7 @@ onUnmounted(() => {
     </aside>
     <main>
       <header>
-        {{ temporary ? '临时会话' : fileChat ? '文件问答' : '个人会话' }}
+        {{ attachment || attachmentOnly ? '私有附件' : temporary ? '临时会话' : fileChat ? '文件问答' : '个人会话' }}
         <select v-if="leaves.length > 1" aria-label="会话分支" :value="selected" :disabled="busy"
           @change="switchBranch(leaves[($event.target as HTMLSelectElement).selectedIndex])">
           <option v-for="(leaf, index) in leaves" :key="leaf.runId" :value="leaf.runId">
@@ -563,7 +607,14 @@ onUnmounted(() => {
           :file-chat="fileChat" :can-ack="fileActions.includes('FileQa.Ack')" />
         <button aria-label="切换主题" @click="dark = !dark">{{ dark ? '☀' : '☾' }}</button>
       </header>
-      <div ref="feed" class="feed">
+      <AttachmentChat v-if="attachment" :id="attachment" />
+      <template v-else>
+      <div v-if="attachmentOnly" class="welcome">
+        <h1>用一份私有附件提问</h1>
+        <p>选择、拖放或粘贴合成 TXT，最大 1 MiB。</p>
+        <small>附件仅本人可见，提交 24 小时后到期。</small>
+      </div>
+      <div v-else ref="feed" class="feed">
         <article v-if="turns.length">
           <div v-for="turn in visible" :key="turn.runId" :id="'message-' + turn.runId" tabindex="-1">
             <div class="question">{{ turn.text }}</div>
@@ -646,13 +697,14 @@ onUnmounted(() => {
         <div v-if="editing" class="actions">编辑后将新建分支
           <button type="button" :disabled="busy" @click="selectBranch(visible.at(-1))">取消编辑</button>
         </div>
-        <div v-if="!blocked && (!fileChat || canAsk || canSteerFile)" class="composer">
+        <div v-if="!attachmentOnly && !blocked && (!fileChat || canAsk || canSteerFile)" class="composer">
           <textarea ref="input" v-model="question" aria-label="输入问题" placeholder="输入问题，Shift + Enter 换行"
             rows="2" maxlength="8000" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"></textarea>
           <button v-if="!activeId" type="submit" aria-label="发送" :disabled="busy || emptyScope || !canAsk || !question.trim()">↑</button>
         </div>
-        <p>合成模型演示 · 请勿输入真实资料 · <PrivateAttachments /></p>
+        <p>合成模型演示 · 请勿输入真实资料 · <PrivateAttachments :upload="canUpload && !blocked && !conversationId ? upload : undefined" /></p>
       </form>
+      </template>
     </main>
   </div>
 </template>

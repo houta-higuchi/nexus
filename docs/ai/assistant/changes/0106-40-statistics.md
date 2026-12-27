@@ -20,10 +20,24 @@
 
 ## 最终实施结果
 
-实施中，尚未验证。
+已实现并验证 Node 客户端及隔离宿主。真实 SSO、IAM 与 File 验收由独立联调记录。
 
 A 的受信传输使用 file-access 公开的 attachmentSite、attachmentWorker 与 attachmentVerifier。站点持 site 和在线签发器，Worker 持 taskData、独立签发器及任务关系，按每次调用已登记的 callId 请求委派。回查专机按配置的客户端和独占角色校验。只接受符合[附件清单](../attachment.json)的本人或专机完整分配。调用方按保存的主体和版本先后核权，不将本人访问扩大为普通下载或系统身份。传输仅返回固定响应投影，协议故障拒绝交付。真实 File、IAM 与附件流程仍由 A 专项验收。
 
 B 以[独立 Assistant 站点](../statistics.md)显式装配 Knowledge 与 file-access，入口为 [Statistics.Temperature](../statistics.yaml)。受信来源由部署方按当前用户与库提供，权限与来源必须在每步重新匹配。按 File 冻结顺序逐版统计，拒绝将依赖或授权异常当作输入缺失。未修改原合成入口。补充 A 上传在签发前验证 UTF-8，B 解析后清零原始字节。
 
-Node 24.19.0、pnpm 10.33.4 在 nodejs 目录执行离线冻结安装及单并发 pnpm build 通过。四项 file-access 公开传输测试与六项统计用例和 HTTP 协议测试均通过，无跳过。已核对 OpenAPI 路由、清单、引用与本地链接，执行 IAM 的 check_assistant_scopes.py 和部署计划检查通过。继续执行跨包回归，真实 SSO、IAM、File 隔离验收由独立联调记录，不能凭受控传输测试判定工单 40 的首项已通过。
+Node 24.19.0、pnpm 10.33.4 在 nodejs 目录执行离线冻结安装及单并发 pnpm build 通过。四项 file-access 公开传输测试与六项统计用例和 HTTP 协议测试均通过，无跳过。已核对 OpenAPI 路由、清单、引用与本地链接，执行 IAM 的 check_assistant_scopes.py 和部署计划检查通过。不能凭受控传输测试判定工单 40 的首项已通过。
+
+合入附件工作流后追加空正文带 JSON 类型的检查。旧构建由 Fastify 在授权前返回另一种 400 结构，现先严格核对规范路径和空正文，再按用户凭据决策。重建并复验两套统计测试 12 项通过、无跳过。复验用命令如下。
+
+```sh
+cd nodejs
+export npm_config_workspace_concurrency=1 OTEL_TRACES_SAMPLER=always_off
+pnpm install --offline --frozen-lockfile
+pnpm build
+pnpm typecheck
+pnpm check:deps
+node --test --test-concurrency=1 packages/file-access/test/*.test.mjs modules/knowledge/core/test/*.test.mjs services/ai-api/test/*.test.mjs scripts/*.test.mjs
+```
+
+初次接入时工作区构建、类型与依赖检查通过。合入 `899966ae` 后重建 AI API 及其项目引用，并重新执行 AI API 类型检查、工作区依赖检查、部署计划和 IAM 清单校验。最终 `9f6a2c44` 的上述串行测试共 261 项，217 项通过，0 项失败，44 项因未配置独立数据库、页区解析进程或 Runner 环境跳过。跳过项不计为通过，私有附件工作流的数据库验证见 [0107](0107-30-attachments.md)。本票不改原工单勾选。
