@@ -114,7 +114,7 @@ internal sealed class SessionMiddleware
         else
         {
             ctx.Items["user"] = user;
-            if (code == "File" && ctx.Request.Path.StartsWithSegments("/bff/user"))
+            if ((code == "File" || code == "Assistant") && ctx.Request.Path.StartsWithSegments("/bff/user"))
                 ctx.Request.Headers.Authorization = "Bearer " + token;
         }
         await next(ctx);

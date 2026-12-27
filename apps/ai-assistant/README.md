@@ -34,6 +34,14 @@ pnpm test
 
 按[个人会话隔离接入说明](../../docs/ai/assistant/sso.md)登记 `Assistant` 应用、发布清单并分别授权应用准入和个人会话功能。WebGateway 以独立 HTTPS 站点托管本应用的 dist。网关与 Node 使用独立凭据，缺少已核对版本和权限时关闭访问。配置后可在 `nodejs/` 执行 `node services/ai-api/dist/chat-main.js`，仅监听 127.0.0.1 的 3001 端口。此场景只开放个人会话的五个操作，模型和内容均为合成样本。下文其他能力沿用本地演示。
 
+## 私有附件问答
+
+[批准的隔离站点](../../docs/ai/assistant/remaining-review.md)接通受控 File、助手任务和 IAM 后，按[网关说明](../../aspnet-core/gateways/src/Nexus.WebGateway/README.md)启用入口。浏览器从 `/bff/user` 读取上传许可。未启用、仅有应用准入、回环演示、已有指定文件会话时均不可上传。独立附件站点无需授予个人会话功能。
+
+在首页选择、拖放或粘贴一份不超过 1 MiB 的合成 UTF-8 TXT。上传会创建仅本人使用的新会话。确认文件名与版号后提问，例如在第 2 行写「E001 上限为 75℃。」并询问「E001 的上限是多少？」。按当前许可查看任务、停止任务、预览原文和下载原件。刷新原地址会重新核权。选择「在新会话复用」仍绑定同版，沿用原提交时起 24 小时的期限。
+
+运行 `node --test test/private-attachments.test.mjs` 验证浏览器与 HTTP 样例。真实 SSO、File、模型和清理由独立联调验证。
+
 ## 历史会话
 
 提问“准备会议”后新建另一条会话。打开“历史会话”，按“负责人”搜索回答正文，点击标题回到命中分支。可以重命名、置顶或归档，刷新后在“已归档”中找回并取消归档。删除会永久清除合成会话与关联任务，正在执行时请先停止或等待结束。按下文“我的任务”启动持久演示，还可验证 API 重启后的历史。默认单进程模式只保留至后端进程退出。运行 `node --test test/library.test.mjs` 检查两个浏览器账号的隔离与操作。
@@ -52,7 +60,7 @@ pnpm test
 
 ## 本地附件入口
 
-当前应用关闭附件上传，文件拖放和含文件的粘贴均不提交，纯文本可照常输入。请勿把私有资料放入共享目录。按[后端说明](../../nodejs/README.md)构建后，在本应用执行 `node --test test/attachments.test.mjs` 验证桌面和小屏。另设专用临时 PostgreSQL 16 的 `ASSISTANT_TEST_DB` 可运行[合成附件场景](../../docs/ai/assistant/changes/0034-30-private-attachments.md)。只有独立测试页和测试父进程可传入固定样本。真实 File 和 IAM 接入仍为 BLOCKED。
+本地演示关闭附件上传，文件拖放和含文件的粘贴均不提交，纯文本可照常输入。请勿把私有资料放入共享目录。按[后端说明](../../nodejs/README.md)构建后，在本应用执行 `node --test test/attachments.test.mjs` 验证桌面和小屏。另设专用临时 PostgreSQL 16 的 `ASSISTANT_TEST_DB` 可运行[合成附件场景](../../docs/ai/assistant/changes/0034-30-private-attachments.md)。只有独立测试页和测试父进程可传入固定样本。该场景不验证真实 File 和 IAM。
 
 ## 从合成来源发起提问
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 
-// 只有隔离测试提供回调。实际应用未接通受控 File，不能选择文件。
-const props = defineProps<{ upload?: (file: File) => Promise<void> }>();
+// 关闭时也拦截带文件的拖放和粘贴，纯文本仍交给输入框。
+const props = defineProps<{ silent?: boolean; upload?: (file: File) => Promise<void> }>();
 const busy = ref(false);
 const failed = ref(false);
 
@@ -17,6 +17,12 @@ async function receive(files: FileList | null) {
   try { await props.upload(files[0]); }
   catch { failed.value = true; }
   finally { busy.value = false; }
+}
+
+function choose(event: Event) {
+  const input = event.target as HTMLInputElement;
+  void receive(input.files);
+  input.value = '';
 }
 
 function transfer(event: DragEvent | ClipboardEvent) {
@@ -40,10 +46,15 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <span v-if="!upload">附件上传暂未开放</span>
-  <template v-else>
-    <input type="file" aria-label="私有附件" :disabled="busy"
-      @change="receive(($event.target as HTMLInputElement).files)">
-    <span v-if="failed" role="alert">无法添加附件，请重新选择一个文件。</span>
+  <span v-if="!upload && !silent">附件上传暂未开放</span>
+  <template v-else-if="upload">
+    <input type="file" aria-label="私有附件" accept=".txt" :disabled="busy" @change="choose">
+    <span v-if="busy" role="status">正在上传…</span>
+    <span v-if="failed" role="alert">请选择一份不超过 1 MiB 的非空 UTF-8 TXT。</span>
   </template>
 </template>
+
+<style scoped>
+input { max-width: 100%; color: var(--muted) }
+input::file-selector-button { border: 0; border-radius: 8px; padding: 8px 14px; background: var(--soft); color: var(--accent); cursor: pointer }
+</style>

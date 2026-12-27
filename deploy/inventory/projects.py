@@ -175,6 +175,7 @@ VALIDATION = (
     "apps/ai-assistant/test/file-qa.test.mjs",
     "apps/ai-assistant/test/launch.test.mjs",
     "apps/ai-assistant/test/library.test.mjs",
+    "apps/ai-assistant/test/private-attachments.test.mjs",
     "apps/ai-assistant/test/skills.test.mjs",
     "apps/ai-assistant/test/tasks.test.mjs",
     "fast-api/page-reader/sample.py",

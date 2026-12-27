@@ -8,6 +8,7 @@ namespace Nexus.Bff.Middleware;
 
 internal sealed class GatewayAuthorizationMiddleware
 {
+    internal const string Upload = "Attachment.Upload";
     internal const string Current = "File.Qa.Current";
     internal const string Versions = "File.Qa.Versions";
     internal const string GrantSources = "File.VersionGrant.Sources";
@@ -59,6 +60,12 @@ internal sealed class GatewayAuthorizationMiddleware
         var fileBatch = http.Items["File.Cutover"] as string;
         var profile = fileBatch != null && string.Equals(path, "/bff/user", StringComparison.OrdinalIgnoreCase);
         var workbench = fileBatch != null && string.Equals(path, "/bff/user/workbench", StringComparison.OrdinalIgnoreCase);
+        if (application == "Assistant" && !machine && HttpMethods.IsGet(request.Method) &&
+            string.Equals(path, "/bff/user", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(configuration["Assistant:Authorization:PrivateAttachments"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            await CheckUploadAsync(request);
+        }
         if (!profile && !workbench && !request.Path.StartsWithSegments("/api"))
         {
             await next(http);
@@ -132,6 +139,28 @@ internal sealed class GatewayAuthorizationMiddleware
         await next(http);
     }
 
+    // A missing or unavailable feature hides the optional control without disabling personal chat.
+    private async Task CheckUploadAsync(HttpRequest request)
+    {
+        if (configuration["Assistant:GatewayCredential"] is not { Length: >= 32 } credential ||
+            configuration["Assistant:Authorization:Revision"] is not { Length: > 0 } revision) return;
+        var context = request.HttpContext;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            var status = await DecideOperationAsync(request, new AuthenticationHeaderValue("Bearer", credential),
+                revision, Upload, Upload, deadline.Token);
+            context.Items[Upload] = status == 200;
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or KeyNotFoundException
+            or InvalidOperationException or FormatException or OperationCanceledException)
+        {
+            context.RequestAborted.ThrowIfCancellationRequested();
+            context.Items[Upload] = false;
+        }
+    }
+
     private async Task<int> CheckAsync(HttpRequest request, CancellationToken ct, bool fileProfile = false)
     {
         if (configuration[application + ":GatewayCredential"] is not { Length: >= 32 } credential) return 503;
@@ -185,7 +214,7 @@ internal sealed class GatewayAuthorizationMiddleware
         var operation = entry.GetProperty("operation").GetString();
         // The Base64 envelope for one 1 MiB TXT must fit. Streaming bodies are
         // limited by Kestrel and decoded length is checked again by the services.
-        if (application == "Assistant" && operation == "Attachment.Upload")
+        if (application == "Assistant" && operation == Upload)
         {
             const long limit = 1_500_000;
             if (request.ContentLength > limit) return 400;

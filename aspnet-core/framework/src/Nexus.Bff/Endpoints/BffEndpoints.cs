@@ -40,6 +40,12 @@ public static class BffEndpoints
         {
             var user = (JsonElement)ctx.Items["user"]!;
             var permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString());
+            if (code == "Assistant")
+            {
+                const string upload = GatewayAuthorizationMiddleware.Upload;
+                permissions = permissions.Where(p => p != upload);
+                if (ctx.Items[upload] is true) permissions = permissions.Append(upload);
+            }
             if (ctx.Items["File.Workbench"] is bool allowed)
             {
                 const string current = GatewayAuthorizationMiddleware.Current;

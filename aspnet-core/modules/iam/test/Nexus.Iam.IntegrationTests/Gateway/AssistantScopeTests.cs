@@ -1,3 +1,9 @@
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Nexus.Integration.TestBase.Fixtures;
+using Yarp.ReverseProxy.Forwarder;
+using GatewayHost = Nexus.WebGateway.WebGateway;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -178,7 +184,9 @@ public sealed class AssistantScopeTests
             Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(target, machine, proof, Check(Call(pending)))).StatusCode);
             await AllowAsync(role, "File", [targetCode], role == onlineRole);
         }
-        await AllowAsync(userRole, "Assistant", []);
+        if (apiCode == "Attachment.Upload")
+            await CheckUploadProfileAsync(iam, gateway, clientSecret, userName, () => AllowAsync(userRole, "Assistant", []));
+        else await AllowAsync(userRole, "Assistant", []);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(gateway, userToken, null, precheck)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(server, userToken, null, envelope)).StatusCode);
 
@@ -339,6 +347,49 @@ public sealed class AssistantScopeTests
                 machineSubjects = service ? new[] { "service" } : Array.Empty<string>()
             }));
         }
+    }
+
+    private static async Task CheckUploadProfileAsync(AdminFixture iam, string credential, string secret,
+        string userName, Func<Task> revoke)
+    {
+        using var auth = iam.Auth();
+        await iam.LoginSessionAsync(auth, userName, iam.Password, "assistant-web", "https://assistant.test/bff/callback");
+        await using var host = new TestEnvironment();
+        await host.StartRedisAsync();
+        var config = new ConfigurationBuilder().AddConfiguration(iam.Settings).AddConfiguration(host.Settings)
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Site"] = "Assistant", ["Assistant:Home"] = "https://assistant.test/",
+                ["Assistant:ClientId"] = "assistant-web", ["Assistant:Secret"] = secret,
+                ["Assistant:Api"] = "https://service.test/", ["Assistant:GatewayCredential"] = credential,
+                ["Assistant:Authorization:Authority"] = "https://api.example.org/", ["Assistant:Authorization:Revision"] = "r1"
+            }).Build();
+        var target = new GatewayAuthorizationTests.Target(iam);
+        var app = await GatewayHost.CreateAsync(["--environment=Testing"], config, web =>
+            web.UseTestServer().ConfigureServices(services =>
+            {
+                services.ConfigureAll<OpenIdConnectOptions>(options => options.BackchannelHttpHandler = iam.IssuerHandler());
+                services.AddSingleton<IForwarderHttpClientFactory>(target);
+            }));
+        await host.StartHostAsync(app);
+        using var browser = app.GetTestClient();
+        browser.BaseAddress = new Uri(config["Assistant:Home"]!);
+        browser.DefaultRequestHeaders.Add("Cookie", await GatewayLogin.SignInAsync(browser, auth, "assistant-web"));
+        browser.DefaultRequestHeaders.Add("X-Nexus-Permissions", "Attachment.Upload");
+
+        async Task<bool> CanUploadAsync() =>
+            (await browser.GetFromJsonAsync<JsonElement>("/bff/user")).GetProperty("permissions")
+                .EnumerateArray().Any(p => p.GetString() == "Attachment.Upload");
+
+        Assert.False(await CanUploadAsync());
+        config["Assistant:Authorization:PrivateAttachments"] = "true";
+        Assert.True(await CanUploadAsync());
+        target.FailDecision = true;
+        Assert.False(await CanUploadAsync());
+        target.FailDecision = false;
+        await revoke();
+        Assert.False(await CanUploadAsync());
+        Assert.Equal(0, target.BusinessRequests);
     }
 
     private sealed class TaskLease : HttpMessageHandler
