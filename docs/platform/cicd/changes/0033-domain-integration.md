@@ -45,3 +45,19 @@
 按[工程登记规则](../../../../deploy/README.md#ai-隔离开发与验证)，只在 `deploy/inventory/projects.py` 的 `VALIDATION` 中逐条补齐上述路径。保留对未登记项目的拒绝检查。这些入口均应为 `test` 且无关联服务。登记表本身仍按基础配置分析，不修改 AI 工程、部署服务、制品或权限。
 
 补登后，原失败用例通过。计划列出 542 个工程与任务入口、19 项服务及任务的启动顺序，八个 H5 入口的 `delivery` 均为 `test`，`services` 均为空。Shell 语法、Python 编译、本文相对链接及部署测试 97 项通过。
+
+### 域名规格链接修正
+
+基线 `075a6116` 原样纳入主仓当时未跟踪的 `domain-spec.md`、`0030-domain-spec.md` 和 `0032-domain-tickets.md`。规格索引、CI/CD 总规格和安全说明未随基线纳入，导致当前规格有三处相对链接失效。本次仅将这三处链接及其文字改为本记录、[CI/CD 父工单 #16](https://github.com/houta-higuchi/nexus/issues/16)和[身份与网络](../deployment.md#身份与网络)。与主仓当时的原文相比，其余规格内容、依赖与验收要求保持一致。
+
+两份历史记录保留原文，不创建本地工单副本。集成树中六处原有链接缺少目标，可按下表查阅。
+
+| 历史记录 | 原链接目标 | 当前入口 |
+| --- | --- | --- |
+| 0030 | `../security.md` | [身份与网络](../deployment.md#身份与网络) |
+| 0030 | `.scratch/platform-cicd/issues/25-domain.md` | [域名和证书切换 #279](https://github.com/houta-higuchi/nexus/issues/279) |
+| 0030 | `.scratch/platform-cicd/issues/26-public.md` | [外网业务验收 #280](https://github.com/houta-higuchi/nexus/issues/280) |
+| 0030 | `.scratch/platform-domain/spec.md` | [域名切换规格](../domain-spec.md) |
+| 0032 | `../tasks.md`（两处） | [规格验收矩阵](../domain-spec.md#testing-decisions)和[子工单列表 #17](https://github.com/houta-higuchi/nexus/issues/17) |
+
+Static Analysis 对照基线确认仅替换规格中三处链接，两份历史记录逐字一致。规格与本记录共 14 处相对链接、其中 5 处锚点均可解析。9 处 GitHub 链接已离线核对仓库路径与工单编号，未检查网络可达性。

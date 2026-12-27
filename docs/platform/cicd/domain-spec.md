@@ -1,6 +1,6 @@
 # Nexus Cloud Dev 切换到 nekopang.site
 
-[GitHub 父工单 #17](https://github.com/houta-higuchi/nexus/issues/17) · [规格索引](../../agents/setup/spec-index.md)
+[GitHub 父工单 #17](https://github.com/houta-higuchi/nexus/issues/17) · [隔离验证范围](changes/0033-domain-integration.md)
 
 ## Problem Statement
 
@@ -127,8 +127,8 @@
 
 ## Further Notes
 
-本规格补充[个人云开发环境与 CI/CD](spec.md)的 T13。现有执行依赖仍为[工单 24 容量验收](https://github.com/houta-higuchi/nexus/issues/278) → [工单 25 域名和证书切换](https://github.com/houta-higuchi/nexus/issues/279) → [工单 26 外网业务验收](https://github.com/houta-higuchi/nexus/issues/280)。本规格可供拆解，公网实施条件尚未核验。
+本规格补充[个人云开发环境与 CI/CD 父工单 #16](https://github.com/houta-higuchi/nexus/issues/16)的 T13。现有执行依赖仍为[工单 24 容量验收](https://github.com/houta-higuchi/nexus/issues/278) → [工单 25 域名和证书切换](https://github.com/houta-higuchi/nexus/issues/279) → [工单 26 外网业务验收](https://github.com/houta-higuchi/nexus/issues/280)。本规格可供拆解，公网实施条件尚未核验。
 
 私有基线取自 platform-cicd 集成工作树记录的 staging 版本 283f216b。三个站点分别使用 sso.localhost、iam.localhost、file.localhost 的 HTTPS 18443 端口。实施前需重新核对当前运行版本。根域名跳转门户是本次方案建议。
 
-相关约定见[公网与凭据](security.md)、[入口更新](deployment.md)、[统一登录](../../iam/login/design.md)、[授权接入](../../iam/authorization/integration.md)和[文件传输](../../file/upload/design.md)。
+相关约定见[身份与网络](deployment.md#身份与网络)、[入口更新](deployment.md)、[统一登录](../../iam/login/design.md)、[授权接入](../../iam/authorization/integration.md)和[文件传输](../../file/upload/design.md)。
