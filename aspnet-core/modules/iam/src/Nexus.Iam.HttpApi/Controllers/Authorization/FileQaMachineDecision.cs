@@ -47,7 +47,8 @@ internal sealed class FileQaMachineDecision
         var clientId = executor["ClientId"];
         var scope = !gateway && api is "FileRead.Revision" or "FileRead.Members";
         var retirement = !gateway && api == "FileRead.Retirement";
-        var verify = !gateway && api == "FileQa.VerifyTask";
+        var attachment = !gateway && api == "Attachment.VerifyTask";
+        var verify = attachment || !gateway && api == "FileQa.VerifyTask";
         var application = verify ? "Assistant" : "File";
         if ((verify || retirement) && (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Cookie"))) return Error(401, "Subject");
         if (body.GetProperty("mode").GetString() != "machine" || body.EnumerateObject().Count() != (gateway ? 8 : 5) ||
@@ -56,7 +57,8 @@ internal sealed class FileQaMachineDecision
             executor["Application"] != application || string.IsNullOrWhiteSpace(clientId) ||
             executor["TaskApi"] != null || executor["Delegation"] != null || executor["ReadApi"] != null ||
             executor["UserHttp"] != null || executor["VersionGrants"] != null ||
-            executor["FileQaProfile"] != (gateway ? null : "machine") ||
+            executor[attachment ? "AttachmentProfile" : "FileQaProfile"] != (gateway ? null : "machine") ||
+            attachment && executor.GetSection("Operations").GetChildren().Count() != 1 ||
             !gateway && !executor.GetSection("Operations").GetChildren().Any(s => s.Value == api) ||
             http.Request.Headers.Keys.Any(key => key.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
                 !key.Equals("X-Nexus-Subject-Proof", StringComparison.OrdinalIgnoreCase)))
@@ -67,6 +69,7 @@ internal sealed class FileQaMachineDecision
         try
         {
             var binding = retirement ? settings.GetSection("Authorization:FileQa:Retirement") :
+                attachment ? settings.GetSection("Authorization:Attachment:Verification") :
                 verify ? settings.GetSection("Authorization:FileQa:Verification") : settings.GetSection("Authorization:MachineExecutors").GetChildren()
                 .SingleOrDefault(s => s["Application"] == "File" && s["Stage"] == "service" &&
                     s["VersionGrants"] == "machine" && s["Sha256"] is { Length: 64 });
@@ -134,7 +137,7 @@ internal sealed class FileQaMachineDecision
         }
         catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
         {
-            return Error(409, "Revision");
+            return attachment ? Error(503, "Unavailable") : Error(409, "Revision");
         }
         catch (Exception ex) when (ex is DbException or HttpRequestException or JsonException or TimeoutException
             or OperationCanceledException or InvalidOperationException or KeyNotFoundException or FormatException)

@@ -41,10 +41,10 @@ internal sealed class FileQaDelegatedDecision
         this.correlations = correlations;
     }
 
-    private static bool Executor(IConfigurationSection section, string application, string profile) =>
-        section["Stage"] == "service" && section["Application"] == application && section["FileQaProfile"] == profile &&
+    private static bool Executor(IConfigurationSection section, string application, string profile, string group) =>
+        section["Stage"] == "service" && section["Application"] == application && section[group + "Profile"] == profile &&
         section["Sha256"] is { Length: 64 } hash && hash.All(Uri.IsHexDigit) &&
-        section.GetChildren().All(c => c.Key is "Application" or "Stage" or "Sha256" or "FileQaProfile");
+        section.GetChildren().All(c => c.Key is "Application" or "Stage" or "Sha256" || c.Key == group + "Profile");
 
     private static bool Single(string? value) =>
         value is { Length: > 0 and <= 16384 } && value.All(c => c is > ' ' and <= '~' and not ',');
@@ -88,11 +88,15 @@ internal sealed class FileQaDelegatedDecision
     public Task<IResult> DecideAsync(HttpContext http, IConfigurationSection executor, JsonElement body) =>
         EvaluateAsync(http, executor, false, body);
 
-    public async Task<IResult> EvaluateAsync(HttpContext http, IConfigurationSection? executor, bool issue, JsonElement? input = null)
+    public async Task<IResult> EvaluateAsync(HttpContext http, IConfigurationSection? executor, bool issue, JsonElement? input = null, string group = "FileQa")
     {
         var request = http.Request;
         var ct = http.RequestAborted;
         if (!request.IsHttps || executor == null || request.Headers.Authorization.Count != 1) return Error(http, 401, "Caller");
+        var scoped = group != "FileQa";
+        if (scoped && request.Headers.Keys.Any(h => h.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
+            !h.Equals("X-Nexus-Subject-Proof", StringComparison.OrdinalIgnoreCase) &&
+            !h.Equals("X-Nexus-Upstream-Proof", StringComparison.OrdinalIgnoreCase))) return Error(http, 400, "Request");
         if (!request.HasJsonContentType() || request.QueryString.HasValue ||
             request.Headers.ContainsKey("Cookie") || request.Headers.ContainsKey("X-Nexus-Task-Actor") ||
             request.Headers.ContainsKey("X-Nexus-Task-Proof") || request.Headers.ContainsKey("X-Nexus-Task-Id") || request.Headers.ContainsKey("X-Nexus-Delegation-Proof"))
@@ -103,6 +107,7 @@ internal sealed class FileQaDelegatedDecision
 
         JsonElement body, call, entry;
         string operation;
+        string? originApi = null;
         string mode;
         bool task;
         Guid resolved = default;
@@ -115,13 +120,24 @@ internal sealed class FileQaDelegatedDecision
             task = mode == "onBehalfTask";
             operation = entry.GetProperty("api").GetString()!;
             var current = operation == "FileRead.Current";
+            if (scoped)
+            {
+                originApi = AssistantScopeCall.Source(group, operation, call, task);
+                static bool ValidEntry(JsonElement value) => value.EnumerateObject().Count() == 4 &&
+                    value.GetProperty("application").GetString() is { Length: > 0 } &&
+                    value.GetProperty("revision").GetString() is { Length: > 0 } &&
+                    value.GetProperty("api").GetString() is { Length: > 0 } api && value.GetProperty("operation").GetString() == api;
+                if (originApi == null || !ValidEntry(entry) || issue && !ValidEntry(body.GetProperty("source")))
+                    return Error(http, 400, "Request");
+            }
             if (body.EnumerateObject().Count() != (issue ? 5 : current ? 7 : 6) ||
                 current && !issue && (!body.GetProperty("resolvedVersionId").TryGetGuid(out resolved) || resolved == Guid.Empty) ||
                 body.GetProperty("schemaVersion").GetString() != "1.0" ||
                 !task && mode != "delegated" ||
                 !issue && (body.GetProperty("stage").GetString() != "service" ||
                     body.GetProperty("capabilities").GetArrayLength() != 1 ||
-                    body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") ||
+                    body.GetProperty("capabilities")[0].GetString() != AssistantScopeCall.Capability(group)) ||
+                !scoped &&
                 (operation == "FileQa.Issue" ? task || !ValidLaunch(call) :
                 operation == "FileRead.Download" ? task || call.EnumerateObject().Count() != 4 ||
                     call.GetProperty("purpose").GetString() != "download" ||
@@ -149,22 +165,25 @@ internal sealed class FileQaDelegatedDecision
             var destination = reverse ? "Assistant" : "File";
             var preview = operation is "FileRead.Lines" or "FileRead.Page";
             var download = operation == "FileRead.Download";
-            var sourceApi = reverse ? "File.Qa.Launch" : task ? "FileQa.Run" :
-                download ? "FileQa.DelegateDownload" : preview ? "FileQa.DelegatePreview" : "FileQa.DelegateQa";
-            var binding = config.GetSection("Authorization:FileQa:Bindings").GetChildren().SingleOrDefault(b =>
-                b[issue ? "Source" : "Target"] == executor.Key && b["Mode"] == mode && b["Purpose"] == (reverse ? "launch" : "qa") &&
+            var sourceApi = originApi ?? (reverse ? "File.Qa.Launch" : task ? "FileQa.Run" :
+                download ? "FileQa.DelegateDownload" : preview ? "FileQa.DelegatePreview" : "FileQa.DelegateQa");
+            var binding = config.GetSection($"Authorization:{group}:Bindings").GetChildren().SingleOrDefault(b =>
+                b[issue ? "Source" : "Target"] == executor.Key && b["Mode"] == mode &&
+                (scoped ? b.Key == (task ? "worker" : "online") : b["Purpose"] == (reverse ? "launch" : "qa")) &&
                 b.GetSection(download ? "DownloadOperations" : preview ? "PreviewOperations" : "Operations").GetChildren().Any(x => x.Value == operation));
             if (binding?["Source"] is not { Length: > 0 } from || binding["Target"] is not { Length: > 0 } to ||
-                !Executor(config.GetSection("Authorization:MachineExecutors:" + from), origin, "issue") ||
-                !Executor(config.GetSection("Authorization:MachineExecutors:" + to), destination, "target") ||
+                !Executor(config.GetSection("Authorization:MachineExecutors:" + from), origin, "issue", group) ||
+                !Executor(config.GetSection("Authorization:MachineExecutors:" + to), destination, "target", group) ||
                 reverse && binding["AssistantId"] != call.GetProperty("launch").GetProperty("assistantId").GetString() ||
                 binding["ClientId"] is not { Length: > 0 } clientId ||
                 !Guid.TryParseExact(binding["RoleId"], "D", out var role) || role == Guid.Empty ||
                 !int.TryParse(binding["LifetimeSeconds"], out var seconds) || seconds is < 1 or > 60 ||
                 binding["SourceRevision"] is not { Length: > 0 } sourceRevision ||
                 binding["TargetRevision"] is not { Length: > 0 } revision) return Error(http, 403, "Operation");
-            var all = config.GetSection("Authorization:FileQa:Bindings").GetChildren();
-            if (all.Any(x => x.Key != binding.Key && (x["Source"] == from || x["Target"] == to ||
+            var all = config.GetSection($"Authorization:{group}:Bindings").GetChildren();
+            if (scoped) all = all.Concat(new[] { "Attachment", "Statistics", "FileQa" }.Where(g => g != group)
+                .SelectMany(g => config.GetSection($"Authorization:{g}:Bindings").GetChildren()));
+            if (all.Any(x => x.Path != binding.Path && (x["Source"] == from || x["Target"] == to ||
                 x["ClientId"] == clientId || Guid.TryParse(x["RoleId"], out var other) && role == other)))
                 return Error(http, 403, "Operation");
             var source = JsonSerializer.SerializeToElement(new
@@ -172,6 +191,9 @@ internal sealed class FileQaDelegatedDecision
                 application = origin, api = sourceApi, operation = sourceApi, revision = sourceRevision
             });
             var target = JsonSerializer.SerializeToElement(new { application = destination, api = operation, operation, revision });
+            if (scoped && (entry.GetProperty("revision").GetString() != revision ||
+                issue && body.GetProperty("source").GetProperty("revision").GetString() != sourceRevision))
+                return Error(http, 503, "Unavailable");
             if (!JsonElement.DeepEquals(target, entry) ||
                 issue && (!body.TryGetProperty("source", out var supplied) || !JsonElement.DeepEquals(source, supplied)))
                 return Error(http, 403, "Operation");
@@ -189,9 +211,9 @@ internal sealed class FileQaDelegatedDecision
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(subject)));
             var submit = binding["Submit"];
             var worker = binding["Worker"];
-            if (task && (!TaskExecutor(submit, "service", "Worker", worker) || !TaskExecutor(worker, "task", "Source", submit)))
+            if (task && (!TaskExecutor(submit, "service", "Worker", worker, group) || !TaskExecutor(worker, "task", "Source", submit, group)))
                 return Error(http, 403, "Operation");
-            var protector = keys.CreateProtector(task ? "Nexus.Iam.FileQa.Task.v1" : "Nexus.Iam.FileQa.Online.v1", binding.Key, from, to, issuer.AbsoluteUri,
+            var protector = keys.CreateProtector(task ? $"Nexus.Iam.{group}.Task.v1" : $"Nexus.Iam.{group}.Online.v1", binding.Key, from, to, issuer.AbsoluteUri,
                 source.GetRawText(), target.GetRawText(), clientId, machine.ToString("D"), role.ToString("D"), fingerprint);
             var decision = Guid.NewGuid();
             var chain = decision;
@@ -244,7 +266,7 @@ internal sealed class FileQaDelegatedDecision
                     return Error(http, 401, "Subject");
                 }
             }
-            if (task && !await VerifyTaskAsync(issuer, actor, clientId, target, call, ct))
+            if (task && !await VerifyTaskAsync(issuer, actor, clientId, target, call, group, ct))
                 return Error(http, 403, "Operation");
             using var unit = units.Begin(new AbpUnitOfWorkOptions { IsTransactional = true, IsolationLevel = IsolationLevel.RepeatableRead });
             var result = await policy.EvaluateAsync(actor, sid, presenter, machine, clientId, role, source, target, call,
@@ -278,7 +300,7 @@ internal sealed class FileQaDelegatedDecision
         }
         catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
         {
-            return Error(http, 409, "Revision");
+            return group == "FileQa" ? Error(http, 409, "Revision") : Error(http, 503, "Unavailable");
         }
         catch (Exception ex) when (ex is DbException or HttpRequestException or JsonException or TimeoutException
             or OperationCanceledException or InvalidOperationException or KeyNotFoundException or FormatException
@@ -289,23 +311,25 @@ internal sealed class FileQaDelegatedDecision
     }
 
     // 本地用途使用任务发起关系，逐次复核准入、本人和所需资料字段。不能转作 File 委派证明。
-    public async Task<IResult> TaskDataAsync(HttpContext http, IConfigurationSection executor, JsonElement body)
+    public async Task<IResult> TaskDataAsync(HttpContext http, IConfigurationSection executor, JsonElement body, string group = "FileQa")
     {
         var entry = body.GetProperty("entry");
         var api = entry.GetProperty("api").GetString();
-        var binding = config.GetSection("Authorization:FileQa:Bindings:worker");
+        var binding = config.GetSection($"Authorization:{group}:Bindings:worker");
         var source = binding["Submit"];
         var worker = binding["Worker"];
-        const string admission = "FileQa.Run";
+        var admission = group + ".Run";
         if (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Cookie") ||
             http.Request.Headers.Keys.Any(h => h.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
                 !h.Equals("X-Nexus-Subject-Proof", StringComparison.OrdinalIgnoreCase)) ||
             executor["Application"] != "Assistant" || executor["Admission"] != admission ||
             executor["ClientId"] != null || executor["Worker"] != worker || executor["Source"] != null ||
-            binding["Mode"] != "onBehalfTask" || binding["Purpose"] != "qa" ||
+            binding["Mode"] != "onBehalfTask" || group == "FileQa" && binding["Purpose"] != "qa" ||
             binding["SourceRevision"] != entry.GetProperty("revision").GetString() ||
-            !TaskExecutor(source, "service", "Worker", worker) || !TaskExecutor(worker, "task", "Source", source) ||
-            api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Rerank" or "FileQa.Model" or "FileQa.Publish") ||
+            !TaskExecutor(source, "service", "Worker", worker, group) || !TaskExecutor(worker, "task", "Source", source, group) ||
+            (group == "Attachment"
+                ? api is not ("Attachment.Parse" or "Attachment.Retrieve" or "Attachment.Rerank" or "Attachment.Model" or "Attachment.Publish" or "Attachment.Meter")
+                : api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Rerank" or "FileQa.Model" or "FileQa.Publish")) ||
             !executor.GetSection("Operations").GetChildren().Any(x => x.Value == api) ||
             body.EnumerateObject().Count() != 6 || !body.GetProperty("taskId").TryGetGuid(out var id) || id == Guid.Empty)
             return Error(http, 403, "Operation");
@@ -334,7 +358,7 @@ internal sealed class FileQaDelegatedDecision
         }
         catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
         {
-            return Error(http, 409, "Revision");
+            return group == "FileQa" ? Error(http, 409, "Revision") : Error(http, 503, "Unavailable");
         }
         catch (Exception ex) when (ex is DbException or TimeoutException or OperationCanceledException or InvalidOperationException)
         {
@@ -342,12 +366,12 @@ internal sealed class FileQaDelegatedDecision
         }
     }
 
-    private bool TaskExecutor(string? name, string stage, string peer, string? other)
+    private bool TaskExecutor(string? name, string stage, string peer, string? other, string group)
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(other) || name == other) return false;
         var executor = config.GetSection("Authorization:MachineExecutors:" + name);
         return executor["Application"] == "Assistant" && executor["Stage"] == stage &&
-            executor["TaskApi"] == "FileQa.Run" && executor[peer] == other &&
+            executor["TaskApi"] == group + ".Run" && executor[peer] == other &&
             executor["Sha256"] is { Length: 64 } hash && hash.All(Uri.IsHexDigit) &&
             executor.GetChildren().All(x => x.Key is "Application" or "Stage" or "TaskApi" or "Sha256" || x.Key == peer);
     }
@@ -355,9 +379,9 @@ internal sealed class FileQaDelegatedDecision
     // No database transaction spans the callback. Only the separately authenticated Assistant
     // verification route can confirm the current lease and immutable arguments of this call.
     private async Task<bool> VerifyTaskAsync(Uri issuer, Guid actor, string clientId,
-        JsonElement target, JsonElement call, CancellationToken ct)
+        JsonElement target, JsonElement call, string group, CancellationToken ct)
     {
-        var settings = config.GetSection("Authorization:FileQa:Verification");
+        var settings = config.GetSection($"Authorization:{group}:Verification");
         if (!Uri.TryCreate(settings["Origin"], UriKind.Absolute, out var origin) ||
             origin.Scheme != "https" || origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" ||
             origin.Fragment.Length != 0 || settings["ClientId"] is not { Length: > 0 } verifier ||
@@ -376,8 +400,10 @@ internal sealed class FileQaDelegatedDecision
         if (!Single(bearer) || !string.Equals(token.GetProperty("token_type").GetString(), "Bearer",
             StringComparison.OrdinalIgnoreCase)) throw new HttpRequestException();
         var id = call.GetProperty("taskId").GetGuid();
-        using var assistant = clients.CreateClient("AssistantTask");
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, $"/internal/ai/file-tasks/{id:D}/verify"));
+        var attachment = group == "Attachment";
+        var tasks = attachment ? "private-attachment-tasks" : "file-tasks";
+        using var assistant = clients.CreateClient(attachment ? "AttachmentTask" : "AssistantTask");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, $"/internal/ai/{tasks}/{id:D}/verify"));
         request.Headers.Authorization = new("Bearer", bearer);
         request.Content = JsonContent.Create(new { actorId = actor, clientId, target, call });
         using var check = await assistant.SendAsync(request, ct);

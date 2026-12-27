@@ -108,3 +108,27 @@ for case in vectors["rejections"]:
     if case["path"] == ["request", "capabilities"]:
         assert not required <= set(case["value"])
 print("DecisionRequest, Decision, variable, relation and capability contract cases passed")
+
+# Separate capabilities and exact parameter sets for the two isolated delegations.
+scopes = yaml.safe_load((docs / "assistant-scopes.yaml").read_text())
+validate(scopes)
+for name in ["ai/assistant/attachment", "ai/assistant/statistics", "file/authorization/file-attachment",
+             "file/authorization/file-statistics"]:
+    manifest.validate(json.loads((docs.parents[1] / (name + ".json")).read_text()))
+identifier = "b2b94b60-5c92-48cb-b386-b915dd274983"
+second = "2884b593-4797-427b-899f-24189701124c"
+for group, call in [
+    ("Attachment", dict(callId=identifier, purpose="upload", requestId=second, fileName="sample.txt",
+                        length=1048576, sha256="0" * 64)),
+    ("Statistics", dict(callId=identifier, purpose="statistics", requestId=second, scopeId="controlled",
+                        sourceRevision="r1", directoryIds=[identifier, second], ruleId="synthetic-temperature-v1")),
+]:
+    schema = OAS30Validator({**scopes["components"]["schemas"][group + "Call"], "components": scopes["components"]})
+    schema.validate(call)
+    assert not schema.is_valid(dict(call, actorId=identifier))
+    assert not schema.is_valid(dict(call, taskId=identifier))
+    if group == "Attachment":
+        assert not schema.is_valid(dict(call, length=1048577))
+    else:
+        assert not schema.is_valid(dict(call, directoryIds=[identifier, identifier]))
+print("Assistant scope manifests, IAM contract, and strict upload and statistics calls passed")

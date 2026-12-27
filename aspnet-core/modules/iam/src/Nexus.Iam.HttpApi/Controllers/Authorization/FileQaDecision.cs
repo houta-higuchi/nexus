@@ -34,7 +34,7 @@ internal sealed class FileQaDecision
         this.settings = settings;
     }
 
-    internal async Task<IResult> AssistantAsync(HttpContext http, IConfigurationSection executor, JsonElement body, bool gateway)
+    internal async Task<IResult> AssistantAsync(HttpContext http, IConfigurationSection executor, JsonElement body, bool gateway, string group = "FileQa")
     {
         IResult Fail(int status, string code) =>
             Results.Json(new { code, correlationId = correlations.Get() ?? http.TraceIdentifier }, statusCode: status);
@@ -48,16 +48,17 @@ internal sealed class FileQaDecision
             var revision = input.GetProperty("revision").GetString();
             if (executor["Application"] != "Assistant" || executor["Stage"] != stage ||
                 (gateway ? executor["UserHttp"] != "true" || executor["FileQaProfile"] != null :
-                    executor["FileQaProfile"] != "site" ||
+                    executor[group + "Profile"] != "site" ||
                     !executor.GetSection("Operations").GetChildren().Any(a => a.Value == api)) ||
                 executor["ClientId"] != null || executor["TaskApi"] != null || executor["Delegation"] != null ||
                 http.Request.Headers.Keys.Any(h => h.StartsWith("X-Nexus-Task-", StringComparison.OrdinalIgnoreCase)) ||
                 http.Request.Headers.ContainsKey("X-Nexus-Upstream-Proof") ||
                 http.Request.Headers.ContainsKey("X-Nexus-Delegation-Proof") ||
                 proof.Count != 1 || body.GetProperty("mode").GetString() != "user" || api != input.GetProperty("operation").GetString() ||
-                body.EnumerateObject().Count() != (gateway ? 8 : 5) || api is not ("FileQa.Redeem" or "FileQa.Read" or "FileQa.Delete" or
+                body.EnumerateObject().Count() != (gateway ? 8 : 5) ||
+                (group != "FileQa" ? !SiteOperation(group, api, gateway) : api is not ("FileQa.Redeem" or "FileQa.Read" or "FileQa.Delete" or
                     "FileQa.Search" or "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.RunRead" or "FileQa.Events" or "FileQa.Evidence" or "FileQa.Preview" or "FileQa.Download" or "FileQa.Steer" or "FileQa.Cancel" or "FileQa.Tasks" or "FileQa.Ack") &&
-                (gateway || api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter")))
+                (gateway || api is not ("FileQa.Parse" or "FileQa.Retrieve" or "FileQa.Expand" or "FileQa.Tool" or "FileQa.Model" or "FileQa.Publish" or "FileQa.Meter"))))
                 return Fail(403, "Operation");
             var status = await session.AuthenticateAsync(http, "Bearer " + proof[0], "Assistant");
             if (status != 200) return status == 503 ? Fail(503, "Unavailable") : Fail(401, "Subject");
@@ -81,7 +82,7 @@ internal sealed class FileQaDecision
         }
         catch (BusinessException ex) when (ex.Code == IamErrorCodes.ConcurrencyConflict)
         {
-            return Fail(409, "Revision");
+            return group == "FileQa" ? Fail(409, "Revision") : Fail(503, "Unavailable");
         }
         catch (Exception ex) when (ex is DbException or HttpRequestException or JsonException or TimeoutException
             or OperationCanceledException or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -90,7 +91,18 @@ internal sealed class FileQaDecision
         }
     }
 
-    public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection? executor)
+    private static bool SiteOperation(string group, string? api, bool gateway) => group switch
+    {
+        "Attachment" => api is "Attachment.Upload" or "Attachment.Reuse" or "Attachment.Ask" or "Attachment.History" or
+            "Attachment.Result" or "Attachment.Replay" or "Attachment.Cancel" or "Attachment.Preview" or "Attachment.Download" ||
+            !gateway && api is "Attachment.Parse" or "Attachment.Retrieve" or "Attachment.Rerank" or
+                "Attachment.Model" or "Attachment.Publish" or "Attachment.Meter",
+        "Statistics" => api == "Statistics.Temperature" ||
+            !gateway && api is "Statistics.Compute" or "Statistics.Resolve" or "Statistics.Deliver",
+        _ => false
+    };
+
+    public async Task<IResult> DecideAsync(HttpContext http, IConfigurationSection? executor, string group = "FileQa")
     {
         IResult Error(int status, string code) => Results.Json(new
         {
@@ -99,8 +111,22 @@ internal sealed class FileQaDecision
 
         var request = http.Request;
         if (executor == null || request.Headers.Authorization.Count != 1) return Error(401, "Caller");
-        var taskData = executor["FileQaProfile"] == "taskData";
-        if (executor["FileQaProfile"] == null || executor["Stage"] != (taskData ? "task" : "service") ||
+        var profile = executor[group + "Profile"];
+        var taskData = profile == "taskData";
+        if (group != "FileQa")
+        {
+            if (!request.IsHttps) return Error(401, "Caller");
+            if (request.Headers.ContainsKey("Cookie") || request.QueryString.HasValue ||
+                request.Headers.Keys.Any(h => h.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
+                    !h.Equals("X-Nexus-Subject-Proof", StringComparison.OrdinalIgnoreCase) &&
+                    !(profile == "target" && h.Equals("X-Nexus-Upstream-Proof", StringComparison.OrdinalIgnoreCase))))
+                return Error(400, "Request");
+            if (executor.GetChildren().Any(s => s.Key != group + "Profile" && s.Key is not ("Application" or "Stage" or "Sha256") &&
+                !(profile is "site" or "taskData" or "machine" && s.Key == "Operations") &&
+                !(profile == "machine" && s.Key == "ClientId") &&
+                !(taskData && s.Key is "Worker" or "Admission"))) return Error(403, "Operation");
+        }
+        if (profile == null || executor["Stage"] != (taskData ? "task" : "service") ||
             executor["VersionGrants"] != null || executor["UserHttp"] != null || executor["ReadApi"] != null ||
             executor["TaskApi"] != null || executor["Delegation"] != null) return Error(403, "Operation");
         var proof = request.Headers["X-Nexus-Subject-Proof"];
@@ -118,11 +144,25 @@ internal sealed class FileQaDecision
             revision = entry.GetProperty("revision").GetString()!;
             if (entry.EnumerateObject().Count() != 4 || string.IsNullOrWhiteSpace(api) ||
                 string.IsNullOrWhiteSpace(revision) || entry.GetProperty("operation").GetString() != api ||
-                body.GetProperty("schemaVersion").GetString() != "1.0" || body.GetProperty("stage").GetString() != executor["Stage"] ||
-                body.GetProperty("capabilities").GetArrayLength() != 1 ||
-                body.GetProperty("capabilities")[0].GetString() != "fileQaAssignment") return Error(400, "Request");
+                body.GetProperty("schemaVersion").GetString() != "1.0" || body.GetProperty("stage").GetString() != executor["Stage"])
+                return Error(400, "Request");
+            if (body.GetProperty("capabilities").GetArrayLength() != 1 ||
+                body.GetProperty("capabilities")[0].GetString() != AssistantScopeCall.Capability(group))
+                return group == "FileQa" ? Error(400, "Request") : Error(503, "Unavailable");
             if (entry.GetProperty("application").GetString() != executor["Application"]) return Error(403, "Operation");
 
+            if (group != "FileQa")
+            {
+                if (body.EnumerateObject().Count() != (profile == "target" || taskData ? 6 : 5)) return Error(400, "Request");
+                if (profile == "target") return await delegated.EvaluateAsync(http, executor, false, body, group);
+                if (profile == "site" && executor["Application"] == "Assistant")
+                    return await AssistantAsync(http, executor, body, false, group);
+                if (group == "Attachment" && profile == "machine" && api == "Attachment.VerifyTask")
+                    return await index.DecideAsync(http, executor, body);
+                if (group == "Attachment" && taskData && body.GetProperty("mode").GetString() == "onBehalfTask")
+                    return await delegated.TaskDataAsync(http, executor, body, group);
+                return Error(403, "Operation");
+            }
             if (executor["FileQaProfile"] == "target") return await delegated.DecideAsync(http, executor, body);
             if (taskData && body.GetProperty("mode").GetString() == "onBehalfTask")
                 return await delegated.TaskDataAsync(http, executor, body);

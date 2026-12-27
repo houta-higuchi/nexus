@@ -96,7 +96,11 @@ public sealed class RoleFeatures
                 var issue = manifest.Application == "Assistant" && manifest.Module == "FileQa" &&
                     api.GetProperty("operation").GetString() is "FileQa.Issue" or "FileQa.Redeem" or "FileQa.Latest" or "FileQa.Ask" or "FileQa.Regenerate" or "FileQa.Reanalyze" or "FileQa.Publish" &&
                     use.GetProperty("resource").GetString() is "QaLaunch" or "QaConversation";
-                var create = permission == "write" && use.GetProperty("action").GetString() == "Create" && (launch || issue) ||
+                var attachment = (manifest.Application, manifest.Module, api.GetProperty("operation").GetString(),
+                    use.GetProperty("resource").GetString()) is
+                    ("Assistant", "Attachment", "Attachment.Upload" or "Attachment.Ask" or "Attachment.Reuse" or "Attachment.Publish", "PrivateConversation") or
+                    ("File", "FileAttachment", "FileAttachment.Create", "PrivateAttachment");
+                var create = permission == "write" && use.GetProperty("action").GetString() == "Create" && (launch || issue || attachment) ||
                     fileGrant && permission == "write" && use.GetProperty("action").GetString() == "Create" &&
                     api.GetProperty("operation").GetString() is "File.VersionGrant.GrantAll" or "File.VersionGrant.GrantService";
                 if (!create && use.GetProperty("action").GetString() != action ||

@@ -162,7 +162,11 @@ public sealed class BrowserFixture : IAsyncDisposable
                 web => web.ConfigureServices(s =>
                 {
                     s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(LocalHandler);
-                    if (includeFile) s.AddHttpClient("AssistantTask").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                    if (includeFile)
+                    {
+                        s.AddHttpClient("AssistantTask").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                        s.AddHttpClient("AttachmentTask").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                    }
                     if (IamFilter != null) s.AddSingleton(IamFilter);
                 })));
         }

@@ -10,6 +10,8 @@ ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsMod
 
 ## 选择测试范围
 
+[私有附件与受控目录统计](../../../../../docs/iam/authorization/assistant-scopes.md)的发布与两跳 IAM 决策使用 `--filter FullyQualifiedName~AssistantScopeTests`。在本目录执行 `python3 Manifests/check_assistant_scopes.py` 核对操作、默认状态、字段用途、执行器与路由。
+
 [整件授权与余权](Gateway/WholeGrantTests.cs)沿用下方命令。Transfer 批次保持禁止追加版本的入口限制。先通过真实上传准备不同内容的隔离样本，再由 [File 测试夹具](../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs)按业务版本号发布后续版本。通过公开 HTTP 和浏览器复核相同及不同文件、撤销一处和最后一处、当前剩余用途、站点重启与授权失败，核对实际撤销审计。
 
 
