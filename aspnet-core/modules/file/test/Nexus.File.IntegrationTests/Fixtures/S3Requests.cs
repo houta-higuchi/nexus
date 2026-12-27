@@ -47,6 +47,13 @@ internal sealed class S3Requests : IObserver<DiagnosticListener>, IObserver<KeyV
                 aborted.Method == "DELETE" && aborted.Status == HttpStatusCode.NoContent && aborted.Path == created.Path + "?uploadId"));
     }
 
+    public void AssertWriteConflict(string key, bool multipart)
+    {
+        var suffix = "/" + key + (multipart ? "?uploadId" : "");
+        Assert.Contains(_calls, c => c.Method == (multipart ? "POST" : "PUT") &&
+            c.Path.EndsWith(suffix, StringComparison.Ordinal) && c.Status == HttpStatusCode.PreconditionFailed);
+    }
+
     public void AssertRange(string range, long size)
     {
         if (TransferStorage.UsesS3)

@@ -184,7 +184,7 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
                 return await StoredObjectVerifier.VerifyAsync(response.ResponseStream, response.ContentLength,
                     session, parts, ct);
             }
-            catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound && error.ErrorCode != "NoSuchBucket")
+            catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound && error.ErrorCode == "NoSuchKey")
             {
                 return null;
             }

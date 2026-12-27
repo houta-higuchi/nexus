@@ -41,6 +41,8 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh probe
 modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh virtual probe
 ```
 
+[S3 恢复测试](Storages/S3RecoveryTests.cs)可通过 `Fixtures/run-s3.sh virtual 'FullyQualifiedName~S3RecoveryTests'` 单独运行。省略 `virtual` 可复测路径式寻址。回环 HTTP 服务模拟拒绝、服务端超时及非对象缺失的 404。条件写入用例需启用脚本的真实回环桶，分别检查 PUT 和分片完成的 412 及原始字节。未启用 S3 时仅验证故障分类。File HTTP 的重放及独立 Worker 接管另见[恢复测试](Tasks/RecoveryTests.cs)。
+
 已有独立的回环 S3 临时实例时，可以设置 `NEXUS_FILE_TEST_S3=1` 并向测试进程提供 `S3_URL`（无末尾斜杠）、`S3_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`，直接使用上面的 dotnet test 命令。该方式需自行销毁该次隔离实例。不要使用共享桶或正式密钥。[测试夹具](Fixtures/TransferStorage.cs)只更换空白测试库的默认实例，并清空磁盘配置。另有凭据测试使用同一隔离环境，默认脚本同时执行。
 
 用例通过 File HTTP 接口操作，客户端不签名存储请求。上传路径覆盖 129 MiB 普通上传和 1 GiB 乱序分片，API 重启后补片，Worker 异步合并和冲突重试。完成登记失败时移除分片，等长篡改完整对象应拒绝发布，恢复后直接提交。[S3 请求观察](Fixtures/S3Requests.cs)核实尾部区间实际返回 206 和 3 字节，以及取消时存储端收到中止请求。
