@@ -38,16 +38,16 @@ public sealed class FileMultipleLaunchBrowserTests
             Assert.Equal([3, 2, 1], versions.Select(v => v.GetProperty("version").GetInt32()));
             var items = new[] { manual, versions[1] }.Concat(current.Where(x => x.GetProperty("fileName").GetString() != "sample.txt")
                 .OrderByDescending(x => int.Parse(x.GetProperty("fileName").GetString()![6..^4]))).ToArray();
-            async Task<JsonElement> SubmitPairAsync() => await page.EvaluateAsync<JsonElement>("""
+            async Task<JsonElement> SubmitPairAsync() => JsonSerializer.Deserialize<JsonElement>(await page.EvaluateAsync<string>("""
                 async items => {
                     const reply = await fetch('/api/file/assistant-launches', {
                         method:'POST', headers:{'Content-Type':'application/json','X-Nexus-CSRF':'1'},
                         body:JSON.stringify({requestId:crypto.randomUUID(), items:JSON.parse(items).map(({fileId,versionId}) =>
                             ({fileId,versionId,selection:'fixed'}))})
                     });
-                    return {status: reply.status, body: await reply.json()};
+                    return JSON.stringify({status: reply.status, body: await reply.json()});
                 }
-                """, JsonSerializer.Serialize(new[] { items[0], items[^1] }));
+                """, JsonSerializer.Serialize(new[] { items[0], items[^1] })));
             if (!mobile)
             {
                 var probe = await page.EvaluateAsync<JsonElement>("""
@@ -81,9 +81,15 @@ public sealed class FileMultipleLaunchBrowserTests
                 foreach (var fault in new[] { "changeVersion", "injectFile" })
                 {
                     site.LaunchFault = fault;
+                    site.LaunchStage = null;
                     var denied = await SubmitPairAsync();
                     Assert.Equal(403, denied.GetProperty("status").GetInt32());
-                    Assert.False(denied.GetProperty("body").TryGetProperty("launchId", out _));
+                    Assert.Equal("/internal/ai/file-launches 403", site.LaunchStage);
+                    var error = denied.GetProperty("body");
+                    Assert.False(error.TryGetProperty("launchId", out _));
+                    Assert.Equal(["code", "correlationId"], error.EnumerateObject().Select(field => field.Name).Order().ToArray());
+                    Assert.Equal("Operation", error.GetProperty("code").GetString());
+                    Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("correlationId").GetString()));
                 }
                 site.LaunchFault = null;
             }

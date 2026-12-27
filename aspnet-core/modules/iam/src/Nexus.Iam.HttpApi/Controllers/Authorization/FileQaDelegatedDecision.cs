@@ -233,8 +233,16 @@ internal sealed class FileQaDelegatedDecision
                 presenter = proof.GetProperty("presenter").GetString()!;
                 chain = proof.GetProperty("chain").GetGuid();
                 expiresAt = proof.GetProperty("expiresAt").GetDateTimeOffset();
-                if (chain == decision || expiresAt <= time.GetUtcNow() || !JsonElement.DeepEquals(proof.GetProperty("call"), call))
+                var bound = proof.GetProperty("call");
+                if (chain == decision || expiresAt <= time.GetUtcNow())
                     return Error(http, 401, "Subject");
+                if (!JsonElement.DeepEquals(bound, call))
+                {
+                    // 有效启动证明绑定的同一次调用，无权更改原选版或其他启动实参。
+                    if (reverse && JsonElement.DeepEquals(bound.GetProperty("callId"), call.GetProperty("callId")))
+                        return Error(http, 403, "Operation");
+                    return Error(http, 401, "Subject");
+                }
             }
             if (task && !await VerifyTaskAsync(issuer, actor, clientId, target, call, ct))
                 return Error(http, 403, "Operation");
