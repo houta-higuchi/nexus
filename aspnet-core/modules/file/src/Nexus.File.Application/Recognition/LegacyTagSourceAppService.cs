@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Nexus.File.Permissions;
+using Nexus.File.Recognition.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Authorization;

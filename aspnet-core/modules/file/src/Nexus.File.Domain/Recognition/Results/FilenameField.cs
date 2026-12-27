@@ -19,6 +19,10 @@ public sealed class FilenameField
         _reason = reason;
     }
 
+    internal bool IsMatched() => _reason == "Matched" && _value != null;
+
+    internal bool IsRejected() => _reason is "InvalidFormat" or "ExcludedValue" or "Ambiguous";
+
     public Guid TagId
     {
         get { return _tagId; }

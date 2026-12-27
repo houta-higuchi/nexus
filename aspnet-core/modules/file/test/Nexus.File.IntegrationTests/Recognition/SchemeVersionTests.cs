@@ -1,3 +1,4 @@
+using Npgsql;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -55,13 +56,71 @@ public sealed class SchemeVersionTests : SchemeTestBase, ISchemeVersionAuthoriza
     private Task<T> CallAsync<T>(Func<ISchemeVersionAppService, Task<T>> action) => InvokeAsync(action);
 
     private Task<SchemeTrialDto> TrialAsync(long revision = 1) =>
-        CallAsync(s => s.RunTrialAsync(_access.Scheme, new PreviewSchemeInput(revision, Sample), default));
+        CallAsync(s => s.RunTrialAsync(_access.Scheme, new RunSchemeTrialInput(revision, Sample), default));
 
     private async Task<Guid> DraftAsync()
     {
         var category = await CategoryAsync("样式", "A[0-9]{3}");
         await SaveAsync(0, "样式测试", [new FilenameRuleInput(category, "A[0-9]+")]);
         return category;
+    }
+
+    [Fact]
+    public async Task Version_access_depends_on_affected_targets_when_the_draft_changes()
+    {
+        var published = await DraftAsync();
+        await PublishAsync((await TrialAsync()).TrialId);
+        var edited = await CategoryAsync("新版目标", "A[0-9]{3}");
+        await SaveAsync(1, "新版", [new FilenameRuleInput(edited, "A[0-9]+")]);
+
+        _access.Targets.Remove(published);
+        var pending = await TrialAsync(2);
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => SelectionAsync());
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => VersionAsync(1));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => PublishAsync(pending.TrialId, 2, 1));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() =>
+            CallAsync(s => s.DisableAsync(_access.Scheme, 1, default)));
+
+        _access.Targets.Remove(edited);
+        _access.Targets.Add(published);
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => TrialAsync(2));
+        await Assert.ThrowsAsync<AbpAuthorizationException>(() => PublishAsync(pending.TrialId, 2, 1));
+        Assert.Equal(published, Assert.Single((await VersionAsync(1)).Profiles).TagId);
+        var selected = await SelectionAsync();
+        Assert.Equal(1, selected.CurrentRevision);
+        var stopped = await CallAsync(s => s.DisableAsync(_access.Scheme, selected.SelectionRevision, default));
+        Assert.Null(stopped.CurrentRevision);
+        var resumed = await CallAsync(s => s.RollbackAsync(_access.Scheme, stopped.SelectionRevision, 1, default));
+        Assert.Equal(1, resumed.CurrentRevision);
+    }
+
+    [Fact]
+    public async Task Renewed_grant_cannot_extend_a_trial_expiring_while_a_target_is_locked()
+    {
+        var category = await DraftAsync();
+        var trial = await TrialAsync();
+        var originalDeadline = _expiresAt;
+        _expiresAt = originalDeadline.AddHours(1);
+
+        await using var blocker = new NpgsqlConnection(_environment.Settings["ConnectionStrings:File"]);
+        await blocker.OpenAsync();
+        await using var transaction = await blocker.BeginTransactionAsync();
+        await using var hold = new NpgsqlCommand("""SELECT "Id" FROM "Tags" WHERE "Id" = @id FOR UPDATE""", blocker);
+        hold.Parameters.AddWithValue("id", category);
+        Assert.Equal(category, await hold.ExecuteScalarAsync());
+
+        var read = CallAsync(s => s.GetTrialAsync(_access.Scheme, trial.TrialId, default));
+        await using var waiting = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+            """, blocker);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
+            await Task.Delay(25, timeout.Token);
+
+        _time.Now = originalDeadline;
+        await transaction.CommitAsync();
+        var error = await Assert.ThrowsAsync<BusinessException>(() => read);
+        Assert.Equal("Nexus.File:SchemeTrialRequired", error.Code);
     }
 
     [Fact]

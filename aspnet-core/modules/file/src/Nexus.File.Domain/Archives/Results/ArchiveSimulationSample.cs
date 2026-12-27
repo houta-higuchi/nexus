@@ -44,7 +44,7 @@ public sealed class ArchiveSimulationSample
         _rule.Id != Guid.Empty && Root != Guid.Empty && Directories.ContainsValue(Root) &&
         Order.Length > 0 && !Order.Contains(Guid.Empty) && Order.Distinct().Count() == Order.Length &&
         (ScopedCategory == null || Order.Contains(ScopedCategory.Value)) &&
-        Files.All(f => f.Key != Guid.Empty && f.Value.Version != Guid.Empty) &&
+        Files.Count > 0 && Files.All(f => f.Key != Guid.Empty && f.Value.Version != Guid.Empty) &&
         Rows.All(group => Files.ContainsKey(group.Key) && group.All(r =>
             Order.Contains(r.TagId) && (r.Value == null || r.Value.TagId == r.TagId))) &&
         Sources.All(s => Files.ContainsKey(s.FileId) && Directories.ContainsValue(s.DirectoryId));

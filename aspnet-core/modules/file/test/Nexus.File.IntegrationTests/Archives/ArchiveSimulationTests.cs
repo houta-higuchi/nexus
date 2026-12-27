@@ -88,6 +88,19 @@ public sealed class ArchiveSimulationTests : FileApiTestBase, IArchiveSimulation
     }
 
     [Fact]
+    public async Task Empty_manifest_is_unavailable_but_a_file_without_tags_reports_missing_values()
+    {
+        await PrepareAsync();
+        var manager = new ArchiveSimulationManager(this);
+        Assert.Null(await manager.PreviewAsync(_manifest, default));
+
+        var file = await FileAsync();
+        var preview = await manager.PreviewAsync(_manifest, default);
+        Assert.NotNull(preview);
+        Assert.Equal((file, _barcode), Assert.Single(preview.MissingTags));
+    }
+
+    [Fact]
     public async Task Same_code_in_two_factories_reuses_exact_nodes_and_counts_shared_prefixes_once()
     {
         await PrepareAsync();

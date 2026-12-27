@@ -47,9 +47,7 @@ public class TagProfileAppService : ApplicationService, ITagProfileAppService
         var definition = profile.Definition;
         if (definition.ScopeId != access.ScopeId) throw Denied(tagId, false);
         return new TagProfileDto(tagId, profile.Revision, tag.IsEnabled && !tag.MergeSource && definition.Enabled,
-            new TagDefinitionDto(definition.Meaning, definition.Aliases, definition.Exclusions, definition.PositiveExamples,
-                definition.NegativeExamples, definition.Pattern, definition.Cardinality, definition.AllowNewValues,
-                definition.UpdatePolicy, definition.ScopeId, definition.Enabled));
+            RecognitionProjection.Definition(definition));
     }
 
     [UnitOfWork(isTransactional: true)]

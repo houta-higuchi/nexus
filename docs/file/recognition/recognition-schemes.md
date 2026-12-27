@@ -50,13 +50,13 @@
 | Applicable、Excluded、RequiredMissing、AlternativeMissing | 适用、命中排除、缺少必须条件、任意组没有命中。仅适用时提取字段 |
 | Matched、Missing | 匹配且通过定义校验，或未找到该字段。匹配仅供预览 |
 | InvalidFormat、ExcludedValue | 整串格式不符，或命中定义的反例、排除词。不返回被拒值 |
-| Ambiguous | 单值目标存在多项不同的合格匹配，不选择其中任何一项。同值按首次位置去重 |
+| Ambiguous | 单值目标存在多项不同的合格匹配，不选择其中任何一项，合并记一次歧义。其他被拒字段仍保留原因和位置。同值按首次位置去重 |
 
 真实管理员入口和 AI 生成未开放。草稿预览不保存样本和结果，更多限制见[变更记录](changes/0006-scheme-drafts.md)。
 
 ### 试运行与版本的隔离实现
 
-[本地版本服务](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/ISchemeVersionAppService.cs)每次试运行一个逐字获准的合成文件名。读取已保存的草稿并按目标 ID 顺序锁定当前分类与定义。沿用预览校验，冻结文件名规则、条件、定义内容及其修订。样本、候选、位置和原因、材料修订及到期时间仅保存在独立试运行表。命中数计 Matched 字段，拒绝数计格式不符、排除值和歧义字段。没有匹配的目标单列 Missing。这些数字不能推导生产精确率或召回率。
+[本地版本服务](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/ISchemeVersionAppService.cs)使用[独立试运行输入](../../../aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Recognition/Inputs/RunSchemeTrialInput.cs)，每次试运行一个逐字获准的合成文件名。读取已保存的草稿并按目标 ID 顺序锁定当前分类与定义。沿用预览校验，冻结文件名规则、条件、定义内容及其修订。样本、候选、位置和原因、材料修订及到期时间仅保存在独立试运行表。命中数计 Matched 字段，拒绝数计格式不符、排除值和歧义字段。例如单值规则在 `SN1_SN2_BAD` 中提取三段，只有前两段格式合格时，返回一次歧义和位置 8 的格式错误，零候选、两次拒绝。没有匹配的目标单列 Missing。这些数字不能推导生产精确率或召回率。
 
 发布使用稳定方案 ID、当前草稿修订、当前选择修订和试运行 ID。每个草稿修订最多发布一次，发布后编辑须另存新修订并重新试运行。单独读取两个指定版本，可逐项核对规则、条件和定义。使用历史快照时仍须拥有完整的可见权限。选择修订从 0 开始，每次发布、回退或停用递增一次，草稿编辑不改变当前选择。停用清空选择，回退重新选用同一方案的已发布版本，两者均保留历史。
 

@@ -46,9 +46,10 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
     }
 
     [UnitOfWork(isTransactional: true)]
-    public virtual Task<SchemeTrialDto> RunTrialAsync(Guid schemeId, PreviewSchemeInput input, CancellationToken ct) =>
+    public virtual Task<SchemeTrialDto> RunTrialAsync(Guid schemeId, RunSchemeTrialInput input, CancellationToken ct) =>
         ExecuteAsync(schemeId, "RunTrial", async (draft, grant) =>
         {
+            RequireTargets(draft.Scheme, grant);
             if (!grant.Access.AllowsWrite() || !grant.Access.AllowsPreview(input.Filename) || grant.MaterialRevision <= 0)
                 throw new AbpAuthorizationException();
             if (draft.Revision != input.Revision) throw new BusinessException(SchemeDraftErrorCodes.Conflict);
@@ -58,12 +59,12 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
                 grant.MaterialRevision, grant.ExpiresAt);
             await _trials.InsertAsync(trial, cancellationToken: ct);
             return Map(trial);
-        }, ct, input.Revision);
+        }, ct, targetRevision: input.Revision, trialAudit: TrialAudit);
 
     [UnitOfWork(isTransactional: true)]
     public virtual Task<SchemeTrialDto> GetTrialAsync(Guid schemeId, Guid trialId, CancellationToken ct) =>
         ExecuteAsync(schemeId, "ReadTrial", async (draft, grant) =>
-            Map(await RequireTrialAsync(draft, grant, trialId, ct)), ct, trialId: trialId);
+            Map(await RequireTrialAsync(draft, grant, trialId, ct)), ct, trialId: trialId, trialAudit: TrialAudit);
 
     [UnitOfWork(isTransactional: true)]
     public virtual Task<SchemeSelectionDto> GetSelectionAsync(Guid schemeId, CancellationToken ct) =>
@@ -93,17 +94,15 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
         {
             if (!grant.ReadDefinitionHistory) throw new AbpAuthorizationException();
             var version = await ReadVersionAsync(draft, revision, grant, ct);
-            var scheme = version.Snapshot.Scheme;
-            return new SchemeVersionDto(version.Id, new SchemeDraftDto(schemeId, revision, scheme.Name,
-                scheme.Rules.Select(rule => new FilenameRuleDto(rule.TagId, rule.Pattern)).ToArray(),
-                scheme.Conditions.Required, scheme.Conditions.Any, scheme.Conditions.Excluded),
+            return new SchemeVersionDto(version.Id, RecognitionProjection.Draft(schemeId, revision, version.Snapshot.Scheme),
                 version.Snapshot.Targets.Select(MapProfile).ToArray());
-        }, ct, revision);
+        }, ct, targetRevision: revision);
 
     [UnitOfWork(isTransactional: true)]
     public virtual Task<SchemeSelectionDto> PublishAsync(Guid schemeId, PublishSchemeInput input, CancellationToken ct) =>
         ExecuteAsync(schemeId, "Publish", async (draft, grant) =>
         {
+            RequireTargets(draft.Scheme, grant);
             await RequireChangeAsync(draft, grant, ct);
             if (input.Revision != draft.Revision) throw new BusinessException(SchemeDraftErrorCodes.Conflict);
             var trial = await RequireTrialAsync(draft, grant, input.TrialId, ct);
@@ -113,7 +112,7 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
             var version = draft.Publish(_ids.Create(), trial, input.SelectionRevision, _user.GetId(), _clock.GetUtcNow().UtcDateTime);
             await _versions.InsertAsync(version, cancellationToken: ct);
             return Selection(draft);
-        }, ct, input.Revision, input.TrialId);
+        }, ct, targetRevision: input.Revision, trialId: input.TrialId);
 
     [UnitOfWork(isTransactional: true)]
     public virtual Task<SchemeSelectionDto> RollbackAsync(Guid schemeId, long selectionRevision, long revision, CancellationToken ct) =>
@@ -125,7 +124,7 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
             grant.RequireOrdinary(version.Snapshot);
             draft.Select(selectionRevision, version);
             return Selection(draft);
-        }, ct, revision);
+        }, ct, targetRevision: revision);
 
     [UnitOfWork(isTransactional: true)]
     public virtual Task<SchemeSelectionDto> DisableAsync(Guid schemeId, long selectionRevision, CancellationToken ct) =>
@@ -159,9 +158,7 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
     {
         var definition = target.Definition;
         return new TagProfileDto(target.TagId, target.Revision, definition.Enabled,
-            new TagDefinitionDto(definition.Meaning, definition.Aliases, definition.Exclusions, definition.PositiveExamples,
-                definition.NegativeExamples, definition.Pattern, definition.Cardinality, definition.AllowNewValues,
-                definition.UpdatePolicy, definition.ScopeId, definition.Enabled));
+            RecognitionProjection.Definition(definition));
     }
 
     private async Task<SchemeTrial> RequireTrialAsync(SchemeDraft draft, SchemeVersionGrant grant,
@@ -177,14 +174,16 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
         if (trial.Snapshot.Revision != draft.Revision)
             throw new BusinessException(SchemeDraftErrorCodes.Conflict);
         await RequireCurrentAsync(trial.Snapshot, draft.ScopeId, ct);
+        // 等待目标锁时原材料可能到期，新许可不能延长既有试运行的期限。
+        if (trial.ExpiresAt <= _clock.GetUtcNow().UtcDateTime)
+            throw new BusinessException(SchemeVersionErrorCodes.TrialRequired);
         return trial;
     }
 
     private async Task RequireCurrentAsync(SchemeSnapshot snapshot, Guid? scopeId, CancellationToken ct)
     {
         var current = await _targets.LockAsync(snapshot.Scheme.Rules, scopeId, ct);
-        if (!current.Select(t => (t.TagId, t.Revision)).SequenceEqual(
-            snapshot.Targets.Select(t => (t.TagId, t.Revision))))
+        if (!snapshot.MatchesTargetRevisions(current.ToDictionary(target => target.TagId, target => target.Revision)))
             throw new BusinessException(SchemeVersionErrorCodes.Conflict);
     }
 
@@ -194,9 +193,13 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
             throw new AbpAuthorizationException();
     }
 
+    private static (long Revision, Guid TrialId) TrialAudit(SchemeTrialDto trial) =>
+        (trial.Preview.Revision, trial.TrialId);
+
     private async Task<T> ExecuteAsync<T>(Guid schemeId, string operation,
         Func<SchemeDraft, SchemeVersionGrant, Task<T>> action, CancellationToken ct,
-        long? target = null, Guid? trialId = null)
+        long? targetRevision = null, Guid? trialId = null,
+        Func<T, (long Revision, Guid TrialId)>? trialAudit = null)
     {
         try
         {
@@ -208,26 +211,21 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
             await _locks.LockAsync(schemeId, ct);
             var draft = await _drafts.FindAsync(schemeId, cancellationToken: ct);
             if (draft == null || draft.ScopeId != grant.Access.ScopeId) throw new AbpAuthorizationException();
-            RequireTargets(draft.Scheme, grant);
             var previous = draft.CurrentRevision;
             var selection = draft.SelectionRevision;
             var result = await action(draft, grant);
-            if (result is SchemeTrialDto trial)
-            {
-                trialId = trial.TrialId;
-                target = trial.Preview.Revision;
-            }
+            if (trialAudit != null) (targetRevision, trialId) = trialAudit(result);
             if (grant.ExpiresAt <= _clock.GetUtcNow().UtcDateTime) throw new AbpAuthorizationException();
             _audit.LogInformation("SchemeVersion {Operation} accepted {Actor} {SchemeId} draft={DraftRevision} target={TargetRevision} " +
                 "trial={TrialId} selection={PreviousSelection}->{Selection} current={PreviousRevision}->{CurrentRevision}",
-                operation, _user.Id, schemeId, draft.Revision, target, trialId, selection, draft.SelectionRevision,
+                operation, _user.Id, schemeId, draft.Revision, targetRevision, trialId, selection, draft.SelectionRevision,
                 previous, draft.CurrentRevision);
             return result;
         }
         catch (BusinessException error)
         {
             _audit.LogWarning("SchemeVersion {Operation} denied {Actor} {SchemeId} {Reason} target={TargetRevision} trial={TrialId}",
-                operation, _user.Id, schemeId, error.Code, target, trialId);
+                operation, _user.Id, schemeId, error.Code, targetRevision, trialId);
             throw;
         }
         catch (Exception error) when (error is AbpAuthorizationException or TimeoutException or HttpRequestException ||
@@ -240,7 +238,6 @@ public class SchemeVersionAppService : ApplicationService, ISchemeVersionAppServ
     }
 
     private static SchemeTrialDto Map(SchemeTrial trial) => new SchemeTrialDto(trial.Id,
-        new SchemePreviewDto(trial.Snapshot.Revision, trial.Reason, trial.Fields.Select(field =>
-            new FilenameFieldDto(field.TagId, field.Value, field.Offset, field.Reason)).ToArray()),
+        RecognitionProjection.Preview(trial.Snapshot.Revision, trial.Reason, trial.Fields),
         trial.Snapshot.Targets.ToDictionary(t => t.TagId, t => t.Revision), trial.CandidateCount, trial.RejectedCount);
 }

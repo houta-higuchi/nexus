@@ -52,6 +52,25 @@ public sealed class TagRecognitionProfileTests
     }
 
     [Fact]
+    public void Only_an_enabled_category_and_its_own_active_definition_can_be_a_scheme_target()
+    {
+        var category = new Tag(Guid.NewGuid(), "分类", "Category");
+        var other = new Tag(Guid.NewGuid(), "其他", "Category");
+        var normal = new Tag(Guid.NewGuid(), "普通", "Normal");
+        var enabled = new TagRecognitionDefinition("成品", [], [], [], [], null, "Single", false, "Review", null, true);
+        var profile = new TagRecognitionProfile(category, enabled, 0);
+        Assert.Equal(category.Id, SchemeTarget.From(category, profile).TagId);
+        Assert.Throws<BusinessException>(() => SchemeTarget.From(other, profile));
+        Assert.Throws<BusinessException>(() => SchemeTarget.From(category, null));
+        Assert.Throws<BusinessException>(() => SchemeTarget.From(normal, new TagRecognitionProfile(normal, enabled, 0)));
+        category.Update(null, false);
+        Assert.Throws<BusinessException>(() => SchemeTarget.From(category, profile));
+        category.Update(null, true);
+        profile.Revise(category, new TagRecognitionDefinition("成品", [], [], [], [], null, "Single", false, "Review", null), 1);
+        Assert.Throws<BusinessException>(() => SchemeTarget.From(category, profile));
+    }
+
+    [Fact]
     public void Revision_and_active_tag_are_checked_before_replacing_a_definition()
     {
         var tag = new Tag(Guid.NewGuid(), "报告", "Normal");

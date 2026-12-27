@@ -34,7 +34,7 @@ public sealed class SchemeDraft : Entity<Guid>
     {
         if (trial.SchemeId != Id || trial.Snapshot.Revision != Revision || trial.ExpiresAt <= now)
             throw new BusinessException(SchemeVersionErrorCodes.Conflict);
-        if (trial.CandidateCount == 0 || trial.Fields.Any(field => field.Reason != "Matched"))
+        if (trial.CandidateCount == 0 || trial.Fields.Any(field => !field.IsMatched()))
             throw new BusinessException(SchemeVersionErrorCodes.TrialRequired);
         var version = new SchemeVersion(id, trial, actor, now);
         Select(expectedSelection, version);

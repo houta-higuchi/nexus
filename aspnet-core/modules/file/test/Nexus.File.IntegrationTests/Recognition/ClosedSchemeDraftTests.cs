@@ -45,7 +45,7 @@ public sealed class ClosedSchemeDraftTests : FileApiTestBase
         var versions = scope.ServiceProvider.GetRequiredService<ISchemeVersionAppService>();
         var trial = Guid.NewGuid();
         await Assert.ThrowsAsync<AbpAuthorizationException>(() =>
-            versions.RunTrialAsync(id, new PreviewSchemeInput(1, "A123_合成样本.pdf"), default));
+            versions.RunTrialAsync(id, new RunSchemeTrialInput(1, "A123_合成样本.pdf"), default));
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.GetTrialAsync(id, trial, default));
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.GetSelectionAsync(id, default));
         await Assert.ThrowsAsync<AbpAuthorizationException>(() => versions.GetVersionAsync(id, 1, default));

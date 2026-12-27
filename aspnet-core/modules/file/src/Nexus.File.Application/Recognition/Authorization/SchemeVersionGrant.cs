@@ -29,8 +29,7 @@ public sealed class SchemeVersionGrant
     public void RequireOrdinary(SchemeSnapshot snapshot)
     {
         if (!_ordinary.TryGetValue(snapshot.Revision, out var definitions) ||
-            definitions.Count != snapshot.Targets.Count ||
-            snapshot.Targets.Any(t => !definitions.TryGetValue(t.TagId, out var revision) || t.Revision != revision))
+            !snapshot.MatchesTargetRevisions(definitions))
             throw new BusinessException(SchemeVersionErrorCodes.QualityUnavailable);
     }
 
