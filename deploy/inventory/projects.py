@@ -246,6 +246,7 @@ VALIDATION = (
     "nodejs/services/ai-api/test/agent.test.mjs",
     "nodejs/services/ai-api/test/assistant-releases.test.mjs",
     "nodejs/services/ai-api/test/assistant.test.mjs",
+    "nodejs/services/ai-api/test/attachment-host.mjs",
     "nodejs/services/ai-api/test/attachments.mjs",
     "nodejs/services/ai-api/test/branches.test.mjs",
     "nodejs/services/ai-api/test/cleanup-host.mjs",

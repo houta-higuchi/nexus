@@ -28,3 +28,5 @@ Phase 2 · 规格用户故事 6、37 · 验收 T10、T11
 - 基线 `84b2e20`。[0034 变更及复现](../../../docs/ai/assistant/changes/0034-30-private-attachments.md)。应用关闭上传，Chrome 桌面与 375 像素宽窗口均无文件选择器，拖放和含文件的粘贴未写入问题或发请求。纯文本可继续提问。
 - 在 `apps/ai-assistant` 使用专用临时 PostgreSQL 的 `ASSISTANT_TEST_DB` 和已构建的 AI API 运行 `node --test test/attachments.test.mjs`。两项通过。独立测试页以固定合成文本验证三种输入、原版第 2 行、第二账号拒绝、临时来源排除、跨会话复用、到期后历史及引用不可读。下载和到期通知使用受控替身。
 - **BLOCKED**　File 缺少 AI 业务附件的创建、私有读取、下载、生命周期契约及 IAM 映射。真实 T10、T11 和企业目录、搜索、自动入库仍需隔离联调。三项均包含真实前置条件，保留未勾选。
+- 按 [0105 批准范围](../../../docs/ai/assistant/changes/0105-remaining-approval.md)补验。[0110 联调与复现](../../../docs/ai/assistant/changes/0110-30-real.md)记录真实 SSO、网关、IAM、File、Assistant 与 Worker 的 Integration Test。桌面及小屏选择、拖放、粘贴共六份同内容不同版本，逐份验证本人问答、第 2 行和同版下载。另一用户持标识被拒绝，普通对照文件可检索、对账、读取并成为默认文本库成员，附件不在其中。
+- 同版跨会话复用、任务与交付撤权、24 小时边界、两端清理失败补扫及旧页隐藏均通过。未装配附件的指定文件站点关闭入口并保留纯文本问答。两个真实 Chrome 用例各 1/1 通过，原三项在批准的隔离范围内均有证据，保留原勾选和历史记录。无企业资料或生产切换。

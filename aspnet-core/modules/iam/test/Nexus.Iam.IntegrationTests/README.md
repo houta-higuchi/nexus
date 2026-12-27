@@ -10,6 +10,16 @@ ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsMod
 
 ## 选择测试范围
 
+[私有附件联调](Gateway/AttachmentBrowserTests.cs)只使用[隔离合成 TXT](../../../../../docs/ai/assistant/private-attachments.md)。准备与指定文本版本问答相同的 Node、SSO、IAM Admin、File Admin 和助手构建产物、Docker、Chrome 及本机 HTTPS 开发证书。依次在 aspnet-core 运行以下命令。
+
+```sh
+export NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 DOTNET_PROCESSOR_COUNT=2
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~Gateway.AttachmentBrowserTests.'
+dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~Gateway.FileAnswerBrowserTests.'
+```
+
+首项独立发布 Attachment 和 FileAttachment，验证同版交付、撤权和 24 小时边界。普通 File 列表的 Testing 许可同时包含对照和私有 ID。搜索、来源订阅、索引机器读取和 Knowledge 成员判定使用真实接口。第二项在未装配附件的指定文件站点验证关闭状态及纯文本问答。
+
 [私有附件与受控目录统计](../../../../../docs/iam/authorization/assistant-scopes.md)的发布与两跳 IAM 决策使用 `--filter FullyQualifiedName~AssistantScopeTests`。在本目录执行 `python3 Manifests/check_assistant_scopes.py` 核对操作、默认状态、字段用途、执行器与路由。
 
 [整件授权与余权](Gateway/WholeGrantTests.cs)沿用下方命令。Transfer 批次保持禁止追加版本的入口限制。先通过真实上传准备不同内容的隔离样本，再由 [File 测试夹具](../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs)按业务版本号发布后续版本。通过公开 HTTP 和浏览器复核相同及不同文件、撤销一处和最后一处、当前剩余用途、站点重启与授权失败，核对实际撤销审计。

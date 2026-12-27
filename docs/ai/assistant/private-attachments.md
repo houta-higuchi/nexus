@@ -34,7 +34,7 @@ config 中 authority、issuer、file 分别为 IAM、颁发方和 File 的 HTTPS
 
 ## 定向验证
 
-在 nodejs 下，使用独立可丢弃的 PostgreSQL 16 并设置 PRIVATE_ATTACHMENT_DB。测试执行到期补扫，不得与其他站点共享该库。执行以下命令。宿主测试使用真实 PostgreSQL 和受控边界响应。跨服务验收须另跑真实 SSO、网关、IAM 和 File。
+在 nodejs 下，使用独立可丢弃的 PostgreSQL 16 并设置 PRIVATE_ATTACHMENT_DB。测试执行到期补扫，不得与其他站点共享该库。执行以下命令。宿主测试使用真实 PostgreSQL 和受控边界响应。跨服务验收按 [IAM 集成测试说明](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#选择测试范围)另跑真实 SSO、网关、IAM、Node、Worker 和 File。见[原 30 隔离联调](changes/0110-30-real.md)。
 
 ```sh
 pnpm --filter @nexus/ai-api build
