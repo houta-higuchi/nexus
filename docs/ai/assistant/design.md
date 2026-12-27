@@ -25,7 +25,7 @@
 
 ## 跨模块契约的实施边界
 
-[API 草案](openapi.yaml)覆盖消息提交、任务控制、恢复与核验的关键边界。现有 File 入口见[管理](../../file/organization/openapi.yaml)、[版本下载](../../file/upload/openapi.yaml)与[预览](../../file/explorer/openapi.yaml)。[启动与问答](file-qa.draft.yaml)、[File 选版与来源同步](../../file/authorization/file-qa.draft.yaml)已按[联合评审](changes/0073-file-qa-approval.md)隔离验证。受控附件、稳定清单和管理操作另行评审。未上线的契约不能当作已有接口调用。
+[API 草案](openapi.yaml)覆盖消息提交、任务控制、恢复与核验的关键边界。现有 File 入口见[管理](../../file/organization/openapi.yaml)、[版本下载](../../file/upload/openapi.yaml)与[预览](../../file/explorer/openapi.yaml)。[启动与问答](file-qa.draft.yaml)、[File 选版与来源同步](../../file/authorization/file-qa.draft.yaml)已按[联合评审](changes/0073-file-qa-approval.md)隔离验证。受控附件和稳定清单已获[隔离批准](changes/0105-remaining-approval.md)，[受控目录统计](statistics.md)使用独立站点。管理操作另行评审。未上线的契约不能当作已有接口调用。
 
 ## 从 File Admin 启动
 

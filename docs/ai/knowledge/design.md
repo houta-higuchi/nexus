@@ -82,9 +82,9 @@ File 唯一管理原始文件、标签、目录、版本和删除。Knowledge �
 
 [联合评审 D 组](../assistant/file-qa-review.md)允许在隔离资料上验证下文的[事件消费](#隔离来源事件消费)。[来源专项](../../../.scratch/ai-file-qa/issues/25-source-reconciliation.md)核对漏发、删除、还原、对账缺页及中途换版，要求最终成员与获准的权威状态一致。
 
-## 稳定清单与盘点（待 File 契约评审）
+## 稳定清单与盘点
 
-现有[文件列表与操作记录](../../file/organization/design.md)可用于筛选。当前批量任务不保存所有匹配 ID 的快照，页码或时间条件不足以证明某一时点的全量成员。以下均为拟议公开契约，不直接订阅 File 内部表。
+现有[文件列表与操作记录](../../file/organization/design.md)可用于筛选。当前批量任务不保存所有匹配 ID 的快照，页码或时间条件不足以证明某一时点的全量成员。[受控目录统计](../assistant/statistics.md)依照[批准范围](../assistant/remaining-review.md)接入独立 File 冻结契约。通用盘点仍待评审，不直接订阅 File 内部表。
 
 | 边界 | 最低语义 |
 | --- | --- |
@@ -99,7 +99,7 @@ File 唯一管理原始文件、标签、目录、版本和删除。Knowledge �
 - 统计按[表格解析结果](tables.md)中的“设备”和“温度(℃)”两列读取，使用设备工具同一条 `synthetic-temperature-v1` 规则。E001 读数严格大于 75℃ 算一次超温。只有其他设备的文件排除。空表、列不符、隐藏数据、E001 缺测、文件或版本不符均整份失败。全部成功文件的有效行数为 `observations`，其中超温行数为 `observedExceeded`。
 - 例中两个目录命中三次，去重后共两份，一份成功、一份失败，则覆盖率为 1/2。覆盖率分母为清单声明总数减去已确认排除数。未取得的文件仍留在分母中，分母为零返回 null。匹配、重复、成功、失败、排除数仅含已核验页。过期、缺页、结束标记异常或关键数据失败时只返回允许披露的部分统计，给出原因。仅清单完整有效且有有效读数时返回总体超温次数 `overallExceeded`。
 
-[运行步骤与合成样本](../assistant/changes/0044-40-stable-manifest.md)仅证明消费端行为。指定文件 T10 已通过隔离验证。稳定清单仍缺真实 File 契约，全量统计 T20 保持 BLOCKED。
+[运行步骤与合成样本](../assistant/changes/0044-40-stable-manifest.md)仅证明消费端行为。指定文件 T10 已通过隔离验证。独立的[受控统计入口](../assistant/statistics.yaml)按 [File 清单契约](../../file/authorization/assistant-scopes.yaml)冻结并复核，过期一律返回 409 且不披露计数。真实 SSO 与 File 联调另行验收。
 
 ## 验收反例
 

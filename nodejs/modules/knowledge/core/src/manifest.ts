@@ -14,6 +14,9 @@ export interface ManifestHeader {
 
 export interface ManifestSource {
   now(): number;
+  // 合成消费端允许故障样本降级。受控来源只容许明确识别的输入缺失。
+  orderedByFileId?: true;
+  canRecover?(error: unknown): boolean;
   allows(id: string | undefined, files: readonly ManifestFile[], signal: AbortSignal): Promise<boolean>;
   open(signal: AbortSignal): Promise<ManifestHeader>;
   page(id: string, offset: number, signal: AbortSignal): Promise<{
@@ -30,13 +33,17 @@ function validId(value: string) {
 
 function validPage(
   page: Awaited<ReturnType<ManifestSource['page']>> | undefined,
-  id: string, total: number, seen: Set<string>,
+  id: string, total: number, seen: Set<string>, previous: string | undefined,
 ) {
   if (!page || page.id !== id || page.offset !== seen.size || !Array.isArray(page.items) ||
       page.items.length > 1000 || (!page.items.length && total !== 0)) return false;
   for (const item of page.items) {
     if (!item || !validId(item.fileId) || !validId(item.versionId) || seen.has(item.fileId) ||
         !Number.isSafeInteger(item.matches) || item.matches < 1 || item.matches > 10000) return false;
+    if (previous !== undefined) {
+      if (item.fileId <= previous) return false;
+      previous = item.fileId;
+    }
     seen.add(item.fileId);
   }
   return seen.size <= total && page.end === (seen.size === total);
@@ -50,6 +57,10 @@ export async function analyzeManifest(
   signal: AbortSignal,
   renew: () => Promise<boolean>,
 ) {
+  function recover(error: unknown) {
+    signal.throwIfAborted();
+    if (source.canRecover && !source.canRecover(error)) throw error;
+  }
   async function authorized(id: string | undefined, files: ManifestFile[]) {
     signal.throwIfAborted();
     const allowed = await renew() === true && await source.allows(id, files, signal) === true;
@@ -74,13 +85,17 @@ export async function analyzeManifest(
   pages: for (;;) {
     if (!await authorized(id, inputs)) return;
     if (expired()) break;
-    const page = await source.page(id, inputs.length, signal).catch(() => undefined);
-    if (!page || !validPage(page, id, total, seen)) break;
+    const page = await source.page(id, inputs.length, signal).catch(error => { recover(error); return undefined; });
+    if (!page || !validPage(page, id, total, seen,
+      source.orderedByFileId ? inputs.at(-1)?.fileId ?? '' : undefined)) break;
     for (const { fileId, versionId, matches } of page.items) {
       const file = { fileId, versionId };
       if (!await authorized(id, [file])) return;
       if (expired()) break pages;
-      const status = await process(file, signal).catch(() => 'failed' as const);
+      const status = await process(file, signal).catch(error => {
+        recover(error);
+        return 'failed' as const;
+      });
       inputs.push({ ...file, status });
       matched += matches;
     }

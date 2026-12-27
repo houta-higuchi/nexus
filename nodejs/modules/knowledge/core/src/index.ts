@@ -13,3 +13,4 @@ export { createIndexReader } from './index-machine.js';
 export { openSourceConsumer } from './source-notices.js';
 export { searchSelectedText, findSelectedEvidence } from './selected-text.js';
 export { readSelectedClause } from './selected-clause.js';
+export * from './controlled-statistics.js';

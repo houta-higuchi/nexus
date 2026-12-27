@@ -90,3 +90,4 @@ export { registerFileJobVerification } from './file-job-verify.js';
 export { fileJobSite, fileJobWorker, fileDisclosureWorker } from './file-job-execution.js';
 export { fileAnswerWorker } from './file-answer-worker.js';
 export { fileAnswerResource } from './file-answer.js';
+export { createStatisticsApp } from './statistics.js';

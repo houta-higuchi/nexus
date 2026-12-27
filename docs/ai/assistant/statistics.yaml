@@ -1,0 +1,58 @@
+openapi: 3.0.3
+info:
+  title: 受控目录超温统计
+  version: 1.0.0
+  description: 仅在隔离 Assistant 站点显式装配。默认关闭，不提供原件、清单、分页、规则编辑或导出。
+paths:
+  /api/ai/statistics/knowledge-bases/{baseId}/temperature:
+    post:
+      operationId: Statistics.Temperature
+      summary: 统计两个受控目录已授权的合成 CSV 中 E001 严格超过 75℃ 的行数
+      description: |
+        无查询参数或正文。受信宿主按本人和库解析来源，执行 Resolve、Compute、Deliver。
+        新请求重新冻结，固定版本后每页、每版与交付均核对当前授权。
+        仅返回现行完整授权字段，失权、依赖不明或到期不返回计数。
+        直调使用 Assistant 用户令牌。浏览器经同源网关发送并遵守站点 CSRF 规则。
+      security:
+        - assistant: []
+      parameters:
+        - in: path
+          name: baseId
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,128}$' }
+      responses:
+        '200':
+          description: 仅完整且有有效读数的统计提供 overallExceeded。partial 仅含已复核的计数和原因。
+          headers:
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../knowledge/openapi.yaml#/components/schemas/TemperatureStatistics'
+                  - type: object
+                    properties:
+                      reason: { type: string, enum: [incomplete-manifest, missing-input] }
+        '400': { $ref: '#/components/responses/Failure' }
+        '401': { $ref: '#/components/responses/Failure' }
+        '403': { $ref: '#/components/responses/Failure' }
+        '404': { $ref: '#/components/responses/Failure' }
+        '409': { $ref: '#/components/responses/Failure' }
+        '503': { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    assistant: { type: http, scheme: bearer }
+  responses:
+    Failure:
+      description: 400 Request，401 Subject，403 Operation，404 NotFound，409 Conflict（需重新统计），503 Unavailable。
+      headers:
+        Cache-Control: { schema: { type: string, enum: [no-store] } }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Subject, Operation, NotFound, Conflict, Unavailable] }
+              correlationId: { type: string, format: uuid }
