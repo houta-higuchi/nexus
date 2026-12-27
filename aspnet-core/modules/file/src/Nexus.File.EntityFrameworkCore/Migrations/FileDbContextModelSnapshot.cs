@@ -437,6 +437,31 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.ToTable("Files", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("SchemeId");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Scheme")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("ScopeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SchemeDrafts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SchemeDrafts_Revision", "\"Revision\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Nexus.File.Recognition.TagRecognitionProfile", b =>
                 {
                     b.Property<Guid>("Id")

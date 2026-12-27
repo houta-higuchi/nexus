@@ -40,6 +40,11 @@ public class FileDbContext : AbpDbContext<FileDbContext>
         get { return Set<ArchiveRuleDirectory>(); }
     }
 
+    public DbSet<SchemeDraft> SchemeDrafts
+    {
+        get { return Set<SchemeDraft>(); }
+    }
+
     public DbSet<TagRecognitionProfile> TagRecognitionProfiles
     {
         get { return Set<TagRecognitionProfile>(); }
