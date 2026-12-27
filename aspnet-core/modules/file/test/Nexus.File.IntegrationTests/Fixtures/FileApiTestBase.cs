@@ -102,6 +102,8 @@ public abstract class FileApiTestBase : IAsyncLifetime
         return Process.Start(start)!;
     }
 
+    protected virtual Task MigrateAsync() => DbMigrator.Bootstrap.RunAsync(_environment.Settings, "file");
+
     protected virtual Task ConfigureStorageAsync() => Task.CompletedTask;
 
     public virtual async Task InitializeAsync()
@@ -112,7 +114,7 @@ public abstract class FileApiTestBase : IAsyncLifetime
         settings["File:DiskRoot"] = _root.FullName;
         settings["File:AllowAnonymousUpload"] = "true";
         settings["Nacos:Enabled"] = "false";
-        await DbMigrator.Bootstrap.RunAsync(settings, "file");
+        await MigrateAsync();
         await ConfigureStorageAsync();
         settings["Issuer"] = "https://auth.example.test/";
         var api = await StartApiAsync();

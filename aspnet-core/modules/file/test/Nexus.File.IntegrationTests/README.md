@@ -126,3 +126,7 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filt
 在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~Recognition.'`。
 
 [只读归档预演](Archives/ArchiveSimulationTests.cs)在隔离 PostgreSQL 16 验证同码分层、缺值、多分类多值、来源差异、撤权和修订变化。对比数据库内容，检查任务和事件。测试读取器仅获准访问本用例的合成样本。执行 `DOTNET_PROCESSOR_COUNT=1 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveSimulationTests`。
+
+## 存量标签的历史来源
+
+[历史标签来源](Recognition/LegacyTagSourceTests.cs) 使用隔离 PostgreSQL 和 File 宿主，先迁移至 LegacyTagSources 的前一项，准备旧数据后再运行正常 File 迁移。覆盖检索、归档、修订、全量编辑、批量移除、普通标签合并、任务越界保护与本地来源权限。核对宿主未发布远程入口、缺许可时不能撤回、失败后重试仍复核及撤回记录与操作日志一致。专用许可与批量决策仅在测试宿主模拟。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~LegacyTagSourceTests`。

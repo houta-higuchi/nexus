@@ -7,3 +7,5 @@
 [批量任务授权](../../../../../docs/iam/authorization/task-identity.md#file-批量任务)使用独立的用户 HTTP 准入及任务执行器。宿主通过 [IFileBatchGrants](Tasks/IFileBatchGrants.cs) 提供每次执行的明确文件许可。适配器必须按真实用户、操作、目标和请求参数确定实际允许写入的文件 ID，未批准的参数组合返回 null。空集合表示本次没有可操作的文件，不能借用查看授权。
 
 [标签识别定义管理](Recognition/TagProfileAppService.cs)要求受信 File 会话及[独立的本次许可](Recognition/Authorization/ITagProfileAuthorization.cs)。默认无许可，禁止远程调用。未开放部分字段编辑或范围迁移。当前角色、目标标签、操作和整份字段许可均确认后才能返回或保存定义。允许路径仅在隔离测试中装配。
+
+[历史标签来源](Recognition/LegacyTagSourceAppService.cs) 仅允许本地调用。操作员当前 File 会话还须经唯一的[专用授权适配器](Recognition/ILegacyTagSourceGrant.cs)逐次核验文件、版本、标签及子值的来源种类和保护状态。未装配生产适配器。现有文件读取和目录来源查询不会携带标签来源。后台批量移除仅在委派和逐文件范围复核通过时可以撤回，旧任务或未适配的合并不可撤回。见[评审范围](../../../../../docs/file/recognition/changes/0003-legacy-sources.md)。
