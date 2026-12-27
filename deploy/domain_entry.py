@@ -14,13 +14,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Mapping, Optional
 
-from cloud_apps import SITES
+from cloud_apps import APEX, DOMAIN_HOSTS, SITES
 
 LOCK = Path(__file__).with_name("inventory") / "cloud-images.json"
 IMAGE = json.loads(LOCK.read_text())["nginx"].split("/")[-1]
 
-APEX = "nekopang.site"
-HOSTS = (APEX, *(f"{site}.{APEX}" for site in SITES))
+HOSTS = (APEX, *DOMAIN_HOSTS.values())
 
 
 def challenge() -> bytes:
@@ -99,7 +98,7 @@ def render(version: str) -> bytes:
         {_authority(APEX)}
         if ($request_method != GET) {{ return 403; }}
         if ($request_uri !~ "^/([?].*)?$") {{ return 403; }}
-        location = / {{ return 302 https://sso.{APEX}/; }}
+        location = / {{ return 302 https://{DOMAIN_HOSTS['sso']}/; }}
         location / {{ return 403; }}
     }}
 """
@@ -107,8 +106,8 @@ def render(version: str) -> bytes:
         text += f"""
     server {{
         listen 443 ssl;
-        server_name {site}.{APEX};
-        {_authority(site + "." + APEX)}
+        server_name {DOMAIN_HOSTS[site]};
+        {_authority(DOMAIN_HOSTS[site])}
         proxy_ssl_name {backend};
         {_special(site, backend)}
         location ~ ^/({_routes(site)})$ {{ proxy_pass https://{backend}:8443; }}
@@ -227,7 +226,7 @@ class Gate:
                         connection.request("GET", "/", headers={"Host": host})
                         response = connection.getresponse()
                         if host == APEX:
-                            if response.status != 302 or response.getheader("Location") != f"https://sso.{APEX}/":
+                            if response.status != 302 or response.getheader("Location") != f"https://{DOMAIN_HOSTS['sso']}/":
                                 raise ValueError("门户跳转不符")
                         else:
                             digest = hashlib.sha256()

@@ -14,7 +14,9 @@ from cloud_receive import verified_images, verify_staged
 from cloud_data import CERTS, CONFIG, NETWORK, SECRETS, compose, gateway, password, tls
 from cloud_host import ROOT, fixed, require, run
 
+APEX = "nekopang.site"
 SITES = {"sso": "auth-server", "iam": "iam-gateway", "file": "file-gateway"}
+DOMAIN_HOSTS = {site: f"{site}.{APEX}" for site in SITES}
 SITES_DIR = {"iam-gateway": "iam-admin", "file-gateway": "file-admin", "auth-server": "sso"}
 PROJECT = {"auth-server": "Nexus.AuthServer", "iam-api": "Nexus.Iam.HttpApi.Host",
            "file-api": "Nexus.File.HttpApi.Host", "file-worker": "Nexus.File.Worker",
@@ -82,7 +84,7 @@ def connection(app: str, suffix: str) -> str:
 
 def webroot(site: str, mode: str = "private") -> str:
     require(site in SITES and mode in ("private", "domain"))
-    return "https://" + site + (".localhost:18443/" if mode == "private" else ".nekopang.site/")
+    return f"https://{site}.localhost:18443/" if mode == "private" else f"https://{DOMAIN_HOSTS[site]}/"
 
 
 def access_mode(services: dict[str, Any]) -> str:

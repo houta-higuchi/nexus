@@ -3,14 +3,16 @@ from datetime import datetime, timezone
 from ipaddress import IPv4Address, IPv4Network
 from typing import Any, Optional
 
+from cloud_apps import APEX, DOMAIN_HOSTS
+
 
 RECORD_TYPES = ("A", "AAAA", "CNAME")
 CONDITIONS = ("#278", "dnsControl", "icp", "tencentAccess", "recoveryChannel", "authorization")
 PURPOSES = {
-    "nekopang.site": "导航到 SSO",
-    "sso.nekopang.site": "统一登录门户",
-    "iam.nekopang.site": "IAM 管理后台",
-    "file.nekopang.site": "File 管理后台",
+    APEX: "导航到 SSO",
+    DOMAIN_HOSTS["sso"]: "统一登录门户",
+    DOMAIN_HOSTS["iam"]: "IAM 管理后台",
+    DOMAIN_HOSTS["file"]: "File 管理后台",
 }
 
 
@@ -42,7 +44,7 @@ def assess(host: str, observation: dict[str, Any], target: str) -> tuple[str, Op
     if observation.get("otherUse") is True or (not absent and (observation["AAAA"] or observation["CNAME"])):
         return "conflict", observation["A"] == [target], "review"
     if absent or not observation["A"]:
-        return "missing", False, "review" if host == "nekopang.site" else "add-A"
+        return "missing", False, "review" if host == APEX else "add-A"
     if observation["A"] != [target]:
         return "conflict", False, "review"
     return "matched", True, "keep"
