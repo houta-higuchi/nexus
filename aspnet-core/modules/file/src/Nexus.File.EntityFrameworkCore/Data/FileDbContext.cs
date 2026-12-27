@@ -1,3 +1,4 @@
+using Nexus.File.Recognition;
 using Nexus.File.Archives;
 using Nexus.File.Tags;
 using Nexus.File.Directories;
@@ -37,6 +38,11 @@ public class FileDbContext : AbpDbContext<FileDbContext>
     public DbSet<ArchiveRuleDirectory> ArchiveRuleDirectories
     {
         get { return Set<ArchiveRuleDirectory>(); }
+    }
+
+    public DbSet<TagRecognitionProfile> TagRecognitionProfiles
+    {
+        get { return Set<TagRecognitionProfile>(); }
     }
 
     public DbSet<Tag> Tags

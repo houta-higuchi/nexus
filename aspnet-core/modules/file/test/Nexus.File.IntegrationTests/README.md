@@ -118,3 +118,9 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filt
 ## 本人附件与受控统计
 
 在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~AssistantFileTests`。[AssistantFileTests](Assistant/AssistantFileTests.cs) 在真实宿主与隔离 PostgreSQL 迁移后，验证直调拒绝、本人防重、用途撤回、到期、清理与清单冻结。Issuer 和 IAM 使用[公开契约](../../../../../docs/iam/authorization/assistant-scopes.yaml)的 HTTP 测试响应，跨服务验收另计。
+
+## 一级标签识别定义
+
+[存量升级](Recognition/TagProfileMigrationTests.cs)在 PostgreSQL 16 中迁移到 AssistantFiles，写入既有分类，再迁移到 ScopedTagValues 并增加范围值。升级后检查范围值未变且无识别定义。[定义维护](Recognition/TagProfileTests.cs)使用 File 宿主和隔离许可，覆盖改名重开、非法保存输入不改变修订、停用、受限字段、撤权、超时、日志和首次保存及更新的并发冲突。[默认关闭](Recognition/ClosedTagProfileTests.cs)不替换许可提供者，检查仅有 File 会话不能读写且 MVC 未发布管理服务。没有新增 HTTP 路由或真实授权。
+
+在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~Recognition.'`。

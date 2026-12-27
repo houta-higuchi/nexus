@@ -437,6 +437,28 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.ToTable("Files", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.File.Recognition.TagRecognitionProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("TagId");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TagRecognitionProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagRecognitionProfiles_Revision", "\"Revision\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Nexus.File.Storage.StorageInstance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1022,6 +1044,15 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.HasOne("Nexus.File.Files.StoredFile", null)
                         .WithMany()
                         .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.TagRecognitionProfile", b =>
+                {
+                    b.HasOne("Nexus.File.Tags.Tag", null)
+                        .WithOne()
+                        .HasForeignKey("Nexus.File.Recognition.TagRecognitionProfile", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
