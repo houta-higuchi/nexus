@@ -70,6 +70,34 @@ class Entry(unittest.TestCase):
         if docker("inspect", "-f", "{{.State.Status}}", container) != "running":
             print(docker("logs", container))
 
+    @classmethod
+    def backends(cls):
+        directory = cls.root / "upstreams"
+        directory.mkdir()
+        config = "events {} http { access_log off; server { listen 8443 ssl default_server; ssl_reject_handshake on; }"
+        aliases = []
+        for name, site in zip(("auth-server", "iam-gateway", "file-gateway"), ("sso", "iam", "file")):
+            aliases += ["--network-alias", name]
+            issue(directory / name, cls.root / "backend", name)
+            config += f"""
+            server {{
+                listen 8443 ssl;
+                server_name {name} {site}.nekopang.site {site}.localhost;
+                if ($ssl_server_name != "{name}") {{ return 403; }}
+                ssl_certificate /sites/{name}/fullchain.pem;
+                ssl_certificate_key /sites/{name}/privkey.pem;
+                add_header Download '$http_range|$http_if_range';
+                add_header Length $http_content_length;
+                add_header Seen '$http_host|$http_origin|$http_x_forwarded_proto|$http_x_nexus_csrf|$http_x_csrf_token';
+                add_header Address $http_x_forwarded_for;
+                add_header Spoof '$http_forwarded|$http_x_forwarded_host|$http_x_real_ip|$http_x_forwarded_port|$http_x_nexus_subject_proof';
+                default_type text/html;
+                return 200 '{name}';
+            }}
+            """
+        (directory / "nginx.conf").write_text(config + "}")
+        cls.upstreams = cls.start(*aliases, "-v", f"{directory}:/sites:ro", "--entrypoint", "nginx",
+                                    IMAGE, "-c", "/sites/nginx.conf", "-g", "daemon off;")
 
 class Challenge(Entry):
     def test_challenge_only(self):
@@ -260,34 +288,6 @@ class Domains(Entry):
                            (NAMES[2], "/api/iam/users"), (NAMES[3], "/api/file/files")):
             self.assertEqual(200, request(host, path, context=self.context)[0])
 
-    @classmethod
-    def backends(cls):
-        directory = cls.root / "upstreams"
-        directory.mkdir()
-        config = "events {} http { access_log off; server { listen 8443 ssl default_server; ssl_reject_handshake on; }"
-        aliases = []
-        for name, site in zip(("auth-server", "iam-gateway", "file-gateway"), ("sso", "iam", "file")):
-            aliases += ["--network-alias", name]
-            issue(directory / name, cls.root / "backend", name)
-            config += f"""
-            server {{
-                listen 8443 ssl;
-                server_name {name} {site}.nekopang.site {site}.localhost;
-                if ($ssl_server_name != "{name}") {{ return 403; }}
-                ssl_certificate /sites/{name}/fullchain.pem;
-                ssl_certificate_key /sites/{name}/privkey.pem;
-                add_header Download '$http_range|$http_if_range';
-                add_header Length $http_content_length;
-                add_header Seen '$http_host|$http_origin|$http_x_forwarded_proto|$http_x_nexus_csrf|$http_x_csrf_token';
-                add_header Address $http_x_forwarded_for;
-                add_header Spoof '$http_forwarded|$http_x_forwarded_host|$http_x_real_ip|$http_x_forwarded_port|$http_x_nexus_subject_proof';
-                default_type text/html;
-                return 200 '{name}';
-            }}
-            """
-        (directory / "nginx.conf").write_text(config + "}")
-        cls.upstreams = cls.start(*aliases, "-v", f"{directory}:/sites:ro", "--entrypoint", "nginx",
-                                    IMAGE, "-c", "/sites/nginx.conf", "-g", "daemon off;")
 
 def request(host, path="/", method="GET", *, port=443, context=None, sni=None, headers=None, body=None):
     for attempt in range(30):

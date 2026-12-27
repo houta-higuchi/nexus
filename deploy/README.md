@@ -193,7 +193,7 @@ PLAYWRIGHT_SKIP_BROWSER_GC=1 node node_modules/playwright-core/cli.js install fi
 - `challenge()` 返回 HTTP-01 阶段的 Nginx 配置。将验证文件放在 `root/entry/webroot/.well-known/acme-challenge/`。登记的四个域名仅可用 GET 读取验证文件。
 - `render(version)` 返回 HTTPS 阶段配置。将结果写为 `root/entry/<version>/nginx.conf`，同级准备测试站点链 `fullchain.pem`、私钥 `privkey.pem`（0600）和内部 CA `upstream-ca.pem`。版本仅用英数字、下划线和连字符，保留 current、webroot。目录限维护者写入，每版独立，发布后保持只读。
 - `root/entry/current` 为指向已验证版本名的相对符号链接。B 将整个 entry 目录只读挂载到 `/entry`，使用 [锁定镜像](inventory/cloud-images.json)同摘要的 `domain_entry.IMAGE`，以 `nginx -c /entry/current/nginx.conf -g 'daemon off;'` 运行。仅映射回环。隔离网络内三站域名指向入口，固定上游为 `auth-server`、`iam-gateway`、`file-gateway` 的 HTTPS 8443，证书名称与别名相同。入口只记录回访的站点、方法、固定路径和状态。
-- `Gate(root, network, edge, trust, port=443)` 接受临时根目录、隔离网络、入口容器标识、独立测试 CA 文件和 HTTPS 回环端口。先准备 state 目录。`check(version)` 对照固定站点、镜像和 Nginx 配置，启动临时回环入口验证证书与三站响应，返回叶证书 DER。`activate(version)` 与部署共用 `state/deployment.lock`，独占期间校验、原子切换链接、平滑重载并复核。候选失败保持原版，切换后复核失败尝试恢复旧链接并重载，调用方须处理异常并核实恢复结果。
+- `Gate(root, network, edge, trust, port=443)` 接受临时根目录、隔离网络、入口容器标识、独立测试 CA 文件和 HTTPS 回环端口。先准备 state 目录。`check(version)` 对照固定站点、镜像和 Nginx 配置，启动临时回环入口验证证书与三站响应，返回叶证书 DER。`activate(version)` 与部署共用 `state/deployment.lock`，独占期间校验、原子切换链接、平滑重载并复核。候选失败复核原版，切换后复核失败恢复旧链接并尝试重载。无法验证旧版时停止隔离入口，调用方须处理异常并核实恢复结果。
 
 [专项验证](tests/domain_entry_integration.py)需要本机 Docker、OpenSSL 3、SSH、Node.js 24、按应用锁文件安装的 IAM Admin 依赖及 macOS Firefox 1495。确保本机回环 443、18443 空闲。首次准备 Ubuntu 测试镜像时在既有[SSH 夹具](tests/Dockerfile.preflight)中补装 OpenBSD netcat。仓库根目录执行下列命令。测试只在新建浏览器配置中导入临时 CA，不改系统解析和信任。
 
@@ -218,6 +218,22 @@ python3 -B -m unittest discover -s deploy/tests
 ```
 
 [专项](tests/domain_release_integration.py)只在临时目录、随机回环端口和独立 Compose 网络运行。七个样本容器复用已锁定镜像，使用一次性提交标识、标签、签名和测试 CA。HTTPS 样本提供发现文档、静态首页和内部 API 响应。在 Docker Desktop 上仅将传输地址映射至测试监听器。输出中的 ISOLATED ONLY 表示未触发托管发布。验收范围见[检查记录](../docs/platform/cicd/changes/0039-domain-release.md)。
+
+## 四域名隔离续签
+
+[续签演练](tests/domain_renew_integration.py)复用[四域名隔离入口](#四域名隔离入口)的目标镜像、三站 HTTPS 上游样本、OpenSSL 和 Firefox 环境。无需 SSH 测试镜像，另需下列两个固定摘要的测试镜像。Pebble 和 Certbot 只接入临时 Docker 内部网络，四个名称均为该网络内的入口别名，HTTP-01 访问容器内端口 80。宿主 HTTPS 随机绑定回环端口。测试不会查询公网 DNS、修改系统信任或启用线上续签。
+
+```sh
+docker pull ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+docker pull certbot/certbot@sha256:9626d72120577cf72da4fc7948806e9993598981720a4cbe04340a502468d67b
+python3 -B deploy/tests/domain_renew_integration.py -v
+```
+
+[续签任务](domain_renew.py)在隔离入口已就绪后运行。维护者在入口以外保管 Certbot 的账户、续签配置、站点证书和日志。隔离客户端把专属目录 `home` 映射到 `/etc/letsencrypt`，仅与入口共享 `entry/webroot`。入口不能挂载 `home`、客户端日志或 Docker 控制套接字。
+
+- 受信任务以 `renew(gate, lambda: certbot(home, command))` 执行，`command` 是维护者固定的 Certbot renew 参数列表，仅指向隔离签发端和 `nekopang.site` 这一证书。不可接收浏览器、发布制品或远程命令提供的参数。演练在隔离环境强制续签，未安装线上定时器。
+- 签发前独占 `state/deployment.lock`，与入口和 staging 发布共用。抢锁失败不启动签发，等待下一次执行。部署钩子把新链和密钥交给 `home/deployed`，任务复核与 `live` 一致，再装入独立的 0700 版本目录。私钥权限为 0600，入口只读。交付与现行链和密钥完全相同时只复核现行入口。切换校验以独立 CA 为准，四个名称必须与登记清单完全一致。复检使用新的 TLS 连接，逐站比对完整叶证书 DER、根域跳转和三站响应。
+- 维护者在任务标准错误或 Python 的 `domain-renew` 错误日志查看站点、失败阶段及恢复状态。按 `baseline`、`issue`、`candidate`、`reload`、`probe` 分别核对原版、签发交付、候选、重载或实际 HTTPS。错误不会附带 Certbot 输出。仅复检旧版成功才报告保留或恢复。无法确认有效版本时停止该隔离入口，`closed` 表示已确认停止，`close-unconfirmed` 需立即检查容器和监听端口。修复后再用已验证版本恢复，不用无效版本强行开放。
 
 ## 正式域名隔离登录
 

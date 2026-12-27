@@ -23,6 +23,8 @@ GitHub 环境 `staging` 仅允许同名分支。环境密钥 `NEXUS_HOST`、`NEX
 
 [双模式发布检查](../../../deploy/README.md#双模式发布检查)按生效的服务地址核对发现文档与三站首页，失败恢复时重新读取恢复后的配置。每次确认须核对目标提交对应的签名清单、运行镜像及站点制品。状态查询有冲突、回执缺失或版本检查未执行时不登记成功。现行服务器接收程序按安装版本固定，[本地验证](changes/0039-domain-release.md)不代表已更新该程序或已切换域名。
 
+[四域名隔离续签](../../../deploy/README.md#四域名隔离续签)使用独立的 Pebble 测试签发端、Certbot 和临时入口验证换证及失败保护。演练与现行 staging、私有三站和公网 DNS 隔离。见[续签记录](changes/0038-domain-renew.md)。正式签发、定时器及实际换证仍由 #279 另行实施。
+
 [三站隔离登录专项](../../../deploy/README.md#正式域名隔离登录)使用正式主机名和真实 WebGateway、AuthServer、IAM 与 File 宿主。[验证记录](changes/0036-domain-sso.md)列出回访、会话与拒绝检查。当前源码中的 IAM 管理代理还要求独立的 `IAM__GatewayCredential` 及目标侧 `Authorization__Gateway__Sha256`。现有私有装配未提供这对配置，隔离环境临时生成，线上状态待单独核对。不得以关闭来源检查处理缺项。
 
 ## 首次安装与初始化

@@ -10,6 +10,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable, Optional
 
 from cloud_apps import SITES
 
@@ -208,6 +209,9 @@ class Gate:
                         connection.sock = context.wrap_socket(sock, server_hostname=host)
                         if connection.sock.getpeercert(binary_form=True) != cert:
                             raise ConnectionError("尚未取得候选证书")
+                        names = (connection.sock.getpeercert() or {}).get("subjectAltName", ())
+                        if set(names) != {("DNS", name) for name in HOSTS}:
+                            raise ValueError("证书名称清单不符")
                         connection.request("GET", "/", headers={"Host": host})
                         response = connection.getresponse()
                         if host == APEX:
@@ -226,17 +230,59 @@ class Gate:
                     connection.close()
 
     def activate(self, version: str) -> None:
+        self.update(lambda: version)
+
+    def update(self, prepare: Callable[[], Optional[str]]) -> None:
         with (self.root / "state/deployment.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            previous = os.readlink(self.root / "entry/current")
-            render(previous)
-            cert = self.check(version)
+            stage = "baseline"
+            previous = None
             try:
+                current = os.readlink(self.root / "entry/current")
+                render(current)
+                previous = current
+                stage = "issue"
+                version = prepare()
+                if version is None:
+                    self._verify_active(previous)
+                    return
+                stage = "candidate"
+                cert = self.check(version)
+                stage = "reload"
                 self._switch(version)
+                stage = "probe"
                 self.probe(cert, self.port)
             except Exception:
-                self._switch(previous)
-                raise
+                recovery = self._recover(previous, stage)
+                raise ValueError(f"stage={stage} recovery={recovery}") from None
+
+    def _recover(self, previous: Optional[str], stage: str) -> str:
+        try:
+            if previous is None:
+                raise ValueError("没有基线")
+            if stage in ("reload", "probe"):
+                try:
+                    self._switch(previous)
+                except Exception:
+                    # If signalling failed, the old workers may still be serving.
+                    if os.readlink(self.root / "entry/current") != previous:
+                        raise
+            self._verify_active(previous)
+            return "restored" if stage == "probe" else "retained"
+        except Exception:
+            try:
+                _docker("stop", self.edge)
+                if _docker("inspect", "-f", "{{.State.Running}}", self.edge) == "false":
+                    return "closed"
+            except Exception:
+                pass
+            return "close-unconfirmed"
+
+    def _verify_active(self, version: str) -> None:
+        current = self.root / "entry" / version / "fullchain.pem"
+        leaf = subprocess.check_output(["openssl", "x509", "-in", current, "-outform", "DER"],
+                                       stderr=subprocess.DEVNULL)
+        self.probe(leaf, self.port)
 
     def _switch(self, version: str) -> None:
         link = self.root / "entry/.next"
