@@ -1,7 +1,7 @@
 import type { TaskRecord } from './iam.js';
 import { id, proof, type Version } from './validation.js';
 
-export { machineToken, delegatedRead, taskSubmitter, taskExecutor, type TaskRecord } from './iam.js';
+export { decodeFileJson, json as readFileJson, iamDenial, machineToken, delegatedRead, taskSubmitter, taskExecutor, type TaskRecord } from './iam.js';
 
 export type { Version } from './validation.js';
 export type Delegation = Readonly<{ actor: string; proof: string }>;

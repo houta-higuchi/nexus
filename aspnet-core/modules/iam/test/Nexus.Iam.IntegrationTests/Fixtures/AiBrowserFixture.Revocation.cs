@@ -83,15 +83,23 @@ internal sealed partial class AiBrowserFixture
     public Task VerifyWorkerCheckAsync(CapturedLogs log, JsonElement task, bool allowed) =>
         VerifyWorkerCallAsync(log, task, "FileRead.Check", allowed ? 204 : 404);
 
-    public Task VerifyWorkerContentAsync(CapturedLogs log, JsonElement task) =>
-        VerifyWorkerCallAsync(log, task, "FileRead.Content", 200);
+    public Task VerifyWorkerContentAsync(CapturedLogs log, JsonElement task, int count = 1) =>
+        VerifyWorkerCallAsync(log, task, "FileRead.Content", 200, count);
 
-    private async Task VerifyWorkerCallAsync(CapturedLogs log, JsonElement task, string operation, int status)
+    private async Task VerifyWorkerCallAsync(CapturedLogs log, JsonElement task, string operation, int status, int count = 1)
     {
         var content = operation == "FileRead.Content";
         var calls = WorkerCalls.Where(row => row.GetProperty("taskId").GetGuid() == task.GetProperty("taskId").GetGuid());
-        var call = content ? Assert.Single(calls, row =>
-            row.GetProperty("path").GetString()!.EndsWith("/qa/content", StringComparison.Ordinal)) : calls.Last();
+        var matching = content ? calls.Where(row =>
+            row.GetProperty("path").GetString()!.EndsWith("/qa/content", StringComparison.Ordinal)).ToArray() : [calls.Last()];
+        Assert.Equal(count, matching.Length);
+        Assert.Equal(count, matching.Select(row => row.GetProperty("callId").GetGuid()).Distinct().Count());
+        foreach (var call in matching)
+            await VerifyWorkerAuditAsync(log, operation, status, content, call);
+    }
+
+    private async Task VerifyWorkerAuditAsync(CapturedLogs log, string operation, int status, bool content, JsonElement call)
+    {
         Assert.EndsWith(content ? "/qa/content" : "/qa/check", call.GetProperty("path").GetString());
         Assert.Equal(content ? "GET" : "POST", call.GetProperty("method").GetString());
         Assert.Equal(status, call.GetProperty("status").GetInt32());

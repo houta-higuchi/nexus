@@ -14,9 +14,11 @@ export function parseText(file: TextFile, text: string, markdown = false) {
   if (!text || Buffer.byteLength(text) > 1_048_576 || text.includes('\0')) {
     throw new Error('文本不可用或超出限制');
   }
-  const parser = markdown ? 'markdown-lines-v1' : 'text-lines-v1';
+  const parser = markdown ? 'markdown-lines-v2' : 'text-lines-v1';
   const parseId = createHash('sha256').update(parser).update(text).digest('hex');
-  const lines = Object.freeze(text.split(/\r\n?|\n/));
+  const raw = text.split(/\r\n?|\n/);
+  const classify = markdownClassifier();
+  const lines = Object.freeze(markdown ? raw.map(value => classify(value).kind === 'hidden' ? '' : value) : raw);
   return Object.freeze({ ...file, parseId, parser, lines });
 }
 
@@ -27,7 +29,7 @@ export function selectedLines(document: ReturnType<typeof parseText>) {
   const headings = new Map<number, number>();
   let heading = 0;
   let size = 0;
-  const lines = file.parser !== 'markdown-lines-v1' ? raw : raw.map((value, index) => {
+  const lines = file.parser !== 'markdown-lines-v2' ? raw : raw.map((value, index) => {
     const { kind } = classify(value);
     if (kind === 'heading') {
       heading = index + 1;
@@ -59,7 +61,7 @@ export const sampleManual = parseText(
 );
 
 export const textParser = {
-  revision: 'text-lines-v1',
+  revision: 'text-lines-v1+markdown-lines-v2',
   parse({ fileId, versionId, title, type, bytes }: FileInput) {
     if (type !== 'text/plain' && type !== 'text/markdown' || !(bytes instanceof Uint8Array) || bytes.length > 1_048_576) {
       throw new Error('文本格式或大小不符合要求');

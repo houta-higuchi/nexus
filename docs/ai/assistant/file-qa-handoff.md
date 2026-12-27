@@ -1,6 +1,6 @@
 # 指定文件问答跨模块实施交接
 
-**[真实 T10 与 R0](changes/0094-revocation-t10.md)和[正式 T16 与 R4](changes/0095-milestone-t16.md)已通过隔离联调。** [决策 Q220～Q245](requirements.md)对应访谈 Q1～Q26。[联合契约](changes/0073-file-qa-approval.md)已获隔离实施批准。仅验证指定版本与获准用途，未接入企业资料或生产环境。
+**[真实 T10 与 R0](changes/0094-revocation-t10.md)和[在途解析中断后的 T16 主场景](changes/0098-review-fixes.md)已通过隔离联调。** [原 T16 与 R4](changes/0095-milestone-t16.md)中的重启发生在首次领取前。 [决策 Q220～Q245](requirements.md)对应访谈 Q1～Q26。[联合契约](changes/0073-file-qa-approval.md)已获隔离实施批准。仅验证指定版本与获准用途，未接入企业资料或生产环境。
 
 ## 基线与证据
 

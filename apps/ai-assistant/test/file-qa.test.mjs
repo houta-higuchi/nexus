@@ -428,3 +428,36 @@ test('仅授权立即补充时可更正等待中的问题，断线重试提交�
   assert.ok(requestId);
   assert.deepEqual(attempts, Array(2).fill({ requestId, text: '更正为 E002', action: 'steer' }));
 });
+
+test('双等待任务回到较早分支后只轮询、补充和停止该分支', async t => {
+  const first = { ...answer, text, scope, state: 'WaitingForTask', stage: 'parse', sequence: '1', segments: [] };
+  const second = { ...first, runId: crypto.randomUUID(), inputMessageId: crypto.randomUUID(), text: 'E002 上限' };
+  const view = { actions: 'FileQa.Tasks,FileQa.Cancel,FileQa.Steer', turns: [first, second],
+    tasks: [first, second].map(turn => ({ ...turn, conversationId, unread: false, retryable: false })) };
+  const page = await open(t, view);
+  await page.route('**/api/ai/file-qa/runs/*', route => route.fulfill({ json: first }));
+  await page.route('**/api/ai/file-qa/runs/*/commands', route =>
+    route.fulfill({ status: 202, json: { commandId: crypto.randomUUID() } }));
+  await page.getByRole('button', { name: /我的任务/ }).click();
+  await page.getByRole('dialog').getByText('返回会话').first().click();
+  await page.locator('.question', { hasText: text }).waitFor();
+  const poll = await page.waitForRequest('**/api/ai/file-qa/runs/*');
+  assert.equal(new URL(poll.url()).pathname, run);
+  await page.getByLabel('输入问题').fill('仅列出条款');
+  for (const name of ['立即补充', '停止任务']) {
+    const [command] = await Promise.all([page.waitForRequest('**/api/ai/file-qa/runs/*/commands'),
+      page.getByRole('button', { name }).click()]);
+    assert.equal(new URL(command.url()).pathname, run + '/commands');
+  }
+});
+
+test('另询最新在事件首帧前换版时提示重查', async t => {
+  const page = await open(t, { actions: 'FileQa.Latest,FileQa.Ask' });
+  await page.route('**' + conversation + '/messages', route => route.fulfill({ status: 202, json: answer }));
+  await page.route('**' + run + '/events', route =>
+    route.fulfill({ status: 409, json: { code: 'Recheck', correlationId: 'test' } }));
+  await page.getByLabel('输入问题').fill(text);
+  await page.getByLabel('发送').click();
+  assert.match(await page.getByRole('alert').innerText(), /请重新查询/);
+  assert.doesNotMatch(await page.locator('body').innerText(), /重新选择|75℃/);
+});

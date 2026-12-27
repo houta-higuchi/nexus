@@ -1,3 +1,4 @@
+import type { Version } from './file-selection.js';
 import { isDeepStrictEqual } from 'node:util';
 import { EvidenceBook, type VerifiedClaim } from './evidence.js';
 
@@ -52,7 +53,6 @@ export function verifyFileAnswer(book: EvidenceBook, draft: string, selection?: 
   return { segments, sources: book.save(ids) };
 }
 
-type Version = { fileId: string; versionId: string };
 export type FileQuestion = {
   requestId: string; intent: 'ask'; text: string;
   parentMessageId?: string; editMessageId?: string;
@@ -114,4 +114,42 @@ export function deriveFileQuestion(value: unknown, view: CompletedView): Derived
   const question = { requestId: data.requestId, text, scope, ...parentMessageId && { parentMessageId } };
   if (!acceptsFileQuestion({ ...question, intent: 'ask' }, view)) return null;
   return { ...question, intent: data.intent, derivedFrom: runId, inputMessageId: original.inputMessageId };
+}
+
+export class InvalidFileQuestion extends Error {}
+export class NotReady extends Error {}
+export class Reanalyze extends Error {}
+
+type Question = FileQuestion | DerivedQuestion;
+type Answer = ReturnType<typeof verifyFileAnswer>;
+type Receipt = Promise<{ runId: string; inputMessageId: string } | null>;
+
+export async function submitFileQuestion(body: unknown, view: CompletedView, ports: {
+  check(files: Version[]): Promise<unknown>;
+  ready(files: Version[]): Promise<boolean>;
+  supported(): boolean;
+  wait?: (question: Question) => Receipt;
+  original(run: string): Promise<{ snapshot: { runId: string; state: string; outputMessageId?: string; segments: Answer['segments'] };
+    items: Version[]; sources: Answer['sources'] } | undefined>;
+  answer(question: Question, original?: () => Promise<OriginalFileAnswer>): Receipt;
+}) {
+  const question = acceptsFileQuestion(body, view) ? body : deriveFileQuestion(body, view);
+  if (!question) throw new InvalidFileQuestion();
+  const { files } = question.scope;
+  await ports.check(files);
+  if (question.intent === 'regenerate') {
+    const { derivedFrom } = question;
+    return ports.answer(question, async () => {
+      const prior = await ports.original(derivedFrom);
+      if (!prior || prior.snapshot.runId !== derivedFrom || prior.snapshot.state !== 'Completed' ||
+          prior.snapshot.outputMessageId !== (body as { parentMessageId: string }).parentMessageId ||
+          !isDeepStrictEqual(prior.items, files)) throw new Reanalyze();
+      return { runId: derivedFrom, segments: prior.snapshot.segments, sources: prior.sources };
+    });
+  }
+  if (ports.wait && !await ports.ready(files)) {
+    if (!ports.supported()) throw new NotReady();
+    return ports.wait(question);
+  }
+  return ports.answer(question);
 }

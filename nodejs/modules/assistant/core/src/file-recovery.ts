@@ -1,20 +1,20 @@
+import { claimFileRun, expireOnline } from './file-run.js';
 import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
-import type { FileQuestion, verifyFileAnswer } from './file-answer.js';
+import type { DerivedQuestion, FileQuestion, verifyFileAnswer } from './file-answer.js';
 import { revisedQuestion } from './run.js';
-import { fileUuid } from './file-launch.js';
+import { fileUuid, type Version } from './file-selection.js';
 
 type Realm = { tenant: string; assistantId: string };
 type Relation = { actor: string; taskId: string; proof: string };
 
-type Version = FileQuestion['scope']['files'][number];
 type FileCall = Relation & { requireCurrent: boolean; callId: string; selection: Version[] };
 type Result = ReturnType<typeof verifyFileAnswer> | 'processing' | 'unsupported' | 'revoked' | 'unavailable' | null;
 type Worker = {
   clientId: string; targetRevision: string;
   admit(task: Relation, signal: AbortSignal): Promise<Omit<Relation, 'proof'> | null>;
   execute(context: Relation & {
-    question: FileQuestion; runId: string; signal: AbortSignal;
+    question: FileQuestion | DerivedQuestion; runId: string; signal: AbortSignal;
     reserveModel(): Promise<void>;
     active(): Promise<void>;
     call<T>(op: 'Content' | 'Check' | 'Metadata', item: Version, send: (call: FileCall) => Promise<T>): Promise<T>;
@@ -23,26 +23,16 @@ type Worker = {
 
 export function fileRecovery(sql: postgres.Sql) {
   async function wait({ tenant, assistantId }: Realm, actor: string, conversation: string,
-    question: FileQuestion, accept: (taskId: string) => Promise<Relation | null>) {
-    const runId = randomUUID(), inputMessageId = randomUUID(), taskId = randomUUID();
+    question: FileQuestion | DerivedQuestion, accept: (taskId: string) => Promise<Relation | null>) {
+    const taskId = randomUUID();
+    if (question.intent === 'regenerate') return null;
     const task = await accept(taskId);
     if (task?.actor !== actor || task.taskId !== taskId || !task.proof) return null;
-    const snapshot = { runId, inputMessageId, state: 'WaitingForTask', sequence: '1', segments: [] as string[], stage: 'parse' };
     const selection = question.scope.files;
     return sql.begin(async tx => {
-      const claim = await tx`INSERT INTO assistant.file_runs (conversation,run,request,input,question,snapshot,sources)
-        SELECT conversation,${runId},${question.requestId},${inputMessageId},${tx.json(question)},${tx.json(snapshot)},'[]'
-        FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor} AND conversation=${conversation}
-          AND assistant=${assistantId} AND NOT deleted AND items=${tx.json(selection)} FOR SHARE
-        ON CONFLICT (conversation,request) DO NOTHING`;
-      if (!claim.count) {
-        const [old] = await tx<{runId: string; inputMessageId: string}[]>`
-          SELECT run AS "runId", input AS "inputMessageId" FROM assistant.file_runs r
-          JOIN assistant.file_launches l USING(conversation) WHERE conversation=${conversation}
-          AND l.tenant=${tenant} AND l.actor=${actor} AND l.assistant=${assistantId} AND NOT l.deleted
-          AND r.request=${question.requestId} AND r.question=${tx.json(question)} AND r.snapshot IS NOT NULL`;
-        return old ?? null;
-      }
+      const claim = await claimFileRun(tx, { tenant, assistantId }, actor, conversation, question, new Date(), true);
+      if (!claim.created) return claim.receipt;
+      const { runId, inputMessageId } = claim.receipt;
       await tx`INSERT INTO assistant.file_jobs(id,actor,proof,run_id,selection,answer)
         VALUES(${taskId},${actor},${task.proof},${runId},${tx.json(selection)},true)`;
       return { runId, inputMessageId };
@@ -50,6 +40,7 @@ export function fileRecovery(sql: postgres.Sql) {
   }
 
   async function pendingAnswers({ tenant, assistantId }: Realm) {
+    await expireOnline(sql, { tenant, assistantId }, new Date());
     return sql<{ taskId: string }[]>`SELECT id AS "taskId" FROM assistant.file_jobs j
       JOIN assistant.file_runs r ON j.run_id=r.run JOIN assistant.file_launches l USING(conversation)
       WHERE j.answer AND NOT cancelled AND results IS NULL AND (lease IS NULL OR j.expires <= now())
@@ -146,7 +137,7 @@ export function fileRecovery(sql: postgres.Sql) {
         result = 'unavailable';
         if (!row.model_sent) {
           await active();
-          const [run] = await sql<{ question: FileQuestion; effective_text: string | null }[]>`
+          const [run] = await sql<{ question: FileQuestion | DerivedQuestion; effective_text: string | null }[]>`
             SELECT question,effective_text FROM assistant.file_runs WHERE run=${runId}`;
           if (!run) return false;
           if (run.effective_text) run.question.text = run.effective_text;

@@ -115,12 +115,13 @@ export function pagePreview(document: Pages, page: number) {
 export function findPageLimit(document: Pages, question: string) {
   const requested = alarmCode(question);
   if (!requested) return;
-  // 图纸与接线问题即使提到上限，也不能用无关的阈值代答。
-  if (document.kind === 'page' && /图纸|接线|照片|图片|图中|扫描页/.test(question)) return;
-  // 只有覆盖不完整的 PDF 需要限定为能独立核验的文字阈值问题。
-  if (pdfCoverage(document) &&
-      !/^(?:请问)?(?:最新)?E\d{3}(?:的?(?:温度)?(?:上限|阈值|限值)(?:是|为)?(?:多少(?:度)?|什么)?)?[?？。]?$/i
-        .test(question.replace(/\s/g, ''))) return;
+  // 只有独立文字温度条款可供核验。型号、其他指标和图示信息均不可由编号代替。
+  if (document.kind === 'page') {
+    const identifiers = question.toUpperCase().match(/[A-Z0-9_-]+/g);
+    if (identifiers?.length !== 1 || identifiers[0] !== requested) return;
+    const rest = question.replace(/E\d{3}|请问|请|核实|核对|查询|手册中|手册|最新|报警|的|温度|上限|阈值|限值|是|为|多少度?|什么|简短回答|仅列出条款|[\s,，?？。！!]/gi, '');
+    if (rest) return;
+  }
   const { pages, kind, ...file } = document;
   const matches = pages.flatMap(({ blocks, coverage }, index) => blocks.flatMap(({ method, text, rect }, i) => {
     if (method === 'text') {

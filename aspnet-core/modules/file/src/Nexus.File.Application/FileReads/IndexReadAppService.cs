@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using Volo.Abp.Content;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -32,17 +33,17 @@ public class IndexReadAppService : ApplicationService, IIndexReadAppService
     {
         var decision = request.Require(file, version, operation);
         var subject = decision.GetProperty("subject");
-        foreach (var row in subject.GetProperty("assignments").EnumerateArray())
+        var roles = subject.GetProperty("assignments").EnumerateArray()
+            .Select(row => (row.GetProperty("roleId").GetGuid(), (Guid?)null));
+        var matches = await grants.MatchAsync(file, version, roles, "index", "index", ct);
+        if (matches.Count != 0)
         {
-            var matches = await grants.MatchAsync(file, version, row.GetProperty("roleId").GetGuid(), null,
-                "index", "index", ct);
-            if (matches.Count == 0) continue;
             log.LogInformation("Index grant {Actor} {Operation} {FileId} {VersionId} {GrantId} {DecisionId}",
                 subject.GetProperty("subjectId").GetGuid(), operation, file, version, matches[0].Id,
                 decision.GetProperty("decisionId").GetString());
             return;
         }
-        throw new VersionGrantFailure(404);
+        throw new VersionGrantFailure(VersionGrantErrorCodes.Hidden);
     }
 
     public virtual async Task<IRemoteStreamContent> ContentAsync(Guid fileId, Guid versionId, CancellationToken ct)

@@ -162,9 +162,8 @@ public sealed class IndexReadFilter : IAsyncResourceFilter, IAsyncActionFilter, 
             executed.ExceptionHandled = true;
             executed.Result = new StatusCodeResult(executed.Exception switch
             {
-                VersionGrantFailure { Status: 409 } => 409,
-                VersionGrantFailure { Status: 400 } => 400,
-                VersionGrantFailure { Status: 404 } or BusinessException { Code: UploadErrorCodes.FileMissing } => 404,
+                VersionGrantFailure denied => VersionGrantStatus.Map(denied.Code),
+                BusinessException { Code: UploadErrorCodes.FileMissing } => 404,
                 _ => 503
             });
         }

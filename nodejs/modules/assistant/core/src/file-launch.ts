@@ -1,3 +1,5 @@
+import { claimFileRun, expireOnline } from './file-run.js';
+import { fileUuid, validSelection, type Version } from './file-selection.js';
 import { randomUUID } from 'node:crypto';
 import { disclosureLedger, fileExcerpts, migrateDisclosures } from './disclosure.js';
 import { summarizeTurns } from './library.js';
@@ -12,23 +14,14 @@ type Snapshot = {
 type Turn = Snapshot & Pick<FileQuestion, 'text' | 'scope' | 'parentMessageId'>;
 
 
-type Version = { fileId: string; versionId: string };
 type Launch = { requestId: string; assistantId: string; items: Version[] };
 type Metadata = (item: Version) => Promise<Version & { fileName: string; version: number; type: string } | null>;
 type Row = { latest: boolean; items: Version[]; conversation: string | null; temporary: boolean | null; expires: Date };
 
-export function fileUuid(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)
-    && value !== '00000000-0000-0000-0000-000000000000';
-}
-
 export function isFileLaunch(body: unknown): body is Launch {
   const data = body as Launch;
   return Boolean(data && Object.keys(data).length === 3 && fileUuid(data.requestId) &&
-    typeof data.assistantId === 'string' && data.assistantId.trim() && Array.isArray(data.items) &&
-    data.items.length >= 1 && data.items.length <= 10 &&
-    data.items.every(x => x && Object.keys(x).length === 2 && fileUuid(x.fileId) && fileUuid(x.versionId)) &&
-    new Set(data.items.map(x => x.fileId + '/' + x.versionId)).size === data.items.length);
+    typeof data.assistantId === 'string' && data.assistantId.trim() && validSelection(data.items));
 }
 
 // One restricted binding is also the empty conversation. Personal routes never query this table.
@@ -59,6 +52,9 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
       await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS updated_at timestamptz`;
       await tx`ALTER TABLE assistant.file_runs ALTER COLUMN updated_at SET DEFAULT now()`;
       await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS effective_text text`;
+      await tx`ALTER TABLE assistant.file_runs ADD COLUMN IF NOT EXISTS deadline timestamptz,
+        ADD COLUMN IF NOT EXISTS model_sent boolean`;
+      await tx`CREATE INDEX IF NOT EXISTS file_runs_unfinished ON assistant.file_runs(deadline) WHERE snapshot IS NULL`;
       await migrateDisclosures(tx);
       await tx`REVOKE ALL ON assistant.file_launches, assistant.file_runs FROM PUBLIC`;
     });
@@ -127,6 +123,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
     latest?: (undelivered: string[]) => void) {
     const row = await load(actor, conversationId, false, metadata);
     if (!row) return null;
+    await expireOnline(sql, config, new Date(clock()), actor, conversationId);
     const turns = await sql<(Turn & { delivered?: boolean })[]>`
       SELECT delivered,snapshot->>'runId' AS "runId", snapshot->>'inputMessageId' AS "inputMessageId",
         snapshot->>'outputMessageId' AS "outputMessageId", snapshot->>'state' AS state,
@@ -175,31 +172,31 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
 
   // Claim before model output, with no open transaction while invoking a remote dependency.
   async function answer(actor: string, conversation: string, question: FileQuestion | DerivedQuestion,
-    execute: (runId: string) => Promise<Answer>) {
-    const runId = randomUUID();
-    const inputMessageId = question.intent === 'ask' ? randomUUID() : question.inputMessageId;
-    const claim = await sql`INSERT INTO assistant.file_runs (conversation,run,request,input,question)
-      SELECT conversation,${runId},${question.requestId},${inputMessageId},${sql.json(question)}
-      FROM assistant.file_launches WHERE tenant=${tenant} AND actor=${actor} AND conversation=${conversation}
-        AND assistant=${assistantId} AND NOT deleted AND items=${sql.json(question.scope.files)} FOR SHARE
-      ON CONFLICT (conversation,request) DO NOTHING`;
-    if (!claim.count) {
-      const [old] = await sql<{runId: string; inputMessageId: string}[]>`
-        SELECT run AS "runId", input AS "inputMessageId" FROM assistant.file_runs r
-        JOIN assistant.file_launches l USING(conversation) WHERE conversation=${conversation}
-        AND l.tenant=${tenant} AND l.actor=${actor} AND l.assistant=${assistantId} AND NOT l.deleted
-        AND r.request=${question.requestId} AND r.question=${sql.json(question)} AND r.snapshot IS NOT NULL`;
-      return old ?? null;
+    execute: (runId: string, reserve: () => Promise<void>) => Promise<Answer>) {
+    const claim = await sql.begin(tx => claimFileRun(tx, config, actor, conversation, question, new Date(clock()), false));
+    if (!claim.created) return claim.receipt;
+    const { runId, inputMessageId } = claim.receipt;
+    async function reserve() {
+      const marked = await sql`UPDATE assistant.file_runs SET model_sent=true WHERE run=${runId}
+        AND NOT model_sent AND snapshot IS NULL AND deadline>${new Date(clock())}`;
+      if (!marked.count) throw Error('执行已结束或已外发');
     }
     try {
-      const { segments, sources } = await execute(runId);
+      const { segments, sources } = await execute(runId, reserve);
       const snapshot: Snapshot = { runId, inputMessageId, outputMessageId: randomUUID(),
         state: 'Completed', segments, sequence: String(segments.length + 1) };
       const result = await sql`UPDATE assistant.file_runs SET updated_at=now(), snapshot=${sql.json(JSON.parse(JSON.stringify(snapshot)))},
-        sources=${sql.json(JSON.parse(JSON.stringify(sources)))} WHERE run=${runId} AND snapshot IS NULL`;
-      return result.count ? { runId, inputMessageId } : null;
+        sources=${sql.json(JSON.parse(JSON.stringify(sources)))} WHERE run=${runId} AND snapshot IS NULL
+        AND deadline>${new Date(clock())}`;
+      return result.count ? claim.receipt : null;
     } catch (error) {
-      await sql`DELETE FROM assistant.file_runs WHERE run=${runId} AND snapshot IS NULL`;
+      // 明确未出站时释放失败的登记。已经预留出站的请求一律保留，依赖故障后也不可重发。
+      await sql.begin(async tx => {
+        await tx`DELETE FROM assistant.file_runs WHERE run=${runId} AND snapshot IS NULL AND NOT model_sent`;
+        const now = new Date(clock());
+        await tx`UPDATE assistant.file_runs SET deadline=${now} WHERE run=${runId} AND snapshot IS NULL`;
+        await expireOnline(tx, config, now, actor, conversation);
+      });
       throw error;
     }
   }
@@ -212,6 +209,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         AND r.run=ANY(${sql.array(runs)}::uuid[]) AND NOT r.delivered AND r.snapshot->>'state'='Completed'`;
   }
   async function run(actor: string, runId: string) {
+    await expireOnline(sql, config, new Date(clock()), actor);
     const [saved] = await sql<{ snapshot: Snapshot; sources: Answer['sources']; items: Version[]; requireCurrent: boolean }[]>`
       SELECT snapshot,sources,items,(latest_from IS NOT NULL AND NOT delivered) AS "requireCurrent"
       FROM assistant.file_runs JOIN assistant.file_launches USING(conversation)
@@ -228,6 +226,7 @@ export function openFileLaunches(database: string, config: { tenant: string; ass
         WHERE conversation=${conversation} AND tenant=${tenant} AND actor=${actor} AND assistant=${assistantId}
           AND source='File' AND target='Assistant' AND NOT deleted AND items=${tx.json(row.items)} FOR UPDATE`;
       if (!launch) return false;
+      await expireOnline(tx, config, new Date(clock()), actor, conversation);
       const [active] = await tx`SELECT 1 FROM assistant.file_runs WHERE conversation=${conversation}
         AND coalesce(snapshot->>'state','') NOT IN ('Completed','Cancelled','Failed') LIMIT 1`;
       if (active) return 'busy' as const;

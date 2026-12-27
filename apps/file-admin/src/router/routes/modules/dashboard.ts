@@ -10,7 +10,7 @@ const routes: RouteRecordRaw[] = [
       { name: 'Explorer', path: '/explorer', component: explorer,
         meta: { title: '文件资源管理器', icon: 'lucide:folders' } },
       { name: 'FileQa', path: '/file-qa', component: () => import('#/views/file-qa/index.vue'),
-        meta: { title: '文件问答', icon: 'lucide:message-square-text', authority: ['File.Qa.Current'] } },
+        meta: { title: '文件问答', icon: 'lucide:message-square-text', authority: ['File.Qa.Current', 'File.Qa.Versions'] } },
       { name: 'Transfers', path: '/transfers', component: () => import('#/views/transfers/index.vue'),
         meta: { title: '传输列表', icon: 'lucide:arrow-up-down' } },
       { name: 'RecycleBin', path: '/recycle-bin', component: () => import('#/views/recycle-bin/index.vue'),

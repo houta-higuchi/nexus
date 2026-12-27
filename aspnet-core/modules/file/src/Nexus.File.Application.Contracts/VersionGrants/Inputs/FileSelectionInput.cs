@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using System.Text.Json.Serialization;
 
 namespace Nexus.File.VersionGrants;
@@ -13,15 +14,15 @@ public sealed class FileSelectionInput
 
     public FileChoiceInput[] Versions()
     {
-        if (Items is not { Length: > 0 }) throw new VersionGrantFailure(400);
+        if (Items is not { Length: > 0 }) throw new VersionGrantFailure(VersionGrantErrorCodes.Invalid);
         var seen = new HashSet<(Guid, Guid)>();
         var result = new List<FileChoiceInput>();
         foreach (var item in Items)
         {
             if (item == null || item.FileId == Guid.Empty || item.VersionId == Guid.Empty ||
-                item.Selection is not ("current" or "fixed")) throw new VersionGrantFailure(400);
+                item.Selection is not ("current" or "fixed")) throw new VersionGrantFailure(VersionGrantErrorCodes.Invalid);
             if (!seen.Add((item.FileId, item.VersionId))) continue;
-            if (result.Count == 10) throw new VersionGrantFailure(400);
+            if (result.Count == 10) throw new VersionGrantFailure(VersionGrantErrorCodes.Invalid);
             result.Add(item);
         }
         return result.ToArray();

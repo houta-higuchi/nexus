@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
@@ -104,28 +105,23 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
                             item.GetProperty("selection").GetString() is not ("current" or "fixed")) throw new JsonException();
                     }
                 }
-                else if (service)
+                else
                 {
-                    var fixedVersion = value.GetProperty("versionScope").GetString() == "fixed";
-                    if (value.EnumerateObject().Count() != (fixedVersion ? 5 : 4) ||
-                        value.GetProperty("roleId").GetGuid() == Guid.Empty || value.GetProperty("principal").GetString() is not ("online" or "worker") ||
-                        value.GetProperty("purpose").GetString() != "qa" &&
-                            !(value.GetProperty("principal").GetString() == "online" && value.GetProperty("purpose").GetString() is "preview" or "download") ||
-                        (fixedVersion ? value.GetProperty("versionId").GetGuid() == Guid.Empty :
-                            value.GetProperty("versionScope").GetString() != "wholeFile")) throw new JsonException();
+                    // 精确键集合由传输层把关，字段关系沿用直接调用也会执行的契约校验。
+                    string[] keys = service
+                        ? value.GetProperty("versionScope").GetString() == "fixed"
+                            ? ["principal", "versionScope", "versionId", "roleId", "purpose"]
+                            : ["principal", "versionScope", "roleId", "purpose"]
+                        : inspect ? ["userId", "purpose"]
+                        : whole ? ["roleId", "scope", "organizationId", "purpose", "versionScope"]
+                        : ["roleId", "scope", "organizationId", "purpose"];
+                    if (value.EnumerateObject().Count() != keys.Length || keys.Any(key => !value.TryGetProperty(key, out _)))
+                        throw new JsonException();
+                    var type = service ? typeof(ServiceGrantInput) : inspect ? typeof(InspectGrantInput) :
+                        whole ? typeof(WholeGrantInput) : typeof(VersionGrantInput);
+                    var input = value.Deserialize(type, JsonSerializerOptions.Web) ?? throw new JsonException();
+                    if (!Validator.TryValidateObject(input, new ValidationContext(input), [], true)) throw new JsonException();
                 }
-                else if (inspect)
-                {
-                    if (value.EnumerateObject().Count() != 2 ||
-                        !value.GetProperty("userId").TryGetGuid(out var user) || user == Guid.Empty ||
-                        value.GetProperty("purpose").GetString() is not ("preview" or "download" or "qa")) throw new JsonException();
-                }
-                else if (value.EnumerateObject().Count() != (whole ? 5 : 4) ||
-                    whole && value.GetProperty("versionScope").GetString() != "wholeFile" || !value.GetProperty("roleId").TryGetGuid(out var role) ||
-                    role == Guid.Empty || value.GetProperty("scope").GetString() is not ("global" or "organization") ||
-                    value.GetProperty("purpose").GetString() is not ("preview" or "download" or "qa" or "index") ||
-                    value.GetProperty("organizationId").ValueKind != JsonValueKind.Null &&
-                    !value.GetProperty("organizationId").TryGetGuid(out _)) throw new JsonException();
                 request.Body.Position = 0;
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -189,12 +185,6 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         }
         if (context.ActionArguments.TryGetValue("input", out var value) && value is VersionGrantInput input)
         {
-            if (input.OrganizationId == Guid.Empty || (input.Scope == "global") != (input.OrganizationId == null) ||
-                input.Purpose == "index" && input.OrganizationId != null)
-            {
-                context.Result = Error(http, 400);
-                return;
-            }
             body["target"] = site ? new
             {
                 input.RoleId, input.OrganizationId, input.Scope, input.Purpose,
@@ -263,7 +253,7 @@ public sealed class VersionGrantFilter : IAsyncResourceFilter, IAsyncActionFilte
         var executed = await next();
         var failure = executed.Exception switch
         {
-            VersionGrantFailure denied => denied.Status,
+            VersionGrantFailure denied => VersionGrantStatus.Map(denied.Code),
             Volo.Abp.Data.AbpDbConcurrencyException => 409,
             System.Data.Common.DbException or TimeoutException => 503,
             _ => 0

@@ -1,3 +1,4 @@
+using Nexus.File.IntegrationTests.Fixtures;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -56,9 +57,6 @@ public sealed class FileSelectionTests
         }
         await site.DeployAsync("r4");
         var root = $"/api/file/files/{file}";
-        foreach (var id in allowed)
-            (await site.Gateway.PostAsJsonAsync(root + $"/versions/{id}/grants",
-                new { roleId = reader, scope = "global", organizationId = (Guid?)null, purpose = "qa" })).EnsureSuccessStatusCode();
         using var browser = await site.SignInAsync("chooser");
         using var direct = await site.DirectAsync("chooser");
         const string list = "/api/file/qa/files";
@@ -68,6 +66,16 @@ public sealed class FileSelectionTests
             Assert.True(response.IsSuccessStatusCode, response.StatusCode + await response.Content.ReadAsStringAsync());
             return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray()
                 .Select(x => x.GetProperty("versionId").GetGuid()).ToArray();
+        }
+        foreach (var id in allowed)
+        {
+            (await site.Gateway.PostAsJsonAsync(root + $"/versions/{id}/grants",
+                new { roleId = reader, scope = "global", organizationId = (Guid?)null, purpose = "qa" })).EnsureSuccessStatusCode();
+            if (id == first)
+            {
+                Assert.Empty(await ReadAsync(browser, list));
+                Assert.Equal([first], await ReadAsync(browser, root + "/qa/versions"));
+            }
         }
         Assert.Equal([version], await ReadAsync(browser, list));
         Assert.Equal([version, first], await ReadAsync(direct, root + "/qa/versions"));
@@ -82,6 +90,24 @@ public sealed class FileSelectionTests
         }};
         Assert.Equal(HttpStatusCode.NotFound, (await browser.PostAsJsonAsync("/api/file/assistant-launches", invalid)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.GetAsync(list + "?cursor=50.invalid")).StatusCode);
+        await VersionPublication.CopyPageAsync(site.FileScope(), file, reader, "qa");
+        var all = new List<Guid>();
+        string? cursor = null;
+        string? previous = null;
+        foreach (var pageSize in new[] { 50, 50, 1 })
+        {
+            var page = await browser.GetFromJsonAsync<JsonElement>(cursor == null ? list : list + "?cursor=" + cursor);
+            var items = page.GetProperty("items");
+            Assert.Equal(pageSize, items.GetArrayLength());
+            all.AddRange(items.EnumerateArray().Select(row => row.GetProperty("fileId").GetGuid()));
+            previous = cursor;
+            cursor = page.GetProperty("nextCursor").GetString();
+        }
+        Assert.Null(cursor);
+        Assert.Equal(101, all.Distinct().Count());
+        Assert.Equal(all.Order(), all);
+        await VersionPublication.RecycleAsync(site.FileScope(), file, false);
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.GetAsync(list + "?cursor=" + previous)).StatusCode);
         await PermitAsync(admin, reader, features);
         Assert.Empty(await ReadAsync(browser, list));
         await PermitAsync(admin, reader, ["SelectCurrent", "LaunchAssistant"]);

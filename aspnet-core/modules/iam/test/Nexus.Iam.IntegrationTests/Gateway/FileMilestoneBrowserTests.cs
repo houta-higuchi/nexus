@@ -39,23 +39,48 @@ public sealed class FileMilestoneBrowserTests
         Assert.Contains("WaitingForTask", waiting);
         Assert.DoesNotContain("terminal", waiting);
         var job = Assert.Single((await site.WorkerAsync("pending")).EnumerateArray());
-        // The page leaves its event stream. A second Worker process must find the original task.
-        await page.GotoAsync(await page.EvaluateAsync<string>("() => document.querySelector('link[rel=stylesheet]').href"));
         await using var second = await site.NewContextAsync();
         var (peer, waitingRun, _) = await site.AskWaitingAsync(second, "alice", label: "sample.pdf · V3");
         await peer.GotoAsync(await peer.EvaluateAsync<string>("() => document.querySelector('link[rel=stylesheet]').href"));
         var delayed = Assert.Single((await site.WorkerAsync("pending")).EnumerateArray(),
             item => !JsonElement.DeepEquals(item, job));
-        await site.PublishNextAsync();
-        Assert.Contains((await site.WorkerAsync("pending")).EnumerateArray(), item => JsonElement.DeepEquals(item, job));
-        Assert.Empty(site.ModelCalls);
-        Assert.Empty(site.WorkerReads);
-        var wakes = await Task.WhenAll(site.WorkerAsync("wake", new[] { job, job }), site.WorkerAsync("wake", new[] { job }));
-        Assert.Single(wakes.SelectMany(result => result.EnumerateArray()), value => value.GetBoolean());
-        await site.VerifyWorkerContentAsync(log, job);
-        await site.VerifyWorkerCheckAsync(log, job, true);
         var prefix = $"/internal/file/files/{file}/versions/{version}/qa/";
+        // 原进程完成文字层解析但尚未提交结果时退出，租约有效期间不得再次领取。
+        var interrupted = site.WorkerAsync("interrupt-parse", new[] { job });
+        try
+        {
+            using var pause = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            while (!site.ExecutionSteps.Contains("interrupt-parse"))
+            {
+                Assert.False(interrupted.IsCompleted, string.Join(" ", site.ExecutionSteps.TakeLast(10)));
+                await Task.Delay(100, pause.Token);
+            }
+            Assert.Contains("WaitingForTask", await FetchAsync(page, run + "/events"));
+            await page.GotoAsync(await page.EvaluateAsync<string>("() => document.querySelector('link[rel=stylesheet]').href"));
+        }
+        finally
+        {
+            site.InjectModelFault("continue");
+        }
+        var stopped = await interrupted;
+        Assert.Equal(version, stopped.GetProperty("versionId").GetGuid());
+        Assert.Equal(job.GetProperty("taskId").GetGuid(), stopped.GetProperty("taskId").GetGuid());
         Assert.Equal(prefix + "content 200", Assert.Single(site.WorkerReads));
+        Assert.False(Assert.Single((await site.WorkerAsync("wake", new[] { job })).EnumerateArray()).GetBoolean());
+        await site.PublishNextAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(95));
+        while (!(await site.WorkerAsync("pending")).EnumerateArray().Any(item => JsonElement.DeepEquals(item, job)))
+            await Task.Delay(3000, deadline.Token);
+        // 新进程按原任务接管。同版解析成功后，向两个不同进程重复投递实际完成通知。
+        var ready = await site.WorkerAsync("notify-ready", new[] { job });
+        Assert.True(JsonElement.DeepEquals(job, ready));
+        Assert.Empty(site.ModelCalls);
+        Assert.Equal([prefix + "content 200", prefix + "content 200"], site.WorkerReads);
+        var wakes = await Task.WhenAll(site.WorkerAsync("wake", new[] { ready, ready }), site.WorkerAsync("wake", new[] { ready }));
+        Assert.Single(wakes.SelectMany(result => result.EnumerateArray()), value => value.GetBoolean());
+        await site.VerifyWorkerContentAsync(log, job, 2);
+        await site.VerifyWorkerCheckAsync(log, job, true);
+        Assert.Equal(2, site.WorkerReads.Length);
         Assert.All(site.WorkerCalls, call => Assert.StartsWith(prefix, call.GetProperty("path").GetString()));
         var model = Assert.Single(site.ModelCalls);
         var part = Assert.Single(Parse(model).EnumerateArray(), p => p.GetProperty("kind").GetString() == "document");
@@ -133,7 +158,7 @@ public sealed class FileMilestoneBrowserTests
         await page.GotoAsync(original);
         Assert.Contains("75℃", await FetchAsync(page, run));
         Assert.Equal(2, site.ModelCalls.Length);
-        Assert.Equal(2, site.WorkerReads.Length);
+        Assert.Equal(3, site.WorkerReads.Length);
 
         await RevokeAsync(site, log, page, peer, delayed, waitingRun, conversation, run, citation, version, snapshot);
     }
@@ -173,7 +198,7 @@ public sealed class FileMilestoneBrowserTests
         foreach (var path in new[] { Conversations + "?q=75", Conversations, Tasks })
             Assert.Equal("[]", await FetchAsync(page, path));
         Assert.Equal(3, site.ModelCalls.Length);
-        Assert.Equal(2, site.WorkerReads.Length);
+        Assert.Equal(3, site.WorkerReads.Length);
         await page.ReloadAsync();
         await page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "重新选择" }).WaitForAsync();
         Assert.DoesNotContain("75℃", await page.Locator("body").InnerTextAsync());

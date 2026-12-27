@@ -3,12 +3,12 @@ namespace Nexus.File.VersionGrants;
 public interface IVersionGrantRepository
 {
     Task<List<VersionChoice>> ChoicesAsync(Guid? file, GrantAssignment[] assignments, CancellationToken ct,
-        Guid[]? versions = null);
+        Guid[]? versions = null, int offset = 0);
     Task<bool> ExistsAsync(Guid file, Guid? version, bool write, CancellationToken ct);
-    Task<List<VersionGrant>> ListAsync(Guid file, Guid? version, Guid? organization, string[] purposes,
-        Guid? grantId, CancellationToken ct, string? principal = null);
+    Task<List<VersionGrant>> ListAsync(Guid file,
+        IEnumerable<(Guid? Version, Guid? Organization, string Purpose, string Principal)> ranges,
+        Guid? grantId, CancellationToken ct);
     Task<Guid> GrantAsync(VersionGrant candidate, CancellationToken ct);
-    Task<List<VersionGrant>> MatchAsync(Guid file, Guid version, Guid role, Guid? organization,
-        string purpose, string principal, CancellationToken ct);
-    Task<bool> AllowsAsync(Guid file, Guid version, GrantAssignment assignment, CancellationToken ct);
+    Task<List<VersionGrant>> MatchAsync(Guid file, Guid version,
+        IEnumerable<(Guid Role, Guid? Organization)> assignments, string purpose, string principal, CancellationToken ct);
 }

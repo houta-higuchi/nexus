@@ -15,3 +15,14 @@ test('行定位保留空行和原文，精确查号排除邻近编号和未载�
     assert.equal(findAlarmLimit(document, question), undefined);
   }
 });
+
+test('Markdown 注释不成为证据或扩大摘录额度，可见条款沿用原行', () => {
+  const file = { fileId: 'manual', versionId: 'v3', title: '手册' };
+  const text = 'E001 上限为 75℃。';
+  const document = parseText(file, '<!--\nE002 上限为 85℃。\n' + '旧'.repeat(300) + '\n-->\n' + text, true);
+  assert.equal(findAlarmLimit(document, 'E002'), undefined);
+  const source = findAlarmLimit(document, 'E001');
+  assert.equal(source.line, 5);
+  assert.equal(source.excerpt, text);
+  assert.equal(document.lines.join(''), text);
+});

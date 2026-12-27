@@ -1,7 +1,7 @@
 // 隔离浏览器测试通过父进程按任务号触发唤醒。每个命令均在新的执行器进程运行。
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { readFileSync, appendFileSync, existsSync } from 'node:fs';
+import { writeSync, readFileSync, appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { openFileJobs } from '@nexus/assistant-core';
 import { fileAnswerWorker } from '@nexus/ai-api';
@@ -9,11 +9,19 @@ import { answers } from './file-launch.mjs';
 
 const { settings, action, input } = JSON.parse(readFileSync(0, 'utf8'));
 const jobs = openFileJobs(settings.database);
-const config = await answers(settings);
+const task = new AsyncLocalStorage();
 const directory = settings.launch.modelDirectory;
+const config = await answers(settings, action === 'interrupt-parse' ? async document => {
+  // 真实 PDF 解析器已经产生原版文字，尚未写入 Knowledge。强制退出以保留实际租约。
+  appendFileSync(join(directory, 'steps'), action + '\n', { mode: 0o600 });
+  const signal = AbortSignal.timeout(20000);
+  while (!existsSync(join(directory, 'fault')) || readFileSync(join(directory, 'fault'), 'utf8') !== 'continue')
+    await delay(100, null, { signal });
+  writeSync(1, JSON.stringify({ taskId: task.getStore(), versionId: document.versionId }));
+  process.exit(0);
+} : undefined);
 const record = (name, data) => appendFileSync(join(directory, name), JSON.stringify(data) + '\n', { mode: 0o600 });
 // Link the isolated receiver's evidence to the actual wake, without sending task identity to the model.
-const task = new AsyncLocalStorage();
 const receive = config.model.send;
 config.model.send = async (request, ...args) => {
   record('worker-model', {
@@ -69,9 +77,12 @@ const worker = fileAnswerWorker(jobs, { tenant: 'isolated', assistantId: 'manual
 try {
   const pending = await worker.pending();
   const messages = action === 'reconcile' ? pending : input;
+  let notification;
+  const publish = action === 'notify-ready' ? async message => { notification = message; } : undefined;
   const result = action === 'pending' ? pending : await Promise.all(messages.map(message =>
-    task.run(message.taskId, () => worker.wake(message))));
-  console.log(JSON.stringify(result));
+    task.run(message.taskId, () => worker.wake(message, undefined, publish))));
+  if (publish && (!notification || result.some(Boolean))) throw Error('未能独立通知解析完成');
+  console.log(JSON.stringify(notification ?? result));
 } catch (error) {
   if (!admissionInterrupted || error.message !== 'IAM unavailable') throw error;
   console.log(JSON.stringify('unavailable'));

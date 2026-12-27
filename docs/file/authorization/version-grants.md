@@ -8,6 +8,10 @@
 
 [在线委派读取](file-qa-online.md)和[索引专机同版读取](index-machine.md)各自使用独立的受控操作。
 
+## 参数与许可范围
+
+授权契约验证非空标识、组织与作用域、固定版与整件关系、主体与用途组合。HTTP 边界另查精确字段集合。指定版、整件和服务许可按获准的版本、组织、主体和用途组合批量查询。读取时仅由实际匹配角色和组织的分配贡献字段。业务错误码在 File 内部区分游标、来源修订和启动冲突，对外保持统一的 409 及隐藏对象的 404。
+
 ## 启用顺序
 
 1. 使用独立的 IAM 和 File 数据库、Redis、磁盘、密钥与测试站点。按 [File 站点演练](../../iam/authorization/file-migration.md)准备 Testing 环境与 Transfer 批次。按 [迁移说明](../../../aspnet-core/modules/file/src/Nexus.File.EntityFrameworkCore/README.md)备份并升级 File。没有有效目录、执行器和真实站点凭据时关闭新入口。

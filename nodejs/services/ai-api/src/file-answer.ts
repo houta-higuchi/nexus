@@ -1,5 +1,5 @@
-import { textPosition, type ExcerptLimits, EvidenceBook, verifyFileAnswer, rebindFileAnswer, type OriginalFileAnswer, type FileQuestion } from '@nexus/assistant-core';
-import { readSelectedClause, findPageLimit, pdfCoverage, pdfTextRevision, selectedRevision, searchSelectedText, rerankCandidates, type openFileProcessing, type SelectedDocument } from '@nexus/knowledge-core';
+import { NotReady, answerSelectedFiles, type FileUse, type ExcerptLimits, type OriginalFileAnswer, type FileQuestion } from '@nexus/assistant-core';
+import { readSelectedClause, selectedRevision, findSelectedEvidence, rerankCandidates, type openFileProcessing, type SelectedDocument } from '@nexus/knowledge-core';
 import { createModelSession, type ModelOptions } from '@nexus/model-core';
 import type { onlineFileReader, Version } from '@nexus/file-access';
 
@@ -20,11 +20,9 @@ export type Answers = {
 export class AccessDenied extends Error {}
 export class Recheck extends Error {}
 export class HiddenVersion extends Error {}
-export class NotReady extends Error {}
-export class Reanalyze extends Error {}
+
 
 type Question = Pick<FileQuestion, 'text' | 'scope'>;
-type Candidate = Version & { evidenceId: string; excerpt: string };
 type Delivery = {
   required: (action: Usage) => Promise<void>;
   check: (items: Version[]) => Promise<{ callId: string }[]>;
@@ -32,7 +30,7 @@ type Delivery = {
   reserveModel?: () => Promise<void>;
 };
 
-export type Usage = 'Parse' | 'Retrieve' | 'Expand' | 'Tool' | 'Rerank' | 'Model' | 'Publish';
+export type Usage = FileUse;
 
 export function fileAnswerResource(tenant: string, actor: string, file: Version, share?: Answers['share']) {
   const scope = share?.(actor, file);
@@ -89,20 +87,8 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
     }
   }
 
-  async function regenerate(config: Answers, runId: string, question: Question, original: OriginalFileAnswer) {
-    const files = question.scope.files;
-    const book = new EvidenceBook(runId, files);
-    let candidates;
-    try {
-      candidates = rebindFileAnswer(book, files, original);
-    } catch {
-      throw new Reanalyze();
-    }
-    return publish(config, question, book, candidates, { required, check });
-  }
-
-  const answer = (config: Answers, runId: string, question: Question) =>
-    answerFile(config, runId, question, { required, check, job });
+  const answer = (config: Answers, runId: string, question: Question, reserveModel: () => Promise<void>,
+    original?: OriginalFileAnswer) => answerFile(config, runId, question, { required, check, job, reserveModel }, original);
 
   async function ready(config: Answers, selection: Version[]) {
     await required('Retrieve');
@@ -113,81 +99,50 @@ export function fileAccess(reader: ReturnType<typeof onlineFileReader>, userToke
     return true;
   }
 
-  return { check, prepare, answer, ready, regenerate };
+  return { check, prepare, answer, ready };
 }
 
 export async function answerFile(config: Answers, runId: string, question: Question,
-    delivery: Delivery & { job: (item: Version, config: Answers) => ReturnType<typeof fileAnswerResource> }) {
-    const { required, check, job } = delivery;
-    const { text, scope: { files } } = question;
-    const book = new EvidenceBook(runId, files);
-    await required('Tool');
-    const proofs = await check(files);
-    const candidates = [];
-    for (const [index, item] of files.entries()) {
-      await required('Retrieve');
-      const document = await config.processing.get(job(item, config));
-      if (!document || document.fileId !== item.fileId || document.versionId !== item.versionId) throw new NotReady();
-      let proof = proofs[index]!;
-      if ('pages' in document) {
-        if (document.parser !== pdfTextRevision || document.kind !== 'page') throw new NotReady();
-        const note = pdfCoverage(document);
-        if (note) book.noteCoverage(note);
-        const source = findPageLimit(document, text);
-        if (source) candidates.push({ ...item, ...book.register(proof.callId, source) });
-        continue;
-      }
-      const { source } = await searchSelectedText(document, text, async () => {
-        await required('Expand');
-        proof = (await check(files))[index]!;
-        return files;
+  delivery: Delivery & { job: (item: Version, config: Answers) => ReturnType<typeof fileAnswerResource> },
+  original?: OriginalFileAnswer) {
+  const { rerank } = delivery;
+  return answerSelectedFiles(runId, question, {
+    required: delivery.required,
+    check: delivery.check,
+    reserveModel: delivery.reserveModel,
+    readSelectedClause,
+    async find(item, text, expand) {
+      const document = await config.processing.get(delivery.job(item, config));
+      if (!document || document.fileId !== item.fileId || document.versionId !== item.versionId) return;
+      return findSelectedEvidence(document, text, expand);
+    },
+    rerank: rerank && (async (text, candidates, authorize) => {
+      const session = createModelSession({
+        ...rerank, purpose: 'rerank',
+        async send(request, signal, call) {
+          await authorize();
+          if (rerank.authorized(request.deployment) !== true) throw new AccessDenied();
+          signal?.throwIfAborted();
+          return rerank.send(request, signal, call);
+        },
       });
-      if (!source) continue;
-      const evidence = book.register(proof.callId, {
-        ...source, position: textPosition(document.lines, source.line, source.excerpt),
-      });
-      candidates.push({ ...item, ...evidence });
-    }
-    const { rerank } = delivery;
-    if (!rerank || !candidates.length) return publish(config, question, book, candidates, delivery);
-    // The isolated Worker alone supplies this deployment. An authorization failure cannot fall back to inference.
-    const session = createModelSession({
-      ...rerank, purpose: 'rerank',
-      async send(request, signal, call) {
-        await required('Rerank');
-        await check(files);
-        if (rerank.authorized(request.deployment) !== true) throw new AccessDenied();
-        signal?.throwIfAborted();
-        return rerank.send(request, signal, call);
-      },
-    });
-    const ordered = await rerankCandidates(session, text, candidates, AbortSignal.timeout(30_000));
-    return publish(config, question, book, ordered, delivery);
-  }
-
-async function publish(config: Answers, { text, scope: { files } }: Question, book: EvidenceBook, candidates: Candidate[],
-    { required, check, reserveModel }: Delivery) {
-    const parts = candidates.map(candidate => ({
-      kind: 'document' as const, level: 'Restricted' as const, content: JSON.stringify(candidate),
-    }));
-    let draft = '[]';
-    if (parts.length) {
+      return rerankCandidates(session, text, candidates, AbortSignal.timeout(30_000));
+    }),
+    async model(text, candidates, authorize) {
+      const parts = candidates.map(candidate => ({
+        kind: 'document' as const, level: 'Restricted' as const, content: JSON.stringify(candidate),
+      }));
       const session = createModelSession({
         ...config.model,
         async send(request, signal, call) {
-          await required('Model');
-          await check(files);
           if (!config.model.authorized(request.deployment)) throw new AccessDenied();
+          await authorize();
           signal?.throwIfAborted();
-          await reserveModel?.();
           return config.model.send(request, signal, call);
         },
       });
-      draft = await session.invoke({ parts: [{ kind: 'user', level: 'Restricted', content: text }, ...parts] },
+      return session.invoke({ parts: [{ kind: 'user', level: 'Restricted', content: text }, ...parts] },
         AbortSignal.timeout(30_000));
-    }
-    const verified = verifyFileAnswer(book, draft, { files, readSelectedClause });
-    await required('Publish');
-    await check(files);
-    return verified;
-  }
+    },
+  }, original);
+}

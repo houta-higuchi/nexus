@@ -202,3 +202,30 @@ test('page preview binds one physical page and refuses originals, concatenation 
     await assert.rejects(open(), { message: 'File unavailable' });
   assert.equal(await open(0), null);
 });
+
+test('委派按状态和受控错误码区分明确拒绝与执行器或依赖不可用', async () => {
+  for (const [status, code, denied] of [[401, 'Subject', true], [403, 'Operation', true],
+    [401, 'Caller'], [409, 'Revision'], [403, 'Subject'], [401, 'Other'], [401, null]]) {
+    const reader = onlineFileReader(config, async () => 'service', async () =>
+      Response.json(code ? { code, correlationId: 'test' } : { code: 'Subject' }, { status }));
+    const result = reader.check(session, { fileId, versionId });
+    if (denied) assert.equal(await result, null);
+    else await assert.rejects(result, { message: 'File unavailable' });
+  }
+});
+
+test('委派回执和版本信息有重复键时均不交付', async () => {
+  for (const target of ['receipt', 'metadata']) {
+    const reader = onlineFileReader(config, async () => 'service', async request => {
+      const receipt = request.method === 'POST';
+      const valid = receipt
+        ? { callId: (await request.json()).call.callId, chainId: 'chain', expiresAt: new Date(Date.now() + 45000).toISOString() }
+        : { fileId, versionId, version: 3, type: 'text/plain', fileName: 'sample.txt' };
+      const raw = JSON.stringify(valid);
+      const key = receipt ? 'chainId' : 'versionId';
+      return new Response((receipt ? 'receipt' : 'metadata') === target ? '{"' + key + '":"other",' + raw.slice(1) : raw,
+        { headers: { 'content-type': 'application/json', 'x-nexus-delegation-proof': 'single-use' } });
+    });
+    await assert.rejects(reader.metadata(session, { fileId, versionId }), { message: 'File unavailable' });
+  }
+});
