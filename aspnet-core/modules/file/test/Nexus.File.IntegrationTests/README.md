@@ -112,3 +112,7 @@ python3 "$file/Capacity/run.py" full
 ```sh
 dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filter 'FullyQualifiedName~Direct_access|FullyQualifiedName~Cleanup_prunes|FullyQualifiedName~Inventory_reports|FullyQualifiedName~Blocked_recalculation|FullyQualifiedName~Empty_candidate_page'
 ```
+
+## 本人附件与受控统计
+
+在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~AssistantFileTests`。[AssistantFileTests](Assistant/AssistantFileTests.cs) 在真实宿主与隔离 PostgreSQL 迁移后，验证直调拒绝、本人防重、用途撤回、到期、清理与清单冻结。Issuer 和 IAM 使用[公开契约](../../../../../docs/iam/authorization/assistant-scopes.yaml)的 HTTP 测试响应，跨服务验收另计。

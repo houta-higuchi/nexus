@@ -66,6 +66,7 @@ public class NexusFileHttpApiModule : AbpModule
         context.Services.AddScoped<Nexus.File.VersionGrants.IVersionGrantRequest, VersionGrantRequest>();
         context.Services.AddScoped<Nexus.File.Permissions.IFileEntry, FileEntry>();
         context.Services.AddScoped<Nexus.File.Tasks.IFileBatchRequest, FileBatchRequest>();
+        context.Services.AddScoped<Nexus.File.Assistant.IAssistantFileRequest, AssistantFileRequest>();
         context.Services.AddNexusControllers<NexusFileHttpApiModule>();
     }
 }
