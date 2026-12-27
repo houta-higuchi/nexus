@@ -1,50 +1,8 @@
 // Fresh browsers check the original identity and the exact two File versions on both sides.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { browser, api, login, switchApp, identity, registrations, change, withHomes, homes, logout } = require('./domain_sso.cjs');
-const { createHash } = require('node:crypto');
-
-// Only a two-version sample. The transfer suite covers resume, ranges and thumbnails.
-async function upload(page, sample, fileId) {
-  const { status, value } = await page.evaluate(async ({ sample, fileId }) => {
-    const form = new FormData();
-    const metadata = { requestId: crypto.randomUUID() };
-    if (fileId) Object.assign(metadata, { fileId, baseVersion: 1 });
-    form.append('metadata', JSON.stringify(metadata));
-    form.append('file', new File([sample], crypto.randomUUID() + '.txt', {type:'text/plain'}));
-    const response = await fetch('/api/file/files', {method:'POST', headers:{'X-Nexus-CSRF':'1'}, body:form});
-    return {status:response.status, value:response.ok && await response.json()};
-  }, { sample, fileId });
-  assert.equal(status, 200);
-  assert.equal(value.status, 'Completed');
-  assert.equal(value.version, fileId ? 2 : 1);
-  return { fileId:value.fileId, versionId:value.versionId, digest:createHash('sha256').update(sample).digest('hex') };
-}
-
-async function seed(page) {
-  const first = await upload(page, 'existing recovery sample');
-  const current = await upload(page, 'newer recovery sample', first.fileId);
-  assert.equal(current.fileId, first.fileId);
-  assert.notEqual(current.versionId, first.versionId);
-  return { first, current };
-}
-
-async function verify(page, { first, current }) {
-  const base = '/api/file/files/' + first.fileId;
-  const versions = await api(page, base + '/versions');
-  assert.equal(versions.total, 2);
-  assert.deepEqual(versions.items.map(item => item.versionId), [current.versionId, first.versionId]);
-  for (const [version, path] of [[first, '/versions/' + first.versionId], [current, '']]) {
-    const { status, etag, data } = await page.evaluate(async path => {
-      const response = await fetch(path, {cache:'no-store', redirect:'manual'});
-      return {status:response.status, etag:response.headers.get('etag'), data:Array.from(new Uint8Array(await response.arrayBuffer()))};
-    }, base + path + '/download');
-    assert.equal(status, 200);
-    assert.equal(etag, '"' + version.versionId + '"');
-    assert.equal(createHash('sha256').update(Buffer.from(data)).digest('hex'), version.digest);
-    console.log('Verified sample SHA-256', version.digest);
-  }
-}
+const { browser, waitForAdmin, login, switchApp, identity, registrations, change, withHomes, homes, logout } = require('./domain_sso.cjs');
+const { seed, verify, upload } = require('./domain_file.cjs');
 
 async function check(config, context, issuer, iam, file) {
   const page = await login(context, issuer, iam, config.current, config.initial);
@@ -53,7 +11,7 @@ async function check(config, context, issuer, iam, file) {
   const current = await registrations(page);
   assert.deepEqual(current.map(item => item.app.home), [iam, file]);
   if (config.stage === 'prepare' || config.stage === 'baseline') {
-    const files = await seed(second);
+    const files = await seed(second, 'existing recovery sample', 'newer recovery sample');
     await verify(second, files);
     fs.writeFileSync(config.state, JSON.stringify({ account, current, files }), { flag:'wx', mode:0o600 });
   } else {
@@ -83,15 +41,7 @@ async function operator(config, input, context, issuer, iam) {
     assert(['apply', 'restore'].includes(command));
     const target = command === 'restore' ? saved.current : withHomes(saved.current, homes(false).slice(1));
     try {
-      if (command === 'restore') {
-        // Wait for the restarted IAM route catalogue using only a read, as in the login fixture.
-        for (let attempt = 1; ; attempt++) {
-          const status = await page.evaluate(async () => (await fetch('/api/iam/users?userName=admin')).status);
-          if (status === 200) break;
-          assert.equal(status, 503);
-          assert(attempt < 5, 'IAM administration unavailable');
-        }
-      }
+      if (command === 'restore') await waitForAdmin(page);
       await change(page, target);
       console.log('ready');
     } catch (error) {

@@ -45,15 +45,16 @@ async function upload(page, text, metadata = {}) {
   const value = await write(page, text, metadata, 200);
   assert.equal(value.status, 'Completed');
   assert.equal(value.size, Buffer.byteLength(text));
+  assert.equal(value.version, metadata.fileId ? 2 : 1);
   const record = {...value, digest:digest(text), etag:'"' + value.versionId + '"'};
   await download(page, files + '/' + record.fileId + '/download', record);
   return record;
 }
 
-async function seed(page) {
+async function seed(page, v1 = 'abcdefghij', v2 = '1234567890') {
   await ready(page);
-  const first = await upload(page, 'abcdefghij');
-  const current = await upload(page, '1234567890', {fileId:first.fileId, baseVersion:1});
+  const first = await upload(page, v1);
+  const current = await upload(page, v2, {fileId:first.fileId, baseVersion:1});
   assert.equal(first.fileId, current.fileId);
   assert.deepEqual([first.version, current.version], [1, 2]);
   assert.notEqual(first.versionId, current.versionId);
@@ -79,6 +80,12 @@ async function verify(page, { first, current }) {
   const pinned = root + '/versions/' + first.versionId + '/download';
   await download(page, latest, current);
   await download(page, pinned, first);
+  return { latest, pinned };
+}
+
+async function verifyRanges(page, versions) {
+  const { current, first } = versions;
+  const { latest, pinned } = await verify(page, versions);
   await partial(page, latest, current, undefined, '567890');
   await partial(page, latest, current, current.etag, '567890');
   await partial(page, pinned, first, first.etag, 'efghij');
@@ -236,7 +243,7 @@ async function scenario(config, context, issuer, iam, file) {
   const page = await switchApp(admin, file);
   if (config.private) {
     const baseline = await seed(page);
-    await verify(page, baseline);
+    await verifyRanges(page, baseline);
     await api(admin, '/api/iam/users', 'POST', {userName:'invited', name:'Invited', password:config.reader});
     await api(admin, '/api/iam/roles', 'POST', {name:'Transfer', permissions:['IAM.Access','File.Access','File.Workbench']});
     const users = await api(admin, '/api/iam/users?userName=invited');
@@ -249,7 +256,7 @@ async function scenario(config, context, issuer, iam, file) {
   }
   await ready(page);
   const baseline = JSON.parse(fs.readFileSync(config.state, 'utf8'));
-  await verify(page, baseline);
+  await verifyRanges(page, baseline);
   await denials(config, admin, page, issuer, iam, file, baseline);
   const image = await ordinary(page);
   assert(image.size > 1024 * 1024);

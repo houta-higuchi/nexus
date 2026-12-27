@@ -88,19 +88,20 @@ async function login(context, issuer, iam, password, initial, user = 'admin') {
   await page.waitForURL(target);
   await page.getByRole('button', { name: '切换应用' }).waitFor();
   console.log('IAM deep link restored');
-  // On a cold VM, IAM route discovery can exceed the gateway's 10s deadline.
-  // Probe only this read-only query before starting the administrator checks.
-  if (user === 'admin') {
-    for (let attempt = 1; ; attempt++) {
-      const status = await page.evaluate(async () => (await fetch('/api/iam/users?userName=admin')).status);
-      if (status === 200) break;
-      assert.equal(status, 503);
-      assert(attempt < 5, 'IAM administration unavailable');
-      console.log('Waiting for IAM administration');
-      await new Promise(resolve => setTimeout(resolve, 1500));
-    }
-  }
+  if (user === 'admin') await waitForAdmin(page);
   return page;
+}
+
+// Probe only this read-only query while IAM route discovery starts.
+async function waitForAdmin(page) {
+  for (let attempt = 1; ; attempt++) {
+    const status = await page.evaluate(async () => (await fetch('/api/iam/users?userName=admin')).status);
+    if (status === 200) break;
+    assert.equal(status, 503);
+    assert(attempt < 5, 'IAM administration unavailable');
+    console.log('Waiting for IAM administration');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
 }
 
 async function api(page, path, method = 'GET', body, expected = method === 'GET' ? 200 : 204, csrf = true) {
@@ -340,4 +341,4 @@ if (require.main === module) {
     .catch(error => { console.error(error.name, error.name === 'TypeError' && /^[A-Za-z ()'.,_]+$/.test(error.message) ? error.message : '', error.stack.split('\n').filter(l => l.includes('domain_sso.cjs:')).join(' ')); process.exitCode = 1; });
 }
 
-module.exports = { assertNewAudit, revoke, scenario, browser, homes, api, login, switchApp, identity, registrations, withHomes, change, logout };
+module.exports = { waitForAdmin, assertNewAudit, revoke, scenario, browser, homes, api, login, switchApp, identity, registrations, withHomes, change, logout };
