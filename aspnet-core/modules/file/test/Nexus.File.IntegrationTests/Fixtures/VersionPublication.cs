@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.File.Files;
+using Nexus.File.Directories;
+using Volo.Abp.Domain.Repositories;
 using Nexus.File.VersionGrants;
 using Volo.Abp.Uow;
 
@@ -24,6 +26,25 @@ internal static class VersionPublication
                 current.OriginalFileName, current.ContentType, null, default);
             await unit.CompleteAsync();
             return revision.Id;
+        }
+    }
+
+    // Create actual manual sources in the isolated File database. The transfer gateway
+    // intentionally provides no directory management operations to the CSV publisher.
+    internal static async Task LinkDirectoriesAsync(IServiceScope scope, Guid[] directories, Guid shared, Guid other)
+    {
+        using (scope)
+        {
+            var services = scope.ServiceProvider;
+            using var unit = services.GetRequiredService<IUnitOfWorkManager>().Begin(isTransactional: true);
+            var tree = services.GetRequiredService<IRepository<VirtualDirectory, Guid>>();
+            foreach (var id in directories)
+                await tree.InsertAsync(new VirtualDirectory(id, null, id.ToString()), autoSave: true);
+            var locations = services.GetRequiredService<IFileDirectoryRepository>();
+            await locations.SetSourceAsync(shared, directories[0], null, true, default);
+            await locations.SetSourceAsync(shared, directories[1], null, true, default);
+            await locations.SetSourceAsync(other, directories[1], null, true, default);
+            await unit.CompleteAsync();
         }
     }
 

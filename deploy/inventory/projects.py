@@ -268,6 +268,7 @@ VALIDATION = (
     "nodejs/services/ai-api/test/http-device.mjs",
     "nodejs/services/ai-api/test/http-tools.test.mjs",
     "nodejs/services/ai-api/test/iam-host.mjs",
+    "nodejs/services/ai-api/test/statistics-host.mjs",
     "nodejs/services/ai-api/test/iam.test.mjs",
     "nodejs/services/ai-api/test/knowledge-demo.mjs",
     "nodejs/services/ai-api/test/knowledge-scope.test.mjs",
