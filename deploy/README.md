@@ -57,6 +57,24 @@ python3 -m unittest discover -s deploy/tests -v
 
 状态 JSON 按站点目录名和 .NET 工程名索引，值包含 source（40 位 SHA）、digest（sha256 摘要）、available（已核验为 true）。首次部署传入空对象。输出 verify、build、restart 和 reasons。静态切换无需重启。缺少历史、制品或已知工程依赖图时全量处理。删除已登记入口需先确认部署和持久数据归属。对于两站各自的独立页面变更可只交付指定站点，涉及登录、共享输入或其他实例重启时会提示共同更新范围。配置单独交付后，在状态顶层 configSources 按服务名记录已生效的源 SHA，省略时沿用其宿主制品来源。
 
+## 域名只读预检
+
+在仓库根目录运行[隔离样例](tests/domain-precheck.sample.json)。预期退出 1，根域保留，三个子域各建议补一条 A，六项开放条件未知。命令只读取标准输入和仓库的上海拓扑，不联网、不读接入表、不改变 SSH 隧道或网站。
+
+```sh
+./deploy/nexus domain-precheck < deploy/tests/domain-precheck.sample.json
+```
+
+在获准的环境中，按[域名规格](../docs/platform/cicd/domain-spec.md)重新采集同轮证据。参照样例在仓库外生成权限为 0600 的 JSON，通过标准输入重定向给同一命令。不要提交快照、接入表或查询原文。
+
+1. 将 `source` 设为 `snapshot`，从受控节点清单仅摘取 `nodes.B.address`（B 公网 IPv4）。`sample` 仅接受文档示例网段。预检核对 Nginx 在 B 上，`targetKnown` 表示有可比对的目标。
+2. 对根域和 sso、iam、file 各自查询 A、AAAA 和 CNAME。用完整主机名作为 `dns` 的键，记录该组查询的 UTC 时间 `checkedAt`（如 `2026-12-26T00:00:01Z`）。每类按同名记录填完整结果数组，NOERROR 且无该类记录填 `[]`，不存在填字符串 `NXDOMAIN`，失败填 `SERVFAIL`、`TIMEOUT` 等。保留别名，不能只取跟随别名后的地址。查对管理侧同名用途，有冲突时填 `otherUse: true`，确认无其他用途填 `false`，未确认填 `null`。每个主机的记录仅按样例填写这五个字段，额外字段会使该项判为未知。
+3. 按本轮证明逐项填写 `conditions` 中的容量验收 `#278`、DNS 管理权 `dnsControl`、备案 `icp`、腾讯云接入 `tencentAccess`、独立恢复通道 `recoveryChannel`、本轮授权 `authorization`。已满足填 `true`，未满足填 `false`，未知填 `null`。不传凭据或证明原文。
+
+`records` 列出用途、目标类型、实测类型与时间。`pointsToB` 核对 A 记录是否仅指向 B，未知为 `null`。无冲突且匹配时保留，只有子域明确缺失才建议按默认线路和默认 TTL 补 A。根域缺失、多个目标、别名、IPv6 或其他用途须复核。查询失败或结果不一致须重查。禁止据此自动覆盖记录。
+
+仅四项均匹配且六项条件均为 `true` 时返回 `ok: true` 并退出 0，缺项、冲突及未知状态返回 1。命令只核对输入，无法独立验证证据来源与时效。即使预检通过，`accessMode` 仍为 `private`，`publicAcceptance` 仍为 `BLOCKED`。实际放行由 [#279](https://github.com/houta-higuchi/nexus/issues/279) 单独把关。
+
 ## 只读预检和验证
 
 `./deploy/nexus check-access` 离线检查本机私有表 docs/platform/cicd/ssh-access.local.md 的地址、端口、用户名、主机指纹格式、密钥路径与文件权限。接受控制台的完整 ED25519 指纹行。不会联网，无法确认远端身份或私钥能否登录。此表和密钥不得提交。仅在目标已获授权且满足工单前置后才运行会建立 SSH 连接的 `./deploy/nexus preflight --access-table`。
