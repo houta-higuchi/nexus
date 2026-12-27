@@ -35,7 +35,7 @@ class Rotation(sample.Entry):
                          "--entrypoint", "nginx", sample.IMAGE, "-c", "/entry/current/nginx.conf",
                          "-g", "daemon off;")
         port = int(sample.docker("port", edge, "443/tcp").split(":")[-1])
-        cls.gate = Gate(cls.root, cls.network, edge, cls.root / "browser/ca.pem", port)
+        cls.gate = Gate(cls.root, cls.network, edge, cls.root / "browser/ca.pem", sample.INDEXES, port)
 
     def test_unchanged_lineage_keeps_version(self):
         current = self.entry / "current"

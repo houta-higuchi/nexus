@@ -1,5 +1,6 @@
 """B's domain ingress. Independent of the existing loopback-only private ingress."""
 import fcntl
+import hashlib
 import http.client
 import json
 import os
@@ -10,7 +11,8 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from types import MappingProxyType
+from typing import Callable, Mapping, Optional
 
 from cloud_apps import SITES
 
@@ -172,7 +174,16 @@ class Gate:
     network: str
     edge: str
     trust: Path
+    indexes: Mapping[str, str]
     port: int = 443
+
+    def __post_init__(self) -> None:
+        expected = dict(self.indexes)
+        if set(expected) != set(HOSTS[1:]) or any(
+                not re.fullmatch("[0-9a-f]{64}", value) or value == hashlib.sha256(b"").hexdigest()
+                for value in expected.values()):
+            raise ValueError("三站首页摘要清单不符")
+        object.__setattr__(self, "indexes", MappingProxyType(expected))
 
     def check(self, version: str) -> bytes:
         config = render(version)
@@ -218,8 +229,12 @@ class Gate:
                         if host == APEX:
                             if response.status != 302 or response.getheader("Location") != f"https://sso.{APEX}/":
                                 raise ValueError("门户跳转不符")
-                        elif response.status != 200 or not response.read(1):
-                            raise ValueError("站点回源失败")
+                        else:
+                            digest = hashlib.sha256()
+                            for chunk in iter(lambda: response.read(65536), b""):
+                                digest.update(chunk)
+                            if response.status != 200 or digest.hexdigest() != self.indexes[host]:
+                                raise ValueError(f"{host} 首页不符")
                         break
                 except ssl.SSLCertVerificationError:
                     raise ValueError("入口证书校验失败") from None

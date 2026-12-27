@@ -193,7 +193,7 @@ PLAYWRIGHT_SKIP_BROWSER_GC=1 node node_modules/playwright-core/cli.js install fi
 - `challenge()` 返回 HTTP-01 阶段的 Nginx 配置。将验证文件放在 `root/entry/webroot/.well-known/acme-challenge/`。登记的四个域名仅可用 GET 读取验证文件。
 - `render(version)` 返回 HTTPS 阶段配置。将结果写为 `root/entry/<version>/nginx.conf`，同级准备测试站点链 `fullchain.pem`、私钥 `privkey.pem`（0600）和内部 CA `upstream-ca.pem`。版本仅用英数字、下划线和连字符，保留 current、webroot。目录限维护者写入，每版独立，发布后保持只读。
 - `root/entry/current` 为指向已验证版本名的相对符号链接。B 将整个 entry 目录只读挂载到 `/entry`，使用 [锁定镜像](inventory/cloud-images.json)同摘要的 `domain_entry.IMAGE`，以 `nginx -c /entry/current/nginx.conf -g 'daemon off;'` 运行。仅映射回环。隔离网络内三站域名指向入口，固定上游为 `auth-server`、`iam-gateway`、`file-gateway` 的 HTTPS 8443，证书名称与别名相同。入口只记录回访的站点、方法、固定路径和状态。
-- `Gate(root, network, edge, trust, port=443)` 接受临时根目录、隔离网络、入口容器标识、独立测试 CA 文件和 HTTPS 回环端口。先准备 state 目录。`check(version)` 对照固定站点、镜像和 Nginx 配置，启动临时回环入口验证证书与三站响应，返回叶证书 DER。`activate(version)` 与部署共用 `state/deployment.lock`，独占期间校验、原子切换链接、平滑重载并复核。候选失败复核原版，切换后复核失败恢复旧链接并尝试重载。无法验证旧版时停止隔离入口，调用方须处理异常并核实恢复结果。
+- `Gate(root, network, edge, trust, indexes, port=443)` 接受临时根目录、隔离网络、入口容器标识、独立测试 CA 文件、三站首页摘要和 HTTPS 回环端口。`indexes` 以三个完整主机名为键，值取自受信制品中对应 index.html 的 SHA-256 小写十六进制摘要。禁止从候选站点或在用挂载目录计算期望值。候选、重载和恢复均逐站核对完整响应。先准备 state 目录。`check(version)` 对照固定站点、镜像和 Nginx 配置，启动临时回环入口验证证书与三站响应，返回叶证书 DER。`activate(version)` 与部署共用 `state/deployment.lock`，独占期间校验、原子切换链接、平滑重载并复核。候选失败复核原版，切换后复核失败恢复旧链接并尝试重载。无法验证旧版时停止隔离入口，调用方须处理异常并核实恢复结果。
 
 [专项验证](tests/domain_entry_integration.py)需要本机 Docker、OpenSSL 3、SSH、Node.js 24、按应用锁文件安装的 IAM Admin 依赖及 macOS Firefox 1495。确保本机回环 443、18443 空闲。首次准备 Ubuntu 测试镜像时在既有[SSH 夹具](tests/Dockerfile.preflight)中补装 OpenBSD netcat。仓库根目录执行下列命令。测试只在新建浏览器配置中导入临时 CA，不改系统解析和信任。
 

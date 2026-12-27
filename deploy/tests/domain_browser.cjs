@@ -1,6 +1,8 @@
 // The disposable Firefox profile already trusts only the test CA for these sites.
 const { strict: assert } = require('node:assert');
-const { firefox } = require('../../apps/iam-admin/node_modules/playwright-core');
+const { resolve } = require('node:path');
+const build = process.env.NEXUS_SITE_BUILD_ROOT || resolve(__dirname, '../..');
+const { firefox } = require('node:module').createRequire(resolve(build, 'apps/iam-admin/package.json'))('playwright-core');
 
 // Keep the URL, Host and SNI at the default port when another suite owns local 443.
 async function run() {

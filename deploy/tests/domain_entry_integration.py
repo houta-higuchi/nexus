@@ -1,4 +1,5 @@
 """Explicit integration suite. Requires local Docker. Never resolves a site via public DNS."""
+import hashlib
 import http.client
 import json
 import secrets
@@ -17,6 +18,8 @@ from tempfile import TemporaryDirectory
 DEPLOY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEPLOY))
 NAMES = ("nekopang.site", "sso.nekopang.site", "iam.nekopang.site", "file.nekopang.site")
+INDEXES = {host: hashlib.sha256(content).hexdigest() for host, content in
+           zip(NAMES[1:], (b"auth-server", b"iam-gateway", b"file-gateway"))}
 IMAGE = json.loads((DEPLOY / "inventory/cloud-images.json").read_text())["nginx"].split("/")[-1]
 
 
@@ -173,10 +176,39 @@ class Domains(Entry):
                                "-c", "/entry/current/nginx.conf", "-g", "daemon off;")
         cls.http = int(docker("port", cls.edge, "80/tcp").split(":")[-1])
 
+    def test_candidate_rejects_iam_serving_file_over_valid_tls(self):
+        import domain_entry
+        (self.root / "state").mkdir(exist_ok=True)
+        before = (self.entry / "current").resolve()
+        candidate = self.entry / "wrong-body"
+        issue(candidate, self.root / "browser", *NAMES)
+        (candidate / "upstream-ca.pem").write_bytes((self.root / "backend/ca.pem").read_bytes())
+        (candidate / "nginx.conf").write_bytes(domain_entry.render("wrong-body"))
+
+        # Only the shadow ingress uses this network. Keep the IAM certificate and SNI intact.
+        network = self.network + "-candidate"
+        docker("network", "create", network)
+        self.addCleanup(docker, "network", "rm", network)
+        directory = self.root / "upstreams"
+        config = (directory / "nginx.conf").read_text().replace("return 200 'iam-gateway'", "return 200 'file-gateway'")
+        (directory / "wrong.conf").write_text(config)
+        wrong = docker("run", "--pull=never", "-d", "--network", network,
+                       "--network-alias", "auth-server", "--network-alias", "iam-gateway",
+                       "--network-alias", "file-gateway", "-v", f"{directory}:/sites:ro", "--entrypoint", "nginx",
+                       IMAGE, "-c", "/sites/wrong.conf", "-g", "daemon off;")
+        self.addCleanup(docker, "rm", "-f", wrong)
+        gate = domain_entry.Gate(self.root, network, self.edge, self.root / "browser/ca.pem", INDEXES)
+        with self.assertRaisesRegex(ValueError, "iam.*首页"):
+            gate.check("wrong-body")
+        with self.assertRaisesRegex(ValueError, "stage=candidate recovery=retained"):
+            gate.activate("wrong-body")
+        self.assertEqual(before, (self.entry / "current").resolve())
+        self.test_domains()
+
     def test_candidate(self):
         import domain_entry
-        (self.root / "state").mkdir()
-        gate = domain_entry.Gate(self.root, self.network, self.edge, self.root / "browser/ca.pem")
+        (self.root / "state").mkdir(exist_ok=True)
+        gate = domain_entry.Gate(self.root, self.network, self.edge, self.root / "browser/ca.pem", INDEXES)
         for version in ("wrong-site", "wrong-key", "wrong-upstream", "wrong-host", "v2"):
             directory = self.entry / version
             issue(directory, self.root / "browser", *(NAMES[:2] if version == "wrong-host" else NAMES))
