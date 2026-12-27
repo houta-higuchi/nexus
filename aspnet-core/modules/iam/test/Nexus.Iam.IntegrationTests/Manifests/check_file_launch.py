@@ -1,5 +1,7 @@
 """Validate isolated launch routing against the approved cross-stack contract."""
 import json
+import re
+from collections import Counter
 from pathlib import Path
 
 docs = Path(__file__).resolve().parents[6] / "docs"
@@ -7,6 +9,7 @@ docs = Path(__file__).resolve().parents[6] / "docs"
 def check(template, expected):
     manifest = json.loads((docs / template).read_text())
     apis = {a["code"]: a for a in manifest["apis"]}
+    assert len(apis) == len(manifest["apis"]), template
     for code, (method, path, purpose) in expected.items():
         api = apis[code]
         assert not api["enabled"] and api["operation"] == code
@@ -35,12 +38,14 @@ for path in ["modules/iam/src/Nexus.Iam.HttpApi/Controllers/Machines/MachineDeci
              "modules/iam/src/Nexus.Iam.HttpApi/Controllers/Authorization/FileQaDecision.cs",
              "framework/src/Nexus.Bff/Middleware/GatewayAuthorizationMiddleware.cs"]:
     assert "File.Qa." in (root/path).read_text(), path
-def http_routes(template, path):
-    code = (root/path).read_text()
+def http_routes(template, controller):
+    code = (root/controller).read_text()
     for api in json.loads((docs/template).read_text())['apis']:
         for route in api["routes"]:
-            if route['method'] in ('GET', 'POST'):
-                assert route['path'].replace('{fileId}', '{fileId:guid}') in code, route["path"]
+            path = route['path'].replace('{fileId}', '{fileId:guid}')
+            attribute = f'[Http{route["method"].title()}("~{path}")]'
+            action = api["code"].split('.')[-1] + "Async"
+            assert re.search(re.escape(attribute) + r"\s+public Task<\w+> " + action + r"\(", code), api["code"]
 
 for layer in ["Nexus.File.Application/Permissions/FileEntryInterceptor.cs",
               "Nexus.File.HttpApi/Filters/VersionGrantRequest.cs"]:
@@ -53,6 +58,7 @@ check("ai/assistant/file-qa.json", {
     "FileQa.Issue": ("POST", "", "launch"),
     "FileQa.Redeem": ("POST", "/api/ai/file-qa/launches/redeem", "redeem"),
     "FileQa.Read": ("GET", "/api/ai/file-qa/conversations/{conversationId}", "history"),
+    "FileQa.Delete": ("DELETE", "/api/ai/file-qa/conversations/{conversationId}", "conversation"),
 })
 installed("file-qa.json", "iam/src/Nexus.Iam.Application")
 iam = root / "modules/iam/src/Nexus.Iam.HttpApi/Controllers/Authorization"
@@ -62,8 +68,66 @@ assert all(code in (iam/'FileQaDecision.cs').read_text() for code in ['"FileQa.R
 app = docs.parent/'nodejs/services/ai-api'
 assert '@nexus/file-access' in json.loads((app/'package.json').read_text())['dependencies']
 assert 'openFileLaunches' in (docs.parent/'nodejs/modules/assistant/core/src/index.ts').read_text()
-for route in ['/internal/ai/file-launches', '/api/ai/file-qa/launches/redeem', '/api/ai/file-qa/conversations/:conversationId']:
-    assert any(route in p.read_text() for p in (app/'src').glob('*.ts')), route
+
+
+def assistant_routes(source):
+    # 只识别当前表中的路径常量、字面量和拼接。未识别的注册形式必须失败。
+    paths = {}
+
+    def resolve(expression):
+        parts = re.split(r"\s*\+\s*", expression.strip())
+        assert all(part in paths or re.fullmatch(r"'/[\w:/-]+'", part) for part in parts), expression
+        return ''.join(paths[part] if part in paths else part[1:-1] for part in parts)
+
+    table = source[source.index('const base = '):]
+    for key in ('base', 'conversation', 'run', 'evidence'):
+        expression, = re.findall(rf"^\s*const {key}\s*=\s*([^;]+);", table, re.M)
+        paths[key] = resolve(expression)
+
+    assert re.findall(r"\b(?:routes|app)\.(route|get|post|put|delete|patch|head|options)\s*\(", source) == ['route']
+    assert re.search(r"routes\.route\(\{\s*method,\s*url,\s*exposeHeadRoute:\s*false,", source)
+    assert "const action = select({" in source and "authorize(req, action, token)" in source
+    assert re.search(r"addContentTypeParser<Buffer>\('application/json', \{ parseAs: 'buffer', bodyLimit: 65536 \}", source)
+    assert re.search(r"const read = [^;]+&& action;", table)
+    assert re.search(r"const citation = [^;]+&& read\(action\)\(input\);", table)
+    message, = re.findall(r"^\s*const message: Select = ([^;]+);", table, re.M)
+    calls = re.findall(r"^\s*route\('(\w+)',\s*([^,]+),\s*(.*?)\);$", source, re.M | re.S)
+    assert len(calls) == len(re.findall(r"(?<!\.)\broute\s*\(", source)), '路由声明不完整'
+    for method, expression, select in calls:
+        path = resolve(expression)
+        if select == 'message, true':
+            choices = re.findall(r"body\?\.intent === '(\w+)' \? '(\w+)'", message)
+            assert len(choices) == 3, message
+            for value, operation in choices:
+                yield method, path, 'FileQa.' + operation, 'intent', value
+        elif 'body.action' in select:
+            choices = re.findall(r"body\.action === '(\w+)'[^;]+&& '(\w+)';", select)
+            assert len(choices) == 2, select
+            for value, operation in choices:
+                yield method, path, 'FileQa.' + operation, 'action', value
+        else:
+            if ':evidenceId' in path:
+                match = re.fullmatch(r"citation\('(\w+)'\)", select)
+            else:
+                match = re.fullmatch(r"read\('(\w+)'\)", select) or re.search(r"&& '(\w+)'$", select)
+            assert match, select
+            yield method, path, 'FileQa.' + match[1], '', ''
+
+
+def check_assistant_routes(apis, source):
+    # 内部委派签发不在站点路由中，单独按联合契约检查。
+    expected = [('POST', '/internal/ai/file-launches', 'FileQa.Issue', '', '')]
+    for api in apis:
+        for route in api['routes']:
+            path = re.sub(r"\{(\w+)\}", r":\1", route['path'])
+            selector = route.get('selector', {})
+            expected.append((route['method'], path, api['operation'], selector.get('name', ''), selector.get('value', '')))
+    # 保留重复项，拒绝漏项、额外入口和共享路径下的操作错配。
+    declared = Counter(expected)
+    actual = Counter(assistant_routes(source))
+    assert len(declared) == len(expected), '清单路由重复'
+    assert actual == declared, {'缺少': declared - actual, '多出': actual - declared}
+
 
 apps = docs.parent/'apps'
 assert 'File.Qa.Current' in (apps/'file-admin/src/router/routes/modules/dashboard.ts').read_text()
@@ -71,6 +135,7 @@ assert '/api/ai/file-qa/launches/redeem' in (apps/'ai-assistant/src/App.vue').re
 
 # The web and delegated entries must not share a feature with ordinary Personal.
 template = json.loads((docs/'ai/assistant/file-qa.json').read_text())
+check_assistant_routes(template['apis'], (app/'src/file-launch.ts').read_text())
 personal = json.loads((docs/'ai/assistant/Assistant.json').read_text())
 assert {x['code'] for x in template['features']}.isdisjoint(x['code'] for x in personal['features'])
 for api in template['apis']:

@@ -235,6 +235,8 @@ python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.
 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~FileSelectionTests|FullyQualifiedName~FileLaunchBrowserTests|FullyQualifiedName~FileMultipleLaunchBrowserTests'
 ```
 
+[启动清单检查](Manifests/check_file_launch.py)按 File 控制器的方法与路径核对三项选版入口，按助手路由表的路径常量和字面量还原实际注册。逐项比较 HTTP 方法、路径、操作与 intent 或 action 选择器。内部签发单独核对。变更路由表写法时同步维护静态检查，运行时仍以真实站点联调验证。
+
 [选择投影](Gateway/FileSelectionTests.cs)验证网关预判、服务直调和许可可见性。[真实浏览器链路](Gateway/FileLaunchBrowserTests.cs)使用临时独立数据库、Redis、磁盘与回环站点，验证 V3 跳转期间发布 V4、历史版、小屏、双标签和撤权。不接入企业资料。
 
 
