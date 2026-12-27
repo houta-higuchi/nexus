@@ -1,0 +1,51 @@
+# Cloud Dev 部署与回退
+
+## 日常发布
+
+把应用变更通过 PR 合并到小写的 `staging` 分支。[GitHub Actions](../../../.github/workflows/ci.yml) 读取合并记录，核对仓库、目标分支和合并 SHA。直接推送、强推、创建分支、合并到 main、手动运行和定时检查均不交付。纯文档变更只验证文档。**本地合入 main 不更新服务器。**
+
+1. 在干净的 Ubuntu 24.04 运行器中按锁文件构建 SSO、IAM Admin 和 File Admin，使用 Node.js 24、pnpm 10.33.4、[.NET 10 SDK](../../../aspnet-core/global.json) 和 Python 3。运行部署工具、应用、真实浏览器及受影响的专项验证。失败时不得跳过必测项。
+2. 打包三个静态站点和六个 Linux amd64 镜像，包含认证中心、WebGateway、IAM API、File API、File Worker 和按需运行的 DbMigrator。两个网关共用 WebGateway 镜像。候选制品保存在同轮 GitHub Actions 运行中七天。
+3. 部署串行排队。轮到当前提交时，如已有更新代码则跳过。后续仅文档差异可继续。部署作业核对制品、签名并经 B 的受限 SSH 入口提交。B 下载、验签、检查迁移与当前分支，再切换服务、复核站点与接口。A 上的数据库、Redis、Nacos 和监测服务沿用现状。
+4. 在 [staging 运行列表](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 选择合并提交。查看「staging 部署结果」的注解和摘要。激活回执、独立状态查询均须匹配完整 SHA，结果作业只接收确认标志。未设置外部消息服务。
+
+## 身份与网络
+
+GitHub 环境 `staging` 仅允许同名分支。环境密钥 `NEXUS_HOST`、`NEXUS_PORT`、`NEXUS_HOST_KEY`、`NEXUS_DEPLOY_KEY` 和 `NEXUS_SIGNING_KEY` 仅供激活步骤使用，必须由环境注入。固定 SSH 主机密钥，将部署身份与签名身份分开保管。B 需能从 GitHub 读取分支状态并通过 HTTPS 下载临时制品。不得将安装账号、短期下载链接或个人密钥写进仓库。公开仓库标准运行器默认可省略 `NEXUS_CI_MINUTES`，显式设置时必须为正整数。
+
+当前采用私有入口，站点证书与回环域名匹配。三站只通过专用 SSH 通道访问 B 的 127.0.0.1:18443。没有开放公网、启用 UFW 或申请正式域名证书。File API 与 Worker 共用 B 的持久目录，发布时不能删除数据目录、密钥环和证书。
+
+## 首次安装与初始化
+
+以下操作仅适用于获准的空环境。已运行的两机无需重复初始化。命令均从受信检出根目录执行，安装使用本机私有接入表和短期 sudo。实际首发采用上海 Ubuntu 26.04 amd64、Docker 29 和 Compose v2。见[镜像摘要锁](../../../deploy/inventory/cloud-images.json)和[基础软件说明](../../../deploy/README.md#上海双机基础软件)。
+
+1. 执行 `./deploy/nexus plan`、`./deploy/nexus check-access` 和 `./deploy/nexus preflight --access-table`，核对主机指纹、私网链路、容量、软件源、现有数据及端口。未知数据或版本冲突时停止。
+2. 依次执行 `./deploy/nexus base-packages --prepare`、`./deploy/nexus base-packages --apply`。按[私有首发步骤](../../../deploy/README.md#在独立工作树进行私有首发)准备身份、镜像、双库与 Redis、Nacos、监测和站点入口。A 先于 B 就绪。
+3. 按相同说明从已验证的提交执行 `build-private`、`send-private` 和 `cloud launch`。仅空库初始化时依次执行 IAM 和 File 迁移。复核种子、签名包、站点、两个网关、两个 API、认证中心与 Worker。按[发布入口说明](../../../deploy/README.md#staging-部署与排障)配置受限发布通道。
+4. 交付后沿用已安装的服务配置。新增迁移会阻止自动切换。需另行评审数据变更、恢复条件与执行窗口，不能把首次初始化命令用于升级。
+
+## 验证与故障处理
+
+本地仅验证改动涉及的功能。在仓库根目录执行下列命令，无需服务器凭据。
+
+```sh
+./deploy/nexus plan
+python3 -B -m unittest discover -s deploy/tests
+```
+
+安装维护者在有权限的受信检出中可另行执行下列命令，替换成实际已发布且本地 Git 可读取的完整提交号。预期返回 `ok: true` 和一致的 source。Mac 访问命令仅使用站点身份，关闭专用浏览器即可结束通道。
+
+```sh
+NEXUS_SOURCE='<实际发布的完整提交号>' ./deploy/nexus cloud verify
+./deploy/open-private.command
+```
+
+| 现象 | 处理 |
+| --- | --- |
+| 验证或打包失败 | 查看 verify 与 verification 制品的 report.json，按失败阶段处理。此时未切换线上版本。 |
+| 下载、签名或 SSH 失败 | 核对分支头、主机指纹、来源限制与网络。先查运行版本，确认仍需交付后在制品有效期内重试原运行的 deploy。 |
+| 切换时健康检查失败 | B 尝试恢复上一份 Compose 配置、重新加载 Nginx 并复查旧版。恢复失败时停止发布，保留现场与旧制品。 |
+| 提示版本未确认 | 先核对服务器状态和结果作业注解，避免重复部署已经生效的版本。 |
+| 已成功发布后需撤销代码 | 确认旧代码兼容现有数据与配置后，通过回退 PR 合入 staging，再走同一交付流程。不能用应用回退撤销数据库或文件写入。 |
+
+本功能不提供数据备份与还原。涉及不可逆操作时先确认可用的外部恢复方案。首次受控安装、三站业务、失败拦截和成功提示的实测范围见[部署进度](progress.md)与[版本回执记录](changes/0029-deployment-receipt.md)。后续本地合并结果没有自动获得这些线上验收结论。

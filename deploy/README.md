@@ -115,10 +115,10 @@ python3 deploy/tests/ssh_pair.py
 
 ## 在独立工作树进行私有首发
 
-受信执行端使用主仓库中原有的接入表和密钥。NEXUS_ACCESS_ROOT 指向持有 docs/platform/cicd/ssh-access.local.md 与 pems 的原检出根目录，不能指向外部提交提供的目录。执行前确认有本轮安装和私有发布授权。不要把安装账号交给 CI。下例适用于主仓库同级的 nexus-worktrees/platform-cicd 工作树。
+受信执行端使用主仓库中原有的接入表和密钥。NEXUS_ACCESS_ROOT 指向持有 docs/platform/cicd/ssh-access.local.md 与 pems 的原检出根目录，不能指向外部提交提供的目录。执行前确认有本轮安装和私有发布授权。不要把安装账号交给 CI。下例适用于主仓库或其关联工作树，使用 Git 公共目录的父目录定位受信主仓库。
 
 ```sh
-export NEXUS_ACCESS_ROOT="$(cd ../../nexus && pwd)"
+export NEXUS_ACCESS_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 ./deploy/nexus cloud access
 ./deploy/nexus cloud images
 ./deploy/nexus cloud database
@@ -145,7 +145,7 @@ send-private 通过受信执行端签发私有候选包，B 校验签名、归�
 上传、验签导入和启动复核共用接收锁。新接收的归档在版本目录中保留硬链接。首发重试会对照 Git 中的迁移清单，仅空库可启动迁移，记录不完整、版本不同或必要种子表为空时停止。已有成功标记时只复核，不重复启动。执行端有本轮安装权限时，可单独复核签名包、静态目录、运行镜像、迁移及站点健康。使用实际发布的提交。
 
 ```sh
-NEXUS_SOURCE=e216c45dfbd5f63ee959839984c44440b922dfd5 ./deploy/nexus cloud verify
+NEXUS_SOURCE='<实际发布的完整提交号>' ./deploy/nexus cloud verify
 ```
 
 ## Mac 访问已发布的私有站点
