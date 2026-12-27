@@ -14,8 +14,10 @@ using Nexus.File.Worker;
 using Nexus.File.Permissions;
 using Nexus.Iam.Authorization;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Nexus.Iam.IntegrationTests.Manifests;
 using Nexus.Integration.TestBase.Fixtures;
+using Npgsql;
 using Yarp.ReverseProxy.Forwarder;
 using static Nexus.Iam.IntegrationTests.Machines.MachineIdentityTests;
 
@@ -179,6 +181,23 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         })).EnsureSuccessStatusCode();
     }
 
+    internal bool SessionUnavailable;
+
+    private sealed class SessionFault : DelegatingHandler
+    {
+        private readonly FileAuthorizationFixture _site;
+
+        public SessionFault(FileAuthorizationFixture site) : base(site.iam.IssuerHandler())
+        {
+            _site = site;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            _site.SessionUnavailable && request.RequestUri?.AbsolutePath == "/auth/session"
+                ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable))
+                : base.SendAsync(request, ct);
+    }
+
     internal Func<Task>? AfterQaDecision;
     private Action<JsonNode>? damageDecision;
     public Action<JsonNode>? DamageDecision { get { return damageDecision; } set { damageDecision = value; } }
@@ -225,7 +244,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
             web.UseTestServer().ConfigureServices(s =>
             {
                 if (grants != null) s.AddSingleton(grants);
-                s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => iam.IssuerHandler());
+                s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionFault(this));
                 s.AddHttpClient("FileAuthorization").ConfigurePrimaryHttpMessageHandler(iam.ApiHandler)
                     .AddHttpMessageHandler(() => new DecisionFault(this));
             }));
@@ -236,7 +255,7 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         var app = await Nexus.WebGateway.WebGateway.CreateAsync(["--environment=Testing"], config, web =>
             web.UseTestServer().ConfigureServices(s =>
             {
-                s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = iam.IssuerHandler());
+                s.ConfigureAll<OpenIdConnectOptions>(o => o.BackchannelHttpHandler = new SessionFault(this));
                 s.AddSingleton<IForwarderHttpClientFactory>(this);
             }));
         await hosts.StartHostAsync(app);
@@ -271,6 +290,12 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         return client;
     }
 
+    public void ObserveLogs(ILoggerProvider logs)
+    {
+        site.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        target.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+    }
+
     public IServiceScope FileScope() => target.Services.CreateScope();
 
     public HttpClient Auth() => iam.Auth();
@@ -281,6 +306,15 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
     }
 
     public HttpClient Anonymous() => target.GetTestClient();
+
+    public HttpClient AnonymousGateway()
+    {
+        var client = site.GetTestClient();
+        client.BaseAddress = Gateway.BaseAddress;
+        client.DefaultRequestHeaders.Add("Origin", client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        client.DefaultRequestHeaders.Add("X-Nexus-CSRF", "1");
+        return client;
+    }
 
     public async Task<HttpClient> DirectAsync(string userName = "reader")
     {
@@ -303,6 +337,24 @@ internal sealed class FileAuthorizationFixture : IAsyncDisposable, IForwarderHtt
         });
         await worker.StartAsync();
         return worker;
+    }
+
+    public async Task<string[]> FileStateAsync()
+    {
+        await using var database = new NpgsqlConnection(Settings["ConnectionStrings:File"]);
+        await database.OpenAsync();
+        var state = new List<string>();
+        foreach (var table in new[] { "StorageInstances", "UploadSessions", "UploadRequests", "UploadParts",
+                     "Files", "FileVersions", "FileTasks", "Blobs", "FileOperationLogs" })
+        {
+            await using var query = new NpgsqlCommand($"SELECT row_to_json(t)::text FROM \"{table}\" t ORDER BY 1", database);
+            await using var rows = await query.ExecuteReaderAsync();
+            while (await rows.ReadAsync())
+                state.Add(table + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rows.GetString(0)))));
+        }
+        foreach (var path in Directory.EnumerateFiles(root.FullName, "*", SearchOption.AllDirectories).Order())
+            state.Add(Path.GetRelativePath(root.FullName, path) + Convert.ToHexString(SHA256.HashData(await System.IO.File.ReadAllBytesAsync(path))));
+        return state.ToArray();
     }
 
     public async Task<Npgsql.NpgsqlConnection> LockFileAsync(Guid id)
