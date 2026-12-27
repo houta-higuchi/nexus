@@ -132,3 +132,5 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filt
 [历史标签来源](Recognition/LegacyTagSourceTests.cs) 使用隔离 PostgreSQL 和 File 宿主，先迁移至 LegacyTagSources 的前一项，准备旧数据后再运行正常 File 迁移。覆盖检索、归档、修订、全量编辑、批量移除、普通标签合并、任务越界保护与本地来源权限。核对宿主未发布远程入口、缺许可时不能撤回、失败后重试仍复核及撤回记录与操作日志一致。专用许可与批量决策仅在测试宿主模拟。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~LegacyTagSourceTests`。
 
 [文件名方案草稿](Recognition/SchemeDraftTests.cs)在隔离 PostgreSQL 16 和 File 本地服务中验证草稿编辑与合成样本预览。运行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~SchemeDraft`。
+
+[识别方案版本](Recognition/SchemeVersionTests.cs)在隔离 File PostgreSQL 和测试宿主核对试运行、版本切换、权限和拒绝，使用 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~SchemeVersion`。全部材料为合成文件名，未开放真实管理员操作。

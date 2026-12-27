@@ -21,6 +21,11 @@ internal sealed class SchemeDraftConfiguration : IEntityTypeConfiguration<Scheme
         builder.ConfigureByConvention();
         builder.Property(p => p.Id).HasColumnName("SchemeId").ValueGeneratedNever();
         builder.Property(p => p.Revision).IsConcurrencyToken();
+        builder.Property(p => p.SelectionRevision).IsConcurrencyToken().HasDefaultValue(0L);
+        builder.HasOne<SchemeVersion>().WithMany()
+            .HasForeignKey(p => new { p.Id, p.CurrentRevision })
+            .HasPrincipalKey(p => new { p.SchemeId, p.Revision })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.Scheme).HasColumnType("jsonb").HasConversion(
             definition => JsonSerializer.Serialize(definition, (JsonSerializerOptions?)null),
             payload => JsonSerializer.Deserialize<FilenameScheme>(payload, (JsonSerializerOptions?)null)!);

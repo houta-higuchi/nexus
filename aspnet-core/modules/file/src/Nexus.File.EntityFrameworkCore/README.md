@@ -37,3 +37,5 @@ TagRecognitionProfiles 迁移新增[标签识别定义](Configurations/Recogniti
 [LegacyTagSources](Migrations/20261227110000_LegacyTagSources.cs) 在单个 File 迁移事务中锁定关联写入并扫描存量标签。需预留新表、索引与 WAL 空间。配套版本以事务内的人工编辑标记和操作主体支持全量编辑与已授权的批量移除。存在受保护源标签时禁止合并。独立 SQL 表不改变 EF 实体快照。先停写并排空仍有源关联的合并，再停止旧节点及 Worker 并备份。仅在批准的隔离环境运行迁移。遇到此类合并时整个迁移事务拒绝，在原版本完成合并、重新停写备份后再执行。禁止回退删除历史来源，恢复策略见[来源变更](../../../../../docs/file/recognition/changes/0003-legacy-sources.md)。
 
 [SchemeDrafts](Migrations/20261227145142_SchemeDrafts.cs) 迁移仅在隔离库验证。新增方案草稿表，稳定 SchemeId 唯一，ScopeId 可空，Revision 为正数并参与并发检查。Scheme 整体写为 JSONB。不保存预览样本和提取值。回退前停写并备份，向下迁移会删除草稿表。
+
+[SchemeVersions](Migrations/20261227152746_SchemeVersions.cs) 仅用于隔离库。SchemeDrafts 增加 CurrentRevision 与 SelectionRevision，旧草稿初始无当前版本，选择修订为 0。SchemeVersions 用方案 ID 和草稿修订联合判重，当前指针受同方案复合外键约束。SchemeTrials 独立保存合成试运行与到期时间，版本和试运行分别冻结规则和定义。向下迁移将删除版本、指针和全部试运行材料，须停写备份并保留历史，未执行共享库迁移。

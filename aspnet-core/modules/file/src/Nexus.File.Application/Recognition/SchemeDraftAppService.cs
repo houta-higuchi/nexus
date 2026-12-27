@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Nexus.File.Errors;
 using Nexus.File.Permissions;
 using Nexus.File.Recognition.Authorization;
-using Nexus.File.Tags;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Auditing;
@@ -18,22 +17,20 @@ namespace Nexus.File.Recognition;
 public class SchemeDraftAppService : ApplicationService, ISchemeDraftAppService
 {
     private readonly ISchemeDraftRepository _locks;
-    private readonly ITagRepository _tags;
-    private readonly IRepository<TagRecognitionProfile, Guid> _profiles;
+    private readonly SchemeTargetReader _targets;
     private readonly ICurrentUser _user;
     private readonly ISchemeDraftAuthorization _authorization;
     private readonly IRepository<SchemeDraft, Guid> _drafts;
     private readonly ILogger<SchemeDraftAppService> _audit;
 
     public SchemeDraftAppService(ICurrentUser user, ISchemeDraftAuthorization authorization,
-        ISchemeDraftRepository locks, ITagRepository tags, IRepository<TagRecognitionProfile, Guid> profiles,
+        ISchemeDraftRepository locks, SchemeTargetReader targets,
         IRepository<SchemeDraft, Guid> drafts, ILogger<SchemeDraftAppService> audit)
     {
         _user = user;
         _authorization = authorization;
         _locks = locks;
-        _tags = tags;
-        _profiles = profiles;
+        _targets = targets;
         _drafts = drafts;
         _audit = audit;
     }
@@ -100,18 +97,15 @@ public class SchemeDraftAppService : ApplicationService, ISchemeDraftAppService
     private async Task<Dictionary<Guid, TagRecognitionDefinition>> RequireTargetsAsync(
         Guid schemeId, IReadOnlyList<FilenameRule> rules, string operation, SchemeDraftGrant grant, CancellationToken ct)
     {
-        var definitions = new Dictionary<Guid, TagRecognitionDefinition>();
-        foreach (var rule in rules.OrderBy(rule => rule.TagId))
+        try
         {
-            var tag = await _tags.LockAsync(rule.TagId, ct);
-            var profile = await _profiles.FindAsync(rule.TagId, cancellationToken: ct);
-            if (profile != null && profile.Definition.ScopeId != grant.ScopeId) throw Denied(schemeId, operation);
-            if (profile == null || !profile.Definition.Enabled || tag.Type != "Category" || !tag.IsEnabled || tag.MergeSource)
-                throw new BusinessException(SchemeDraftErrorCodes.TargetUnavailable);
-            definitions.Add(rule.TagId, profile.Definition);
+            var targets = await _targets.LockAsync(rules, grant.ScopeId, ct);
+            return targets.ToDictionary(t => t.TagId, t => t.Definition);
         }
-
-        return definitions;
+        catch (AbpAuthorizationException)
+        {
+            throw Denied(schemeId, operation);
+        }
     }
 
     private async Task<SchemeDraft?> FindAsync(Guid schemeId, string operation, SchemeDraftGrant grant, CancellationToken ct)

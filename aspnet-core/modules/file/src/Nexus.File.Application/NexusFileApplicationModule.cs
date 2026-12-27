@@ -34,6 +34,7 @@ public class NexusFileApplicationModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.TryAddTransient<ITagProfileAuthorization, ClosedTagProfileAuthorization>();
+        context.Services.TryAddTransient<ISchemeVersionAuthorization, ClosedSchemeVersionAuthorization>();
         context.Services.TryAddTransient<ISchemeDraftAuthorization, ClosedSchemeDraftAuthorization>();
         context.Services.AddOptions<UploadRetention>()
             .Bind(context.Services.GetConfiguration().GetSection("File:UploadRetention"))
