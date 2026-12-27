@@ -20,7 +20,7 @@ public class AssistantFileAppService : ApplicationService, IAssistantFileAppServ
     }
 
     [UnitOfWork(true, IsolationLevel.ReadCommitted)]
-    public virtual Task<AssistantFileDto> AttachmentCreateAsync(CancellationToken ct) =>
+    public virtual Task<AttachmentCreatedDto> AttachmentCreateAsync(CancellationToken ct) =>
         attachments.CreateAsync(request.Require("FileAttachment.Create"), ct);
 
     [UnitOfWork(true, IsolationLevel.ReadCommitted)]
@@ -32,20 +32,20 @@ public class AssistantFileAppService : ApplicationService, IAssistantFileAppServ
         attachments.ContentAsync(request.Require("FileAttachment.Content"), ct);
 
     [UnitOfWork(true, IsolationLevel.ReadCommitted)]
-    public virtual Task<AssistantFileDto> AttachmentLinesAsync(CancellationToken ct) =>
-        attachments.LinesAsync(request.Require("FileAttachment.Lines"), ct);
+    public virtual Task<AttachmentLinesDto> AttachmentLinesAsync(AttachmentLinesInput input, CancellationToken ct) =>
+        attachments.LinesAsync(request.Require("FileAttachment.Lines"), input, ct);
 
     [UnitOfWork(true, IsolationLevel.ReadCommitted)]
     public virtual Task<AssistantFileDto> AttachmentOriginalAsync(CancellationToken ct) =>
         attachments.OriginalAsync(request.Require("FileAttachment.Original"), ct);
 
     [UnitOfWork(true, IsolationLevel.RepeatableRead)]
-    public virtual Task<AssistantFileDto> StatisticsFreezeAsync(CancellationToken ct) =>
-        statistics.FreezeAsync(request.Require("FileStatistics.Freeze"), ct);
+    public virtual Task<StatisticsManifestDto> StatisticsFreezeAsync(StatisticsFreezeInput input, CancellationToken ct) =>
+        statistics.FreezeAsync(request.Require("FileStatistics.Freeze"), input, ct);
 
     [UnitOfWork(true, IsolationLevel.RepeatableRead)]
-    public virtual Task<AssistantFileDto> StatisticsPageAsync(CancellationToken ct) =>
-        statistics.PageAsync(request.Require("FileStatistics.Page"), ct);
+    public virtual Task<StatisticsPageDto> StatisticsPageAsync(StatisticsPageInput input, CancellationToken ct) =>
+        statistics.PageAsync(request.Require("FileStatistics.Page"), input, ct);
 
     [UnitOfWork(true, IsolationLevel.RepeatableRead)]
     public virtual Task<AssistantFileDto> StatisticsInputAsync(CancellationToken ct) =>

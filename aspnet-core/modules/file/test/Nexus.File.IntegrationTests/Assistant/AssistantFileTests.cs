@@ -1,3 +1,8 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Nexus.File.EntityFrameworkCore;
+using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.EntityFrameworkCore.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -20,7 +25,7 @@ public sealed class AssistantFileTests : FileApiTestBase
     }
 
     [Fact]
-    public async Task Internal_ingress_rejects_direct_upload_without_a_delegation()
+    public async Task Internal_ingress_rejects_direct_upload_without_a_delegationAsync()
     {
         using var response = await _client.PostAsJsonAsync(Attachments, new { });
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -33,7 +38,8 @@ public sealed class AssistantFileTests : FileApiTestBase
         await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() =>
             service.AttachmentCreateAsync(default));
         await Assert.ThrowsAsync<Volo.Abp.Authorization.AbpAuthorizationException>(() =>
-            service.StatisticsFreezeAsync(default));
+            service.StatisticsFreezeAsync(new Nexus.File.Assistant.StatisticsFreezeInput(
+                Guid.NewGuid(), "s", "r", [Guid.NewGuid(), Guid.NewGuid()], "synthetic-temperature-v1"), default));
     }
 
     private readonly Guid role = Guid.NewGuid();
@@ -82,7 +88,27 @@ public sealed class AssistantFileTests : FileApiTestBase
     {
         services.AddHttpClient("FileAuthorization").ConfigurePrimaryHttpMessageHandler(() => new Decisions(this));
         services.AddSingleton<TimeProvider>(clock);
+        services.PostConfigure<AbpDbContextOptions>(options =>
+            options.PreConfigure<FileDbContext>(db => db.DbContextOptions.AddInterceptors(pause)));
         services.AddHttpClient("ExpiryIssuer").ConfigurePrimaryHttpMessageHandler(() => new Decisions(this));
+    }
+
+    private readonly PauseBeforeSnapshot pause = new PauseBeforeSnapshot();
+
+    private sealed class PauseBeforeSnapshot : DbCommandInterceptor
+    {
+        public bool Armed;
+        public readonly TaskCompletionSource Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (Armed && command.Transaction?.IsolationLevel == System.Data.IsolationLevel.RepeatableRead &&
+                Started.TrySetResult())
+                await Resume.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+            return result;
+        }
     }
 
     private sealed class TestClock : TimeProvider
@@ -180,7 +206,7 @@ public sealed class AssistantFileTests : FileApiTestBase
     }
 
     [Fact]
-    public async Task Upload_returns_one_version_with_immutable_expiry_and_conflicts_on_change()
+    public async Task Upload_returns_one_version_with_immutable_expiry_and_conflicts_on_changeAsync()
     {
         var requestId = Guid.NewGuid();
         var upload = new { requestId, fileName = "text.txt", content = "YWJj" };
@@ -197,7 +223,7 @@ public sealed class AssistantFileTests : FileApiTestBase
     }
 
     [Fact]
-    public async Task Known_ids_do_not_bypass_owner_grant_or_inclusive_expiry()
+    public async Task Known_ids_do_not_bypass_owner_grant_or_inclusive_expiryAsync()
     {
         var upload = new { requestId = Guid.NewGuid(), fileName = "个人.txt", content = "YQ0KYg==" };
         var file = await ReadAsync(await SendAsync(Attachments, upload));
@@ -227,7 +253,7 @@ public sealed class AssistantFileTests : FileApiTestBase
     }
 
     [Fact]
-    public async Task Snapshot_deduplicates_pins_current_csv_and_rechecks_previously_delivered_rows()
+    public async Task Snapshot_deduplicates_pins_current_csv_and_rechecks_previously_delivered_rowsAsync()
     {
         var settings = _services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
         const string scope = "File:Authorization:Statistics:";
@@ -291,11 +317,22 @@ public sealed class AssistantFileTests : FileApiTestBase
         var first = await ReadAsync(await SendAsync(path + "/pages", new { offset = 0 }));
         Assert.False(first.GetProperty("end").GetBoolean());
         var last = versions.Last();
+        // Pause before the first SELECT. V2 commits before the snapshot and has no grant yet.
+        pause.Armed = true;
+        var freezing = SendAsync(Statistics, freeze with { requestId = Guid.NewGuid() });
+        await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         var revision = await VersionPublication.AppendAsync(_services.CreateScope(), last.Key, 1, sample.Id);
-        var hidden = await ReadAsync(await SendAsync(Statistics, freeze with { requestId = Guid.NewGuid() }));
+        clock.Now = clock.Now.AddSeconds(30);
+        pause.Resume.SetResult();
+        var hidden = await ReadAsync(await freezing);
+        Assert.Equal(clock.Now.ToUnixTimeMilliseconds(), hidden.GetProperty("cutoff").GetInt64());
         Assert.Equal(1, hidden.GetProperty("total").GetInt32());
         Grant(last.Key, revision);
         Assert.True(JsonElement.DeepEquals(result, await ReadAsync(await SendAsync(Statistics, freeze))));
+        // Revoking a row on the previous page also blocks the next page without advancing it.
+        settings[scope + "Grants:0:RoleId"] = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(path + "/pages", new { offset = 1 })).StatusCode);
+        settings[scope + "Grants:0:RoleId"] = role.ToString();
         var second = await ReadAsync(await SendAsync(path + "/pages", new { offset = 1 }));
         Assert.True(second.GetProperty("end").GetBoolean());
         Assert.Equal(3, first.GetProperty("items")[0].GetProperty("matches").GetInt32() +

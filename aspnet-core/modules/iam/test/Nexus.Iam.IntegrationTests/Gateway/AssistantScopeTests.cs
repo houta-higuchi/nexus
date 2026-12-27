@@ -25,7 +25,7 @@ public sealed class AssistantScopeTests
     }
 
     [Fact]
-    public async Task Independent_publishers_register_closed_attachments_and_statistics_on_the_current_baseline()
+    public async Task Independent_publishers_register_closed_attachments_and_statistics_on_the_current_baselineAsync()
     {
         await using var iam = new AdminFixture();
         await iam.StartAsync();
@@ -49,7 +49,7 @@ public sealed class AssistantScopeTests
     [InlineData("Attachment", "private-attachments", "Upload", "Create", "privateAttachmentAssignment")]
     [InlineData("Statistics", "statistics", "Temperature", "Freeze", "statisticsAssignment")]
     [InlineData("Attachment", "private-attachments", "Run", "Content", "privateAttachmentAssignment")]
-    public async Task Delegation_binds_the_actual_call_and_rechecks_user_and_service(
+    public async Task Delegation_binds_the_actual_call_and_rechecks_user_and_serviceAsync(
         string group, string path, string operation, string targetApi, string capability)
     {
         await using var iam = new AdminFixture();

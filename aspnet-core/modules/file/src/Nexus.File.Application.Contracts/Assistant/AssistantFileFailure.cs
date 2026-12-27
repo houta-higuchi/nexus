@@ -4,10 +4,7 @@ namespace Nexus.File.Assistant;
 
 public sealed class AssistantFileFailure : BusinessException
 {
-    public readonly int Status;
-
-    public AssistantFileFailure(int status) : base("Nexus.File:AssistantDenied")
+    public AssistantFileFailure(string code) : base(code)
     {
-        Status = status;
     }
 }

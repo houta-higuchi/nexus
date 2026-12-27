@@ -4,13 +4,13 @@ namespace Nexus.File.Assistant;
 
 public interface IAssistantFileAppService : IApplicationService
 {
-    Task<AssistantFileDto> AttachmentCreateAsync(CancellationToken ct);
+    Task<AttachmentCreatedDto> AttachmentCreateAsync(CancellationToken ct);
     Task<AssistantFileDto> AttachmentCheckAsync(CancellationToken ct);
     Task<AssistantFileDto> AttachmentContentAsync(CancellationToken ct);
-    Task<AssistantFileDto> AttachmentLinesAsync(CancellationToken ct);
+    Task<AttachmentLinesDto> AttachmentLinesAsync(AttachmentLinesInput input, CancellationToken ct);
     Task<AssistantFileDto> AttachmentOriginalAsync(CancellationToken ct);
-    Task<AssistantFileDto> StatisticsFreezeAsync(CancellationToken ct);
-    Task<AssistantFileDto> StatisticsPageAsync(CancellationToken ct);
+    Task<StatisticsManifestDto> StatisticsFreezeAsync(StatisticsFreezeInput input, CancellationToken ct);
+    Task<StatisticsPageDto> StatisticsPageAsync(StatisticsPageInput input, CancellationToken ct);
     Task<AssistantFileDto> StatisticsInputAsync(CancellationToken ct);
     Task<AssistantFileDto> StatisticsCheckAsync(CancellationToken ct);
 }

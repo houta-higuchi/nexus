@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { request as httpsRequest } from 'node:https';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -10,19 +12,30 @@ const config = { authority: 'https://iam', issuer: 'https://issuer', file: 'http
   sourceRevision: '2', targetRevision: '3' };
 const site = 's'.repeat(32);
 const online = { credential: 'i'.repeat(32), clientId: 'statistics', secret: 'secret' };
-const actor = randomUUID(), roleId = randomUUID();
+const actor = randomUUID(), roleId = randomUUID(), decisionId = randomUUID().replaceAll('-', '');
 const path = '/api/ai/statistics/knowledge-bases/controlled-csv/temperature';
 const { apis } = JSON.parse(readFileSync(new URL('../../../../docs/ai/assistant/statistics.json', import.meta.url)));
 const scope = { scopeId: 'csv', sourceRevision: 'r1', directoryIds: [randomUUID(), randomUUID()] };
 const denial = (status, code) => Response.json({ code, correlationId: 'trace' }, { status });
 
-async function connect(t, send, resolve = async () => scope) {
-  const app = await api.createStatisticsApp({ config, site, online, resolve }, send);
+const pem = execFileSync('openssl', ['req', '-nodes', '-newkey', 'rsa:2048', '-x509',
+  '-subj', '/CN=localhost', '-keyout', '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+async function connect(t, send, resolve = async () => scope, audit = () => {}) {
+  const app = await api.createStatisticsApp({ config, site, online, resolve, audit, https: { key: pem, cert: pem } }, send);
   await app.listen(0, '127.0.0.1');
   t.after(() => app.close());
   const url = await app.getUrl();
-  return (headers = {}, body, query = '', route = path) => fetch(url + route + query,
-    { method: 'POST', headers: { authorization: 'Bearer session', ...headers }, body });
+  return (headers = {}, body, query = '', route = path) => new Promise((resolve, reject) => {
+    const req = httpsRequest(url + route + query, {
+      method: 'POST', headers: { authorization: 'Bearer session', ...headers }, ca: pem, servername: 'localhost',
+    }, async res => {
+      const chunks = [];
+      for await (const chunk of res) chunks.push(chunk);
+      resolve(new Response(Buffer.concat(chunks), { headers: res.headers, status: res.statusCode }));
+    });
+    req.once('error', reject);
+    req.end(body);
+  });
 }
 async function closed(response, status) {
   assert.equal(response.status, status);
@@ -60,7 +73,7 @@ const [first, second] = [randomUUID(), randomUUID()].sort();
 const versionId = randomUUID(), secondVersion = randomUUID();
 async function fixture(t) {
   const id = randomUUID(), cutoff = Date.now();
-  const state = { id, operations: [], calls: [], resolve: async () => scope };
+  const state = { id, audit: [], operations: [], calls: [], resolve: async () => scope };
   const proofs = new Map();
   const send = async req => {
     const url = new URL(req.url);
@@ -80,7 +93,7 @@ async function fixture(t) {
         const grant = { roleId, sourceId: 'd-0', source: 'global', organizationId: null, feature: entry.api,
           resource, action, purpose, boundary: 'self', mandatory: { type: 'all' }, fields: structuredClone(fieldCeiling) };
         state.alter?.(grant);
-        return Response.json({ ...common, entry, decisionId: 'd', snapshot: 's',
+        return Response.json({ ...common, entry, decisionId, snapshot: 's',
           subject: { subjectId: actor, kind: 'user', assignments: [grant] } });
       }
       assert.equal(url.pathname, '/authorization/v1/statistics-delegations');
@@ -101,6 +114,7 @@ async function fixture(t) {
     assert.equal(req.headers.get('authorization'), 'Bearer machine');
     assert.equal(target.revision, '3');
     state.calls.push(target.api);
+    state.lastCall = call.callId;
     const fault = state.file?.(target.api, call);
     if (fault) return fault;
     const root = '/internal/file/statistics-manifests';
@@ -132,7 +146,7 @@ async function fixture(t) {
     assert.equal(user, actor);
     assert.equal(base, 'controlled-csv');
     return state.resolve();
-  });
+  }, event => state.audit.push(event));
   return { request, state };
 }
 
@@ -141,6 +155,10 @@ test('按清单实际字段与聚合能力核权，连续两页读取同版，�
   const response = await request({ 'x-nexus-operation': 'Statistics.Temperature', 'x-nexus-csrf': '1' });
   assert.equal(response.status, 200);
   const result = await response.json();
+  assert.deepEqual(state.audit.at(-1), {
+    correlationId: state.audit.at(-1)?.correlationId, actorId: actor, operation: 'Statistics.Temperature',
+    decisionId, callId: state.lastCall, manifestId: state.id, result: 'complete', status: 200,
+  });
   assert.equal(result.overallExceeded, 1);
   assert.deepEqual(result.inputs, [
     { fileId: first, versionId, status: 'success' },
@@ -183,6 +201,8 @@ test('错序、漏项、重复、结束异常只统计已核验的页，已授�
     assert.equal(report.coverage.missing, 1);
     assert.equal(report.coverage.ratio, 0.5);
     assert.equal(report.status, 'partial');
+    assert.equal(state.audit.at(-1).result, 'partial');
+    assert.doesNotMatch(JSON.stringify(state.audit), /E001|session|machine|Bearer|proof|observations/);
     assert.ok(!('overallExceeded' in report));
   }
   state.file = (api, call) => api === 'FileStatistics.Input' && call.fileId === second && denial(422, 'InvalidInput');
@@ -236,11 +256,15 @@ test('受控统计用例清零输入，取消期间不再进入交付操作', as
     async authorize(operation) { operations.push(operation); return actor; },
     async freeze() { return { id: 'frozen', cutoff: current, expiresAt: current + 900000, total: 1 }; },
     async page() { return { id: 'frozen', offset: 0, items: [{ fileId: first, versionId, matches: 2 }], end: true }; },
-    async input() { abort.abort(); return bytes; },
+    async input() { setImmediate(() => abort.abort()); return bytes; },
     async check() {},
   };
   await assert.rejects(controlledStatistics('controlled-csv', async () => scope, authority,
     syntheticTemperature, abort.signal), { name: 'AbortError' });
   assert.ok(bytes.every(value => value === 0));
   assert.ok(!operations.includes('Statistics.Deliver'));
+});
+
+test('统计站点缺少 HTTPS 证书时拒绝启动', async () => {
+  await assert.rejects(api.createStatisticsApp({ config, site, online, resolve: async () => scope }), /HTTPS/);
 });

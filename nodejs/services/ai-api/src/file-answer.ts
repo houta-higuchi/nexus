@@ -24,6 +24,7 @@ export class HiddenVersion extends Error {}
 
 type Question = Pick<FileQuestion, 'text' | 'scope'>;
 type Delivery = {
+  signal?: AbortSignal;
   required: (action: Usage) => Promise<void>;
   check: (items: Version[]) => Promise<{ callId: string }[]>;
   rerank?: ModelOptions<unknown>;
@@ -106,6 +107,10 @@ export async function answerFile(config: Answers, runId: string, question: Quest
   delivery: Delivery & { job: (item: Version, config: Answers) => ReturnType<typeof fileAnswerResource> },
   original?: OriginalFileAnswer) {
   const { rerank } = delivery;
+  function callSignal() {
+    const limit = AbortSignal.timeout(30_000);
+    return delivery.signal ? AbortSignal.any([delivery.signal, limit]) : limit;
+  }
   return answerSelectedFiles(runId, question, {
     required: delivery.required,
     check: delivery.check,
@@ -126,7 +131,7 @@ export async function answerFile(config: Answers, runId: string, question: Quest
           return rerank.send(request, signal, call);
         },
       });
-      return rerankCandidates(session, text, candidates, AbortSignal.timeout(30_000));
+      return rerankCandidates(session, text, candidates, callSignal());
     }),
     async model(text, candidates, authorize) {
       const parts = candidates.map(candidate => ({
@@ -142,7 +147,7 @@ export async function answerFile(config: Answers, runId: string, question: Quest
         },
       });
       return session.invoke({ parts: [{ kind: 'user', level: 'Restricted', content: text }, ...parts] },
-        AbortSignal.timeout(30_000));
+        callSignal());
     },
   }, original);
 }

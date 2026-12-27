@@ -79,6 +79,6 @@ export function fileAccess<T>(ports: FilePorts<T>) {
 }
 export { onlineFileReader, workerFileReader } from './online.js';
 export { retirementAuthority } from './retirement.js';
-export { ScopeError, type ScopeService, type ScopeConfig } from './scope.js';
+export { ScopeError, type ScopeTrace, type ScopeService, type ScopeConfig } from './scope.js';
 export { attachmentSite, attachmentWorker, attachmentVerifier } from './attachments.js';
 export { statisticsSite } from './statistics.js';

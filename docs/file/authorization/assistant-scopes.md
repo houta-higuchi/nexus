@@ -19,7 +19,7 @@
 
 A 的 Grants 只接受 upload、reuse、qa、history、result、cancel、replay、preview、download。先为两方配置 upload 和必要的后续用途。每次访问取创建时许可与当前许可的交集，再核对本人、双 ID 和期限。上传内容作为私有行的独立字节保存，无共享引用、暂存文件、普通文件或来源通知。到期不可读取。重试只用原 requestId 和相同文件名与内容，每次均需新证明。
 
-B 的每项 Grants 另需 FileId、VersionId 两个 UUID，Purposes 仅 statistics。将两方均获许可的实际当前 text/csv 版本按目录去重冻结。只接受 synthetic-temperature-v1。按文件 ID 升序从零连续翻页。每次复核整份清单，版本发布不会替换已固定版本。不得移除页面权限后沿用旧清单推断总数。CSV 的表头为「设备,温度(℃)」。按现有表格处理器上限，输入不超过 16 MiB。格式错误时不向处理器返回额外列。新统计使用新 requestId。
+B 的每项 Grants 另需 FileId、VersionId 两个 UUID，Purposes 仅 statistics。将两方均获许可的实际当前 text/csv 版本按目录去重冻结。只接受 synthetic-temperature-v1。可重复读事务的首条查询建立快照并取得数据库截止时间，隔离测试的受控时钟在快照建立后取值。按文件 ID 升序从零连续翻页。每次在同一事务中由数据库复核整份清单的版本、目录关系和双方资格，仅投影请求页，版本发布不会替换已固定版本。不得移除页面权限后沿用旧清单推断总数。CSV 的表头为「设备,温度(℃)」。按现有表格处理器上限，输入不超过 16 MiB。格式错误时不向处理器返回额外列。新统计使用新 requestId。
 
 ## 回退和清理
 

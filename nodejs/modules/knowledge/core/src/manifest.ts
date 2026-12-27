@@ -121,8 +121,32 @@ export interface TemperatureSource extends ManifestSource {
   read(file: ManifestFile, signal: AbortSignal): Promise<TableDocument>;
 }
 
+export function measureTemperature(file: ManifestFile, table: TableDocument, exceeds: (value: number) => boolean) {
+  if (table.fileId !== file.fileId || table.versionId !== file.versionId) return 'failed';
+  let rows = 0;
+  let measured = 0;
+  let exceeded = 0;
+  for (const { cells, hidden } of tableRows(table)) {
+    rows++;
+    const [code, temperature] = cells;
+    if (hidden || cells.length !== 2 || code?.hidden || temperature?.hidden ||
+        code?.header !== '设备' || temperature?.header !== '温度(℃)' ||
+        typeof code.value !== 'string' || !/^E[0-9]{3}$/.test(code.value)) return 'failed';
+    if (code.value !== 'E001') continue;
+    const value = temperature.value;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 'failed';
+    measured++;
+    if (exceeds(value)) exceeded++;
+  }
+  if (!rows) return 'failed';
+  if (!measured) return 'excluded';
+  return { measured, exceeded };
+}
+
 export async function temperatureStatistics(
-  source: TemperatureSource,
+  source: TemperatureSource | ManifestSource & {
+    measure(file: ManifestFile): Promise<ReturnType<typeof measureTemperature>>;
+  },
   policy: {
     rule: { id: string; operator: '>'; limitCelsius: number };
     exceeds(celsius: number): boolean;
@@ -134,25 +158,10 @@ export async function temperatureStatistics(
   let observations = 0;
   const device = 'E001';
   const report = await analyzeManifest(source, async (file, signal) => {
-    const table = await source.read(file, signal);
-    if (table.fileId !== file.fileId || table.versionId !== file.versionId) return 'failed';
-    let rows = 0;
-    let measured = 0;
-    let exceeded = 0;
-    for (const { cells, hidden } of tableRows(table)) {
-      rows++;
-      const [code, temperature] = cells;
-      if (hidden || cells.length !== 2 || code?.hidden || temperature?.hidden ||
-          code?.header !== '设备' || temperature?.header !== '温度(℃)' ||
-          typeof code.value !== 'string' || !/^E[0-9]{3}$/.test(code.value)) return 'failed';
-      if (code.value !== device) continue;
-      const value = temperature.value;
-      if (typeof value !== 'number' || !Number.isFinite(value)) return 'failed';
-      measured++;
-      if (policy.exceeds(value)) exceeded++;
-    }
-    if (!rows) return 'failed';
-    if (!measured) return 'excluded';
+    const counts = 'measure' in source ? await source.measure(file) :
+      measureTemperature(file, await source.read(file, signal), policy.exceeds);
+    if (typeof counts === 'string') return counts;
+    const { measured, exceeded } = counts;
     observations += measured;
     observedExceeded += exceeded;
     return 'success';

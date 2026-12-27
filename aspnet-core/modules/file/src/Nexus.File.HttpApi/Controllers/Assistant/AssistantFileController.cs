@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Nexus.File.Assistant;
 using Volo.Abp;
 using Volo.Abp.Auditing;
@@ -23,37 +24,46 @@ public class AssistantFileController : ControllerBase, IAssistantFileAppService
 
     [HttpPost("private-attachments")]
     [RequestSizeLimit(1500000)]
-    public Task<AssistantFileDto> AttachmentCreateAsync(CancellationToken ct) => service.AttachmentCreateAsync(ct);
+    public Task<AttachmentCreatedDto> AttachmentCreateAsync(CancellationToken ct) =>
+        service.AttachmentCreateAsync(ct);
 
     [HttpPost("private-attachments/{fileId}/versions/{versionId}/check")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> AttachmentCheckAsync(CancellationToken ct) => service.AttachmentCheckAsync(ct);
+    public Task<AssistantFileDto> AttachmentCheckAsync(CancellationToken ct) =>
+        service.AttachmentCheckAsync(ct);
 
     [HttpGet("private-attachments/{fileId}/versions/{versionId}/content")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> AttachmentContentAsync(CancellationToken ct) => service.AttachmentContentAsync(ct);
+    public Task<AssistantFileDto> AttachmentContentAsync(CancellationToken ct) =>
+        service.AttachmentContentAsync(ct);
 
     [HttpPost("private-attachments/{fileId}/versions/{versionId}/lines")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> AttachmentLinesAsync(CancellationToken ct) => service.AttachmentLinesAsync(ct);
+    public Task<AttachmentLinesDto> AttachmentLinesAsync([BindNever] AttachmentLinesInput input, CancellationToken ct) =>
+        service.AttachmentLinesAsync(input, ct);
 
     [HttpGet("private-attachments/{fileId}/versions/{versionId}/download")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> AttachmentOriginalAsync(CancellationToken ct) => service.AttachmentOriginalAsync(ct);
+    public Task<AssistantFileDto> AttachmentOriginalAsync(CancellationToken ct) =>
+        service.AttachmentOriginalAsync(ct);
 
     [HttpPost("statistics-manifests")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> StatisticsFreezeAsync(CancellationToken ct) => service.StatisticsFreezeAsync(ct);
+    public Task<StatisticsManifestDto> StatisticsFreezeAsync([BindNever] StatisticsFreezeInput input, CancellationToken ct) =>
+        service.StatisticsFreezeAsync(input, ct);
 
     [HttpPost("statistics-manifests/{id}/pages")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> StatisticsPageAsync(CancellationToken ct) => service.StatisticsPageAsync(ct);
+    public Task<StatisticsPageDto> StatisticsPageAsync([BindNever] StatisticsPageInput input, CancellationToken ct) =>
+        service.StatisticsPageAsync(input, ct);
 
     [HttpGet("statistics-manifests/{id}/files/{fileId}/versions/{versionId}")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> StatisticsInputAsync(CancellationToken ct) => service.StatisticsInputAsync(ct);
+    public Task<AssistantFileDto> StatisticsInputAsync(CancellationToken ct) =>
+        service.StatisticsInputAsync(ct);
 
     [HttpPost("statistics-manifests/{id}/check")]
     [RequestSizeLimit(4096)]
-    public Task<AssistantFileDto> StatisticsCheckAsync(CancellationToken ct) => service.StatisticsCheckAsync(ct);
+    public Task<AssistantFileDto> StatisticsCheckAsync(CancellationToken ct) =>
+        service.StatisticsCheckAsync(ct);
 }

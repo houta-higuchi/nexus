@@ -1,9 +1,10 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import postgres from 'postgres';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { verifyFileAnswer } from './file-answer.js';
 import { disclosureLedger, migrateDisclosures } from './disclosure.js';
-import type { Version } from './file-selection.js';
+import { fileUuid, type Version } from './file-selection.js';
 
 type Answer = ReturnType<typeof verifyFileAnswer>;
 type Relation = { actor: string; taskId: string; proof: string };
@@ -162,13 +163,18 @@ export function openAttachments(database: string, now = Date.now) {
     const { actor, proof, question, sent, attempt, ...file } = row;
     const version = { fileId: file.fileId, versionId: file.versionId };
     const task = { actor, proof, taskId: id };
-    function active() {
-      fresh(file);
-      return sql`run=${id} AND lease=${lease} AND until_ms>${now()} AND status='waiting'`;
-    }
-    async function ensure(change: Promise<{ count: number }>) {
-      if ((await change).count !== 1) throw new AttachmentFailure(404);
-      fresh(file);
+    async function update(change: postgres.PendingQuery<postgres.Row[]>, beforeSend = false) {
+      await sql.begin(async tx => {
+        const [locked] = await tx<(PrivateFile & { until: number })[]>`
+          SELECT ${fields},until_ms::float8 AS until FROM ${runs}
+          WHERE run=${id} AND lease=${lease} AND status='waiting' AND (NOT ${beforeSend} OR NOT sent)
+          FOR UPDATE OF r`;
+        fresh(locked);
+        if (locked.until <= now()) throw new AttachmentFailure(404);
+        const changed = await tx`UPDATE assistant.private_runs SET ${change} WHERE run=${id}`;
+        if (changed.count !== 1 || locked.until <= now()) throw new AttachmentFailure(404);
+        fresh(locked);
+      });
     }
     async function register(target: 'Check' | 'Content', clientId: string, revision: string, callId: string) {
       const api = 'FileAttachment.' + target;
@@ -176,25 +182,120 @@ export function openAttachments(database: string, now = Date.now) {
         actorId: actor, clientId, target: { application: 'File', api, operation: api, revision },
         call: { ...version, taskId: id, callId, purpose: 'qa' }
       };
-      await ensure(sql`UPDATE assistant.private_runs SET verification=${sql.json(body)} WHERE ${active()}`);
+      await update(sql`verification=${sql.json(body)}`);
     }
     async function clear() {
-      await ensure(sql`UPDATE assistant.private_runs SET verification=NULL WHERE ${active()}`);
+      await update(sql`verification=NULL`);
     }
     async function reserveModel() {
-      await ensure(sql`UPDATE assistant.private_runs SET sent=true WHERE ${active()} AND NOT sent`);
+      await update(sql`sent=true`, true);
     }
     async function finish(result?: Answer) {
-      await ensure(sql`UPDATE assistant.private_runs SET proof=NULL,lease=NULL,verification=NULL,
-        status=${result ? 'completed' : 'failed'},result=${result ? sql.json(JSON.parse(JSON.stringify(result))) : null}
-        WHERE ${active()}`);
+      await update(sql`proof=NULL,lease=NULL,verification=NULL,
+        status=${result ? 'completed' : 'failed'},result=${result ? sql.json(JSON.parse(JSON.stringify(result))) : null}`);
     }
     async function retry() {
-      await ensure(sql`UPDATE assistant.private_runs SET verification=NULL,lease=NULL WHERE ${active()} AND NOT sent`);
+      await update(sql`verification=NULL,lease=NULL`, true);
     }
-    return { task, file, version, question, sent, attempt, register, clear, reserveModel, finish, retry };
+    async function valid() {
+      const found = await sql`SELECT 1 FROM ${runs} WHERE run=${id} AND lease=${lease} AND status='waiting'
+        AND until_ms>${now()} AND deadline>${now()}`;
+      return found.count === 1;
+    }
+    return { task, file, version, question, sent, attempt, valid, register, clear, reserveModel, finish, retry };
   }
 
+  async function wake(message: { taskId: string }, ports: {
+    clientId: string; revision: string;
+    admit(task: Relation, signal: AbortSignal): Promise<{ actor: string; taskId: string } | null>;
+    authorize(task: Relation, operation: string, signal: AbortSignal): Promise<unknown>;
+    content(task: Relation & { callId: string }, file: Version, signal: AbortSignal): Promise<Buffer>;
+    check(task: Relation & { callId: string }, file: Version, signal: AbortSignal): Promise<void>;
+    transient(error: unknown): boolean;
+    answer(input: {
+      task: Relation; version: Version; file: PrivateFile; bytes: Buffer; question: string; signal: AbortSignal;
+      required(action: string): Promise<void>; check(): Promise<{ callId: string }[]>; reserveModel(): Promise<void>;
+    }): Promise<Answer>;
+  }, abort?: AbortSignal) {
+    if (!fileUuid(message?.taskId) || Object.keys(message).length !== 1) return false;
+    const claimed = await claim(message.taskId);
+    if (!claimed) return false;
+    const lease = claimed;
+    const { task, file, version } = lease;
+    const timeout = AbortSignal.timeout(50000);
+    const stopped = new AbortController();
+    const signal = AbortSignal.any([timeout, stopped.signal, ...(abort ? [abort] : [])]);
+    // Cancellation may arrive through another process while an outbound call is pending.
+    async function monitor() {
+      while (!signal.aborted) {
+        await delay(250, undefined, { signal });
+        if (!await lease.valid()) stopped.abort();
+      }
+    }
+    const watching = monitor().catch(() => stopped.abort());
+    let sent = lease.sent;
+
+    async function required(use: string) {
+      // 在本次选中的单个 TXT 内查找和补全相邻行，均只使用 Retrieve。
+      const api = use === 'Tool' || use === 'Expand' ? 'Retrieve' : use;
+      await ports.authorize(task, 'Attachment.' + api, signal);
+      await lease.clear();
+    }
+    async function call(target: 'Check' | 'Content') {
+      const callId = randomUUID();
+      await lease.register(target, ports.clientId, ports.revision, callId);
+      const job = { ...task, callId };
+      try {
+        if (target === 'Content') return await ports.content(job, version, signal);
+        await ports.check(job, version, signal);
+        return callId;
+      } finally {
+        await lease.clear();
+      }
+    }
+    async function check() {
+      const callId = await call('Check');
+      if (typeof callId !== 'string') throw Error();
+      return [{ callId }];
+    }
+
+    try {
+      if (!await ports.admit(task, signal) || sent || lease.attempt > 3) {
+        await lease.finish();
+        return false;
+      }
+      await required('Parse');
+      await check();
+      const bytes = await call('Content');
+      if (!Buffer.isBuffer(bytes)) throw Error();
+      await verifyBytes(task.actor, version, bytes);
+      await required('Parse');
+      await check();
+      const answer = await ports.answer({ task, version, file, bytes, question: lease.question, signal,
+        required, check, async reserveModel() {
+          await lease.reserveModel();
+          sent = true;
+          signal.throwIfAborted();
+        },
+      });
+      signal.throwIfAborted();
+      await lease.finish(answer);
+      return true;
+    } catch (error) {
+      if (error instanceof AttachmentFailure) return false;
+      const retry = !sent && lease.attempt < 3 && ports.transient(error);
+      try {
+        if (retry) await lease.retry();
+        else await lease.finish();
+      } catch (failure) {
+        if (!(failure instanceof AttachmentFailure)) throw failure;
+      }
+      return false;
+    } finally {
+      stopped.abort();
+      await watching;
+    }
+  }
   const reserve = disclosureLedger(sql, 'private-attachments');
   async function snapshot(actor: string, run: string) {
     const [row] = await sql<{ status: string; result: Answer | null; file: string; version: string }[]>`
@@ -232,8 +333,43 @@ export function openAttachments(database: string, now = Date.now) {
     return { body: { status, answer: result.segments.map(s => s.text).join(''), evidence }, finish: delivery?.finish };
   }
 
+  async function actions(check: (use: string) => Promise<void>, denied: (error: unknown) => boolean) {
+    const allowed = [];
+    for (const use of ['Reuse', 'Ask', 'Result', 'Cancel', 'Replay', 'Preview', 'Download']) {
+      try { await check(use); allowed.push(use); }
+      catch (error) {
+        if (!denied(error)) throw error;
+      }
+    }
+    await check('History');
+    return allowed;
+  }
+
+  async function deliver(actor: string, run: string, action: 'Replay' | 'Result', consumed: boolean,
+    check: (use: string) => Promise<void>, permit: (use: string) => Promise<void>, meterDenied: (error: unknown) => boolean) {
+    if (action === 'Replay') {
+      await check('Result');
+      if (consumed) return;
+    }
+    let meter = true;
+    try { await permit('Meter'); }
+    catch (error) {
+      if (!meterDenied(error)) throw error;
+      meter = false;
+    }
+    const delivery = await result(actor, run, meter);
+    try {
+      if (action === 'Replay') await check('Result');
+      await check(action);
+    } catch (error) {
+      await delivery.finish?.('unsent');
+      throw error;
+    }
+    return delivery;
+  }
+
   return {
-    migrate, fresh: (file: PrivateFile) => fresh(file), bind, selection, reuse, purge, runFile, ask, history, cancel,
-    pending, verify, verifyBytes, claim, result, citation, close: () => sql.end()
+    actions, deliver, migrate, fresh: (file: PrivateFile) => fresh(file), bind, selection, reuse, purge, runFile, ask, history, cancel,
+    wake, pending, verify, verifyBytes, claim, result, citation, close: () => sql.end()
   };
 }

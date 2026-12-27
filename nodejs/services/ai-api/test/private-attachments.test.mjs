@@ -17,12 +17,15 @@ test('私有站点和任务只向本人交付同版结果和引用，下载与�
   const excerpt = 'E001 上限为 75℃。', bytes = Buffer.from('测试\n' + excerpt);
   const file = { fileId: uuid(), versionId: uuid(), fileName: 'file.txt', version: 1, expiresAt: Date.now() + 86400000 };
   const blocked = new Set();
+  const audit = [], decisionId = uuid().replaceAll('-', '');
+  let lastCall;
   let download = 'ok', calls = 0, rankings = 0;
 
   const send = async req => {
     const url = new URL(req.url);
     if (url.origin === config.issuer) return Response.json({ token_type: 'Bearer', access_token: 'machine' });
     if (url.origin === config.file) {
+      lastCall = req.headers.get('x-nexus-call-id');
       if (url.pathname.endsWith('/check')) return new Response(null, { status: 204 });
       if (url.pathname.endsWith('/lines')) return Response.json({ lines: [excerpt] });
       if (url.pathname.endsWith('/content') && interrupted) {
@@ -44,7 +47,7 @@ test('私有站点和任务只向本人交付同版结果和引用，下载与�
       return Response.json({ callId: call.callId, chainId: 'chain', expiresAt: new Date(Date.now() + 30000).toISOString() },
         { headers: { 'x-nexus-delegation-proof': 'delegated' } });
     }
-    const common = { schemaVersion: '1.0', decisionId: 'd', snapshot: 's', stage };
+    const common = { schemaVersion: '1.0', decisionId, snapshot: 's', stage };
     if (api) return Response.json({ ...common, api, operation, revision, plans: [] }, {
       headers: {
         'x-nexus-task-id': req.headers.get('x-nexus-task-id'), 'x-nexus-task-actor': actor,
@@ -63,7 +66,7 @@ test('私有站点和任务只向本人交付同版结果和引用，下载与�
       }
     });
   };
-  const app = await createAttachmentApp({ store, config, online, site: 's'.repeat(32), submit: 'a'.repeat(32), https: {} }, send);
+  const app = await createAttachmentApp({ audit: event => audit.push(event), store, config, online, site: 's'.repeat(32), submit: 'a'.repeat(32), https: {} }, send);
   t.after(async () => { await app.close(); await store.close(); });
   const api = app.getHttpAdapter().getInstance();
   api.addHook("onRequest", async req => { req.raw.socket.encrypted = true; });
@@ -77,8 +80,17 @@ test('私有站点和任务只向本人交付同版结果和引用，下载与�
   assert.equal((await invoke('', '{"requestId":"a","requestId":"b"}')).statusCode, 400);
   const reply = await invoke('', upload);
   assert.equal(reply.statusCode, 200, reply.body);
+  assert.deepEqual(audit.at(-1), {
+    correlationId: audit.at(-1)?.correlationId, actorId: actor, operation: 'Attachment.Upload',
+    decisionId, callId: lastCall, versionId: file.versionId, status: 200, result: 'complete',
+  });
   const chat = '/conversations/' + reply.json().conversationId;
-  assert.equal((await invoke(chat, undefined, 'other')).statusCode, 404);
+  const denied = await invoke(chat, undefined, 'other');
+  assert.equal(denied.statusCode, 404);
+  assert.deepEqual(audit.at(-1), {
+    correlationId: denied.json().correlationId, actorId: other, operation: 'Attachment.History',
+    decisionId, status: 404, result: 'denied',
+  });
   assert.equal((await invoke(chat + '/reuse', { requestId: uuid() }, 'other')).statusCode, 404);
   assert.equal((await invoke('', { ...upload, content: Buffer.from('其他').toString('base64') })).statusCode, 409);
   assert.equal((await invoke(chat)).headers['x-nexus-actions'], 'Reuse,Ask,Result,Cancel,Replay,Preview,Download');
@@ -111,6 +123,8 @@ test('私有站点和任务只向本人交付同版结果和引用，下载与�
   assert.equal((await invoke(source + '/download', undefined, 'other')).statusCode, 404);
   download = 'wrong';
   assert.equal((await invoke(source + '/download')).statusCode, 503);
+  assert.equal(audit.at(-1).result, 'failed');
+  assert.doesNotMatch(JSON.stringify(audit), /E001|75℃|file.txt|Bearer|delegated|"relation"/);
   download = 'revoke';
   assert.equal((await invoke(source + '/download')).statusCode, 403);
   for (const use of ['Attachment.Rerank', 'Attachment.Model']) {
@@ -122,6 +136,36 @@ test('私有站点和任务只向本人交付同版结果和引用，下载与�
   }
   assert.equal(calls, 1);
   assert.equal(rankings, 2);
+  for (const provider of [rerank, model]) {
+    const taskId = (await invoke(chat + '/messages', { requestId: uuid(), text: 'E001 上限' })).json().runId;
+    const abort = new AbortController();
+    const previous = provider.send;
+    let cancelled = false;
+    provider.send = async (_, signal) => {
+      abort.abort();
+      cancelled = signal.aborted;
+      throw Error('取消');
+    };
+    assert.equal(await worker.wake({ taskId }, abort.signal), false);
+    assert.ok(cancelled);
+    provider.send = previous;
+    if (provider === model) assert.equal(await worker.wake({ taskId }), false);
+  }
+  const cancelled = (await invoke(chat + '/messages', { requestId: uuid(), text: 'E001 上限' })).json().runId;
+  let observed = false;
+  model.send = async (_, signal) => {
+    await invoke('/runs/' + cancelled + '/cancel', { requestId: uuid() });
+    await new Promise(resolve => {
+      const timer = setTimeout(resolve, 5000);
+      if (signal.aborted) { clearTimeout(timer); resolve(); }
+      else signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    observed = signal.aborted;
+    throw Error('取消');
+  };
+  assert.equal(await worker.wake({ taskId: cancelled }), false);
+  assert.ok(observed);
+  assert.equal((await invoke('/runs/' + cancelled)).json().status, 'cancelled');
   assert.match((await invoke(run + '/events')).body, /75℃/);
   blocked.add('Attachment.Result');
   assert.equal((await invoke(run + '/events')).statusCode, 403);

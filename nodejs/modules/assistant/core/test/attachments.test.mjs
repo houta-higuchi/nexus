@@ -94,3 +94,32 @@ test('恢复只接受当前租约，已核实事实交付受计量控制的原�
   assert.deepEqual(await store.citation(actor, run, evidenceId), { first: 2, last: 2, excerpt });
   await assert.rejects(store.citation(actor, run, 'ev_' + uuid()));
 });
+
+test('写回答案等待 PostgreSQL 行锁期间到期，补扫之前也没有持久化结果', { skip: !database }, async t => {
+  let now = Date.now();
+  const store = openAttachments(database, () => now);
+  const { default: postgres } = await import('postgres');
+  const lock = postgres(database, { max: 1 });
+  t.after(() => Promise.all([store.close(), lock.end()]));
+  await store.migrate();
+  const actor = uuid(), file = { fileId: uuid(), versionId: uuid(), version: 1, fileName: 'a.txt', expiresAt: now + 1000 };
+  const chat = await store.bind(actor, uuid(), file, Buffer.from('测试'));
+  const run = await store.ask(actor, chat, uuid(), 'E001', async taskId => ({ taskId, actor, proof: uuid() }));
+  const lease = await store.claim(run);
+  let write;
+  await lock.begin(async tx => {
+    await tx`SELECT run FROM assistant.private_runs WHERE run=${run} FOR UPDATE`;
+    write = assert.rejects(lease.finish({ segments: [], sources: [] }));
+    const until = Date.now() + 5000;
+    while (true) {
+      const blocked = await tx`SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))`;
+      if (blocked.count) break;
+      assert.ok(Date.now() < until, '写回应等待行锁');
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    now = file.expiresAt;
+  });
+  await write;
+  now--;
+  assert.deepEqual((await store.result(actor, run)).body, { status: 'waiting' });
+});

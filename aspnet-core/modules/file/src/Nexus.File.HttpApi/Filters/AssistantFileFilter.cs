@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
@@ -62,8 +63,8 @@ public sealed class AssistantFileFilter : IAsyncActionFilter
                 headers.Keys.Any(name => name.StartsWith("X-Nexus-", StringComparison.OrdinalIgnoreCase) &&
                     !new[] { "X-Nexus-Upstream-Proof", "X-Nexus-Call-Id", "X-Nexus-Task-Id", "X-Nexus-Purpose" }
                         .Contains(name, StringComparer.OrdinalIgnoreCase)))
-                throw new AssistantFileFailure(401);
-            if (!uploads.NewFilesOnly) throw new AssistantFileFailure(503);
+                throw new AssistantFileFailure(AssistantFileErrorCodes.Subject);
+            if (!uploads.NewFilesOnly) throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
             var (call, bytes) = await AssistantParameters.ParseAsync(request, operation);
             callId = call.GetProperty("callId").GetGuid();
             target = Target(call);
@@ -75,29 +76,59 @@ public sealed class AssistantFileFilter : IAsyncActionFilter
                 [new Claim(AbpClaimTypes.UserId, actor.Value.ToString("D"))], "Delegated"));
             FileEntry.Bind(http, actor, operation);
             http.Items[typeof(AssistantFileRequest)] = new AssistantFileCall(decision, bytes);
+            // Bind only after the exact body and route have been checked against IAM.
+            if (operation == "FileStatistics.Freeze")
+                context.ActionArguments["input"] = new StatisticsFreezeInput(call.GetProperty("requestId").GetGuid(),
+                    call.GetProperty("scopeId").GetString()!, call.GetProperty("sourceRevision").GetString()!,
+                    call.GetProperty("directoryIds").Deserialize<Guid[]>()!, call.GetProperty("ruleId").GetString()!);
+            if (operation == "FileStatistics.Page")
+                context.ActionArguments["input"] = new StatisticsPageInput(call.GetProperty("id").GetGuid(),
+                    call.GetProperty("offset").GetInt32());
+            if (operation == "FileAttachment.Lines")
+                context.ActionArguments["input"] = new AttachmentLinesInput(call.GetProperty("fileId").GetGuid(),
+                    call.GetProperty("versionId").GetGuid(), call.GetProperty("first").GetInt32(), call.GetProperty("last").GetInt32());
             executed = await next();
             if (executed.Exception is AssistantFileFailure failure) throw failure;
-            if (executed.Exception != null || executed.Result is not ObjectResult { Value: AssistantFileDto dto })
-                throw new AssistantFileFailure(503);
-            if (clock.GetUtcNow().ToUnixTimeMilliseconds() >= dto.ExpiresAt)
-                throw new AssistantFileFailure(group == "Attachment" ? 404 : 409);
-            if (dto.Payload is JsonElement payload)
+            if (executed.Exception != null || executed.Result is not ObjectResult { Value: { } dto })
+                throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
+            var deadline = dto switch
             {
-                target ??= Target(payload);
-                executed.Result = new JsonResult(payload);
+                AttachmentCreatedDto created => created.ExpiresAt,
+                AttachmentLinesDto lines => lines.DeliveryDeadline,
+                StatisticsManifestDto manifest => manifest.ExpiresAt,
+                StatisticsPageDto page => page.DeliveryDeadline,
+                AssistantFileDto file => file.ExpiresAt,
+                _ => throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable)
+            };
+            if (clock.GetUtcNow().ToUnixTimeMilliseconds() >= deadline)
+                throw new AssistantFileFailure(group == "Attachment" ? AssistantFileErrorCodes.NotFound : AssistantFileErrorCodes.Expired);
+            if (dto is not AssistantFileDto binary)
+            {
+                if (dto is AttachmentCreatedDto created) target = created.VersionId.ToString();
+                if (dto is StatisticsManifestDto manifest) target = manifest.Id.ToString();
+                executed.Result = new JsonResult(dto);
             }
-            else if (dto.Bytes is byte[] data)
+            else if (binary.Bytes is byte[] data)
             {
-                if (dto.FileName != null)
-                    http.Response.Headers.ContentDisposition = "attachment; filename*=UTF-8''" + Uri.EscapeDataString(dto.FileName);
+                if (binary.FileName != null)
+                    http.Response.Headers.ContentDisposition = "attachment; filename*=UTF-8''" + Uri.EscapeDataString(binary.FileName);
                 executed.Result = new FileContentResult(data, group == "Attachment" ? "application/octet-stream" : "text/csv");
             }
             else executed.Result = new NoContentResult();
-            status = dto.Bytes == null && !dto.Payload.HasValue ? 204 : 200;
+            status = executed.Result is NoContentResult ? 204 : 200;
         }
         catch (Exception error) when (error is not OperationCanceledException || !http.RequestAborted.IsCancellationRequested)
         {
-            status = error is AssistantFileFailure failure ? failure.Status : 503;
+            status = (error as AssistantFileFailure)?.Code switch
+            {
+                AssistantFileErrorCodes.Request => 400,
+                AssistantFileErrorCodes.Subject => 401,
+                AssistantFileErrorCodes.Operation => 403,
+                AssistantFileErrorCodes.NotFound => 404,
+                AssistantFileErrorCodes.Conflict or AssistantFileErrorCodes.Expired => 409,
+                AssistantFileErrorCodes.InvalidInput => 422,
+                _ => 503
+            };
             var code = status switch
             {
                 400 => "Request", 401 => "Subject", 403 => "Operation", 404 => "NotFound",
@@ -132,7 +163,7 @@ public sealed class AssistantFileFilter : IAsyncActionFilter
             !Guid.TryParseExact(config[prefix + "RoleId"], "D", out var role) || role == Guid.Empty ||
             task && (config["Target"] == executor || config["OnlineClientId"] == clientId ||
                 Guid.TryParse(config["OnlineRoleId"], out var online) && role == online))
-            throw new AssistantFileFailure(503);
+            throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
         var mode = task ? "onBehalfTask" : "delegated";
         var path = group == "Attachment" ? "private-attachments" : "statistics";
         var capability = group == "Attachment" ? "privateAttachmentAssignment" : "statisticsAssignment";
@@ -152,7 +183,9 @@ public sealed class AssistantFileFilter : IAsyncActionFilter
         if ((int)response.StatusCode != 200)
             throw new AssistantFileFailure(((int)response.StatusCode, result.GetProperty("code").GetString()) switch
             {
-                (401, "Subject") => 401, (403, "Operation") => 403, _ => 503
+                (401, "Subject") => AssistantFileErrorCodes.Subject,
+                (403, "Operation") => AssistantFileErrorCodes.Operation,
+                _ => AssistantFileErrorCodes.Unavailable
             });
         if (result.EnumerateObject().Count() != 10 || result.GetProperty("schemaVersion").GetString() != "1.0" ||
             result.GetProperty("stage").GetString() != "service" || result.GetProperty("mode").GetString() != mode ||
