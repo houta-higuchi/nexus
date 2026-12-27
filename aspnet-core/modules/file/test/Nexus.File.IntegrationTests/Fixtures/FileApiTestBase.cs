@@ -120,11 +120,18 @@ public abstract class FileApiTestBase : IAsyncLifetime
         _services = api.Services;
     }
 
+    protected virtual void ConfigureApi(IServiceCollection services)
+    {
+    }
+
     protected async Task<WebApplication> StartApiAsync()
     {
         var api = await FileHost.CreateAsync(["--environment", "Testing"], _environment.Settings, web =>
             web.UseTestServer().ConfigureServices(services =>
-                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint())));
+            {
+                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint());
+                ConfigureApi(services);
+            }));
         await _environment.StartHostAsync(api);
         return api;
     }

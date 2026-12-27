@@ -78,3 +78,7 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 ## 批量任务授权
 
 启用[批量授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)后，Worker 使用每个动作独立的执行凭据。领取任务后先核验发起关系，再向受信任的 File 适配器取得该动作的明确文件许可。本次执行各页复用许可，重启和重试重新判定。没有适用的授权来源时任务失败。配置及切换边界见[实施记录](../../../../docs/iam/authorization/changes/0141-file-batch.md)。
+
+## 隔离环境下的私有附件与统计过期清理
+
+[File 隔离配置](../../../../docs/file/authorization/assistant-scopes.md)中的每组 ExpireEnabled 单独启用，Worker 运行环境为 Testing。调度每分钟补扫，每组单独取得机器令牌、复核任务准入并在独立事务处理最多 100 条已过期记录。任一组失败不会阻止另一组运行。停用业务入口后仍保留清理专机。
