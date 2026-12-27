@@ -30,6 +30,7 @@ internal sealed partial class AiBrowserFixture
     private Guid onlineRole;
     private bool published;
     private readonly Dictionary<string, string> releases = new Dictionary<string, string>();
+    private const string ScopeFileRevision = "r3";
     private const string FileRevision = "r6";
 
     public bool Published { get { return published; } }
@@ -138,7 +139,7 @@ internal sealed partial class AiBrowserFixture
     {
         var settings = site.Settings;
         settings["File:Api"] = $"https://localhost:{BrowserFixture.Port()}/";
-        settings["File:Authorization:Revision"] = FileRevision;
+        settings["File:Authorization:Revision"] = configureScope == null ? FileRevision : ScopeFileRevision;
         foreach (var stage in new[] { "gateway", "service" })
         {
             var prefix = $"Authorization:MachineExecutors:file-{stage}:";
@@ -149,7 +150,9 @@ internal sealed partial class AiBrowserFixture
             settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             settings[stage == "gateway" ? "File:GatewayCredential" : "File:Authorization:Service"] = key;
         }
-        foreach (var name in new[] { "Batch", "FileCutover", "VersionGrants", "FileGrants", "FileRead", "FileSelection", "FileBridge", "FileJobs" })
+        string[] modules = configureScope != null ? ["Batch", "FileCutover", "File" + module]
+            : ["Batch", "FileCutover", "VersionGrants", "FileGrants", "FileRead", "FileSelection", "FileBridge", "FileJobs"];
+        foreach (var name in modules)
         {
             var prefix = $"Authorization:Publishers:launch-{name}:";
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -240,6 +243,15 @@ internal sealed partial class AiBrowserFixture
 
     public Task RevokeLaunchAsync() => PermitAsync(onlineRole, "File", [], true);
 
+    private async Task<string> MachineAsync(string clientId, string app, Guid role)
+    {
+        var result = await AdminAsync("machines", "POST", new
+        {
+            clientId, application = app, name = clientId, kind = "service", enabled = true, roleIds = new[] { role }
+        });
+        return result.GetProperty("secret").GetString()!;
+    }
+
     private async Task<object> PrepareLaunchAsync(Guid owner, string database)
     {
         member = owner;
@@ -277,14 +289,6 @@ internal sealed partial class AiBrowserFixture
         await PermitAsync(onlineRole, "File", onlineRead, true);
         var callerRole = await RoleAsync("Launch", "Assistant.Access");
         await PermitAsync(callerRole, "Assistant", ["Assistant.FileQa.Issue"], true);
-        async Task<string> MachineAsync(string clientId, string app, Guid role)
-        {
-            var result = await AdminAsync("machines", "POST", new
-            {
-                clientId, application = app, name = clientId, kind = "service", enabled = true, roleIds = new[] { role }
-            });
-            return result.GetProperty("secret").GetString()!;
-        }
         var onlineSecret = await MachineAsync("online", "Assistant", onlineRole);
         var secret = await MachineAsync("launch", "File", callerRole);
         fileEnvironment = new TestEnvironment();
@@ -410,6 +414,7 @@ internal sealed partial class AiBrowserFixture
         fileApp = await FileHost.CreateAsync(["--environment=Testing", "--urls=" + site.Settings["File:Api"]], settings,
             web => web.ConfigureServices(s =>
             {
+                if (scopeClock != null) s.AddSingleton(scopeClock);
                 if (preview || download) s.AddSingleton<IStartupFilter>(new PreviewFilter(this));
                 foreach (var name in new[] { "Issuer", "FileAuthorization", "FileLauncher" })
                     s.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);
@@ -417,6 +422,7 @@ internal sealed partial class AiBrowserFixture
                     s.AddHttpClient(name).AddHttpMessageHandler(() => new Tamper(this));
             }));
         await fileEnvironment.StartHostAsync(fileApp);
+        if (configureScope != null) return;
         await using var author = await site.NewContextAsync();
         var page = await author.NewPageAsync();
         page.SetDefaultTimeout(60000);
