@@ -16,6 +16,8 @@
 
 [标签测试](Tags/TagTests.cs) 验证 PostgreSQL 关联约束、并发同值、两种上传、元数据修正、生命周期、文件标签修订、归档登记和副本。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~TagTests`。
 
+[范围标签测试](Tags/ScopedTagTests.cs)验证受控数据下的范围与文件配对、旧接口隔离、应用服务直调和归档路径规划。[迁移测试](Tags/ScopedTagMigrationTests.cs)验证保留无范围旧值、大小写、联合唯一性和降级保护。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ScopedTag`。范围操作未对外开放，详见[实施边界](../../../../../docs/file/recognition/changes/0004-scoped-tags.md)。
+
 [归档测试](Archives/ArchiveTests.cs) 覆盖规则管理、双修订号、真实 Worker、异常、启停与维护关系。在隔离 PostgreSQL 以触发器记录事务并在移除来源后注入可重试错误。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveTests`。
 
 [合并与批量任务](Tasks/MergeBatchTests.cs) 使用隔离 PostgreSQL、API 和 Worker 验证冲突清单、并发修订、重算、任务过滤、暂停恢复、重试及取消。用数据库行锁控制处理位置，不依赖固定延时。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~MergeBatchTests`。
@@ -129,3 +131,19 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests --no-build -m:1 --filt
 ## 本人附件与受控统计
 
 在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~AssistantFileTests`。[AssistantFileTests](Assistant/AssistantFileTests.cs) 在真实宿主与隔离 PostgreSQL 迁移后，验证直调拒绝、本人防重、用途撤回、到期、清理与清单冻结。Issuer 和 IAM 使用[公开契约](../../../../../docs/iam/authorization/assistant-scopes.yaml)的 HTTP 测试响应，跨服务验收另计。
+
+## 一级标签识别定义
+
+[存量升级](Recognition/TagProfileMigrationTests.cs)在 PostgreSQL 16 中迁移到 AssistantFiles，写入既有分类，再迁移到 ScopedTagValues 并增加范围值。升级后检查范围值未变且无识别定义。[定义维护](Recognition/TagProfileTests.cs)使用 File 宿主和隔离许可，覆盖改名重开、非法保存输入不改变修订、停用、受限字段、撤权、超时、日志和首次保存及更新的并发冲突。[默认关闭](Recognition/ClosedTagProfileTests.cs)不替换许可提供者，检查仅有 File 会话不能读写且 MVC 未发布管理服务。没有新增 HTTP 路由或真实授权。
+
+在 aspnet-core 执行 `DOTNET_PROCESSOR_COUNT=2 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter 'FullyQualifiedName~Recognition.'`。
+
+[只读归档预演](Archives/ArchiveSimulationTests.cs)在隔离 PostgreSQL 16 验证同码分层、缺值、多分类多值、来源差异、撤权和修订变化。对比数据库内容，检查任务和事件。测试读取器仅获准访问本用例的合成样本。执行 `DOTNET_PROCESSOR_COUNT=1 dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveSimulationTests`。
+
+## 存量标签的历史来源
+
+[历史标签来源](Recognition/LegacyTagSourceTests.cs) 使用隔离 PostgreSQL 和 File 宿主，先迁移至 LegacyTagSources 的前一项，准备旧数据后再运行正常 File 迁移。覆盖检索、归档、修订、全量编辑、批量移除、普通标签合并、任务越界保护与本地来源权限。核对宿主未发布远程入口、缺许可时不能撤回、失败后重试仍复核及撤回记录与操作日志一致。专用许可与批量决策仅在测试宿主模拟。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~LegacyTagSourceTests`。
+
+[文件名方案草稿](Recognition/SchemeDraftTests.cs)在隔离 PostgreSQL 16 和 File 本地服务中验证草稿编辑与合成样本预览。运行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~SchemeDraft`。
+
+[识别方案版本](Recognition/SchemeVersionTests.cs)在隔离 File PostgreSQL 和测试宿主核对试运行、版本切换、权限和拒绝，使用 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~SchemeVersion`。全部材料为合成文件名，未开放真实管理员操作。

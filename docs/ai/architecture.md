@@ -38,6 +38,8 @@ Node.js 使用 TypeScript、NestJS、Fastify 与独立 pnpm workspace。[工程�
 
 ## 真实数据接入的先决条件
 
+[File 智能识别协作设计](../file/recognition/design.md)拟复用 Knowledge 的指定版本解析、Model 的用途和预算控制、Agent Runtime 的受限探索以及 Evaluation 的回归评测。日常提取由固定用例执行。AI 只提供候选与证据，File 控制方案和标签生效。新增用途与契约待评审，不在现有问答验收范围内。
+
 | 边界 | 仓库已有依据 | 已验证的范围与待办 |
 | --- | --- | --- |
 | IAM | [SSO 与应用准入](../iam/login/requirements.md)、[统一授权接入指南](../iam/authorization/integration.md)、[授权验收计划](../iam/authorization/tasks.md) | [同版授权](assistant/changes/0079-same-version-access.md)与[逐环节撤权](assistant/changes/0094-revocation-t10.md)已在隔离环境覆盖在线委派、索引机器和代用户任务。实际接入仍需按目标环境核对清单、执行器和授权 |

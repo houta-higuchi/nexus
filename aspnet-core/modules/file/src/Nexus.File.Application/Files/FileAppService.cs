@@ -72,7 +72,10 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         _user.RequireFileAccess();
         var offset = input.GetOffset();
-        var rows = await _history.GetQueryableAsync();
+        var values = await _values.GetQueryableAsync();
+        var rows = (await _history.GetQueryableAsync()).Where(x =>
+            (x.Operation != "TagAdded" && x.Operation != "TagRemoved") ||
+            !values.Any(v => v.Id == x.SourceId && v.ScopeId != null));
         if (fileId.HasValue) rows = rows.Where(x => x.FileId == fileId);
         if (operation != null) rows = rows.Where(x => x.Operation == operation);
         var total = await AsyncExecuter.LongCountAsync(rows, ct);
@@ -224,7 +227,7 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         _user.RequireFileAccess();
         input.ValidateTags();
-        await _operations.SetAsync(_user.Id, ct);
+        await _operations.SetAsync(_user.Id, ct, manualTagEdit: true);
         var file = await _tagManager.ReplaceAsync(fileId, input.TagRevision!.Value, TagSelection.Map(input.Tags), ct);
         await _units.Current!.SaveChangesAsync(ct);
         return await DescribeAsync(file, ct);

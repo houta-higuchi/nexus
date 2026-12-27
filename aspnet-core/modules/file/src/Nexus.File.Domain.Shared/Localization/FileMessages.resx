@@ -50,4 +50,15 @@
   <data name="Nexus.File:SourceRevisionConflict"><value>来源修订已变化，请重新对账。</value></data>
   <data name="Nexus.File:LaunchConflict"><value>启动请求冲突。</value></data>
   <data name="Nexus.File:GrantDependencyUnavailable"><value>暂时无法确认许可。</value></data>
+  <data name="Nexus.File:InvalidRecognitionProfile"><value>请检查识别定义、示例、格式与生效限制。</value></data>
+  <data name="Nexus.File:RecognitionProfileConflict"><value>识别定义已变更，请刷新后重试。</value></data>
+  <data name="Nexus.File:InvalidSchemeDraft"><value>请检查方案名称、文件名、规则与条件限制。</value></data>
+  <data name="Nexus.File:SchemeMatchTimeout"><value>文件名匹配超时，已终止预览。</value></data>
+  <data name="Nexus.File:SchemeDraftConflict"><value>方案草稿已变更，请刷新后重试。</value></data>
+  <data name="Nexus.File:SchemeDraftMissing"><value>未找到该方案草稿。</value></data>
+  <data name="Nexus.File:SchemeTargetUnavailable"><value>请检查目标分类和识别定义是否启用。</value></data>
+  <data name="Nexus.File:SchemeVersionConflict"><value>方案版本或当前选择已变更，请重新核对。</value></data>
+  <data name="Nexus.File:SchemeVersionMissing"><value>找不到指定的方案版本。</value></data>
+  <data name="Nexus.File:SchemeQualityUnavailable"><value>该方案及其目标定义缺少获准的质量依据。</value></data>
+  <data name="Nexus.File:SchemeTrialRequired"><value>请先完成当前方案及所有目标的合成样本试运行。</value></data>
 </root>

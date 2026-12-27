@@ -437,6 +437,133 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.ToTable("Files", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("SchemeId");
+
+                    b.Property<long?>("CurrentRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Scheme")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("ScopeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("SelectionRevision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Id", "CurrentRevision");
+
+                    b.ToTable("SchemeDrafts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SchemeDrafts_Revision", "\"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeTrial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CandidateCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fields")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Filename")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("MaterialRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("RejectedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SchemeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchemeId");
+
+                    b.ToTable("SchemeTrials", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PublishedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SchemeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SchemeVersions", (string)null);
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.TagRecognitionProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("TagId");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TagRecognitionProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagRecognitionProfiles_Revision", "\"Revision\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Nexus.File.Storage.StorageInstance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -574,6 +701,9 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("ScopeId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TagId")
                         .HasColumnType("uuid");
 
@@ -590,11 +720,15 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
 
                     b.HasIndex("TagId", "Type");
 
-                    b.HasIndex("TagId", "Value")
+                    b.HasIndex("TagId", "ScopeId", "Value")
                         .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TagId", "ScopeId", "Value"), false);
 
                     b.ToTable("TagValues", null, t =>
                         {
+                            t.HasCheckConstraint("CK_TagValues_ScopeId", "(\"ScopeId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
+
                             t.HasCheckConstraint("CK_TagValues_Type", "(\"Type\" = 'Category')");
                         });
                 });
@@ -1015,6 +1149,42 @@ namespace Nexus.File.EntityFrameworkCore.Migrations
                     b.HasOne("Nexus.File.Files.StoredFile", null)
                         .WithMany()
                         .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeDraft", b =>
+                {
+                    b.HasOne("Nexus.File.Recognition.SchemeVersion", null)
+                        .WithMany()
+                        .HasForeignKey("Id", "CurrentRevision")
+                        .HasPrincipalKey("SchemeId", "Revision")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeTrial", b =>
+                {
+                    b.HasOne("Nexus.File.Recognition.SchemeDraft", null)
+                        .WithMany()
+                        .HasForeignKey("SchemeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.SchemeVersion", b =>
+                {
+                    b.HasOne("Nexus.File.Recognition.SchemeDraft", null)
+                        .WithMany()
+                        .HasForeignKey("SchemeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nexus.File.Recognition.TagRecognitionProfile", b =>
+                {
+                    b.HasOne("Nexus.File.Tags.Tag", null)
+                        .WithOne()
+                        .HasForeignKey("Nexus.File.Recognition.TagRecognitionProfile", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
