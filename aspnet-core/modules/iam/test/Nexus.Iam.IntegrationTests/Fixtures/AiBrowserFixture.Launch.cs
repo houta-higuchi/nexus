@@ -46,8 +46,9 @@ internal sealed partial class AiBrowserFixture
     private DirectoryInfo? modelDirectory;
     private bool waiting;
     private bool corruptWaitVersion;
-    public Task StartWaitAsync(bool corruptNext = false)
+    public Task StartWaitAsync(bool corruptNext = false, bool enableLinePreview = false)
     {
+        if (enableLinePreview) preview = true;
         corruptWaitVersion = corruptNext;
         waiting = true;
         return StartAnswerAsync();
@@ -432,6 +433,7 @@ internal sealed partial class AiBrowserFixture
         var profile = await page.RunAndWaitForResponseAsync(
             () => page.Locator("#password").PressAsync("Enter"), FileHome + "bff/user");
         Assert.Equal(200, profile.Status);
+        var includeMarkdown = preview && !waiting;
         async Task<Guid> UploadAsync(int n)
         {
             var key = n switch
@@ -462,7 +464,7 @@ internal sealed partial class AiBrowserFixture
                     });
                     return result.ok ? { fileId: (await result.json()).fileId } : { status: result.status };
                 }
-                """, new object?[] { n, lexical, excerpts, preview, comparison, corruptWaitVersion && n == 4, pdf?[key], key });
+                """, new object?[] { n, lexical, excerpts, includeMarkdown, comparison, corruptWaitVersion && n == 4, pdf?[key], key });
             Assert.True(response.TryGetProperty("fileId", out var id), "Upload " + response);
             return id.GetGuid();
         }
@@ -479,7 +481,7 @@ internal sealed partial class AiBrowserFixture
             if (!download)
                 for (var n = 6; n <= 9; n++) await AuthorizeAsync(await UploadAsync(n), n);
         }
-        else if (preview) await AuthorizeAsync(await UploadAsync(5), 1);
+        else if (includeMarkdown) await AuthorizeAsync(await UploadAsync(5), 1);
         if (comparison)
         {
             extra = await UploadAsync(5);
