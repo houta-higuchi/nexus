@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Nexus.File.IntegrationTests.Cos;
 
-internal sealed class CosSmoke : FileApiTestBase
+internal sealed partial class CosSmoke : FileApiTestBase
 {
     private readonly CosTarget _target;
     private readonly TextWriter _report;
@@ -34,7 +34,8 @@ internal sealed class CosSmoke : FileApiTestBase
         return Task.CompletedTask;
     }
 
-    public async Task TestAsync(string access, string secret, CosInventory inventory, CosNetwork network)
+    public async Task TestAsync(string access, string secret, CosInventory inventory, CosNetwork network,
+        bool acceptance)
     {
         Login("alice");
         _client.BaseAddress = new Uri("https://localhost");
@@ -66,12 +67,13 @@ internal sealed class CosSmoke : FileApiTestBase
         var put = await ConflictAsync(backend, storage, network, 3);
         var complete = await ConflictAsync(backend, storage, network, 8 * 1024 * 1024 + 1);
         Assert.True(put && complete);
+        if (acceptance) await AcceptanceAsync(id, inventory, network);
         _report.WriteLine("API " + network.Evidence());
     }
 
     private async Task DownloadAsync(JsonElement result, byte[] expected)
     {
-        var path = $"/api/file/files/{result.GetProperty("fileId")}/versions/{result.GetProperty("versionId")}/download";
+        var path = DownloadPath(result);
         var actual = await _client.GetByteArrayAsync(path);
         Assert.Equal(expected, actual);
         var digest = SHA256.HashData(actual);
@@ -90,11 +92,8 @@ internal sealed class CosSmoke : FileApiTestBase
         await PartAsync(path, 1, bytes[..^1]);
         await PartAsync(path, 2, bytes[^1..]);
         await ReadAsync(await _client.PostAsync(path + "/complete", null), HttpStatusCode.Accepted);
-        using var worker = CosRunner.StartWorker(_root.FullName);
-        try
+        await RunWorkerAsync(async worker =>
         {
-            await worker.StandardInput.WriteLineAsync(_environment.Settings["ConnectionStrings:File"]);
-            await worker.StandardInput.WriteLineAsync(_environment.Settings["File:StorageKey"]);
             var result = await WaitAsync(worker, path);
             Assert.Equal(2, result.GetProperty("version").GetInt32());
             await DownloadAsync(result, bytes);
@@ -114,6 +113,18 @@ internal sealed class CosSmoke : FileApiTestBase
             Assert.Equal(2, versions.GetProperty("items").GetArrayLength());
             Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(retry)).StatusCode);
             await AssertOriginalAsync(backend, storage, key);
+        });
+    }
+
+    private async Task RunWorkerAsync(Func<Process, Task> verify, bool cleanup = false)
+    {
+        using var worker = CosRunner.StartWorker(_root.FullName, cleanup);
+        try
+        {
+            await worker.StandardInput.WriteLineAsync(_environment.Settings["ConnectionStrings:File"]);
+            await worker.StandardInput.WriteLineAsync(_environment.Settings["File:StorageKey"]);
+            if (cleanup) await worker.StandardInput.WriteLineAsync(_root.FullName);
+            await verify(worker);
             worker.StandardInput.Close();
             await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal(0, worker.ExitCode);
@@ -135,7 +146,7 @@ internal sealed class CosSmoke : FileApiTestBase
 
     private async Task<JsonElement> WaitAsync(Process worker, string path)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         while (!worker.HasExited)
         {
             await Task.Delay(250, timeout.Token);

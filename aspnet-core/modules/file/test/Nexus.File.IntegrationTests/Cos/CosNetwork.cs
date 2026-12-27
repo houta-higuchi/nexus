@@ -14,10 +14,12 @@ internal sealed class CosNetwork : EventListener
     private readonly ConcurrentDictionary<string, byte> _keys = new ConcurrentDictionary<string, byte>();
     private volatile bool _unexpected;
     private int _conflicts;
+    private readonly bool _cleanup;
 
-    public CosNetwork(CosTarget target)
+    public CosNetwork(CosTarget target, bool cleanup = false)
     {
         _target = target;
+        _cleanup = cleanup;
     }
 
     protected override void OnEventSourceCreated(EventSource source)
@@ -40,6 +42,7 @@ internal sealed class CosNetwork : EventListener
                         (int)Field("port")! != 443)
                         _unexpected = true;
                     var path = ((string)Field("pathAndQuery")!).Split('?')[0];
+                    if (_cleanup && path == "/") break; // Worker 对专用桶分页列举
                     if (!Regex.IsMatch(path, @"\A/(blobs/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}|parts/[0-9a-f]{32}/[0-9]+-[0-9a-f]{32})\z"))
                         _unexpected = true;
                     else

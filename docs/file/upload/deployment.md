@@ -80,6 +80,16 @@ psql -X -v ON_ERROR_STOP=1 -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory"
 - **多实例和 S3**按[存储配置](../../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md#多实例管理)在所有副本注入一致的 `File__Locations__<别名>__DiskRoot` 或 `Endpoint`、`Bucket`、`Region`（默认 us-east-1）。管理 S3 时用密钥服务分发同一个 `File__StorageKey`，值为随机 32 字节的标准 Base64，独立备份。访问密钥通过 HTTPS 管理入口成对设置。专用私有桶需允许列举、范围读写、复制分片、中止和删除，配置未登记 Multipart Upload 的桶侧中止策略。禁止按年龄清理仍有版本引用的对象。
 - **可选预览**默认关闭。按[网络隔离要求](../../../aspnet-core/services/src/Nexus.File.HttpApi.Host/README.md#可选的-kkfileview-预览)设置 `File__Preview__Renderer` 和直达签票副本的 `File__Preview__Origin`。限制 kkFileView 可信源及出站访问，专用回源路径不得经公网代理。超时 `File__Preview__TimeoutSeconds` 默认 30 秒，原件和输出各限 32 MiB。图片缩略图由 Worker 独立生成。
 
+## 上海 COS 上线前检查
+
+**当前禁止切换。** [T07 完整实测](cos-acceptance.md) 尚缺上海隔离环境。初装和演练前保持磁盘默认。下列操作只供获授权的运维在满足对应条件后执行。
+
+1. 按[多实例配置](../../../aspnet-core/modules/file/src/Nexus.File.Storage/README.md#多实例管理)在每个 API 和 Worker 上用相同位置别名设置 `Endpoint=https://cos.ap-shanghai.myqcloud.com`、`Region=ap-shanghai`、`AddressingStyle=VirtualHost` 和完整 `Bucket`。仅业务部署指向已批准的私有标准存储桶 `nexus-files-<APPID>`。隔离验收只用专用测试桶。禁止登记、探测或清理备份桶。保持原有位置绑定。重启后逐个核对，禁止用新别名重绑同一桶。
+2. 从密钥服务注入同一版 `File__StorageKey`。经 HTTPS 管理入口提交仅限当前桶对象操作的运行身份凭据，禁止使用建桶或备份身份。按需成对轮换并验证探测和历史版本读取。保留现存密文所需的保护密钥，禁止把凭据写入命令行、日志或证据。保持匿名上传关闭。
+3. 各副本检查 DNS、代理与出口策略，在受限网络审计中按时间窗关联 API 上传下载和 Worker 合并清理的实际 TLS 主机与连接对端。主机应为 `<完整桶名>.cos.ap-shanghai.myqcloud.com`，仅出现一次桶名。核对实际对端均在批准的上海内网范围，且无备份桶访问。仅解析出内网地址、桶为私有或探测成功均不足以放行。代理后段无法核实时停止。
+4. 按峰值并发汇总候选分片、合并中对象、已保留版本、失败重传和待回收对象。例如 1 GiB 的分片上传单次至少预留 2 GiB 的对象空间，另计重传、未中止分片和其他文件。管理页登记的 Blob 统计不含全部暂存量。另核算 API 临时盘、请求费用和当时有效额度。
+5. 对照[验收记录](changes/0030-cos-acceptance.md)核实同一候选版本的 T01 至 T09。缺证据、目标漂移、权限异常、条件写冲突被覆盖、摘要不符或清场失败时保持原默认并停止。全部通过后，获授权的运维才可在目标部署登记实例，执行 `POST /api/file/storages/{id}/test`，复核默认未变，再显式执行 `POST /api/file/storages/{id}/default`。确认新会话与旧版本读取，发现异常先切回已验证可写的磁盘，再排空 COS。保留被引用位置、凭据和读取能力。
+
 ## 启动与验证
 
 在制品根目录，先启动 Worker，再启动 API，最后启动 File 网关。以下三行分别由独立进程管理器运行，各自使用上表配置。完成验证后再开放入口。
