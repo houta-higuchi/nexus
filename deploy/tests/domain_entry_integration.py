@@ -46,6 +46,41 @@ def authority(ca: Path) -> None:
                     "-keyout", ca / "key", "-out", ca / "ca.pem"], check=True, stderr=subprocess.DEVNULL)
 
 
+def site_ssh(stack, directory, network, bind=("127.0.0.1", 0)):
+    """Keep the SSH endpoint and its pinned identity independent of the current Nginx process."""
+    from cloud_host import site_grant
+    from preflight import pinned_command
+    from private_site import Loopback
+
+    sshd = docker("run", "--pull=never", "-d", "--network", network, "-p", "127.0.0.1::22", "nexus-entry-ssh:offline", "sh", "-ec",
+                      "ssh-keygen -q -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N ''; "
+                      "exec /usr/sbin/sshd -D -e -o MaxStartups=100 -o PasswordAuthentication=no -o PermitRootLogin=no")
+    stack.callback(docker, "rm", "-fv", sshd)
+    key = directory / "site"
+    subprocess.check_call(["ssh-keygen", "-q", "-t", "ed25519", "-f", key, "-N", ""])
+    address = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", sshd)
+    gateway = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", sshd)
+    public = " ".join(key.with_suffix(".pub").read_text().split()[:2])
+    subprocess.run(["docker", "exec", "-i", sshd, "sh", "-ec",
+                    "umask 077; cat >/home/ubuntu/.ssh/authorized_keys; chown ubuntu /home/ubuntu/.ssh/authorized_keys"],
+                   input=site_grant(gateway, public).encode(), check=True)
+    target = dict(address="127.0.0.1", port=int(docker("port", sshd, "22/tcp").split(":")[-1]),
+                  private=address, user="ubuntu", key=str(key),
+                  fingerprint=docker("exec", sshd, "ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub").split()[1])
+
+    command = stack.enter_context(pinned_command(target, gateway))
+
+    class Channel(socketserver.BaseRequestHandler):
+        def handle(self):
+            subprocess.run([*command, "site"], stdin=self.request, stdout=self.request,
+                           stderr=subprocess.DEVNULL, timeout=900)
+
+    tunnel = stack.enter_context(Loopback(bind, Channel))
+    threading.Thread(target=tunnel.serve_forever, daemon=True).start()
+    stack.callback(tunnel.shutdown)
+    return sshd, tunnel.server_address[1]
+
+
 class Entry(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -188,9 +223,7 @@ class Domains(Entry):
 
     def test_private_ssh(self):
         from cloud_apps import ingress
-        from cloud_host import site_grant
-        from preflight import pinned_command
-        from private_site import BIND, Loopback, verify_sites
+        from private_site import BIND, verify_sites
 
         directory = self.root / "private"
         directory.mkdir()
@@ -203,37 +236,14 @@ class Domains(Entry):
             mounts += ["-v", f"{directory}/{site}/fullchain.pem:/run/{site}.crt:ro",
                        "-v", f"{directory}/{site}/privkey.pem:/run/{site}.key:ro"]
 
-        sshd = self.start("-p", "127.0.0.1::22", "nexus-entry-ssh:offline", "sh", "-ec",
-                          "ssh-keygen -q -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N ''; "
-                          "exec /usr/sbin/sshd -D -e -o PasswordAuthentication=no -o PermitRootLogin=no")
+        sshd, port = site_ssh(self.stack, directory, self.network, BIND)
         private = docker("run", "--pull=never", "-d", "--network", f"container:{sshd}", *mounts,
                          "--entrypoint", "nginx", IMAGE, "-g", "daemon off;")
         self.stack.callback(docker, "rm", "-f", private)
-        key = directory / "site"
-        subprocess.check_call(["ssh-keygen", "-q", "-t", "ed25519", "-f", key, "-N", ""])
-        address = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", sshd)
-        gateway = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", sshd)
-        public = " ".join(key.with_suffix(".pub").read_text().split()[:2])
-        subprocess.run(["docker", "exec", "-i", sshd, "sh", "-ec",
-                        "umask 077; cat >/home/ubuntu/.ssh/authorized_keys; chown ubuntu /home/ubuntu/.ssh/authorized_keys"],
-                       input=site_grant(gateway, public).encode(), check=True)
-        target = dict(address="127.0.0.1", port=int(docker("port", sshd, "22/tcp").split(":")[-1]),
-                      private=address, user="ubuntu", key=str(key),
-                      fingerprint=docker("exec", sshd, "ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub").split()[1])
-        with pinned_command(target, gateway) as command:
-            class Channel(socketserver.BaseRequestHandler):
-                def handle(self):
-                    subprocess.run([*command, "site"], stdin=self.request, stdout=self.request, timeout=30)
-
-            with Loopback(BIND, Channel) as tunnel:
-                threading.Thread(target=tunnel.serve_forever, daemon=True).start()
-                try:
-                    verify_sites(directory)
-                    for host, body in zip(("sso", "iam", "file"), (b"auth-server", b"iam-gateway", b"file-gateway")):
-                        result = request(host + ".localhost:18443", port=18443, sni=host + ".localhost", context=self.context)
-                        self.assertEqual((200, body), result[:2])
-                finally:
-                    tunnel.shutdown()
+        verify_sites(directory)
+        for host, body in zip(("sso", "iam", "file"), (b"auth-server", b"iam-gateway", b"file-gateway")):
+            result = request(host + ".localhost:18443", port=port, sni=host + ".localhost", context=self.context)
+            self.assertEqual((200, body), result[:2])
         self.assertEqual("", docker("port", self.upstreams))
         self.assertEqual("", docker("port", private))
         self.test_domains()

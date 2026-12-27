@@ -264,3 +264,15 @@ python3 -B deploy/tests/domain_sso.py
 [浏览器场景](tests/domain_sso.cjs)先在私有三站建立基线，再经 IAM 网关回读并更新两套登记。服务重启后，正式域名只在隔离网络内解析。Firefox 使用临时信任库，通过仅接受当前三个名称和精确端口的回环 CONNECT 代理保留 TLS 主机名和外部端口。浏览器和旧会话复检均要求证书有效。首次管理员登录后用只读用户查询确认 IAM 管理代理就绪，仅该探测遇到 503 时最多再试四次。业务断言、登记写入、撤权及退出不重试。查看[验证记录](../docs/platform/cicd/changes/0036-domain-sso.md)了解具体覆盖范围和实际结果。
 
 后续文件与恢复专项可在同一个 `ExitStack` 中复用 `Sites.prepare()` 的空库基线，按阶段调用 `switch(True)` 和 `switch(False)` 切换宿主与入口并保留持久目录。调用 `browser(stage, script)` 在独立 Firefox 配置中运行同目录脚本，从标准输入接收仅限本轮的登录参数。脚本可调用导出的 `browser`、`login`、`switchApp`、`registrations`、`change` 和 `logout`。变更登记前保留恢复所需的受控管理会话。不得把敏感值写到日志、命令行或仓库。
+
+### 隔离切换与私有回切
+
+[恢复专项](tests/domain_recovery_integration.py)复用[正式域名隔离登录](#正式域名隔离登录)的只读构建输出和[四域名隔离入口](#四域名隔离入口)的本地 SSH 测试镜像。保持本机回环 18443 空闲。在受信工作树根目录运行下列命令，勿与其他重型三站套件同时冷启动。
+
+```sh
+python3 -B -u deploy/tests/domain_recovery_integration.py -v
+```
+
+[演练程序](tests/domain_recovery.py)仅使用本轮生成的站点身份、主机指纹和内部网络。普通私有访问和维护者恢复分别经两个受限 SSH 入口，均只可执行站点强制命令。维护者通过原 SSH 通道核对三张私有证书和版本。正式主机名只在本轮内部网络中解析，Firefox 通过临时回环代理保留 SNI 和实际 Host。
+
+[浏览器](tests/domain_recovery.cjs)用合成管理员和两版短文本检查身份、权限、版本列表、ETag 和下载摘要。空库初始化只运行一次，切换只重启应用和入口。演练不连接真实节点，不读取云接入表，不产生 staging 发布回执。详见[隔离记录](../docs/platform/cicd/changes/0040-domain-recovery.md)。
