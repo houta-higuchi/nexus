@@ -231,8 +231,8 @@ python3 -B deploy/tests/domain_renew_integration.py -v
 
 [续签任务](domain_renew.py)在隔离入口已就绪后运行。维护者在入口以外保管 Certbot 的账户、续签配置、站点证书和日志。隔离客户端把专属目录 `home` 映射到 `/etc/letsencrypt`，仅与入口共享 `entry/webroot`。入口不能挂载 `home`、客户端日志或 Docker 控制套接字。
 
-- 受信任务以 `renew(gate, lambda: certbot(home, command))` 执行，`command` 是维护者固定的 Certbot renew 参数列表，仅指向隔离签发端和 `nekopang.site` 这一证书。不可接收浏览器、发布制品或远程命令提供的参数。演练在隔离环境强制续签，未安装线上定时器。
-- 签发前独占 `state/deployment.lock`，与入口和 staging 发布共用。抢锁失败不启动签发，等待下一次执行。部署钩子把新链和密钥交给 `home/deployed`，任务复核与 `live` 一致，再装入独立的 0700 版本目录。私钥权限为 0600，入口只读。交付与现行链和密钥完全相同时只复核现行入口。切换校验以独立 CA 为准，四个名称必须与登记清单完全一致。复检使用新的 TLS 连接，逐站比对完整叶证书 DER、根域跳转和三站响应。
+- 受信任务以 `renew(gate, lambda: certbot(home, command, gate))` 执行，`command` 是维护者固定的 Certbot renew 参数列表，仅指向隔离签发端和 `nekopang.site` 这一证书。不可接收浏览器、发布制品或远程命令提供的参数。演练在隔离环境强制续签，未安装线上定时器。
+- 签发前独占 `state/deployment.lock`，与入口和 staging 发布共用。抢锁失败不启动签发，等待下一次执行。首次 certonly 的证书需先显式部署。未到期的 renew 不触发钩子，只有 live 的证书链和密钥与当前部署逐字节一致时才直接复核入口。内容变化后须由部署钩子把新链和密钥交给 `home/deployed`，任务复核与 `live` 一致，再装入独立的 0700 版本目录。私钥权限为 0600，入口只读。交付与现行链和密钥完全相同时只复核现行入口。切换校验以独立 CA 为准，四个名称必须与登记清单完全一致。复检使用新的 TLS 连接，逐站比对完整叶证书 DER、根域跳转和三站响应。
 - 维护者在任务标准错误或 Python 的 `domain-renew` 错误日志查看站点、失败阶段及恢复状态。按 `baseline`、`issue`、`candidate`、`reload`、`probe` 分别核对原版、签发交付、候选、重载或实际 HTTPS。错误不会附带 Certbot 输出。仅复检旧版成功才报告保留或恢复。无法确认有效版本时停止该隔离入口，`closed` 表示已确认停止，`close-unconfirmed` 需立即检查容器和监听端口。修复后再用已验证版本恢复，不用无效版本强行开放。
 
 ## 正式域名隔离登录

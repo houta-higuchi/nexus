@@ -184,9 +184,24 @@ class Rotation(sample.Entry):
         lineage = private / "live" / sample.NAMES[0]
         before = (lineage / "cert.pem").read_bytes()
 
-        command = ["docker", "exec", client, "certbot", "renew", *args, "--force-renewal",
-                   "--no-random-sleep-on-renew"]
-        domain_renew.renew(self.gate, lambda: domain_renew.certbot(private, command))
+        command = ["docker", "exec", client, "certbot", "renew", *args, "--no-random-sleep-on-renew"]
+        # A changed lineage without a verified handoff is never deployed.
+        with self.assertLogs("domain-renew", "ERROR") as events, self.assertRaises(ValueError):
+            domain_renew.renew(self.gate, lambda: domain_renew.certbot(private, command, self.gate))
+        self.assertIn("stage=issue recovery=retained", events.output[0])
+        self.assertFalse((private / "deployed").exists())
+        self.verify((self.entry / "initial/fullchain.pem").read_bytes())
+
+        # Install the first certonly result explicitly. A normal renew is not yet due.
+        domain_renew.renew(self.gate, lambda: lineage)
+        initial = (self.entry / "current").resolve()
+        domain_renew.renew(self.gate, lambda: domain_renew.certbot(private, command, self.gate))
+        self.assertFalse((private / "deployed").exists())
+        self.assertEqual(initial, (self.entry / "current").resolve())
+        self.verify(before)
+
+        command.append("--force-renewal")
+        domain_renew.renew(self.gate, lambda: domain_renew.certbot(private, command, self.gate))
         self.assertEqual((private / "deployed/fullchain.pem").read_bytes(),
                          (lineage / "fullchain.pem").read_bytes())
         after = (lineage / "cert.pem").read_bytes()
