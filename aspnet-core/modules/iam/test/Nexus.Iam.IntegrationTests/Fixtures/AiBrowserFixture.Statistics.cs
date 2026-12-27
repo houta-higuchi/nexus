@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -93,17 +91,8 @@ internal sealed partial class AiBrowserFixture
         await PermitAsync(onlineRole, "File", fileStatisticsEntries, true);
         var secret = await MachineAsync(clientId, "Assistant", onlineRole);
         var settings = site.Settings;
-        string Executor(string profile, string app, params string[] operations)
-        {
-            var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            var prefix = $"Authorization:MachineExecutors:statistics-{profile}:";
-            settings[prefix + "Application"] = app;
-            settings[prefix + "Stage"] = "service";
-            settings[prefix + "StatisticsProfile"] = profile;
-            settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-            for (var i = 0; i < operations.Length; i++) settings[prefix + "Operations:" + i] = operations[i];
-            return key;
-        }
+        string Executor(string profile, string app, params string[] operations) =>
+            ScopeExecutor(settings, "statistics-" + profile, app, "service", "Statistics", profile, operations);
         const string binding = "Authorization:Statistics:Bindings:online:";
         settings[binding + "Source"] = "statistics-issue";
         settings[binding + "Target"] = "statistics-target";

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { AttachmentFailure, fileUuid, type openAttachments } from '@nexus/assistant-core';
+import { fileUuid, type openAttachments } from '@nexus/assistant-core';
 import { attachmentWorker, machineToken, readFileJson, ScopeError, taskExecutor, type ScopeConfig, type ScopeService } from '@nexus/file-access';
 import { parseText } from '@nexus/knowledge-core';
 import type { ModelOptions } from '@nexus/model-core';
@@ -26,77 +26,19 @@ export function attachmentAnswerWorker(options: Worker, send: Send = fetch) {
   const admit = taskExecutor(admission(config, worker), send);
   const access = attachmentWorker(config, data, issue, send);
 
-  async function wake(message: { taskId: string }, abort?: AbortSignal) {
-    if (!fileUuid(message?.taskId) || Object.keys(message).length !== 1) return false;
-    const claimed = await store.claim(message.taskId);
-    if (!claimed) return false;
-    const lease = claimed;
-    const { task, file, version } = lease;
-    const timeout = AbortSignal.timeout(50000);
-    const signal = abort ? AbortSignal.any([timeout, abort]) : timeout;
-    let sent = lease.sent;
-
-    async function required(use: string) {
-      // 在本次选中的单个 TXT 内查找和补全相邻行，均只使用 Retrieve。
-      const api = use === 'Tool' || use === 'Expand' ? 'Retrieve' : use;
-      await access.authorize(task, 'Attachment.' + api, signal);
-      await lease.clear();
-    }
-    async function call(target: 'Check' | 'Content') {
-      const callId = randomUUID();
-      await lease.register(target, issue.clientId, config.targetRevision, callId);
-      const job = { ...task, callId };
-      try {
-        if (target === 'Content') return await access.content(job, version, signal);
-        await access.check(job, version, signal);
-        return callId;
-      } finally {
-        await lease.clear();
-      }
-    }
-    async function check() {
-      const callId = await call('Check');
-      if (typeof callId !== 'string') throw Error();
-      return [{ callId }];
-    }
-
-    try {
-      if (!await admit(task, signal) || sent || lease.attempt > 3) {
-        await lease.finish();
-        return false;
-      }
-      await required('Parse');
-      await check();
-      const bytes = await call('Content');
-      if (!Buffer.isBuffer(bytes)) throw Error();
-      await store.verifyBytes(task.actor, version, bytes);
-      await required('Parse');
-      await check();
-      const doc = parseText({ ...version, title: file.fileName }, new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      const processing = { revision: doc.parser, get: async () => doc };
-      const answer = await answerFile({ model, processing }, task.taskId,
-        { text: lease.question, scope: { mode: 'selectedOnly', files: [version] } }, {
-        required, check, rerank, job: () => fileAnswerResource('private-attachments', task.actor, version),
-        async reserveModel() {
-          await lease.reserveModel();
-          sent = true;
-          signal.throwIfAborted();
-        },
-      });
-      signal.throwIfAborted();
-      await lease.finish(answer);
-      return true;
-    } catch (error) {
-      if (error instanceof AttachmentFailure) return false;
-      const retry = !sent && lease.attempt < 3 && (!(error instanceof ScopeError) || error.status === 503);
-      try {
-        if (retry) await lease.retry();
-        else await lease.finish();
-      } catch (failure) {
-        if (!(failure instanceof AttachmentFailure)) throw failure;
-      }
-      return false;
-    }
+  function wake(message: { taskId: string }, abort?: AbortSignal) {
+    return store.wake(message, {
+      ...access, admit, clientId: issue.clientId, revision: config.targetRevision,
+      transient: error => !(error instanceof ScopeError) || error.status === 503,
+      async answer({ task, version, file, bytes, question, signal, required, check, reserveModel }) {
+        const doc = parseText({ ...version, title: file.fileName }, new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        const processing = { revision: doc.parser, get: async () => doc };
+        return answerFile({ model, processing }, task.taskId, {
+          text: question, scope: { mode: 'selectedOnly', files: [version] },
+        }, { required, check, reserveModel, rerank, signal,
+          job: () => fileAnswerResource('private-attachments', task.actor, version) });
+      },
+    }, abort);
   }
   return { pending: store.pending, wake };
 }

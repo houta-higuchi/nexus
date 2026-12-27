@@ -1,6 +1,6 @@
 import { json } from './iam.js';
 import { bytes, decision, delegation, empty, requireScope, ScopeError, use, uuid,
-  type ScopeConfig, type ScopeService, type Send } from './scope.js';
+  type ScopeTrace, type ScopeConfig, type ScopeService, type Send } from './scope.js';
 import type { Version } from './validation.js';
 
 const display = ['cutoff', 'device', 'rule', 'status', 'reason', 'fileId', 'versionId', 'inputs',
@@ -19,9 +19,9 @@ function name(value: string) {
     !/\p{Cc}/u.test(value);
 }
 
-export function statisticsSite(config: ScopeConfig, site: string, online: ScopeService, send: Send = fetch) {
-  const authorize = decision('statistics', config, site, permissions, send);
-  const call = delegation('statistics', config, online, send);
+export function statisticsSite(config: ScopeConfig, site: string, online: ScopeService, send: Send = fetch, trace?: ScopeTrace) {
+  const authorize = decision('statistics', config, site, permissions, send, undefined, trace);
+  const call = delegation('statistics', config, online, send, trace);
   return (token: string, signal: AbortSignal) => {
     const source = 'Statistics.Temperature';
     const common = { token, source, purpose: 'statistics', method: 'POST' } as const;
@@ -38,6 +38,7 @@ export function statisticsSite(config: ScopeConfig, site: string, online: ScopeS
           requireScope(Object.keys(result).length === 4 && uuid(id) && Number.isSafeInteger(cutoff) &&
             Number.isSafeInteger(expiresAt) && expiresAt === cutoff + 900000 &&
             Number.isSafeInteger(total) && total >= 0 && total <= 10000);
+          if (trace) trace.manifestId = id;
           return { id, cutoff: Number(cutoff), expiresAt: Number(expiresAt), total: Number(total) };
         }, signal);
       },

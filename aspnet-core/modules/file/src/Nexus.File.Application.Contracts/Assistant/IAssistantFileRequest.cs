@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 namespace Nexus.File.Assistant;
 
 public interface IAssistantFileRequest
@@ -15,6 +16,6 @@ public interface IAssistantFileRequest
         nameof(IAssistantFileAppService.StatisticsPageAsync) => "FileStatistics.Page",
         nameof(IAssistantFileAppService.StatisticsCheckAsync) => "FileStatistics.Check",
         nameof(IAssistantFileAppService.StatisticsInputAsync) => "FileStatistics.Input",
-        _ => throw new AssistantFileFailure(403)
+        _ => throw new AssistantFileFailure(AssistantFileErrorCodes.Operation)
     };
 }

@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import type { Version } from './validation.js';
 import { json, type TaskRecord } from './iam.js';
-import { bytes, decision, delegation, empty, requireScope, use, uuid, type ScopeConfig, type ScopeService, type Send } from './scope.js';
+import { bytes, decision, delegation, empty, requireScope, use, uuid, type ScopeTrace, type ScopeConfig, type ScopeService, type Send } from './scope.js';
 
 const processing = {
   'Attachment.Parse': use('parse', ['fileId', 'versionId', 'content']),
@@ -53,9 +53,9 @@ function versionCall(identity: string | Job, source: string, { fileId, versionId
 }
 const content = (response: Response) => bytes(response, 'application/octet-stream', limit);
 
-export function attachmentSite(config: ScopeConfig, site: string, online: ScopeService, send: Send = fetch) {
-  const authorize = decision(group, config, site, permissions, send);
-  const call = delegation(group, config, online, send);
+export function attachmentSite(config: ScopeConfig, site: string, online: ScopeService, send: Send = fetch, trace?: ScopeTrace) {
+  const authorize = decision(group, config, site, permissions, send, undefined, trace);
+  const call = delegation(group, config, online, send, trace);
   return {
     authorize: (token: string, api: string, signal?: AbortSignal) => authorize(token, api, signal),
     async create(token: string, input: Upload, signal?: AbortSignal) {
@@ -75,6 +75,7 @@ export function attachmentSite(config: ScopeConfig, site: string, online: ScopeS
         requireScope(Object.keys(result).length === 5 && uuid(fileId) && uuid(versionId) &&
           result.fileName === fileName && result.version === 1 && Number.isSafeInteger(expiresAt));
         requireScope(expiresAt > Date.now(), 404);
+        if (trace) trace.versionId = versionId;
         return { fileId, versionId, fileName, expiresAt: expiresAt as number, version: 1 as const };
       }, signal);
     },

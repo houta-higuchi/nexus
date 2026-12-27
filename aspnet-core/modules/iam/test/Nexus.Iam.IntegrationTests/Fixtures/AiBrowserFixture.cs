@@ -120,6 +120,19 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
     private string[] scopeEntries = [];
     private TimeProvider? scopeClock;
 
+    private static string ScopeExecutor(IConfiguration settings, string name, string app, string stage,
+        string group, string? profile, string[] operations)
+    {
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var section = settings.GetSection("Authorization:MachineExecutors:" + name);
+        section["Application"] = app;
+        section["Stage"] = stage;
+        section["Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        if (profile != null) section[group + "Profile"] = profile;
+        for (var i = 0; i < operations.Length; i++) section["Operations:" + i] = operations[i];
+        return token;
+    }
+
     public Task StartScopeAsync(string[] entries, Func<Guid, string, Task<object>> configure, TimeProvider? clock = null)
     {
         if (module is not ("Attachment" or "Statistics")) throw new InvalidOperationException();

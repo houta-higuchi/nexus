@@ -2,6 +2,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { endpoint, iamDenial, json, machineToken } from './iam.js';
 import { id, proof } from './validation.js';
 
+// Only validated identifiers cross the request-local audit boundary.
+export type ScopeTrace = {
+  actorId?: string; decisionId?: string; callId?: string; versionId?: string; manifestId?: string;
+};
 export type ScopeConfig = Readonly<{
   authority: string; issuer: string; file: string; sourceRevision: string; targetRevision: string;
 }>;
@@ -57,7 +61,7 @@ async function authorized(response: Response) {
 }
 
 export function decision(group: Group, config: ScopeConfig, credential: string, uses: Uses, send: Send,
-  verifier?: { clientId: string; roleId: string }) {
+  verifier?: { clientId: string; roleId: string }, trace?: ScopeTrace) {
   const url = endpoint(config.authority, '/authorization/v1/' + group + '-decisions');
   const revision = config.sourceRevision;
   requireScope(single(credential) && credential.length >= 32 && single(revision));
@@ -94,6 +98,11 @@ export function decision(group: Group, config: ScopeConfig, credential: string, 
       }));
       sources.add(sourceId);
     }
+    if (trace) {
+      requireScope(/^[a-f0-9]{32}$/.test(decisionId) && decisionId !== token && decisionId !== credential);
+      trace.actorId ??= subjectId;
+      trace.decisionId = decisionId;
+    }
     return subjectId;
   });
 }
@@ -104,7 +113,7 @@ type Invocation = {
 };
 const failures = { 401: 'Subject', 403: 'Operation', 404: 'NotFound', 409: 'Conflict', 422: 'InvalidInput' };
 
-export function delegation(group: Group, config: ScopeConfig, service: ScopeService, send: Send) {
+export function delegation(group: Group, config: ScopeConfig, service: ScopeService, send: Send, trace?: ScopeTrace) {
   const issue = endpoint(config.authority, '/authorization/v1/' + group + '-delegations');
   const file = endpoint(config.file, '/internal/file/' + (group === 'statistics' ? 'statistics-manifests' : group));
   const { credential, clientId, secret } = service;
@@ -118,6 +127,7 @@ export function delegation(group: Group, config: ScopeConfig, service: ScopeServ
       requireScope(single(token), 401);
       if (task) requireScope(uuid(task.callId) && uuid(task.taskId), 403);
       const callId = task?.callId ?? crypto.randomUUID();
+      if (trace) trace.callId = callId;
       const taskId = task?.taskId;
       const machine = await acquire(timeout);
       requireScope(single(machine) && machine !== token);

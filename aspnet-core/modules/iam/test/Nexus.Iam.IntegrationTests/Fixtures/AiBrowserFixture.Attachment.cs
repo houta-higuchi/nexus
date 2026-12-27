@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,17 +48,8 @@ internal sealed partial class AiBrowserFixture
         file["TenantId"] = Guid.NewGuid().ToString();
         file["Revision"] = ScopeFileRevision;
         const string executors = "Authorization:MachineExecutors:";
-        string Executor(string name, string app, string stage, string? profile = null, params string[] operations)
-        {
-            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            var section = settings.GetSection(executors + name);
-            section["Application"] = app;
-            section["Stage"] = stage;
-            section["Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-            if (profile != null) section["AttachmentProfile"] = profile;
-            for (var i = 0; i < operations.Length; i++) section["Operations:" + i] = operations[i];
-            return token;
-        }
+        string Executor(string name, string app, string stage, string? profile = null, params string[] operations) =>
+            ScopeExecutor(settings, name, app, stage, "Attachment", profile, operations);
         void Grant(int index, Guid role, params string[] purposes)
         {
             var path = $"Grants:{index}:";

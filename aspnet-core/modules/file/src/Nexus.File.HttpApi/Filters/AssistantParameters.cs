@@ -1,3 +1,4 @@
+using Nexus.File.Errors;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +18,7 @@ internal static class AssistantParameters
         catch (Exception e) when (e is JsonException or KeyNotFoundException or ArgumentException or FormatException
             or InvalidOperationException or BadHttpRequestException)
         {
-            throw new AssistantFileFailure(400);
+            throw new AssistantFileFailure(AssistantFileErrorCodes.Request);
         }
     }
 

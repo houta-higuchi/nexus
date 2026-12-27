@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { deliveryAudit, type AuditSink } from './delivery-audit.js';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -77,7 +79,7 @@ export function registerAttachmentVerification(app: FastifyInstance, options: Op
 }
 
 type Site = Options & {
-  site: string; online: ScopeService; submit: string; https?: { key: Buffer; cert: Buffer };
+  audit?: AuditSink; site: string; online: ScopeService; submit: string; https?: { key: Buffer; cert: Buffer };
 };
 type Body = { requestId: string; fileName: string; content: string; text: string };
 
@@ -107,118 +109,103 @@ class PrivateAttachments { }
 export async function createAttachmentApp(options: Site, send: Send = fetch) {
   const { store, site, online, config, https, submit } = options;
   if (new Set([site, online.credential, submit]).size !== 3) throw Error('执行器不可复用');
-  const file = attachmentSite(config, site, online, send);
   const accept = taskSubmitter(admission(config, submit), send);
-  const adapter = new FastifyAdapter({ bodyLimit: 1500000, ...https && { https } });
+  const adapter = new FastifyAdapter({ requestIdHeader: false, genReqId: () => randomUUID(), bodyLimit: 1500000, ...https && { https } });
   adapter.getInstance().register(async app => {
     parse(app, 1500000);
-    for (const [method, url, action] of routes) app.route({
-      method, url, exposeHeadRoute: false,
-      async handler(req, reply) {
-        reply.header('cache-control', 'no-store');
-        const abort = new AbortController();
-        reply.raw.once('close', () => abort.abort());
-        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(60000)]);
-        try {
-          const api = 'Attachment.' + action;
-          const token = identity(req, api);
-          const { conversationId, runId, evidenceId, body, cursor } = validate(req, url, action);
-          const actor = await file.authorize(token, api, signal);
-          async function permit(use: string) {
-            if (await file.authorize(token, 'Attachment.' + use, signal) !== actor) throw new ScopeError(403);
-          }
-          if (action === 'Upload') {
-            const created = await file.create(token, body, signal);
-            await permit(action);
-            const id = await store.bind(actor, body.requestId, created, Buffer.from(body.content, 'base64'));
-            store.fresh(created);
-            return { conversationId: id, ...created };
-          }
-          const item = conversationId ? await store.selection(actor, conversationId) : await store.runFile(actor, runId!);
-          async function check(use: string) {
-            store.fresh(item);
-            await permit(use);
-            await file.check(token, 'Attachment.' + use, item, signal);
-            store.fresh(item);
-          }
-          await check(action);
-          if (action === 'History') {
-            const turns = await store.history(actor, conversationId!);
-            const allowed = [];
-            for (const use of ['Reuse', 'Ask', 'Result', 'Cancel', 'Replay', 'Preview', 'Download']) {
-              try { await check(use); allowed.push(use); }
-              catch (error) {
-                if (!(error instanceof ScopeError && [403, 404].includes(error.status))) throw error;
-              }
-            }
-            await check(action);
-            reply.header('X-Nexus-Actions', allowed.join(','));
-            return { ...item, turns };
-          }
-          if (action === 'Reuse') {
-            const id = await store.reuse(actor, conversationId!, body.requestId);
-            await check(action);
-            return { conversationId: id };
-          }
-          if (action === 'Ask') {
-            const id = await store.ask(actor, conversationId!, body.requestId, body.text, async taskId => {
-              const relation = await accept(taskId, token, signal);
-              if (!relation || relation.proof === token) throw new ScopeError(403);
-              await check(action);
-              return relation;
-            });
-            await check(action);
-            return { runId: id };
-          }
-          if (action === 'Cancel') {
-            const status = await store.cancel(actor, runId!, body.requestId);
-            await check(action);
-            return { status };
-          }
-          if (action === 'Preview' || action === 'Download') {
-            const location = await store.citation(actor, runId!, evidenceId!);
-            if (action === 'Preview') {
-              const lines = await file.lines(token, item, location.first, location.last, signal);
-              if (lines[0] !== location.excerpt) throw new ScopeError(503);
-              await check(action);
-              return { lines };
-            }
-            const original = await file.original(token, item, signal);
-            await store.verifyBytes(actor, item, original.content);
-            if (original.fileName !== item.fileName) throw new ScopeError(503);
-            await check(action);
-            const name = encodeURIComponent(item.fileName).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16));
-            return reply.header('content-disposition', "attachment; filename*=UTF-8''" + name)
-              .type('application/octet-stream').send(original.content);
-          }
-          if (action === 'Replay') {
-            await check('Result');
-            reply.type('text/event-stream; charset=utf-8');
-            if (cursor === '1') return reply.send('');
-          }
-          let meter = true;
-          try { await permit('Meter'); }
-          catch (error) {
-            if (!(error instanceof ScopeError && error.status === 403)) throw error;
-            meter = false;
-          }
-          const delivery = await store.result(actor, runId!, meter);
+    for (const [method, url, action] of routes) {
+      const audit = deliveryAudit('Attachment.' + action, options.audit);
+      app.route({
+        method, url, exposeHeadRoute: false,
+        async onRequest(_, reply) { audit.start(reply); },
+        async handler(req, reply) {
+          reply.header('cache-control', 'no-store');
+          const abort = new AbortController();
+          reply.raw.once('close', () => abort.abort());
+          const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(60000)]);
           try {
-            if (action === 'Replay') await check('Result');
+            const trace = audit.trace(reply);
+            const file = attachmentSite(config, site, online, send, trace);
+            const api = 'Attachment.' + action;
+            const token = identity(req, api);
+            const { conversationId, runId, evidenceId, body, cursor } = validate(req, url, action);
+            const actor = await file.authorize(token, api, signal);
+            async function permit(use: string) {
+              if (await file.authorize(token, 'Attachment.' + use, signal) !== actor) throw new ScopeError(403);
+            }
+            if (action === 'Upload') {
+              const created = await file.create(token, body, signal);
+              await permit(action);
+              const id = await store.bind(actor, body.requestId, created, Buffer.from(body.content, 'base64'));
+              store.fresh(created);
+              return { conversationId: id, ...created };
+            }
+            const item = conversationId ? await store.selection(actor, conversationId) : await store.runFile(actor, runId!);
+            trace.versionId = item.versionId;
+            async function check(use: string) {
+              store.fresh(item);
+              await permit(use);
+              await file.check(token, 'Attachment.' + use, item, signal);
+              store.fresh(item);
+            }
             await check(action);
-          } catch (error) {
-            await delivery.finish?.('unsent');
-            throw error;
-          }
-          if (delivery.finish) {
-            const finish = delivery.finish;
-            reply.raw.once('finish', () => { void finish(reply.statusCode === 200 ? 'sent' : 'unsent').catch(() => req.log.warn('附件披露预占待核实')); });
-          }
-          return action === 'Replay' ? reply.send('id: 1\nevent: result\ndata: ' + JSON.stringify(delivery.body) + '\n\n') :
-            delivery.body;
-        } catch (error) { return fail(reply.type('application/json'), error); }
-      },
-    });
+            if (action === 'History') {
+              const turns = await store.history(actor, conversationId!);
+              const allowed = await store.actions(check, error =>
+                error instanceof ScopeError && [403, 404].includes(error.status));
+              reply.header('X-Nexus-Actions', allowed.join(','));
+              return { ...item, turns };
+            }
+            if (action === 'Reuse') {
+              const id = await store.reuse(actor, conversationId!, body.requestId);
+              await check(action);
+              return { conversationId: id };
+            }
+            if (action === 'Ask') {
+              const id = await store.ask(actor, conversationId!, body.requestId, body.text, async taskId => {
+                const relation = await accept(taskId, token, signal);
+                if (!relation || relation.proof === token) throw new ScopeError(403);
+                await check(action);
+                return relation;
+              });
+              await check(action);
+              return { runId: id };
+            }
+            if (action === 'Cancel') {
+              const status = await store.cancel(actor, runId!, body.requestId);
+              await check(action);
+              return { status };
+            }
+            if (action === 'Preview' || action === 'Download') {
+              const location = await store.citation(actor, runId!, evidenceId!);
+              if (action === 'Preview') {
+                const lines = await file.lines(token, item, location.first, location.last, signal);
+                if (lines[0] !== location.excerpt) throw new ScopeError(503);
+                await check(action);
+                return { lines };
+              }
+              const original = await file.original(token, item, signal);
+              await store.verifyBytes(actor, item, original.content);
+              if (original.fileName !== item.fileName) throw new ScopeError(503);
+              await check(action);
+              const name = encodeURIComponent(item.fileName).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16));
+              return reply.header('content-disposition', "attachment; filename*=UTF-8''" + name)
+                .type('application/octet-stream').send(original.content);
+            }
+            const delivery = await store.deliver(actor, runId!, action, cursor === '1', check, permit,
+              error => error instanceof ScopeError && error.status === 403);
+            if (action === 'Replay') reply.type('text/event-stream; charset=utf-8');
+            if (!delivery) return reply.send('');
+            if (delivery.finish) {
+              const finish = delivery.finish;
+              reply.raw.once('finish', () => { void finish(reply.statusCode === 200 ? 'sent' : 'unsent').catch(() => req.log.warn('附件披露预占待核实')); });
+            }
+            return action === 'Replay' ? reply.send('id: 1\nevent: result\ndata: ' + JSON.stringify(delivery.body) + '\n\n') :
+              delivery.body;
+          } catch (error) { return fail(reply.type('application/json'), error); }
+        },
+      });
+    }
   });
   return NestFactory.create<NestFastifyApplication>(PrivateAttachments, adapter, { logger: false, abortOnError: false });
 }

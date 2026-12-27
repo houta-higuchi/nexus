@@ -1,6 +1,6 @@
 # 私有附件与稳定清单联合评审稿
 
-**A、B 两组均已获批，真实联调仍为 BLOCKED。** [本次批准范围](changes/0105-remaining-approval.md)仅适用于本稿，两组独立编号、互不依赖。[0073](changes/0073-file-qa-approval.md) 单独记录指定文件问答的批准范围。[评审登记](changes/0102-remaining-review.md) · [现有边界](design.md) · [原规格](../../../.scratch/ai-assistant/spec.md)
+**A、B 两组均已获批，并分别通过[附件](changes/0110-30-real.md)和[统计](changes/0109-40-real.md)的隔离联调，生产仍关闭。** [本次批准范围](changes/0105-remaining-approval.md)仅适用于本稿，两组独立编号、互不依赖。[0073](changes/0073-file-qa-approval.md) 单独记录指定文件问答的批准范围。[评审登记](changes/0102-remaining-review.md) · [现有边界](design.md) · [原规格](../../../.scratch/ai-assistant/spec.md)
 
 | 已批准组别 | 最小公开契约与隔离实施 | 前置缺失时 |
 | --- | --- | --- |

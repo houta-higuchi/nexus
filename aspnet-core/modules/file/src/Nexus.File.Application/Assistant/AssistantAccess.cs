@@ -1,3 +1,6 @@
+using Nexus.File.Errors;
+using PurposeGrant = (System.Guid Role, string Scope, string Purpose);
+using ClientGrant = (System.Guid Role, string Client);
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -28,12 +31,12 @@ internal sealed class AssistantAccess
     }
 
     public static Guid RequiredId(string? value) => Guid.TryParseExact(value, "D", out var id) && id != Guid.Empty
-        ? id : throw new AssistantFileFailure(503);
+        ? id : throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
 
     public static string Fingerprint(object value) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
-    private IEnumerable<(string Key, Guid? File, Guid? Version)> Grants(bool statistics)
+    private IEnumerable<(PurposeGrant Key, Guid? File, Guid? Version)> Grants(bool statistics)
     {
         foreach (var grant in config.GetSection("Grants").GetChildren())
         {
@@ -41,13 +44,13 @@ internal sealed class AssistantAccess
             var scope = grant["Scope"] == "global" ? "global" : RequiredId(grant["Scope"]).ToString();
             var purposes = grant.GetSection("Purposes").GetChildren().Select(p => p.Value).ToArray();
             if (purposes.Length == 0 || !statistics && (grant["FileId"] != null || grant["VersionId"] != null))
-                throw new AssistantFileFailure(503);
+                throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
             foreach (var purpose in purposes)
             {
                 if (statistics ? purpose != "statistics" :
                     purpose is not ("upload" or "qa" or "reuse" or "preview" or "download" or "history" or "result" or "cancel" or "replay"))
-                    throw new AssistantFileFailure(503);
-                var key = $"{role}/{scope}/{purpose}";
+                    throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
+                PurposeGrant key = (role, scope, purpose!);
                 if (statistics)
                 {
                     yield return (key, RequiredId(grant["FileId"]), RequiredId(grant["VersionId"]));
@@ -58,38 +61,46 @@ internal sealed class AssistantAccess
         }
     }
 
-    private HashSet<string> Party(string party)
+    private HashSet<PurposeGrant> Party(string party)
     {
         var purpose = Call.GetProperty("purpose").GetString();
         return decision.GetProperty(party).GetProperty("assignments").EnumerateArray().Select(row =>
         {
             var role = row.GetProperty("roleId").GetGuid();
             var scope = row.GetProperty("organizationId").Deserialize<Guid?>()?.ToString() ?? "global";
-            return $"{role}/{scope}/{purpose}";
+            return (role, scope, purpose!);
         }).ToHashSet();
     }
 
     public HashSet<string> AttachmentGrants(JsonElement? original = null)
     {
         var keys = Grants(false).Select(g => g.Key).ToHashSet();
+        var clients = new HashSet<ClientGrant>();
         foreach (var prefix in new[] { "Online", "Worker" })
         {
             if (config[prefix + "ClientId"] is { Length: > 0 } client)
-                keys.Add($"client/{RequiredId(config[prefix + "RoleId"])}/{client}");
+                clients.Add((RequiredId(config[prefix + "RoleId"]), client));
         }
+        // Preserve the encoding of existing upload receipts at the storage boundary only.
+        static string PurposeKey(PurposeGrant item) => $"{item.Role}/{item.Scope}/{item.Purpose}";
+        static string ClientKey(ClientGrant item) => $"client/{item.Role}/{item.Client}";
         if (original.HasValue)
-            keys.IntersectWith(original.Value.GetProperty("grants").EnumerateArray().Select(x => x.GetString()!));
+        {
+            var stored = original.Value.GetProperty("grants").EnumerateArray().Select(x => x.GetString()!).ToHashSet();
+            keys.RemoveWhere(item => !stored.Contains(PurposeKey(item)));
+            clients.RemoveWhere(item => !stored.Contains(ClientKey(item)));
+        }
         var serviceRole = decision.GetProperty("service").GetProperty("assignments")[0].GetProperty("roleId").GetGuid();
-        if (!keys.Contains($"client/{serviceRole}/{Client}") ||
+        if (!clients.Contains((serviceRole, Client)) ||
             !keys.Overlaps(Party("subject")) || !keys.Overlaps(Party("service")))
-            throw new AssistantFileFailure(404);
-        return keys;
+            throw new AssistantFileFailure(AssistantFileErrorCodes.NotFound);
+        return keys.Select(PurposeKey).Concat(clients.Select(ClientKey)).ToHashSet();
     }
 
     public HashSet<(Guid File, Guid Version)> StatisticsGrants()
     {
         var rows = Grants(true).ToArray();
-        if (rows.Length == 0) throw new AssistantFileFailure(503);
+        if (rows.Length == 0) throw new AssistantFileFailure(AssistantFileErrorCodes.Unavailable);
         var user = Party("subject");
         var service = Party("service");
         return rows.Where(g => user.Contains(g.Key)).Select(g => (g.File!.Value, g.Version!.Value))

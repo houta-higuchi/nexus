@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { temperatureStatistics, type ManifestFile, type ManifestHeader, type ManifestSource } from './manifest.js';
-import { tableParser } from './table.js';
+import { Worker } from 'node:worker_threads';
+import { temperatureStatistics, type measureTemperature, type ManifestFile, type ManifestHeader, type ManifestSource } from './manifest.js';
 
 type Scope = { scopeId: string; sourceRevision: string; directoryIds: string[] };
 type Operation = 'Statistics.Temperature' | 'Statistics.Resolve' | 'Statistics.Compute' | 'Statistics.Deliver';
@@ -16,6 +16,34 @@ export type ResolveStatistics = (actor: string, baseId: string, signal: AbortSig
 class InvalidCsv extends Error {}
 export class StatisticsHidden extends Error {}
 export class StatisticsExpired extends Error {}
+
+// Parsing and scanning stay in the request. A worker has no service credentials
+// and can return only the two counters or a per-file disposition.
+let activeParsers = 0;
+async function measureCsv(file: ManifestFile, bytes: Uint8Array, limit: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (activeParsers >= 2) throw Error('解析繁忙');
+  const input = Uint8Array.from(bytes);
+  const worker = new Worker(new URL('./temperature-worker.js', import.meta.url), {
+    env: {}, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 384 },
+    workerData: { file, bytes: input, limit }, transferList: [input.buffer],
+  });
+  activeParsers++;
+  let abort: (() => void) | undefined;
+  try {
+    return await new Promise<ReturnType<typeof measureTemperature>>((resolve, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      worker.once('message', resolve);
+      worker.once('error', reject);
+      worker.once('exit', () => reject(Error('解析中断')));
+    });
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort);
+    await worker.terminate();
+    activeParsers--;
+  }
+}
 
 export async function controlledStatistics(baseId: string, resolve: ResolveStatistics, authority: Authority,
   policy: Parameters<typeof temperatureStatistics>[1], signal: AbortSignal) {
@@ -48,13 +76,11 @@ export async function controlledStatistics(baseId: string, resolve: ResolveStati
       return true;
     },
     page: authority.page,
-    async read(file) {
+    async measure(file) {
       const bytes = await authority.input(manifest!.id, file);
       if (!bytes) throw new InvalidCsv();
       try {
-        return tableParser.parse({ ...file, title: file.fileId, type: 'text/csv;charset=utf-8', bytes }, signal);
-      } catch {
-        throw new InvalidCsv();
+        return await measureCsv(file, bytes, policy.rule.limitCelsius, signal);
       } finally {
         bytes.fill(0);
       }

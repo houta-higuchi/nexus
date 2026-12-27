@@ -1,3 +1,4 @@
+import { deliveryAudit, type AuditSink } from './delivery-audit.js';
 import { randomUUID } from 'node:crypto';
 import { controlledStatistics, StatisticsExpired, StatisticsHidden, type ResolveStatistics } from '@nexus/knowledge-core';
 import { syntheticTemperature } from '@nexus/tool-core';
@@ -11,12 +12,12 @@ const codes = { 400: 'Request', 401: 'Subject', 403: 'Operation', 404: 'NotFound
 function reject(reply: FastifyReply, error: unknown) {
   const status = error instanceof StatisticsExpired ? 409 : error instanceof StatisticsHidden ? 404 :
     error instanceof ScopeError && error.status !== 422 ? error.status : 503;
-  return reply.code(status).send({ code: codes[status], correlationId: randomUUID() });
+  return reply.code(status).send({ code: codes[status], correlationId: reply.request.id });
 }
 const entry = 'Statistics.Temperature';
 function credential(request: FastifyRequest) {
   const { headers } = request;
-  if (headers.cookie !== undefined || request.raw.headersDistinct.authorization?.length !== 1) throw new ScopeError(401);
+  if (request.protocol !== 'https' || headers.cookie !== undefined || request.raw.headersDistinct.authorization?.length !== 1) throw new ScopeError(401);
   if (Object.keys(headers).some(key => key.startsWith('x-nexus-') &&
     key !== 'x-nexus-csrf' && key !== 'x-nexus-operation') ||
     headers['x-nexus-operation'] !== undefined && headers['x-nexus-operation'] !== entry) throw new ScopeError(400);
@@ -29,18 +30,20 @@ function credential(request: FastifyRequest) {
 class StatisticsModule {}
 
 type Options = {
-  config: ScopeConfig; site: string; online: ScopeService; https?: { key: Buffer; cert: Buffer };
-  resolve: ResolveStatistics;
+  config: ScopeConfig; site: string; online: ScopeService; https: { key: Buffer; cert: Buffer };
+  audit?: AuditSink; resolve: ResolveStatistics;
 };
 
 export async function createStatisticsApp(options: Options, send: (request: Request) => Promise<Response> = fetch) {
-  const site = statisticsSite(options.config, options.site, options.online, send);
-  const adapter = new FastifyAdapter({ bodyLimit: 1, ...(options.https && { https: options.https }) });
+  if (!options.https?.key?.length || !options.https.cert?.length) throw Error('统计站点需要 HTTPS 证书');
+  const audit = deliveryAudit(entry, options.audit);
+  const adapter = new FastifyAdapter({ requestIdHeader: false, genReqId: () => randomUUID(), bodyLimit: 1, https: options.https });
   const app = await NestFactory.create<NestFastifyApplication>(StatisticsModule, adapter,
     { logger: false, abortOnError: false, bodyParser: false });
   const http: FastifyInstance = adapter.getInstance();
   http.post<{ Params: { baseId: string } }>('/api/ai/statistics/knowledge-bases/:baseId/temperature', {
     async onRequest(request, reply) {
+      audit.start(reply);
       reply.header('cache-control', 'no-store');
       if (request.headers['transfer-encoding'] || (request.headers['content-length'] ?? '0') !== '0' ||
           request.url !== '/api/ai/statistics/knowledge-bases/' + request.params.baseId + '/temperature' ||
@@ -56,8 +59,11 @@ export async function createStatisticsApp(options: Options, send: (request: Requ
     const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(15 * 60_000)]);
     try {
       const token = credential(request);
+      const trace = audit.trace(reply);
+      const site = statisticsSite(options.config, options.site, options.online, send, trace);
       const result = await controlledStatistics(request.params.baseId, options.resolve, site(token, signal),
         syntheticTemperature, signal);
+      trace.partial = result.status === 'partial';
       return reply.send(result);
     } catch (error) {
       return reject(reply, error);
