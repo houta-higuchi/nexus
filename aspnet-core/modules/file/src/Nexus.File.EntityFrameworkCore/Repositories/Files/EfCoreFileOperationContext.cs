@@ -14,13 +14,14 @@ public sealed class EfCoreFileOperationContext : IFileOperationContext, ITransie
         _databases = databases;
     }
 
-    public async Task SetAsync(Guid? actor, CancellationToken ct, Guid? source = null)
+    public async Task SetAsync(Guid? actor, CancellationToken ct, Guid? source = null, bool manualTagEdit = false)
     {
         var db = await _databases.GetDbContextAsync();
         if (db.Database.CurrentTransaction == null) throw new InvalidOperationException("操作历史需要事务。");
         // 只在本事务内供业务变更触发器读取。不得沿用池中上一请求的身份。
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT set_config('file.actor', {actor.ToString()}, true), set_config('file.source', {source.ToString()}, true)
+            SELECT set_config('file.actor', {actor.ToString()}, true), set_config('file.source', {source.ToString()}, true),
+                set_config('file.manual_tag_edit', {(manualTagEdit ? "true" : "false")}, true)
             """, ct);
     }
 }

@@ -33,3 +33,5 @@ BlobThumbnails 迁移只新增图片衍生表，主键同时引用 Blobs.Id。�
 [ScopedTagValues](Migrations/20261227102447_ScopedTagValues.cs) 为分类值增加可空 ScopeId。PostgreSQL 15 以上按分类、范围和区分大小写的值联合判重，空范围同样判重。当前限[隔离验证](../../../../../docs/file/recognition/changes/0004-scoped-tags.md)。新旧写入者使用不同冲突目标，禁止混跑。降级前停写并备份，存在范围值时拒绝降级。
 
 TagRecognitionProfiles 迁移新增[标签识别定义](Configurations/Recognition/TagRecognitionProfileConfiguration.cs)。主键 TagId 同时引用 Tags，限制级联删除。Revision 作为并发标记，定义按整体保存为 JSONB。无旧标签回填。本次仅在隔离库验证。未部署时不要开启定义管理。回退时应先停写、备份并保留定义，向下迁移将删除定义表。
+
+[LegacyTagSources](Migrations/20261227110000_LegacyTagSources.cs) 在单个 File 迁移事务中锁定关联写入并扫描存量标签。需预留新表、索引与 WAL 空间。配套版本以事务内的人工编辑标记和操作主体支持全量编辑与已授权的批量移除。存在受保护源标签时禁止合并。独立 SQL 表不改变 EF 实体快照。先停写并排空仍有源关联的合并，再停止旧节点及 Worker 并备份。仅在批准的隔离环境运行迁移。遇到此类合并时整个迁移事务拒绝，在原版本完成合并、重新停写备份后再执行。禁止回退删除历史来源，恢复策略见[来源变更](../../../../../docs/file/recognition/changes/0003-legacy-sources.md)。

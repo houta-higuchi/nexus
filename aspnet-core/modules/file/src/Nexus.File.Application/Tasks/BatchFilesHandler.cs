@@ -27,12 +27,15 @@ public sealed class BatchFilesHandler : IFileTaskHandler
     private readonly IRecycleRepository _bin;
     private readonly IClock _clock;
     private readonly BatchAuthorization _authorization;
+    private readonly IFileOperationContext _operations;
 
     public BatchFilesHandler(DirectoryDeletionHandler deletion, DirectoryManager directories, FileTaskQueue queue,
         IRepository<TaskFailure> failures, IUnitOfWorkManager units, IAsyncQueryableExecuter query,
         IOptions<BatchFilesOptions> options, IFileDirectoryRepository locations, FileSelection selection,
-        FileTagManager tags, IRecycleRepository bin, IClock clock, BatchAuthorization authorization)
+        FileTagManager tags, IRecycleRepository bin, IClock clock, BatchAuthorization authorization,
+        IFileOperationContext operations)
     {
+        _operations = operations;
         _authorization = authorization;
         _bin = bin;
         _clock = clock;
@@ -80,7 +83,11 @@ public sealed class BatchFilesHandler : IFileTaskHandler
                         // The grant names immutable file IDs. Actual writes still lock the original row in this unit.
                         if (allowed != null && !allowed.Contains(fileId))
                             throw new BusinessException(UploadErrorCodes.FileMissing);
-                        await ApplyAsync(fileId, input, task.CreatorId, token);
+                        // 仅在已核验的逐文件移除请求内标记人工编辑。批量任务的操作者身份本身不足以撤回来源。
+                        var allowProtectedRemoval = input.Operation == "RemoveTags" && allowed != null;
+                        if (allowProtectedRemoval)
+                            await _operations.SetAsync(task.CreatorId, token, manualTagEdit: true);
+                        await ApplyAsync(fileId, input, task.CreatorId, allowProtectedRemoval, token);
                         if (progress.Retrying)
                             await _failures.DeleteAsync(f => f.TaskId == task.Id && f.FileId == fileId, cancellationToken: token);
                     }, ct, JsonSerializer.Serialize(success))) throw new InvalidOperationException("批量操作已失去租约。");
@@ -124,11 +131,12 @@ public sealed class BatchFilesHandler : IFileTaskHandler
         return page;
     }
 
-    private Task ApplyAsync(Guid fileId, BatchFilesInput input, Guid? actor, CancellationToken ct) =>
+    private Task ApplyAsync(Guid fileId, BatchFilesInput input, Guid? actor, bool allowProtectedRemoval,
+        CancellationToken ct) =>
         input.Operation switch
         {
             "AddTags" or "RemoveTags" => _tags.ChangeAsync(fileId, TagSelection.Map(input.Tags),
-                input.Operation == "AddTags", ct),
+                input.Operation == "AddTags", ct, allowProtectedRemoval),
             "Link" or "Unlink" => _locations.SetSourceAsync(fileId, input.DirectoryId!.Value, null, input.Operation == "Link", ct),
             "Delete" => _bin.DeleteAsync(fileId, actor, _clock.Now, ct),
             "Restore" => _bin.RestoreAsync(fileId, ct),

@@ -1,3 +1,4 @@
+using Nexus.File.Recognition;
 using Nexus.File.Errors;
 using Nexus.File.Files;
 using Nexus.File.Tasks;
@@ -12,12 +13,14 @@ public class FileTagManager : DomainService
 {
     private readonly IRepository<FileTask, Guid> _tasks;
     private readonly IGuidGenerator _ids;
+    private readonly ILegacyTagSourceRepository _legacy;
     private readonly ITagRepository _tags;
     private readonly IRepository<FileTag, Guid> _links;
 
     public FileTagManager(IGuidGenerator ids, ITagRepository tags, IRepository<FileTag, Guid> links,
-        IRepository<FileTask, Guid> tasks)
+        IRepository<FileTask, Guid> tasks, ILegacyTagSourceRepository legacy)
     {
+        _legacy = legacy;
         _tasks = tasks;
         _ids = ids;
         _tags = tags;
@@ -60,7 +63,8 @@ public class FileTagManager : DomainService
         return file;
     }
 
-    public virtual async Task ChangeAsync(Guid fileId, (string Name, string? Value)[] input, bool add, CancellationToken ct)
+    public virtual async Task ChangeAsync(Guid fileId, (string Name, string? Value)[] input, bool add,
+        CancellationToken ct, bool allowProtectedRemoval = false)
     {
         var file = await _tags.LockFileAsync(fileId, ct);
         var current = (await _links.GetListAsync(l => l.FileId == fileId, cancellationToken: ct))
@@ -76,6 +80,8 @@ public class FileTagManager : DomainService
             else if (add) changes.Add(new FileTag(_ids.Create(), file.Id, tag, value));
         }
         if (changes.Count == 0) return;
+        if (!add && !allowProtectedRemoval && await _legacy.HasActiveLinksAsync(changes.Select(t => t.Id).ToArray(), ct))
+            throw new BusinessException(FileTaskErrorCodes.Denied);
         if (add) await _links.InsertManyAsync(changes, cancellationToken: ct);
         else await _links.DeleteManyAsync(changes, cancellationToken: ct);
         file.ChangeTags();

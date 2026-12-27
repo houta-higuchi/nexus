@@ -1,3 +1,4 @@
+using Nexus.File.Recognition;
 using Nexus.File.Tasks;
 using Volo.Abp.Guids;
 using Nexus.File.Archives;
@@ -11,14 +12,16 @@ namespace Nexus.File.Tags;
 public class TagMergeManager : DomainService
 {
     private readonly IGuidGenerator _ids;
+    private readonly ILegacyTagSourceRepository _legacy;
     private readonly IRepository<FileTask, Guid> _tasks;
     private readonly ITagRepository _tags;
     private readonly IArchiveRuleRepository _rules;
     private readonly IRepository<ArchiveRuleItem> _items;
 
     public TagMergeManager(ITagRepository tags, IArchiveRuleRepository rules, IRepository<ArchiveRuleItem> items,
-        IGuidGenerator ids, IRepository<FileTask, Guid> tasks)
+        IGuidGenerator ids, IRepository<FileTask, Guid> tasks, ILegacyTagSourceRepository legacy)
     {
+        _legacy = legacy;
         _tasks = tasks;
         _ids = ids;
         _tags = tags;
@@ -34,6 +37,8 @@ public class TagMergeManager : DomainService
             pair[id] = await _tags.LockAsync(id, ct);
         if (pair.Values.Any(t => t.Type != "Normal")) throw new BusinessException(TagErrorCodes.Invalid);
         pair[targetId].RequireEnabled(null);
+        // 合并没有逐文件委派复核。在预约标签、修改规则之前拒绝会撤回历史来源的任务。
+        if (await _legacy.HasActiveTagAsync(sourceId, ct)) throw new BusinessException(TagErrorCodes.InUse);
         var rules = await _rules.LockReferencesAsync(sourceId, ct);
         var ids = rules.Select(r => r.Id).ToArray();
         var items = await _items.GetListAsync(i => ids.Contains(i.RuleId) &&
