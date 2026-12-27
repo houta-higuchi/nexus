@@ -6,6 +6,8 @@
 
 ## 新增或修改功能的接入示例
 
+[文件智能识别与治理](../../file/recognition/authorization.md)列出了拟增的入口、执行主体和资源用途。规划中的智能识别需独立授权，现有问答与索引许可不能推出识别或写入权限。新增契约、清单和执行器尚待评审与验证。
+
 以 IAM Admin 的用户列表和资料编辑为例。以下代码展示本地执行路径，清单切换限于[隔离迁移演练](iam-migration.md)。新模块使用本模块契约和执行器，不能复制旧入口未切换时的兼容放行逻辑。跨语言接入先核对下文[只读服务决策的限制](#iam-用户服务决策)，不支持的用途保持关闭。
 
 1. **列出入口和用途**。对照 [IUserAppService](../../../aspnet-core/modules/iam/src/Nexus.Iam.Application.Contracts/Users/IUserAppService.cs)、[UserController](../../../aspnet-core/modules/iam/src/Nexus.Iam.HttpApi/Controllers/Users/UserController.cs) 与[完整清单](user-profiles.json)。列表的 `GetListAsync` 用 `OperationPermission` 保留原门槛，`PermissionApi` 标识 API 和操作，`ResourceUse` 指定贡献功能、用途及字段上限。列表、详情和保存分别登记，不能凭列表资格直接更新。
