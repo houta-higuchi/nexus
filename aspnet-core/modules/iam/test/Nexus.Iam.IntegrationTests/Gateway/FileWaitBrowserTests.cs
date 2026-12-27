@@ -15,11 +15,13 @@ public sealed class FileWaitBrowserTests
     public async Task Cancelling_one_waiter_does_not_cancel_peer()
     {
         await using var site = new AiBrowserFixture("Assistant", "FileQa");
-        await site.StartWaitAsync(corruptNext: true);
+        await site.StartWaitAsync(corruptNext: true, enableLinePreview: true);
         await using var first = await site.NewContextAsync();
         await using var other = await site.NewContextAsync();
         var (alice, cancelled, body) = await site.AskWaitingAsync(first, "alice");
-        var (bob, run, _) = await site.AskWaitingAsync(other, "bob");
+        var (bob, run, request) = await site.AskWaitingAsync(other, "bob");
+        var scope = JsonSerializer.Deserialize<JsonElement>(request).GetProperty("scope");
+        var selected = Assert.Single(scope.GetProperty("files").EnumerateArray());
         var queued = (await site.WorkerAsync("pending")).EnumerateArray().ToArray();
         Assert.Equal(2, queued.Length);
         Assert.All(queued, item => Assert.Equal("taskId", Assert.Single(item.EnumerateObject()).Name));
@@ -86,7 +88,7 @@ public sealed class FileWaitBrowserTests
         Assert.Equal(2 * issued, steps.Count(step => step == "verify 204"));
         Assert.Contains("75℃", answer);
         Assert.DoesNotContain("65℃", answer);
-        await bob.GetByText("sample.txt · V3 · 第 4 行", new() { Exact = false }).WaitForAsync();
+        await VerifyOriginalLineAsync(bob, site, run, answer, selected);
         var frames = await ReadAsync(bob, run + "/events");
         foreach (var fragment in new[] { "event: state", "event: answer", "event: terminal", "75℃" })
             Assert.Equal(2, frames.Split(fragment).Length);
@@ -111,7 +113,9 @@ public sealed class FileWaitBrowserTests
         Assert.Single(site.ModelCalls);
         Assert.Contains("75℃", site.ModelCalls[0]);
         Assert.DoesNotContain("65℃", site.ModelCalls[0]);
-        Assert.EndsWith("/qa/content 200", Assert.Single(site.WorkerReads));
+        var file = selected.GetProperty("fileId").GetGuid();
+        var version = selected.GetProperty("versionId").GetGuid();
+        Assert.Equal($"/internal/file/files/{file}/versions/{version}/qa/content 200", Assert.Single(site.WorkerReads));
         var input = bob.GetByLabel("输入问题");
         await input.FillAsync("事故原因是什么？");
         await input.PressAsync("Enter");
@@ -136,6 +140,33 @@ public sealed class FileWaitBrowserTests
         await site.RevokeLaunchAsync();
         var denial = await bob.EvaluateAsync<int>("async path => (await fetch(path)).status", run);
         Assert.Equal(403, denial);
+    }
+
+    private static async Task VerifyOriginalLineAsync(IPage page, AiBrowserFixture site, string run, string answer, JsonElement selected)
+    {
+        var segment = Assert.Single(JsonSerializer.Deserialize<JsonElement>(answer).GetProperty("segments").EnumerateArray());
+        var evidence = Assert.Single(segment.GetProperty("evidenceIds").EnumerateArray()).GetString();
+        var receipt = Assert.Single(site.WorkerModelReceipts);
+        Assert.Equal(evidence, Assert.Single(receipt.GetProperty("evidenceIds").EnumerateArray()).GetString());
+        var citation = run + "/evidence/" + evidence;
+        var details = JsonSerializer.Deserialize<JsonElement>(await ReadAsync(page, citation));
+        Assert.True(JsonElement.DeepEquals(selected, details.GetProperty("source")));
+
+        const string label = "sample.txt · V3 · 第 4 行";
+        await page.GetByText(label, new() { Exact = true }).First.WaitForAsync();
+        var button = page.GetByRole(AriaRole.Button, new() { Name = label, Exact = true });
+        Assert.True(await button.IsVisibleAsync(), "等待完成后应能点击原版引用");
+        var preview = await page.RunAndWaitForResponseAsync(() => button.ClickAsync(),
+            response => response.Url.EndsWith("/preview", StringComparison.Ordinal));
+        Assert.Equal(citation + "/preview", new Uri(preview.Url).AbsolutePath);
+        Assert.Equal(200, preview.Status);
+        Assert.Equal(200, site.PreviewStatus);
+        var panel = page.GetByRole(AriaRole.Dialog, new() { Name = "原文预览" });
+        Assert.Equal("E001 上限为 75℃。", await panel.Locator("mark").InnerTextAsync());
+        Assert.Equal("4", await panel.Locator("ol").GetAttributeAsync("start"));
+        Assert.Equal(1, await panel.Locator("li").CountAsync());
+        await panel.GetByRole(AriaRole.Button, new() { Name = "关闭" }).ClickAsync();
+        await site.VerifyLineAuditAsync("DelegatedCallAllowed");
     }
 
     private static Task<string> ReadAsync(IPage page, string path) => page.EvaluateAsync<string>(
