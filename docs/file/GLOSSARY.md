@@ -29,7 +29,7 @@
 
 ## 文件智能识别与治理
 
-以下为[已确认设计](recognition/README.md)中的术语，新增能力尚未实施。
+以下术语描述[目标设计](recognition/README.md)。标签来源保护、方案试运行和归档预演等能力的实现范围见[隔离验证记录](recognition/changes/0010-integration.md)。
 
 | 术语 | 含义 |
 | --- | --- |

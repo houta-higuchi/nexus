@@ -2,7 +2,7 @@
 
 [设计入口](README.md) · [需求决策](requirements.md) · [评测口径](evaluation.md) · [AI 验收基线](../../ai/assistant/tasks.md)
 
-**已发布实施工单，功能尚未验收。** [父工单 #300](https://github.com/houta-higuchi/nexus/issues/300) 汇总五阶段 48 项交付。[Nexus Project](https://github.com/users/houta-higuchi/projects/2) 维护进度，直接前置、外部条件和验收记录以 GitHub Issues 为准。沿用已确认的设计，未另建开发规格。
+**五阶段尚未完整交付。** [父工单 #300](https://github.com/houta-higuchi/nexus/issues/300) 汇总 48 项工作。[本地隔离集成](changes/0010-integration.md)覆盖第一阶段 5 项和第五阶段 1 项的部分能力，均未完成整单验收。[Nexus Project](https://github.com/users/houta-higuchi/projects/2) 维护进度，直接前置、外部条件和验收记录以 GitHub Issues 为准。沿用已确认的设计，未另建开发规格。
 
 | 阶段 | 用户可见成果 | 依赖与验证重点 |
 | --- | --- | --- |
