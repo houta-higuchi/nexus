@@ -31,7 +31,7 @@ internal static class VersionPublication
 
     // Create actual manual sources in the isolated File database. The transfer gateway
     // intentionally provides no directory management operations to the CSV publisher.
-    internal static async Task LinkDirectoriesAsync(IServiceScope scope, Guid[] directories, Guid shared, Guid other)
+    internal static async Task LinkDirectoriesAsync(IServiceScope scope, Guid[] directories, Guid shared, Guid? other = null)
     {
         using (scope)
         {
@@ -43,7 +43,7 @@ internal static class VersionPublication
             var locations = services.GetRequiredService<IFileDirectoryRepository>();
             await locations.SetSourceAsync(shared, directories[0], null, true, default);
             await locations.SetSourceAsync(shared, directories[1], null, true, default);
-            await locations.SetSourceAsync(other, directories[1], null, true, default);
+            if (other.HasValue) await locations.SetSourceAsync(other.Value, directories[1], null, true, default);
             await unit.CompleteAsync();
         }
     }
@@ -94,5 +94,17 @@ internal static class VersionPublication
             else await bin.DeleteAsync(file, null, DateTime.UtcNow, default);
             await unit.CompleteAsync();
         }
+    }
+
+    internal static async Task SubscribeIndexAsync(string database, string tenant, Guid scope)
+    {
+        // Install the File subscription before either upload. Observe membership only through its public reader.
+        await using var db = new Npgsql.NpgsqlConnection(database);
+        await db.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(
+            "INSERT INTO source_subscription(scope,tenant,client,enabled) VALUES ($1,$2,'version-index',true)", db);
+        command.Parameters.AddWithValue(scope);
+        command.Parameters.AddWithValue(tenant);
+        await command.ExecuteNonQueryAsync();
     }
 }

@@ -230,6 +230,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         if (includeFile) await StartFileAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["Assistant:Authorization:PrivateAttachments"] = module == "Attachment" ? "true" : null,
             ["Site"] = application, ["Issuer"] = site.Settings["Issuer"],
             ["ConnectionStrings:Redis"] = site.Settings["ConnectionStrings:Redis"],
             [application + ":Home"] = home, [application + ":ClientId"] = clientId,

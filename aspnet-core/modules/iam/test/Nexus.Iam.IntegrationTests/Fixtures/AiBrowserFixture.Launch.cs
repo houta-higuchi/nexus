@@ -30,7 +30,7 @@ internal sealed partial class AiBrowserFixture
     private Guid onlineRole;
     private bool published;
     private readonly Dictionary<string, string> releases = new Dictionary<string, string>();
-    private const string ScopeFileRevision = "r3";
+    private string ScopeFileRevision { get { return module == "Attachment" ? "r6" : "r3"; } }
     private const string FileRevision = "r6";
 
     public bool Published { get { return published; } }
@@ -151,7 +151,8 @@ internal sealed partial class AiBrowserFixture
             settings[prefix + "Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             settings[stage == "gateway" ? "File:GatewayCredential" : "File:Authorization:Service"] = key;
         }
-        string[] modules = configureScope != null ? ["Batch", "FileCutover", "File" + module]
+        string[] modules = module == "Attachment" ? ["Batch", "FileCutover", "FileAttachment", "VersionGrants", "FileRead", "FileSource"]
+            : configureScope != null ? ["Batch", "FileCutover", "File" + module]
             : ["Batch", "FileCutover", "VersionGrants", "FileGrants", "FileRead", "FileSelection", "FileBridge", "FileJobs"];
         foreach (var name in modules)
         {
@@ -181,7 +182,7 @@ internal sealed partial class AiBrowserFixture
         var app = name is "FileBridge" or "FileJobs" ? "Assistant" : "File";
         using var client = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(site.Settings["IAM:Api"]!) };
         client.DefaultRequestHeaders.Authorization = new("Bearer", releases[name]);
-        var features = name == "Batch" ? new[] { "Workbench", "Upload" } : Array.Empty<string>();
+        string[] features = name != "Batch" ? [] : module == "Attachment" ? ["Workbench", "Upload", "View"] : ["Workbench", "Upload"];
         var body = template != null ? Enabled(JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(
             Path.Combine(AppContext.BaseDirectory, "TestData", template + ".json"))), version, codes)
             : JsonSerializer.SerializeToElement(new
@@ -190,13 +191,13 @@ internal sealed partial class AiBrowserFixture
                 resources = Array.Empty<object>(), features = features.Select(code => new { code, name = code }),
                 apis = features.Select(f =>
                 {
-                    var code = f == "Upload" ? "File.Upload.Upload" : "File.Workbench";
+                    var code = f == "Upload" ? "File.Upload.Upload" : f == "View" ? "File.File.List" : "File.Workbench";
                     return new
                     {
                         code, operation = code, name = f, mode = "feature", subjects = new[] { "user" }, enabled = true,
                         linkedFeatures = f, uses = Array.Empty<object>(), routes = new[] { new
                         {
-                            method = f == "Upload" ? "POST" : "GET", path = f == "Upload" ? "/api/file/files" : "/bff/user/workbench"
+                            method = f == "Upload" ? "POST" : "GET", path = f == "Workbench" ? "/bff/user/workbench" : "/api/file/files"
                         } }
                     };
                 })
@@ -416,6 +417,11 @@ internal sealed partial class AiBrowserFixture
             web => web.ConfigureServices(s =>
             {
                 if (scopeClock != null) s.AddSingleton(scopeClock);
+                if (module == "Attachment")
+                {
+                    s.AddSingleton<Nexus.File.Permissions.IFileReadGrants>(attachmentList);
+                    s.AddHttpClient("ExpiryIssuer").ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);
+                }
                 if (preview || download) s.AddSingleton<IStartupFilter>(new PreviewFilter(this));
                 foreach (var name in new[] { "Issuer", "FileAuthorization", "FileLauncher" })
                     s.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);

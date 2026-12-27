@@ -29,6 +29,7 @@ public sealed class FileAnswerBrowserTests
         var input = page.GetByLabel("输入问题");
         await page.GetByRole(AriaRole.Region, new() { Name = "仅选中资料" }).WaitForAsync();
         Assert.True(await input.IsVisibleAsync(), "获准的文件问答应允许提问");
+        await AttachmentBrowserTests.AssertClosedAsync(page);
         await input.FillAsync("E001 的温度上限是多少？");
         var reply = await page.RunAndWaitForResponseAsync(() => input.PressAsync("Enter"),
             r => r.Url.EndsWith("/messages", StringComparison.Ordinal));

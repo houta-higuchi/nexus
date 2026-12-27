@@ -162,14 +162,21 @@ internal sealed partial class AiBrowserFixture
             await System.IO.File.WriteAllTextAsync(trust, string.Join("\n", store.Certificates.Cast<X509Certificate2>()
                 .Where(c => c.Subject == "CN=localhost" && c.Extensions.Any(e => e.Oid?.Value == "1.3.6.1.4.1.311.84.1.1"))
                 .Select(c => c.ExportCertificatePem())));
-            var start = new ProcessStartInfo("node", "services/ai-api/test/file-wake.mjs")
+            var script = module == "Attachment" ? "attachment-host" : "file-wake";
+            var start = new ProcessStartInfo("node", $"services/ai-api/test/{script}.mjs")
             {
                 WorkingDirectory = Path.Combine(root, "nodejs"),
                 RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
             };
             start.Environment["NODE_EXTRA_CA_CERTS"] = trust;
             using var process = Process.Start(start)!;
-            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { settings = workerSettings, action, input }));
+            var settings = action switch
+            {
+                "sources" => sourceSettings,
+                "purge" => purgeSettings,
+                _ => workerSettings
+            };
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { settings, action, input }));
             process.StandardInput.Close();
             var value = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(90));
             await process.WaitForExitAsync();
