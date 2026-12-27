@@ -61,7 +61,7 @@ dotnet Nexus.DbMigrator/Nexus.DbMigrator.dll file
 psql -X -v ON_ERROR_STOP=1 -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId" DESC LIMIT 1'
 ```
 
-本版末项应为 `20261225021423_CleanupInventory`。重复执行同版迁移不会重复建表。成功后撤下迁移身份，改用运行身份。
+从 `20261225021423_CleanupInventory` 升级时，按[助手隔离部署指南](../../ai/assistant/deployment.md)核对新增的五个迁移。本版末项应为 `20261227060000_AssistantFiles`。迁移不会启用助手入口。重复执行同版迁移不会重复建表。成功后撤下迁移身份，改用运行身份。
 
 ## 运行配置与网络
 

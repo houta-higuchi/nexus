@@ -42,7 +42,7 @@ WebGateway 用相同制品分别启动 IAM 和 File 两个站点。六个新增�
 
 ## 首次安装及已有库升级
 
-1. 首次安装按统一登录指南创建独立 IAM 库，向迁移进程注入 `ConnectionStrings__Default`、临时 `AdminPassword`、`IAM__Home`、`File__Home`、`IAM__Secret`、`File__Secret`。如需新建 File 库，按 File 基础指南单独初始化。已有 File 库从本次功能基线升级没有新增 File 表迁移。
+1. 首次安装按统一登录指南创建独立 IAM 库，向迁移进程注入 `ConnectionStrings__Default`、临时 `AdminPassword`、`IAM__Home`、`File__Home`、`IAM__Secret`、`File__Secret`。如需新建 File 库，按 File 基础指南单独初始化。从统一授权基线升级到含助手的版本时，另按[助手隔离部署指南](../../ai/assistant/deployment.md)核对 File 的五个新迁移。
 2. 已有环境先停止转发和新任务，排空请求与在途写入，暂停旧服务及 Worker。保存授权版本、角色、审计和最近撤权依据，备份证书、密钥环、配置版本与 File 存储。使用受限目录和 PostgreSQL 工具备份，凭据由服务配置和受保护的密码文件提供。核对 `PGSERVICE` 对应的目标，逐库指定不同的空备份文件。另在隔离库演练恢复。
 
    ```sh
@@ -51,7 +51,7 @@ WebGateway 用相同制品分别启动 IAM 和 File 两个站点。六个新增�
    pg_restore --list "$BACKUP_FILE" >/dev/null
    ```
 
-3. 在制品根目录用单一执行者运行 `dotnet Nexus.DbMigrator/Nexus.DbMigrator.dll`。核对目标库、退出码和 EF 迁移历史。本期 [15 个 IAM 迁移](../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/)从 `20261225045032_PermissionManifests` 到 `20261225174804_MachineFactory`。迁移和种子分开提交，种子失败先核实已提交的版本再重试。初始管理员仅保留原九项授权，补授新权限须独立审批。移除临时密码，首次登录后改密。已有库不得通过重新初始化恢复已撤销的授权。
+3. 在制品根目录用单一执行者运行 `dotnet Nexus.DbMigrator/Nexus.DbMigrator.dll`。核对目标库、退出码和 EF 迁移历史。统一授权的 [15 个 IAM 迁移](../../../aspnet-core/modules/iam/src/Nexus.Iam.EntityFrameworkCore/Migrations/)从 `20261225045032_PermissionManifests` 到 `20261225174804_MachineFactory`。含助手的本版另有 `20261226143637_FileQaCalls`，应核对至该项。迁移和种子分开提交，种子失败先核实已提交的版本再重试。初始管理员仅保留原九项授权，补授新权限须独立审批。移除临时密码，首次登录后改密。已有库不得通过重新初始化恢复已撤销的授权。
 4. 从制品根目录分别启动下列常驻进程，逐个注入所属配置和监听地址。先确认认证中心及 API 可用，再启动所需 Worker 和网关。Worker 无 HTTP 端口。未接入 File 的环境跳过 File 进程。核对拒绝与撤权行为后再恢复流量。
 
 ```sh

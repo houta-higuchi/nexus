@@ -1,6 +1,6 @@
 # 企业 AI 助手实施阶段与自动化验收
 
-[评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
+[隔离部署与恢复](deployment.md) · [评审决策](requirements.md) · [架构与依赖](../architecture.md) · [质量样本](../evaluation/design.md) · [工程规范](../../../nodejs/AGENTS.md)
 
 **[指定文件问答](changes/0099-integration.md)已通过首批隔离验收。** 真实 SSO、IAM、File、网关与助手贯通 File Admin 选版、等待、回答、原版核验与撤权。首批仅限获准文字层 PDF、TXT 和 Markdown。[本人私有 TXT](changes/0110-30-real.md)和[受控目录 CSV 统计](changes/0109-40-real.md)另有独立的隔离联调。均使用合成资料，涉及模型的场景使用受控接收端。未接入企业资料，生产保持关闭。完整 Phase 2 仍为 BLOCKED。
 
