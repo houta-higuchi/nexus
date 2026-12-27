@@ -19,6 +19,8 @@ GitHub 环境 `staging` 仅允许同名分支。环境密钥 `NEXUS_HOST`、`NEX
 
 开放前按[域名只读预检](../../../deploy/README.md#域名只读预检)核对四个主机名及六项前置。缺项继续使用 SSH 隧道与私有三站。当前仅有[隔离验证记录](changes/0034-domain-precheck.md)，公网切换与业务验收仍须另行执行。
 
+[四域名隔离入口](../../../deploy/README.md#四域名隔离入口)可在临时网络演练 HTTP-01、四站 HTTPS、固定回源、候选校验和受限 SSH 访问。它使用本机回环与测试 CA，没有开启现行发布流程中的公网入口。[演练记录](changes/0035-domain-entry.md)单独列出验证范围。
+
 ## 首次安装与初始化
 
 以下操作仅适用于获准的空环境。已运行的两机无需重复初始化。命令均从受信检出根目录执行，安装使用本机私有接入表和短期 sudo。实际首发采用上海 Ubuntu 26.04 amd64、Docker 29 和 Compose v2。见[镜像摘要锁](../../../deploy/inventory/cloud-images.json)和[基础软件说明](../../../deploy/README.md#上海双机基础软件)。
