@@ -1,0 +1,902 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "Attachment.Upload",
+      "name": "上传本人附件"
+    },
+    {
+      "code": "Attachment.Reuse",
+      "name": "同版复用"
+    },
+    {
+      "code": "Attachment.Ask",
+      "name": "私有提问"
+    },
+    {
+      "code": "Attachment.History",
+      "name": "查询私有会话"
+    },
+    {
+      "code": "Attachment.Result",
+      "name": "查看私有回答"
+    },
+    {
+      "code": "Attachment.Cancel",
+      "name": "取消私有任务"
+    },
+    {
+      "code": "Attachment.Replay",
+      "name": "回放私有回答"
+    },
+    {
+      "code": "Attachment.Preview",
+      "name": "预览私有原文"
+    },
+    {
+      "code": "Attachment.Download",
+      "name": "下载私有原件"
+    },
+    {
+      "code": "Attachment.Parse",
+      "name": "解析附件原文"
+    },
+    {
+      "code": "Attachment.Retrieve",
+      "name": "检索私有候选"
+    },
+    {
+      "code": "Attachment.Rerank",
+      "name": "私有候选重排"
+    },
+    {
+      "code": "Attachment.Model",
+      "name": "发送获准上下文"
+    },
+    {
+      "code": "Attachment.Publish",
+      "name": "发布已核验回答"
+    },
+    {
+      "code": "Attachment.Meter",
+      "name": "按位置计量"
+    },
+    {
+      "code": "Attachment.Run",
+      "name": "执行私有任务"
+    },
+    {
+      "code": "Attachment.VerifyTask",
+      "name": "核对私有任务"
+    },
+    {
+      "code": "Attachment.Purge",
+      "name": "回收私有派生记录"
+    }
+  ],
+  "resources": [
+    {
+      "code": "PrivateConversation",
+      "name": "私有附件会话",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "requestId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "content",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "version",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "expiresAt",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "conversationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "text",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "runId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "turns",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "status",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "answer",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "evidence",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "sequence",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "event",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "data",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "lines",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "candidates",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "context",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "positions",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "count",
+          "type": "integer",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "Attachment.Upload",
+      "name": "上传本人附件",
+      "operation": "Attachment.Upload",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Upload",
+      "requiredFeatures": "Attachment.Upload",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/private-attachments"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Create",
+          "purpose": "upload",
+          "contributingFeatures": [
+            "Attachment.Upload"
+          ],
+          "fieldCeiling": {
+            "requestId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            },
+            "content": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Reuse",
+      "name": "同版复用",
+      "operation": "Attachment.Reuse",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Reuse",
+      "requiredFeatures": "Attachment.Reuse",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/private-attachments/conversations/{conversationId}/reuse",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Create",
+          "purpose": "reuse",
+          "contributingFeatures": [
+            "Attachment.Reuse"
+          ],
+          "fieldCeiling": {
+            "requestId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Ask",
+      "name": "私有提问",
+      "operation": "Attachment.Ask",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Ask",
+      "requiredFeatures": "Attachment.Ask",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/private-attachments/conversations/{conversationId}/messages",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Create",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "Attachment.Ask"
+          ],
+          "fieldCeiling": {
+            "requestId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "text": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.History",
+      "name": "查询私有会话",
+      "operation": "Attachment.History",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.History",
+      "requiredFeatures": "Attachment.History",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/private-attachments/conversations/{conversationId}",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "history",
+          "contributingFeatures": [
+            "Attachment.History"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            },
+            "turns": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Result",
+      "name": "查看私有回答",
+      "operation": "Attachment.Result",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Result",
+      "requiredFeatures": "Attachment.Result",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/private-attachments/runs/{runId}",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "result",
+          "contributingFeatures": [
+            "Attachment.Result"
+          ],
+          "fieldCeiling": {
+            "status": {
+              "read": "plain",
+              "permissions": []
+            },
+            "answer": {
+              "read": "plain",
+              "permissions": []
+            },
+            "evidence": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Cancel",
+      "name": "取消私有任务",
+      "operation": "Attachment.Cancel",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Cancel",
+      "requiredFeatures": "Attachment.Cancel",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/private-attachments/runs/{runId}/cancel",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Edit",
+          "purpose": "cancel",
+          "contributingFeatures": [
+            "Attachment.Cancel"
+          ],
+          "fieldCeiling": {
+            "requestId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "status": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Replay",
+      "name": "回放私有回答",
+      "operation": "Attachment.Replay",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Replay",
+      "requiredFeatures": "Attachment.Replay",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/private-attachments/runs/{runId}/events",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "replay",
+          "contributingFeatures": [
+            "Attachment.Replay"
+          ],
+          "fieldCeiling": {
+            "sequence": {
+              "read": "plain",
+              "permissions": []
+            },
+            "event": {
+              "read": "plain",
+              "permissions": []
+            },
+            "data": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Preview",
+      "name": "预览私有原文",
+      "operation": "Attachment.Preview",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Preview",
+      "requiredFeatures": "Attachment.Preview",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/private-attachments/runs/{runId}/evidence/{evidenceId}/preview",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "Attachment.Preview"
+          ],
+          "fieldCeiling": {
+            "lines": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Download",
+      "name": "下载私有原件",
+      "operation": "Attachment.Download",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Download",
+      "requiredFeatures": "Attachment.Download",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/private-attachments/runs/{runId}/evidence/{evidenceId}/download",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "Attachment.Download"
+          ],
+          "fieldCeiling": {
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Attachment.Parse",
+      "name": "解析附件原文",
+      "operation": "Attachment.Parse",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Parse",
+      "requiredFeatures": "Attachment.Parse",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "parse",
+          "contributingFeatures": [
+            "Attachment.Parse"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Retrieve",
+      "name": "检索私有候选",
+      "operation": "Attachment.Retrieve",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Retrieve",
+      "requiredFeatures": "Attachment.Retrieve",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "retrieve",
+          "contributingFeatures": [
+            "Attachment.Retrieve"
+          ],
+          "fieldCeiling": {
+            "candidates": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Rerank",
+      "name": "私有候选重排",
+      "operation": "Attachment.Rerank",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Rerank",
+      "requiredFeatures": "Attachment.Rerank",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "rerank",
+          "contributingFeatures": [
+            "Attachment.Rerank"
+          ],
+          "fieldCeiling": {
+            "candidates": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Model",
+      "name": "发送获准上下文",
+      "operation": "Attachment.Model",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Model",
+      "requiredFeatures": "Attachment.Model",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "model",
+          "contributingFeatures": [
+            "Attachment.Model"
+          ],
+          "fieldCeiling": {
+            "context": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Publish",
+      "name": "发布已核验回答",
+      "operation": "Attachment.Publish",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Publish",
+      "requiredFeatures": "Attachment.Publish",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Create",
+          "purpose": "publish",
+          "contributingFeatures": [
+            "Attachment.Publish"
+          ],
+          "fieldCeiling": {
+            "answer": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "evidence": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Meter",
+      "name": "按位置计量",
+      "operation": "Attachment.Meter",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Meter",
+      "requiredFeatures": "Attachment.Meter",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Edit",
+          "purpose": "meter",
+          "contributingFeatures": [
+            "Attachment.Meter"
+          ],
+          "fieldCeiling": {
+            "positions": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "count": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Run",
+      "name": "执行私有任务",
+      "operation": "Attachment.Run",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Run",
+      "requiredFeatures": "Attachment.Run",
+      "routes": [],
+      "uses": [],
+      "entryKind": "task"
+    },
+    {
+      "code": "Attachment.VerifyTask",
+      "name": "核对私有任务",
+      "operation": "Attachment.VerifyTask",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.VerifyTask",
+      "requiredFeatures": "Attachment.VerifyTask",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateConversation",
+          "action": "Read",
+          "purpose": "verifyTask",
+          "contributingFeatures": [
+            "Attachment.VerifyTask"
+          ],
+          "fieldCeiling": {}
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Attachment.Purge",
+      "name": "回收私有派生记录",
+      "operation": "Attachment.Purge",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Attachment.Purge",
+      "requiredFeatures": "Attachment.Purge",
+      "routes": [],
+      "uses": [],
+      "entryKind": "task"
+    }
+  ]
+}

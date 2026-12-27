@@ -8,7 +8,7 @@ namespace Nexus.Iam.Manifests;
 
 internal static class ManifestPolicy
 {
-    public static void Validate(JsonElement manifest, bool upgrading = false)
+    public static void Validate(JsonElement manifest, string application, string module, bool upgrading = false)
     {
         Shape(manifest, "schemaVersion moduleVersion baseRevision features resources apis providers masks variables executors");
         Require(Text(manifest, "schemaVersion") == "1.0");
@@ -77,7 +77,14 @@ internal static class ManifestPolicy
             Require(mode != "feature" || linked.Count > 0);
 
             var uses = Items(api, "uses");
-            Require(resources.Count == 0 || uses.Any());
+            // Task admission conveys no data rights. Only the approved tasks share their
+            // module with separate data operations.
+            var admission = api.TryGetProperty("entryKind", out var kind) && kind.GetString() == "task" &&
+                (application, module, Text(api, "code")) is
+                    ("Assistant", "Attachment", "Attachment.Run" or "Attachment.Purge") or
+                    ("File", "FileAttachment", "FileAttachment.Expire") or
+                    ("File", "FileStatistics", "FileStatistics.Expire");
+            Require(admission ? !uses.Any() : resources.Count == 0 || uses.Any());
             var purposes = new HashSet<(string, string, string)>();
             foreach (var use in uses)
             {

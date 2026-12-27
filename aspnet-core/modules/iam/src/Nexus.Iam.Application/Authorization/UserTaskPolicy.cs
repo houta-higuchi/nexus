@@ -42,7 +42,7 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
             await roles.IsActiveAsync(actor, ct))
         {
             var prefix = application + ":";
-            var fileJob = task && application == "Assistant" && api == "FileQa.Run";
+            var fileJob = task && application == "Assistant" && api is "FileQa.Run" or "Attachment.Run";
             var globalOnly = fileJob || application == "File" || !task && application is ("Assistant" or "AiAdmin");
             var sources = await scoped.SourcesAsync(actor, ct);
             var features = RoleScope.Features(sources, null)
@@ -50,7 +50,7 @@ public sealed class UserTaskPolicy : IUserTaskPolicy, ITransientDependency
                     (!globalOnly || p.Value.Contains(null)))
                 .Select(p => p.Key[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
             if (FeatureRule.Allows(entry, operation, features) && (!fileJob ||
-                features.Contains("RunFileQa") && sources.Any(g => g.Feature == "Assistant.Access" && g.Organization == null)))
+                features.Contains(api == "Attachment.Run" ? "Attachment.Run" : "RunFileQa") && sources.Any(g => g.Feature == "Assistant.Access" && g.Organization == null)))
                 snapshot = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
                 {
                     actor, taskId, source, worker, application, api, operation, stage, revision,

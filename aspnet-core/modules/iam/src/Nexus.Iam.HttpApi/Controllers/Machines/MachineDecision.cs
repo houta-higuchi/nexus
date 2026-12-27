@@ -111,8 +111,9 @@ internal sealed class MachineDecision
             var mode = body.GetProperty("mode").GetString();
             if (application != executor["Application"] || stage != executor["Stage"] || stage == null || mode == null)
                 return Failure(http, 403, "Operation");
-            if (application == "Assistant" && stage == "gateway" && api.StartsWith("FileQa.", StringComparison.Ordinal))
-                return await assistant.AssistantAsync(http, executor, body, true);
+            if (application == "Assistant" && stage == "gateway" && (api.StartsWith("FileQa.", StringComparison.Ordinal) ||
+                api.StartsWith("Attachment.", StringComparison.Ordinal) || api.StartsWith("Statistics.", StringComparison.Ordinal)))
+                return await assistant.AssistantAsync(http, executor, body, true, api.Split('.')[0]);
             if (application == "File" && stage == "gateway" &&
                 (api.StartsWith("File.VersionGrant.", StringComparison.Ordinal) ||
                     api.StartsWith("File.Qa.", StringComparison.Ordinal) ||

@@ -77,7 +77,7 @@ public sealed class PermissionManifest
     public static async Task<PermissionManifest> PublishAsync(string application, string module, JsonElement manifest,
         IReadOnlyList<PermissionManifest> active, IManifestRepository repository, CancellationToken ct)
     {
-        ManifestPolicy.Validate(manifest, active.Any(x => x.Module == module));
+        ManifestPolicy.Validate(manifest, application, module, active.Any(x => x.Module == module));
         var version = manifest.GetProperty("moduleVersion").GetString()!;
         var previous = await repository.PublishedAsync(application, module, version, ct);
         if (previous != null)
@@ -148,7 +148,7 @@ public sealed class PermissionManifest
             else if (change.Parent == null) overrides[code] = change;
         }
         var next = new PermissionManifest(Application, Module, ModuleVersion, revision, Content, overrides.ToJsonString(), Retired, true);
-        ManifestPolicy.Validate(next.Effective());
+        ManifestPolicy.Validate(next.Effective(), Application, Module);
         return next;
     }
 }

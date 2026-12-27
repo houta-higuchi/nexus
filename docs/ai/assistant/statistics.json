@@ -1,0 +1,387 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "Statistics.Temperature",
+      "name": "受控目录超温统计"
+    },
+    {
+      "code": "Statistics.Resolve",
+      "name": "解析知识库来源"
+    },
+    {
+      "code": "Statistics.Compute",
+      "name": "统计超温读数"
+    },
+    {
+      "code": "Statistics.Deliver",
+      "name": "交付获准统计结果"
+    }
+  ],
+  "resources": [
+    {
+      "code": "TemperatureStatistics",
+      "name": "受控温度统计",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "cutoff",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "device",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "rule",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "status",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "reason",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "inputs",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "coverage",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "observations",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "observedExceeded",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "overallExceeded",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "baseId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "scopeId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "sourceRevision",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "directoryIds",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "temperature",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "Statistics.Temperature",
+      "name": "受控目录超温统计",
+      "operation": "Statistics.Temperature",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Statistics.Temperature",
+      "requiredFeatures": "Statistics.Temperature",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/statistics/knowledge-bases/{baseId}/temperature",
+          "parameterTypes": {
+            "baseId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "TemperatureStatistics",
+          "action": "Read",
+          "purpose": "temperature",
+          "contributingFeatures": [
+            "Statistics.Temperature"
+          ],
+          "fieldCeiling": {
+            "cutoff": {
+              "read": "plain",
+              "permissions": []
+            },
+            "device": {
+              "read": "plain",
+              "permissions": []
+            },
+            "rule": {
+              "read": "plain",
+              "permissions": []
+            },
+            "status": {
+              "read": "plain",
+              "permissions": []
+            },
+            "reason": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputs": {
+              "read": "plain",
+              "permissions": []
+            },
+            "coverage": {
+              "read": "plain",
+              "permissions": []
+            },
+            "observations": {
+              "read": "plain",
+              "permissions": []
+            },
+            "observedExceeded": {
+              "read": "plain",
+              "permissions": []
+            },
+            "overallExceeded": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "Statistics.Resolve",
+      "name": "解析知识库来源",
+      "operation": "Statistics.Resolve",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Statistics.Resolve",
+      "requiredFeatures": "Statistics.Resolve",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "TemperatureStatistics",
+          "action": "Read",
+          "purpose": "resolve",
+          "contributingFeatures": [
+            "Statistics.Resolve"
+          ],
+          "fieldCeiling": {
+            "baseId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "scopeId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "sourceRevision": {
+              "read": "plain",
+              "permissions": []
+            },
+            "directoryIds": {
+              "read": "plain",
+              "permissions": []
+            },
+            "rule": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Statistics.Compute",
+      "name": "统计超温读数",
+      "operation": "Statistics.Compute",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Statistics.Compute",
+      "requiredFeatures": "Statistics.Compute",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "TemperatureStatistics",
+          "action": "Read",
+          "purpose": "compute",
+          "contributingFeatures": [
+            "Statistics.Compute"
+          ],
+          "fieldCeiling": {
+            "device": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "temperature": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "observations": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "observedExceeded": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "overallExceeded": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "coverage": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "Statistics.Deliver",
+      "name": "交付获准统计结果",
+      "operation": "Statistics.Deliver",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "linkedFeatures": "Statistics.Deliver",
+      "requiredFeatures": "Statistics.Deliver",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "TemperatureStatistics",
+          "action": "Read",
+          "purpose": "deliver",
+          "contributingFeatures": [
+            "Statistics.Deliver"
+          ],
+          "fieldCeiling": {
+            "cutoff": {
+              "read": "plain",
+              "permissions": []
+            },
+            "device": {
+              "read": "plain",
+              "permissions": []
+            },
+            "rule": {
+              "read": "plain",
+              "permissions": []
+            },
+            "status": {
+              "read": "plain",
+              "permissions": []
+            },
+            "reason": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputs": {
+              "read": "plain",
+              "permissions": []
+            },
+            "coverage": {
+              "read": "plain",
+              "permissions": []
+            },
+            "observations": {
+              "read": "plain",
+              "permissions": []
+            },
+            "observedExceeded": {
+              "read": "plain",
+              "permissions": []
+            },
+            "overallExceeded": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    }
+  ]
+}

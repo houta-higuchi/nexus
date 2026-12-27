@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Include="../../../../../docs/file/authorization/file-statistics.json" Link="TestData/file-statistics.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-attachment.json" Link="TestData/file-attachment.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/statistics.json" Link="TestData/statistics.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/attachment.json" Link="TestData/attachment.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/ai/knowledge/knowledge-sync.json" Link="TestData/knowledge-sync.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/ai/knowledge/knowledge-jobs.json" Link="TestData/knowledge-jobs.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../docs/file/authorization/file-source-jobs.json" Link="TestData/file-source-jobs.json" CopyToOutputDirectory="PreserveNewest" />

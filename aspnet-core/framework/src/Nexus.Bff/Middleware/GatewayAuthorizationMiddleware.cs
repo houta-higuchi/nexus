@@ -78,6 +78,18 @@ internal sealed class GatewayAuthorizationMiddleware
         request.Headers.Remove("X-Nexus-Subject-Proof");
         request.Headers.Remove("X-Nexus-Upstream-Proof");
         request.Headers.Remove("X-Nexus-Delegation-Proof");
+        if (application == "Assistant")
+        {
+            request.Headers.Remove("X-Nexus-Call-Id");
+            request.Headers.Remove("X-Nexus-Task-Id");
+            request.Headers.Remove("X-Nexus-Task-Actor");
+            request.Headers.Remove("X-Nexus-Task-Proof");
+            request.Headers.Remove("X-Nexus-Purpose");
+            request.Headers.Remove("X-Nexus-User");
+            request.Headers.Remove("X-Nexus-Role");
+            request.Headers.Remove("X-Nexus-Roles");
+            request.Headers.Remove("X-Nexus-Organization");
+        }
         request.Headers.Remove("X-Nexus-Record-Id");
         request.Headers.Remove("X-Nexus-Operation");
         request.Headers.Remove("X-Nexus-Permissions");
@@ -171,6 +183,15 @@ internal sealed class GatewayAuthorizationMiddleware
         if (status != 200) return status;
         var api = entry.GetProperty("code").GetString();
         var operation = entry.GetProperty("operation").GetString();
+        // The Base64 envelope for one 1 MiB TXT must fit. Streaming bodies are
+        // limited by Kestrel and decoded length is checked again by the services.
+        if (application == "Assistant" && operation == "Attachment.Upload")
+        {
+            const long limit = 1_500_000;
+            if (request.ContentLength > limit) return 400;
+            var size = request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            if (size is { IsReadOnly: false }) size.MaxRequestBodySize = limit;
+        }
         if (application == "File" && machine && revision != fileRevision &&
             operation is "File.Eligibility.Index" or "FileRead.IndexMetadata" or "FileRead.IndexContent")
             return 503;

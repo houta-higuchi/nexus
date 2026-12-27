@@ -1,0 +1,358 @@
+openapi: 3.0.3
+info:
+  title: IAM 本人附件与受控目录统计
+  version: 1.0.0
+  description: |
+    仅供单租户 HTTPS 受信执行器。按 assistant-scopes.md 的来源和目标矩阵匹配。
+    严格区分大小写，禁止重复属性、额外字段及查询串。响应禁止缓存。
+paths:
+  /authorization/v1/private-attachments-delegations:
+    post:
+      operationId: issueAttachmentDelegation
+      summary: 按已核验来源、服务、操作及本次参数签发单次委派
+      security:
+        - executor: []
+          subject: []
+          upstream: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachmentIssue' }
+      responses:
+        '200':
+          description: 证明仅经响应头返回，一次调用最长 60 秒内使用
+          headers:
+            X-Nexus-Delegation-Proof:
+              required: true
+              schema: { $ref: '#/components/schemas/Text' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [callId, chainId, expiresAt]
+                properties:
+                  callId: { $ref: '#/components/schemas/Id' }
+                  chainId: { $ref: '#/components/schemas/Text' }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Failure' }
+  /authorization/v1/private-attachments-decisions:
+    post:
+      operationId: evaluateAttachment
+      summary: 按目标的实际请求复核当前主体、操作和资源计划
+      security:
+        - executor: []
+          subject: []
+        - executor: []
+          subject: []
+          upstream: []
+      description: 仅委派的目标服务必须附上游证明。站点、独立机器和任务本地决策禁止附带。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachmentRequest' }
+      responses:
+        '200':
+          description: 一次执行的逐份分配。执行端须独立核验并落实本地范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        default: { $ref: '#/components/responses/Failure' }
+  /authorization/v1/statistics-delegations:
+    post:
+      operationId: issueStatisticsDelegation
+      summary: 按已核验来源、服务、操作及本次参数签发单次委派
+      security:
+        - executor: []
+          subject: []
+          upstream: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatisticsIssue' }
+      responses:
+        '200':
+          description: 证明仅经响应头返回，一次调用最长 60 秒内使用
+          headers:
+            X-Nexus-Delegation-Proof:
+              required: true
+              schema: { $ref: '#/components/schemas/Text' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [callId, chainId, expiresAt]
+                properties:
+                  callId: { $ref: '#/components/schemas/Id' }
+                  chainId: { $ref: '#/components/schemas/Text' }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Failure' }
+  /authorization/v1/statistics-decisions:
+    post:
+      operationId: evaluateStatistics
+      summary: 按目标的实际请求复核当前主体、操作和资源计划
+      security:
+        - executor: []
+          subject: []
+        - executor: []
+          subject: []
+          upstream: []
+      description: 仅委派的目标服务必须附上游证明。站点、独立机器和任务本地决策禁止附带。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatisticsRequest' }
+      responses:
+        '200':
+          description: 一次执行的逐份分配。执行端须独立核验并落实本地范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    executor: { type: http, scheme: bearer, description: 独立阶段和用途的执行器凭据 }
+    subject:
+      type: apiKey
+      in: header
+      name: X-Nexus-Subject-Proof
+      description: 签发或目标复核用目标受众机器令牌。站点用本站用户令牌。本地代用户任务用发起关系，回查用目标受众机器令牌。
+    upstream:
+      type: apiKey
+      in: header
+      name: X-Nexus-Upstream-Proof
+      description: 签发时为源站点用户令牌或受保护任务关系，目标复核时只传 IAM 签发的短期证明。
+  responses:
+    Failure:
+      description: 400 Request，401 Caller 或 Subject，403 Operation，503 Unavailable。无证明或分配。
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Caller, Subject, Operation, Unavailable] }
+              correlationId: { $ref: '#/components/schemas/Text' }
+  schemas:
+    Text: { type: string, minLength: 1 }
+    Id: { type: string, format: uuid, description: 小写非零 UUID }
+    Entry:
+      type: object
+      additionalProperties: false
+      required: [application, api, operation, revision]
+      properties:
+        application: { type: string, enum: [Assistant, File] }
+        api: { $ref: '#/components/schemas/Text' }
+        operation: { $ref: '#/components/schemas/Text' }
+        revision: { $ref: '#/components/schemas/Text' }
+    AttachmentIssue:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, mode, source, target, call]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        mode: { type: string, enum: [delegated, onBehalfTask] }
+        source: { $ref: '#/components/schemas/Entry' }
+        target: { $ref: '#/components/schemas/Entry' }
+        call: { $ref: '#/components/schemas/AttachmentCall' }
+    AttachmentRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, stage, mode, entry, capabilities]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        stage: { type: string, enum: [service, task] }
+        mode: { type: string, enum: [user, machine, delegated, onBehalfTask] }
+        entry: { $ref: '#/components/schemas/Entry' }
+        capabilities:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items: { type: string, enum: [privateAttachmentAssignment] }
+        call: { $ref: '#/components/schemas/AttachmentCall' }
+        taskId: { $ref: '#/components/schemas/Id' }
+      oneOf:
+        - maxProperties: 5
+          properties:
+            stage: { enum: [service] }
+            mode: { enum: [user, machine] }
+        - required: [call]
+          maxProperties: 6
+          properties:
+            stage: { enum: [service] }
+            mode: { enum: [delegated, onBehalfTask] }
+        - required: [taskId]
+          maxProperties: 6
+          properties:
+            stage: { enum: [task] }
+            mode: { enum: [onBehalfTask] }
+    StatisticsIssue:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, mode, source, target, call]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        mode: { type: string, enum: [delegated] }
+        source: { $ref: '#/components/schemas/Entry' }
+        target: { $ref: '#/components/schemas/Entry' }
+        call: { $ref: '#/components/schemas/StatisticsCall' }
+    StatisticsRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, stage, mode, entry, capabilities]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        stage: { type: string, enum: [service] }
+        mode: { type: string, enum: [user, delegated] }
+        entry: { $ref: '#/components/schemas/Entry' }
+        capabilities:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items: { type: string, enum: [statisticsAssignment] }
+        call: { $ref: '#/components/schemas/StatisticsCall' }
+      oneOf:
+        - maxProperties: 5
+          properties:
+            stage: { enum: [service] }
+            mode: { enum: [user] }
+        - required: [call]
+          maxProperties: 6
+          properties:
+            stage: { enum: [service] }
+            mode: { enum: [delegated] }
+    AttachmentCall:
+      type: object
+      additionalProperties: false
+      required: [callId, purpose]
+      properties:
+        callId: { $ref: '#/components/schemas/Id' }
+        purpose: { type: string, enum: [upload, reuse, qa, history, result, cancel, replay, preview, download] }
+        taskId: { $ref: '#/components/schemas/Id' }
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        requestId: { $ref: '#/components/schemas/Id' }
+        fileName: { type: string, minLength: 5, maxLength: 128, description: 安全 TXT 基名 }
+        length: { type: integer, minimum: 1, maximum: 1048576 }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        first: { type: integer, minimum: 1 }
+        last: { type: integer, minimum: 1, description: 不小于 first，含首尾至多 100 行 }
+      oneOf:
+        - required: [requestId, fileName, length, sha256]
+          maxProperties: 6
+          properties:
+            purpose: { enum: [upload] }
+        - required: [fileId, versionId]
+          maxProperties: 4
+          properties:
+            purpose: { enum: [reuse, qa, history, result, cancel, replay, preview, download] }
+        - required: [fileId, versionId, taskId]
+          maxProperties: 5
+          properties:
+            purpose: { enum: [qa] }
+        - required: [fileId, versionId, first, last]
+          maxProperties: 6
+          properties:
+            purpose: { enum: [preview] }
+    StatisticsCall:
+      type: object
+      additionalProperties: false
+      required: [callId, purpose]
+      properties:
+        callId: { $ref: '#/components/schemas/Id' }
+        purpose: { type: string, enum: [statistics] }
+        requestId: { $ref: '#/components/schemas/Id' }
+        scopeId: { type: string, minLength: 1, maxLength: 128 }
+        sourceRevision: { type: string, minLength: 1, maxLength: 128 }
+        directoryIds:
+          type: array
+          uniqueItems: true
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/Id' }
+        ruleId: { type: string, enum: [synthetic-temperature-v1] }
+        id: { $ref: '#/components/schemas/Id' }
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        offset: { type: integer, minimum: 0, maximum: 10000 }
+      oneOf:
+        - required: [requestId, scopeId, sourceRevision, directoryIds, ruleId]
+          maxProperties: 7
+        - required: [id]
+          maxProperties: 3
+        - required: [id, offset]
+          maxProperties: 4
+        - required: [id, fileId, versionId]
+          maxProperties: 5
+    Call:
+      oneOf:
+        - { $ref: '#/components/schemas/AttachmentCall' }
+        - { $ref: '#/components/schemas/StatisticsCall' }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, stage, mode, entry, decisionId, snapshot, subject]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        stage: { type: string, enum: [service, task] }
+        mode: { type: string, enum: [user, machine, delegated, onBehalfTask] }
+        entry: { $ref: '#/components/schemas/Entry' }
+        decisionId: { $ref: '#/components/schemas/Text' }
+        snapshot: { $ref: '#/components/schemas/Text' }
+        subject: { $ref: '#/components/schemas/Party' }
+        service: { $ref: '#/components/schemas/Party' }
+        chainId: { $ref: '#/components/schemas/Text' }
+        call: { $ref: '#/components/schemas/Call' }
+        taskId: { $ref: '#/components/schemas/Id' }
+    Party:
+      type: object
+      additionalProperties: false
+      required: [subjectId, kind, assignments]
+      properties:
+        subjectId: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [user, service] }
+        clientId: { type: string, minLength: 1, description: 仅 service 必填 }
+        assignments:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Assignment' }
+    Assignment:
+      type: object
+      additionalProperties: false
+      required: [source, sourceId, roleId, organizationId, feature, resource, action, purpose, boundary, mandatory, fields]
+      properties:
+        source: { type: string, enum: [global, assignment, position, machine] }
+        sourceId: { $ref: '#/components/schemas/Text' }
+        roleId: { $ref: '#/components/schemas/Id' }
+        organizationId: { type: string, format: uuid, nullable: true }
+        feature: { $ref: '#/components/schemas/Text' }
+        resource: { $ref: '#/components/schemas/Text' }
+        action: { $ref: '#/components/schemas/Text' }
+        purpose: { $ref: '#/components/schemas/Text' }
+        boundary: { type: string, enum: [global, organization, self] }
+        mandatory:
+          type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: { type: string, enum: [all] }
+        fields:
+          type: object
+          description: 严格限定为联合评审稿的对应操作字段，不接受未知名称和未登记能力。
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [read, permissions]
+            properties:
+              read: { type: string, enum: [hidden, plain] }
+              permissions:
+                type: array
+                uniqueItems: true
+                items: { type: string, enum: [write, filter, sort, aggregate] }

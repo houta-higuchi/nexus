@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "FileStatistics.Freeze",
+      "name": "冻结受控目录版本"
+    },
+    {
+      "code": "FileStatistics.Page",
+      "name": "读取冻结清单页"
+    },
+    {
+      "code": "FileStatistics.Input",
+      "name": "读取统计输入"
+    },
+    {
+      "code": "FileStatistics.Check",
+      "name": "复核冻结清单"
+    },
+    {
+      "code": "FileStatistics.Expire",
+      "name": "回收过期清单"
+    }
+  ],
+  "resources": [
+    {
+      "code": "StatisticsManifest",
+      "name": "受控统计清单",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "directoryId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "type",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "matches",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "total",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "id",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "cutoff",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "expiresAt",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "offset",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "end",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "device",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "temperature",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ],
+      "organizationField": "organizationId"
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileStatistics.Freeze",
+      "name": "冻结受控目录版本",
+      "operation": "FileStatistics.Freeze",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileStatistics.Freeze",
+      "requiredFeatures": "FileStatistics.Freeze",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "StatisticsManifest",
+          "action": "Read",
+          "purpose": "statistics",
+          "contributingFeatures": [
+            "FileStatistics.Freeze"
+          ],
+          "fieldCeiling": {
+            "directoryId": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "type": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "matches": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "total": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "id": {
+              "read": "plain",
+              "permissions": []
+            },
+            "cutoff": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileStatistics.Page",
+      "name": "读取冻结清单页",
+      "operation": "FileStatistics.Page",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileStatistics.Page",
+      "requiredFeatures": "FileStatistics.Page",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "StatisticsManifest",
+          "action": "Read",
+          "purpose": "statistics",
+          "contributingFeatures": [
+            "FileStatistics.Page"
+          ],
+          "fieldCeiling": {
+            "id": {
+              "read": "plain",
+              "permissions": []
+            },
+            "offset": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "matches": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            },
+            "end": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileStatistics.Input",
+      "name": "读取统计输入",
+      "operation": "FileStatistics.Input",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileStatistics.Input",
+      "requiredFeatures": "FileStatistics.Input",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "StatisticsManifest",
+          "action": "Read",
+          "purpose": "statistics",
+          "contributingFeatures": [
+            "FileStatistics.Input"
+          ],
+          "fieldCeiling": {
+            "device": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "temperature": {
+              "read": "plain",
+              "permissions": [
+                "aggregate"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileStatistics.Check",
+      "name": "复核冻结清单",
+      "operation": "FileStatistics.Check",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileStatistics.Check",
+      "requiredFeatures": "FileStatistics.Check",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "StatisticsManifest",
+          "action": "Read",
+          "purpose": "statistics",
+          "contributingFeatures": [
+            "FileStatistics.Check"
+          ],
+          "fieldCeiling": {}
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileStatistics.Expire",
+      "name": "回收过期清单",
+      "operation": "FileStatistics.Expire",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileStatistics.Expire",
+      "requiredFeatures": "FileStatistics.Expire",
+      "routes": [],
+      "uses": [],
+      "entryKind": "task"
+    }
+  ]
+}

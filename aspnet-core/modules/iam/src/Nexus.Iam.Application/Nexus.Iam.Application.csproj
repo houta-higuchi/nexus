@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-statistics.json" LogicalName="FileStatistics" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-attachment.json" LogicalName="FileAttachment" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/statistics.json" LogicalName="Statistics" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/attachment.json" LogicalName="Attachment" />
     <EmbeddedResource Include="../../../../../docs/ai/knowledge/knowledge-sync.json" LogicalName="knowledge-sync" />
     <EmbeddedResource Include="../../../../../docs/ai/knowledge/knowledge-jobs.json" LogicalName="knowledge-jobs" />
     <EmbeddedResource Include="../../../../../docs/file/authorization/file-source-jobs.json" LogicalName="file-source-jobs" />

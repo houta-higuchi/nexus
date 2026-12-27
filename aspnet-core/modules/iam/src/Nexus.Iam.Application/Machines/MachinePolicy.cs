@@ -13,11 +13,14 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
 {
     private readonly MachineManager manager;
     private readonly IManifestRepository manifests;
+    private readonly IMachineRepository identities;
     private readonly IdentitySecurityLogManager audit;
 
-    public MachinePolicy(MachineManager manager, IManifestRepository manifests, IdentitySecurityLogManager audit)
+    public MachinePolicy(MachineManager manager, IManifestRepository manifests, IdentitySecurityLogManager audit,
+        IMachineRepository identities)
     {
         this.manager = manager;
+        this.identities = identities;
         this.manifests = manifests;
         this.audit = audit;
     }
@@ -43,7 +46,13 @@ public sealed class MachinePolicy : IMachinePolicy, ITransientDependency
         var entry = entries.SingleOrDefault(e => e.GetProperty("code").GetString() == api);
         var resolved = await manager.ResolveAsync(clientId, application, ct);
         string? snapshot = null;
+        var cleanup = (application, api) is ("Assistant", "Attachment.Purge") or
+            ("File", "FileAttachment.Expire" or "FileStatistics.Expire");
         if (resolved is { } actor && actor.Identity.Id == machineId &&
+            (!cleanup || stage == "task" && actor.Identity.Application == application &&
+                actor.Identity.RoleIds is [var id] && actor.Roles is [var role] && role.RoleId == id &&
+                role.Features is [var feature] && feature == api && role.MachineSubjects is ["service"] &&
+                await identities.IsDedicatedAsync(id, machineId, ct)) &&
             (report is { } source
                 ? stage == "service" && actor.Identity.AllowsReport(source.Organization, source.Device)
                 : stage == "gateway" || !actor.Identity.RequiresFactory()) &&
