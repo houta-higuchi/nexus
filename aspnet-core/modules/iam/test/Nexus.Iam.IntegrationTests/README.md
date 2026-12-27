@@ -397,3 +397,17 @@ done
 [主场景](Gateway/FileMilestoneBrowserTests.cs)按真实浏览器发出的 scope 固定 V3。模型接收端只在测试进程内按实际投递的 taskId 登记证据号，再与 File 请求的 taskId、callId、双 ID、IAM 决策及浏览器 Run 的快照、SSE、原版引用核对。不要把任务身份发给模型。Worker 每次命令均为独立进程。首次解析在得到原版文字且尚未提交产物时退出。旧租约有效时立即重投不得领取。发布 V4，等待旧租约到期，核对同任务仅以两个不同调用号各读取一次 V3。接管完成解析后再用两个进程并发重投同一完成通知，核对模型只收到一次调用。重启助手，核对同一回答、同一完成通知、原文高亮与重连水位。另询 V4 后，撤回用户唯一的整件问答许可，分别核对另一人的等待任务和原用户的已答分支。V5 切换与不可见新版由[最新版本专项](Gateway/FileLatestBrowserTests.cs)覆盖。
 
 R4 还在两个浏览器中同时等待。仅允许本人补充或停止，丢失唤醒后由补查恢复，撤回补充授权后重试同一命令需重新验证。与原版 PDF 分开验证 TXT 条款中的补充更正，重生成和跨分支计量另跑[复用专项](Gateway/FileRegenerationBrowserTests.cs)。[验收记录](../../../../../docs/ai/assistant/changes/0095-milestone-t16.md)限定首批用途和格式。
+
+### 两个受控目录的超温统计
+
+按指定文本版本问答准备 Chrome、Docker、开发 HTTPS 证书与 SSO、IAM Admin、File Admin、助手产物。使用 Node.js 24.19.0、pnpm 10.33.4 在 nodejs 目录执行 `pnpm install --offline --frozen-lockfile` 和 `pnpm build`。在 aspnet-core 目录运行独立专项。
+
+```bash
+export DOTNET_PROCESSOR_COUNT=2 NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1
+project=modules/iam/test/Nexus.Iam.IntegrationTests
+dotnet build "$project" -m:1
+python3 "$project/Manifests/check_assistant_scopes.py"
+dotnet test "$project" --no-build -m:1 --filter FullyQualifiedName~Gateway.StatisticsBrowserTests
+```
+
+[浏览器测试](Gateway/StatisticsBrowserTests.cs)从真实 SSO 登录后的助手页面发起同源 POST。独立 [Node 测试宿主](../../../../../nodejs/services/ai-api/test/statistics-host.mjs)按 alice 与合成库 controlled-csv 注入受信目录，站点、委派和 File 数据均走 HTTPS。测试进程仅通过标准输入交付凭据。File 的普通上传只接受新文件，使用 [File 自有夹具](../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs)在隔离数据库建立真实目录与手动来源、将预上传样本发布为下一版。仅目录中的两个样本有统计许可。核对 [B 的边界及证据](../../../../../docs/ai/assistant/changes/0109-40-real.md)。不得连接共享环境。

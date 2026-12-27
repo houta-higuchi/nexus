@@ -30,3 +30,7 @@ Phase 4 · 规格用户故事 65、66、67 · 验收 T20
 在 nodejs 构建后执行 `node --test services/ai-api/test/manifest.test.mjs`。6 项通过。两个目录三次命中对应两份文件。翻页新增 v2 后本次仍读取 v1，下次统计才使用 v2。缺页、过期、缺测不返回总体超温数。页间撤权不再读取下一页，交付撤权不返回统计。
 
 勾选只表示隔离合成消费端验证通过。File 尚无按授权和截止点冻结的公开稳定清单，真实 IAM 与 File 联调 **BLOCKED**。第一项的真实清单生成与版本冻结仍待验证。
+
+[批准 B 后的真实联调](../../../docs/ai/assistant/changes/0109-40-real.md)单独记录 T20 的真实 SSO、IAM、File 和 Assistant 证据，原验收勾选保留。[浏览器复验入口](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#两个受控目录的超温统计)。
+
+StatisticsBrowserTests 在隔离环境 1 项通过、0 跳过。两个真实目录、三次命中、两份唯一 CSV，页间获准 V2 未影响本次 V1，下次新清单改读 V2。超温行数依次为 2 和 3。缺页、缺测只交付受限部分结果。到期、撤权与依赖异常不披露计数。原先缺少稳定清单的真实联调阻塞已解除，限批准 B 的 T20 专项。
