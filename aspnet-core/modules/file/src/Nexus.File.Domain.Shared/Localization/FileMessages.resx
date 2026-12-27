@@ -50,4 +50,6 @@
   <data name="Nexus.File:SourceRevisionConflict"><value>来源修订已变化，请重新对账。</value></data>
   <data name="Nexus.File:LaunchConflict"><value>启动请求冲突。</value></data>
   <data name="Nexus.File:GrantDependencyUnavailable"><value>暂时无法确认许可。</value></data>
+  <data name="Nexus.File:InvalidRecognitionProfile"><value>请检查识别定义、示例、格式与生效限制。</value></data>
+  <data name="Nexus.File:RecognitionProfileConflict"><value>识别定义已变更，请刷新后重试。</value></data>
 </root>

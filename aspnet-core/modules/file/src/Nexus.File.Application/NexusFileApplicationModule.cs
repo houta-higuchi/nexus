@@ -1,3 +1,5 @@
+using Nexus.File.Recognition.Authorization;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nexus.File.Permissions;
 using Volo.Abp.Application.Services;
 using Volo.Abp.DependencyInjection;
@@ -31,6 +33,7 @@ public class NexusFileApplicationModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        context.Services.TryAddTransient<ITagProfileAuthorization, ClosedTagProfileAuthorization>();
         context.Services.AddOptions<UploadRetention>()
             .Bind(context.Services.GetConfiguration().GetSection("File:UploadRetention"))
             .Validate(o => o.IdleHours > 0 && o.SessionDays > 0 && o.ResultDays > 0 && o.TerminalDays > 0)

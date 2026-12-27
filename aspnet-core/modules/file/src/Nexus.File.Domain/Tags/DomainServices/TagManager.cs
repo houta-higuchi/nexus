@@ -1,3 +1,4 @@
+using Nexus.File.Recognition;
 using Nexus.File.Archives;
 using Nexus.File.Errors;
 using Volo.Abp;
@@ -9,6 +10,7 @@ namespace Nexus.File.Tags;
 
 public class TagManager : DomainService
 {
+    private readonly IRepository<TagRecognitionProfile, Guid> _profiles;
     private readonly ArchiveRuleManager _rules;
     private readonly IRepository<ArchiveRuleItem> _items;
     private readonly IGuidGenerator _ids;
@@ -19,11 +21,12 @@ public class TagManager : DomainService
 
     public TagManager(IGuidGenerator ids, ITagRepository locks, IRepository<Tag, Guid> tags,
         IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> links, ArchiveRuleManager rules,
-        IRepository<ArchiveRuleItem> items)
+        IRepository<ArchiveRuleItem> items, IRepository<TagRecognitionProfile, Guid> profiles)
     {
         _ids = ids;
         _rules = rules;
         _items = items;
+        _profiles = profiles;
         _locks = locks;
         _tags = tags;
         _values = values;
@@ -51,7 +54,7 @@ public class TagManager : DomainService
     {
         var tag = await _locks.LockAsync(id, ct);
         tag.RequireIdle();
-        if (await _items.AnyAsync(i => i.TagId == id, ct) ||
+        if (await _profiles.AnyAsync(p => p.Id == id, ct) || await _items.AnyAsync(i => i.TagId == id, ct) ||
             await _values.AnyAsync(v => v.TagId == id, ct) || await _links.AnyAsync(f => f.TagId == id, ct))
             throw new BusinessException(TagErrorCodes.InUse);
         await _tags.DeleteAsync(tag, cancellationToken: ct);
