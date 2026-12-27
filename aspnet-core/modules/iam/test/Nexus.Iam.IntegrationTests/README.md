@@ -287,7 +287,7 @@ NEXUS_BROWSER=1 NEXUS_AI_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.Integr
 python3 modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py
 ```
 
-[隔离测试](Gateway/FileWaitBrowserTests.cs)通过真实 SSO、File Admin 和助手分别提交两个用户的 V3 任务，经独立进程恢复。附加任务检验撤权、停用、V4 解析失败及通知补查。仅通过父进程标准输入交付本轮执行器配置和测试指令。
+[隔离测试](Gateway/FileWaitBrowserTests.cs)通过真实 SSO、File Admin 和助手分别提交两个用户的 V3 任务，经独立进程恢复。仅本例显式给用户和在线服务开放 TXT 原版行预览（`enableLinePreview: true`），Worker 仍只获问答许可。V4 发布后，重新登录的等待者在原 Run 点击引用，核对选中的文件和版本、模型收到的唯一证据、V3 第 4 行高亮及两跳预览审计。附加任务检验撤权、停用、V4 解析失败及通知补查。仅通过父进程标准输入交付本轮执行器配置和测试指令。
 
 后续专项可按以下边界复用[等待夹具](Fixtures/AiBrowserFixture.Wait.cs)。同一个事实测试只启动一次站点，需重新验证身份时建立新的浏览器上下文。每次启动站点仍使用独立库，不能用旧用户或凭据跨测试重放。
 
