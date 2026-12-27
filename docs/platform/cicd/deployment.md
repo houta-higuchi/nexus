@@ -23,6 +23,8 @@ GitHub 环境 `staging` 仅允许同名分支。环境密钥 `NEXUS_HOST`、`NEX
 
 [双模式发布检查](../../../deploy/README.md#双模式发布检查)按生效的服务地址核对发现文档与三站首页，失败恢复时重新读取恢复后的配置。每次确认须核对目标提交对应的签名清单、运行镜像及站点制品。状态查询有冲突、回执缺失或版本检查未执行时不登记成功。现行服务器接收程序按安装版本固定，[本地验证](changes/0039-domain-release.md)不代表已更新该程序或已切换域名。
 
+[三站隔离登录专项](../../../deploy/README.md#正式域名隔离登录)使用正式主机名和真实 WebGateway、AuthServer、IAM 与 File 宿主。[验证记录](changes/0036-domain-sso.md)列出回访、会话与拒绝检查。当前源码中的 IAM 管理代理还要求独立的 `IAM__GatewayCredential` 及目标侧 `Authorization__Gateway__Sha256`。现有私有装配未提供这对配置，隔离环境临时生成，线上状态待单独核对。不得以关闭来源检查处理缺项。
+
 ## 首次安装与初始化
 
 以下操作仅适用于获准的空环境。已运行的两机无需重复初始化。命令均从受信检出根目录执行，安装使用本机私有接入表和短期 sudo。实际首发采用上海 Ubuntu 26.04 amd64、Docker 29 和 Compose v2。见[镜像摘要锁](../../../deploy/inventory/cloud-images.json)和[基础软件说明](../../../deploy/README.md#上海双机基础软件)。

@@ -218,3 +218,33 @@ python3 -B -m unittest discover -s deploy/tests
 ```
 
 [专项](tests/domain_release_integration.py)只在临时目录、随机回环端口和独立 Compose 网络运行。七个样本容器复用已锁定镜像，使用一次性提交标识、标签、签名和测试 CA。HTTPS 样本提供发现文档、静态首页和内部 API 响应。在 Docker Desktop 上仅将传输地址映射至测试监听器。输出中的 ISOLATED ONLY 表示未触发托管发布。验收范围见[检查记录](../docs/platform/cicd/changes/0039-domain-release.md)。
+
+## 正式域名隔离登录
+
+[三站专项](tests/domain_sso.py)在本地新建 PostgreSQL 的 IAM 和 File 两库、Redis、密钥环、存储目录和短期 CA。只在首次准备空库时运行 DbMigrator。首次改密和 IAM 受限用户均属于合成基线。测试使用 CloudDev 宿主、临时服务身份和 #302 的 Nginx 入口，不接入 Nacos 或线上节点。需要 Docker、curl、OpenSSL 3、.NET 10、Node.js 24、macOS Playwright Firefox 1495 以及本地已有的 postgres:16-alpine、redis:7-alpine、mcr.microsoft.com/dotnet/aspnet:10.0 和[同摘要的 Nginx 镜像](#四域名隔离入口)。
+
+在仓库根目录执行下列命令准备制品。正式发布仍走现行构建流程。
+
+```sh
+set -e
+for site in sso iam-admin file-admin
+do
+  (cd "apps/$site" && corepack pnpm install --frozen-lockfile && corepack pnpm build)
+done
+(
+  cd aspnet-core
+  for project in services/src/Nexus.AuthServer services/src/Nexus.DbMigrator \
+                 services/src/Nexus.Iam.HttpApi.Host services/src/Nexus.File.HttpApi.Host \
+                 services/src/Nexus.File.Worker gateways/src/Nexus.WebGateway
+  do
+    dotnet build "$project" -c Debug
+  done
+)
+python3 -B deploy/tests/domain_sso.py
+```
+
+若已对比上述工程源码及锁文件一致，可将 `NEXUS_SITE_BUILD_ROOT` 指向准备好这批制品和 IAM Admin 依赖的受信本地工作树，直接运行最后一条命令。仅复用只读构建结果，不复用环境、账号和会话。
+
+[浏览器场景](tests/domain_sso.cjs)先在私有三站建立基线，再经 IAM 网关回读并更新两套登记。服务重启后，正式域名只在隔离网络内解析。Firefox 使用临时信任库，通过仅接受当前三个名称和精确端口的回环 CONNECT 代理保留 TLS 主机名和外部端口。浏览器和旧会话复检均要求证书有效。首次管理员登录后用只读用户查询确认 IAM 管理代理就绪，仅该探测遇到 503 时最多再试四次。业务断言、登记写入、撤权及退出不重试。查看[验证记录](../docs/platform/cicd/changes/0036-domain-sso.md)了解具体覆盖范围和实际结果。
+
+后续文件与恢复专项可在同一个 `ExitStack` 中复用 `Sites.prepare()` 的空库基线，按阶段调用 `switch(True)` 和 `switch(False)` 切换宿主与入口并保留持久目录。调用 `browser(stage, script)` 在独立 Firefox 配置中运行同目录脚本，从标准输入接收仅限本轮的登录参数。脚本可调用导出的 `browser`、`login`、`switchApp`、`registrations`、`change` 和 `logout`。变更登记前保留恢复所需的受控管理会话。不得把敏感值写到日志、命令行或仓库。

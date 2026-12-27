@@ -133,7 +133,10 @@ def _routes(site: str) -> str:
 
 def _special(site: str, backend: str) -> str:
     if site == "sso":
-        return ""
+        return f"""location ~ ^/icons/(IAM|File)[.]svg$ {{
+            limit_except GET {{ deny all; }}
+            proxy_pass https://{backend}:8443;
+        }}"""
     routes = f"""location = /bff/backchannel-logout {{
             if ($request_method != POST) {{ return 403; }}
             access_log /dev/stdout logout;
