@@ -12,7 +12,7 @@ public sealed class CosAcceptanceTests
     [Theory]
     [InlineData("--cos-acceptance")]
     [InlineData("--cos-cleanup")]
-    public async Task Acceptance_without_opt_in_stops_before_preflight(string mode)
+    public async Task Acceptance_without_opt_in_stops_before_preflightAsync(string mode)
     {
         var start = new ProcessStartInfo("dotnet")
         {

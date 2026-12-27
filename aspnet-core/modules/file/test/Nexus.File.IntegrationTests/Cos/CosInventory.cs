@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace Nexus.File.IntegrationTests.Cos;
 
-// 只供 T07 的独立存储观察端。空桶是前提，清理仍必须逐键匹配本轮请求。
+// 只供 T07 的独立存储观察端。空桶是前提，清理仍必须逐键确认本轮成功创建。
 internal sealed class CosInventory
 {
     private readonly CosTarget _target;
@@ -76,7 +76,7 @@ internal sealed class CosInventory
     {
         // 与同一时刻的完整清单比对，不为制造翻页向桶中批量灌入对象。
         var expected = (await ListAsync(false)).Select(Key).ToHashSet(StringComparer.Ordinal);
-        if (expected.Count <= 2 || !expected.All(network.Observed)) throw new InvalidOperationException();
+        if (expected.Count <= 2 || !expected.All(network.Created)) throw new InvalidOperationException();
         var pages = 0;
         var tokens = new HashSet<string>(StringComparer.Ordinal);
         var query = "?list-type=2&max-keys=2";
@@ -101,19 +101,17 @@ internal sealed class CosInventory
 
     private static string Key(XElement item) => item.Element(item.Name.Namespace + "Key")!.Value;
 
+    public static void RequireOwned(CosNetwork network, string[] keys, bool hasUploads)
+    {
+        // 观察端无法证明未完成上传的标识归属。先核对整批，存在未知项时不发送任何删除。
+        if (hasUploads || !keys.All(network.Created)) throw new InvalidOperationException();
+    }
+
     public async Task CleanAsync(CosNetwork network)
     {
-        foreach (var uploads in new[] { true, false })
-        {
-            foreach (var item in await ListAsync(uploads))
-            {
-                var key = Key(item);
-                if (!network.Observed(key)) continue;
-                var suffix = uploads ? "?uploadId=" + Uri.EscapeDataString(
-                    item.Element(item.Name.Namespace + "UploadId")!.Value) : "";
-                await RequestAsync(key + suffix, true);
-            }
-        }
+        var keys = (await ListAsync(false)).Select(Key).ToArray();
+        RequireOwned(network, keys, (await ListAsync(true)).Length != 0);
+        foreach (var key in keys) await RequestAsync(key, true);
         await CheckAsync();
     }
 }

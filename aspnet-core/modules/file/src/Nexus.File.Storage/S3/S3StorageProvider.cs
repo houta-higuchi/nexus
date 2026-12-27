@@ -54,7 +54,16 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
             bucket.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-')))
             throw new BusinessException(code);
 
-        if (endpoint.IdnHost.TrimEnd('.').EndsWith(".myqcloud.com", StringComparison.OrdinalIgnoreCase))
+        // 旧路径式位置可使用其他腾讯云端点。保留桶名不能借路径式或预拼桶域名绕过限制。
+        static bool Reserved(string name) =>
+            name.Equals("nexus-backups", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("nexus-backups-", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("nexus-files", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("nexus-files-", StringComparison.OrdinalIgnoreCase);
+
+        var host = endpoint.IdnHost.TrimEnd('.');
+        if (host.EndsWith(".myqcloud.com", StringComparison.OrdinalIgnoreCase) &&
+            (!forcePathStyle || Reserved(bucket) || Reserved(host.Split('.')[0])))
         {
             var suffix = bucket.LastIndexOf('-');
             if (forcePathStyle || endpoint.Host != "cos.ap-shanghai.myqcloud.com" || !endpoint.IsDefaultPort ||
@@ -217,6 +226,7 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
             // 覆盖数据库登记前中断的候选分片和普通上传遗留的远端分片句柄。
             var prefix = $"parts/{session.Id:N}/";
             var list = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix, MaxKeys = 500 };
+            var objectTokens = new HashSet<string>(StringComparer.Ordinal);
             while (true)
             {
                 var page = await client.ListObjectsV2Async(list, ct);
@@ -225,14 +235,15 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
                         await client.DeleteObjectAsync(bucket, item.Key, ct);
                 if (page.IsTruncated == false) break;
                 // 未能确认末页且缺少有效游标时，保留会话供下一轮重试。
-                if (string.IsNullOrEmpty(page.NextContinuationToken) ||
-                    page.NextContinuationToken == list.ContinuationToken)
+                if (string.IsNullOrWhiteSpace(page.NextContinuationToken) ||
+                    !objectTokens.Add(page.NextContinuationToken))
                     throw new BusinessException(UploadErrorCodes.UploadUnavailable);
                 list.ContinuationToken = page.NextContinuationToken;
             }
 
             foreach (var key in new[] { prefix, session.ObjectKey })
             {
+                var uploadMarkers = new HashSet<(string Key, string Id)>();
                 var uploads = new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key, MaxUploads = 500 };
                 while (true)
                 {
@@ -241,8 +252,9 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
                         if (upload.Key == session.ObjectKey || upload.Key.StartsWith(prefix, StringComparison.Ordinal))
                             await client.AbortMultipartUploadAsync(bucket, upload.Key, upload.UploadId, ct);
                     if (page.IsTruncated == false) break;
-                    if (string.IsNullOrEmpty(page.NextKeyMarker) ||
-                        page.NextKeyMarker == uploads.KeyMarker && page.NextUploadIdMarker == uploads.UploadIdMarker)
+                    // 同一键可能有多个未完成上传，单独按键翻页会漏掉该键的其他上传。
+                    if (string.IsNullOrWhiteSpace(page.NextKeyMarker) || string.IsNullOrWhiteSpace(page.NextUploadIdMarker) ||
+                        !uploadMarkers.Add((page.NextKeyMarker, page.NextUploadIdMarker)))
                         throw new BusinessException(UploadErrorCodes.UploadUnavailable);
                     uploads.KeyMarker = page.NextKeyMarker;
                     uploads.UploadIdMarker = page.NextUploadIdMarker;

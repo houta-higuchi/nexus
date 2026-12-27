@@ -48,7 +48,7 @@ internal sealed partial class CosSmoke : FileApiTestBase
         var id = created.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{root}/{id}/test", null)).StatusCode);
         await inventory.CheckAsync();
-        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"{root}/{id}/default", null)).StatusCode);
+        await SetDefaultStorageAsync(id);
 
         _report.WriteLine("ordinary");
         var original = await UploadAsync("ordinary", new { });
@@ -61,7 +61,7 @@ internal sealed partial class CosSmoke : FileApiTestBase
         var storage = configuration.Create(id, "COS smoke", "S3", "cos");
         configuration.SetCredentials(storage, access, secret);
         IFileStorageProvider backend = scope.ServiceProvider.GetRequiredService<S3StorageProvider>();
-        await MergeAsync(original.GetProperty("fileId").GetGuid(), storage, backend);
+        await MergeAsync(original.GetProperty("fileId").GetGuid(), storage, backend, network);
         await inventory.CheckAsync(3);
 
         var put = await ConflictAsync(backend, storage, network, 3);
@@ -81,7 +81,7 @@ internal sealed partial class CosSmoke : FileApiTestBase
         _report.WriteLine($"bytes={actual.Length} SHA256={Convert.ToHexStringLower(digest)}");
     }
 
-    private async Task MergeAsync(Guid fileId, StorageInstance storage, IFileStorageProvider backend)
+    private async Task MergeAsync(Guid fileId, StorageInstance storage, IFileStorageProvider backend, CosNetwork network)
     {
         _report.WriteLine("merge");
         var bytes = new byte[8 * 1024 * 1024 + 1];
@@ -92,7 +92,7 @@ internal sealed partial class CosSmoke : FileApiTestBase
         await PartAsync(path, 1, bytes[..^1]);
         await PartAsync(path, 2, bytes[^1..]);
         await ReadAsync(await _client.PostAsync(path + "/complete", null), HttpStatusCode.Accepted);
-        await RunWorkerAsync(async worker =>
+        await RunWorkerAsync(network, async worker =>
         {
             var result = await WaitAsync(worker, path);
             Assert.Equal(2, result.GetProperty("version").GetInt32());
@@ -116,7 +116,7 @@ internal sealed partial class CosSmoke : FileApiTestBase
         });
     }
 
-    private async Task RunWorkerAsync(Func<Process, Task> verify, bool cleanup = false)
+    private async Task RunWorkerAsync(CosNetwork network, Func<Process, Task> verify, bool cleanup = false)
     {
         using var worker = CosRunner.StartWorker(_root.FullName, cleanup);
         try
@@ -128,7 +128,9 @@ internal sealed partial class CosSmoke : FileApiTestBase
             worker.StandardInput.Close();
             await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal(0, worker.ExitCode);
-            _report.WriteLine("Worker " + (await worker.StandardOutput.ReadToEndAsync()).Trim());
+            var evidence = await worker.StandardOutput.ReadLineAsync() ?? throw new InvalidOperationException();
+            network.IncludeWorkerCreations(await worker.StandardOutput.ReadLineAsync() ?? throw new InvalidOperationException());
+            _report.WriteLine("Worker " + evidence);
         }
         finally
         {
@@ -170,7 +172,6 @@ internal sealed partial class CosSmoke : FileApiTestBase
         // 用公开存储写入契约直达相同目标，避免 File 的发布前查重短路条件写。
         var key = new UploadSession(Guid.NewGuid(), storage.Id, "test", "text/plain", 3, "{}").ObjectKey;
         await backend.WriteAsync(storage, key, new MemoryStream("old"u8.ToArray()), 3, default);
-        var before = network.Conflicts();
         var rejected = false;
         try
         {
@@ -178,7 +179,7 @@ internal sealed partial class CosSmoke : FileApiTestBase
         }
         catch (BusinessException error) when (error.Code == UploadErrorCodes.DefaultStorageUnavailable)
         {
-            rejected = network.Conflicts() > before;
+            rejected = network.Conflict(key, multipart: size != 3);
         }
         _report.WriteLine($"{(size == 3 ? "PUT" : "Complete")} 412={rejected}");
         if (rejected) await AssertOriginalAsync(backend, storage, key);

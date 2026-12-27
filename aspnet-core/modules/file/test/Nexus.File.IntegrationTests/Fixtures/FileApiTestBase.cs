@@ -82,6 +82,18 @@ public abstract class FileApiTestBase : IAsyncLifetime
         }
     }
 
+    protected async Task SetDefaultStorageAsync(Guid id, HttpStatusCode expected = HttpStatusCode.NoContent)
+    {
+        using var response = await _client.PostAsync($"/api/file/storages/{id}/default", null);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    protected async Task SetStorageStatusAsync(Guid id, string status, HttpStatusCode expected = HttpStatusCode.NoContent)
+    {
+        using var response = await _client.PutAsJsonAsync($"/api/file/storages/{id}/status", new { status });
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     protected Process StartMergeWorker(params string[] configuration)
     {
         var start = new ProcessStartInfo("dotnet")

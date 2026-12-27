@@ -1,6 +1,6 @@
 # Nexus File 通过上海内网接入腾讯云 COS
 
-[GitHub 父工单 #12](https://github.com/houta-higuchi/nexus/issues/12) · [工单与验收矩阵](tasks.md) · [规格索引](../../agents/setup/spec-index.md)
+[GitHub 父工单 #12](https://github.com/houta-higuchi/nexus/issues/12) · [工单与验收矩阵](tasks.md)
 
 ## Problem Statement
 

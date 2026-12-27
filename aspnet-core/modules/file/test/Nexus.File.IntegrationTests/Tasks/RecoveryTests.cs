@@ -66,8 +66,8 @@ public sealed class RecoveryTests : FileApiTestBase
         settings["File:Worker:LeaseSeconds"] = "3";
         settings["File:Worker:PollMilliseconds"] = "100";
         settings["File:Worker:Groups:UploadMerge"] = "1";
-        using var process = StartMergeWorker("File:Worker:LeaseSeconds", "File:DiskRoot", "File:S3:Endpoint",
-            "File:S3:Bucket", "File:S3:AccessKey", "File:S3:SecretKey", "File:S3:Region", "File:S3:AddressingStyle");
+        using var process = StartMergeWorker(["File:Worker:LeaseSeconds", "File:DiskRoot",
+            .. TransferStorage.WorkerLocation("File:S3"), "File:S3:AccessKey", "File:S3:SecretKey"]);
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
         try

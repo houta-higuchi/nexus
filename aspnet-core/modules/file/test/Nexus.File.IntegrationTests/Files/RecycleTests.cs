@@ -103,7 +103,7 @@ public sealed class RecycleTests : FileApiTestBase
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Truncated_S3_page_without_a_cursor_preserves_session_for_retry(bool multipart)
+    public async Task Truncated_S3_page_without_a_cursor_preserves_session_for_retryAsync(bool multipart)
     {
         Login("alice");
         var builder = WebApplication.CreateSlimBuilder();

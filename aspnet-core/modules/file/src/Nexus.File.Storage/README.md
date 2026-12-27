@@ -48,7 +48,7 @@
 | `File__Locations__shanghai__Bucket` | `nexus-files-<APPID>` |
 | `File__Locations__shanghai__AddressingStyle` | `VirtualHost` |
 
-向管理入口提交 `location=shanghai` 和 `provider=S3`，不要提交 URL。虚拟主机式的端点是服务根地址，不能包含桶名或路径。桶名为单个 DNS 标签。SDK 把桶名放在主机名最前面一次。未知模式、错误的 COS 端点或签名地域会被拒绝。未设置寻址方式的普通 S3 仍用路径式。寻址方式不改变已绑定的端点与桶，不能通过新别名重复登记。配置或保护密钥不一致时先恢复原配置。
+向管理入口提交 `location=shanghai` 和 `provider=S3`，不要提交 URL。虚拟主机式的端点是服务根地址，不能包含桶名或路径。桶名为单个 DNS 标签。SDK 把桶名放在主机名最前面一次。未知模式、错误的 COS 端点或签名地域会被拒绝。普通 S3 省略寻址方式或指定 `Path` 时仍用路径式，包括使用其他桶名的既有腾讯云路径式位置。上海业务桶和专用测试桶必须显式指定 `VirtualHost`，禁止登记备份桶。寻址方式不改变已绑定的端点与桶，不能通过新别名重复登记。配置或保护密钥不一致时先恢复原配置。
 
 探测不会切换默认实例。通过后仍须按[上海内网验收](../../../../../docs/file/upload/cos-spec.md#testing-decisions)核对两个进程实际对端、条件写入和文件传输，完成验收后再由运维显式切换。轮换访问凭据时经 HTTPS 对同一实例提交一对新凭据，重新探测并核对历史版本可读。
 
