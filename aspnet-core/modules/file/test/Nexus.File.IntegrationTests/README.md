@@ -34,12 +34,14 @@ modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh
 
 [脚本](Fixtures/run-s3.sh)仅监听本机回环，生成临时端口、目录、桶和测试凭据，退出时关闭服务并移除该次目录。传入一个 VSTest 筛选表达式可单独复跑，例如 `Fixtures/run-s3.sh 'FullyQualifiedName~Range_resume'`（从测试工程根目录执行）。脚本不下载或安装软件。
 
-虚拟主机式测试使用同一脚本，将首个参数设为 `virtual`，可在第二个参数传入筛选表达式。`probe` 专项只跑存储位置和凭据测试，结束后列举独占桶确认无残留分片上传。要求本机能将 `localhost` 和随机桶的 `<桶名>.localhost` 解析至回环地址。脚本启动临时 SeaweedFS 并校验解析，使用 `ap-shanghai` 签名。回环数据传输使用 HTTP，不能证明上海内网连通性、云端证书或 COS 兼容性。不得为运行本脚本配置云地址或正式密钥。
+虚拟主机式测试使用同一脚本，将首个参数设为 `virtual`，可在第二个参数传入筛选表达式。`probe` 专项只跑存储位置和凭据测试，结束后列举独占桶确认无残留分片上传。要求本机能将 `localhost` 和随机桶的 `<桶名>.localhost` 解析至回环地址。脚本启动临时 SeaweedFS 并校验解析，使用 `ap-shanghai` 签名。虚拟主机式脚本和测试子进程对回环地址设置代理例外，使用不可达的本机代理，防止系统代理转发临时桶请求。回环数据传输使用 HTTP，不能证明上海内网连通性、云端证书或 COS 兼容性。不得为运行本脚本配置云地址或正式密钥。
 
 ```sh
 modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh probe
 modules/file/test/Nexus.File.IntegrationTests/Fixtures/run-s3.sh virtual probe
 ```
+
+[S3 恢复测试](Storages/S3RecoveryTests.cs)可通过 `Fixtures/run-s3.sh virtual 'FullyQualifiedName~S3RecoveryTests'` 单独运行。省略 `virtual` 可复测路径式寻址。回环 HTTP 服务模拟拒绝、服务端超时及非对象缺失的 404。条件写入用例需启用脚本的真实回环桶，分别检查 PUT 和分片完成的 412 及原始字节。未启用 S3 时仅验证故障分类。File HTTP 的重放及独立 Worker 接管另见[恢复测试](Tasks/RecoveryTests.cs)。
 
 已有独立的回环 S3 临时实例时，可以设置 `NEXUS_FILE_TEST_S3=1` 并向测试进程提供 `S3_URL`（无末尾斜杠）、`S3_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`，直接使用上面的 dotnet test 命令。该方式需自行销毁该次隔离实例。不要使用共享桶或正式密钥。[测试夹具](Fixtures/TransferStorage.cs)只更换空白测试库的默认实例，并清空磁盘配置。另有凭据测试使用同一隔离环境，默认脚本同时执行。
 

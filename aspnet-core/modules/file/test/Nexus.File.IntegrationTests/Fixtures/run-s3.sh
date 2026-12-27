@@ -44,6 +44,9 @@ for name in ('localhost', sys.argv[1]):
 PY
     probe="http://$S3_BUCKET.localhost:$s3/"
     region=ap-shanghai
+    # 正向指定不可达的本机代理，让 .NET 只直连下方明确排除的回环地址。
+    export HTTP_PROXY=http://127.0.0.1:1 HTTPS_PROXY=http://127.0.0.1:1
+    export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY"
     export NEXUS_FILE_TEST_VIRTUAL_HOST=1
 fi
 export NO_PROXY="127.0.0.1,localhost,.localhost,${NO_PROXY:-}"
