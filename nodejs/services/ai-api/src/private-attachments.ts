@@ -79,7 +79,7 @@ export function registerAttachmentVerification(app: FastifyInstance, options: Op
 }
 
 type Site = Options & {
-  audit?: AuditSink; site: string; online: ScopeService; submit: string; https?: { key: Buffer; cert: Buffer };
+  audit: AuditSink; site: string; online: ScopeService; submit: string; https?: { key: Buffer; cert: Buffer };
 };
 type Body = { requestId: string; fileName: string; content: string; text: string };
 
@@ -109,15 +109,17 @@ class PrivateAttachments { }
 export async function createAttachmentApp(options: Site, send: Send = fetch) {
   const { store, site, online, config, https, submit } = options;
   if (new Set([site, online.credential, submit]).size !== 3) throw Error('执行器不可复用');
+  const audit = deliveryAudit(options.audit);
   const accept = taskSubmitter(admission(config, submit), send);
   const adapter = new FastifyAdapter({ requestIdHeader: false, genReqId: () => randomUUID(), bodyLimit: 1500000, ...https && { https } });
   adapter.getInstance().register(async app => {
     parse(app, 1500000);
     for (const [method, url, action] of routes) {
-      const audit = deliveryAudit('Attachment.' + action, options.audit);
       app.route({
         method, url, exposeHeadRoute: false,
-        async onRequest(_, reply) { audit.start(reply); },
+        async onRequest(_, reply) {
+          if (!audit.start(reply, 'Attachment.' + action)) return fail(reply, new ScopeError(503));
+        },
         async handler(req, reply) {
           reply.header('cache-control', 'no-store');
           const abort = new AbortController();

@@ -253,6 +253,7 @@ VALIDATION = (
     "nodejs/services/ai-api/test/comparison-demo.mjs",
     "nodejs/services/ai-api/test/comparison.test.mjs",
     "nodejs/services/ai-api/test/controls.test.mjs",
+    "nodejs/services/ai-api/test/delivery-receiver.mjs",
     "nodejs/services/ai-api/test/demo.mjs",
     "nodejs/services/ai-api/test/disclosure-rebuild.test.mjs",
     "nodejs/services/ai-api/test/evidence.test.mjs",

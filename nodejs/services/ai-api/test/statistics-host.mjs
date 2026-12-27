@@ -1,6 +1,7 @@
 // Isolated Chrome tests only. All decisions and CSV reads use the configured HTTPS services.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openDeliveryReceiver } from './delivery-receiver.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createStatisticsApp } from '../dist/index.js';
 
@@ -42,9 +43,12 @@ async function send(request) {
   return reply;
 }
 
+const receiver = openDeliveryReceiver(directory);
 const app = await createStatisticsApp({
+  audit: receiver.audit,
   config, site, online, https: { key: Buffer.from(key), cert: Buffer.from(cert) },
   resolve: async (user, base) => user === actor && base === 'controlled-csv' ? scope : null,
 }, send);
+app.getHttpServer().once('close', receiver.close);
 await app.listen(0, '127.0.0.1');
 console.log(app.getHttpServer().address().port);

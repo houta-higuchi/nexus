@@ -17,14 +17,20 @@
 | 调用 | 受信配置和运行方式 |
 | --- | --- |
 | `openAttachments(database, now?)` | 返回 store，database 为连接串，默认使用系统毫秒时钟。仅测试可注入时钟。迁移身份先执行 `await store.migrate()`。各进程退出执行 `await store.close()` |
-| `await createAttachmentApp({store,config,site,online,submit,https})` | NestJS/Fastify 用户站点。site 为站点执行器凭据，online 为委派服务，submit 为 Attachment.Run 提交凭据，https 传 key 和 cert 的 Buffer。仅在助手网关映射 OpenAPI 的九个用户入口 |
+| `await createAttachmentApp({store,config,site,online,submit,https,audit})` | NestJS/Fastify 用户站点。site 为站点执行器凭据，online 为委派服务，submit 为 Attachment.Run 提交凭据，https 传 key 和 cert 的 Buffer。audit 为受信交付审计接收函数。仅在助手网关映射 OpenAPI 的九个用户入口 |
 | `registerAttachmentVerification(fastify,{store,config,credential,clientId,roleId})` | 独立内网 HTTPS 实例，仅 IAM 回查。credential 为 VerifyTask 执行器，clientId、roleId 为回查专机及独占角色。仅需读在途调用、租约和有效期 |
 | `attachmentAnswerWorker({store,config,worker,data,issue,model,rerank?})` | worker 为 Attachment.Run 执行凭据，data 为 taskData，issue 为 Worker 委派服务，仅 Check 和 Content。model 传 [ModelOptions](../model/design.md) 的受控合成推理，rerank 只为隔离撤权测试传入。顺序消费 `await workerHost.pending()` 返回的消息，逐个 `await workerHost.wake(message)` |
 | `await purgeAttachments({store,config,credential,clientId,secret})` | 独立清理进程定期调用。credential 为 Attachment.Purge 任务执行器，clientId 和 secret 为 Assistant 受众清理专机。失败时重试，成功返回本次清理的版本数 |
 
 config 中 authority、issuer、file 分别为 IAM、颁发方和 File 的 HTTPS 根，sourceRevision、targetRevision 为 Assistant、File 全目录修订字符串。online 和 issue 各提供独立的 credential、clientId、secret，分别对应签发执行器、File 受众机器客户端及其密钥。回查仅比对指定任务、人员、客户端、目标、用途、版本和在途调用号，撤权、取消、超租或到期均拒绝。授权审计见 IAM 的用户、委派、机器和任务事件，以调用号关联双方操作和版本。
 
-用户站点在响应结束或断连时输出一条 JSON 审计，默认写入标准错误流，可在装配时通过 audit 注入受信记录函数。记录服务端生成的请求关联号、入口操作、状态和交付结果，按实际处理阶段附带已验证的主体、最近决策号、最近 File 调用号和版本号。本地拒绝也记录，尚未访问 File 时无调用号。日志不含文件名、正文、问题、答案、令牌和证明。
+用户站点在响应结束或断连时向 audit 提交一条结构化事件。记录服务端生成的请求关联号、入口操作、状态和交付结果，按实际处理阶段附带已验证的主体、最近决策号、最近 File 调用号和版本号。本地拒绝也记录，尚未访问 File 时无调用号。审计不含文件名、正文、问题、答案、令牌和证明。禁止将审计标识送入普通日志和指标。
+
+## 交付审计
+
+附件与统计用户站点启动时都必须显式注入 audit 函数，缺失时拒绝启动。接收端负责持久化，仅允许获准的审计人员查询。写入失败须抛错或返回拒绝的 Promise。站点获知失败后，所有后续用户请求返回 503，仍尝试记录拒绝结果。已结束的响应无法撤回。修复接收端、按 IAM 与 File 记录核对缺口后重启站点，不将写入失败的事件计作已存证。
+
+隔离联调进程在各自的私有夹具目录中独占新建 delivery-UUID.jsonl，权限为 0600，每条事件落盘后同步到磁盘，随夹具销毁。见[隔离接收端](../../../nodejs/services/ai-api/test/delivery-receiver.mjs)。该文件仅用于合成联调。
 
 ## 会话和任务
 
