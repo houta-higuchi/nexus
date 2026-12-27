@@ -24,6 +24,8 @@
 
 ### AI 隔离开发与验证
 
+三站 CI 报告的 separateSuites 标明独立联调范围。仅带 AiBrowserFact 或 NodeFileAccessFact 的测试按 `NexusSuite=IsolatedAI` 归入[独立联调](../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md#选择测试范围)，不按类名排除同类中的 IAM 常规测试。三站范围内的缺失、跳过和失败仍阻止交付。
+
 `apps/ai-assistant`、`apps/ai-admin`、Node.js 工作区和 Python 实验仅在隔离环境使用。新增入口时，在[工程登记](inventory/projects.py)中逐条填写仓库相对路径。工程清单、Node.js 的 `src/*.ts`、开发宿主和实验镜像定义放在 `DEVELOPMENT`，测试、夹具脚本和检查工具放在 `VALIDATION`。例如新增 Node.js 的 `test/*.mjs` 时，每个文件都要单独登记。运行 `./deploy/nexus plan` 核对用途和空的 `services` 列表，未登记或已缺失的入口会阻断计划。
 
 基线和依赖图可用时，仅修改这些隔离工程的代码、测试或项目内配置，增量分析只要求 `deploy` 检查，不生成上海双机制品或重启项。变更部署登记表本身仍按基础配置规则分析。部署检查仅核对归属和计划，AI 构建与业务验证另按[助手验收步骤](../docs/ai/assistant/tasks.md)执行。
@@ -47,7 +49,7 @@ python3 -m unittest discover -s deploy/tests -v
 在候选提交的干净检出中运行。基线用完整 SHA。PR 传入目标分支提交，push 传入事件的 before。生产者须先核验成功清单签名与制品可用性，再把当前有效的逐组件状态从标准输入传入。失败、过期和跳过的发布不得改写这个状态，部分发布只更新实际切换的组件，回退恢复目标组件的来源。
 
 ```sh
-./deploy/nexus impact pr "$(git rev-parse origin/main)"
+./deploy/nexus impact pr "$(git rev-parse origin/staging)"
 ./deploy/nexus impact push "$(git rev-parse HEAD^)"
 ./deploy/nexus impact deploy < active-components.json
 ./deploy/nexus impact deploy iam-admin < active-components.json
@@ -59,11 +61,27 @@ python3 -m unittest discover -s deploy/tests -v
 
 `./deploy/nexus check-access` 离线检查本机私有表 docs/platform/cicd/ssh-access.local.md 的地址、端口、用户名、主机指纹格式、密钥路径与文件权限。接受控制台的完整 ED25519 指纹行。不会联网，无法确认远端身份或私钥能否登录。此表和密钥不得提交。仅在目标已获授权且满足工单前置后才运行会建立 SSH 连接的 `./deploy/nexus preflight --access-table`。
 
-首次预检按节点输出冲突端口和软件比对。missing 表示缺包，reuse 表示已装且符合现有版本约束，conflict 阻止继续。只约束 Compose v2 和 PostgreSQL 客户端 16 的主版本，其他包只核对存在性与来源组合。采集程序、服务自启、防火墙规则和授权撤回仍须单独验收。当前 1 GiB 可用内存和 10 GiB 可用磁盘只用于初筛，无法证明全栈容量。
+首次预检按节点输出冲突端口和软件比对。missing 表示缺包，reuse 表示已装且符合现有版本约束，conflict 阻止继续。只约束 Compose v2 的主版本，其他包只核对存在性与来源组合。采集程序、服务自启、防火墙规则和授权撤回仍须单独验收。当前 1 GiB 可用内存和 10 GiB 可用磁盘只用于初筛，无法证明全栈容量。
 
 `./deploy/nexus preflight` 从标准输入读取私有 JSON。根对象按 A 和 B 分组。各组包含 address（IPv4）、private（私网 IPv4）、port（整数）、user、key（本机密钥绝对路径）、fingerprint（经控制台确认的 ED25519 主机 SHA256 指纹）。私有输入置于仓库外，权限 0600。CLI 只允许固定探测，按节点返回资源和阻塞项。支持 Ubuntu 22.04、24.04 和 26.04。当前核对 Ubuntu 官方源或腾讯云 Ubuntu 源的发行签名。缺少 curl、gpgv 或不能核实来源时保留阻塞项。registryPath 标明 Docker Hub 直连或腾讯云备选路径。只在配置腾讯云 Ubuntu 源的主机校验腾讯云镜像源的固定 HAProxy 清单摘要。直连结果仍单独返回，不改 Docker 配置。GHCR 的 401 仅证明认证入口可达。MCR 清单结果独立列出，离线包存在性不等于已验签。初装前发现非空 /opt/nexus 时保留现场。存在阻塞时退出 1。
 
-CI 使用只读工作流和隔离运行器。仓库变量 NEXUS_CI_MINUTES 由额度管理方设置为已批准的可用分钟，缺失或耗尽时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
+## GitHub 合并与交付
+
+将代码通过 PR 合并到 `staging` 后，在 [GitHub Actions 的 staging 运行列表](https://github.com/houta-higuchi/nexus/actions?query=branch%3Astaging+event%3Apush) 打开对应提交，查看「staging 部署结果」。运行摘要与注解显示结论、提交和详情链接。验证或打包失败时查看 verify，交付或确认失败时查看 deploy。仅当部署作业成功且服务器回读的运行版本与本次提交相同，才显示「部署成功」。部署作业内分别比对激活回执和独立状态查询中的完整提交号，跨作业只传递确认标志，避免提交号在部署环境被屏蔽后误报。失败或取消后需先查实际运行版本。无需配置额外通知密钥。开发分支可取消过期验证。staging 按提交分组，避免紧随其后的文档合并取消代码发布。部署[串行排队](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)，轮到本次提交时再次检查 staging。已有更新代码时跳过，后续仅改文档时继续发布。
+
+[工作流](../.github/workflows/ci.yml)保留开发分支和 PR 的只读检查。PR 合并到 `staging` 后，由该分支的 push 事件按实际更新前后的 SHA 重新验证。运行器只读查询 GitHub，核对关联 PR 的目标仓库、分支、已合并时间和合并 SHA。检查报告的 stagingMerge 记录判定。部署环境仍只接受 staging 分支。直接推送到 staging、仅关闭 PR、合并到 main、定时和手动验证都不交付。纯说明文档变更仅检查文档。其他合并验证三站、.NET、浏览器、部署工具与受影响专项。未通过时保留失败报告，不上传候选包。查看 verification 制品的 report.json，trx.failures 列出失败方法、异常类别与源码行号。失败时 trx.browserErrors 汇总浏览器网络码，包含测试中的预期拒绝场景。公开报告不保留原始 TRX、参数值或异常正文。
+
+在 GitHub Actions 对应运行的 Artifacts 中下载 `staging-<合并 SHA>-<运行 ID>-<尝试次数>`。保留七天，解压后使用 `sha256sum --check SHA256SUMS` 核对压缩包。commit 记录源码提交，built.json 记录九项制品摘要，delivery.tar.gz 包含三站静态包和六种 Linux 镜像。公开制品不得包含私有接入表和部署密钥。校验和用于传输核对，激活仍需独立验签。发布作业通过 staging 环境取得专用密钥。只接受合并后的实际提交，使用独立运行器下载同一次运行的制品、核对分支头后签名，向 B 的固定 SSH 入口提交。执行端无服务器管理权限。开发分支、未合并 PR 和手动验证都不能调用发布作业。
+
+### staging 部署与排障
+
+- 仓库环境 staging 仅允许同名分支。环境密钥包括 NEXUS_HOST、NEXUS_PORT、NEXUS_HOST_KEY、NEXUS_DEPLOY_KEY、NEXUS_SIGNING_KEY。保留主机指纹校验，不使用安装或日常运维身份。不要在日志中输出密钥或接入信息。
+- B 使用[固定命令](staging_gate.py)限制已登记的本地出口和 GitHub Actions 地址段。仅允许 status 和 publish，不允许转发或执行任意命令。初次安装在受信工作站设置 NEXUS_ACCESS_ROOT 后运行 `python3 -B deploy/staging_setup.py`。入口代码和来源按安装时版本固定，后续变更需单独复核。云主机不直接执行仓库中提交的宿主机脚本。
+- 发布作业使用 SSH 发送签名、提交与只读制品短期地址。B 通过 [分段下载器](staging_pull.py)直接从 GitHub 制品存储读取 ZIP，最多 48 个并发分段。临时地址随签名校验，仅接受 HTTPS 的 Azure Blob 地址，拒绝重定向。校验 ZIP 摘要、提交、归档大小与签名。GitHub 令牌只在托管作业使用。短期地址过期后使用原运行的 deploy 重试取得新地址。
+- [接收服务](staging.py)使用本地套接字和发布锁，校验签名、分支、制品和两库迁移记录。只更换应用镜像和站点文件，不自动迁移数据库。它检查七个容器镜像、三个首页、授权边界和 File 健康接口，失败时尝试恢复旧版应用配置并复查。原配置留在服务器受限目录，不写入 Actions。自动更新期间单副本可能短暂不可用。
+- 排查时核对 GitHub Actions 的 verify 和 deploy 步骤及环境记录。使用安装权限可在 B 查看 nexus-staging.socket 和 nexus-staging@ 实例状态。先核对当前分支、迁移记录和活动版本再决定重试。已导入的同一提交不允许替换归档。网络故障或切换失败后只重试原运行的 deploy 作业以复用原制品，重新构建可能产生不同的压缩包摘要。仅当后续提交全为文档变更且比较结果完整时，允许前一个已经验证的代码版本继续交付。服务返回与本次提交一致的 active 回执并二次查询通过，才算完成服务器发布。
+
+CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。上传响应契约与对应单元测试改动验证三站、.NET、浏览器、磁盘及 S3 重放。上传实现、数据库与存储实现的改动继续要求容量和预览专项。托管验证机执行检查时临时将新接口的 IPv6 addr_gen_mode 设为 1，减少容器启动时 Chrome 遇到的链路本地地址变化。退出后恢复原设置。托管 Linux 存储检查在临时目录下载 SeaweedFS 4.59，核对固定摘要后启动回环实例。本地仍可通过 WEED_BIN 指定。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
 ## 可选的 SSH 预检排障
 
@@ -82,7 +100,7 @@ python3 deploy/tests/ssh_pair.py
 
 本地签名与暂存验证依赖 OpenSSL 3。测试使用临时 Ed25519 密钥，检查内容摘要、签名、平台、保留规则与静态归档路径。CLI 打包不会签发正式版本或写入 GHCR。签名清单中静态包 size 是归档字节数，OCI 的 size 是镜像清单字节数。暂存验证逐层检查目录、摘要、大小和平台，不切换生效版本。
 
-签名清单的 config 按六个 Data ID 记录 SHA-256，inventory 为拓扑摘要。migrations 分别保存 iam、file 的 from 和 to 版本。compatibility 保存兼容证据摘要 evidence、恢复点标识 recoveryPoint 和共同更新组件列表 together。生成、签名前和验签后均检查结构。真实凭据、证据来源和发布身份仍需由受信执行端校验。
+签名清单的 config 按六个 Data ID 记录 SHA-256，inventory 为拓扑摘要。migrations 分别保存 iam、file 的 from 和 to 版本。compatibility 保存兼容证据摘要 evidence 和共同更新组件列表 together。历史签名清单兼容旧标识，新清单不再包含该字段。生成、签名前和验签后均检查结构。真实凭据、证据来源和发布身份仍需由受信执行端校验。
 
 在完成 Release 构建后，从仓库根目录运行 `python3 deploy/tests/worker_linux.py`。使用 Docker 和相同摘要的 Linux amd64 运行镜像，在禁用网络的容器中以 1654 身份加载 Worker 发布目录。通过实际依赖注入取得缩略图编码器，检查两个输出尺寸。该项只验证已发布编码器，不连接业务数据库。
 
@@ -101,4 +119,51 @@ python3 deploy/tests/ssh_pair.py
 
 两次均先检查双机。prepare 核对安装计划并在目标机缓存依赖。apply 复核后按 A、B 顺序安装，每台检查服务并重新读回版本后才继续下一台。snapshot 的 before 表示安装前检测，after 表示安装后读回。任一步失败即停，报告节点和阶段。先排查该阶段，再运行同一命令复核，已满足的软件不重装。仅新增软件，不批准升级、降级或删除。安装 Docker 会创建默认网桥与相应的容器网络规则。此命令不启动业务容器，不映射端口。新装 Certbot 暂停续签定时器，不申请证书。安装器仅在新装前创建 /var/lib/nexus-certbot-timer.pending，停用成功后移除。中断重试时只处理由 root 保管的待办目录，已有证书时停止。已安装且兼容的 Docker CE 和 Compose 插件可成对复用，缺一时停止，避免混装发行渠道。
 
-版本见[安装器](bootstrap.py)。两个命令都可追加已下载的 PostgreSQL 16 客户端 deb 路径。执行端与 A 分别校验同一份锁定摘要。省略路径时由执行端从 PostgreSQL 官方源下载。更新锁定版本前核对官方签名索引与包摘要，记录见[变更记录](../docs/platform/cicd/changes/0018-base-packages.md)。依赖包仍需可用的 Ubuntu 索引和缓存。本命令尚不支持全离线安装、采集代理和监测附加文件。
+版本见[安装器](bootstrap.py)。Cloud Dev 不安装备份工具，也不要求电脑接收数据。应用版本回退无法找回已丢失的数据。见[范围调整](../docs/platform/cicd/changes/0022-remove-backup.md)。依赖包仍需可用的 Ubuntu 索引和缓存。本命令尚不支持全离线安装、采集代理和监测附加文件。
+
+## 在独立工作树进行私有首发
+
+受信执行端使用主仓库中原有的接入表和密钥。NEXUS_ACCESS_ROOT 指向持有 docs/platform/cicd/ssh-access.local.md 与 pems 的原检出根目录，不能指向外部提交提供的目录。执行前确认有本轮安装和私有发布授权。不要把安装账号交给 CI。下例适用于主仓库或其关联工作树，使用 Git 公共目录的父目录定位受信主仓库。
+
+```sh
+export NEXUS_ACCESS_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+./deploy/nexus cloud access
+./deploy/nexus cloud images
+./deploy/nexus cloud database
+./deploy/nexus cloud configuration
+./deploy/nexus cloud monitor
+./deploy/nexus cloud site
+```
+
+access 只登记当前受信 SSH 来源。后续出口地址变化会停止，不自动放宽限制。部署账号只可查询状态，运维账号还可查基础版本。站点密钥只允许接到 B 的 127.0.0.1:18443。未向这些账号授予 sudo、Docker 控制权或通用端口转发。
+
+database 使用 A 上独立的 IAM 与 File 数据库和 Redis TLS。B 在内部 Docker 网桥 nexus-clients 上按连接启动固定的 SSH 通道，A 的每把服务密钥只可连接一个回环端口。configuration 在 A 上准备 Cloud Dev 独立命名空间及六个只读身份。monitor 使用独立项目、数据库和存储卷。NEXUS_HISTOGRAM 可指向与仓库锁定摘要一致的 histogram-quantile_linux_amd64.tar.gz。镜像来源见[镜像锁](inventory/cloud-images.json)。首次执行需要两机按节点准备相应镜像，不修改宿主机 Docker 全局配置。
+
+下列命令只用于空环境首发。构建读当前 HEAD 的 Git 归档，不打包未提交改动。为每轮构建使用全新目录，父目录仅执行端用户可读写。构建失败查对应站点、dotnet.log 与 package.log。构建不会写入云主机。确认来源、验证结果和空库状态后才能运行后续两步。
+
+```sh
+out="$HOME/nexus-private-$(git rev-parse HEAD)"
+./deploy/nexus build-private "$out"
+./deploy/nexus send-private "$out"
+NEXUS_SOURCE="$(cat "$out/commit")" ./deploy/nexus cloud launch
+```
+
+send-private 通过受信执行端签发私有候选包，B 校验签名、归档摘要和镜像 ID。launch 串行执行首次 IAM、File 迁移并启动两个 API、认证中心、两个网关、Worker 和 Nginx。首次安装后用 [staging 工作流](../.github/workflows/ci.yml)发布应用。不要用这个命令覆盖已有版本。
+
+上传、验签导入和启动复核共用接收锁。新接收的归档在版本目录中保留硬链接。首发重试会对照 Git 中的迁移清单，仅空库可启动迁移，记录不完整、版本不同或必要种子表为空时停止。已有成功标记时只复核，不重复启动。执行端有本轮安装权限时，可单独复核签名包、静态目录、运行镜像、迁移及站点健康。使用实际发布的提交。
+
+```sh
+NEXUS_SOURCE='<实际发布的完整提交号>' ./deploy/nexus cloud verify
+```
+
+## Mac 访问已发布的私有站点
+
+在本机原受信网络双击 [open-private.command](open-private.command)，也可以在工作树根目录运行 `./deploy/open-private.command`。脚本默认从主仓库定位接入表和密钥。只使用站点专用密钥连接，登录不需要 sudo。若 SSH 出口已变化、18443 端口被占用或主机指纹无法核对，先确认接入条件。
+
+脚本核验三个站点独立的公钥、主机名、有效期和证书链，在临时 Firefox 配置中导入主仓库 pems/cloud-dev/private-ca.crt，不修改系统钥匙串。在打开的独立窗口使用 [IAM](https://iam.localhost:18443/)、[File](https://file.localhost:18443/) 和 [SSO](https://sso.localhost:18443/)。只用于受控测试数据。使用完毕按 ⌘Q 退出该浏览器，隧道随之关闭。单独运行 `./deploy/nexus private-site` 只提供回环通道，需预设 NEXUS_ACCESS_ROOT，按 Ctrl+C 关闭。
+
+本机已准备 playwright-core 1.56.1 配套的 Firefox 1495。若浏览器缓存丢失，在 apps/iam-admin 下按锁文件恢复依赖后执行下列命令。保留其他项目已安装的浏览器版本。
+
+```sh
+PLAYWRIGHT_SKIP_BROWSER_GC=1 node node_modules/playwright-core/cli.js install firefox
+```

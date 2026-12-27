@@ -1,13 +1,8 @@
 """Base packages for the approved Shanghai Ubuntu 26.04 amd64 hosts."""
 from __future__ import annotations
 
-import base64
-import hashlib
 import subprocess
-from pathlib import Path
 from typing import Any
-from urllib.request import urlopen
-
 from packages import compare_packages
 from preflight import host_report, pinned_ssh, preflight
 from projects import InventoryError
@@ -15,15 +10,8 @@ from projects import InventoryError
 VERSIONS = {
     "docker.io": "29.1.3-0ubuntu4.1",
     "docker-compose-v2": "2.40.3+ds1-0ubuntu1",
-    "restic": "0.18.1-3ubuntu1",
     "certbot": "4.0.0-4ubuntu0.1",
-    "postgresql-client-16": "16.16-1.pgdg26.04+1",
 }
-CLIENT = "postgresql-client-16"
-CLIENT_URL = ("https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-16/"
-              f"postgresql-client-16_{VERSIONS[CLIENT]}_amd64.deb")
-# From the signed resolute-pgdg main/binary-amd64 index, see change 0018.
-CLIENT_HASH = "ddc8a023f135d8d984d9b11787d139e34b62ab93d4a8de5162f17b4eb13e7050"
 
 
 def selection(node: str, facts: dict[str, Any]) -> dict[str, str]:
@@ -42,19 +30,6 @@ def selection(node: str, facts: dict[str, Any]) -> dict[str, str]:
             continue
         missing[name] = VERSIONS[name]
     return missing
-
-
-def client_payload(path: Path | None) -> str:
-    if path is None:
-        with urlopen(CLIENT_URL, timeout=60) as response:
-            data = response.read(2_000_000)
-    else:
-        if not path.is_file() or path.stat().st_size > 2_000_000:
-            raise InventoryError("PostgreSQL 客户端文件无效")
-        data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != CLIENT_HASH:
-        raise InventoryError("PostgreSQL 客户端摘要错误")
-    return base64.encodebytes(data).decode("ascii")
 
 
 SCRIPT = r"""set -eu
@@ -86,9 +61,8 @@ if [[ @CERT@ == new ]]; then
     done
 fi
 work=$(mktemp -d)
-trap 'rm -f "$work/client.deb" "$work/plan"; rmdir "$work"' EXIT
+trap 'rm -f "$work/plan"; rmdir "$work"' EXIT
 set -- @LOCKS@
-@CLIENT@
 if (( $# )); then
     stage sources
     sources=$(apt-get indextargets --format '$(REPO_URI) $(TRUSTED)' | sort -u)
@@ -125,11 +99,7 @@ if [[ @ACTION@ == apply ]]; then
     [[ $(timedatectl show -p NTPSynchronized --value) == yes ]]
     docker -H unix:///run/docker.sock version --format '{{.Server.Version}}' >/dev/null
     docker compose version --short | grep -Eq '^v?2\.'
-    restic version >/dev/null
-    if [[ @NODE@ == A ]]; then
-        /usr/lib/postgresql/16/bin/pg_dump --version | grep -q ' 16\.'
-        /usr/lib/postgresql/16/bin/pg_restore --version | grep -q ' 16\.'
-    else
+    if [[ @NODE@ == B ]]; then
         certbot --version >/dev/null
         [[ $(systemctl is-enabled certbot.timer) == disabled ]]
         [[ $(systemctl is-active certbot.timer) == inactive ]]
@@ -139,27 +109,13 @@ stage done
 NEXUS_BASE
 """
 
-STAGE_CLIENT = r"""stage client
-base64 -d >"$work/client.deb" <<'END_CLIENT'
-@PAYLOAD@END_CLIENT
-echo "@HASH@  $work/client.deb" | sha256sum --check --status
-[[ $(dpkg-deb -f "$work/client.deb" Package) == postgresql-client-16 ]]
-[[ $(dpkg-deb -f "$work/client.deb" Version) == @VERSION@ ]]
-set -- "$@" "$work/client.deb"
-"""
-
-
-def build_script(node: str, facts: dict[str, Any], apply: bool, client: Path | None) -> str:
+def build_script(node: str, facts: dict[str, Any], apply: bool) -> str:
     missing = selection(node, facts)
-    locks = " ".join(f"{name}={version}" for name, version in missing.items() if name != CLIENT)
-    stage = ""
-    if CLIENT in missing:
-        stage = (STAGE_CLIENT.replace("@HASH@", CLIENT_HASH).replace("@VERSION@", VERSIONS[CLIENT])
-                 .replace("@PAYLOAD@", client_payload(client)))
+    locks = " ".join(f"{name}={version}" for name, version in missing.items())
     return (SCRIPT.replace("@NODE@", node).replace("@ACTION@", "apply" if apply else "prepare")
             .replace("@ENGINE@", "new" if "docker.io" in missing else "reuse")
             .replace("@CERT@", "new" if "certbot" in missing else "reuse")
-            .replace("@LOCKS@", locks).replace("@CLIENT@", stage))
+            .replace("@LOCKS@", locks))
 
 
 def execute_host(target: dict[str, Any], peer: str, script: str, current: dict[str, Any]) -> None:
@@ -167,7 +123,7 @@ def execute_host(target: dict[str, Any], peer: str, script: str, current: dict[s
     try:
         process = pinned_ssh(target, peer, script, 600)
         for line in process.stdout.splitlines():
-            if line in ("stage=guard", "stage=client", "stage=sources", "stage=resolve", "stage=download",
+            if line in ("stage=guard", "stage=sources", "stage=resolve", "stage=download",
                         "stage=install", "stage=timer", "stage=verify", "stage=done"):
                 current["stage"] = line[6:]
         if process.returncode or current["stage"] != "done":
@@ -183,7 +139,7 @@ def verify_versions(node: str, before: dict[str, Any], current: dict[str, Any]) 
     current["verifiedServices"] = {
         "docker": "active-enabled", "containerd": "active-enabled", "logrotate.timer": "active-enabled",
         "ufw": "inactive", "ntp": "synchronized",
-        **({"pg_dump": "16.x", "pg_restore": "16.x"} if node == "A" else {"certbot.timer": "inactive-disabled"}),
+        **({} if node == "A" else {"certbot.timer": "inactive-disabled"}),
     }
     if before["packages"].keys() != current["packages"].keys():
         current["blocked"].append("软件来源发生变化")
@@ -197,7 +153,7 @@ def verify_versions(node: str, before: dict[str, Any], current: dict[str, Any]) 
             row["action"] = "installed"
 
 
-def install_base(targets: dict[str, Any], plan: dict[str, Any], apply: bool, client: Path | None) -> dict[str, Any]:
+def install_base(targets: dict[str, Any], plan: dict[str, Any], apply: bool) -> dict[str, Any]:
     report = preflight(targets, plan)
     if not report["ok"]:
         return report
@@ -210,9 +166,7 @@ def install_base(targets: dict[str, Any], plan: dict[str, Any], apply: bool, cli
             if any(name not in VERSIONS and row["action"] != "reuse"
                    for name, row in current["packages"].items()):
                 raise InventoryError("当前安装器缺少已锁定的系统前置软件")
-            if CLIENT in selection(node, current["facts"]):
-                current["stage"] = "client"
-            scripts[node] = build_script(node, current["facts"], apply, client)
+            scripts[node] = build_script(node, current["facts"], apply)
         except InventoryError as error:
             current["blocked"].append(str(error))
         except (OSError, ValueError):

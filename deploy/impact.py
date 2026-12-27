@@ -58,7 +58,11 @@ def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set
                       if owner is None or set(names).intersection(owner["services"])}
         if builds.intersection({"Nexus.AuthServer", "Nexus.WebGateway", "Nexus.Iam.HttpApi.Host"}) or "iam" in parts:
             tests.update(["browser", *SITES])
-        if "file" in parts or builds.intersection({"Nexus.File.Worker", "Nexus.File.HttpApi.Host"}):
+        # Response shape affects both clients and upload replay, independently of rendering or load.
+        if path.startswith(("aspnet-core/modules/file/src/Nexus.File.Application.Contracts/Uploads/Outputs/",
+                            "aspnet-core/modules/file/test/Nexus.File.Application.Tests/Uploads/")):
+            tests.update(["browser", "storage", *SITES])
+        elif "file" in parts or builds.intersection({"Nexus.File.Worker", "Nexus.File.HttpApi.Host"}):
             tests.update(["storage", "capacity", "preview"])
         if "Observability" in path:
             tests.add("monitoring")

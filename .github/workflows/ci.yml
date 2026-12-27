@@ -1,26 +1,38 @@
-name: Verify Nexus
+name: Nexus CI and staging delivery
 on:
   push:
+    branches: ['**']
   pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
   schedule:
     - cron: '13 19 * * 6'
 
 permissions:
   contents: read
-concurrency:
-  group: verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 jobs:
   verify:
+    concurrency:
+      group: verify-${{ github.event_name }}-${{ github.ref == 'refs/heads/staging' && github.sha || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      delivery_expected: ${{ steps.checks.outputs.deliver }}
+      artifact: ${{ steps.delivery.outputs.artifact-id }}
+      source: ${{ steps.package.outputs.source }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      npm_config_registry: https://registry.npmjs.org/
+      CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
+      PUBLIC_STANDARD_RUNNER: ${{ github.event.repository.visibility == 'public' }}
     steps:
       - name: Check approved minute allowance
-        env:
-          CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
         run: |
+          if [[ "$PUBLIC_STANDARD_RUNNER" == true && -z "$CI_MINUTES" ]]; then exit 0; fi
           if ! [[ "$CI_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
             echo "::error::CI 可用分钟不足或未确认，暂停运行"
             exit 1
@@ -34,15 +46,33 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Enable workspace pnpm for postinstall scripts
+        run: corepack enable pnpm
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: aspnet-core/global.json
-      - name: Run isolated checks
+      - name: Identify pull requests associated with the staging commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
         env:
-          CI_MINUTES: ${{ vars.NEXUS_CI_MINUTES }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" |
+            jq 'add // []' > "$RUNNER_TEMP/staging-pulls.json"
+      - name: Run isolated checks
+        id: checks
+        env:
+          STAGING_PULLS: ${{ runner.temp }}/staging-pulls.json
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          set -o pipefail
+          set -euo pipefail
+          # Do not let new Docker veth link-local addresses interrupt Chrome's initial navigation.
+          setting=net.ipv6.conf.default.addr_gen_mode
+          if [[ -e /proc/sys/net/ipv6/conf/default/addr_gen_mode ]]; then
+            previous="$(sysctl -n "$setting")"
+            trap 'sudo -n sysctl -q -w "$setting=$previous"' EXIT
+            sudo -n sysctl -q -w "$setting=1"
+          fi
           python3 -B deploy/ci.py | tee "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -51,3 +81,186 @@ jobs:
           path: ${{ runner.temp }}/report.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Package the verified staging merge
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
+          !github.event.forced && !github.event.created && !github.event.deleted &&
+          steps.checks.outputs.deliver == 'true'
+        id: package
+        env:
+          SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          out="$RUNNER_TEMP/staging"
+          mkdir -m 700 "$out"
+          printf '%s\n' "$SOURCE" > "$out/commit"
+          ./deploy/nexus package "$out/bundle" > "$out/built.json"
+          PYTHONPATH=deploy python3 -B -c 'import sys; from pathlib import Path; from cloud_release import candidate; candidate(Path(sys.argv[1]))' "$out"
+          cd "$out"
+          printf '%s  delivery.tar.gz\n' "$(cut -d: -f2 delivery.sha256)" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
+      - name: Deliver three sites and six Linux images
+        id: delivery
+        if: steps.package.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-${{ steps.package.outputs.source }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/staging/commit
+            ${{ runner.temp }}/staging/built.json
+            ${{ runner.temp }}/staging/delivery.tar.gz
+            ${{ runner.temp }}/staging/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  deploy:
+    needs: verify
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
+      !github.event.forced && !github.event.created && !github.event.deleted &&
+      needs.verify.outputs.artifact != '' &&
+      needs.verify.outputs.source == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: staging
+    outputs:
+      release_confirmed: ${{ steps.activate.outputs.release_confirmed }}
+      revision: ${{ steps.revision.outputs.state }}
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: nexus-staging-activation
+      queue: max
+    steps:
+      - name: Check for newer staging code inside the deployment queue
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          head="$(gh api "$api/git/ref/heads/staging" --jq '.object.sha')"
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          state=current
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            state="$(gh api "$api/compare/$GITHUB_SHA...$head" | jq -er '
+              if .status != "ahead" or (.files | type) != "array" or (.files | length) == 0 then
+                error("Cannot confirm staging revision")
+              elif (.files | length) < 300 and
+                  all(.files[] | (.filename, (.previous_filename // .filename)); test("[.](md|excalidraw)$"; "i"))
+              then "current" else "superseded" end')"
+          fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+      - name: Download the verified artifact from this run
+        if: steps.revision.outputs.state == 'current'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - name: Check the exact revision and package
+        if: steps.revision.outputs.state == 'current'
+        working-directory: candidate
+        env:
+          SOURCE: ${{ needs.verify.outputs.source }}
+        run: |
+          set -euo pipefail
+          test "$(cat commit)" = "$SOURCE"
+          test "$(sha256sum delivery.tar.gz)" = "$(cat SHA256SUMS)"
+          jq -e 'type == "object" and length == 9' built.json >/dev/null
+      - name: Sign, activate and confirm the running release
+        if: steps.revision.outputs.state == 'current'
+        id: activate
+        working-directory: candidate
+        env:
+          SOURCE: ${{ needs.verify.outputs.source }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOST: ${{ secrets.NEXUS_HOST }}
+          DEPLOY_PORT: ${{ secrets.NEXUS_PORT }}
+          HOST_KEY: ${{ secrets.NEXUS_HOST_KEY }}
+          DEPLOY_KEY: ${{ secrets.NEXUS_DEPLOY_KEY }}
+          SIGNING_KEY: ${{ secrets.NEXUS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -f "$dir"/{known_hosts,id,sign,message}; rmdir "$dir"' EXIT
+          printf '%s\n' "$HOST_KEY" > "$dir/known_hosts"
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/id"
+          printf '%s\n' "$SIGNING_KEY" > "$dir/sign"
+          unset HOST_KEY DEPLOY_KEY SIGNING_KEY
+          peer=(ssh -4 -T -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes
+                -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$dir/known_hosts"
+                -o IdentitiesOnly=yes -o IdentityAgent=none -o ClearAllForwardings=yes
+                -o ConnectTimeout=20 -o ServerAliveInterval=25 -p "$DEPLOY_PORT"
+                -i "$dir/id" "nexus-ci@$DEPLOY_HOST")
+          digest="$(cut -d' ' -f1 SHA256SUMS)"
+          printf 'sha256:%s' "$digest" > "$dir/message"
+          sig="$(openssl pkeyutl -sign -rawin -inkey "$dir/sign" -in "$dir/message" | base64 -w0)"
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+          meta="$(gh api "$api" --jq '"\(.size_in_bytes) \(.digest | sub("^sha256:";""))"')"
+          [[ "$meta" =~ ^[0-9]+\ [a-f0-9]{64}$ ]]
+          url="$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+            curl -qfsS --max-time 20 --config - -o /dev/null -D - "$GITHUB_API_URL/$api/zip" |
+            awk 'tolower($1) == "location:" {sub(/\r$/, "", $2); print $2}')"
+          unset GH_TOKEN
+          [[ "$url" == https://*.blob.core.windows.net/* ]]
+          header="$SOURCE $(stat -c %s delivery.tar.gz) $digest $sig"
+          printf '%s\n%s %s\n' "$header" "$meta" "$url" | sha256sum | cut -d' ' -f1 | tr -d '\n' > "$dir/message"
+          proof="$(openssl pkeyutl -sign -rawin -inkey "$dir/sign" -in "$dir/message" | base64 -w0)"
+          receipt="$(printf 'fetch-v1\n%s\n%s\n%s %s\n' "$proof" "$header" "$meta" "$url" | "${peer[@]}" publish)"
+          unset url
+          test "$receipt" = "active=$SOURCE"
+          "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
+          echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
+
+  staging-result:
+    name: staging 部署结果
+    needs: [verify, deploy]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/staging' && !github.event.deleted
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: 发布结果摘要
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          DELIVERY_EXPECTED: ${{ needs.verify.outputs.delivery_expected }}
+          DEPLOY: ${{ needs.deploy.result }}
+          RELEASE_CONFIRMED: ${{ needs.deploy.outputs.release_confirmed }}
+          REVISION: ${{ needs.deploy.outputs.revision }}
+        run: |
+          set -euo pipefail
+          level=notice
+          if [[ "$VERIFY" == cancelled || "$DEPLOY" == cancelled ]]; then
+            message="本次运行已取消，未确认新版本"
+          elif [[ "$VERIFY" != success ]]; then
+            level=error
+            message="验证或打包失败，未进入部署"
+          elif [[ "$DEPLOY" == skipped && "$DELIVERY_EXPECTED" != true ]]; then
+            message="跳过部署，本次没有需要发布的合并变更"
+          elif [[ "$DEPLOY" == skipped ]]; then
+            level=error
+            message="部署未执行，请检查制品和发布条件"
+          elif [[ "$DEPLOY" != success ]]; then
+            level=error
+            message="部署失败，请查看 deploy 作业"
+          elif [[ "$REVISION" == superseded ]]; then
+            message="跳过部署，staging 已有更新代码"
+          elif [[ "$RELEASE_CONFIRMED" != true ]]; then
+            level=error
+            message="服务器版本未确认，请核对运行版本"
+          else
+            message="部署成功，服务器已确认运行此版本"
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          echo "::$level::staging · $message (${GITHUB_SHA:0:8}) $url"
+          printf '## staging · %s\n\n提交 \x60%s\x60 · [查看运行详情](%s)\n' \
+            "$message" "$GITHUB_SHA" "$url" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$level" != error ]]

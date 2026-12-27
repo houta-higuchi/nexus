@@ -20,11 +20,76 @@ class GateTests(unittest.TestCase):
             report.unlink()
             self.assertFalse(verify_results(Path(temp), [])["ok"])
 
+    def test_failed_trx_reports_source_without_arguments_or_error_text(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "run.trx").write_text(
+                '<TestRun xmlns="urn:test"><Results><UnitTestResult outcome="Failed" '
+                'testName="Nexus.Iam.Tests.LoginTests.Password_login(secret: abc)">'
+                '<Output><ErrorInfo><Message>System.TimeoutException : confidential</Message>'
+                '<StackTrace>   at Nexus.Iam.Tests.LoginTests.Password_login() in '
+                '/private/path/LoginTests.cs:line 82</StackTrace></ErrorInfo></Output>'
+                '</UnitTestResult></Results></TestRun>')
+            result = verify_results(root, [])
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["failures"], [{"test": "Nexus.Iam.Tests.LoginTests.Password_login",
+                                                  "error": "System.TimeoutException", "location": "LoginTests.cs:82"}])
+            for field in ("abc", "confidential", "/private/"):
+                self.assertNotIn(field, str(result))
+
+    def test_storage_tool_rejects_changed_archive_before_unpacking(self):
+        from ci import storage_tool
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp, patch.object(subprocess, "run") as run:
+            folder = Path(tmp)
+            (folder / "weed.tar.gz").write_bytes(b"unverified archive")
+            with self.assertRaisesRegex(ValueError, "SeaweedFS"):
+                storage_tool(folder)
+            self.assertEqual(run.call_count, 1)
+            self.assertFalse((folder / "weed").exists())
+
+    def test_storage_failure_keeps_sanitized_trx_report_and_blocks_release(self):
+        import ci
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            results = root / ci.FILE / "obj/s3-results"
+            results.mkdir(parents=True)
+            (results / "failed.trx").write_text('<TestRun><UnitTestResult outcome="Failed" '
+                                                 'testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
+            report = {"executed": []}
+            def command(args, **kwargs):
+                return subprocess.CompletedProcess(args, int(args[0] == "bash"))
+            with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
+                    patch.object(subprocess, "run", side_effect=command), self.assertRaises(ValueError):
+                ci.run_checks({"storage"}, report)
+            self.assertEqual(report["storage"]["failures"][0]["test"], "Nexus.File.Tests.ResumableTests.Replay")
+            self.assertFalse(report["storage"]["ok"])
+
+    def test_browser_diagnostics_exclude_urls_and_unknown_lines(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "run.trx").write_text(
+                '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.Tests.Open"/>'
+                '<ResultSummary><Output><StdOut>browser-check=issuer/document/ERR_CONNECTION_REFUSED\n'
+                'browser-check=iam/script/404\nbrowser-check=secret/document/403\n'
+                'browser-check=issuer/document/500?secret=example\n'
+                '</StdOut></Output></ResultSummary></TestRun>')
+            self.assertEqual(verify_results(root, [])["browserErrors"],
+                             ["iam/script/404", "issuer/document/ERR_CONNECTION_REFUSED"])
+
     def test_budget_exhausted_blocks_before_build(self):
         for credits in ("0", "-1", "unknown"):
             with self.assertRaises(ValueError):
                 budget(credits)
         budget("25")
+        budget("", public_standard=True)
+        with self.assertRaises(ValueError):
+            budget("")
+        with self.assertRaises(ValueError):
+            budget("0", public_standard=True)
 
     def test_changed_docs_block_missing_links_and_deletions_breaking_inbound_links(self):
         from ci import check_docs
@@ -74,3 +139,189 @@ class GateTests(unittest.TestCase):
                 '<TestRun><Results><UnitTestResult testName="test.PeriodicWorkerTests.Run" outcome="Passed"/>'
                 '<UnitTestResult testName="test.SampleArchitectureTests.Check" outcome="Passed"/></Results></TestRun>')
             self.assertFalse(verify_results(root, ["WorkerTests", "ArchitectureTests"])["ok"])
+
+    def test_staging_only_delivers_exact_merged_commit(self):
+        from ci import staging_merge
+        sha = "a" * 40
+        repo = {"full_name": "org/project"}
+        base = {"ref": "staging", "repo": repo}
+        pr = {"state": "closed", "merged_at": "2026-12-26T12:45:32Z", "base": base, "merge_commit_sha": sha}
+        event = {"ref": "refs/heads/staging", "created": False, "forced": False, "deleted": False,
+                 "repository": repo, "after": sha}
+        self.assertTrue(staging_merge("push", event, sha, [pr]))
+        for name in ("pull_request", "workflow_dispatch", "schedule", "pull_request_target"):
+            self.assertFalse(staging_merge(name, event, sha, [pr]))
+        for change in ({"created": True}, {"deleted": True}, {"forced": True}, {"ref": "refs/heads/main"},
+                       {"ref": "refs/pull/1/merge"}, {"ref": "refs/tags/staging"}):
+            self.assertFalse(staging_merge("push", {**event, **change}, sha, [pr]))
+        self.assertFalse(staging_merge("push", event, sha, []))
+        for change in ({"merged_at": None}, {"state": "open"}, {"merge_commit_sha": "b" * 40},
+                       {"base": {**base, "ref": "main"}}, {"base": {**base, "repo": {"full_name": "other/project"}}}):
+            self.assertFalse(staging_merge("push", event, sha, [{**pr, **change}]))
+        with self.assertRaises(ValueError):
+            staging_merge("push", event, "b" * 40, [pr])
+
+    def test_staging_checks_all_sites_except_docs_only(self):
+        from ci import checks_for
+        self.assertEqual({"docs"}, checks_for({"docs"}, True))
+        self.assertEqual({"deploy", "sso"}, checks_for({"sso"}, False))
+        self.assertEqual({"iam-admin", "file-admin", "sso", "deploy", "browser", "dotnet"},
+                         checks_for({"iam-admin"}, True))
+
+    def test_only_successful_non_doc_merge_sets_delivery_output(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        import json
+        import os
+        from unittest.mock import patch
+        import ci
+        sha = "a" * 40
+        with TemporaryDirectory() as tmp:
+            event = Path(tmp) / "event"
+            output = Path(tmp) / "output"
+            repo = {"full_name": "org/project"}
+            event.write_text(json.dumps({"ref": "refs/heads/staging", "created": False, "forced": False,
+                                         "deleted": False, "repository": repo, "after": sha}))
+            pulls = Path(tmp) / "pulls"
+            pulls.write_text(json.dumps([{"state": "closed", "merged_at": "2026-12-26T12:45:32Z",
+                                          "base": {"ref": "staging", "repo": repo}, "merge_commit_sha": sha}]))
+            env = dict(CI_MINUTES="", PUBLIC_STANDARD_RUNNER="true", GITHUB_EVENT_NAME="push",
+                       BASE_SHA="b" * 40, GITHUB_OUTPUT=str(output), GITHUB_EVENT_PATH=str(event),
+                       STAGING_PULLS=str(pulls))
+            for selected, error, delivered in [(["docs"], None, False), (["sso"], ValueError(), False),
+                                               (["sso"], None, True)]:
+                output.write_text("")
+                plan = {"baselines": [], "verify": selected}
+                with patch.dict(os.environ, env), patch("ci.git", return_value=sha), patch("ci.impact_projects"), \
+                        patch("ci.analyze", return_value=plan), patch("ci.run_checks", side_effect=error), \
+                        redirect_stderr(StringIO()), redirect_stdout(StringIO()):
+                    self.assertEqual(1 if error else 0, ci.main())
+                self.assertEqual("deliver=true\n" if delivered else "", output.read_text())
+
+    def test_staging_result_distinguishes_confirmation_failure_and_skip(self):
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("\n  staging-result:\n", workflow)
+        header, jobs = workflow.split("\njobs:\n")
+        verify, jobs = jobs.split("\n  deploy:\n")
+        deploy, report = jobs.split("\n  staging-result:\n")
+        self.assertNotIn("concurrency:", header)
+        self.assertIn("github.ref == 'refs/heads/staging' && github.sha || github.event.pull_request.number || github.ref", verify)
+        self.assertIn("cancel-in-progress: true", verify)
+        self.assertIn("queue: max", deploy)
+        self.assertIn("needs: [verify, deploy]", report)
+        self.assertIn("always()", report)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/staging'", report)
+        self.assertIn("permissions: {}", report)
+        self.assertNotIn("secrets.", report)
+        self.assertNotIn("uses:", report)
+        self.assertIn("needs.verify.outputs.source == github.sha", deploy)
+        self.assertIn('test "$receipt" = "active=$SOURCE"', deploy)
+        self.assertIn('echo "release_confirmed=true" >> "$GITHUB_OUTPUT"', deploy)
+        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "release_confirmed=true"'))
+        self.assertNotIn("confirmed_sha", deploy + report)
+        self.assertIn("release_confirmed: ${{ steps.activate.outputs.release_confirmed }}", deploy)
+        self.assertIn("RELEASE_CONFIRMED: ${{ needs.deploy.outputs.release_confirmed }}", report)
+        shell = textwrap.dedent(report.split("run: |\n")[1])
+        sha = "a" * 40
+        defaults = dict(VERIFY="success", DELIVERY_EXPECTED="true", DEPLOY="success",
+                        RELEASE_CONFIRMED="true", REVISION="current")
+        cases = [
+            ("部署成功", "notice", {}),
+            ("版本未确认", "error", dict(RELEASE_CONFIRMED="")),
+            ("版本未确认", "error", dict(RELEASE_CONFIRMED="false")),
+            ("部署失败", "error", dict(DEPLOY="failure", RELEASE_CONFIRMED="")),
+            ("部署未执行", "error", dict(DEPLOY="skipped", RELEASE_CONFIRMED="")),
+            ("验证或打包失败", "error", dict(VERIFY="failure", DEPLOY="skipped")),
+            ("跳过部署", "notice", dict(DELIVERY_EXPECTED="", DEPLOY="skipped")),
+            ("已取消", "notice", dict(VERIFY="cancelled", DEPLOY="skipped")),
+            ("已有更新代码", "notice", dict(REVISION="superseded", RELEASE_CONFIRMED="")),
+        ]
+        for message, level, overrides in cases:
+            with self.subTest(message=message), TemporaryDirectory() as tmp:
+                summary = Path(tmp) / "summary"
+                env = dict(defaults, GITHUB_SHA=sha, GITHUB_STEP_SUMMARY=str(summary),
+                           GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="test/project",
+                           GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", PRIVATE_KEY="confidential")
+                env.update(overrides)
+                proc = subprocess.run(["bash", "-eu", "-c", shell], env=env, text=True, capture_output=True)
+                self.assertEqual(level == "error", proc.returncode != 0, proc.stderr)
+                self.assertIn("::" + level + "::", proc.stdout)
+                self.assertIn(message, proc.stdout)
+                text = summary.read_text()
+                self.assertIn(message, text)
+                self.assertIn(sha, text)
+                self.assertIn("https://github.com/test/project/actions/runs/42/attempts/2", text)
+                self.assertNotIn("confidential", text + proc.stdout + proc.stderr)
+
+    def test_serial_deployment_rechecks_head_before_downloading_or_signing(self):
+        import json
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        deploy = workflow.split("\n  deploy:\n")[1].split("\n  staging-result:")[0]
+        self.assertEqual(3, deploy.count("if: steps.revision.outputs.state == 'current'"))
+        script = textwrap.dedent(deploy.split("run: |\n", 1)[1].split("      - name:", 1)[0])
+        fake_api = """gh() {
+          case "$2" in
+            */git/ref/heads/staging) echo "$HEAD_SHA" ;;
+            */compare/*) echo "$COMPARE" ;;
+            *) return 1 ;;
+          esac
+        }
+"""
+        sha = "a" * 40
+        for head, files, expected in [
+            (sha, [], "current"),
+            ("b"*40, [{"filename":"guide.md"}], "current"),
+            ("b"*40, [{"filename":"app.cs"}], "superseded"),
+            ("b"*40, [{"filename":"guide.md", "previous_filename":"app.cs"}], "superseded"),
+            ("b"*40, [], None),
+            ("invalid", [], None),
+        ]:
+            with self.subTest(head=head, files=files), TemporaryDirectory() as tmp:
+                output = Path(tmp) / "output"
+                env = dict(GITHUB_REPOSITORY="org/project", GITHUB_SHA=sha, GITHUB_OUTPUT=str(output),
+                           HEAD_SHA=head, COMPARE=json.dumps({"status":"ahead", "files":files}))
+                proc = subprocess.run(["bash", "-eu", "-c", fake_api + script], env=env,
+                                      text=True, capture_output=True)
+                self.assertEqual(expected is not None, proc.returncode == 0, proc.stderr)
+                if expected:
+                    self.assertEqual("state=" + expected, output.read_text().strip())
+
+    def test_deploy_confirms_only_when_both_server_replies_match(self):
+        import subprocess
+        import textwrap
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        script = workflow.split("          unset url\n", 1)[1].split("\n  staging-result:")[0]
+        shell = """set -euo pipefail
+peer=(query)
+query() { test "$1" = status && echo "$SERVER_STATUS"; }
+""" + textwrap.dedent(script)
+        source = "1" * 40
+        current, previous = "active=" + source, "active=" + "2"*40
+        for receipt, status in [(current, current), (current, previous), (previous, current), ("", "")]:
+            with self.subTest(receipt=receipt, status=status), TemporaryDirectory() as tmp:
+                output = Path(tmp) / "output"
+                env = dict(SOURCE=source, receipt=receipt, SERVER_STATUS=status, GITHUB_OUTPUT=str(output))
+                proc = subprocess.run(["bash", "-c", shell], env=env, text=True, capture_output=True)
+                if receipt == status == current:
+                    self.assertEqual(0, proc.returncode, proc.stderr)
+                    self.assertEqual("release_confirmed=true\n", output.read_text())
+                else:
+                    self.assertNotEqual(0, proc.returncode)
+                    self.assertFalse(output.exists())
+
+    def test_three_site_suite_separates_only_opt_in_integrations(self):
+        import ci
+        import subprocess
+        from unittest.mock import patch
+        report = {"executed": []}
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.object(ci, "verify_results", return_value={"ok": True}):
+            ci.run_checks({"dotnet", "browser"}, report)
+        command = next(call.args[0] for call in run.call_args_list if call.args[0][:2] == ["dotnet", "test"])
+        self.assertIn("NexusSuite!=IsolatedAI", command[command.index("--filter") + 1].split("&"))
+        self.assertNotIn("Nexus.Iam.IntegrationTests", command[-1])
+        self.assertIn("IsolatedAI", report["separateSuites"])

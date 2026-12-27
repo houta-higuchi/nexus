@@ -68,7 +68,7 @@ class SshPair(unittest.TestCase):
                 self.assertEqual("24.04", report[node]["facts"]["ubuntu"])
                 self.assertIn("sudo", report[node]["facts"]["software"])
                 self.assertIn(22, report[node]["facts"]["occupied"])
-                role_package = "postgresql-client-16" if node == "A" else "certbot"
+                role_package = "docker.io" if node == "A" else "certbot"
                 self.assertEqual("missing", report[node]["packages"][role_package]["action"])
                 self.assertEqual(1, report[node]["facts"]["route"])
                 self.assertEqual(report[node]["facts"]["freeMB"] < 10240, "disk" in report[node]["blocked"])

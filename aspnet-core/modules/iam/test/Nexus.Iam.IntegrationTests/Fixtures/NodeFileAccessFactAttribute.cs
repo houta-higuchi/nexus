@@ -1,8 +1,10 @@
 using Xunit;
+using Xunit.Sdk;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
 
-public sealed class NodeFileAccessFactAttribute : FactAttribute
+[TraitDiscoverer("Nexus.Iam.IntegrationTests.Fixtures.IsolatedAiDiscoverer", "Nexus.Iam.IntegrationTests")]
+public sealed class NodeFileAccessFactAttribute : FactAttribute, ITraitAttribute
 {
     public NodeFileAccessFactAttribute()
     {

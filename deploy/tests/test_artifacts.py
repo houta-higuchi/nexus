@@ -77,13 +77,21 @@ class ArtifactTests(unittest.TestCase):
             meta = {"config": {key: sha for key in services}, "inventory": sha,
                     "keyRefs": ["cloud-dev/iam-api/v1"],
                     "migrations": {db: {"from": "v1", "to": "v2"} for db in ("iam", "file")},
-                    "compatibility": {"evidence": sha, "recoveryPoint": "backup-1",
+                    "compatibility": {"evidence": sha,
                                       "together": ["Nexus.AuthServer", "sso"]}}
             report = {"ok": True, "source": source}
             for key, invalid in [("inventory", "v1"), ("config", {}), ("migrations", {}), ("compatibility", {})]:
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     manifest(source, "r1", None, desc, report, {**meta, key: invalid})
             value = manifest(source, "r1", None, desc, report, meta)
+            from artifacts import check_manifest
+            legacy = {**value, "compatibility": {**meta["compatibility"], "recoveryPoint": "old-1"}}
+            check_manifest(legacy, legacy=True)
+            with self.assertRaises(ValueError):
+                sign(legacy, private, incoming)
+            with self.assertRaises(ValueError):
+                check_manifest({**legacy, "compatibility": {**legacy["compatibility"], "recoveryPoint": ""}},
+                               legacy=True)
             with self.assertRaises(ValueError):
                 sign({**value, "extra": "sentinel"}, private, incoming)
             sign(value, private, incoming)

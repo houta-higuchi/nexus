@@ -82,7 +82,7 @@ def manifest(source: str, release: str, previous: Optional[str], components: dic
     return value
 
 
-def check_manifest(value: dict[str, Any]) -> None:
+def check_manifest(value: dict[str, Any], *, legacy: bool = False) -> None:
     def identifier(name: Any) -> bool:
         return isinstance(name, str) and bool(re.fullmatch("[A-Za-z0-9_.-]{1,96}", name)) and name not in (".", "..")
 
@@ -108,10 +108,15 @@ def check_manifest(value: dict[str, Any]) -> None:
             for pair in migrations.values())):
         raise InventoryError("缺少双库起止版本")
     compatibility = value["compatibility"]
-    if (not isinstance(compatibility, dict) or set(compatibility) != {"evidence", "recoveryPoint", "together"}
-            or not checksum(compatibility["evidence"]) or not identifier(compatibility["recoveryPoint"])
+    # Older signed manifests remain readable. New manifests never include this field.
+    if legacy and isinstance(compatibility, dict) and "recoveryPoint" in compatibility:
+        compatibility = compatibility.copy()
+        if not identifier(compatibility.pop("recoveryPoint")):
+            raise InventoryError("历史清单标识无效")
+    if (not isinstance(compatibility, dict) or set(compatibility) != {"evidence", "together"}
+            or not checksum(compatibility["evidence"])
             or not isinstance(compatibility["together"], list) or set(compatibility["together"]) - COMPONENTS):
-        raise InventoryError("缺少兼容证据、恢复点或成组更新要求")
+        raise InventoryError("缺少兼容证据或成组更新要求")
     for descriptor in components.values():
         if (set(descriptor) != {"source", "digest", "size", "build", "platform"}
                 or not re.fullmatch("sha256:[a-f0-9]{64}", descriptor["digest"])
@@ -180,7 +185,7 @@ def stage(incoming: Path, public: Path, dest: Path, platform: str) -> dict[str, 
         if check.returncode:
             raise InventoryError("清单验签失败")
         value = json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
-        check_manifest(value)
+        check_manifest(value, legacy=True)
         for component, descriptor in value["components"].items():
             sha = descriptor["digest"]
             if descriptor["platform"] != platform or not re.fullmatch("sha256:[a-f0-9]{64}", sha):

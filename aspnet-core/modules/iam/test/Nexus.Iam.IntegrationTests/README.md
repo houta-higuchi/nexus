@@ -10,6 +10,8 @@ ABP 模块入口为 [NexusIamIntegrationTestsModule](NexusIamIntegrationTestsMod
 
 ## 选择测试范围
 
+三站 CI 按 xUnit 分类 `NexusSuite!=IsolatedAI` 分离显式依赖 AI 站点或 Node 适配器的用例。同一类的普通测试照常执行。专项可用 `--filter NexusSuite=IsolatedAI` 选择，运行前按下文构建依赖并设置 `NEXUS_BROWSER=1`、`NEXUS_AI_BROWSER=1` 和 `NEXUS_NODE_FILE_ACCESS=1`。
+
 [私有附件联调](Gateway/AttachmentBrowserTests.cs)只使用[隔离合成 TXT](../../../../../docs/ai/assistant/private-attachments.md)。准备与指定文本版本问答相同的 Node、SSO、IAM Admin、File Admin 和助手构建产物、Docker、Chrome 及本机 HTTPS 开发证书。依次在 aspnet-core 运行以下命令。
 
 ```sh
@@ -38,6 +40,8 @@ dotnet build modules/iam/test/Nexus.Iam.IntegrationTests/Nexus.Iam.IntegrationTe
 dotnet test Nexus.slnx --filter FullyQualifiedName~BootstrapTests
 dotnet test Nexus.slnx
 ```
+
+浏览器夹具为 localhost、file.test、desk.test、assistant.test、aiadmin.test 指定 IPv4 回环解析，与端口分配使用的地址一致。发生网络失败时仅记录测试站点代号、资源类别和错误码。
 
 默认运行会跳过使用 [BrowserFactAttribute](Fixtures/BrowserFactAttribute.cs) 标记的浏览器用例。要验证完整登录流程，先按[部署指南](../../../../../docs/iam/login/deployment.md)构建 SSO、IAM Admin、File Admin 的 `dist`，安装 Google Chrome 并确认本机有开发 HTTPS 证书。回到 `aspnet-core/` 执行以下命令。
 

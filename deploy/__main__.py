@@ -14,14 +14,30 @@ root = Path(__file__).resolve().parent.parent
 
 
 def run(args: list[str]) -> dict[str, Any]:
+    if len(args) == 2 and args[0] == "build-private":
+        subprocess.run(["sh", root / "deploy/scripts/build-private.sh", args[1]], check=True, stdout=sys.stderr)
+        return {"ok": True, "action": "build-private"}
+    if args == ["private-browser"]:
+        from private_site import browser
+        browser()
+        return {"closed": True}
+    if args == ["private-site"]:
+        from private_site import serve
+        serve()
+        return {"closed": True}
+    if len(args) == 2 and args[0] == "send-private":
+        from cloud_release import send
+        return send(Path(args[1]))
+    if len(args) == 2 and args[0] == "cloud":
+        from cloud import execute
+        return execute(args[1])
     if len(args) == 2 and args[0] == "package":
         from pack import package
         return package(Path(args[1]).absolute(), inventory(root)["projects"])
-    if args[:1] == ["base-packages"] and len(args) in (2, 3) and args[1] in ("--prepare", "--apply"):
+    if args[:1] == ["base-packages"] and len(args) == 2 and args[1] in ("--prepare", "--apply"):
         from bootstrap import install_base
         targets = access_table(root / "docs/platform/cicd/ssh-access.local.md")
-        return install_base(targets, installation(read_environment(root)), args[1] == "--apply",
-                            Path(args[2]) if len(args) == 3 else None)
+        return install_base(targets, installation(read_environment(root)), args[1] == "--apply")
     if args in (["check-access"], ["preflight", "--access-table"]):
         targets = access_table(root / "docs/platform/cicd/ssh-access.local.md")
         if args == ["check-access"]:

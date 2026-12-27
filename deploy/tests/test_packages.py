@@ -16,36 +16,32 @@ class PackageTests(unittest.TestCase):
     def test_role_requirements_do_not_cross_nodes(self):
         first = compare_packages("A", {})
         second = compare_packages("B", {})
-        self.assertIn("postgresql-client-16", first)
         self.assertNotIn("certbot", first)
         self.assertIn("certbot", second)
-        self.assertNotIn("postgresql-client-16", second)
-        self.assertEqual("missing", second["restic"]["action"])
+        for node in (first, second):
+            self.assertFalse({"postgresql-client-16", "restic"} & node.keys())
         with self.assertRaises(ValueError):
             compare_packages("C", {})
 
     def test_recheck_reuses_compatible_versions_without_replacing_other_sources(self):
         versions = {"docker-ce": "5:28.0.0-1~ubuntu", "docker-compose-plugin": "2.39.1",
-                    "postgresql-client-16": "16.6-0ubuntu1", "restic": "0.16.1-1",
                     "chrony": "4.5-1ubuntu4"}
         plan = compare_packages("A", versions)
         for name in versions:
             self.assertEqual("reuse", plan[name]["action"])
         self.assertNotIn("docker.io", plan)
         self.assertNotIn("systemd-timesyncd", plan)
-        del versions["restic"]
-        self.assertEqual("missing", compare_packages("A", versions)["restic"]["action"])
-        versions.update({"docker.io": "27.5.1", "docker-compose-plugin": "1.8.0",
-                         "postgresql-client-16": "15.9"})
-        for pkg in ("docker-ce", "docker-compose-plugin", "postgresql-client-16"):
+        self.assertEqual(plan, compare_packages("A", {**versions, "restic": "old", "postgresql-client-16": "15"}))
+        versions.update({"docker.io": "27.5.1", "docker-compose-plugin": "1.8.0"})
+        for pkg in ("docker-ce", "docker-compose-plugin"):
             self.assertEqual("conflict", compare_packages("A", versions)[pkg]["action"])
 
     def test_base_install_is_role_bound_and_reuses_installed_tools(self):
         from bootstrap import selection
         facts = dict(arch="amd64", ubuntu="26.04", archive="tencent", software={})
-        self.assertEqual({"docker.io", "docker-compose-v2", "restic", "postgresql-client-16"},
+        self.assertEqual({"docker.io", "docker-compose-v2"},
                          set(selection("A", facts)))
-        self.assertEqual({"docker.io", "docker-compose-v2", "restic", "certbot"},
+        self.assertEqual({"docker.io", "docker-compose-v2", "certbot"},
                          set(selection("B", facts)))
         facts["software"] = dict(selection("A", facts))
         self.assertEqual({}, selection("A", facts))
@@ -56,27 +52,28 @@ class PackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 selection("B", {**facts, "software": {}, field: "unknown"})
 
-    def test_corrupt_client_is_rejected_before_ssh(self):
-        from bootstrap import client_payload
-        from tempfile import TemporaryDirectory
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "fake.deb"
-            path.write_bytes(b"bad")
-            with self.assertRaisesRegex(ValueError, "摘要"):
-                client_payload(path)
+    def test_no_backup_packages_or_export_steps_on_either_host(self):
+        from bootstrap import build_script
+        facts = dict(arch="amd64", ubuntu="26.04", archive="tencent", software={})
+        for node in "AB":
+            for apply in (True, False):
+                script = build_script(node, facts, apply)
+                for old in ("pg_dump", "pg_restore", "restic", "client.deb"):
+                    self.assertNotIn(old, script)
+                check_inner_script(script)
 
     def test_interruption_does_not_start_next_host_or_disclose_output(self):
         from bootstrap import install_base
         from unittest.mock import patch
         from subprocess import CompletedProcess
         nodes = {n: {"facts": {"ubuntu": "26.04", "arch": "amd64", "archive": "tencent",
-                               "software": {"postgresql-client-16": "16.16"}}, "packages": {}, "blocked": []}
+                               "software": {}}, "packages": {}, "blocked": []}
                  for n in "AB"}
         targets = {n: {"private": n} for n in "AB"}
         error = CompletedProcess([], 1, "stage=download\nsecret=sentinel\n", "sentinel")
         with patch("bootstrap.preflight", return_value={"nodes": nodes, "ok": True}), \
                 patch("bootstrap.pinned_ssh", return_value=error) as ssh:
-            result = install_base(targets, {}, True, None)
+            result = install_base(targets, {}, True)
             self.assertFalse(result["ok"])
             self.assertEqual("download", result["nodes"]["A"]["stage"])
             self.assertNotIn("sentinel", str(result))
@@ -88,7 +85,7 @@ class PackageTests(unittest.TestCase):
         facts = dict(arch="amd64", ubuntu="26.04", archive="tencent",
                      software={"docker.io": "29.1.3", "docker-compose-v2": "2.40", "restic": "0.18.1"})
         for apply in (False, True):
-            script = build_script("B", facts, apply, None)
+            script = build_script("B", facts, apply)
             self.assertIn("set -- certbot=", script)
             self.assertNotIn("docker.io=", script)
             self.assertIn("--no-remove", script)
@@ -109,68 +106,32 @@ class PackageTests(unittest.TestCase):
             proc = subprocess.run(["grep", "-Eq", match[1]], input=summary+"\n", text=True)
             self.assertEqual(ok, proc.returncode == 0)
 
-    def test_local_client_is_checked_twice_and_never_downloaded(self):
-        import hashlib
-        from tempfile import TemporaryDirectory
-        from unittest.mock import patch
-        from bootstrap import build_script
-        data = b"known-client-package"
-        facts = dict(arch="amd64", ubuntu="26.04", archive="tencent", software={})
-        with TemporaryDirectory() as tmp, patch("bootstrap.urlopen") as fetch, \
-                patch("bootstrap.CLIENT_HASH", hashlib.sha256(data).hexdigest()):
-            path = Path(tmp) / "package.deb"
-            path.write_bytes(data)
-            script = build_script("A", facts, False, path)
-            fetch.assert_not_called()
-            self.assertIn("sha256sum --check --status", script)
-            check_inner_script(script)
-            encoded = script.split("<<'END_CLIENT'\n")[1].split("END_CLIENT")[0]
-            import base64
-            self.assertEqual(data, base64.b64decode(encoded))
-            path.write_bytes(data + b"changed")
-            with self.assertRaisesRegex(ValueError, "摘要"):
-                build_script("A", facts, True, path)
-            fetch.assert_not_called()
-
     def test_existing_docker_ce_pair_is_reused_without_adding_distro_docker(self):
         from bootstrap import selection
         facts = dict(arch="amd64", ubuntu="26.04", archive="tencent",
                      software={"docker-ce": "5:28.0", "docker-compose-plugin": "2.33.0"})
-        self.assertEqual({"restic", "certbot"}, set(selection("B", facts)))
+        self.assertEqual({"certbot"}, set(selection("B", facts)))
         del facts["software"]["docker-compose-plugin"]
         with self.assertRaisesRegex(ValueError, "渠道"):
             selection("B", facts)
-
-    def test_missing_client_has_node_and_stage_without_running_install(self):
-        from bootstrap import install_base
-        from unittest.mock import patch
-        nodes = {n: {"facts": {"ubuntu": "26.04", "arch": "amd64", "archive": "tencent",
-                               "software": {}}, "packages": {}, "blocked": []} for n in "AB"}
-        with patch("bootstrap.preflight", return_value={"nodes": nodes, "ok": True}), \
-                patch("bootstrap.pinned_ssh") as ssh:
-            result = install_base({}, {}, True, Path("/missing/sentinel"))
-            self.assertFalse(result["ok"])
-            self.assertEqual("client", result["nodes"]["A"]["stage"])
-            self.assertNotIn("sentinel", str(result))
-            ssh.assert_not_called()
 
     def test_later_failure_retains_previous_nodes_verified_versions(self):
         from bootstrap import install_base
         from unittest.mock import patch
         from subprocess import CompletedProcess
         nodes = {n: {"facts": {"ubuntu": "26.04", "arch": "amd64", "archive": "tencent",
-                               "software": {"postgresql-client-16": "16.16"}},
-                     "packages": {"restic": {"action": "missing", "detected": ""}}, "blocked": []}
+                               "software": {}},
+                     "packages": {"docker.io": {"action": "missing", "detected": ""}}, "blocked": []}
                  for n in "AB"}
         targets = {n: {"private": n} for n in "AB"}
-        result_a = {"packages": {"restic": {"action": "reuse", "detected": "0.18.1-3ubuntu1"}}, "blocked": []}
+        result_a = {"packages": {"docker.io": {"action": "reuse", "detected": "29.1.3-0ubuntu4.1"}}, "blocked": []}
         with patch("bootstrap.preflight", return_value={"nodes": nodes, "ok": True}), \
                 patch("bootstrap.host_report", return_value=result_a), \
                 patch("bootstrap.pinned_ssh", side_effect=[CompletedProcess([], 0, "stage=done"),
                                                           CompletedProcess([], 1, "stage=install")]):
-            result = install_base(targets, {}, True, None)
+            result = install_base(targets, {}, True)
             self.assertFalse(result["ok"])
-            self.assertEqual("installed", nodes["A"]["packages"]["restic"]["action"])
+            self.assertEqual("installed", nodes["A"]["packages"]["docker.io"]["action"])
             self.assertEqual("install", nodes["B"]["stage"])
 
     def test_interrupted_certbot_install_resumes_only_for_owned_pending_state(self):
@@ -178,7 +139,7 @@ class PackageTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
         import subprocess
         facts = dict(arch="amd64", ubuntu="26.04", archive="tencent", software={"certbot": "4.0"})
-        script = build_script("B", facts, True, None)
+        script = build_script("B", facts, True)
         resume = script.split("if [[ apply == apply ]]; then")[-1].split("    stage verify")[0]
         with TemporaryDirectory() as folder:
             pending = Path(folder) / "pending"

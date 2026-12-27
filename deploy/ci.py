@@ -1,4 +1,5 @@
 """Execute a verification plan in a clean CI checkout. Keep credentials out of reports."""
+import hashlib
 import json
 import os
 import posixpath
@@ -19,19 +20,41 @@ BACKEND = ROOT / "aspnet-core"
 FILE = "modules/file/test/Nexus.File.IntegrationTests"
 
 
-def budget(minutes: str) -> None:
+def budget(minutes: str, public_standard: bool = False) -> None:
+    if public_standard and not minutes:
+        return
     if not minutes.isdecimal() or int(minutes) <= 0:
         raise InventoryError("可用 CI 分钟不足或未确认，暂停验证")
 
 
+def failure_location(row: ElementTree.Element) -> dict[str, str]:
+    name = row.get("testName", "").partition("(")[0]
+    message = row.findtext(".//{*}ErrorInfo/{*}Message") or ""
+    stack = row.findtext(".//{*}ErrorInfo/{*}StackTrace") or ""
+    error = re.match(r"\s*([\w.]+Exception|Assert\.\w+\(\))(?=\s|:|$)", message)
+    line = re.search(r"[/\\]([\w.]+Tests\.cs):line (\d+)", stack)
+    return {"test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
+            "error": error[1] if error else "unknown",
+            "location": f"{line[1]}:{line[2]}" if line else "unknown"}
+
+
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
-    rows = [row for path in folder.glob("*.trx")
-            for row in ElementTree.parse(path).findall(".//{*}UnitTestResult")]
+    rows = []
+    browser_errors = set()
+    for path in folder.glob("*.trx"):
+        test_run = ElementTree.parse(path)
+        rows.extend(test_run.findall(".//{*}UnitTestResult"))
+        output = test_run.findtext(".//{*}ResultSummary/{*}Output/{*}StdOut") or ""
+        browser_errors.update(re.findall(
+            r"^browser-check=((?:issuer|iam|file|desk)/(?:document|script|fetch)/(?:ERR_[A-Z0-9_]{1,60}|[45][0-9]{2}))$",
+            output, re.MULTILINE))
     tests = [r.get("testName", "") for r in rows if r.get("outcome") == "Passed"]
     missing = [key for key in required if not any(key in name.partition("(")[0].split(".") for name in tests)]
     skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
+            "browserErrors": sorted(browser_errors) if len(tests) != len(rows) else [],
+            "failures": [failure_location(r) for r in rows if r.get("outcome") == "Failed"],
             "skipped": skipped, "missing": missing,
             "skipReason": "TRX NotExecuted" if skipped else ""}
 
@@ -73,11 +96,36 @@ def check_docs(source: str, base: str = "") -> None:
             raise InventoryError("文档链接无效 " + entry)
 
 
+def storage_tool(folder: Path) -> str:
+    archive = folder / "weed.tar.gz"
+    binary = folder / "weed"
+    url = "https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_amd64.tar.gz"
+    subprocess.run(["curl", "--proto", "=https", "-fsSL", "--max-time", "180", "--retry", "2",
+                    "-o", str(archive), url], check=True)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != "6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab":
+        raise InventoryError("SeaweedFS 4.59 摘要不符")
+    with binary.open("xb") as output:
+        subprocess.run(["tar", "-xOzf", str(archive), "weed"], stdout=output, check=True)
+    binary.chmod(0o700)
+    return str(binary)
+
+
 def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     def execute(name: str, cwd: Path, args: list[str], **env: str) -> None:
         report["stage"] = name
-        result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Only this credential-free verification job emits build diagnostics.
+        with TemporaryDirectory() as temp:
+            log = Path(temp) / "build.log"
+            with log.open("wb") as stream:
+                result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
+                                        stdout=stream, stderr=subprocess.STDOUT)
+            if result.returncode and name not in {"dotnet", "storage"}:
+                lines = log.read_text(errors="replace").splitlines()
+                patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
+                errors = [line for line in lines if re.search(patterns, line)]
+                for line in errors[:15]:
+                    if not re.search("password|secret|token|bearer|connectionstring|credential|://", line, re.I):
+                        print("check: " + line[:220], file=sys.stderr)
         report["executed"].append({"name": name, "exit": result.returncode})
         if result.returncode:
             raise InventoryError(f"{name} 验证失败")
@@ -104,6 +152,8 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         execute("worker-thumbnail", ROOT, [sys.executable, "deploy/tests/worker_linux.py"])
         # The opt-in renderer and capacity fixtures have independent dependency gates.
         selection = "FullyQualifiedName!~CapacityTests&FullyQualifiedName!~Isolated_renderer"
+        selection += "&NexusSuite!=IsolatedAI"
+        report["separateSuites"] = {"IsolatedAI": "AI 浏览器与 Node 文件适配器由独立联调环境验证"}
         required = ["ArchitectureTests", "WorkerTests", "NacosStartupTests"]
         if "browser" in checks:
             required += ["DeliveryTests", "FileSsoTests", "FileTransferTests"]
@@ -122,8 +172,16 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     if checks.intersection({"storage", "capacity", "monitoring"}):
         execute("fixture-build", BACKEND, ["dotnet", "build", "Nexus.slnx", "--no-restore"])
     if "storage" in checks:
-        execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"])
-        if not verify_results(BACKEND / FILE / "obj/s3-results", ["ResumableTests", "VersionTests"])["ok"]:
+        report["stage"] = "storage-tool"
+        with TemporaryDirectory() as folder_name:
+            tool = storage_tool(Path(folder_name)) if os.getenv("GITHUB_ACTIONS") == "true" else os.getenv("WEED_BIN", "weed")
+            try:
+                execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"], WEED_BIN=tool,
+                        DOTNET_PROCESSOR_COUNT="2")
+            finally:
+                report["storage"] = verify_results(BACKEND / FILE / "obj/s3-results", [
+                    "ResumableTests", "VersionTests", "Request_replay_finds_the_same_session_and_its_independent_completed_result"])
+        if not report["storage"]["ok"]:
             raise InventoryError("存储专项缺少成功证据")
     if "preview" in checks:
         if not all(os.getenv(key) for key in ("NEXUS_FILE_KK", "NEXUS_FILE_SAMPLES", "NEXUS_FILE_PORT")):
@@ -139,28 +197,54 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         execute("monitoring", BACKEND / "observability", [sys.executable, "-m", "unittest", "discover"])
 
 
+def staging_merge(event: str, payload: dict[str, Any], source: str, pulls: list[dict[str, Any]]) -> bool:
+    if event != "push" or payload.get("ref") != "refs/heads/staging":
+        return False
+    if any(payload.get(flag) is not False for flag in ("created", "deleted", "forced")):
+        return False
+    if not re.fullmatch("[0-9a-f]{40}", source) or source != payload.get("after"):
+        raise InventoryError("检出版本与 staging 分支推送不一致")
+    repo = payload["repository"]["full_name"]
+    return any(pr.get("state") == "closed" and pr.get("merged_at") and pr.get("merge_commit_sha") == source
+               and pr["base"]["ref"] == "staging" and pr["base"]["repo"]["full_name"] == repo for pr in pulls)
+
+
+def checks_for(selected: set[str], staging: bool) -> set[str]:
+    checks = selected.copy()
+    if checks - {"docs"}:
+        checks.add("deploy")
+        if staging:
+            checks.update(["browser", "dotnet", *SITES])
+    return checks
+
+
 def main() -> int:
     report: dict[str, Any] = {"source": git(ROOT, "rev-parse", "HEAD").strip(),
                              "executed": [], "ok": False, "stage": "budget"}
     try:
-        budget(os.environ.get("CI_MINUTES", ""))
+        budget(os.environ.get("CI_MINUTES", ""), os.getenv("PUBLIC_STANDARD_RUNNER") == "true")
         report["stage"] = "inventory"
         projects = impact_projects(ROOT)
         event = os.environ["GITHUB_EVENT_NAME"]
+        merged = False
         if event in ("push", "pull_request"):
-            plan = analyze(ROOT, projects, "pr" if event == "pull_request" else "push",
-                           os.environ["BASE_SHA"])
+            payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+            if event == "push" and payload.get("ref") == "refs/heads/staging":
+                pulls = json.loads(Path(os.environ["STAGING_PULLS"]).read_text())
+                merged = staging_merge(event, payload, report["source"], pulls)
+                report["stagingMerge"] = merged
+            plan = analyze(ROOT, projects, "pr" if event == "pull_request" else "push", os.environ["BASE_SHA"])
             if plan["baselines"] and not plan["full"]:
                 report["base"] = plan["baselines"][0]
-            checks = set(plan["verify"])
-            if checks - {"docs"}:
-                checks.add("deploy")
-                if event == "push" and os.environ["GITHUB_REF"] == "refs/heads/main":
-                    checks.update(["browser", "dotnet", *SITES])
+            staging_pr = event == "pull_request" and payload["pull_request"]["base"]["ref"] == "staging"
+            checks = checks_for(set(plan["verify"]), staging_pr or merged)
         else:
             checks = ALL_CHECKS
         report["expected"] = sorted(checks)
         run_checks(checks, report)
+        if merged and checks - {"docs"}:
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+                output.write("deliver=true\n")
         report["ok"] = True
         report["stage"] = "verified"
     except InventoryError as error:

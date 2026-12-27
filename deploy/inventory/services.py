@@ -32,7 +32,7 @@ SERVICES = {
     "nginx": Service("edge", "配置校验及三站 HTTPS 回源", ("certbot",), "loopback"),
 }
 
-COMMON = ["ca-certificates", "curl", "gnupg", "docker-engine", "compose-v2", "restic",
+COMMON = ["ca-certificates", "curl", "gnupg", "docker-engine", "compose-v2",
           "host-collector", "systemd-timers", "firewall", "time-sync", "logrotate"]
 
 
@@ -45,7 +45,7 @@ class Node(TypedDict):
 
 NODES: dict[str, Node] = {
     "A": {"cpu": 4, "memoryGB": 8, "roles": ["infrastructure", "observability"],
-          "software": COMMON + ["postgresql-client-16", "signoz-assets"]},
+          "software": COMMON + ["signoz-assets"]},
     "B": {"cpu": 2, "memoryGB": 4, "roles": ["edge", "application"],
           "software": COMMON + ["certbot"]},
 }

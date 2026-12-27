@@ -1,5 +1,7 @@
 """Read-only host checks and pinned SSH transport."""
 import base64
+from contextlib import contextmanager
+from typing import Iterator
 import hashlib
 import ipaddress
 import re
@@ -7,7 +9,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from pack import RUNTIME_INDEX
 from projects import InventoryError
@@ -37,7 +39,7 @@ if [ "$(id -u)" = 0 ] || sudo -n -l /usr/bin/apt-get >/dev/null 2>&1; then echo 
 disk=/
 for dir in /opt /opt/nexus /opt/nexus/data; do if [ -d "$dir" ]; then disk=$dir; fi; done
 df -Pm "$disk" | awk 'END {print "freeMB=" $4}'
-for dir in / /opt /var /var/lib /var/lib/docker /var/lib/containerd /opt/nexus /opt/nexus/backups /opt/nexus/data; do
+for dir in / /opt /var /var/lib /var/lib/docker /var/lib/containerd /opt/nexus /opt/nexus/data; do
   if [ -d "$dir" ]; then df -Pm "$dir" | awk -v d="$dir" 'END {print "mount=" d " " $6 " " $4}'; fi
 done
 if { [ ! -e /opt/nexus ] && [ ! -L /opt/nexus ]; } || { [ -d /opt/nexus ] && [ ! -L /opt/nexus ] && [ -r /opt/nexus ] &&
@@ -202,7 +204,8 @@ def inspect_host(target: dict[str, Any], peer: str) -> dict[str, Any]:
     return parse_probe(result.stdout)
 
 
-def pinned_ssh(target: dict[str, Any], peer: str, script: str, timeout: int) -> subprocess.CompletedProcess[str]:
+@contextmanager
+def pinned_command(target: dict[str, Any], peer: str) -> Iterator[list[str]]:
     key = validate_target(target, peer)
     host, port, user = target["address"], target["port"], target["user"]
     local = target["private"]
@@ -224,12 +227,27 @@ def pinned_ssh(target: dict[str, Any], peer: str, script: str, timeout: int) -> 
         alias = host if port == 22 else f"[{host}]:{port}"
         known.write(f"{alias} ssh-ed25519 {parts[2]}\n".encode())
         known.flush()
-        return subprocess.run([
+        command = [
             "ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oIdentitiesOnly=yes",
             "-oIdentityAgent=none", "-oStrictHostKeyChecking=yes", "-oGlobalKnownHostsFile=/dev/null",
             "-oUserKnownHostsFile=" + known.name, "-oUpdateHostKeys=no", "-oClearAllForwardings=yes",
             "-oConnectTimeout=8", "-p", str(port), "-i", str(key), user + "@" + host,
-            "sh", "-s", "--", peer, local], input=script, text=True, capture_output=True, timeout=timeout)
+        ]
+        yield command
+
+
+def pinned_ssh(target: dict[str, Any], peer: str, script: str, timeout: int, *,
+               operation: str = "", upload: Optional[Path] = None) -> subprocess.CompletedProcess[str]:
+    if operation not in ("", "status", "versions", "id"):
+        raise InventoryError("未登记的操作")
+    with pinned_command(target, peer) as command:
+        if upload is not None:
+            with upload.open("rb") as stream:
+                return subprocess.run(command + ["sudo -nk sh -ec 'umask 077; cd /opt/nexus/releases; "
+                    "flock -n .receive-lock sh -ec \"cat > candidate.part && mv candidate.part candidate.tar.gz\"'"],
+                    stdin=stream, text=True, capture_output=True, timeout=timeout)
+        command.extend([operation] if operation else ["sh", "-s", "--", peer, target["private"]])
+        return subprocess.run(command, input=script, text=True, capture_output=True, timeout=timeout)
 
 
 def host_report(node: str, target: dict[str, Any], peer: str, plan: dict[str, Any]) -> dict[str, Any]:
@@ -260,7 +278,7 @@ def preflight(targets: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     return {"ok": all(not result["blocked"] for result in reports.values()), "nodes": reports}
 
 
-def access_table(path: Path) -> dict[str, Any]:
+def access_table(path: Path, base: Path = Path.cwd()) -> dict[str, Any]:
     if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
         raise InventoryError("接入表必须为本机私有普通文件")
     rows = [line.split("|")[1:-1] for line in path.read_text(encoding="utf-8").splitlines()
@@ -280,7 +298,7 @@ def access_table(path: Path) -> dict[str, Any]:
             raise InventoryError(f"{node} 主机指纹无效")
         key = Path(field("密钥文件路径", index)).expanduser()
         if not key.is_absolute():
-            key = Path.cwd() / key
+            key = base / key
         port = int(field("SSH 端口", index))
         user = field("SSH 登录用户名", index)
         targets[node] = dict(address=str(ipaddress.IPv4Address(field("公网 IPv4", index))),

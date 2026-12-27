@@ -1,0 +1,10 @@
+{
+  "postgres": "mirror.ccs.tencentyun.com/library/postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93",
+  "redis": "mirror.ccs.tencentyun.com/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+  "nacos-server": "mirror.ccs.tencentyun.com/nacos/nacos-server@sha256:1c191c30c8cd5ff2a72bf576555dbaa57a616378c55168651a74aefadedf7708",
+  "clickhouse-server": "mirror.ccs.tencentyun.com/clickhouse/clickhouse-server@sha256:4536143e22dc9bddb217c7e610f6b7ed5e6efd8fefdbc61acdeadb5d8022213a",
+  "signoz": "mirror.ccs.tencentyun.com/signoz/signoz@sha256:3eac4573b40a03950e68183a277a759a69f1c07395e3c01f8b0c56ee76b7b23f",
+  "signoz-otel-collector": "mirror.ccs.tencentyun.com/signoz/signoz-otel-collector@sha256:f9bf94d566055d06581f3befbf361cc26d670f31ad00cb31fda2ec380210c5ec",
+  "haproxy": "mirror.ccs.tencentyun.com/library/haproxy@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62",
+  "nginx": "mirror.ccs.tencentyun.com/library/nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
+}

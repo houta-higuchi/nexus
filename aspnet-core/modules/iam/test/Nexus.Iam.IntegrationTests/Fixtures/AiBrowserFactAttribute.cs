@@ -1,8 +1,10 @@
 using Xunit;
+using Xunit.Sdk;
 
 namespace Nexus.Iam.IntegrationTests.Fixtures;
 
-public sealed class AiBrowserFactAttribute : FactAttribute
+[TraitDiscoverer("Nexus.Iam.IntegrationTests.Fixtures.IsolatedAiDiscoverer", "Nexus.Iam.IntegrationTests")]
+public sealed class AiBrowserFactAttribute : FactAttribute, ITraitAttribute
 {
     public AiBrowserFactAttribute()
     {
