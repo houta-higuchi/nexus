@@ -116,15 +116,29 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         return key;
     }
 
+    private Func<Guid, string, Task<object>>? configureScope;
+    private string[] scopeEntries = [];
+    private TimeProvider? scopeClock;
+
+    public Task StartScopeAsync(string[] entries, Func<Guid, string, Task<object>> configure, TimeProvider? clock = null)
+    {
+        if (module is not ("Attachment" or "Statistics")) throw new InvalidOperationException();
+        configureScope = configure;
+        scopeEntries = entries;
+        scopeClock = clock;
+        return StartAsync();
+    }
+
     public async Task StartAsync(params string[] features)
     {
         var release = Credential("publish");
         var precheck = Credential("gateway");
-        var executor = Credential("service");
+        var executor = configureScope == null ? Credential("service") : null;
         var files = module == "FileQa";
-        if (files) PrepareFileGateway();
+        var includeFile = files || configureScope != null;
+        if (includeFile) PrepareFileGateway();
         if (waiting) site.Settings["Authorization:FileQa:Verification:Origin"] = $"https://localhost:{verificationPort}/";
-        await site.StartAsync(includeApi: true, seedReader: false, includeFile: files);
+        await site.StartAsync(includeApi: true, seedReader: false, includeFile: includeFile);
         admin = await site.NewContextAsync();
         await AuthenticateAsync(admin, "admin", site.Settings["AdminPassword"]!);
         await AdminAsync("applications", "POST", new { code = application, name = application, home, enabled = true });
@@ -138,10 +152,13 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         using var publisher = new HttpClient(BrowserFixture.LocalHandler()) { BaseAddress = new Uri(authority) };
         publisher.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", release);
         var history = application == "Assistant" && module == "History";
-        var manifestPath = files ? Path.Combine(AppContext.BaseDirectory, "TestData", "file-qa.json") : history
+        var manifestPath = configureScope != null
+            ? Path.Combine(AppContext.BaseDirectory, "TestData", module.ToLowerInvariant() + ".json")
+            : files ? Path.Combine(AppContext.BaseDirectory, "TestData", "file-qa.json") : history
             ? Path.Combine(AppContext.BaseDirectory, "TestData", "assistant-history.json")
             : Path.Combine(root, "docs", "ai", "assistant", application + ".json");
         var manifest = JsonSerializer.Deserialize<JsonElement>(await System.IO.File.ReadAllTextAsync(manifestPath));
+        if (configureScope != null) manifest = Enabled(manifest, "0", scopeEntries);
         if (files) manifest = Enabled(manifest, "0", ["FileQa.Read", "FileQa.Redeem", "FileQa.Issue", .. AnswerEntries, .. waiting ? new[] { "FileQa.VerifyTask" } : Array.Empty<string>()]);
         var catalog = $"applications/{application}/modules/{module}/manifest";
         (await publisher.PutAsJsonAsync("authorization/v1/" + catalog, manifest)).EnsureSuccessStatusCode();
@@ -149,7 +166,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         Assert.True(JsonElement.DeepEquals(manifest, active.GetProperty("manifest")));
         Assert.Empty(active.GetProperty("overrides").EnumerateObject());
         var revision = active.GetProperty("revision").GetString()!;
-        var permissions = files ? new[] { "IAM.Access", "File.Access", "Assistant.Access" }
+        var permissions = includeFile ? new[] { "IAM.Access", "File.Access", "Assistant.Access" }
             : new[] { "IAM.Access", application + ".Access" };
         await AdminAsync("roles", "POST", new { name = "Member", permissions });
         if (application == "AiAdmin")
@@ -181,7 +198,7 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
             await AdminAsync("users/" + id + "/roles", "PUT", new { roles = new[] { assigned } });
         }
         string? database = null;
-        if (history || files)
+        if (history || includeFile)
         {
             await gateway.StartPostgreSqlAsync();
             var db = new NpgsqlConnectionStringBuilder(gateway.Settings["ConnectionStrings:Default"]);
@@ -192,12 +209,25 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
         }
         var launch = files ? await PrepareLaunchAsync(role.GetProperty("id").GetGuid(), database!) : null;
         if (files) revision = AssistantRevision;
-        service = await StartServiceAsync(assistantSettings = new
+        if (configureScope != null)
+        {
+            Assert.Equal("r1", revision);
+            await PublishAsync("Batch", "0", null);
+            await PublishAsync("FileCutover", "r1", null);
+            fileEnvironment = new TestEnvironment();
+            await fileEnvironment.StartPostgreSqlAsync();
+            var file = fileEnvironment.Settings;
+            file["File:Authorization:Authority"] = authority;
+            file["File:Authorization:Revision"] = ScopeFileRevision;
+            file["File:Authorization:Service"] = site.Settings["File:Authorization:Service"];
+            service = await StartServiceAsync(await configureScope(role.GetProperty("id").GetGuid(), database!));
+        }
+        else service = await StartServiceAsync(assistantSettings = new
         {
             application, module, database, issuer = site.Settings["Issuer"], authority, credential = executor, revision, launch
         });
         if (waiting) Assert.Equal(site.Settings["Authorization:FileQa:Verification:Origin"], service);
-        if (files) await StartFileAsync();
+        if (includeFile) await StartFileAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Site"] = application, ["Issuer"] = site.Settings["Issuer"],
@@ -234,7 +264,8 @@ internal sealed partial class AiBrowserFixture : IAsyncDisposable, IForwarderHtt
             request.CertificateExtensions.Add(names.Build());
             var now = DateTimeOffset.UtcNow;
             using var certificate = request.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(1));
-            var start = new ProcessStartInfo("node", "services/ai-api/test/iam-host.mjs")
+            var script = configureScope == null ? "iam" : module.ToLowerInvariant();
+            var start = new ProcessStartInfo("node", $"services/ai-api/test/{script}-host.mjs")
             {
                 WorkingDirectory = Path.Combine(root, "nodejs"),
                 RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
