@@ -132,6 +132,28 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "guide.md"):
                 check_docs(commit(), base)
 
+    def test_migrated_links_require_the_original_record_and_live_targets(self):
+        from ci import migrated_link
+        from unittest.mock import patch
+
+        record = "docs/platform/cicd/changes/0030-domain-spec.md"
+        spec = ".scratch/platform-domain/spec.md"
+        issue = ".scratch/platform-cicd/issues/25-domain.md"
+        tasks = "docs/platform/cicd/tasks.md"
+        current = {tasks, "docs/platform/cicd/domain-spec.md"}
+        with TemporaryDirectory() as directory, patch("ci.ROOT", Path(directory)):
+            index = Path(directory) / tasks
+            index.parent.mkdir(parents=True)
+            index.write_text("[#279](https://github.com/houta-higuchi/nexus/issues/279)")
+            self.assertTrue(migrated_link(record, spec, current))
+            self.assertTrue(migrated_link(record, issue, current))
+            self.assertFalse(migrated_link(record, spec, {tasks}))
+            self.assertFalse(migrated_link(record, issue, set()))
+            self.assertFalse(migrated_link(record, issue.replace("25", "24"), current))
+            self.assertFalse(migrated_link("docs/platform/cicd/changes/new.md", spec, current))
+            index.write_text("[#280](https://github.com/houta-higuchi/nexus/issues/280)")
+            self.assertFalse(migrated_link(record, issue, current))
+
     def test_similarly_named_classes_do_not_count_as_mandatory(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

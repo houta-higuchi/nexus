@@ -59,6 +59,40 @@ def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
             "skipReason": "TRX NotExecuted" if skipped else ""}
 
 
+# Only these historical records refer to the pre-GitHub paths. Keep the
+# original Markdown and verify the replacement in the checked-out revision.
+PLATFORM = "docs/platform/cicd"
+HISTORICAL_SPECS = {
+    "docs/file/upload/changes/0021-cos-spec.md": "file-cos",
+    f"{PLATFORM}/changes/0004-spec.md": "platform-cicd",
+    f"{PLATFORM}/changes/0005-repository-bootstrap.md": "platform-cicd",
+    f"{PLATFORM}/changes/0030-domain-spec.md": "platform-domain",
+}
+SPEC_PATHS = {
+    "file-cos": "docs/file/upload/cos-spec.md",
+    "platform-cicd": f"{PLATFORM}/spec.md",
+    "platform-domain": f"{PLATFORM}/domain-spec.md",
+}
+DOMAIN_ISSUES = {"25-domain.md": 279, "26-public.md": 280}
+
+
+def migrated_link(entry: str, target: str, current: set[str]) -> bool:
+    feature = HISTORICAL_SPECS.get(entry)
+    if feature and target == f".scratch/{feature}/spec.md":
+        return SPEC_PATHS[feature] in current
+    if entry != f"{PLATFORM}/changes/0030-domain-spec.md":
+        return False
+    prefix = ".scratch/platform-cicd/issues/"
+    if not target.startswith(prefix):
+        return False
+    issue = DOMAIN_ISSUES.get(target[len(prefix):])
+    tasks = f"{PLATFORM}/tasks.md"
+    if not issue or tasks not in current:
+        return False
+    url = f"https://github.com/houta-higuchi/nexus/issues/{issue}"
+    return f"]({url})" in (ROOT / tasks).read_text(encoding="utf-8")
+
+
 def check_docs(source: str, base: str = "") -> None:
     def tree(revision: str) -> set[str]:
         return set(git(ROOT, "ls-tree", "-rt", "--name-only", "-z", revision).split("\0"))
@@ -84,6 +118,8 @@ def check_docs(source: str, base: str = "") -> None:
             target = posixpath.normpath(posixpath.join(posixpath.dirname(entry), href))
             if target == "." or target in current or (entry not in changed and target not in previous):
                 continue
+            if migrated_link(entry, target, current):
+                continue
             # Immutable change records may link to files moved after that record was written.
             if len(parts) >= 2 and parts[-2] == "changes" and not target.startswith("../"):
                 revision = git(ROOT, "log", "-1", "--format=%H", source, "--", entry).strip()
@@ -93,7 +129,7 @@ def check_docs(source: str, base: str = "") -> None:
                         continue
                     except subprocess.CalledProcessError:
                         pass
-            raise InventoryError("文档链接无效 " + entry)
+            raise InventoryError(f"文档链接无效 {entry} -> {target}")
 
 
 def storage_tool(folder: Path) -> str:
