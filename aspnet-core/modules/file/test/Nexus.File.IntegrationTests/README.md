@@ -99,7 +99,7 @@ NEXUS_BROWSER=1 dotnet test "$iam" --no-build -m:1 --filter FullyQualifiedName~F
 
 [工单 20](../../../../../docs/file/organization/changes/0011-capacity.md) 的[用例](Capacity/CapacityTests.cs)默认跳过。每次通过[脚本](Capacity/run.py)启动临时的 PostgreSQL 16 集群、回环 Kestrel、独立 Worker 子进程和本机磁盘目录。按顺序完成历史与日增造数、实传、进程中断及重算接管。三项共享本次数据库和存储，均通过才算通过。脚本需要非 root 用户、Python 3.9+、.NET 10 及本机 PostgreSQL 16 的 initdb、pg_ctl 和 psql。先验证 PGBIN 指向同一套程序。不要向常规测试进程导出脚本内部的 NEXUS_FILE_CAPACITY、连接和目录参数。
 
-从 aspnet-core 目录执行，PGBIN 使用本机安装目录。全量需要长时间独占临时空间，至少留 40 GiB，测试期间保留 10 GiB 余量。先运行校准以检查环境和预估资源。
+从 aspnet-core 目录执行，PGBIN 使用本机安装目录。CI 模式要求临时目录启动前至少有 4 GiB 可用空间，运行中在测试存储卷剩余空间不超过 1 GiB 时停止。手动校准和全量模式运行中保留超过 10 GiB 余量，独占全量测试启动前至少留 40 GiB。先运行校准以检查环境和预估资源。
 
 ```sh
 export DOTNET_PROCESSOR_COUNT=4

@@ -25,12 +25,15 @@ public sealed class CapacityTests : FileApiTestBase
     }
 
     private readonly int _count;
+    private readonly int _minimumFreeGiB;
     private readonly string _disk;
 
     public CapacityTests()
     {
         _disk = Environment.GetEnvironmentVariable("NEXUS_FILE_DISK")!;
-        _count = Environment.GetEnvironmentVariable("NEXUS_FILE_CAPACITY") switch
+        var mode = Environment.GetEnvironmentVariable("NEXUS_FILE_CAPACITY");
+        _minimumFreeGiB = mode == "ci" ? 1 : 10;
+        _count = mode switch
         {
             "ci" => 10_000,
             "full" => 10_000_000,
@@ -118,7 +121,7 @@ public sealed class CapacityTests : FileApiTestBase
 
     private async Task SnapshotAsync(string stage)
     {
-        var free = new DriveInfo(_root.FullName).AvailableFreeSpace;
+        var free = new DriveInfo(_disk).AvailableFreeSpace;
         Log($"{stage} free={free} " + await ScalarAsync("""
             SELECT json_build_object('db',pg_database_size(current_database()),
               'wal',(SELECT wal_bytes FROM pg_stat_wal),
@@ -126,7 +129,8 @@ public sealed class CapacityTests : FileApiTestBase
               'relations',(SELECT json_object_agg(relname, pg_total_relation_size(relid))
                 FROM pg_stat_user_tables WHERE pg_total_relation_size(relid)>1000000))::text
             """));
-        Assert.True(free > 10L << 30, "低于 10 GiB 空间余量，停止测试");
+        Assert.True(free > (_minimumFreeGiB * 1024L * 1024 * 1024),
+            $"剩余空间不超过 {_minimumFreeGiB} GiB，停止测试");
     }
 
     private async Task SeedAsync(Guid folder, Guid tag)

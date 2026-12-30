@@ -21,8 +21,9 @@ def interrupt(signum, frame):
 def main(command):
     if command not in (["ci"], ["pilot"], ["full"]):
         sys.exit("usage: run.py ci|pilot|full")
-    if command == ["full"] and shutil.disk_usage(ROOT).free < 40 * 1024**3:
-        sys.exit("Need at least 40 GiB free in temporary directory")
+    minimum_gib = {"ci": 4, "full": 40}.get(command[0])
+    if minimum_gib is not None and shutil.disk_usage(ROOT).free < minimum_gib * 1024**3:
+        sys.exit(f"Need at least {minimum_gib} GiB free in temporary directory")
     os.umask(0o077)
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
