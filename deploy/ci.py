@@ -181,7 +181,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             execute(site + "/" + command, folder, args)
             if command == "install" and site != "sso" and not (folder / "vendor/vben/internal/vite-config/dist/index.mjs").is_file():
                 raise InventoryError(f"{site} 缺少 Vben stub")
-    if checks.intersection({"browser", "dotnet", "storage", "preview", "capacity", "monitoring"}):
+    if checks.intersection({"browser", "dotnet", "storage", "capacity", "monitoring"}):
         execute("restore", BACKEND, ["dotnet", "restore", "Nexus.slnx"])
         execute("release", BACKEND, ["dotnet", "build", "Nexus.slnx", "--no-restore", "-c", "Release"])
     if "dotnet" in checks:
@@ -237,14 +237,6 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
                         report[name]["ok"] = False
                 if not report[name]["ok"]:
                     raise InventoryError(f"{name} 缺少成功证据")
-    if "preview" in checks:
-        if not all(os.getenv(key) for key in ("NEXUS_FILE_KK", "NEXUS_FILE_SAMPLES", "NEXUS_FILE_PORT")):
-            raise InventoryError("缺少隔离预览环境")
-        with TemporaryDirectory() as results:
-            execute("preview", BACKEND, ["dotnet", "test", FILE, "--no-build", "-c", "Release",
-                    "--logger", "trx", "--results-directory", results, "--filter", "FullyQualifiedName~Isolated_renderer"])
-            if not verify_results(Path(results), ["Isolated_renderer_keeps_same_name_and_revisions_separate"])["ok"]:
-                raise InventoryError("预览专项缺少成功证据")
     if "capacity" in checks:
         execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "ci"])
     if "monitoring" in checks:

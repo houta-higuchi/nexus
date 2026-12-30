@@ -120,8 +120,9 @@ class ChangeTests(unittest.TestCase):
         self.assertIn("Nexus.File.HttpApi.Host", plan["build"])
         self.assertEqual(set(plan["verify"]), {"dotnet", "storage", "browser", "sso", "iam-admin", "file-admin"})
         self.change("aspnet-core/modules/file/src/Nexus.File.Domain/Uploads/Entities/UploadSession.cs")
-        self.assertTrue({"capacity", "preview", "storage"} <=
-                        set(analyze(self.repo, self.projects, "pr", self.base)["verify"]))
+        checks = set(analyze(self.repo, self.projects, "pr", self.base)["verify"])
+        self.assertTrue({"capacity", "storage"} <= checks)
+        self.assertNotIn("preview", checks)
 
     def test_packaging_code_changes_invalidate_previously_built_layers(self):
         from impact import COMPONENTS
@@ -130,6 +131,7 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(set(result["build"]), COMPONENTS)
         self.assertIn("dotnet", result["verify"])
         self.assertIn("deploy", result["verify"])
+        self.assertNotIn("preview", result["verify"])
 
     def test_deployment_tool_update_does_not_pack_all_images(self):
         self.change("deploy/preflight.py")

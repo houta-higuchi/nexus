@@ -36,7 +36,7 @@ GitHub 环境 `staging` 仅允许同名分支。环境密钥 `NEXUS_HOST`、`NEX
 1. 执行 `./deploy/nexus plan`、`./deploy/nexus check-access` 和 `./deploy/nexus preflight --access-table`，核对主机指纹、私网链路、容量、软件源、现有数据及端口。未知数据或版本冲突时停止。
 2. 依次执行 `./deploy/nexus base-packages --prepare`、`./deploy/nexus base-packages --apply`。按[私有首发步骤](../../../deploy/README.md#在独立工作树进行私有首发)准备身份、镜像、双库与 Redis、Nacos、监测和站点入口。A 先于 B 就绪。
 3. 按相同说明从已验证的提交执行 `build-private`、`send-private` 和 `cloud launch`。仅空库初始化时依次执行 IAM 和 File 迁移。复核种子、签名包、站点、两个网关、两个 API、认证中心与 Worker。按[发布入口说明](../../../deploy/README.md#staging-部署与排障)配置受限发布通道。
-4. 交付后沿用已安装的服务配置。新增迁移会阻止自动切换。需另行评审数据变更、恢复条件与执行窗口，不能把首次初始化命令用于升级。
+4. 已初始化的双库按[迁移保护](backup-recovery.md)执行升级。现有接收程序先按[升级说明](../../../deploy/README.md#双模式发布检查)更新。发布时 B 在 IAM 网关凭据和 API 校验摘要同时缺失时生成一对并写入受保护的配置。已有配对复用，单项缺失或不匹配时停止。
 
 ## 已有私有三站升级到正式域名前
 

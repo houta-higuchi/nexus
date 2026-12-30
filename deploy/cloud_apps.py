@@ -164,6 +164,11 @@ def check_runtime(path: Path, release: Path, images: dict[str, str], nginx: str)
         name = actual["Config"]["Labels"]["com.docker.compose.service"]
         require(actual["State"]["Running"] and name in identifiers)
         check_container(name, actual, release, expected[name], identifiers.pop(name), mode)
+        if name in ("iam-api", "iam-gateway"):
+            key = "IAM__GatewayCredential" if name == "iam-gateway" else "Authorization__Gateway__Sha256"
+            configured = services[name]["environment"].get(key)
+            values = [entry for entry in actual["Config"]["Env"] if entry.startswith(key + "=")]
+            require(values == ([] if configured is None else [key + "=" + configured]))
         if name in ("iam-api", "file-api"):
             addresses[name] = actual["NetworkSettings"]["Networks"][f"nexus-{path.stem}_backend"]["IPAddress"]
             require(bool(addresses[name]))
@@ -224,21 +229,26 @@ def application(name: str, release: Path, images: dict[str, str]) -> dict[str, A
     return service
 
 
-def migrate(app: str, image: str) -> None:
+def migrate(app: str, image: str, *, upgrade: bool = False) -> None:
+    require(app in ("iam", "file"))
     values = {"SSL_CERT_FILE": "/run/data.crt", "DOTNET_PROCESSOR_COUNT": "2"}
-    if app == "iam":
+    if app == "iam" and upgrade:
+        values["ConnectionStrings__Default"] = connection("iam", "migrate")
+    elif app == "iam":
         values.update(ConnectionStrings__Default=connection("iam", "migrate"),
                       AdminPassword="Ax!" + password("admin-first"), IAM__Home=webroot("iam"), File__Home=webroot("file"),
                       IAM__Secret=password("iam-client"), File__Secret=password("file-client"))
     else:
         values["ConnectionStrings__File"] = connection("file", "migrate")
     import tempfile
-    with tempfile.NamedTemporaryFile(dir=SECRETS) as env:
+    # The staging socket has a private writable tmp directory and read-only secrets.
+    with tempfile.NamedTemporaryFile(dir=None if upgrade else SECRETS) as env:
         env.write("".join(f"{k}={v}\n" for k, v in values.items()).encode())
         env.flush()
-        run("docker", "run", "--rm", "--network", NETWORK, "--add-host", "postgres.nexus.internal:" + gateway(),
-            "--env-file", env.name, "-v", f"{CERTS}/data.crt:/run/data.crt:ro", image,
-            *(["file"] if app == "file" else []))
+        args = ["file"] if app == "file" else ["iam-schema"] if upgrade else []
+        run("docker", "run", "--rm", "--pull=never", "--network", NETWORK,
+            "--add-host", "postgres.nexus.internal:" + gateway(),
+            "--env-file", env.name, "-v", f"{CERTS}/data.crt:/run/data.crt:ro", image, *args)
 
 
 def needs_migration(history: list[str], expected: list[str], seeded: bool) -> bool:
@@ -249,28 +259,33 @@ def needs_migration(history: list[str], expected: list[str], seeded: bool) -> bo
     return False
 
 
-def pending(request: dict[str, Any], app: str) -> bool:
+def query(request: dict[str, Any], app: str, sql: str) -> list[str]:
     require(app in ("iam", "file"))
-    def query(sql: str) -> list[str]:
-        cmd = ("export PGPASSWORD=$(cat /auth); exec psql -XqAt -v ON_ERROR_STOP=1 "
-               "'host=postgres.nexus.internal sslmode=verify-full sslrootcert=/ca connect_timeout=8 "
-               f"user={app}_migrate dbname=nexus_{app}'")
-        return run("docker", "run", "--rm", "-i", "--pull=never", "--network", NETWORK, "--add-host",
-                   "postgres.nexus.internal:" + gateway(), "--entrypoint", "sh",
-                   "-v", f"{SECRETS}/data-ca.crt:/ca:ro", "-v", f"{SECRETS}/{app}_migrate:/auth:ro",
-                   request["images"]["postgres"], "-ec", cmd, data=sql.encode()).decode().splitlines()
+    cmd = ("export PGPASSWORD=$(cat /auth); exec psql -XqAt -v ON_ERROR_STOP=1 "
+           "'host=postgres.nexus.internal sslmode=verify-full sslrootcert=/ca connect_timeout=8 "
+           f"user={app}_migrate dbname=nexus_{app}'")
+    return run("docker", "run", "--rm", "-i", "--pull=never", "--network", NETWORK, "--add-host",
+               "postgres.nexus.internal:" + gateway(), "--entrypoint", "sh",
+               "-v", f"{SECRETS}/data-ca.crt:/ca:ro", "-v", f"{SECRETS}/{app}_migrate:/auth:ro",
+               request["images"]["postgres"], "-ec", cmd, data=sql.encode()).decode().splitlines()
 
-    expected = request["migrations"][app]
-    require(bool(expected))
-    tables = query("SELECT tablename FROM pg_tables WHERE schemaname='public';")
+
+def migration_history(request: dict[str, Any], app: str) -> list[str]:
+    tables = query(request, app, "SELECT tablename FROM pg_tables WHERE schemaname='public';")
     if not tables:
-        return needs_migration([], expected, False)
+        return []
     require("__EFMigrationsHistory" in tables)
     seeds = ["AbpUsers", "OpenIddictApplications", "Applications"] if app == "iam" else ["StorageInstances"]
-    history = query('SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1;')
+    history = query(request, app, 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1;')
     require(bool(history))
-    present = query("SELECT " + " AND ".join(f'EXISTS (SELECT FROM public."{table}")' for table in seeds))
-    return needs_migration(history, expected, present == ["t"])
+    present = query(request, app, "SELECT " + " AND ".join(f'EXISTS (SELECT FROM public."{table}")' for table in seeds))
+    require(present == ["t"])
+    return history
+
+
+def pending(request: dict[str, Any], app: str) -> bool:
+    history = migration_history(request, app)
+    return needs_migration(history, request["migrations"][app], bool(history))
 
 
 def launch(request: dict[str, Any]) -> None:

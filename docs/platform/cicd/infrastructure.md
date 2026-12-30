@@ -20,6 +20,7 @@ File 写入依赖 PostgreSQL 会话锁，使用直连或会话级连接池，按
 | 目标 | 入口 | 注意事项 |
 | --- | --- | --- |
 | IAM | `dotnet Nexus.DbMigrator.dll`，无参数 | 注入 ConnectionStrings__Default。首次另需 AdminPassword、IAM__Home、File__Home 和两个独立 Secret。EF 迁移和种子分别提交 |
+| IAM 存量库 | `dotnet Nexus.DbMigrator.dll iam-schema` | 只注入 ConnectionStrings__Default，不执行种子写入 |
 | File | `dotnet Nexus.DbMigrator.dll file` | 注入 ConnectionStrings__File。首次创建默认磁盘实例。升级前停止 API 和 Worker 写入 |
 | 离线管理员恢复 | 独立受限流程 | recover-admin 只用于管理员身份恢复，禁止由日常部署调用 |
 

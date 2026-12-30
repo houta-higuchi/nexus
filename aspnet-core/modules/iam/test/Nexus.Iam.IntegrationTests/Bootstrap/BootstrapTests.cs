@@ -21,6 +21,24 @@ public class BootstrapTests
     }
 
     [Fact]
+    public async Task Schema_upgrade_does_not_run_initial_seed()
+    {
+        await using var environment = new TestEnvironment();
+        await environment.StartPostgreSqlAsync();
+        var settings = environment.Settings;
+        await DbBootstrap.RunAsync(settings, "iam-schema");
+        await DbBootstrap.RunAsync(settings, "iam-schema");
+
+        await Inspection.RunAsync<SeedFixture>(settings, async services =>
+        {
+            var db = await services.Contexts.GetDbContextAsync();
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.Empty(await db.Applications.ToListAsync());
+            Assert.Null(await services.Users.FindByNameAsync("admin"));
+        });
+    }
+
+    [Fact]
     public async Task Empty_environment_supports_repeatable_initialization()
     {
         await using var environment = new TestEnvironment();

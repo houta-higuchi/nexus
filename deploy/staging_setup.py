@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -92,6 +93,45 @@ print("receiver=ready")
 '''
 
 
+# B runs the pinned receiver from 283f216b. Upgrade the two changed modules only.
+UPGRADE = """
+import fcntl
+lib = Path("/usr/local/lib/nexus-staging")
+require(ROOT.joinpath(".owner").read_text() == "nexus-cloud-B")
+require(lib.is_dir() and not lib.is_symlink() and lib.stat().st_uid == 0 and lib.stat().st_mode & 0o777 == 0o700)
+previous = {
+    "cloud_apps.py": "a0fa186defff52fb309356a18c4ad0f9fad7741f8d44aacdb0ab6a9f18a830c4",
+    "staging.py": "ec96ee2592cc35be096105328f34ee59d46a5cf34ab5e150eccd749715bbe7f7",
+}
+with (ROOT / "state/deployment.lock").open("a") as lock, (ROOT / "releases/.receive-lock").open("a") as upload:
+    for handle in (lock, upload):
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    require(not any((ROOT / "state" / name).exists() for name in ("staging-pending", "staging-migration")))
+    require(run("systemctl", "is-active", "nexus-staging.socket").strip() == b"active")
+    changes = {}
+    for name, content in files.items():
+        path = lib / name
+        require(path.is_file() and not path.is_symlink())
+        old = path.read_bytes()
+        fixed(path, old)
+        if old != content.encode():
+            require(hashlib.sha256(old).hexdigest() == previous.get(name))
+            compile(content, name, "exec")
+            changes[name] = old
+    # Install the backward-compatible helper first. A process that has already
+    # imported the old receiver must not observe a new receiver with old helpers.
+    for name in previous:
+        if name in changes:
+            path = lib / name
+            target = path.with_suffix(".new")
+            fixed(target, files[name].encode())
+            target.replace(path)
+    for name, content in files.items():
+        fixed(lib / name, content.encode())
+print("receiver=ready")
+"""
+
+
 def actions_sources() -> list[str]:
     with urllib.request.urlopen("https://api.github.com/meta", timeout=30) as response:
         nets = [ipaddress.ip_network(value) for value in json.load(response)["actions"]]
@@ -101,25 +141,28 @@ def actions_sources() -> list[str]:
     return [str(n) for n in ipaddress.collapse_addresses(v4)]
 
 
-def install() -> None:
+def install(*, upgrade: bool = False) -> None:
     os.umask(0o077)
     targets, keys = locations()
-    private = keys / "staging-sign.pem"
-    if not private.exists() and not private.is_symlink():
-        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", private], check=True)
-    if private.is_symlink() or private.stat().st_mode & 0o077:
-        raise InventoryError("签名密钥权限无效")
     files = {name + ".py": (HERE / (name + ".py")).read_text() for name in
              ("staging_pull", "staging", "cloud_host", "cloud_data", "cloud_apps", "cloud_config", "cloud_receive")}
     files["__main__.py"] = 'import runpy\nrunpy.run_module("staging", run_name="__main__")\n'
-    values = dict(files=files, key=public_key(keys / "B-staging"), prefixes=actions_sources(),
-                  gate=(HERE / "staging_gate.py").read_text(), service=SERVICE, unit=SOCKET,
-                  images=(HERE / "inventory/cloud-images.json").read_text(),
-                  signing=subprocess.check_output(["openssl", "pkey", "-in", private, "-pubout"]).decode())
+    if upgrade:
+        values = dict(files=files)
+    else:
+        private = keys / "staging-sign.pem"
+        if not private.exists() and not private.is_symlink():
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", private], check=True)
+        if private.is_symlink() or private.stat().st_mode & 0o077:
+            raise InventoryError("签名密钥权限无效")
+        values = dict(files=files, key=public_key(keys / "B-staging"), prefixes=actions_sources(),
+                      gate=(HERE / "staging_gate.py").read_text(), service=SERVICE, unit=SOCKET,
+                      images=(HERE / "inventory/cloud-images.json").read_text(),
+                      signing=subprocess.check_output(["openssl", "pkey", "-in", private, "-pubout"]).decode())
     body = base64.b64encode(json.dumps(values).encode()).decode()
     script = ('set -eu\nsudo -nk python3 -I -S - "${SSH_CONNECTION%% *}" <<\'STAGING\'\n'
               + files["cloud_host.py"] + '\nos.umask(0o077)\n'
-              + f'globals().update(json.loads(base64.b64decode("{body}")))\n' + INSTALL + '\nSTAGING\n')
+              + f'globals().update(json.loads(base64.b64decode("{body}")))\n' + (UPGRADE if upgrade else INSTALL) + '\nSTAGING\n')
     result = pinned_ssh(targets["B"], targets["A"]["private"], script, 120)
     if result.returncode or "receiver=ready" not in result.stdout.splitlines():
         raise InventoryError("部署接收端安装失败")
@@ -127,4 +170,6 @@ def install() -> None:
 
 
 if __name__ == "__main__":
-    install()
+    if sys.argv[1:] not in ([], ["--upgrade"]):
+        sys.exit("usage: staging_setup.py [--upgrade]")
+    install(upgrade=sys.argv[1:] == ["--upgrade"])

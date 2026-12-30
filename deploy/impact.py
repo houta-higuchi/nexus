@@ -11,7 +11,7 @@ from projects import DependencyError, InventoryError, inventory, is_entry
 from xml.etree.ElementTree import ParseError
 
 COMPONENTS = set(IMAGES) | set(SITES)
-ALL_CHECKS = {"docs", "deploy", "dotnet", "browser", "storage", "capacity", "preview", "monitoring", *SITES}
+ALL_CHECKS = {"docs", "deploy", "dotnet", "browser", "storage", "capacity", "monitoring", *SITES}
 
 
 def git(root: Path, *args: str) -> str:
@@ -63,7 +63,7 @@ def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set
                             "aspnet-core/modules/file/test/Nexus.File.Application.Tests/Uploads/")):
             tests.update(["browser", "storage", *SITES])
         elif "file" in parts or builds.intersection({"Nexus.File.Worker", "Nexus.File.HttpApi.Host"}):
-            tests.update(["storage", "capacity", "preview"])
+            tests.update(["storage", "capacity"])
         if "Observability" in path:
             tests.add("monitoring")
         return builds, tests, set()

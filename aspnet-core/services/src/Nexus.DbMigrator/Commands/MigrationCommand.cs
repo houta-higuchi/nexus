@@ -85,6 +85,13 @@ internal sealed class MigrationCommand
             await JsonSerializer.SerializeAsync(stream, report, options);
             return;
         }
+        if (args is ["iam-schema"])
+        {
+            if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("Default")))
+                throw new InvalidOperationException("Required setting ConnectionStrings:Default");
+            await runner.RunSchemaAsync();
+            return;
+        }
         if (args is ["file"])
         {
             if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("File")))

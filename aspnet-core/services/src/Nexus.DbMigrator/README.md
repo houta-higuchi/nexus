@@ -14,6 +14,14 @@ dotnet run --project services/src/Nexus.DbMigrator -- file
 
 此命令要求显式提供 File 连接串，无需 IAM 数据库或种子凭据。初始迁移建立 EF 迁移历史，后续重复运行只应用未登记的迁移。API 和 Worker 启动时不迁移数据库。
 
+## IAM 存量库升级
+
+在已初始化的 IAM 库上使用以下命令。只需配置 `ConnectionStrings__Default`，只执行待应用的 EF Core 迁移，保留现有账号、客户端、密钥和授权。执行前按[迁移保护要求](../../../../docs/platform/cicd/backup-recovery.md)核对版本和停写条件。
+
+```sh
+dotnet run --project services/src/Nexus.DbMigrator -- iam-schema
+```
+
 ## IAM 首次部署
 
 [Program.cs](Program.cs) 中的 `Nexus.DbMigrator.Bootstrap.Main` 读取环境变量并启动 [MigrationCommand](Commands/MigrationCommand.cs)。默认命令通过 [MigrationRunner](../../../framework/src/Nexus.EntityFrameworkCore/Migration/MigrationRunner.cs) 先运行 [IAM 模块](../../../modules/iam/src/Nexus.Iam.EntityFrameworkCore/README.md) 的 EF Core 迁移，再在独立事务中执行 [InitialSeed](Seeding/InitialSeed.cs)。迁移和种子写入分开提交，若种子失败，应检查配置和数据库当前状态后再重试。
