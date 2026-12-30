@@ -55,18 +55,39 @@ class GateTests(unittest.TestCase):
         import subprocess
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            results = root / ci.FILE / "obj/s3-results"
-            results.mkdir(parents=True)
-            (results / "failed.trx").write_text('<TestRun><UnitTestResult outcome="Failed" '
-                                                 'testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
             report = {"executed": []}
             def command(args, **kwargs):
+                if args[0] == "bash":
+                    results = Path(kwargs["env"]["NEXUS_S3_RESULTS"])
+                    results.mkdir()
+                    (results / "failed.trx").write_text(
+                        '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
                 return subprocess.CompletedProcess(args, int(args[0] == "bash"))
             with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
                     patch.object(subprocess, "run", side_effect=command), self.assertRaises(ValueError):
                 ci.run_checks({"storage"}, report)
             self.assertEqual(report["storage"]["failures"][0]["test"], "Nexus.File.Tests.ResumableTests.Replay")
             self.assertFalse(report["storage"]["ok"])
+
+    def test_storage_requires_fresh_results_for_each_fixture(self):
+        import ci
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = {"executed": []}
+            with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+                    patch.object(ci, "verify_results", side_effect=[
+                        {"ok": True, "actual": 50}, {"ok": True, "actual": 2}, {"ok": True, "actual": 1},
+                        {"ok": True, "actual": 1}]), self.assertRaisesRegex(ValueError, "storage-cleanup"):
+                ci.run_checks({"storage"}, report)
+            calls = [call for call in run.call_args_list if call.args[0][0] == "bash"]
+            self.assertEqual(len(calls), 4)
+            self.assertEqual(len({call.kwargs["env"]["NEXUS_S3_RESULTS"] for call in calls}), 4)
+            self.assertEqual(calls[2].args[0][-2:], ["virtual", "FullyQualifiedName~StorageRollbackTests"])
+            self.assertEqual(calls[3].args[0][-1], "cleanup")
+            self.assertFalse(report["storage-cleanup"]["ok"])
 
     def test_browser_diagnostics_exclude_urls_and_unknown_lines(self):
         with TemporaryDirectory() as tmp:
@@ -351,3 +372,5 @@ query() { test "$1" = status && echo "$SERVER_STATUS"; }
         self.assertIn("NexusSuite!=IsolatedAI", command[command.index("--filter") + 1].split("&"))
         self.assertNotIn("Nexus.Iam.IntegrationTests", command[-1])
         self.assertIn("IsolatedAI", report["separateSuites"])
+        self.assertIn("NexusSuite!=IsolatedS3", command[command.index("--filter") + 1].split("&"))
+        self.assertIn("IsolatedS3", report["separateSuites"])

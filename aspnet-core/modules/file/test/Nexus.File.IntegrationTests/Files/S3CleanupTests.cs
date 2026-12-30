@@ -77,6 +77,7 @@ public sealed class S3CleanupTests : FileApiTestBase
     }
 
     [CleanupBucketFact]
+    [Trait("NexusSuite", "IsolatedS3")]
     public async Task Worker_cleans_cancelled_and_expired_sessions_across_pages_but_preserves_active_upload_and_orphanAsync()
     {
         Login("alice");
@@ -128,6 +129,7 @@ public sealed class S3CleanupTests : FileApiTestBase
     }
 
     [CleanupBucketFact]
+    [Trait("NexusSuite", "IsolatedS3")]
     public async Task Denied_deletion_preserves_shared_blob_for_retry_and_does_not_block_another_instanceAsync()
     {
         Login("alice");

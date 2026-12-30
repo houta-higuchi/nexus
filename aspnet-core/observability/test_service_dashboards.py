@@ -52,7 +52,8 @@ class ServiceDashboards(unittest.TestCase):
         edge, = wait_for("网关到 IAM 的代理转发", edges)
         self.assertEqual(edge[:4], [gateway, iam, "http.proxy", expected_calls])
         self.assertGreater(edge[4], 0)
-        self.assertAlmostEqual(edge[5], 1 / expected_calls)
+        # SigNoz 的 UI 表格响应将比率保留三位小数。
+        self.assertAlmostEqual(edge[5], 1 / expected_calls, places=3)
         rows = query(api, board, "追踪样本 · HTTP 上下游", start, end)
         self.assertIn([iam, auth, "http.client"], [row[1:4] for row in rows])
         samples = query(api, board, "追踪样本 · 最慢入口（秒）", start, end)

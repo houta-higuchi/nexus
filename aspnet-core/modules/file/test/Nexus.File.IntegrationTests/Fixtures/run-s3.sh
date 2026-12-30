@@ -91,8 +91,8 @@ elif [[ "${1:-}" == browser ]]; then
     export NEXUS_BROWSER=1
     set -- 'FullyQualifiedName~FileTransferTests'
 fi
-dotnet test "$project" --no-build -m:1 --results-directory "$project/obj/s3-results" \
-    --filter "${1:-FullyQualifiedName~ResumableTests|FullyQualifiedName~VersionTests|FullyQualifiedName~StorageCredentialsTests|FullyQualifiedName~RecycleTests|FullyQualifiedName~RecoveryTests|FullyQualifiedName~Drain_allows|FullyQualifiedName~Upload_target|FullyQualifiedName~Uploads_validate_root|FullyQualifiedName~History_and_upload_worker|FullyQualifiedName~Concurrent_uploads_archive}" --logger trx
+dotnet test "$project" --no-build -m:1 --results-directory "${NEXUS_S3_RESULTS:-$project/obj/s3-results}" \
+    --filter "${1:-FullyQualifiedName~ResumableTests|FullyQualifiedName~VersionTests|FullyQualifiedName~StorageCredentialsTests|FullyQualifiedName~RecycleTests|FullyQualifiedName~Tasks.RecoveryTests|FullyQualifiedName~Drain_allows|FullyQualifiedName~Upload_target|FullyQualifiedName~Uploads_validate_root|FullyQualifiedName~History_and_upload_worker|FullyQualifiedName~Concurrent_uploads_archive}" --logger trx
 
 if [[ "$check_uploads" == true ]]; then
     # 专项在独占桶内只执行连接探测和已完成的文件读写。

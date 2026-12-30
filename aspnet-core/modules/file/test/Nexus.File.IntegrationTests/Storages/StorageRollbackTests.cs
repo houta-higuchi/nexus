@@ -62,6 +62,7 @@ public sealed class StorageRollbackTests : FileApiTestBase
     }
 
     [VirtualHostFact]
+    [Trait("NexusSuite", "IsolatedS3")]
     public async Task Switching_back_to_disk_preserves_both_sessions_and_version_historyAsync()
     {
         Login("alice");

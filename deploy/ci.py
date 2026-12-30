@@ -50,12 +50,12 @@ def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
             output, re.MULTILINE))
     tests = [r.get("testName", "") for r in rows if r.get("outcome") == "Passed"]
     missing = [key for key in required if not any(key in name.partition("(")[0].split(".") for name in tests)]
-    skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
+    skipped = [failure_location(r)["test"] for r in rows if r.get("outcome") == "NotExecuted"]
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
             "browserErrors": sorted(browser_errors) if len(tests) != len(rows) else [],
             "failures": [failure_location(r) for r in rows if r.get("outcome") == "Failed"],
-            "skipped": skipped, "missing": missing,
+            "skipped": len(skipped), "skippedTests": skipped, "missing": missing,
             "skipReason": "TRX NotExecuted" if skipped else ""}
 
 
@@ -155,7 +155,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             with log.open("wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
                                         stdout=stream, stderr=subprocess.STDOUT)
-            if result.returncode and name not in {"dotnet", "storage"}:
+            if result.returncode and name != "dotnet" and not name.startswith("storage"):
                 lines = log.read_text(errors="replace").splitlines()
                 patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
                 errors = [line for line in lines if re.search(patterns, line)]
@@ -188,8 +188,11 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         execute("worker-thumbnail", ROOT, [sys.executable, "deploy/tests/worker_linux.py"])
         # The opt-in renderer and capacity fixtures have independent dependency gates.
         selection = "FullyQualifiedName!~CapacityTests&FullyQualifiedName!~Isolated_renderer"
-        selection += "&NexusSuite!=IsolatedAI"
-        report["separateSuites"] = {"IsolatedAI": "AI 浏览器与 Node 文件适配器由独立联调环境验证"}
+        selection += "&NexusSuite!=IsolatedAI&NexusSuite!=IsolatedS3"
+        report["separateSuites"] = {
+            "IsolatedAI": "AI 浏览器与 Node 文件适配器由独立联调环境验证",
+            "IsolatedS3": "隔离存储专项使用独占回环桶",
+        }
         required = ["ArchitectureTests", "WorkerTests", "NacosStartupTests"]
         if "browser" in checks:
             required += ["DeliveryTests", "FileSsoTests", "FileTransferTests"]
@@ -211,14 +214,29 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         report["stage"] = "storage-tool"
         with TemporaryDirectory() as folder_name:
             tool = storage_tool(Path(folder_name)) if os.getenv("GITHUB_ACTIONS") == "true" else os.getenv("WEED_BIN", "weed")
-            try:
-                execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"], WEED_BIN=tool,
-                        DOTNET_PROCESSOR_COUNT="2")
-            finally:
-                report["storage"] = verify_results(BACKEND / FILE / "obj/s3-results", [
-                    "ResumableTests", "VersionTests", "Request_replay_finds_the_same_session_and_its_independent_completed_result"])
-        if not report["storage"]["ok"]:
-            raise InventoryError("存储专项缺少成功证据")
+            cases = [
+                ("storage", [], ["ResumableTests", "VersionTests",
+                                 "Request_replay_finds_the_same_session_and_its_independent_completed_result"], None),
+                ("storage-recovery", ["FullyQualifiedName~S3RecoveryTests&NexusSuite=IsolatedS3"],
+                 ["Existing_object_survives_a_conditional_put_or_multipart_completionAsync"], 2),
+                ("storage-rollback", ["virtual", "FullyQualifiedName~StorageRollbackTests"],
+                 ["Switching_back_to_disk_preserves_both_sessions_and_version_historyAsync"], 1),
+                ("storage-cleanup", ["cleanup"], [
+                    "Worker_cleans_cancelled_and_expired_sessions_across_pages_but_preserves_active_upload_and_orphanAsync",
+                    "Denied_deletion_preserves_shared_blob_for_retry_and_does_not_block_another_instanceAsync"], 2),
+            ]
+            for name, args, required, count in cases:
+                results = Path(folder_name) / name
+                try:
+                    execute(name, BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh", *args],
+                            WEED_BIN=tool, DOTNET_PROCESSOR_COUNT="2", NEXUS_S3_RESULTS=str(results),
+                            NEXUS_FILE_TEST_WORKER_SECONDS="600")
+                finally:
+                    report[name] = verify_results(results, required)
+                    if count is not None and report[name]["actual"] != count:
+                        report[name]["ok"] = False
+                if not report[name]["ok"]:
+                    raise InventoryError(f"{name} 缺少成功证据")
     if "preview" in checks:
         if not all(os.getenv(key) for key in ("NEXUS_FILE_KK", "NEXUS_FILE_SAMPLES", "NEXUS_FILE_PORT")):
             raise InventoryError("缺少隔离预览环境")
@@ -230,7 +248,10 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
     if "capacity" in checks:
         execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "full"])
     if "monitoring" in checks:
-        execute("monitoring", BACKEND / "observability", [sys.executable, "-m", "unittest", "discover"])
+        monitoring = BACKEND / "observability"
+        with TemporaryDirectory() as folder:
+            execute("monitoring-tools", monitoring, ["sh", "prepare-grafana.sh"], GRAFANA_FILES=folder)
+            execute("monitoring", monitoring, [sys.executable, "-m", "unittest", "discover"], GRAFANA_FILES=folder)
 
 
 def staging_merge(event: str, payload: dict[str, Any], source: str, pulls: list[dict[str, Any]]) -> bool:

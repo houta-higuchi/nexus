@@ -67,6 +67,7 @@ public sealed class S3RecoveryTests
     }
 
     [S3Theory]
+    [Trait("NexusSuite", "IsolatedS3")]
     [InlineData(3)]
     [InlineData(8 * 1024 * 1024 + 1)]
     public async Task Existing_object_survives_a_conditional_put_or_multipart_completionAsync(int size)
