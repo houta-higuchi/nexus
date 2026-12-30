@@ -62,6 +62,7 @@ jobs:
       - name: Run isolated checks
         id: checks
         env:
+          PGBIN: /usr/lib/postgresql/16/bin
           STAGING_PULLS: ${{ runner.temp }}/staging-pulls.json
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |

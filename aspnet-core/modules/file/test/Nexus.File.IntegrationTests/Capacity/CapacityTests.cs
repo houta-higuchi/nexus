@@ -30,7 +30,12 @@ public sealed class CapacityTests : FileApiTestBase
     public CapacityTests()
     {
         _disk = Environment.GetEnvironmentVariable("NEXUS_FILE_DISK")!;
-        _count = Environment.GetEnvironmentVariable("NEXUS_FILE_CAPACITY") == "full" ? 10_000_000 : 100_000;
+        _count = Environment.GetEnvironmentVariable("NEXUS_FILE_CAPACITY") switch
+        {
+            "ci" => 10_000,
+            "full" => 10_000_000,
+            _ => 100_000
+        };
     }
 
     public override async Task InitializeAsync()

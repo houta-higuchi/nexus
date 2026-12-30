@@ -246,7 +246,7 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             if not verify_results(Path(results), ["Isolated_renderer_keeps_same_name_and_revisions_separate"])["ok"]:
                 raise InventoryError("预览专项缺少成功证据")
     if "capacity" in checks:
-        execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "full"])
+        execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "ci"])
     if "monitoring" in checks:
         monitoring = BACKEND / "observability"
         with TemporaryDirectory() as folder:

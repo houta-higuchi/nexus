@@ -103,6 +103,8 @@ python3 -m unittest discover -s deploy/tests -v
 
 [S3 专项](../docs/platform/cicd/changes/0044-ci-s3-fixtures.md)按普通存储、冲突恢复、虚拟主机回退和独占清理分四次执行。带 `NexusSuite=IsolatedS3` 的测试只在隔离桶中执行。每组使用独立的结果目录，核对指定用例、数量和完成状态。缺少任何一组结果都阻断交付。报告的 `skippedTests` 仅列出被跳过的测试名。
 
+[容量检查](../docs/platform/cicd/changes/0045-ci-capacity.md)在自动 CI 中运行 `Capacity/run.py ci`，生成 1 万份历史文件和 100 份日增样本。托管运行器使用 PostgreSQL 16 的本机二进制目录，测试独立创建和清理临时集群。千万级验收使用[手动全量命令](../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md#隔离容量验证)。
+
 CI 使用只读工作流和隔离运行器。公开仓库在标准 ubuntu-24.04 运行器上可省略 NEXUS_CI_MINUTES，参见 [GitHub Actions 计费范围](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。设置变量时必须为正整数，零或无效值暂停运行。其他环境缺少额度时失败。它不自动查询或调整账单。检查结果按运行和重试编号留存，未经验证不可发布。上传响应契约与对应单元测试改动验证三站、.NET、浏览器、磁盘及 S3 重放。上传实现、数据库与存储实现的改动继续要求容量和预览专项。托管验证机执行检查时临时将新接口的 IPv6 addr_gen_mode 设为 1，减少容器启动时 Chrome 遇到的链路本地地址变化。退出后恢复原设置。托管 Linux 存储检查在临时目录下载 SeaweedFS 4.59，核对固定摘要后启动回环实例。本地仍可通过 WEED_BIN 指定。专项依赖为隔离的 PostgreSQL 16、SeaweedFS、预览服务和样本、Docker 及 Chrome，缺失时不会放行。使用 `python3 -m unittest discover -s deploy/tests` 运行本地门禁和计划测试。
 
 ## 可选的 SSH 预检排障

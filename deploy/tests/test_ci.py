@@ -37,6 +37,15 @@ class GateTests(unittest.TestCase):
             for field in ("abc", "confidential", "/private/"):
                 self.assertNotIn(field, str(result))
 
+    def test_ci_capacity_uses_the_small_profile(self):
+        import ci
+        import subprocess
+        from unittest.mock import patch
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            ci.run_checks({"capacity"}, {"executed": []})
+        command = run.call_args.args[0]
+        self.assertEqual(command, [sys.executable, ci.FILE + "/Capacity/run.py", "ci"])
+
     def test_storage_tool_rejects_changed_archive_before_unpacking(self):
         from ci import storage_tool
         from unittest.mock import patch
