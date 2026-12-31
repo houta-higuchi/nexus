@@ -68,7 +68,9 @@ python3 -m unittest test_ingestion.Ingestion.test_exposure test_ingestion.Ingest
 python3 -m unittest test_ingestion.Ingestion.test_secure_ingestion
 ```
 
-静态检查核对组合端口、外部凭据及代理回环绑定。集成测试先启动一次性开发平台，另建独立入口项目，仅在测试时复用该平台的内部网络。使用临时 CA 和随机证书校验两种协议的握手，使用 OTLP/HTTP 写入三类真实样本，通过 SigNoz v5 回查。双实例发送 8 组，缩容后发送 2 组，每组混入同量非生产数据及未登记的日志正文。首条日志从应用侧代理发送。逐条核对原始 TraceId 和 Delta 点，检查标记属性未入库。测试退出时清理自身项目。磁盘受限模式同样支持 `SIGNOZ_MOUNT_COLLECTOR=1`。
+静态检查核对组合端口、外部凭据及代理回环绑定。集成测试先启动一次性开发平台，另建独立入口项目，仅在测试时复用该平台的内部网络。测试覆盖文件让代理和采集器使用临时证书创建者的 UID 和 GID，分别只读挂载客户端和服务端目录，保留私钥的 0600 权限。
+
+使用临时 CA 和随机证书校验两种协议的握手，使用 OTLP/HTTP 写入三类真实样本，通过 SigNoz v5 回查。双实例发送 8 组，缩容后发送 2 组，每组混入同量非生产数据及未登记的日志正文。首条日志从应用侧代理发送。日志和追踪先按本轮首个 TraceId 等待写入，再按服务核对全部记录，避免在空工作区中过早使用尚未建立的字段。逐条核对原始 TraceId 和 Delta 点，检查标记属性未入库。测试退出时清理自身项目。磁盘受限模式同样支持 `SIGNOZ_MOUNT_COLLECTOR=1`。
 
 ## 两种入口的二次过滤
 

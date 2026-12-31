@@ -55,6 +55,58 @@ class GateTests(unittest.TestCase):
                 for private in ("private-host", "54321", "confidential"):
                     self.assertNotIn(private, str(result))
 
+    def test_monitoring_failure_keeps_only_test_location_and_exception_type(self):
+        import ci
+        import subprocess
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+
+        def run(args, **options):
+            if "unittest" not in args:
+                return subprocess.CompletedProcess(args, 0)
+            options["stdout"].write(b"""ERROR: test_alerts (test_alerts.Alerts.test_alerts)
+Traceback (most recent call last):
+  File "/private/path/observability/test_alerts.py", line 102, in verify
+  File "/private/path/observability/signoz.py", line 40, in wait_for
+TimeoutError: confidential
+======================================================================
+FAIL: test_secure_ingestion (test_ingestion.Ingestion)
+  File "/private/path/observability/test_ingestion.py", line 60, in exercise
+AssertionError: confidential
+Failed never echo this line
+""")
+            return subprocess.CompletedProcess(args, 1)
+
+        report = {"executed": []}
+        stream = StringIO()
+        with patch.object(subprocess, "run", side_effect=run), redirect_stderr(stream):
+            with self.assertRaisesRegex(ci.InventoryError, "monitoring"):
+                ci.run_checks({"monitoring"}, report)
+        self.assertEqual(report["monitoring"]["failures"], [
+            {"test": "test_alerts", "error": "TimeoutError", "location": "test_alerts.py:102"},
+            {"test": "test_secure_ingestion", "error": "AssertionError", "location": "test_ingestion.py:60"},
+        ])
+        self.assertEqual(report["executed"][-1], {"name": "monitoring", "exit": 1})
+        self.assertEqual(stream.getvalue(), "")
+
+    def test_monitoring_unrecognized_output_cannot_supply_report_fields(self):
+        import ci
+        self.assertEqual(ci.monitoring_failures("ERROR: test_private (test_private.Password)\n"), [])
+        result = ci.monitoring_failures(
+            'ERROR: test_alerts (test_alerts.Alerts.test_alerts)\n'
+            '  File "/private/secret.py", line 42, in run\n'
+            'UnknownSecretError: confidential\n')
+        self.assertEqual(result, [{"test": "test_alerts", "error": "unknown", "location": "unknown"}])
+
+    def test_monitoring_http_error_excludes_url_and_message(self):
+        import ci
+        result = ci.monitoring_failures(
+            'ERROR: test_secure_ingestion (test_ingestion.Ingestion.test_secure_ingestion)\n'
+            'urllib.error.HTTPError: HTTP Error 400: confidential https://private/path\n')
+        self.assertEqual(result, [{"test": "test_secure_ingestion", "error": "HTTPError",
+                                   "location": "unknown", "status": "400"}])
+
     def test_ci_capacity_uses_the_small_profile(self):
         import ci
         import subprocess

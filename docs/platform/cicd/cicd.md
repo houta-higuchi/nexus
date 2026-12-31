@@ -44,7 +44,8 @@
 - [前端](../../../apps/README.md)在三个应用根目录分别使用 Node 24、pnpm 10.33.4，执行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm typecheck` 和 `corepack pnpm build`。两个 Admin 检查 Vben stub 并运行 Chrome 的 `corepack pnpm test`。SSO 由真实登录集成测试覆盖。
 - [.NET 验证](../../../aspnet-core/docs/testing.md)在 aspnet-core 下按 global.json 安装 .NET 10。依次还原、Release 构建 Nexus.slnx，执行架构检查、受影响单元和隔离集成测试。发布用相同配置的 dotnet publish。保留 Worker 的 Linux 原生库并实际生成缩略图。
 - staging 放行前汇合三个 dist、Chrome、开发证书、Docker 和所需临时依赖。按[IAM 测试说明](../../../aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/README.md)启用 `NEXUS_BROWSER=1`。从临时 TRX 提取必测列表、测试数量、跳过原因和失败位置。若 I/O 异常链明确包含端口占用，报告增加 `cause=AddressAlreadyInUse`。只保留固定原因代码和脱敏摘要。必测缺项、跳过、失败均阻止发布。
-- [大文件、S3 与进程恢复](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md)用独立依赖矩阵，定期或手动运行，相关改动时提升为发布前必测。监测平台变更跑独立平台测试。主机空间不足则分作业并顺序执行重型场景。真实 kkFileView 预览由[独立测试](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md)验证。
+- [大文件、S3 与进程恢复](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md)用独立依赖矩阵，定期或手动运行，相关改动时提升为发布前必测。主机空间不足则分作业并顺序执行重型场景。真实 kkFileView 预览由[独立测试](../../../aspnet-core/modules/file/test/Nexus.File.IntegrationTests/README.md)验证。
+- 监测平台变更跑独立平台测试。失败时在报告 `monitoring.failures` 中记录可识别的用例名、异常类别、测试源码位置和 HTTP 错误状态码，不输出异常消息和原始日志。
 - 缓存按系统、工具链和锁文件隔离，受信作业不执行不可信 PR 产物。测试报告短期保留，版本清单长期保留。按[Actions 计费](https://docs.github.com/en/billing/concepts/product-billing/github-actions)和[Packages 计费](https://docs.github.com/en/billing/concepts/product-billing/github-packages)跟踪每月消耗，耗尽免费额度时通知并暂停收费任务。
 
 ## 版本清单和制品传输

@@ -44,6 +44,31 @@ def failure_location(row: ElementTree.Element) -> dict[str, str]:
     return failure
 
 
+def monitoring_failures(log: str) -> list[dict[str, str]]:
+    """Read unittest summaries without copying messages, commands or arbitrary identifiers."""
+    failures = []
+    for block in re.split(r"(?m)^={20,}$", log):
+        case = re.search(r"(?m)^(?:FAIL|ERROR): (test_\w+) \((test_\w+)\.\w+(?:\.\1)?\)$", block)
+        if not case:
+            continue
+        source = BACKEND / "observability" / (case[2] + ".py")
+        if not source.is_file() or f"def {case[1]}(" not in source.read_text():
+            continue
+        lines = re.findall(r'(?m)^  File "[^"\n]*/observability/' + re.escape(source.name) + r'", line (\d+)', block)
+        errors = re.findall(
+            r"(?m)^(?:urllib\.error\.|subprocess\.|json\.decoder\.)?"
+            r"(AssertionError|TimeoutError|HTTPError|URLError|CalledProcessError|TimeoutExpired|"
+            r"FileNotFoundError|PermissionError|ConnectionError|RuntimeError|ValueError|KeyError|"
+            r"IndexError|TypeError|JSONDecodeError)(?=:|$)", block)
+        failure = {"test": case[1], "error": errors[-1] if errors else "unknown",
+                   "location": f"{source.name}:{lines[-1]}" if lines else "unknown"}
+        statuses = re.findall(r"(?m)^urllib\.error\.HTTPError: HTTP Error ([45][0-9]{2})\b", block)
+        if failure["error"] == "HTTPError" and statuses:
+            failure["status"] = statuses[-1]
+        failures.append(failure)
+    return failures
+
+
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
     rows = []
     browser_errors = set()
@@ -161,7 +186,9 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             with log.open("wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
                                         stdout=stream, stderr=subprocess.STDOUT)
-            if result.returncode and name != "dotnet" and not name.startswith("storage"):
+            if result.returncode and name == "monitoring":
+                report["monitoring"] = {"failures": monitoring_failures(log.read_text(errors="replace"))}
+            elif result.returncode and name != "dotnet" and not name.startswith("storage"):
                 lines = log.read_text(errors="replace").splitlines()
                 patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
                 errors = [line for line in lines if re.search(patterns, line)]

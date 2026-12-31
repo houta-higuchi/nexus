@@ -132,6 +132,11 @@ class Ingestion(unittest.TestCase):
                     write(port, tls, "prod", signal, payload)
 
         def query(signal):
+            # 空工作区尚无 service.name 字段。先用内置字段等到本轮信号可查。
+            first = admin.query(start, {"signal": signal, "limit": 1,
+                                        "filter": {"expression": f"trace_id = '{expected[0]}'"}}, end)
+            if not first.get("rows"):
+                return None
             result = admin.query(start, {"signal": signal, "limit": 100,
                                          "filter": {"expression": f"service.name = '{service}'"}}, end)
             rows = [r["data"] for r in result.get("rows") or []]
@@ -266,17 +271,18 @@ def ingress(platform):
         stack = Stack(files)
         override = directory / "test.yaml"
         config = {"networks": {"default": {"external": True, "name": platform.command[3] + "_default"}}}
-        config["services"] = {"sender": {
+        owner = f"{os.getuid()}:{os.getgid()}"
+        config["services"] = {"secure-collector": {"user": owner}, "sender": {
             "image": "haproxy:3.2-alpine@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62",
             "depends_on": ["edge"],
-            "user": f"{os.getuid()}:{os.getgid()}",
+            "user": owner,
             "environment": {"OTLP_HOST": "edge"},
             "volumes": ["./client.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro",
                         f"{directory}/client:/etc/tls:ro"]}}
         if os.getenv("SIGNOZ_MOUNT_COLLECTOR") == "1":
-            config["services"]["secure-collector"] = {
+            config["services"]["secure-collector"].update({
                 "image": "clickhouse/clickhouse-server:25.5.6",
-                "volumes": [f"{files}/signoz-otel-collector:/signoz-otel-collector:ro"]}
+                "volumes": [f"{files}/signoz-otel-collector:/signoz-otel-collector:ro"]})
         override.write_text(json.dumps(config))
         stack.command = stack.command[:4] + ["-f", "ingestion.yaml", "-f", str(override)]
         stack.env.update(INGEST_TLS=str(directory / "server"), INGEST_BIND="127.0.0.1")

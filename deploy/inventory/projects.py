@@ -153,6 +153,7 @@ VALIDATION = (
     "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_contract.py",
     "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_disclosure.py",
     "aspnet-core/modules/iam/test/Nexus.Iam.IntegrationTests/Manifests/check_file_launch.py",
+    "aspnet-core/observability/alert_webhook.py",
     "aspnet-core/observability/test_agent.py",
     "aspnet-core/observability/test_alerts.py",
     "aspnet-core/observability/test_compose.py",
