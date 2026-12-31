@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "FileQa.DelegateQa",
+      "name": "委派问答"
+    },
+    {
+      "code": "FileQa.DelegatePreview",
+      "name": "委派预览"
+    },
+    {
+      "code": "FileQa.DelegateDownload",
+      "name": "委派下载"
+    }
+  ],
+  "resources": [],
+  "apis": [
+    {
+      "code": "FileQa.DelegateQa",
+      "name": "委派问答",
+      "operation": "FileQa.DelegateQa",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "FileQa.DelegateQa",
+      "requiredFeatures": "FileQa.DelegateQa",
+      "routes": [],
+      "uses": []
+    },
+    {
+      "code": "FileQa.DelegatePreview",
+      "name": "委派预览",
+      "operation": "FileQa.DelegatePreview",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "FileQa.DelegatePreview",
+      "requiredFeatures": "FileQa.DelegatePreview",
+      "routes": [],
+      "uses": []
+    },
+    {
+      "code": "FileQa.DelegateDownload",
+      "name": "委派下载",
+      "operation": "FileQa.DelegateDownload",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "FileQa.DelegateDownload",
+      "requiredFeatures": "FileQa.DelegateDownload",
+      "routes": [],
+      "uses": []
+    }
+  ]
+}

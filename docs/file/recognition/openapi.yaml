@@ -1,0 +1,613 @@
+openapi: 3.0.3
+info:
+  title: Nexus File 智能识别与治理公开契约评审草案
+  version: 0.1.0-draft
+  description: |
+    所有路径均为拟议增量，未发布。File 管理端同源登录写入须带 X-Nexus-CSRF。
+    服务直调使用目标 Bearer，AI 内部操作另验调用方、任务委派或机器许可。
+    每次写入以 Idempotency-Key 按主体、用途、操作、目标和请求摘要判重。
+    重试先复核当前权限。同键同参返回已登记结果，异参或修订冲突返回 409。
+    页游标绑定查询和修订，不固定访问资格。仅返回当前获准字段，空集合不代表有全量权限。
+    RecognitionOptions 是现有上传元数据拟增加的可选 recognition 属性，不单独发布上传路径。
+security:
+  - bearer: []
+x-upload-extension:
+  $ref: '#/components/schemas/RecognitionOptions'
+paths:
+  /api/file/recognition/jobs:
+    post:
+      operationId: startRecognition
+      summary: 对指定版本发起识别
+      tags: [File]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Start' }
+      responses:
+        '202':
+          description: 已受理，按标识查询进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/jobs/{jobId}:
+    get:
+      operationId: readRecognition
+      summary: 读取任务进度、候选及逐文件结果
+      tags: [File]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/results/{resultId}/decisions:
+    post:
+      operationId: decideRecognition
+      summary: 按当前文件版本和标签修订审核候选
+      description: 仅处理正式方案的可审核候选。草稿、探索、模拟、试运行及过期结果不可在此生效，状态冲突返回 409。
+      tags: [File]
+      parameters:
+        - name: resultId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionReceipt' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/interventions/{interventionId}/release:
+    post:
+      operationId: releaseProtection
+      summary: 解除选定保护并重新核验
+      tags: [File]
+      parameters:
+        - name: interventionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Revision' }
+      responses:
+        '202':
+          description: 已受理，按标识查询进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/proposals:
+    get:
+      operationId: listProposals
+      summary: 分页查看当前可见建议
+      tags: [File]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposals' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/proposals/{proposalId}:
+    get:
+      operationId: getProposal
+      summary: 预览当前草稿和逐文件样本
+      tags: [File]
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalDetail' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/proposals/{proposalId}/reviews:
+    post:
+      operationId: prepareReview
+      summary: 固定草稿、字段映射和关联清单。编辑后生成新审核版本
+      tags: [File]
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '201':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/reviews/{reviewId}/approval:
+    post:
+      operationId: approveReview
+      summary: 批准最终版本并登记回填，默认限审核清单。返回任务不表示已全部落标
+      tags: [File]
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Approval' }
+      responses:
+        '202':
+          description: 已受理，按标识查询进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Publication' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/reviews/{reviewId}/rejection:
+    post:
+      operationId: rejectReview
+      summary: 拒绝本次建议并按范围记录后续处理
+      tags: [File]
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Rejection' }
+      responses:
+        '204':
+          description: 已拒绝建议
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/jobs/{jobId}/actions:
+    post:
+      operationId: controlRecognition
+      summary: 各动作独立授权，已完成的写入只有补偿才可能逆转
+      tags: [File]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Control' }
+      responses:
+        '202':
+          description: 已受理，按标识查询进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/file/recognition/simulations:
+    post:
+      operationId: simulateRecognition
+      summary: 按固定清单试运行或预演，不产生正式标签与目录变化
+      tags: [File]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Simulation' }
+      responses:
+        '202':
+          description: 已受理，按标识查询进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/ai/extractions:
+    post:
+      operationId: submitExtraction
+      summary: 按指定版本和字段申请提取，身份和预算来自受控上下文
+      tags: [Knowledge]
+      security:
+        - executor: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Extraction' }
+      responses:
+        '202':
+          description: 已受理，按标识查询进度
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExtractionReceipt' }
+        default:
+          $ref: '#/components/responses/Error'
+  /api/ai/extractions/{taskId}:
+    get:
+      operationId: readExtraction
+      summary: 按当前权限读取指定任务的阶段和字段证据
+      tags: [Knowledge]
+      security:
+        - executor: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExtractionResult' }
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, description: File 的目标访问令牌 }
+    executor: { type: http, scheme: bearer, description: 受信执行方的 AI 目标访问令牌，资源许可独立核验 }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      description: 缺省从第一页读取，后续使用响应中的 nextCursor
+      schema: { type: string, minLength: 1 }
+  responses:
+    Error:
+      description: |
+        400 参数非法，401 未认证，403 拒绝，404 不存在或不可披露，409 过期或冲突，
+        429 额度受限，503 依赖不可用。错误不得泄露受限对象。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+  schemas:
+    Id: { type: string, format: uuid }
+    Counter: { type: integer, format: int64, minimum: 0 }
+    RecognitionOptions:
+      type: object
+      additionalProperties: false
+      description: 仅适用于新文件。指定方案必须同时给出 schemeId，其余模式禁止携带。省略开关继承策略。
+      properties:
+        mode: { type: string, enum: [Default, Auto, Specified, Disabled], default: Default }
+        schemeId: { $ref: '#/components/schemas/Id' }
+        enrichment: { type: boolean }
+      oneOf:
+        - required: [mode, schemeId]
+          properties:
+            mode: { type: string, enum: [Specified] }
+        - not: { required: [schemeId] }
+          properties:
+            mode: { type: string, enum: [Default, Auto, Disabled] }
+    Revision:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: { $ref: '#/components/schemas/Counter' }
+    Start:
+      type: object
+      additionalProperties: false
+      required: [fileId, versionId, tagRevision]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        tagRevision: { $ref: '#/components/schemas/Counter' }
+        schemeId: { $ref: '#/components/schemas/Id' }
+    Receipt:
+      type: object
+      required: [jobId]
+      properties:
+        jobId: { $ref: '#/components/schemas/Id' }
+    Status:
+      type: string
+      enum: [Pending, Running, Paused, Completed, Failed, Cancelled]
+    Evidence:
+      type: object
+      required: [kind, referenceId]
+      description: 仅作定位。引用不授予预览、下载或读取权限。
+      properties:
+        kind: { type: string, enum: [Metadata, Text, OCR, Barcode, Model, Business, Template] }
+        referenceId: { $ref: '#/components/schemas/Id' }
+        locator: { type: string, example: 第 1 页产品信息区 }
+    Candidate:
+      type: object
+      required: [resultId, revision, field, state, origin]
+      properties:
+        origin: { type: string, enum: [ActiveScheme, Exploration, Trial, Simulation, Enrichment] }
+        resultId: { $ref: '#/components/schemas/Id' }
+        revision: { $ref: '#/components/schemas/Counter' }
+        field: { type: string }
+        tagId: { $ref: '#/components/schemas/Id' }
+        scopeId: { $ref: '#/components/schemas/Id' }
+        value: { type: string }
+        state: { type: string, enum: [Suggested, PendingReview, Conflict, Applied, Rejected, Stale] }
+        schemeVersionId: { $ref: '#/components/schemas/Id' }
+        evidence:
+          type: array
+          items: { $ref: '#/components/schemas/Evidence' }
+    FileOutcome:
+      type: object
+      required: [fileId, versionId, tagRevision, candidates]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        tagRevision: { $ref: '#/components/schemas/Counter' }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/Candidate' }
+        reasonCode: { type: string }
+        enrichmentStatus: { $ref: '#/components/schemas/Status' }
+        archiveStatus: { $ref: '#/components/schemas/Status' }
+    Job:
+      type: object
+      required: [jobId, revision, status, items]
+      properties:
+        jobId: { $ref: '#/components/schemas/Id' }
+        revision: { $ref: '#/components/schemas/Counter' }
+        status: { $ref: '#/components/schemas/Status' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/FileOutcome' }
+        nextCursor: { type: string }
+        impact:
+          type: object
+          description: 预演可披露的影响，未返回的指标不得推算为零
+          required: [coverage]
+          properties:
+            coverage: { type: string, enum: [Complete, Partial, Sample] }
+            matched: { $ref: '#/components/schemas/Counter' }
+            newDirectories: { $ref: '#/components/schemas/Counter' }
+            reusedDirectories: { $ref: '#/components/schemas/Counter' }
+            conflicts: { $ref: '#/components/schemas/Counter' }
+            affectedLibraries: { $ref: '#/components/schemas/Counter' }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [action, versionId, tagRevision, revision]
+      description: revision 为候选修订。Correct 仅修正已有分类的值，按原范围及联合校验组重新校验。
+      properties:
+        action: { type: string, enum: [Confirm, Correct, Ignore, Exclude] }
+        versionId: { $ref: '#/components/schemas/Id' }
+        tagRevision: { $ref: '#/components/schemas/Counter' }
+        revision: { $ref: '#/components/schemas/Counter' }
+        correctedValue: { type: string, minLength: 1 }
+      oneOf:
+        - required: [correctedValue]
+          properties:
+            action: { type: string, enum: [Correct] }
+        - not: { required: [correctedValue] }
+          properties:
+            action: { type: string, enum: [Confirm, Ignore, Exclude] }
+    DecisionReceipt:
+      type: object
+      required: [resultId, tagRevision]
+      properties:
+        resultId: { $ref: '#/components/schemas/Id' }
+        tagRevision: { $ref: '#/components/schemas/Counter' }
+        interventionId: { $ref: '#/components/schemas/Id' }
+    Proposal:
+      type: object
+      required: [proposalId, revision, title, state]
+      properties:
+        proposalId: { $ref: '#/components/schemas/Id' }
+        revision: { $ref: '#/components/schemas/Counter' }
+        title: { type: string }
+        state: { type: string, enum: [Draft, InReview, Approved, Rejected] }
+    Proposals:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Proposal' }
+        nextCursor: { type: string }
+    ProposalDetail:
+      type: object
+      required: [proposal, draftId, items]
+      properties:
+        proposal: { $ref: '#/components/schemas/Proposal' }
+        draftId: { $ref: '#/components/schemas/Id' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/FileOutcome' }
+        nextCursor: { type: string }
+    Mapping:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [field, action, tagId]
+          properties:
+            field: { type: string, minLength: 1 }
+            action: { type: string, enum: [Map] }
+            tagId: { $ref: '#/components/schemas/Id' }
+        - type: object
+          additionalProperties: false
+          required: [field, action, name, kind]
+          properties:
+            field: { type: string, minLength: 1 }
+            action: { type: string, enum: [Create] }
+            name: { type: string, minLength: 1 }
+            kind: { type: string, enum: [Normal, Category] }
+        - type: object
+          additionalProperties: false
+          required: [field, action]
+          properties:
+            field: { type: string, minLength: 1 }
+            action: { type: string, enum: [Ignore] }
+    ReviewInput:
+      type: object
+      additionalProperties: false
+      required: [revision, draftId]
+      description: 首次冻结关联清单。编辑时附上完整字段映射，重新预览，旧审核不可再批准。
+      properties:
+        revision: { $ref: '#/components/schemas/Counter' }
+        draftId: { $ref: '#/components/schemas/Id' }
+        mappings:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Mapping' }
+      example:
+        revision: 2
+        draftId: '8a38273b-e8ad-418c-9c38-dcbe61f36a14'
+        mappings:
+          - { field: supplier, action: Map, tagId: 'a184a45f-f5db-4ca3-96fe-0378f8e5678c' }
+          - { field: issueNumber, action: Create, name: 整改编号, kind: Category }
+          - { field: phone, action: Ignore }
+    Review:
+      type: object
+      required: [reviewId, revision, draftId, manifestId]
+      properties:
+        reviewId: { $ref: '#/components/schemas/Id' }
+        revision: { $ref: '#/components/schemas/Counter' }
+        draftId: { $ref: '#/components/schemas/Id' }
+        manifestId: { $ref: '#/components/schemas/Id' }
+    Approval:
+      type: object
+      additionalProperties: false
+      required: [revision, manifestId]
+      description: 仅接受与该审核版本绑定、已预览的清单。扩围须另行选择、授权和冻结。发布前所有字段均需明确处理。
+      properties:
+        revision: { $ref: '#/components/schemas/Counter' }
+        manifestId: { $ref: '#/components/schemas/Id' }
+    Publication:
+      type: object
+      required: [schemeVersionId, jobId]
+      properties:
+        schemeVersionId: { $ref: '#/components/schemas/Id' }
+        jobId: { $ref: '#/components/schemas/Id' }
+    Rejection:
+      type: object
+      additionalProperties: false
+      required: [revision, reason]
+      properties:
+        revision: { $ref: '#/components/schemas/Counter' }
+        reason: { type: string, enum: [Suppress, Existing, Insufficient, Redesign, Later] }
+        note: { type: string }
+    Control:
+      type: object
+      additionalProperties: false
+      required: [revision, action]
+      properties:
+        revision: { $ref: '#/components/schemas/Counter' }
+        action: { type: string, enum: [Pause, Resume, Cancel, Retry, Compensate] }
+    Simulation:
+      type: object
+      additionalProperties: false
+      required: [kind, draftId, revision, manifestId]
+      properties:
+        kind: { type: string, enum: [Scheme, ArchiveRule] }
+        draftId: { $ref: '#/components/schemas/Id' }
+        revision: { $ref: '#/components/schemas/Counter' }
+        manifestId: { $ref: '#/components/schemas/Id' }
+    Extraction:
+      type: object
+      additionalProperties: false
+      required: [fileId, versionId, fields, purpose]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        purpose: { type: string, enum: [Recognition, Exploration] }
+        fields:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, description, type]
+            properties:
+              code: { type: string, minLength: 1 }
+              description: { type: string, minLength: 1 }
+              type: { type: string, enum: [String, Number, Boolean, Date] }
+    ExtractionReceipt:
+      type: object
+      required: [taskId]
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+    ExtractionResult:
+      type: object
+      required: [taskId, fileId, versionId, status, fields]
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [Pending, Processing, Ready, PartiallyReady, Failed, Unsupported, Cancelled, Stale] }
+        reasonCode: { type: string }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [code, quality, evidence]
+            properties:
+              code: { type: string }
+              value:
+                oneOf:
+                  - { type: string }
+                  - { type: number }
+                  - { type: boolean }
+              quality: { type: string, enum: [Supported, Uncertain, Missing, Conflict] }
+              evidence:
+                type: array
+                items: { $ref: '#/components/schemas/Evidence' }

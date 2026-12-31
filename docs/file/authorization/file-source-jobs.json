@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "FileSource.Dispatch",
+      "name": "FileSource.Dispatch"
+    }
+  ],
+  "resources": [],
+  "apis": [
+    {
+      "code": "FileSource.Dispatch",
+      "name": "FileSource.Dispatch",
+      "operation": "FileSource.Dispatch",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "task",
+      "linkedFeatures": "FileSource.Dispatch",
+      "requiredFeatures": "FileSource.Dispatch",
+      "routes": [],
+      "uses": []
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/file-access"
+    },
+    {
+      "path": "../../modules/probe/contracts"
+    },
+    {
+      "path": "../../modules/probe/core"
+    },
+    {
+      "path": "../../packages/agent-runtime"
+    },
+    {
+      "path": "../../modules/model/contracts"
+    },
+    {
+      "path": "../../modules/model/core"
+    },
+    {
+      "path": "../../modules/assistant/core"
+    },
+    {
+      "path": "../../modules/tool/core"
+    },
+    {
+      "path": "../../modules/knowledge/core"
+    },
+    {
+      "path": "../../modules/evaluation/core"
+    },
+    {
+      "path": "../../modules/skill/core"
+    },
+    {
+      "path": "../../modules/memory/core"
+    }
+  ]
+}

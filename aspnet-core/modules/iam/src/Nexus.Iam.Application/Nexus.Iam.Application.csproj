@@ -1,5 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-statistics.json" LogicalName="FileStatistics" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-attachment.json" LogicalName="FileAttachment" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/statistics.json" LogicalName="Statistics" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/attachment.json" LogicalName="Attachment" />
+    <EmbeddedResource Include="../../../../../docs/ai/knowledge/knowledge-sync.json" LogicalName="knowledge-sync" />
+    <EmbeddedResource Include="../../../../../docs/ai/knowledge/knowledge-jobs.json" LogicalName="knowledge-jobs" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-source-jobs.json" LogicalName="file-source-jobs" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-source.json" LogicalName="file-source" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/version-grants.json" LogicalName="File.VersionGrants" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-read.json" LogicalName="File.Read" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/file-bridge.json" LogicalName="Assistant.FileBridge" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/file-qa.json" LogicalName="Assistant.FileQa" />
+    <EmbeddedResource Include="../../../../../docs/ai/assistant/file-jobs.json" LogicalName="Assistant.FileJobs" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-grants.json" LogicalName="File.FileGrants" />
+    <EmbeddedResource Include="../../../../../docs/file/authorization/file-selection.json" LogicalName="File.Selection" />
     <ProjectReference Include="../../../../framework/src/Nexus.Application/Nexus.Application.csproj" />
     <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
     <ProjectReference Include="../Nexus.Iam.Domain/Nexus.Iam.Domain.csproj" />

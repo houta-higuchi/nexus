@@ -21,10 +21,19 @@ public sealed class RuntimeTests
         using var second = CreateHost("nexus-worker");
         await first.StartAsync();
         await second.StartAsync();
-        await receiver.WaitAsync(() => receiver.Metrics.Where(group =>
-            group.Scopes.SelectMany(s => s.Metrics).Any(m => m.Name == "process.cpu.utilization"))
-            .Select(group => group.Resource.Attributes.Single(a => a.Key == "service.name").Value.Text)
-            .Distinct().Count() == 2);
+        const string cpu = "process.cpu.utilization";
+        const string collections = "nexus.runtime.gc.collections";
+        string[] positiveGauges = ["process.memory.usage", "nexus.runtime.gc.heap.size", "dotnet.thread_pool.thread.count"];
+        string[] required = [cpu, collections, .. positiveGauges];
+        // Sampling and export use separate timers. A service can report CPU before its other gauges.
+        await receiver.WaitAsync(() => receiver.Metrics
+            .GroupBy(group => group.Resource.Attributes.Single(a => a.Key == "service.name").Value.Text)
+            .Count(service =>
+            {
+                var names = service.SelectMany(group => group.Scopes).SelectMany(scope => scope.Metrics)
+                    .Select(metric => metric.Name).ToHashSet();
+                return required.All(names.Contains);
+            }) == 2);
         await second.StopAsync();
         await first.StopAsync();
 
@@ -40,10 +49,9 @@ public sealed class RuntimeTests
                 group.Resource.Attributes.Single(a => a.Key == "service.name").Value.Text).Distinct());
             Assert.Contains(service, new[] { "nexus-console", "nexus-worker" });
             var metrics = instance.SelectMany(group => group.Scopes).SelectMany(scope => scope.Metrics);
-            Assert.InRange(Assert.Single(metrics.Last(m => m.Name == "process.cpu.utilization").Gauge.Points).Number, 0, 1);
-            Assert.True(Assert.Single(metrics.Last(m => m.Name == "nexus.runtime.gc.collections").Gauge.Points).Integer >= 0);
-            foreach (var name in new[] { "process.memory.usage", "nexus.runtime.gc.heap.size",
-                         "dotnet.thread_pool.thread.count" })
+            Assert.InRange(Assert.Single(metrics.Last(m => m.Name == cpu).Gauge.Points).Number, 0, 1);
+            Assert.True(Assert.Single(metrics.Last(m => m.Name == collections).Gauge.Points).Integer >= 0);
+            foreach (var name in positiveGauges)
             {
                 var point = Assert.Single(metrics.Last(m => m.Name == name).Gauge.Points);
                 Assert.True(point.Integer > 0);

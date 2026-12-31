@@ -1,0 +1,287 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "FileAttachment.Create",
+      "name": "创建私有版本"
+    },
+    {
+      "code": "FileAttachment.Check",
+      "name": "复核私有版本"
+    },
+    {
+      "code": "FileAttachment.Content",
+      "name": "读取私有问答正文"
+    },
+    {
+      "code": "FileAttachment.Lines",
+      "name": "读取私有原始行"
+    },
+    {
+      "code": "FileAttachment.Original",
+      "name": "下载私有原件"
+    },
+    {
+      "code": "FileAttachment.Expire",
+      "name": "回收过期私有附件"
+    }
+  ],
+  "resources": [
+    {
+      "code": "PrivateAttachment",
+      "name": "本人私有附件",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "requestId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "content",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "version",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "expiresAt",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "lines",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ],
+      "organizationField": "organizationId"
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileAttachment.Create",
+      "name": "创建私有版本",
+      "operation": "FileAttachment.Create",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileAttachment.Create",
+      "requiredFeatures": "FileAttachment.Create",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateAttachment",
+          "action": "Create",
+          "purpose": "upload",
+          "contributingFeatures": [
+            "FileAttachment.Create"
+          ],
+          "fieldCeiling": {
+            "requestId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            },
+            "content": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileAttachment.Check",
+      "name": "复核私有版本",
+      "operation": "FileAttachment.Check",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileAttachment.Check",
+      "requiredFeatures": "FileAttachment.Check",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateAttachment",
+          "action": "Read",
+          "purpose": "check",
+          "contributingFeatures": [
+            "FileAttachment.Check"
+          ],
+          "fieldCeiling": {}
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileAttachment.Content",
+      "name": "读取私有问答正文",
+      "operation": "FileAttachment.Content",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileAttachment.Content",
+      "requiredFeatures": "FileAttachment.Content",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateAttachment",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "FileAttachment.Content"
+          ],
+          "fieldCeiling": {
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileAttachment.Lines",
+      "name": "读取私有原始行",
+      "operation": "FileAttachment.Lines",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileAttachment.Lines",
+      "requiredFeatures": "FileAttachment.Lines",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateAttachment",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "FileAttachment.Lines"
+          ],
+          "fieldCeiling": {
+            "lines": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileAttachment.Original",
+      "name": "下载私有原件",
+      "operation": "FileAttachment.Original",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileAttachment.Original",
+      "requiredFeatures": "FileAttachment.Original",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "PrivateAttachment",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "FileAttachment.Original"
+          ],
+          "fieldCeiling": {
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileAttachment.Expire",
+      "name": "回收过期私有附件",
+      "operation": "FileAttachment.Expire",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "linkedFeatures": "FileAttachment.Expire",
+      "requiredFeatures": "FileAttachment.Expire",
+      "routes": [],
+      "uses": [],
+      "entryKind": "task"
+    }
+  ]
+}

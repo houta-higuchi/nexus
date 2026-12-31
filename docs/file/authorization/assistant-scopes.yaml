@@ -1,0 +1,254 @@
+openapi: 3.0.3
+info:
+  title: File 本人私有附件与受控 CSV 清单
+  version: 1.0.0
+  description: |
+    仅单租户隔离环境，内部 HTTPS，响应 no-store。所有 ID 为非零小写 UUID。
+    使用 IAM 单次委派和 File 受众机器令牌。每次重试更换证明和调用号。
+    除附件 Check 外禁止用途头。仅附件 Check、Content 的 Worker 请求必须携带任务号。
+    禁止查询串、重复属性、额外字段、Range、Cookie、其他身份头及未声明正文。
+security:
+  - machine: []
+    proof: []
+    call: []
+paths:
+  /internal/file/private-attachments:
+    post:
+      operationId: FileAttachment.Create
+      summary: 在线创建单份合成 UTF-8 TXT，同一请求仅创建一次
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, fileName, content]
+              properties:
+                requestId: { $ref: '#/components/schemas/Id' }
+                fileName: { $ref: '#/components/schemas/Name' }
+                content: { type: string, format: byte, description: 规范 Base64，原文 1 至 1048576 字节 }
+      responses:
+        '200':
+          description: 固定版本，自 File 提交起有效 24 小时
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [fileId, versionId, version, fileName, expiresAt]
+                properties:
+                  fileId: { $ref: '#/components/schemas/Id' }
+                  versionId: { $ref: '#/components/schemas/Id' }
+                  version: { type: integer, enum: [1] }
+                  fileName: { $ref: '#/components/schemas/Name' }
+                  expiresAt: { $ref: '#/components/schemas/Instant' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/private-attachments/{fileId}/versions/{versionId}/check:
+    parameters:
+      - { $ref: '#/components/parameters/File' }
+      - { $ref: '#/components/parameters/Version' }
+      - { $ref: '#/components/parameters/Task' }
+    post:
+      operationId: FileAttachment.Check
+      summary: 按已绑定来源的用途复核双方，任务仅 qa
+      parameters:
+        - in: header
+          name: X-Nexus-Purpose
+          required: true
+          schema: { type: string, enum: [reuse, qa, history, result, cancel, replay, preview, download] }
+      responses:
+        '204': { description: 允许 }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/private-attachments/{fileId}/versions/{versionId}/content:
+    parameters:
+      - { $ref: '#/components/parameters/File' }
+      - { $ref: '#/components/parameters/Version' }
+      - { $ref: '#/components/parameters/Task' }
+    get:
+      operationId: FileAttachment.Content
+      summary: 仅供受托问答处理器
+      responses:
+        '200':
+          description: UTF-8 TXT，无下载头
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/private-attachments/{fileId}/versions/{versionId}/lines:
+    parameters:
+      - { $ref: '#/components/parameters/File' }
+      - { $ref: '#/components/parameters/Version' }
+    post:
+      operationId: FileAttachment.Lines
+      summary: 在线预览原始行，含首尾，最多 100 行、64 KiB
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [first, last]
+              properties:
+                first: { type: integer, minimum: 1 }
+                last: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 不含行尾
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines: { type: array, items: { type: string }, minItems: 1, maxItems: 100 }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/private-attachments/{fileId}/versions/{versionId}/download:
+    parameters:
+      - { $ref: '#/components/parameters/File' }
+      - { $ref: '#/components/parameters/Version' }
+    get:
+      operationId: FileAttachment.Original
+      summary: 独立授权原件下载
+      responses:
+        '200':
+          description: 同版原件
+          headers:
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/statistics-manifests:
+    post:
+      operationId: FileStatistics.Freeze
+      summary: 在同一快照固定两个受控目录的当前合成 CSV 版本
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, scopeId, sourceRevision, directoryIds, ruleId]
+              properties:
+                requestId: { $ref: '#/components/schemas/Id' }
+                scopeId: { type: string, minLength: 1, maxLength: 128 }
+                sourceRevision: { type: string, minLength: 1, maxLength: 128 }
+                directoryIds:
+                  type: array
+                  items: { $ref: '#/components/schemas/Id' }
+                  uniqueItems: true
+                  minItems: 2
+                  maxItems: 2
+                ruleId: { type: string, enum: [synthetic-temperature-v1] }
+      responses:
+        '200':
+          description: 截止时间起 15 分钟到期，重试不延长
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, cutoff, expiresAt, total]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  cutoff: { $ref: '#/components/schemas/Instant' }
+                  expiresAt: { $ref: '#/components/schemas/Instant' }
+                  total: { type: integer, minimum: 0, maximum: 10000 }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/statistics-manifests/{id}/pages:
+    parameters:
+      - { $ref: '#/components/parameters/Manifest' }
+    post:
+      operationId: FileStatistics.Page
+      summary: 从 0 起连续读取，累计唯一数等于总数才结束
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offset]
+              properties:
+                offset: { type: integer, minimum: 0, maximum: 10000 }
+      responses:
+        '200':
+          description: 按 fileId 升序，matches 是该文件命中目录数
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, offset, items, end]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  offset: { type: integer, minimum: 0, maximum: 10000 }
+                  end: { type: boolean }
+                  items:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [fileId, versionId, matches]
+                      properties:
+                        fileId: { $ref: '#/components/schemas/Id' }
+                        versionId: { $ref: '#/components/schemas/Id' }
+                        matches: { type: integer, enum: [1, 2] }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/statistics-manifests/{id}/files/{fileId}/versions/{versionId}:
+    parameters:
+      - { $ref: '#/components/parameters/Manifest' }
+      - { $ref: '#/components/parameters/File' }
+      - { $ref: '#/components/parameters/Version' }
+    get:
+      operationId: FileStatistics.Input
+      summary: 仅供统计处理器的冻结版本
+      responses:
+        '200':
+          description: UTF-8 合成 CSV，限设备与温度(℃)两列，无下载头
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/statistics-manifests/{id}/check:
+    parameters:
+      - { $ref: '#/components/parameters/Manifest' }
+    post:
+      operationId: FileStatistics.Check
+      summary: 重查全部冻结版本和来源范围
+      responses:
+        '204': { description: 允许 }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    machine: { type: http, scheme: bearer }
+    proof: { type: apiKey, in: header, name: X-Nexus-Upstream-Proof }
+    call: { type: apiKey, in: header, name: X-Nexus-Call-Id, description: 小写非零 UUID }
+  parameters:
+    File: { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    Version: { name: versionId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    Manifest: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    Task: { name: X-Nexus-Task-Id, in: header, schema: { $ref: '#/components/schemas/Id' } }
+  schemas:
+    Id: { type: string, format: uuid }
+    Name: { type: string, minLength: 5, maxLength: 128, description: 安全 TXT 文件名，无路径或控制字符 }
+    Instant: { type: integer, format: int64, description: Unix 毫秒 }
+  responses:
+    Failure:
+      description: 400 Request，401 Subject，403 Operation，404 NotFound，409 Conflict（异参、顺序或清单过期），422 InvalidInput（已授权但列不符），503 Unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Subject, Operation, NotFound, Conflict, InvalidInput, Unavailable] }
+              correlationId: { type: string, minLength: 1 }

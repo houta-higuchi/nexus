@@ -2,7 +2,13 @@
 
 ABP 模块入口为 [NexusWebGatewayModule](NexusWebGatewayModule.cs)。
 
-IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。
+IAM 和 File 共用同一网关程序，每个站点独立运行一个实例。[Program.cs](Program.cs) 校验站点，通过 [GatewayRequestMiddleware](Middleware/GatewayRequestMiddleware.cs) 检查请求来源，提供静态页面，并装配 [Nexus.Bff](../../../framework/src/Nexus.Bff/README.md)。IAM 用户管理还需要启动 [IAM API 宿主](../../../services/src/Nexus.Iam.HttpApi.Host/README.md) 并设置 `IAM__Api`。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。
+
+隔离的 [AI 个人会话](../../../../docs/ai/assistant/sso.md)使用独立的 `Assistant` 站点。启用 `Assistant` 或 `AiAdmin` 的用户 API 代理时，必须按站点配置 `Authorization__Authority`、`Authorization__Revision` 和独立 `GatewayCredential`。仅代理与目录相符、经用户预判的操作，目标仍独立复核。生产未切换。
+
+[私有附件](../../../../docs/ai/assistant/remaining-review.md)仅限隔离验证。核对 Assistant 和 File 的契约、清单修订、用户与机器授权后，在 Assistant 用户网关设置 `Assistant__Authorization__PrivateAttachments=true`。该开关默认关闭，仅控制上传入口展示。GET /bff/user 重新预判 Attachment.Upload，不能从应用准入推断上传权。上传仍按实际路由和操作鉴权。撤销能力时同步停用对应授权、站点与任务入口，保留到期清理。
+
+File 用户站点可按[批量任务授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)为批量提交单独配置 `File__Authorization__Authority` 和 `File__GatewayCredential`。此地址指向 IAM API，业务请求仍发往 `File__Api`。不要把用户站点配置成机器站点。[接管后](../../../../docs/iam/authorization/file-migration.md#分批启动)按当前受信会话核对部署版本并预判工作台和业务操作。
 
 两站共用本工程。启用 [Nacos](../../../framework/src/Nexus.Configuration.Nacos/README.md) 时，部署端按 Site 分别设置 Nacos__DataId 为 iam-gateway.json 或 file-gateway.json，并分配各自的只读身份。快照在解析 Site 前读取，远端不得设置 Site、Home、Api 或密钥。宿主依赖部署端正确配对站点与文档。
 
@@ -78,3 +84,7 @@ POST /bff/activity 需同源 Origin 和 X-Nexus-CSRF 值为 1。IAM 与 File 页
 - 网关和 IAM API 分别向认证中心验证会话。每个调用方使用独立的客户端证书，通过部署环境注入 `Nexus__HttpClients__Issuer__ClientCertificate`（PFX 文件路径）及 `Nexus__HttpClients__Issuer__ClientCertificatePassword`。客户端只向配置的 HTTPS Issuer 的 `/auth/session` 出示此证书。授权码兑换仍使用原有 OIDC 客户端凭据。
 - AuthServer 直接终止 TLS，信任客户端证书链，设置 `Kestrel__EndpointDefaults__ClientCertificateMode=AllowCertificate` 以兼容无证书的浏览器。在 AuthServer 的 `Nexus__Web__TrustedTraceClientCertificates__0`、`__1`、`__2` 分别注入各调用方的 SHA-256 叶证书指纹（64 位十六进制，无分隔符）。这组配置只允许继承追踪。轮换时先增加新指纹，完成客户端证书切换后移除旧指纹。各项修改后重启相关进程。
 - 未配置证书或指纹时，认证中心独立建链。只向配置的 HTTPS API 和 Issuer 传播 `traceparent`。服务端不根据外部自报的头或路径建立信任。不得把转发头映射为可信客户端证书。
+
+## 机器身份
+
+专用机密客户端、目标受众、角色适用主体及服务端接入见[机器身份独立调用](../../../../docs/iam/authorization/machine-identities.md)。

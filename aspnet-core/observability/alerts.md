@@ -45,6 +45,8 @@ python3 alerts.py --help
 
 ## 自动验证
 
-在本目录执行 `python3 -m unittest test_alerts`。使用 Docker Desktop，使容器可经 `host.docker.internal` 访问宿主回环端口。测试创建一次性工作区和随机 Webhook，注入已知的 OTLP 累计计数和直方图，执行回读的规则 SQL，发布并运行合成 Agent，核对诊断面板与保留期。包含真实的分组和恢复等待。极小虚拟盘可按[部署说明](README.md#自动验证与复用)设置 `SIGNOZ_MOUNT_COLLECTOR=1`。
+在本目录执行 `python3 -m unittest test_alerts`。Linux Docker Engine 和 Docker Desktop 均使用一次性工作区内的[测试 Webhook](alert_webhook.py)。接收端使用固定摘要的 Python 3.12 Alpine 镜像，以非特权用户只读运行，仅接入当前项目网络，不向宿主发布端口。每轮生成随机路径，只记录告警名、路由和状态。
+
+测试注入已知的 OTLP 累计计数和直方图，执行回读的规则 SQL，发布并运行合成 Agent，核对诊断面板与保留期。包含真实的分组和恢复等待。Collector 每 60 秒自采集一次，回查等到队列、追踪导出失败数、内存和 CPU 指标全部出现。极小虚拟盘可按[部署说明](README.md#自动验证与复用)设置 `SIGNOZ_MOUNT_COLLECTOR=1`。
 
 在 `aspnet-core/` 执行 `dotnet test framework/test/Nexus.Observability.Tests --filter FullyQualifiedName~ResilienceTests` 验证中心不可用时的独立诊断。

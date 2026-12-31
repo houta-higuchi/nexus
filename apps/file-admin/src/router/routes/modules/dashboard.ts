@@ -9,6 +9,8 @@ const routes: RouteRecordRaw[] = [
     children: [
       { name: 'Explorer', path: '/explorer', component: explorer,
         meta: { title: '文件资源管理器', icon: 'lucide:folders' } },
+      { name: 'FileQa', path: '/file-qa', component: () => import('#/views/file-qa/index.vue'),
+        meta: { title: '文件问答', icon: 'lucide:message-square-text', authority: ['File.Qa.Current', 'File.Qa.Versions'] } },
       { name: 'Transfers', path: '/transfers', component: () => import('#/views/transfers/index.vue'),
         meta: { title: '传输列表', icon: 'lucide:arrow-up-down' } },
       { name: 'RecycleBin', path: '/recycle-bin', component: () => import('#/views/recycle-bin/index.vue'),
@@ -38,6 +40,8 @@ const routes: RouteRecordRaw[] = [
     name: 'System', path: '/system',
     meta: { icon: 'lucide:settings', title: '系统管理', order: 4 },
     children: [
+      { name: 'VersionGrants', path: '/version-grants', component: () => import('#/views/version-grants/index.vue'),
+        meta: { icon: 'lucide:shield-check', title: '指定版本许可', authority: ['File.VersionGrant.List', 'File.VersionGrant.Sources'] } },
       { name: 'Tasks', path: '/tasks', component: () => import('#/views/tasks/index.vue'), meta: { icon: 'lucide:list-checks', title: '后台任务' } },
       { name: 'Operations', path: '/operations', component: () => import('#/views/operations/index.vue'), meta: { icon: 'lucide:scroll-text', title: '文件操作日志' } },
     ],

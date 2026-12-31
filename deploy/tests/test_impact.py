@@ -47,6 +47,22 @@ class ChangeTests(unittest.TestCase):
         self.assertFalse(pr["restart"])
         self.assertEqual(analyze(self.repo, self.projects, "push", previous)["verify"], ["docs"])
 
+    def test_isolated_ai_changes_only_require_inventory_checks_for_deployment(self):
+        self.change("apps/ai-admin/src/main.ts", "apps/ai-assistant/src/App.vue",
+                    "nodejs/services/ai-api/src/main.ts", "nodejs/packages/file-access/test/iam.test.mjs",
+                    "nodejs/pnpm-lock.yaml", "fast-api/runner-probe/Dockerfile", "fast-api/page-reader/uv.lock")
+        result = analyze(self.repo, self.projects, "pr", self.base)
+        self.assertEqual(result["build"], [])
+        self.assertEqual(result["restart"], [])
+        self.assertEqual(result["verify"], ["deploy"])
+        self.change("apps/sso/src/login.vue")
+        mixed = analyze(self.repo, self.projects, "push", self.base)
+        self.assertEqual(mixed["build"], ["sso"])
+        self.assertTrue({"deploy", "browser", "dotnet", "sso"} <= set(mixed["verify"]))
+        self.change("nodejs/services/ai-api/src/new-task.ts")
+        with self.assertRaisesRegex(ValueError, "未登记.*new-task"):
+            analyze(self.repo, self.projects, "push", self.base)
+
     def test_shared_and_site_changes(self):
         self.change("aspnet-core/framework/src/Nexus.Bff/Session.cs")
         result = analyze(self.repo, self.projects, "push", self.base)
@@ -104,8 +120,9 @@ class ChangeTests(unittest.TestCase):
         self.assertIn("Nexus.File.HttpApi.Host", plan["build"])
         self.assertEqual(set(plan["verify"]), {"dotnet", "storage", "browser", "sso", "iam-admin", "file-admin"})
         self.change("aspnet-core/modules/file/src/Nexus.File.Domain/Uploads/Entities/UploadSession.cs")
-        self.assertTrue({"capacity", "preview", "storage"} <=
-                        set(analyze(self.repo, self.projects, "pr", self.base)["verify"]))
+        checks = set(analyze(self.repo, self.projects, "pr", self.base)["verify"])
+        self.assertTrue({"capacity", "storage"} <= checks)
+        self.assertNotIn("preview", checks)
 
     def test_packaging_code_changes_invalidate_previously_built_layers(self):
         from impact import COMPONENTS
@@ -114,6 +131,7 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(set(result["build"]), COMPONENTS)
         self.assertIn("dotnet", result["verify"])
         self.assertIn("deploy", result["verify"])
+        self.assertNotIn("preview", result["verify"])
 
     def test_deployment_tool_update_does_not_pack_all_images(self):
         self.change("deploy/preflight.py")

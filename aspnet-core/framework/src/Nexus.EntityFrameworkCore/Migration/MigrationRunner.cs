@@ -20,15 +20,17 @@ public sealed class MigrationRunner<TContext, TSeed>
         _seed = seed;
     }
 
+    public async Task RunSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        using var migration = _units.Begin(requiresNew: true, isTransactional: false);
+        var db = await _contexts.GetDbContextAsync();
+        await db.Database.MigrateAsync(cancellationToken);
+        await migration.CompleteAsync(cancellationToken);
+    }
+
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
-        using (var migration = _units.Begin(requiresNew: true, isTransactional: false))
-        {
-            var db = await _contexts.GetDbContextAsync();
-            await db.Database.MigrateAsync(cancellationToken);
-            await migration.CompleteAsync(cancellationToken);
-        }
-
+        await RunSchemaAsync(cancellationToken);
         using var unit = _units.Begin(requiresNew: true, isTransactional: true);
         await _seed.SeedAsync(new DataSeedContext());
         await unit.CompleteAsync(cancellationToken);

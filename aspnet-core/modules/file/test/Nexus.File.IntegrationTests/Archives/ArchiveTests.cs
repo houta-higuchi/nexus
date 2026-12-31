@@ -224,14 +224,14 @@ public sealed class ArchiveTests : FileApiTestBase
             new { name = "改", rootDirectoryId, tagIds, isEnabled, revision }));
     }
 
-    private async Task RunWorkerAsync()
+    private async Task RunWorkerAsync(Func<List<FileTask>, bool>? ready = null)
     {
         _environment.Settings["File:Worker:PollMilliseconds"] = "100";
         using var worker = await FileWorker.CreateAsync([], _environment.Settings);
         await worker.StartAsync();
         try
         {
-            await WaitAsync(tasks => tasks.All(t => t.Status == "Completed"));
+            await WaitAsync(ready ?? (tasks => tasks.All(t => t.Status == "Completed")));
         }
         finally
         {
@@ -408,10 +408,13 @@ public sealed class ArchiveTests : FileApiTestBase
         var root = await FolderAsync("企业");
         var tag = await TagAsync("条码", "Category");
         var old = await UploadTaggedAsync(new { name = "条码", value = "A" });
+        // 默认启动的清理任务可能在停机时仍持有租约，后续分组不会接管它。
+        var settings = _environment.Settings;
+        settings["File:Worker:Groups:Archive"] = "2";
         await RunWorkerAsync();
+        Assert.Equal("Archive", Assert.Single(await TasksAsync()).Type);
 
         var deleting = await FolderAsync("C", root);
-        var settings = _environment.Settings;
         await using var db = new Npgsql.NpgsqlConnection(settings["ConnectionStrings:File"]);
         await db.OpenAsync();
         async Task<object?> SqlAsync(string sql)
@@ -435,8 +438,8 @@ public sealed class ArchiveTests : FileApiTestBase
         Assert.Equal("Pending", pending.GetProperty("status").GetString());
         await RuleAsync(root, [tag]);
         settings["File:Worker:LeaseSeconds"] = "5";
-        settings["File:Worker:Groups:Archive"] = "2";
         settings["File:Worker:Groups:Recalculate"] = "1";
+        Guid blocked;
         using var worker = await FileWorker.CreateAsync([], settings);
         await worker.StartAsync();
         try
@@ -448,7 +451,7 @@ public sealed class ArchiveTests : FileApiTestBase
             await WaitAsync(ts => ts.Any(t => t.TargetId == late && t.Status == "Completed"));
             Assert.Single(await SourcesAsync(late));
             Assert.Empty(await SourcesAsync(old));
-            var blocked = await UploadTaggedAsync(new { name = "条码", value = "C" });
+            blocked = await UploadTaggedAsync(new { name = "条码", value = "C" });
             await WaitAsync(ts => ts.Any(t => t.TargetId == blocked && (t.Status == "Completed" || t.RetryCount > 0)));
             Assert.Empty(await SourcesAsync(blocked));
             Assert.Equal(1, (await TasksAsync()).Single(t => t.TargetId == blocked).RetryCount);
@@ -458,10 +461,19 @@ public sealed class ArchiveTests : FileApiTestBase
             await SqlAsync("SELECT pg_advisory_unlock(7109, 1)");
             await worker.StopAsync();
         }
+        // Let the deletion finish before another archive attempt can enter the next backoff period.
+        settings["File:Worker:Groups:Archive"] = "0";
         settings["File:Worker:Groups:BatchFiles"] = "1";
+        await RunWorkerAsync(tasks => tasks.Any(t =>
+            t.Type == "BatchFiles" && t.TargetId == deleting && t.Status == "Completed"));
+        await ReadAsync(await _client.GetAsync($"{Directories}/{deleting}/path"), HttpStatusCode.NotFound);
+
+        settings["File:Worker:Groups:Archive"] = "2";
         await RunWorkerAsync();
         Assert.Single(await SourcesAsync(old));
-        await ReadAsync(await _client.GetAsync($"{Directories}/{deleting}/path"), HttpStatusCode.NotFound);
+        var recovered = Assert.Single(await SourcesAsync(blocked));
+        Assert.NotEqual(deleting, recovered.GetProperty("directoryId").GetGuid());
+        Assert.Equal("C", recovered.GetProperty("directoryName").GetString());
         Assert.Equal(3, (await ListAsync($"{Directories}?parentId={root}")).Length);
     }
 }

@@ -7,25 +7,28 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from cloud_apps import PROJECT, SITES, check_sites, pending, webroot
+from cloud_apps import (PROJECT, SITES_DIR, check_runtime, check_sites, migrate, migration_history,
+                        pending, query)
 from cloud_data import CERTS, CONFIG, compose
-from cloud_host import ROOT, require, run
+from cloud_host import ROOT, fixed, require, run
 from cloud_receive import import_candidate, verified_images, verify_staged
 
 APPS = CONFIG / "apps.json"
 ACTIVE = ROOT / "state/staging-active"
 PREVIOUS = ROOT / "state/staging-pending"
+UPGRADE = ROOT / "state/staging-migration"
 FIRST = ROOT / "state/first-release"
 RELEASES = ROOT / "releases"
 MAX_SIZE = 1024 ** 3
-SITES_DIR = {"iam-gateway": "iam-admin", "file-gateway": "file-admin", "auth-server": "sso"}
 
 
 def parse_header(row: bytes) -> tuple[str, int, str, str]:
@@ -37,10 +40,26 @@ def parse_header(row: bytes) -> tuple[str, int, str, str]:
     return source.decode(), int(length), "sha256:" + digest.decode(), signature.decode()
 
 
+def gateway_credentials(services: dict[str, Any], *, provision: bool) -> None:
+    gateway = services["iam-gateway"]["environment"]
+    api = services["iam-api"]["environment"]
+    key = "IAM__GatewayCredential"
+    digest = "Authorization__Gateway__Sha256"
+    if key not in gateway and digest not in api:
+        require(provision)
+        gateway[key] = secrets.token_hex(32)
+        api[digest] = hashlib.sha256(gateway[key].encode()).hexdigest()
+    token = gateway.get(key)
+    expected = api.get(digest)
+    require(isinstance(token, str) and len(token) >= 32 and isinstance(expected, str))
+    require(secrets.compare_digest(hashlib.sha256(token.encode()).hexdigest(), expected))
+
+
 def proposed(old: bytes, release: Path, images: dict[str, str]) -> bytes:
     config = json.loads(old)
     services = config["services"]
     require(set(services) == set(PROJECT) | {"edge"})
+    gateway_credentials(services, provision=True)
     for name, project in PROJECT.items():
         service = services[name]
         service["image"] = images[project]
@@ -91,29 +110,26 @@ def confirm_revision(source: str) -> None:
 
 
 def check_running(source: str) -> None:
-    check_sites(APPS)
+    require(re.fullmatch("[a-f0-9]{40}", source) is not None)
+    release = RELEASES / source
+    info = verify_staged(release, staging=source != FIRST.read_text())
+    images = verified_images(info)
+    require(set(images) == set(PROJECT.values()) | {"Nexus.DbMigrator"})
+    check_sites(APPS, release)
     services = json.loads(APPS.read_bytes())["services"]
-    for name, service in services.items():
-        container = compose(APPS, "ps", "--status", "running", "-q", name).decode().strip()
-        image = run("docker", "inspect", "--format", "{{.Image}}", container)
-        require(image == run("docker", "image", "inspect", "--format", "{{.Id}}", service["image"]))
-        if name in ("iam-api", "file-api"):
-            address = run("docker", "inspect", "--format",
-                          '{{(index .NetworkSettings.Networks "nexus-apps_backend").IPAddress}}', container)
-            endpoint = "/api/iam/users" if name == "iam-api" else "/api/file/files"
-            args = ["curl", "-qsS", "--max-time", "10", "--retry", "8", "--retry-delay", "2",
-                    "--retry-connrefused", "--cacert", str(CERTS / "trust.pem"), "--resolve",
-                    name + ":8443:" + address.decode().strip()]
-            url = "https://" + name + ":8443"
-            require(run(*args, "-o", "/dev/null", "-w", "%{http_code}", url + endpoint) == b"401")
-            if name == "file-api":
-                require(run(*args, url + "/health") == b"Healthy")
-        if name in PROJECT:
-            require(service["image"] == "nexus/" + PROJECT[name].lower() + ":" + source)
-    for site, name in SITES.items():
-        index = RELEASES / source / SITES_DIR[name] / "index.html"
-        body = run("curl", "-qfsS", "--max-time", "12", "--cacert", str(CERTS / "ca.crt"), webroot(site))
-        require(body == index.read_bytes())
+    if ("IAM__GatewayCredential" in services["iam-gateway"]["environment"] or
+            "Authorization__Gateway__Sha256" in services["iam-api"]["environment"]):
+        gateway_credentials(services, provision=False)
+    nginx = json.loads((CONFIG / "staging-images.json").read_text())["nginx"]
+    for name, address in check_runtime(APPS, release, images, nginx).items():
+        endpoint = "/api/iam/users" if name == "iam-api" else "/api/file/files"
+        args = ["curl", "-qsS", "--noproxy", "*", "--max-time", "10", "--retry", "8", "--retry-delay", "2",
+                "--retry-connrefused", "--cacert", str(CERTS / "trust.pem"), "--resolve",
+                name + ":8443:" + address]
+        url = "https://" + name + ":8443"
+        require(run(*args, "-o", "/dev/null", "-w", "%{http_code}", url + endpoint) == b"401")
+        if name == "file-api":
+            require(run(*args, url + "/health") == b"Healthy")
 
 
 def apply(source: str, content: bytes) -> None:
@@ -127,6 +143,16 @@ def apply(source: str, content: bytes) -> None:
 
 
 def recover() -> None:
+    if UPGRADE.exists():
+        # Never restart an old image after a migration may have committed.
+        if current() == UPGRADE.read_text():
+            check_running(current())
+            PREVIOUS.unlink(missing_ok=True)
+            UPGRADE.unlink()
+        else:
+            compose(APPS, "stop", "-t", "60")
+            require(not compose(APPS, "ps", "--status", "running", "-q").strip())
+        return
     if PREVIOUS.exists():
         if current() == PREVIOUS.read_text():
             check_running(current())
@@ -142,6 +168,79 @@ def switch(source: str, candidate: bytes) -> None:
         apply(source, candidate)
         atomic(ACTIVE, source.encode())
         PREVIOUS.unlink()
+    except Exception:
+        recover()
+        raise
+
+
+def upgrade_plan(request: dict[str, Any], installed: dict[str, Any]) -> list[str]:
+    changes = []
+    for app in ("iam", "file"):
+        before = installed["migrations"][app]
+        target = request["migrations"][app]
+        require(isinstance(before, list) and isinstance(target, list) and bool(before))
+        require(all(isinstance(item, str) and re.fullmatch(r"[0-9]{14}_[a-zA-Z0-9_]+", item) for item in target))
+        require(target == sorted(set(target)) and target[:len(before)] == before)
+        require(migration_history(request, app) == before)
+        if before != target:
+            changes.append(app)
+    return changes
+
+
+def require_migration_review(active: str, source: str) -> None:
+    # The trusted operator records the review for this exact pair of signed releases.
+    path = ROOT / "state/migration-review.json"
+    content = path.read_bytes()
+    fixed(path, content)
+    review = json.loads(content)
+    require(review["from"] == active and review["to"] == source)
+    require(review["decision"] in ("forward-only", "compatible"))
+    require(isinstance(review["evidence"], str) and bool(review["evidence"].strip()))
+
+
+def drain_file_tasks(request: dict[str, Any]) -> None:
+    deadline = time.monotonic() + 180
+    while True:
+        result = query(request, "file", """
+            SELECT NOT EXISTS (SELECT FROM "FileTasks" WHERE "Status" IN ('Pending','Running'))
+               AND NOT EXISTS (SELECT FROM "Tags" t JOIN "FileTags" f ON t."Id" = f."TagId"
+                               WHERE t."MergeSource" AND t."MergeTaskId" IS NOT NULL);
+        """)
+        if result == ["t"]:
+            return
+        require(result == ["f"] and time.monotonic() < deadline)
+        time.sleep(2)
+
+
+def upgrade(source: str, candidate: bytes, request: dict[str, Any], changes: list[str], image: str) -> None:
+    original = APPS.read_bytes()
+    atomic(ROOT / "state/staging-last-config", original)
+    atomic(PREVIOUS, source.encode())
+    try:
+        compose(APPS, "stop", "-t", "60", "edge")
+        drain_file_tasks(request)
+        compose(APPS, "stop", "-t", "60")
+        require(not compose(APPS, "ps", "--status", "running", "-q").strip())
+        drain_file_tasks(request)
+        for app in ("iam", "file"):
+            require(query(request, app, """
+                SELECT NOT EXISTS (SELECT FROM pg_stat_activity
+                                   WHERE datname = current_database()
+                                     AND backend_type = 'client backend'
+                                     AND pid <> pg_backend_pid());
+            """) == ["t"])
+        confirm_revision(source)
+        # From this point on, even a partially committed upgrade is a maintenance incident.
+        atomic(UPGRADE, source.encode())
+        PREVIOUS.unlink()
+        for app in ("iam", "file"):
+            if app in changes:
+                migrate(app, image, upgrade=True)
+            require(not pending(request, app))
+        confirm_revision(source)
+        apply(source, candidate)
+        atomic(ACTIVE, source.encode())
+        UPGRADE.unlink()
     except Exception:
         recover()
         raise
@@ -195,13 +294,21 @@ def deliver(stream: BinaryIO) -> str:
     images = verified_images(info)
     require(set(images) == set(PROJECT.values()) | {"Nexus.DbMigrator"})
     request = {"migrations": info["migrations"], "images": json.loads((CONFIG / "staging-images.json").read_text())}
-    for app in ("iam", "file"):
-        require(not pending(request, app))
+    require(not UPGRADE.exists())
+    active = current()
+    installed = verify_staged(RELEASES / active, staging=active != FIRST.read_text())
+    changes = upgrade_plan(request, installed)
     confirm_revision(source)
-    if current() != source:
-        switch(source, proposed(APPS.read_bytes(), release, images))
-    else:
+    if active == source:
         check_running(source)
+    else:
+        candidate = proposed(APPS.read_bytes(), release, images)
+        if changes:
+            require_migration_review(active, source)
+            check_running(active)
+            upgrade(source, candidate, request, changes, images["Nexus.DbMigrator"])
+        else:
+            switch(source, candidate)
     return source
 
 
@@ -214,6 +321,7 @@ def main() -> None:
         recover()
         if sys.argv[1:] == ["recover"]:
             return
+        require(not UPGRADE.exists())
         operation = sys.stdin.buffer.readline(16)
         if operation == b"status\n":
             source = current()

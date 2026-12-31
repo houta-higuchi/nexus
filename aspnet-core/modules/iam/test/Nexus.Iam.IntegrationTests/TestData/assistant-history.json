@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [{ "code": "Assistant.History", "name": "隔离个人会话验收" }],
+  "resources": [],
+  "apis": [
+    {
+      "code": "History.List", "operation": "History.List", "name": "目录",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "GET", "path": "/api/ai/assistants" }]
+    },
+    {
+      "code": "History.Search", "operation": "History.Search", "name": "搜索会话",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "GET", "path": "/api/ai/conversations" }]
+    },
+    {
+      "code": "History.Create", "operation": "History.Create", "name": "创建会话",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "POST", "path": "/api/ai/conversations" }]
+    },
+    {
+      "code": "History.Read", "operation": "History.Read", "name": "会话快照",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "GET", "path": "/api/ai/conversations/{id}" }]
+    },
+    {
+      "code": "History.Delete", "operation": "History.Delete", "name": "删除会话",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "DELETE", "path": "/api/ai/conversations/{id}" }]
+    },
+    {
+      "code": "History.Change", "operation": "History.Change", "name": "更新会话",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "POST", "path": "/api/ai/conversations/{id}/changes" }]
+    },
+    {
+      "code": "History.Ask", "operation": "History.Ask", "name": "提问与派生",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "POST", "path": "/api/ai/conversations/{id}/messages" }]
+    },
+    {
+      "code": "History.Events", "operation": "History.Events", "name": "订阅回答",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "GET", "path": "/api/ai/runs/{id}/events" }]
+    },
+    {
+      "code": "History.Tasks", "operation": "History.Tasks", "name": "等待列表",
+      "mode": "feature", "subjects": ["user"], "enabled": true, "uses": [],
+      "requiredFeatures": "Assistant.History", "linkedFeatures": "Assistant.History",
+      "routes": [{ "method": "GET", "path": "/api/ai/tasks" }]
+    }
+  ]
+}

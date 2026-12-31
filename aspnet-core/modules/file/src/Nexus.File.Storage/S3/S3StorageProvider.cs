@@ -30,18 +30,53 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         _credentials = credentials;
     }
 
-    private static Uri Endpoint(IConfigurationSection section, string code)
+    private static (Uri Endpoint, string Bucket, string Region, bool ForcePathStyle, string Location)
+        Resolve(IConfigurationSection section, string code)
     {
+        var bucket = section["Bucket"];
+        var region = section["Region"] ?? "us-east-1";
+        var forcePathStyle = section["AddressingStyle"] switch
+        {
+            null or "Path" => true,
+            "VirtualHost" => false,
+            _ => throw new BusinessException(code)
+        };
         if (!Uri.TryCreate(section["Endpoint"], UriKind.Absolute, out var endpoint) ||
             endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp) ||
             endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
-            string.IsNullOrWhiteSpace(section["Bucket"]))
+            string.IsNullOrWhiteSpace(bucket) || string.IsNullOrWhiteSpace(region))
             throw new BusinessException(code);
-        return endpoint;
+
+        // 虚拟主机式必须使用单个 DNS 标签，避免 SDK 因桶名或端点不兼容退回路径式。
+        if (!forcePathStyle && (endpoint.HostNameType != UriHostNameType.Dns || endpoint.AbsolutePath != "/" ||
+            endpoint.Host.StartsWith(bucket + ".", StringComparison.OrdinalIgnoreCase) ||
+            bucket.Length is < 3 or > 63 || bucket[0] == '-' || bucket[^1] == '-' ||
+            bucket.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-')))
+            throw new BusinessException(code);
+
+        // 旧路径式位置可使用其他腾讯云端点。保留桶名不能借路径式或预拼桶域名绕过限制。
+        static bool Reserved(string name) =>
+            name.Equals("nexus-backups", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("nexus-backups-", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("nexus-files", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("nexus-files-", StringComparison.OrdinalIgnoreCase);
+
+        var host = endpoint.IdnHost.TrimEnd('.');
+        if (host.EndsWith(".myqcloud.com", StringComparison.OrdinalIgnoreCase) &&
+            (!forcePathStyle || Reserved(bucket) || Reserved(host.Split('.')[0])))
+        {
+            var suffix = bucket.LastIndexOf('-');
+            if (forcePathStyle || endpoint.Host != "cos.ap-shanghai.myqcloud.com" || !endpoint.IsDefaultPort ||
+                region != "ap-shanghai" || suffix <= 0 || bucket[..suffix] is not ("nexus-files" or "nexus-files-test") ||
+                suffix == bucket.Length - 1 || !bucket[(suffix + 1)..].All(char.IsAsciiDigit))
+                throw new BusinessException(code);
+        }
+
+        // 寻址方式和签名地域不改变物理位置及其凭据保护上下文。
+        return (endpoint, bucket, region, forcePathStyle, endpoint.AbsoluteUri.TrimEnd('/') + "/" + bucket);
     }
 
-    internal static string Location(IConfigurationSection section, string code) =>
-        Endpoint(section, code).AbsoluteUri.TrimEnd('/') + "/" + section["Bucket"];
+    internal static string Location(IConfigurationSection section, string code) => Resolve(section, code).Location;
 
     internal string GetLocation(StorageInstance storage) =>
         Location(_settings.GetSection(storage.RootSetting), UploadErrorCodes.DefaultStorageUnavailable);
@@ -50,22 +85,22 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         CancellationToken ct, string code = UploadErrorCodes.DefaultStorageUnavailable)
     {
         var section = _settings.GetSection(storage.RootSetting);
-        var endpoint = Endpoint(section, code);
-        if (storage.BoundLocation != null && storage.BoundLocation != Location(section, code))
+        var target = Resolve(section, code);
+        if (storage.BoundLocation != null && storage.BoundLocation != target.Location)
             throw new BusinessException(code);
         var (access, secret) = _credentials.Read(storage, section, code);
         try
         {
             using var client = new AmazonS3Client(access, secret, new AmazonS3Config
             {
-                ServiceURL = endpoint.AbsoluteUri,
-                AuthenticationRegion = section["Region"] ?? "us-east-1",
-                ForcePathStyle = true,
+                ServiceURL = target.Endpoint.AbsoluteUri,
+                AuthenticationRegion = target.Region,
+                ForcePathStyle = target.ForcePathStyle,
                 RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
                 Timeout = TimeSpan.FromMinutes(2),
                 MaxErrorRetry = 1
             });
-            return await action(client, section["Bucket"]!);
+            return await action(client, target.Bucket);
         }
         catch (Exception error) when (error is AmazonServiceException or AmazonClientException or IOException or
             HttpRequestException or ArgumentException || error is OperationCanceledException && !ct.IsCancellationRequested)
@@ -158,7 +193,7 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
                 return await StoredObjectVerifier.VerifyAsync(response.ResponseStream, response.ContentLength,
                     session, parts, ct);
             }
-            catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound && error.ErrorCode != "NoSuchBucket")
+            catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound && error.ErrorCode == "NoSuchKey")
             {
                 return null;
             }
@@ -190,29 +225,40 @@ public sealed class S3StorageProvider : IStorageBackend, ITransientDependency
         {
             // 覆盖数据库登记前中断的候选分片和普通上传遗留的远端分片句柄。
             var prefix = $"parts/{session.Id:N}/";
-            var list = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix };
-            do
+            var list = new ListObjectsV2Request { BucketName = bucket, Prefix = prefix, MaxKeys = 500 };
+            var objectTokens = new HashSet<string>(StringComparer.Ordinal);
+            while (true)
             {
                 var page = await client.ListObjectsV2Async(list, ct);
                 foreach (var item in page.S3Objects ?? [])
                     if (item.Key.StartsWith(prefix, StringComparison.Ordinal))
                         await client.DeleteObjectAsync(bucket, item.Key, ct);
+                if (page.IsTruncated == false) break;
+                // 未能确认末页且缺少有效游标时，保留会话供下一轮重试。
+                if (string.IsNullOrWhiteSpace(page.NextContinuationToken) ||
+                    !objectTokens.Add(page.NextContinuationToken))
+                    throw new BusinessException(UploadErrorCodes.UploadUnavailable);
                 list.ContinuationToken = page.NextContinuationToken;
-            } while (!string.IsNullOrEmpty(list.ContinuationToken));
+            }
 
             foreach (var key in new[] { prefix, session.ObjectKey })
             {
-                var uploads = new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key };
-                do
+                var uploadMarkers = new HashSet<(string Key, string Id)>();
+                var uploads = new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key, MaxUploads = 500 };
+                while (true)
                 {
                     var page = await client.ListMultipartUploadsAsync(uploads, ct);
                     foreach (var upload in page.MultipartUploads ?? [])
                         if (upload.Key == session.ObjectKey || upload.Key.StartsWith(prefix, StringComparison.Ordinal))
                             await client.AbortMultipartUploadAsync(bucket, upload.Key, upload.UploadId, ct);
+                    if (page.IsTruncated == false) break;
+                    // 同一键可能有多个未完成上传，单独按键翻页会漏掉该键的其他上传。
+                    if (string.IsNullOrWhiteSpace(page.NextKeyMarker) || string.IsNullOrWhiteSpace(page.NextUploadIdMarker) ||
+                        !uploadMarkers.Add((page.NextKeyMarker, page.NextUploadIdMarker)))
+                        throw new BusinessException(UploadErrorCodes.UploadUnavailable);
                     uploads.KeyMarker = page.NextKeyMarker;
                     uploads.UploadIdMarker = page.NextUploadIdMarker;
-                    if (page.IsTruncated != true) break;
-                } while (!string.IsNullOrEmpty(uploads.KeyMarker));
+                }
             }
             if (!keepObject) await client.DeleteObjectAsync(bucket, session.ObjectKey, ct);
             return true;

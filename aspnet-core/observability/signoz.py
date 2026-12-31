@@ -99,6 +99,14 @@ class Api:
             "formatOptions": {"formatTableResultForUI": True, "fillGaps": False}, "noCache": True})
         return response["data"]["results"][0]["data"] or []
 
+    def service_rows(self, start, signal, service, limit, end=None):
+        """仅用于合成负载。新工作区在首条记录写入前还没有 service.name 字段。"""
+        if not self.query(start, {"signal": signal, "limit": 1}, end).get("rows"):
+            return []
+        result = self.query(start, {"signal": signal, "limit": limit,
+                                    "filter": {"expression": f"service.name = '{service}'"}}, end)
+        return [row["data"] for row in result.get("rows") or []]
+
     def query(self, start, spec, end=None):
         """以 Unix 毫秒为起止时间，返回一条 builder 查询的实际结果。"""
         payload = {

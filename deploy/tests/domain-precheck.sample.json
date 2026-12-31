@@ -1,0 +1,14 @@
+{
+  "source": "sample",
+  "nodes": {"B": {"address": "192.0.2.10"}},
+  "dns": {
+    "nekopang.site": {"checkedAt": "2026-12-26T00:00:01Z", "A": ["192.0.2.10"], "AAAA": [], "CNAME": [], "otherUse": false},
+    "sso.nekopang.site": {"checkedAt": "2026-12-26T00:00:02Z", "A": "NXDOMAIN", "AAAA": "NXDOMAIN", "CNAME": "NXDOMAIN", "otherUse": false},
+    "iam.nekopang.site": {"checkedAt": "2026-12-26T00:00:03Z", "A": [], "AAAA": [], "CNAME": [], "otherUse": false},
+    "file.nekopang.site": {"checkedAt": "2026-12-26T00:00:04Z", "A": "NXDOMAIN", "AAAA": "NXDOMAIN", "CNAME": "NXDOMAIN", "otherUse": false}
+  },
+  "conditions": {
+    "#278": null, "dnsControl": null, "icp": null,
+    "tencentAccess": null, "recoveryChannel": null, "authorization": null
+  }
+}

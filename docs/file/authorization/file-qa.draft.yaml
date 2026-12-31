@@ -1,0 +1,614 @@
+openapi: 3.0.3
+info:
+  title: File 版本授权、受控交付与来源协作（联合评审稿）
+  version: 1.0.0-draft
+  description: |
+    用户经 File BFF 进入，写入与 POST 必须同源并携带 X-Nexus-CSRF 值 1。服务直调验证用户令牌。
+    /api 下索引操作仅供机器站点。/internal 仅受信服务网络开放。证明须与本次全部实参一致。
+    全部响应 no-store，错误不透露文件、位置、凭据或链接。SourceChanged 仅通过 RabbitMQ 传送。
+security:
+  - session: []
+  - user: []
+paths:
+  /api/file/files/{fileId}/grants:
+    post:
+      operationId: File.VersionGrant.GrantAll
+      summary: 仅用户或索引角色显式授予整文件
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Whole' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/grants/{grantId}:
+    delete:
+      operationId: File.VersionGrant.RevokeAll
+      summary: 撤回用户或索引角色的一项整文件许可
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/grantId' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/grant-sources:
+    get:
+      operationId: File.VersionGrant.Sources
+      summary: 列出可管的指定版与整文件许可及操作提示
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sources' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/remaining-access:
+    post:
+      operationId: File.VersionGrant.Remaining
+      summary: 按用户和用途核对指定版本的站点资格，仅授权管理员可用
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Inspect' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Remaining' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/delegate-grants:
+    post:
+      operationId: File.VersionGrant.GrantService
+      summary: 限全局管理员授予专用服务角色
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceGrant' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/delegate-grants/{grantId}:
+    delete:
+      operationId: File.VersionGrant.RevokeService
+      summary: 按原记录撤回一项服务许可
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/grantId' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/qa/files:
+    get:
+      operationId: File.Qa.Current
+      summary: 列表只显示可选的实际当前版
+      parameters:
+        - { $ref: '#/components/parameters/cursor' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Choices' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/qa/versions:
+    get:
+      operationId: File.Qa.Versions
+      summary: 详情只显示可选的历史版本
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/cursor' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Choices' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/assistant-launches:
+    post:
+      operationId: File.Qa.Launch
+      summary: 逐项核验后向 Assistant 申请启动
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Selection' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LaunchReceipt' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/versions/{versionId}/qa/check:
+    post:
+      operationId: FileRead.Check
+      summary: 核验本次资格，无内容
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+        - { $ref: '#/components/parameters/callId' }
+        - { $ref: '#/components/parameters/requireCurrent' }
+        - { $ref: '#/components/parameters/taskId' }
+      responses:
+        '204':
+          description: 成功，无内容
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/versions/{versionId}/qa/metadata:
+    get:
+      operationId: FileRead.Metadata
+      summary: 读取指定版本元数据
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+        - { $ref: '#/components/parameters/callId' }
+        - { $ref: '#/components/parameters/requireCurrent' }
+        - { $ref: '#/components/parameters/taskId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Metadata' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/qa/current:
+    get:
+      operationId: FileRead.Current
+      summary: 仅另询最新时核对真实当前版
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/callId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Metadata' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/versions/{versionId}/qa/content:
+    get:
+      operationId: FileRead.Content
+      summary: 向获准处理服务提供本版原始流
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+        - { $ref: '#/components/parameters/callId' }
+        - { $ref: '#/components/parameters/requireCurrent' }
+        - { $ref: '#/components/parameters/taskId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/index/metadata:
+    get:
+      operationId: FileRead.IndexMetadata
+      summary: 仅索引专机读取元数据
+      security:
+        - machine: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Metadata' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/file/files/{fileId}/versions/{versionId}/index/content:
+    get:
+      operationId: FileRead.IndexContent
+      summary: 仅索引专机读取获准的同版流
+      security:
+        - machine: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/versions/{versionId}/preview/lines:
+    post:
+      operationId: FileRead.Lines
+      summary: 仅交付核准原始行
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+        - { $ref: '#/components/parameters/callId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Interval' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lines' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/versions/{versionId}/preview/page:
+    post:
+      operationId: FileRead.Page
+      summary: 仅交付一张同版 PNG 页图
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+        - { $ref: '#/components/parameters/callId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Page' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/files/{fileId}/versions/{versionId}/download:
+    get:
+      operationId: FileRead.Download
+      summary: 仅交付获准版本的原件
+      security:
+        - machine: []
+          upstream: []
+      parameters:
+        - { $ref: '#/components/parameters/fileId' }
+        - { $ref: '#/components/parameters/versionId' }
+        - { $ref: '#/components/parameters/callId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          headers:
+            Content-Disposition: { required: true, description: 安全的附件名, schema: { type: string } }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/version-retirements/check:
+    post:
+      operationId: FileRead.Retirement
+      summary: 专用清理客户端核实不可恢复的版本
+      security:
+        - machine: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionRef' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Retirement' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/index-scopes/{scopeId}/revision:
+    get:
+      operationId: FileRead.Revision
+      summary: 读取索引机器已获准范围的来源及授权修订
+      security:
+        - machine: []
+      parameters:
+        - { $ref: '#/components/parameters/scopeId' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+        default: { $ref: '#/components/responses/Failure' }
+  /internal/file/index-scopes/{scopeId}/members:
+    post:
+      operationId: FileRead.Members
+      summary: 在同一修订下读取连续的范围成员
+      security:
+        - machine: []
+      parameters:
+        - { $ref: '#/components/parameters/scopeId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PageRequest' }
+      responses:
+        '200':
+          description: 本次获准结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Members' }
+        default: { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: __Host-Nexus.file-web }
+    user: { type: http, scheme: bearer, description: File 用户令牌 }
+    machine: { type: http, scheme: bearer, description: 受众为 File 的独立服务令牌 }
+    upstream: { type: apiKey, in: header, name: X-Nexus-Upstream-Proof }
+  parameters:
+    fileId: { in: path, required: true, name: fileId, schema: { $ref: '#/components/schemas/Id' } }
+    versionId: { in: path, required: true, name: versionId, schema: { $ref: '#/components/schemas/Id' } }
+    grantId: { in: path, required: true, name: grantId, schema: { $ref: '#/components/schemas/Id' } }
+    scopeId: { in: path, required: true, name: scopeId, schema: { $ref: '#/components/schemas/Id' } }
+    callId: { in: header, required: true, name: X-Nexus-Call-Id, schema: { $ref: '#/components/schemas/Id' } }
+    cursor: { in: query, name: cursor, schema: { $ref: '#/components/schemas/Text' } }
+    taskId: { in: header, name: X-Nexus-Task-Id, description: 仅任务委派必传，须与证明绑定一致, schema: { $ref: '#/components/schemas/Id' } }
+    requireCurrent: { in: query, name: requireCurrent, required: true, schema: { type: boolean } }
+  responses:
+    Failure:
+      description: 400 参数，401 身份，403 操作，404 不可见，409 冲突，503 不可确认。BFF 拒绝可无正文。
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Subject, Operation, NotFound, Conflict, Unavailable, Recheck] }
+              correlationId: { $ref: '#/components/schemas/Text' }
+  schemas:
+    Text: { type: string, minLength: 1 }
+    Id: { type: string, format: uuid, description: 非零 UUID }
+    VersionRef:
+      type: object
+      additionalProperties: false
+      required: [fileId, versionId]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+    Whole:
+      type: object
+      additionalProperties: false
+      required: [versionScope, roleId, scope, organizationId, purpose]
+      properties:
+        versionScope: { type: string, enum: [wholeFile] }
+        roleId: { $ref: '#/components/schemas/Id' }
+        scope: { type: string, enum: [global, organization] }
+        organizationId: { type: string, format: uuid, nullable: true, description: 仅 global 强制为空 }
+        purpose: { type: string, enum: [qa, preview, download, index], description: index 仅全局索引专机 }
+    ServiceGrant:
+      type: object
+      additionalProperties: false
+      required: [principal, versionScope, roleId, purpose]
+      properties:
+        principal: { type: string, enum: [online, worker], description: worker 仅 qa }
+        versionScope: { type: string, enum: [fixed, wholeFile] }
+        versionId: { $ref: '#/components/schemas/Id' }
+        roleId: { $ref: '#/components/schemas/Id' }
+        purpose: { type: string, enum: [qa, preview, download] }
+      oneOf:
+        - required: [versionId]
+          properties:
+            versionScope: { enum: [fixed] }
+        - maxProperties: 4
+          properties:
+            versionScope: { enum: [wholeFile] }
+    Inspect:
+      type: object
+      additionalProperties: false
+      required: [userId, purpose]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        purpose: { type: string, enum: [qa, preview, download] }
+    Source:
+      type: object
+      additionalProperties: false
+      required: [grantId, principal, versionScope, roleId, scope, organizationId, purpose, canRevoke]
+      properties:
+        grantId: { $ref: '#/components/schemas/Id' }
+        principal: { type: string, enum: [user, index, online, worker] }
+        versionScope: { type: string, enum: [fixed, wholeFile] }
+        roleId: { $ref: '#/components/schemas/Id' }
+        scope: { type: string, enum: [global, organization] }
+        organizationId: { type: string, format: uuid, nullable: true }
+        purpose: { type: string, enum: [qa, preview, download, index] }
+        canRevoke: { type: boolean }
+    Sources:
+      type: object
+      additionalProperties: false
+      required: [items, allowedActions]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Source' }
+        allowedActions:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [GrantAll, GrantServiceFixed, GrantServiceAll, Remaining] }
+    Remaining:
+      type: object
+      additionalProperties: false
+      required: [allowed, sources]
+      properties:
+        allowed: { type: boolean, description: 仅说明此用户对应 01 站点用途资格，不授予委派或下载 }
+        sources:
+          type: array
+          uniqueItems: true
+          description: 当前完整命中来源。分析本身不带撤回权限，canRevoke 恒为 false。
+          items: { $ref: '#/components/schemas/Source' }
+    Metadata:
+      type: object
+      additionalProperties: false
+      required: [fileId, versionId, fileName, version, type]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        fileName: { $ref: '#/components/schemas/Text' }
+        version: { type: integer, minimum: 1 }
+        type: { type: string, description: 实际版本的已核验媒体类型, minLength: 1 }
+    Choices:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Metadata' }
+        nextCursor: { type: string, nullable: true }
+    Selection:
+      type: object
+      additionalProperties: false
+      required: [requestId, items]
+      properties:
+        requestId: { $ref: '#/components/schemas/Id' }
+        items:
+          type: array
+          minItems: 1
+          description: 对照所见版，按双 ID 去重后 1 至 10 项，保留首次出现顺序。
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileId, versionId, selection]
+            properties:
+              fileId: { $ref: '#/components/schemas/Id' }
+              versionId: { $ref: '#/components/schemas/Id' }
+              selection: { type: string, enum: [current, fixed] }
+    LaunchReceipt:
+      type: object
+      additionalProperties: false
+      required: [launchId, expiresAt]
+      properties:
+        launchId: { $ref: '#/components/schemas/Id' }
+        expiresAt: { type: string, format: date-time }
+    Interval:
+      type: object
+      additionalProperties: false
+      required: [first, last]
+      properties:
+        first: { type: integer, minimum: 1 }
+        last: { type: integer, minimum: 1, description: 含末行，最多 100 行 }
+    Page:
+      type: object
+      additionalProperties: false
+      required: [page]
+      properties:
+        page: { type: integer, minimum: 1 }
+    Lines:
+      type: object
+      additionalProperties: false
+      required: [first, lines]
+      properties:
+        first: { type: integer, minimum: 1 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: 按原行序输出，包含空行，不含行终止符
+          items: { type: string }
+    Retirement:
+      type: object
+      additionalProperties: false
+      required: [fileId, versionId, retired]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        versionId: { $ref: '#/components/schemas/Id' }
+        retired: { type: boolean, description: 仅有不可恢复凭据时为 true }
+    SourceChanged:
+      type: object
+      description: RabbitMQ 的 File.SourceChanged.v1 事件
+      additionalProperties: false
+      required: [id, tenant, scopeId, kind, revision]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        tenant: { $ref: '#/components/schemas/Text' }
+        scopeId: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [create, version, rename, tags, directory, subtree, delete, restore, permission] }
+        revision: { type: integer, minimum: 1, maximum: 9007199254740991 }
+    Revision:
+      type: object
+      additionalProperties: false
+      required: [revision, authorizationVersion]
+      properties:
+        revision: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        authorizationVersion: { $ref: '#/components/schemas/Text' }
+    PageRequest:
+      type: object
+      additionalProperties: false
+      required: [expected]
+      properties:
+        expected: { $ref: '#/components/schemas/Revision' }
+        cursor: { $ref: '#/components/schemas/Text' }
+    Members:
+      type: object
+      additionalProperties: false
+      required: [actual, page, items, nextCursor, complete]
+      properties:
+        actual: { $ref: '#/components/schemas/Revision' }
+        page: { type: integer, minimum: 1 }
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Member' }
+        nextCursor: { type: string, minLength: 1, nullable: true }
+        complete: { type: boolean, description: 仅末页为 true，必须同时返回空游标 null }
+    Member:
+      type: object
+      additionalProperties: false
+      required: [fileId, type, origin, directories, tags, versions]
+      properties:
+        fileId: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Text' }
+        type: { $ref: '#/components/schemas/Text' }
+        origin: { type: string, enum: [file] }
+        directories:
+          type: array
+          items:
+            type: array
+            minItems: 1
+            items: { $ref: '#/components/schemas/Id' }
+        tags:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+        versions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+        current: { $ref: '#/components/schemas/Id' }
+        formal: { $ref: '#/components/schemas/Id' }

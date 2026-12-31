@@ -17,6 +17,8 @@
   <data name="Nexus.File:TaskMissing"><value>任务不存在。</value></data>
   <data name="Nexus.File:TaskStateConflict"><value>任务状态已变化，请刷新后重试。</value></data>
   <data name="Nexus.File:InvalidTask"><value>请检查任务操作及其参数。</value></data>
+  <data name="Nexus.File:ScopeDenied"><value>当前授权不允许访问此文件范围。</value></data>
+  <data name="Nexus.File:BatchDenied"><value>当前授权无法执行此批量操作。</value></data>
   <data name="Nexus.File:BatchFailures"><value>部分文件处理失败，请查看失败明细。</value></data>
   <data name="Nexus.File:PreviewDisabled"><value>未启用文件预览。</value></data>
   <data name="Nexus.File:PreviewUnsupported"><value>暂不支持此文件格式。</value></data>
@@ -41,4 +43,22 @@
   <data name="Nexus.File:InvalidUpload"><value>上传参数或文件内容无效。</value></data>
   <data name="Nexus.File:DefaultStorageUnavailable"><value>默认存储暂时不可写。</value></data>
   <data name="Nexus.File:UploadUnavailable"><value>存储或上传服务暂时不可用，请稍后重试。</value></data>
+  <data name="Nexus.File:InvalidGrantInput"><value>请检查许可参数与版本范围。</value></data>
+  <data name="Nexus.File:GrantOperationDenied"><value>没有操作权限。</value></data>
+  <data name="Nexus.File:GrantTargetUnavailable"><value>资料不可用。</value></data>
+  <data name="Nexus.File:GrantCursorConflict"><value>分页状态已变化，请重新查询。</value></data>
+  <data name="Nexus.File:SourceRevisionConflict"><value>来源修订已变化，请重新对账。</value></data>
+  <data name="Nexus.File:LaunchConflict"><value>启动请求冲突。</value></data>
+  <data name="Nexus.File:GrantDependencyUnavailable"><value>暂时无法确认许可。</value></data>
+  <data name="Nexus.File:InvalidRecognitionProfile"><value>请检查识别定义、示例、格式与生效限制。</value></data>
+  <data name="Nexus.File:RecognitionProfileConflict"><value>识别定义已变更，请刷新后重试。</value></data>
+  <data name="Nexus.File:InvalidSchemeDraft"><value>请检查方案名称、文件名、规则与条件限制。</value></data>
+  <data name="Nexus.File:SchemeMatchTimeout"><value>文件名匹配超时，已终止预览。</value></data>
+  <data name="Nexus.File:SchemeDraftConflict"><value>方案草稿已变更，请刷新后重试。</value></data>
+  <data name="Nexus.File:SchemeDraftMissing"><value>未找到该方案草稿。</value></data>
+  <data name="Nexus.File:SchemeTargetUnavailable"><value>请检查目标分类和识别定义是否启用。</value></data>
+  <data name="Nexus.File:SchemeVersionConflict"><value>方案版本或当前选择已变更，请重新核对。</value></data>
+  <data name="Nexus.File:SchemeVersionMissing"><value>找不到指定的方案版本。</value></data>
+  <data name="Nexus.File:SchemeQualityUnavailable"><value>该方案及其目标定义缺少获准的质量依据。</value></data>
+  <data name="Nexus.File:SchemeTrialRequired"><value>请先完成当前方案及所有目标的合成样本试运行。</value></data>
 </root>

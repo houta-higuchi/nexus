@@ -1,0 +1,506 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "QaCheck",
+      "name": "核验问答资格"
+    },
+    {
+      "code": "QaMetadata",
+      "name": "读取问答版本信息"
+    },
+    {
+      "code": "QaCurrent",
+      "name": "核对当前问答版本"
+    },
+    {
+      "code": "QaContent",
+      "name": "读取问答原文"
+    },
+    {
+      "code": "IndexMetadata",
+      "name": "读取索引版本信息"
+    },
+    {
+      "code": "IndexContent",
+      "name": "读取索引原文"
+    },
+    {
+      "code": "ConfirmRetirement",
+      "name": "确认版本不可恢复"
+    },
+    {
+      "code": "PreviewLines",
+      "name": "预览原始行"
+    },
+    {
+      "code": "OriginalDownload",
+      "name": "下载引用原件"
+    },
+    {
+      "code": "PreviewPage",
+      "name": "预览单页"
+    }
+  ],
+  "resources": [
+    {
+      "code": "FileVersion",
+      "name": "版本读取",
+      "classification": "controlled",
+      "organizationField": "organizationId",
+      "fields": [
+        {
+          "code": "organizationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "version",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "type",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "content",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "lines",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "pageImage",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    },
+    {
+      "code": "RetiredVersion",
+      "name": "永久删除凭据",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "retired",
+          "type": "boolean",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileRead.Check",
+      "name": "核验问答资格",
+      "operation": "FileRead.Check",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaCheck",
+      "requiredFeatures": "QaCheck",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaCheck"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Metadata",
+      "name": "读取问答版本信息",
+      "operation": "FileRead.Metadata",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaMetadata",
+      "requiredFeatures": "QaMetadata",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaMetadata"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Current",
+      "name": "核对当前问答版本",
+      "operation": "FileRead.Current",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaCurrent",
+      "requiredFeatures": "QaCurrent",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaCurrent"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Content",
+      "name": "读取问答原文",
+      "operation": "FileRead.Content",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "QaContent",
+      "requiredFeatures": "QaContent",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "qa",
+          "contributingFeatures": [
+            "QaContent"
+          ],
+          "fieldCeiling": {
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.IndexMetadata",
+      "name": "读取索引版本信息",
+      "operation": "FileRead.IndexMetadata",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "http",
+      "linkedFeatures": "IndexMetadata",
+      "requiredFeatures": "IndexMetadata",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/index/metadata",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "IndexMetadata"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "version": {
+              "read": "plain",
+              "permissions": []
+            },
+            "type": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.IndexContent",
+      "name": "读取索引原文",
+      "operation": "FileRead.IndexContent",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "http",
+      "linkedFeatures": "IndexContent",
+      "requiredFeatures": "IndexContent",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/file/files/{fileId}/versions/{versionId}/index/content",
+          "parameterTypes": {
+            "fileId": "uuid",
+            "versionId": "uuid"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "index",
+          "contributingFeatures": [
+            "IndexContent"
+          ],
+          "fieldCeiling": {
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Retirement",
+      "name": "确认版本不可恢复",
+      "operation": "FileRead.Retirement",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "ConfirmRetirement",
+      "requiredFeatures": "ConfirmRetirement",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "RetiredVersion",
+          "action": "Read",
+          "purpose": "retention",
+          "contributingFeatures": [
+            "ConfirmRetirement"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "retired": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Lines",
+      "name": "预览原始行",
+      "operation": "FileRead.Lines",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "PreviewLines",
+      "requiredFeatures": "PreviewLines",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "PreviewLines"
+          ],
+          "fieldCeiling": {
+            "lines": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Download",
+      "name": "下载引用原件",
+      "operation": "FileRead.Download",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "OriginalDownload",
+      "requiredFeatures": "OriginalDownload",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "OriginalDownload"
+          ],
+          "fieldCeiling": {
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileRead.Page",
+      "name": "预览单页",
+      "operation": "FileRead.Page",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "PreviewPage",
+      "requiredFeatures": "PreviewPage",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "FileVersion",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "PreviewPage"
+          ],
+          "fieldCeiling": {
+            "pageImage": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

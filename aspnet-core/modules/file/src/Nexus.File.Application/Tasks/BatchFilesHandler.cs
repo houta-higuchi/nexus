@@ -26,12 +26,17 @@ public sealed class BatchFilesHandler : IFileTaskHandler
     private readonly int _size;
     private readonly IRecycleRepository _bin;
     private readonly IClock _clock;
+    private readonly BatchAuthorization _authorization;
+    private readonly IFileOperationContext _operations;
 
     public BatchFilesHandler(DirectoryDeletionHandler deletion, DirectoryManager directories, FileTaskQueue queue,
         IRepository<TaskFailure> failures, IUnitOfWorkManager units, IAsyncQueryableExecuter query,
         IOptions<BatchFilesOptions> options, IFileDirectoryRepository locations, FileSelection selection,
-        FileTagManager tags, IRecycleRepository bin, IClock clock)
+        FileTagManager tags, IRecycleRepository bin, IClock clock, BatchAuthorization authorization,
+        IFileOperationContext operations)
     {
+        _operations = operations;
+        _authorization = authorization;
         _bin = bin;
         _clock = clock;
         _tags = tags;
@@ -56,10 +61,16 @@ public sealed class BatchFilesHandler : IFileTaskHandler
             return;
         }
         var input = JsonSerializer.Deserialize<BatchFilesInput>(task.Payload!)!;
+        await _authorization.RunAsync(task, input, ids => ProcessAsync(task, input, ids, ct), ct);
+    }
+
+    private async Task ProcessAsync(FileTask task, BatchFilesInput input, Guid[]? permitted, CancellationToken ct)
+    {
+        var allowed = permitted?.ToHashSet();
         var progress = JsonSerializer.Deserialize<BatchProgress>(task.Progress!)!;
         while (true)
         {
-            var files = await NextAsync(task, input, progress, ct);
+            var files = await NextAsync(task, input, progress, permitted, ct);
             if (files.Length == 0) break;
             foreach (var fileId in files)
             {
@@ -69,7 +80,14 @@ public sealed class BatchFilesHandler : IFileTaskHandler
                 {
                     if (!await _queue.CommitAsync(task, async token =>
                     {
-                        await ApplyAsync(fileId, input, task.CreatorId, token);
+                        // The grant names immutable file IDs. Actual writes still lock the original row in this unit.
+                        if (allowed != null && !allowed.Contains(fileId))
+                            throw new BusinessException(UploadErrorCodes.FileMissing);
+                        // 仅在已核验的逐文件移除请求内标记人工编辑。批量任务的操作者身份本身不足以撤回来源。
+                        var allowProtectedRemoval = input.Operation == "RemoveTags" && allowed != null;
+                        if (allowProtectedRemoval)
+                            await _operations.SetAsync(task.CreatorId, token, manualTagEdit: true);
+                        await ApplyAsync(fileId, input, task.CreatorId, allowProtectedRemoval, token);
                         if (progress.Retrying)
                             await _failures.DeleteAsync(f => f.TaskId == task.Id && f.FileId == fileId, cancellationToken: token);
                     }, ct, JsonSerializer.Serialize(success))) throw new InvalidOperationException("批量操作已失去租约。");
@@ -93,7 +111,8 @@ public sealed class BatchFilesHandler : IFileTaskHandler
         if (progress.Failed > 0) throw new BusinessException(FileTaskErrorCodes.Partial);
     }
 
-    private async Task<Guid[]> NextAsync(FileTask task, BatchFilesInput input, BatchProgress progress, CancellationToken ct)
+    private async Task<Guid[]> NextAsync(FileTask task, BatchFilesInput input, BatchProgress progress,
+        Guid[]? permitted, CancellationToken ct)
     {
         var after = progress.Cursor ?? Guid.Empty;
         if (!progress.Retrying && input.FileIds != null)
@@ -105,16 +124,19 @@ public sealed class BatchFilesHandler : IFileTaskHandler
             ? (await _bin.DeletedAsync()).Where(f => f.DeletionTime <= task.CreationTime).Select(f => f.Id)
             : (await _selection.MatchAsync(input.Matching!, ct)).Files.Where(f => f.CreationTime <= task.CreationTime)
                 .Select(f => f.Id);
+        if (!progress.Retrying && permitted != null)
+            ids = ids.Where(id => permitted.Contains(id));
         var page = await _query.ToArrayAsync(ids.Where(id => id.CompareTo(after) > 0).OrderBy(id => id).Take(_size), ct);
         await read.CompleteAsync(ct);
         return page;
     }
 
-    private Task ApplyAsync(Guid fileId, BatchFilesInput input, Guid? actor, CancellationToken ct) =>
+    private Task ApplyAsync(Guid fileId, BatchFilesInput input, Guid? actor, bool allowProtectedRemoval,
+        CancellationToken ct) =>
         input.Operation switch
         {
             "AddTags" or "RemoveTags" => _tags.ChangeAsync(fileId, TagSelection.Map(input.Tags),
-                input.Operation == "AddTags", ct),
+                input.Operation == "AddTags", ct, allowProtectedRemoval),
             "Link" or "Unlink" => _locations.SetSourceAsync(fileId, input.DirectoryId!.Value, null, input.Operation == "Link", ct),
             "Delete" => _bin.DeleteAsync(fileId, actor, _clock.Now, ct),
             "Restore" => _bin.RestoreAsync(fileId, ct),

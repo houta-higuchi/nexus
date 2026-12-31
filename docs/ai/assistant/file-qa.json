@@ -1,0 +1,1660 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "Assistant.FileQa.VerifyTask",
+      "name": "核对任务调用"
+    },
+    {
+      "code": "Assistant.FileQa.Issue",
+      "name": "签发文件问答启动标识"
+    },
+    {
+      "code": "Assistant.FileQa.Latest",
+      "name": "另询最新版本"
+    },
+    {
+      "code": "Assistant.FileQa.Redeem",
+      "name": "兑换文件问答启动标识"
+    },
+    {
+      "code": "Assistant.FileQa.Read",
+      "name": "查看本人文件问答会话"
+    },
+    {
+      "code": "Assistant.FileQa.Search",
+      "name": "搜索本人文件问答会话"
+    },
+    {
+      "code": "Assistant.FileQa.Ask",
+      "name": "向所选文件提问"
+    },
+    {
+      "code": "Assistant.FileQa.RunRead",
+      "name": "读取本人回答快照"
+    },
+    {
+      "code": "Assistant.FileQa.Events",
+      "name": "回放本人回答"
+    },
+    {
+      "code": "Assistant.FileQa.Evidence",
+      "name": "查看回答依据"
+    },
+    {
+      "code": "FileQa.Parse",
+      "name": "处理获准文本"
+    },
+    {
+      "code": "FileQa.Retrieve",
+      "name": "查找指定版本条款"
+    },
+    {
+      "code": "FileQa.Expand",
+      "name": "补全同条目邻段"
+    },
+    {
+      "code": "FileQa.Tool",
+      "name": "从所选资料取证"
+    },
+    {
+      "code": "FileQa.Rerank",
+      "name": "向获准重排服务发送候选"
+    },
+    {
+      "code": "FileQa.Model",
+      "name": "向获准模型发送候选"
+    },
+    {
+      "code": "FileQa.Publish",
+      "name": "发布核验后的回答"
+    },
+    {
+      "code": "FileQa.Meter",
+      "name": "核对本人原文披露额度"
+    },
+    {
+      "code": "Assistant.FileQa.Delete",
+      "name": "查看本人文件问答会话"
+    },
+    {
+      "code": "FileQa.Retire",
+      "name": "清理永久删除版本的披露记录"
+    },
+    {
+      "code": "Assistant.FileQa.Steer",
+      "name": "立即补充本人文件问答条件"
+    },
+    {
+      "code": "Assistant.FileQa.Cancel",
+      "name": "停止本人文件问答任务"
+    },
+    {
+      "code": "Assistant.FileQa.Tasks",
+      "name": "查看本人文件问答任务"
+    },
+    {
+      "code": "Assistant.FileQa.Ack",
+      "name": "确认本人文件任务已读"
+    },
+    {
+      "code": "Assistant.FileQa.Regenerate",
+      "name": "按原证据重新生成文件回答"
+    },
+    {
+      "code": "Assistant.FileQa.Reanalyze",
+      "name": "按原范围重新分析文件"
+    },
+    {
+      "code": "Assistant.FileQa.Preview",
+      "name": "预览引用原文"
+    },
+    {
+      "code": "Assistant.FileQa.Download",
+      "name": "下载引用原件"
+    }
+  ],
+  "resources": [
+    {
+      "code": "QaTask",
+      "name": "文件问答任务",
+      "classification": "controlled",
+      "fields": []
+    },
+    {
+      "code": "QaLaunch",
+      "name": "启动绑定",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "assistantId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "items",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "expiresAt",
+          "type": "instant",
+          "classification": "controlled"
+        }
+      ]
+    },
+    {
+      "code": "QaConversation",
+      "name": "问答会话",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "temporary",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "conversationId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "title",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "snippet",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "updatedAt",
+          "type": "instant",
+          "classification": "controlled"
+        },
+        {
+          "code": "pinned",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "archived",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "branch",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "assistantId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "mode",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "launchFiles",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "turns",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "runId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "inputMessageId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "text",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "scope",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "editMessageId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "parentMessageId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "snapshot",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "sequence",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "event",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "data",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "evidenceId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "source",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "locator",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "content",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "candidates",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "context",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "segments",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "evidence",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "excerpt",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "commandId",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "state",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "unread",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "retryable",
+          "type": "boolean",
+          "classification": "controlled"
+        },
+        {
+          "code": "stage",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "reason",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "result",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "createdAt",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "lines",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileName",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "pageImage",
+          "type": "string",
+          "classification": "controlled"
+        }
+      ]
+    },
+    {
+      "code": "Disclosure",
+      "name": "原文披露记录",
+      "classification": "controlled",
+      "fields": [
+        {
+          "code": "ownerId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "positions",
+          "type": "string",
+          "classification": "controlled"
+        },
+        {
+          "code": "count",
+          "type": "integer",
+          "classification": "controlled"
+        },
+        {
+          "code": "fileId",
+          "type": "id",
+          "classification": "controlled"
+        },
+        {
+          "code": "versionId",
+          "type": "id",
+          "classification": "controlled"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "code": "FileQa.VerifyTask",
+      "name": "核对任务调用",
+      "operation": "FileQa.VerifyTask",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "Assistant.FileQa.VerifyTask",
+      "requiredFeatures": "Assistant.FileQa.VerifyTask",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaTask",
+          "action": "Read",
+          "purpose": "verify",
+          "contributingFeatures": [
+            "Assistant.FileQa.VerifyTask"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Issue",
+      "name": "签发文件问答启动标识",
+      "operation": "FileQa.Issue",
+      "mode": "delegated",
+      "subjects": [
+        "user",
+        "service"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Issue",
+      "linkedFeatures": "Assistant.FileQa.Issue",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaLaunch",
+          "action": "Create",
+          "purpose": "launch",
+          "contributingFeatures": [
+            "Assistant.FileQa.Issue"
+          ],
+          "fieldCeiling": {
+            "assistantId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "items": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "launchId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "expiresAt": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Redeem",
+      "name": "兑换文件问答启动标识",
+      "operation": "FileQa.Redeem",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Redeem",
+      "linkedFeatures": "Assistant.FileQa.Redeem",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/launches/redeem"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "redeem",
+          "contributingFeatures": [
+            "Assistant.FileQa.Redeem"
+          ],
+          "fieldCeiling": {
+            "launchId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "temporary": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Latest",
+      "name": "另询最新版本",
+      "operation": "FileQa.Latest",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Latest",
+      "linkedFeatures": "Assistant.FileQa.Latest",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/latest"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "latest",
+          "contributingFeatures": [
+            "Assistant.FileQa.Latest"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Read",
+      "name": "查看本人文件问答会话",
+      "operation": "FileQa.Read",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Read",
+      "linkedFeatures": "Assistant.FileQa.Read",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/conversations/{conversationId}",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "history",
+          "contributingFeatures": [
+            "Assistant.FileQa.Read"
+          ],
+          "fieldCeiling": {
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "assistantId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "temporary": {
+              "read": "plain",
+              "permissions": []
+            },
+            "mode": {
+              "read": "plain",
+              "permissions": []
+            },
+            "launchFiles": {
+              "read": "plain",
+              "permissions": []
+            },
+            "turns": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Search",
+      "name": "搜索本人文件问答会话",
+      "operation": "FileQa.Search",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Search",
+      "linkedFeatures": "Assistant.FileQa.Search",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/conversations"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "search",
+          "contributingFeatures": [
+            "Assistant.FileQa.Search"
+          ],
+          "fieldCeiling": {
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "title": {
+              "read": "plain",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "text": {
+              "read": "hidden",
+              "permissions": [
+                "filter"
+              ]
+            },
+            "snippet": {
+              "read": "plain",
+              "permissions": []
+            },
+            "updatedAt": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "pinned": {
+              "read": "plain",
+              "permissions": [
+                "sort"
+              ]
+            },
+            "archived": {
+              "read": "plain",
+              "permissions": []
+            },
+            "branch": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Ask",
+      "name": "向所选文件提问",
+      "operation": "FileQa.Ask",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Ask",
+      "linkedFeatures": "Assistant.FileQa.Ask",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/messages",
+          "parameterTypes": {
+            "conversationId": "segment"
+          },
+          "selector": {
+            "source": "json",
+            "name": "intent",
+            "value": "ask",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "ask",
+          "contributingFeatures": [
+            "Assistant.FileQa.Ask"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputMessageId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "text": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "scope": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "editMessageId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "parentMessageId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.RunRead",
+      "name": "读取本人回答快照",
+      "operation": "FileQa.RunRead",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.RunRead",
+      "linkedFeatures": "Assistant.FileQa.RunRead",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "snapshot",
+          "contributingFeatures": [
+            "Assistant.FileQa.RunRead"
+          ],
+          "fieldCeiling": {
+            "snapshot": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Events",
+      "name": "回放本人回答",
+      "operation": "FileQa.Events",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Events",
+      "linkedFeatures": "Assistant.FileQa.Events",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}/events",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "replay",
+          "contributingFeatures": [
+            "Assistant.FileQa.Events"
+          ],
+          "fieldCeiling": {
+            "sequence": {
+              "read": "plain",
+              "permissions": []
+            },
+            "event": {
+              "read": "plain",
+              "permissions": []
+            },
+            "data": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Evidence",
+      "name": "查看回答依据",
+      "operation": "FileQa.Evidence",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Evidence",
+      "linkedFeatures": "Assistant.FileQa.Evidence",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "evidence",
+          "contributingFeatures": [
+            "Assistant.FileQa.Evidence"
+          ],
+          "fieldCeiling": {
+            "evidenceId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "source": {
+              "read": "plain",
+              "permissions": []
+            },
+            "locator": {
+              "read": "plain",
+              "permissions": []
+            },
+            "excerpt": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Parse",
+      "name": "处理获准文本",
+      "operation": "FileQa.Parse",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Parse",
+      "linkedFeatures": "FileQa.Parse",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Parse",
+          "contributingFeatures": [
+            "FileQa.Parse"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Retrieve",
+      "name": "查找指定版本条款",
+      "operation": "FileQa.Retrieve",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Retrieve",
+      "linkedFeatures": "FileQa.Retrieve",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Retrieve",
+          "contributingFeatures": [
+            "FileQa.Retrieve"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Expand",
+      "name": "补全同条目邻段",
+      "operation": "FileQa.Expand",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Expand",
+      "linkedFeatures": "FileQa.Expand",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Expand",
+          "contributingFeatures": [
+            "FileQa.Expand"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Tool",
+      "name": "从所选资料取证",
+      "operation": "FileQa.Tool",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Tool",
+      "linkedFeatures": "FileQa.Tool",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Tool",
+          "contributingFeatures": [
+            "FileQa.Tool"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Rerank",
+      "name": "向获准重排服务发送候选",
+      "operation": "FileQa.Rerank",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Rerank",
+      "linkedFeatures": "FileQa.Rerank",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Rerank",
+          "contributingFeatures": [
+            "FileQa.Rerank"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "candidates": {
+              "read": "plain",
+              "permissions": []
+            },
+            "context": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Model",
+      "name": "向获准模型发送候选",
+      "operation": "FileQa.Model",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Model",
+      "linkedFeatures": "FileQa.Model",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "FileQa.Model",
+          "contributingFeatures": [
+            "FileQa.Model"
+          ],
+          "fieldCeiling": {
+            "scope": {
+              "read": "plain",
+              "permissions": []
+            },
+            "candidates": {
+              "read": "plain",
+              "permissions": []
+            },
+            "context": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Publish",
+      "name": "发布核验后的回答",
+      "operation": "FileQa.Publish",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Publish",
+      "linkedFeatures": "FileQa.Publish",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "FileQa.Publish",
+          "contributingFeatures": [
+            "FileQa.Publish"
+          ],
+          "fieldCeiling": {
+            "segments": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "evidence": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Meter",
+      "name": "核对本人原文披露额度",
+      "operation": "FileQa.Meter",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "FileQa.Meter",
+      "linkedFeatures": "FileQa.Meter",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "Disclosure",
+          "action": "Edit",
+          "purpose": "FileQa.Meter",
+          "contributingFeatures": [
+            "FileQa.Meter"
+          ],
+          "fieldCeiling": {
+            "positions": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            },
+            "count": {
+              "read": "plain",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ],
+      "entryKind": "internal"
+    },
+    {
+      "code": "FileQa.Delete",
+      "name": "查看本人文件问答会话",
+      "operation": "FileQa.Delete",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Delete",
+      "linkedFeatures": "Assistant.FileQa.Delete",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/api/ai/file-qa/conversations/{conversationId}",
+          "parameterTypes": {
+            "conversationId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Delete",
+          "purpose": "conversation",
+          "contributingFeatures": [
+            "Assistant.FileQa.Delete"
+          ],
+          "fieldCeiling": {}
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Retire",
+      "name": "清理永久删除版本的披露记录",
+      "operation": "FileQa.Retire",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "internal",
+      "linkedFeatures": "FileQa.Retire",
+      "requiredFeatures": "FileQa.Retire",
+      "routes": [],
+      "uses": [
+        {
+          "resource": "Disclosure",
+          "action": "Delete",
+          "purpose": "FileQa.Retire",
+          "contributingFeatures": [
+            "FileQa.Retire"
+          ],
+          "fieldCeiling": {
+            "fileId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "versionId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Steer",
+      "name": "立即补充本人文件问答条件",
+      "operation": "FileQa.Steer",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Steer",
+      "linkedFeatures": "Assistant.FileQa.Steer",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/runs/{runId}/commands",
+          "parameterTypes": {
+            "runId": "segment"
+          },
+          "selector": {
+            "name": "action",
+            "value": "steer",
+            "source": "json",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Edit",
+          "purpose": "steer",
+          "contributingFeatures": [
+            "Assistant.FileQa.Steer"
+          ],
+          "fieldCeiling": {
+            "text": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            },
+            "commandId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Cancel",
+      "name": "停止本人文件问答任务",
+      "operation": "FileQa.Cancel",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Cancel",
+      "linkedFeatures": "Assistant.FileQa.Cancel",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/runs/{runId}/commands",
+          "parameterTypes": {
+            "runId": "segment"
+          },
+          "selector": {
+            "name": "action",
+            "value": "cancel",
+            "source": "json",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Edit",
+          "purpose": "cancel",
+          "contributingFeatures": [
+            "Assistant.FileQa.Cancel"
+          ],
+          "fieldCeiling": {
+            "commandId": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Tasks",
+      "name": "查看本人文件问答任务",
+      "operation": "FileQa.Tasks",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Tasks",
+      "linkedFeatures": "Assistant.FileQa.Tasks",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/tasks"
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "tasks",
+          "contributingFeatures": [
+            "Assistant.FileQa.Tasks"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "conversationId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "text": {
+              "read": "plain",
+              "permissions": []
+            },
+            "state": {
+              "read": "plain",
+              "permissions": []
+            },
+            "unread": {
+              "read": "plain",
+              "permissions": []
+            },
+            "retryable": {
+              "read": "plain",
+              "permissions": []
+            },
+            "stage": {
+              "read": "plain",
+              "permissions": []
+            },
+            "reason": {
+              "read": "plain",
+              "permissions": []
+            },
+            "result": {
+              "read": "plain",
+              "permissions": []
+            },
+            "createdAt": {
+              "read": "hidden",
+              "permissions": [
+                "sort"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Ack",
+      "name": "确认本人文件任务已读",
+      "operation": "FileQa.Ack",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Ack",
+      "linkedFeatures": "Assistant.FileQa.Ack",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/tasks/{runId}/ack",
+          "parameterTypes": {
+            "runId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Edit",
+          "purpose": "receipt",
+          "contributingFeatures": [
+            "Assistant.FileQa.Ack"
+          ],
+          "fieldCeiling": {
+            "unread": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Regenerate",
+      "name": "按原证据重新生成文件回答",
+      "operation": "FileQa.Regenerate",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Regenerate",
+      "linkedFeatures": "Assistant.FileQa.Regenerate",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/messages",
+          "parameterTypes": {
+            "conversationId": "segment"
+          },
+          "selector": {
+            "source": "json",
+            "name": "intent",
+            "value": "regenerate",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "reuse",
+          "contributingFeatures": [
+            "Assistant.FileQa.Regenerate"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputMessageId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "parentMessageId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Reanalyze",
+      "name": "按原范围重新分析文件",
+      "operation": "FileQa.Reanalyze",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Reanalyze",
+      "linkedFeatures": "Assistant.FileQa.Reanalyze",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/ai/file-qa/conversations/{conversationId}/messages",
+          "parameterTypes": {
+            "conversationId": "segment"
+          },
+          "selector": {
+            "source": "json",
+            "name": "intent",
+            "value": "reanalyze",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Create",
+          "purpose": "analyze",
+          "contributingFeatures": [
+            "Assistant.FileQa.Reanalyze"
+          ],
+          "fieldCeiling": {
+            "runId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "inputMessageId": {
+              "read": "plain",
+              "permissions": []
+            },
+            "parentMessageId": {
+              "read": "hidden",
+              "permissions": [
+                "write"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Preview",
+      "name": "预览引用原文",
+      "operation": "FileQa.Preview",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Preview",
+      "linkedFeatures": "Assistant.FileQa.Preview",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/preview",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "preview",
+          "contributingFeatures": [
+            "Assistant.FileQa.Preview"
+          ],
+          "fieldCeiling": {
+            "lines": {
+              "read": "plain",
+              "permissions": []
+            },
+            "pageImage": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "code": "FileQa.Download",
+      "name": "下载引用原件",
+      "operation": "FileQa.Download",
+      "mode": "feature",
+      "subjects": [
+        "user"
+      ],
+      "enabled": false,
+      "requiredFeatures": "Assistant.FileQa.Download",
+      "linkedFeatures": "Assistant.FileQa.Download",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/ai/file-qa/runs/{runId}/evidence/{evidenceId}/download",
+          "parameterTypes": {
+            "runId": "segment",
+            "evidenceId": "segment"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "resource": "QaConversation",
+          "action": "Read",
+          "purpose": "download",
+          "contributingFeatures": [
+            "Assistant.FileQa.Download"
+          ],
+          "fieldCeiling": {
+            "fileName": {
+              "read": "plain",
+              "permissions": []
+            },
+            "content": {
+              "read": "plain",
+              "permissions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

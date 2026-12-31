@@ -3,8 +3,10 @@
   <ItemGroup>
     <ProjectReference Include="../../../framework/src/Nexus.Observability/Nexus.Observability.csproj" />
     <PackageReference Include="Volo.Abp.Autofac" />
+    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <ProjectReference Include="../../../framework/src/Nexus.HttpClients/Nexus.HttpClients.csproj" />
     <ProjectReference Include="../../../framework/src/Nexus.Configuration.Nacos/Nexus.Configuration.Nacos.csproj" />
     <ProjectReference Include="../../../modules/file/src/Nexus.File.Application/Nexus.File.Application.csproj" />
     <ProjectReference Include="../../../modules/file/src/Nexus.File.EntityFrameworkCore/Nexus.File.EntityFrameworkCore.csproj" />

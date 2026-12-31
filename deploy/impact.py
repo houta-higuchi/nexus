@@ -11,7 +11,7 @@ from projects import DependencyError, InventoryError, inventory, is_entry
 from xml.etree.ElementTree import ParseError
 
 COMPONENTS = set(IMAGES) | set(SITES)
-ALL_CHECKS = {"docs", "deploy", "dotnet", "browser", "storage", "capacity", "preview", "monitoring", *SITES}
+ALL_CHECKS = {"docs", "deploy", "dotnet", "browser", "storage", "capacity", "monitoring", *SITES}
 
 
 def git(root: Path, *args: str) -> str:
@@ -36,6 +36,15 @@ def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set
         if site == "sso" or re.search(r"login|logout|(?:^|/)(?:auth|sso)(?:/|[.])", path, re.I):
             tests.update(["dotnet", "browser", *SITES])
         return ({site} if parts[2] != "tests" else set()), tests, set()
+    if parts[0] in ("apps", "nodejs", "fast-api"):
+        # Only isolated projects have no production artifact. Their non-entry
+        # inputs (Vue pages, locks, fixtures) belong to the enclosing project.
+        owners = [path]
+        if not is_entry(Path(path)):
+            owners = [str(parent / name) for parent in Path(path).parents
+                      for name in ("package.json", "pyproject.toml", "Dockerfile")]
+        if any(projects.get(owner, {}).get("delivery") in ("development", "test") for owner in owners):
+            return set(), {"deploy"}, set()
     if path.startswith("aspnet-core/observability/"):
         return set(), {"monitoring", "deploy"}, set()
     if path.startswith("aspnet-core/"):
@@ -54,7 +63,7 @@ def inputs(path: str, projects: dict[str, Any]) -> tuple[set[str], set[str], set
                             "aspnet-core/modules/file/test/Nexus.File.Application.Tests/Uploads/")):
             tests.update(["browser", "storage", *SITES])
         elif "file" in parts or builds.intersection({"Nexus.File.Worker", "Nexus.File.HttpApi.Host"}):
-            tests.update(["storage", "capacity", "preview"])
+            tests.update(["storage", "capacity"])
         if "Observability" in path:
             tests.add("monitoring")
         return builds, tests, set()

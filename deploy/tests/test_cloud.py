@@ -206,6 +206,39 @@ class CloudTests(unittest.TestCase):
                 install_command(path, content)
             self.assertEqual(b"unknown", path.read_bytes())
 
+    def test_release_mode_requires_consistent_issuer_and_gateway_homes(self):
+        from cloud_apps import PROJECT, access_mode
+        for suffix, expected in [("localhost:18443", "private"), ("nekopang.site", "domain")]:
+            issuer = f"https://sso.{suffix}/"
+            services = {name: {"environment": {"Issuer": issuer}} for name in PROJECT}
+            services["iam-gateway"]["environment"]["IAM__Home"] = f"https://iam.{suffix}/"
+            services["file-gateway"]["environment"]["File__Home"] = f"https://file.{suffix}/"
+            services["edge"] = {}
+            self.assertEqual(expected, access_mode(services))
+            for service in services.values():
+                for key in service.get("environment", {}):
+                    with self.subTest(field=key), self.assertRaises(ValueError):
+                        value = service["environment"][key]
+                        service["environment"][key] = "https://old.invalid/"
+                        try:
+                            access_mode(services)
+                        finally:
+                            service["environment"][key] = value
+
+    def test_running_site_must_use_target_image_and_readonly_release(self):
+        from cloud_apps import check_container
+        release = Path("/opt/nexus/releases") / ("a" * 40)
+        name = "nexus/nexus.webgateway:" + release.name
+        config = dict(Image=name, Env=["Issuer=https://sso.nekopang.site/", "IAM__Home=https://iam.nekopang.site/"])
+        mount = dict(Destination="/www", Source=str(release / "iam-admin"), RW=False)
+        actual = dict(Image="current-image", Config=config, Mounts=[mount])
+        check_container("iam-gateway", actual, release, name, "current-image", "domain")
+        for change in (dict(Image="old-image"), dict(Config=dict(config, Image=name[:-1] + "b")),
+                       dict(Config=dict(config, Env=["Issuer=https://sso.localhost:18443/"])),
+                       dict(Mounts=[dict(mount, RW=True)]), dict(Mounts=[dict(mount, Source="/old/iam-admin")])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_container("iam-gateway", {**actual, **change}, release, name, "current-image", "domain")
+
     def test_staging_header_restricts_command_and_transfer(self):
         from staging import parse_header
         row = b"f"*40 + b" 512 " + b"a"*64 + b" " + b"A"*86 + b"==\n"
@@ -215,12 +248,13 @@ class CloudTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_header(value)
 
-    def test_staging_can_change_only_application_images_and_static_mounts(self):
+    def test_staging_updates_images_static_mounts_and_gateway_pair(self):
         from staging import proposed
         from cloud_apps import PROJECT
         from cloud_host import ROOT
         import json
-        original = {name: {"image": "old", "volumes": ["/secrets:/config:ro"]} for name in PROJECT}
+        original = {name: {"image": "old", "environment": {}, "volumes": ["/secrets:/config:ro"]}
+                    for name in PROJECT}
         original["edge"] = {"image": "pinned"}
         original["iam-gateway"]["volumes"].append(str(ROOT / "releases" / ("b"*40) / "iam-admin") + ":/www:ro")
         original["auth-server"]["volumes"].append(str(ROOT / "releases" / ("b"*40) / "sso") + ":/www:ro")
@@ -238,6 +272,121 @@ class CloudTests(unittest.TestCase):
         original["auth-server"]["volumes"].pop()
         with self.assertRaises(ValueError):
             updated()
+
+    def test_gateway_provisioning_preserves_pair_and_rejects_drift(self):
+        from staging import gateway_credentials
+        import hashlib
+        services = {"iam-gateway": {"environment": {}}, "iam-api": {"environment": {}}}
+        gateway = services["iam-gateway"]["environment"]
+        api = services["iam-api"]["environment"]
+        with self.assertRaises(ValueError):
+            gateway_credentials(services, provision=False)
+        gateway_credentials(services, provision=True)
+        token = gateway["IAM__GatewayCredential"]
+        self.assertEqual(len(token), 64)
+        self.assertEqual(api["Authorization__Gateway__Sha256"], hashlib.sha256(token.encode()).hexdigest())
+        gateway_credentials(services, provision=True)
+        self.assertEqual(gateway["IAM__GatewayCredential"], token)
+        api["Authorization__Gateway__Sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            gateway_credentials(services, provision=True)
+        api.clear()
+        with self.assertRaises(ValueError):
+            gateway_credentials(services, provision=True)
+
+    def test_only_ordered_extensions_of_the_signed_active_history_can_migrate(self):
+        from unittest.mock import patch
+        from staging import upgrade_plan
+        old = ["20261226010000_First"]
+        new = old + ["20261226020000_Next"]
+        installed = {"migrations": {"iam": old, "file": old}}
+        request = {"migrations": {"iam": new, "file": old}}
+        with patch("staging.migration_history", return_value=old):
+            self.assertEqual(upgrade_plan(request, installed), ["iam"])
+            self.assertEqual(upgrade_plan(installed, installed), [])
+            for invalid in ([], list(reversed(new)), old + old, new[1:]):
+                with self.assertRaises(ValueError):
+                    upgrade_plan({"migrations": {"iam": invalid, "file": old}}, installed)
+        with patch("staging.migration_history", return_value=new), self.assertRaises(ValueError):
+            upgrade_plan(request, installed)
+
+    def test_migration_review_is_required_for_the_exact_release_pair(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from staging import require_migration_review
+        with TemporaryDirectory() as tmp, patch("staging.ROOT", Path(tmp)):
+            path = Path(tmp) / "state/migration-review.json"
+            path.parent.mkdir()
+            with self.assertRaises(FileNotFoundError):
+                require_migration_review("old", "new")
+            review = {"from": "old", "to": "new", "decision": "compatible", "evidence": "review-1"}
+            path.write_text(json.dumps(review))
+            path.chmod(0o600)
+            require_migration_review("old", "new")
+            review["decision"] = "forward-only"
+            path.write_text(json.dumps(review))
+            require_migration_review("old", "new")
+            for change in ({"from": "other"}, {"to": "other"}, {"decision": "unsafe"}, {"evidence": " "}):
+                path.write_text(json.dumps(review | change))
+                with self.assertRaises(ValueError):
+                    require_migration_review("old", "new")
+
+    def test_schema_upgrade_only_uses_the_migration_connection(self):
+        from unittest.mock import patch
+        from cloud_apps import migrate
+        def capture(*args):
+            path = Path(args[args.index("--env-file") + 1])
+            self.assertEqual({line.split("=")[0] for line in path.read_text().splitlines()},
+                             {"ConnectionStrings__Default", "SSL_CERT_FILE", "DOTNET_PROCESSOR_COUNT"})
+            self.assertEqual(args[-2:], ("verified-image", "iam-schema"))
+        with patch("cloud_apps.gateway", return_value="127.0.0.1"), \
+                patch("cloud_apps.connection", return_value="isolated") as connection, \
+                patch("cloud_apps.run", side_effect=capture):
+            migrate("iam", "verified-image", upgrade=True)
+            connection.assert_called_once_with("iam", "migrate")
+
+    def test_staging_upgrade_stops_writes_and_preserves_maintenance_after_partial_commit(self):
+        from unittest.mock import patch, call
+        from tempfile import TemporaryDirectory
+        import staging
+        source = "b" * 40
+        for phase in ("success", "drain", "busy", "file", "activation"):
+            with self.subTest(phase=phase), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "state").mkdir()
+                (root / "first").write_text("a" * 40)
+                (root / "apps").write_bytes(b"original")
+                with patch.multiple(staging, ROOT=root, ACTIVE=root/"active", FIRST=root/"first",
+                                    APPS=root/"apps", PREVIOUS=root/"pending", UPGRADE=root/"upgrade"), \
+                        patch("staging.compose", return_value=b"") as compose, \
+                        patch("staging.drain_file_tasks", side_effect=ValueError if phase == "drain" else None), \
+                        patch("staging.query", return_value=["f" if phase == "busy" else "t"]), \
+                        patch("staging.confirm_revision"), patch("staging.pending", return_value=False), \
+                        patch("staging.migrate", side_effect=[None, ValueError if phase == "file" else None]) as migrate, \
+                        patch("staging.apply", side_effect=ValueError if phase == "activation" else None) as apply:
+                    if phase == "success":
+                        staging.upgrade(source, b"new", {}, ["iam", "file"], "image")
+                        self.assertEqual(staging.current(), source)
+                        self.assertFalse(staging.UPGRADE.exists())
+                        apply.assert_called_once_with(source, b"new")
+                    else:
+                        with self.assertRaises(ValueError):
+                            staging.upgrade(source, b"new", {}, ["iam", "file"], "image")
+                        self.assertEqual(staging.current(), "a" * 40)
+                    if phase in ("drain", "busy"):
+                        migrate.assert_not_called()
+                        apply.assert_called_once_with("a" * 40, b"original")
+                    else:
+                        self.assertEqual(migrate.call_args_list, [call("iam", "image", upgrade=True),
+                                                                 call("file", "image", upgrade=True)])
+                        self.assertEqual(compose.call_args_list[:2], [call(staging.APPS, "stop", "-t", "60", "edge"),
+                                                                     call(staging.APPS, "stop", "-t", "60")])
+                    if phase in ("file", "activation"):
+                        self.assertEqual(staging.UPGRADE.read_text(), source)
+                        staging.recover()
+                        self.assertNotIn(call("a" * 40, b"original"), apply.call_args_list)
+                    self.assertFalse(staging.PREVIOUS.exists())
 
     def test_gate_rejects_other_commands_and_sources(self):
         from staging_gate import allowed

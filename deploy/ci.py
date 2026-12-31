@@ -33,9 +33,46 @@ def failure_location(row: ElementTree.Element) -> dict[str, str]:
     stack = row.findtext(".//{*}ErrorInfo/{*}StackTrace") or ""
     error = re.match(r"\s*([\w.]+Exception|Assert\.\w+\(\))(?=\s|:|$)", message)
     line = re.search(r"[/\\]([\w.]+Tests\.cs):line (\d+)", stack)
-    return {"test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
-            "error": error[1] if error else "unknown",
-            "location": f"{line[1]}:{line[2]}" if line else "unknown"}
+    failure = {
+        "test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
+        "error": error[1] if error else "unknown",
+        "location": f"{line[1]}:{line[2]}" if line else "unknown",
+    }
+    if failure["error"] == "System.IO.IOException" and re.search(
+            r"(?m)^\s*-{2,}>?\s*Microsoft\.AspNetCore\.Connections\.AddressInUseException(?=\s|:|$)", message):
+        failure["cause"] = "AddressAlreadyInUse"
+    return failure
+
+
+def monitoring_failures(log: str) -> list[dict[str, str]]:
+    """Read unittest summaries without copying messages, commands or arbitrary identifiers."""
+    failures = []
+    for block in re.split(r"(?m)^={20,}$", log):
+        case = re.search(r"(?m)^(?:FAIL|ERROR): (test_\w+) \((test_\w+)\.\w+(?:\.\1)?\)$", block)
+        if not case:
+            continue
+        source = BACKEND / "observability" / (case[2] + ".py")
+        if not source.is_file() or f"def {case[1]}(" not in source.read_text():
+            continue
+        lines = re.findall(r'(?m)^  File "[^"\n]*/observability/' + re.escape(source.name) + r'", line (\d+)', block)
+        errors = re.findall(
+            r"(?m)^(?:urllib\.error\.|subprocess\.|json\.decoder\.)?"
+            r"(AssertionError|TimeoutError|HTTPError|URLError|CalledProcessError|TimeoutExpired|"
+            r"FileNotFoundError|PermissionError|ConnectionError|RuntimeError|ValueError|KeyError|"
+            r"IndexError|TypeError|JSONDecodeError)(?=:|$)", block)
+        failure = {"test": case[1], "error": errors[-1] if errors else "unknown",
+                   "location": f"{source.name}:{lines[-1]}" if lines else "unknown"}
+        statuses = re.findall(r"(?m)^urllib\.error\.HTTPError: HTTP Error ([45][0-9]{2})\b", block)
+        if failure["error"] == "HTTPError" and statuses:
+            failure["status"] = statuses[-1]
+        if failure["error"] == "CalledProcessError":
+            replay = re.search(r'(?m)^  File "[^"\n]*/observability/test_(iam|agent)\.py", line \d+, in replay$', block)
+            if replay:
+                failure["replay"] = "IAM" if replay[1] == "iam" else "Agent"
+            if case[1] == "test_switch" and len(lines) > 1:
+                failure["caller"] = f"{source.name}:{lines[0]}"
+        failures.append(failure)
+    return failures
 
 
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
@@ -50,13 +87,47 @@ def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:
             output, re.MULTILINE))
     tests = [r.get("testName", "") for r in rows if r.get("outcome") == "Passed"]
     missing = [key for key in required if not any(key in name.partition("(")[0].split(".") for name in tests)]
-    skipped = sum(r.get("outcome") == "NotExecuted" for r in rows)
+    skipped = [failure_location(r)["test"] for r in rows if r.get("outcome") == "NotExecuted"]
     return {"ok": bool(rows) and len(rows) == len(tests) and not missing,
             "expected": required, "actual": len(rows), "passed": len(tests),
             "browserErrors": sorted(browser_errors) if len(tests) != len(rows) else [],
             "failures": [failure_location(r) for r in rows if r.get("outcome") == "Failed"],
-            "skipped": skipped, "missing": missing,
+            "skipped": len(skipped), "skippedTests": skipped, "missing": missing,
             "skipReason": "TRX NotExecuted" if skipped else ""}
+
+
+# Only these historical records refer to the pre-GitHub paths. Keep the
+# original Markdown and verify the replacement in the checked-out revision.
+PLATFORM = "docs/platform/cicd"
+HISTORICAL_SPECS = {
+    "docs/file/upload/changes/0021-cos-spec.md": "file-cos",
+    f"{PLATFORM}/changes/0004-spec.md": "platform-cicd",
+    f"{PLATFORM}/changes/0005-repository-bootstrap.md": "platform-cicd",
+    f"{PLATFORM}/changes/0030-domain-spec.md": "platform-domain",
+}
+SPEC_PATHS = {
+    "file-cos": "docs/file/upload/cos-spec.md",
+    "platform-cicd": f"{PLATFORM}/spec.md",
+    "platform-domain": f"{PLATFORM}/domain-spec.md",
+}
+DOMAIN_ISSUES = {"25-domain.md": 279, "26-public.md": 280}
+
+
+def migrated_link(entry: str, target: str, current: set[str]) -> bool:
+    feature = HISTORICAL_SPECS.get(entry)
+    if feature and target == f".scratch/{feature}/spec.md":
+        return SPEC_PATHS[feature] in current
+    if entry != f"{PLATFORM}/changes/0030-domain-spec.md":
+        return False
+    prefix = ".scratch/platform-cicd/issues/"
+    if not target.startswith(prefix):
+        return False
+    issue = DOMAIN_ISSUES.get(target[len(prefix):])
+    tasks = f"{PLATFORM}/tasks.md"
+    if not issue or tasks not in current:
+        return False
+    url = f"https://github.com/houta-higuchi/nexus/issues/{issue}"
+    return f"]({url})" in (ROOT / tasks).read_text(encoding="utf-8")
 
 
 def check_docs(source: str, base: str = "") -> None:
@@ -84,6 +155,8 @@ def check_docs(source: str, base: str = "") -> None:
             target = posixpath.normpath(posixpath.join(posixpath.dirname(entry), href))
             if target == "." or target in current or (entry not in changed and target not in previous):
                 continue
+            if migrated_link(entry, target, current):
+                continue
             # Immutable change records may link to files moved after that record was written.
             if len(parts) >= 2 and parts[-2] == "changes" and not target.startswith("../"):
                 revision = git(ROOT, "log", "-1", "--format=%H", source, "--", entry).strip()
@@ -93,7 +166,7 @@ def check_docs(source: str, base: str = "") -> None:
                         continue
                     except subprocess.CalledProcessError:
                         pass
-            raise InventoryError("文档链接无效 " + entry)
+            raise InventoryError(f"文档链接无效 {entry} -> {target}")
 
 
 def storage_tool(folder: Path) -> str:
@@ -119,7 +192,13 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             with log.open("wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
                                         stdout=stream, stderr=subprocess.STDOUT)
-            if result.returncode and name not in {"dotnet", "storage"}:
+            if result.returncode and name == "monitoring":
+                output = log.read_text(errors="replace")
+                report["monitoring"] = {"failures": monitoring_failures(output)}
+                frames = re.findall(r"(?m)^\s*at [^\n]*/CorrelationTests\.cs:line ([0-9]{1,5})\s*$", output)
+                if frames:
+                    report["monitoring"]["correlationLines"] = sorted(set(map(int, frames)))[:12]
+            elif result.returncode and name != "dotnet" and not name.startswith("storage"):
                 lines = log.read_text(errors="replace").splitlines()
                 patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"
                 errors = [line for line in lines if re.search(patterns, line)]
@@ -145,13 +224,18 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
             execute(site + "/" + command, folder, args)
             if command == "install" and site != "sso" and not (folder / "vendor/vben/internal/vite-config/dist/index.mjs").is_file():
                 raise InventoryError(f"{site} 缺少 Vben stub")
-    if checks.intersection({"browser", "dotnet", "storage", "preview", "capacity", "monitoring"}):
+    if checks.intersection({"browser", "dotnet", "storage", "capacity", "monitoring"}):
         execute("restore", BACKEND, ["dotnet", "restore", "Nexus.slnx"])
         execute("release", BACKEND, ["dotnet", "build", "Nexus.slnx", "--no-restore", "-c", "Release"])
     if "dotnet" in checks:
         execute("worker-thumbnail", ROOT, [sys.executable, "deploy/tests/worker_linux.py"])
         # The opt-in renderer and capacity fixtures have independent dependency gates.
         selection = "FullyQualifiedName!~CapacityTests&FullyQualifiedName!~Isolated_renderer"
+        selection += "&NexusSuite!=IsolatedAI&NexusSuite!=IsolatedS3"
+        report["separateSuites"] = {
+            "IsolatedAI": "AI 浏览器与 Node 文件适配器由独立联调环境验证",
+            "IsolatedS3": "隔离存储专项使用独占回环桶",
+        }
         required = ["ArchitectureTests", "WorkerTests", "NacosStartupTests"]
         if "browser" in checks:
             required += ["DeliveryTests", "FileSsoTests", "FileTransferTests"]
@@ -173,26 +257,36 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
         report["stage"] = "storage-tool"
         with TemporaryDirectory() as folder_name:
             tool = storage_tool(Path(folder_name)) if os.getenv("GITHUB_ACTIONS") == "true" else os.getenv("WEED_BIN", "weed")
-            try:
-                execute("storage", BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh"], WEED_BIN=tool,
-                        DOTNET_PROCESSOR_COUNT="2")
-            finally:
-                report["storage"] = verify_results(BACKEND / FILE / "obj/s3-results", [
-                    "ResumableTests", "VersionTests", "Request_replay_finds_the_same_session_and_its_independent_completed_result"])
-        if not report["storage"]["ok"]:
-            raise InventoryError("存储专项缺少成功证据")
-    if "preview" in checks:
-        if not all(os.getenv(key) for key in ("NEXUS_FILE_KK", "NEXUS_FILE_SAMPLES", "NEXUS_FILE_PORT")):
-            raise InventoryError("缺少隔离预览环境")
-        with TemporaryDirectory() as results:
-            execute("preview", BACKEND, ["dotnet", "test", FILE, "--no-build", "-c", "Release",
-                    "--logger", "trx", "--results-directory", results, "--filter", "FullyQualifiedName~Isolated_renderer"])
-            if not verify_results(Path(results), ["Isolated_renderer_keeps_same_name_and_revisions_separate"])["ok"]:
-                raise InventoryError("预览专项缺少成功证据")
+            cases = [
+                ("storage", [], ["ResumableTests", "VersionTests",
+                                 "Request_replay_finds_the_same_session_and_its_independent_completed_result"], None),
+                ("storage-recovery", ["FullyQualifiedName~S3RecoveryTests&NexusSuite=IsolatedS3"],
+                 ["Existing_object_survives_a_conditional_put_or_multipart_completionAsync"], 2),
+                ("storage-rollback", ["virtual", "FullyQualifiedName~StorageRollbackTests"],
+                 ["Switching_back_to_disk_preserves_both_sessions_and_version_historyAsync"], 1),
+                ("storage-cleanup", ["cleanup"], [
+                    "Worker_cleans_cancelled_and_expired_sessions_across_pages_but_preserves_active_upload_and_orphanAsync",
+                    "Denied_deletion_preserves_shared_blob_for_retry_and_does_not_block_another_instanceAsync"], 2),
+            ]
+            for name, args, required, count in cases:
+                results = Path(folder_name) / name
+                try:
+                    execute(name, BACKEND, ["bash", FILE + "/Fixtures/run-s3.sh", *args],
+                            WEED_BIN=tool, DOTNET_PROCESSOR_COUNT="2", NEXUS_S3_RESULTS=str(results),
+                            NEXUS_FILE_TEST_WORKER_SECONDS="600")
+                finally:
+                    report[name] = verify_results(results, required)
+                    if count is not None and report[name]["actual"] != count:
+                        report[name]["ok"] = False
+                if not report[name]["ok"]:
+                    raise InventoryError(f"{name} 缺少成功证据")
     if "capacity" in checks:
-        execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "full"])
+        execute("capacity", BACKEND, [sys.executable, FILE + "/Capacity/run.py", "ci"])
     if "monitoring" in checks:
-        execute("monitoring", BACKEND / "observability", [sys.executable, "-m", "unittest", "discover"])
+        monitoring = BACKEND / "observability"
+        with TemporaryDirectory() as folder:
+            execute("monitoring-tools", monitoring, ["sh", "prepare-grafana.sh"], GRAFANA_FILES=folder)
+            execute("monitoring", monitoring, [sys.executable, "-m", "unittest", "discover"], GRAFANA_FILES=folder)
 
 
 def staging_merge(event: str, payload: dict[str, Any], source: str, pulls: list[dict[str, Any]]) -> bool:

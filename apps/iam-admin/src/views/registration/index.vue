@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { onDeactivated, ref, watch } from 'vue';
+import { useAccessStore } from '@vben/stores';
+import { canOperate } from '#/utils/iam-operations';
 import { Page } from '@vben/common-ui';
 import { Alert, Button, Card, Form, FormItem, Input, Modal, Popconfirm, Space, Switch, Table, Tag } from 'ant-design-vue';
 import { adminApi } from '#/api/admin';
 
 const props = defineProps<{ clients: boolean }>();
+const session = useAccessStore();
+const can = (action: string) =>
+  canOperate(session.accessCodes, (props.clients ? 'Client.' : 'Application.') + action);
 const blank = () => ({
   application: '', callback: '', clientId: '', code: '', enabled: true, home: '',
   icon: '', logout: '', name: '', scope: 'openid offline_access',
@@ -80,7 +85,7 @@ watch(() => props.clients, () => { clear(); void load(1); }, { immediate: true }
   <Page>
     <Card :title="clients ? 'Web BFF 客户端' : '业务应用'">
       <template #extra>
-        <Button type="primary" :disabled="busy" @click="edit()">新增{{ clients ? '客户端' : '应用' }}</Button>
+        <Button v-if="can('Create')" type="primary" :disabled="busy" @click="edit()">新增{{ clients ? '客户端' : '应用' }}</Button>
       </template>
       <Alert v-if="error && !open" type="error" :message="error" />
       <Table :key="endpoint()" :loading="busy" :row-key="clients ? 'clientId' : 'code'"
@@ -94,8 +99,8 @@ watch(() => props.clients, () => { clear(); void load(1); }, { immediate: true }
         </Table.Column>
         <Table.Column title="操作" :width="200">
           <template #default="{ record }">
-            <Button type="link" @click="edit(record)">编辑</Button>
-            <Popconfirm v-if="clients" title="轮换后旧密钥立即失效，确认继续？" @confirm="save(record.clientId)">
+            <Button v-if="can('Update')" type="link" @click="edit(record)">编辑</Button>
+            <Popconfirm v-if="clients && can('Rotate')" title="轮换后旧密钥立即失效，确认继续？" @confirm="save(record.clientId)">
               <Button type="link" danger :disabled="busy">轮换密钥</Button>
             </Popconfirm>
           </template>

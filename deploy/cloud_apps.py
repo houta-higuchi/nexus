@@ -1,9 +1,12 @@
 """Bootstrap private applications from a verified release on B."""
+from __future__ import annotations
+
 import fcntl
 import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Any
 
 from cloud_config import APPS
@@ -11,7 +14,10 @@ from cloud_receive import verified_images, verify_staged
 from cloud_data import CERTS, CONFIG, NETWORK, SECRETS, compose, gateway, password, tls
 from cloud_host import ROOT, fixed, require, run
 
+APEX = "nekopang.site"
 SITES = {"sso": "auth-server", "iam": "iam-gateway", "file": "file-gateway"}
+DOMAIN_HOSTS = {site: f"{site}.{APEX}" for site in SITES}
+SITES_DIR = {"iam-gateway": "iam-admin", "file-gateway": "file-admin", "auth-server": "sso"}
 PROJECT = {"auth-server": "Nexus.AuthServer", "iam-api": "Nexus.Iam.HttpApi.Host",
            "file-api": "Nexus.File.HttpApi.Host", "file-worker": "Nexus.File.Worker",
            "iam-gateway": "Nexus.WebGateway", "file-gateway": "Nexus.WebGateway"}
@@ -76,8 +82,98 @@ def connection(app: str, suffix: str) -> str:
             "SSL Mode=VerifyFull;Root Certificate=/run/data.crt;Maximum Pool Size=10;Timeout=20")
 
 
-def webroot(site: str) -> str:
-    return "https://" + site + ".localhost:18443/"
+def webroot(site: str, mode: str = "private") -> str:
+    require(site in SITES and mode in ("private", "domain"))
+    return f"https://{site}.localhost:18443/" if mode == "private" else f"https://{DOMAIN_HOSTS[site]}/"
+
+
+def access_mode(services: dict[str, Any]) -> str:
+    require(set(services) == set(PROJECT) | {"edge"})
+    issuer = services["auth-server"]["environment"]["Issuer"]
+    [mode] = [name for name in ("private", "domain") if issuer == webroot("sso", name)]
+    for name in PROJECT:
+        require(services[name]["environment"].get("Issuer") == issuer)
+    for site, key in (("iam", "IAM__Home"), ("file", "File__Home")):
+        require(services[SITES[site]]["environment"].get(key) == webroot(site, mode))
+    return mode
+
+
+def check_site_content(release: Path, mode: str, ca: Path, port: int | None = None, *, wait: bool = False) -> None:
+    """Connect only to B's loopback while verifying the actual external Host and TLS name."""
+    for site in SITES:
+        root = webroot(site, mode)
+        url = urlsplit(root)
+        target = port or url.port or 443
+        args = ["curl", "-qsS", "--max-time", "12", "--noproxy", "*", "--cacert", str(ca),
+                "--connect-to", f"::127.0.0.1:{target}", "-w", "%{http_code}"]
+        if wait:
+            print("stage=" + site, flush=True)
+            args += ["-f", "--retry", "30", "--retry-delay", "3", "--retry-all-errors", "--retry-max-time", "120"]
+        if site == "sso":
+            data = run(*args, root + ".well-known/openid-configuration")
+            require(data.endswith(b"200"))
+            document = json.loads(data[:-3])
+            require(isinstance(document, dict) and document.get("issuer") == root
+                    and document.get("authorization_endpoint") == root + "connect/authorize"
+                    and document.get("jwks_uri") == root + ".well-known/jwks"
+                    and document.get("token_endpoint") == root + "connect/token")
+            for field, value in document.items():
+                if field.endswith("_endpoint"):
+                    require(isinstance(value, str) and value.startswith(root))
+            data = run(*args, root + ".well-known/jwks")
+            require(data.endswith(b"200"))
+            jwks = json.loads(data[:-3])
+            require(isinstance(jwks, dict) and isinstance(jwks.get("keys"), list))
+            require(any(isinstance(key, dict) and key.get("use") == "sig" and key.get("kty") == "RSA"
+                        and all(isinstance(key.get(k), str) and key[k] for k in ("kid", "n", "e"))
+                        for key in jwks["keys"]))
+        directory = SITES_DIR[SITES[site]]
+        expected = (release / directory / "index.html").read_bytes()
+        require(bool(expected) and run(*args, root) == expected + b"200")
+
+
+def check_container(name: str, actual: dict[str, Any], release: Path, image: str, identifier: str, mode: str) -> None:
+    require(actual["Image"] == identifier)
+    if name == "edge":
+        return
+    config = actual["Config"]
+    require(config["Image"] == image and "Issuer=" + webroot("sso", mode) in config["Env"])
+    if name in SITES_DIR:
+        [mount] = [m for m in actual["Mounts"] if m["Destination"] == "/www"]
+        require(mount["Source"] == str(release / SITES_DIR[name]) and mount["RW"] is False)
+    if name.endswith("-gateway"):
+        site = name.split("-")[0]
+        key = "IAM" if site == "iam" else "File"
+        require(key + "__Home=" + webroot(site, mode) in config["Env"])
+
+
+def check_runtime(path: Path, release: Path, images: dict[str, str], nginx: str) -> dict[str, str]:
+    services = json.loads(path.read_bytes())["services"]
+    mode = access_mode(services)
+    expected = {name: images[project] for name, project in PROJECT.items()}
+    expected["edge"] = nginx
+    require(all(services[name]["image"] == image for name, image in expected.items()))
+    containers = compose(path, "ps", "--status", "running", "-q").decode().splitlines()
+    require(len(containers) == len(expected))
+    running = json.loads(run("docker", "inspect", *containers))
+    ids = run("docker", "image", "inspect", "--format", "{{.Id}}", *expected.values()).decode().splitlines()
+    require(len(ids) == len(expected))
+    identifiers = dict(zip(expected, ids))
+    addresses = {}
+    for actual in running:
+        name = actual["Config"]["Labels"]["com.docker.compose.service"]
+        require(actual["State"]["Running"] and name in identifiers)
+        check_container(name, actual, release, expected[name], identifiers.pop(name), mode)
+        if name in ("iam-api", "iam-gateway"):
+            key = "IAM__GatewayCredential" if name == "iam-gateway" else "Authorization__Gateway__Sha256"
+            configured = services[name]["environment"].get(key)
+            values = [entry for entry in actual["Config"]["Env"] if entry.startswith(key + "=")]
+            require(values == ([] if configured is None else [key + "=" + configured]))
+        if name in ("iam-api", "file-api"):
+            addresses[name] = actual["NetworkSettings"]["Networks"][f"nexus-{path.stem}_backend"]["IPAddress"]
+            require(bool(addresses[name]))
+    require(not identifiers)
+    return addresses
 
 
 def application(name: str, release: Path, images: dict[str, str]) -> dict[str, Any]:
@@ -105,7 +201,7 @@ def application(name: str, release: Path, images: dict[str, str]) -> dict[str, A
         env.update(Nexus__DataProtection__KeyDirectory="/keys", Nexus__DataProtection__KeyCertificate="/run/ring.pfx",
                    Nexus__DataProtection__KeyCertificatePassword=pfx(name + "-ring"))
         mounts += [f"{CERTS}/{name}-ring.pfx:/run/ring.pfx:ro", f"{ring}:/keys"]
-        site = "sso" if name == "auth-server" else name.split("-")[0] + "-admin"
+        site = SITES_DIR[name]
         mounts.append(f"{release}/{site}:/www:ro")
         service["command"] = ["--webroot=/www"]
     if name == "auth-server":
@@ -133,21 +229,26 @@ def application(name: str, release: Path, images: dict[str, str]) -> dict[str, A
     return service
 
 
-def migrate(app: str, image: str) -> None:
+def migrate(app: str, image: str, *, upgrade: bool = False) -> None:
+    require(app in ("iam", "file"))
     values = {"SSL_CERT_FILE": "/run/data.crt", "DOTNET_PROCESSOR_COUNT": "2"}
-    if app == "iam":
+    if app == "iam" and upgrade:
+        values["ConnectionStrings__Default"] = connection("iam", "migrate")
+    elif app == "iam":
         values.update(ConnectionStrings__Default=connection("iam", "migrate"),
                       AdminPassword="Ax!" + password("admin-first"), IAM__Home=webroot("iam"), File__Home=webroot("file"),
                       IAM__Secret=password("iam-client"), File__Secret=password("file-client"))
     else:
         values["ConnectionStrings__File"] = connection("file", "migrate")
     import tempfile
-    with tempfile.NamedTemporaryFile(dir=SECRETS) as env:
+    # The staging socket has a private writable tmp directory and read-only secrets.
+    with tempfile.NamedTemporaryFile(dir=None if upgrade else SECRETS) as env:
         env.write("".join(f"{k}={v}\n" for k, v in values.items()).encode())
         env.flush()
-        run("docker", "run", "--rm", "--network", NETWORK, "--add-host", "postgres.nexus.internal:" + gateway(),
-            "--env-file", env.name, "-v", f"{CERTS}/data.crt:/run/data.crt:ro", image,
-            *(["file"] if app == "file" else []))
+        args = ["file"] if app == "file" else ["iam-schema"] if upgrade else []
+        run("docker", "run", "--rm", "--pull=never", "--network", NETWORK,
+            "--add-host", "postgres.nexus.internal:" + gateway(),
+            "--env-file", env.name, "-v", f"{CERTS}/data.crt:/run/data.crt:ro", image, *args)
 
 
 def needs_migration(history: list[str], expected: list[str], seeded: bool) -> bool:
@@ -158,28 +259,33 @@ def needs_migration(history: list[str], expected: list[str], seeded: bool) -> bo
     return False
 
 
-def pending(request: dict[str, Any], app: str) -> bool:
+def query(request: dict[str, Any], app: str, sql: str) -> list[str]:
     require(app in ("iam", "file"))
-    def query(sql: str) -> list[str]:
-        cmd = ("export PGPASSWORD=$(cat /auth); exec psql -XqAt -v ON_ERROR_STOP=1 "
-               "'host=postgres.nexus.internal sslmode=verify-full sslrootcert=/ca connect_timeout=8 "
-               f"user={app}_migrate dbname=nexus_{app}'")
-        return run("docker", "run", "--rm", "-i", "--pull=never", "--network", NETWORK, "--add-host",
-                   "postgres.nexus.internal:" + gateway(), "--entrypoint", "sh",
-                   "-v", f"{SECRETS}/data-ca.crt:/ca:ro", "-v", f"{SECRETS}/{app}_migrate:/auth:ro",
-                   request["images"]["postgres"], "-ec", cmd, data=sql.encode()).decode().splitlines()
+    cmd = ("export PGPASSWORD=$(cat /auth); exec psql -XqAt -v ON_ERROR_STOP=1 "
+           "'host=postgres.nexus.internal sslmode=verify-full sslrootcert=/ca connect_timeout=8 "
+           f"user={app}_migrate dbname=nexus_{app}'")
+    return run("docker", "run", "--rm", "-i", "--pull=never", "--network", NETWORK, "--add-host",
+               "postgres.nexus.internal:" + gateway(), "--entrypoint", "sh",
+               "-v", f"{SECRETS}/data-ca.crt:/ca:ro", "-v", f"{SECRETS}/{app}_migrate:/auth:ro",
+               request["images"]["postgres"], "-ec", cmd, data=sql.encode()).decode().splitlines()
 
-    expected = request["migrations"][app]
-    require(bool(expected))
-    tables = query("SELECT tablename FROM pg_tables WHERE schemaname='public';")
+
+def migration_history(request: dict[str, Any], app: str) -> list[str]:
+    tables = query(request, app, "SELECT tablename FROM pg_tables WHERE schemaname='public';")
     if not tables:
-        return needs_migration([], expected, False)
+        return []
     require("__EFMigrationsHistory" in tables)
     seeds = ["AbpUsers", "OpenIddictApplications", "Applications"] if app == "iam" else ["StorageInstances"]
-    history = query('SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1;')
+    history = query(request, app, 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1;')
     require(bool(history))
-    present = query("SELECT " + " AND ".join(f'EXISTS (SELECT FROM public."{table}")' for table in seeds))
-    return needs_migration(history, expected, present == ["t"])
+    present = query(request, app, "SELECT " + " AND ".join(f'EXISTS (SELECT FROM public."{table}")' for table in seeds))
+    require(present == ["t"])
+    return history
+
+
+def pending(request: dict[str, Any], app: str) -> bool:
+    history = migration_history(request, app)
+    return needs_migration(history, request["migrations"][app], bool(history))
 
 
 def launch(request: dict[str, Any]) -> None:
@@ -207,13 +313,8 @@ def checked_launch(request: dict[str, Any]) -> None:
         require(installed.exists() and not any(required.values()))
         require((CONFIG / "edge.conf").read_bytes() == ingress())
         path = CONFIG / "apps.json"
-        refs = {name: images[project] for name, project in PROJECT.items()}
-        refs["edge"] = request["images"]["nginx"]
-        for name, image in refs.items():
-            container = compose(path, "ps", "--status", "running", "-q", name).decode().strip()
-            running = run("docker", "inspect", "--format", "{{.Image}}", container)
-            require(running == run("docker", "image", "inspect", "--format", "{{.Id}}", image))
-        check_sites(path)
+        check_runtime(path, release, images, request["images"]["nginx"])
+        check_sites(path, release)
         if request["action"] == "verify":
             return
         print("ca=" + __import__("base64").b64encode((CERTS / "ca.crt").read_bytes()).decode())
@@ -242,15 +343,13 @@ def checked_launch(request: dict[str, Any]) -> None:
             require(not pending(request, app))
     print("stage=start", flush=True)
     compose(path, "up", "-d", "--pull", "never")
-    check_sites(path)
+    check_sites(path, release)
+    check_runtime(path, release, images, request["images"]["nginx"])
     fixed(installed, source.encode())
     print("ca=" + __import__("base64").b64encode((CERTS / "ca.crt").read_bytes()).decode())
 
 
-def check_sites(path: Path) -> None:
-    for site in SITES:
-        print("stage=" + site, flush=True)
-        url = webroot(site) + (".well-known/openid-configuration" if site == "sso" else "")
-        run("curl", "-qfsS", "--retry", "30", "--retry-delay", "3", "--retry-all-errors",
-            "--max-time", "5", "--cacert", str(CERTS / "ca.crt"), url)
-    require(len(compose(path, "ps", "--status", "running", "-q").splitlines()) == 7)
+def check_sites(path: Path, release: Path, *, port: int | None = None) -> None:
+    mode = access_mode(json.loads(path.read_bytes())["services"])
+    ca = CERTS / ("ca.crt" if mode == "private" else "domain-ca.crt")
+    check_site_content(release, mode, ca, port, wait=True)

@@ -45,7 +45,9 @@ public sealed class VersionTests : FileApiTestBase
         Assert.Equal(fileId, third.GetProperty("fileId").GetGuid());
         Assert.Equal(3, third.GetProperty("version").GetInt32());
         Assert.Equal("原报告", third.GetProperty("fileName").GetString());
+        Assert.Equal(0, third.GetProperty("size").GetInt64());
         Login("alice");
+        Assert.Empty(await _client.GetByteArrayAsync($"/api/file/files/{fileId}/versions/{third.GetProperty("versionId")}/download"));
         var detail = await ReadAsync(await _client.GetAsync($"/api/file/files/{fileId}"));
         Assert.Equal("出厂", detail.GetProperty("description").GetString());
         Assert.Equal("A", detail.GetProperty("properties").GetProperty("device").GetString());
@@ -233,23 +235,27 @@ public sealed class VersionTests : FileApiTestBase
         Assert.NotEqual(tag, restart.Headers.ETag);
         Assert.Null(restart.Content.Headers.ContentRange);
         Assert.Equal("1234567890", await restart.Content.ReadAsStringAsync());
+        using var reads = new S3Requests();
         using var resume = await RangeAsync(fixedPath, "bytes=4-", tag.Tag);
         Assert.Equal(HttpStatusCode.PartialContent, resume.StatusCode);
         Assert.Equal(tag, resume.Headers.ETag);
         Assert.Equal("efghij", await resume.Content.ReadAsStringAsync());
-        using var reads = new S3Requests();
+        reads.AssertRange("bytes=4-9", 6);
         using var tail = await RangeAsync(path, "bytes=-3");
         Assert.Equal("bytes 7-9/10", tail.Content.Headers.ContentRange?.ToString());
         Assert.Equal("890", await tail.Content.ReadAsStringAsync());
         reads.AssertRange("bytes=7-9", 3);
         using var clipped = await RangeAsync(path, "bytes=8-99");
         Assert.Equal("90", await clipped.Content.ReadAsStringAsync());
-        foreach (var invalid in new[] { "bytes=10-", "bytes=-0" })
+        foreach (var target in new[] { path, fixedPath })
         {
-            using var response = await RangeAsync(path, invalid);
-            Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, response.StatusCode);
-            Assert.Equal("bytes */10", response.Content.Headers.ContentRange?.ToString());
-            Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+            foreach (var invalid in new[] { "bytes=10-", "bytes=-0" })
+            {
+                using var response = await RangeAsync(target, invalid);
+                Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, response.StatusCode);
+                Assert.Equal("bytes */10", response.Content.Headers.ContentRange?.ToString());
+                Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+            }
         }
     }
 

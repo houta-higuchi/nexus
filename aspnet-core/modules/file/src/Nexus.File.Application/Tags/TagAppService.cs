@@ -50,7 +50,7 @@ public class TagAppService : ApplicationService, ITagAppService
         _user.RequireFileAccess();
         var offset = input.GetOffset();
         if (!await _tags.AnyAsync(t => t.Id == id, ct)) throw new BusinessException(TagErrorCodes.Missing);
-        var query = (await _values.GetQueryableAsync()).Where(v => v.TagId == id);
+        var query = (await _values.GetQueryableAsync()).Where(v => v.TagId == id && v.ScopeId == null);
         return new PageResultDto<TagValueDto>(await AsyncExecuter.LongCountAsync(query, ct),
             await AsyncExecuter.ToListAsync(query.OrderBy(v => v.Value).ThenBy(v => v.Id)
                 .Skip(offset).Take(input.PageSize).Select(v => new TagValueDto(v.Id, v.TagId, v.Value, v.IsEnabled)), ct));

@@ -35,15 +35,10 @@ public sealed class FileTransferTests
     private static async Task TransferAsync(DirectoryInfo root)
     {
         await using var site = new BrowserFixture();
-        site.Settings["File:Api"] = $"https://localhost:{BrowserFixture.Port()}/";
-        await site.StartAsync(includeFile: true);
-        await Inspection.RunAsync<IdentityFixture>(site.Settings, services =>
-            services.Permissions.SeedAsync("R", "Reader", ["File.Access"]));
         await using var file = new TestEnvironment();
         await file.StartPostgreSqlAsync();
         var settings = file.Settings;
         settings["ConnectionStrings:File"] = settings["ConnectionStrings:Default"];
-        settings["Issuer"] = site.Settings["Issuer"];
         settings["Nacos:Enabled"] = "false";
         settings["File:DiskRoot"] = root.CreateSubdirectory("storage").FullName;
         settings["File:AsyncUploadCompletion"] = "true";
@@ -58,13 +53,23 @@ public sealed class FileTransferTests
             Assert.True(new Uri(settings["File:Locations:remote:Endpoint"]!).IsLoopback);
             settings["File:Locations:remote:Bucket"] = Environment.GetEnvironmentVariable("S3_BUCKET");
         }
-        await DbMigrator.Bootstrap.RunAsync(settings, "file");
-        await file.StartHostAsync(await FileHost.CreateAsync(["--environment=Testing", "--urls=" + site.Settings["File:Api"]],
-            settings, web => web.ConfigureServices(services =>
-            {
-                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);
-                services.AddSingleton<IStartupFilter>(new InterruptSecondPart());
-            })));
+        async Task<string> StartFileApiAsync(string issuer)
+        {
+            settings["Issuer"] = issuer;
+            await DbMigrator.Bootstrap.RunAsync(settings, "file");
+            var api = await FileHost.CreateAsync(["--environment=Testing", "--urls=https://127.0.0.1:0"],
+                settings, web => web.ConfigureServices(services =>
+                {
+                    services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(BrowserFixture.LocalHandler);
+                    services.AddSingleton<IStartupFilter>(new InterruptSecondPart());
+                }));
+            await file.StartHostAsync(api);
+            return api.Urls.Single();
+        }
+
+        await site.StartAsync(includeFile: true, startFileApi: StartFileApiAsync);
+        await Inspection.RunAsync<IdentityFixture>(site.Settings, services =>
+            services.Permissions.SeedAsync("R", "Reader", ["File.Access"]));
         using var worker = await FileWorker.CreateAsync([], settings);
         await worker.StartAsync();
         try

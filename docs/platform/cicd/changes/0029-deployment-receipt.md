@@ -23,3 +23,5 @@ staging 的 GitHub Actions 回执、结果脚本测试及说明。
 ## 最终实施结果
 
 本地部署工具 95 项测试、类型检查、部署计划和文档检查通过。直接执行工作流的回执脚本，覆盖两次匹配、任一次不匹配和空回执，只有两次匹配才输出固定标志。沿用 0028 记录的 actionlint 字段例外。托管结果由后续合并运行核验。
+
+[PR #5](https://github.com/houta-higuchi/nexus/pull/5) 的合并前检查曾在 IAM PortalTests 跳转个人中心时超时，同一提交[重跑通过](https://github.com/houta-higuchi/nexus/actions/runs/51979607277/attempts/2)。未改动 IAM 或排除测试。合并到 staging 后于 2026-12-27 上海时间 01:43:02 自动触发[托管发布](https://github.com/houta-higuchi/nexus/actions/runs/51984390383)，02:10:57 首次尝试成功。报告识别为 staging 合并，三站、部署工具、.NET 和浏览器检查通过，652 项 .NET 测试无跳过。[成功注解](https://github.com/houta-higuchi/nexus/actions/runs/51984390383/job/160738632620)显示「部署成功，服务器已确认运行此版本 (283f216b)」。独立执行受限 status 与 cloud verify 均确认 B 正在运行 283f216bf819639c3079cca5a02ef51ff1821d1f，与远端 staging 一致。main 仍为 ece2c76c 开头。本次提示在 Actions 中查看，未接入邮件或外部消息。未执行独立专项和人为故障注入。

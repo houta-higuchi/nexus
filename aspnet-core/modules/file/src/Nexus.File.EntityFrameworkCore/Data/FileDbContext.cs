@@ -1,3 +1,4 @@
+using Nexus.File.Recognition;
 using Nexus.File.Archives;
 using Nexus.File.Tags;
 using Nexus.File.Directories;
@@ -37,6 +38,26 @@ public class FileDbContext : AbpDbContext<FileDbContext>
     public DbSet<ArchiveRuleDirectory> ArchiveRuleDirectories
     {
         get { return Set<ArchiveRuleDirectory>(); }
+    }
+
+    public DbSet<SchemeVersion> SchemeVersions
+    {
+        get { return Set<SchemeVersion>(); }
+    }
+
+    public DbSet<SchemeTrial> SchemeTrials
+    {
+        get { return Set<SchemeTrial>(); }
+    }
+
+    public DbSet<SchemeDraft> SchemeDrafts
+    {
+        get { return Set<SchemeDraft>(); }
+    }
+
+    public DbSet<TagRecognitionProfile> TagRecognitionProfiles
+    {
+        get { return Set<TagRecognitionProfile>(); }
     }
 
     public DbSet<Tag> Tags
@@ -128,5 +149,8 @@ public class FileDbContext : AbpDbContext<FileDbContext>
     {
         base.OnModelCreating(builder);
         builder.ApplyNexusConfigurations<FileDbContext>();
+        // 旧协议无法表达范围。统一限制详情、检索、全量替换、归档与索引来源。
+        builder.Entity<FileTag>().HasQueryFilter("UnscopedLinks", link => link.TagValueId == null ||
+            TagValues.Any(value => value.Id == link.TagValueId && value.ScopeId == null));
     }
 }

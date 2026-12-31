@@ -29,6 +29,7 @@ public class Tag : Entity<Guid>
     public void Reserve(Guid taskId, bool source)
     {
         RequireIdle();
+        if (Type != "Normal") throw new BusinessException(TagErrorCodes.Invalid);
         _mergeTaskId = taskId;
         _mergeSource = source;
     }

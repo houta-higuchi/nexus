@@ -62,6 +62,7 @@ jobs:
       - name: Run isolated checks
         id: checks
         env:
+          PGBIN: /usr/lib/postgresql/16/bin
           STAGING_PULLS: ${{ runner.temp }}/staging-pulls.json
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -217,7 +218,8 @@ jobs:
           receipt="$(printf 'fetch-v1\n%s\n%s\n%s %s\n' "$proof" "$header" "$meta" "$url" | "${peer[@]}" publish)"
           unset url
           test "$receipt" = "active=$SOURCE"
-          "${peer[@]}" status </dev/null | grep -Fx "active=$SOURCE"
+          status="$("${peer[@]}" status </dev/null | sed -E '/^stage=(sso|iam|file)$/d')"
+          test "$status" = "active=$SOURCE"
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
 
   staging-result:
@@ -253,7 +255,7 @@ jobs:
             message="部署失败，请查看 deploy 作业"
           elif [[ "$REVISION" == superseded ]]; then
             message="跳过部署，staging 已有更新代码"
-          elif [[ "$RELEASE_CONFIRMED" != true ]]; then
+          elif [[ "$REVISION" != current || "$RELEASE_CONFIRMED" != true ]]; then
             level=error
             message="服务器版本未确认，请核对运行版本"
           else

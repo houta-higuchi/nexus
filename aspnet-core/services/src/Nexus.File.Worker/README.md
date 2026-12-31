@@ -1,6 +1,6 @@
 # Nexus.File.Worker
 
-独立 Generic Host。先执行 [File 迁移](../Nexus.DbMigrator/README.md)，配置与 [API](../Nexus.File.HttpApi.Host/README.md) 相同的 `ConnectionStrings__File`、存储配置（共享磁盘绝对路径 `File__DiskRoot` 或 [S3 配置](../../../modules/file/src/Nexus.File.Storage/README.md)） 和 `File__UploadRetention` 各项。在 aspnet-core 下执行 `dotnet run --project services/src/Nexus.File.Worker`。启动不执行迁移，不提供 HTTP 端点。
+独立 Generic Host。先执行 [File 迁移](../Nexus.DbMigrator/README.md)，配置与 [API](../Nexus.File.HttpApi.Host/README.md) 相同的 `ConnectionStrings__File`、存储配置（共享磁盘绝对路径 `File__DiskRoot` 或 [S3 配置](../../../modules/file/src/Nexus.File.Storage/README.md)） 和 `File__UploadRetention` 各项。在 aspnet-core 下执行 `dotnet run --project services/src/Nexus.File.Worker`。启动不执行迁移，不提供 HTTP 端点。[File 接管演练](../../../../docs/iam/authorization/file-migration.md#分批启动)还需与 API 共享磁盘退役标记，禁止删除授权配置恢复旧任务执行。
 
 Worker 在读取 Nacos 后、装配任务前注册[独立宿主监测](../../../framework/src/Nexus.Observability/README.md)。默认关闭远程导出。启用后按实例检查实际采集结果。
 
@@ -52,6 +52,8 @@ Worker 在读取 Nacos 后、装配任务前注册[独立宿主监测](../../../
 
 ## 多存储配置
 
+[上海 COS 位置](../../../modules/file/src/Nexus.File.Storage/README.md#上海-cos-位置)要求两个宿主均设 `File__Locations__<别名>__AddressingStyle=VirtualHost`，使用相同的 HTTPS 区域端点、完整桶名及 `Region=ap-shanghai`。普通 S3 省略寻址方式保持路径式。API 探测会创建并中止一次空分片上传，默认实例保持不变，Worker 读写另行验证。
+
 API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<别名>__…` 及 S3 凭据保护密钥 `File__StorageKey`。见[部署与密钥说明](../../../modules/file/src/Nexus.File.Storage/README.md#多实例管理)。配置变动后重启，原位置不可改作其他用途。写入并发占用对应数据库会话，预留管理请求连接。
 
 ## 清理和保留
@@ -74,3 +76,11 @@ API 和 Worker 共享同一数据库、受信任位置别名 `File__Locations__<
 先执行 BlobThumbnails 迁移。新上传或追加图片版本时，同一 Blob 只登记一项 Thumbnail 任务。至少在一个 Worker 启用该组，默认并发 2。SkiaSharp 解码单帧，原件上限 32 MiB，像素上限 2400 万。按实例并发预留内存及原生库运行环境。无需安装 kkFileView。
 
 失败后原件仍然可用。修复存储或运行环境后，可在任务保留期内按[任务契约](../../../../docs/file/organization/openapi.yaml)筛选失败的 Thumbnail 任务并执行 retry。成功后刷新文件列表。两档 PNG 与任务完成在同一短事务提交，随 Blob 级联清理。该迁移不扫描或转换升级前的文件。
+
+## 批量任务授权
+
+启用[批量授权](../../../../docs/iam/authorization/task-identity.md#file-批量任务)后，Worker 使用每个动作独立的执行凭据。领取任务后先核验发起关系，再向受信任的 File 适配器取得该动作的明确文件许可。本次执行各页复用许可，重启和重试重新判定。没有适用的授权来源时任务失败。配置及切换边界见[实施记录](../../../../docs/iam/authorization/changes/0141-file-batch.md)。
+
+## 隔离环境下的私有附件与统计过期清理
+
+[File 隔离配置](../../../../docs/file/authorization/assistant-scopes.md)中的每组 ExpireEnabled 单独启用，Worker 运行环境为 Testing。调度每分钟补扫，每组单独取得机器令牌、复核任务准入并在独立事务处理最多 100 条已过期记录。任一组失败不会阻止另一组运行。停用业务入口后仍保留清理专机。

@@ -1,0 +1,223 @@
+openapi: 3.0.3
+info:
+  title: Nexus AI Admin 工具目录
+  version: 0.3.0
+  description: 隔离合成环境。BFF 从独立管理会话取得访问令牌，浏览器仅持有同源 HttpOnly Cookie。
+security:
+  - accessToken: []
+paths:
+  /api/ai-admin/tools:
+    get:
+      operationId: getToolDirectory
+      x-nexus-operation: AiAdmin.Tools.Read
+      summary: 读取平台已登记的 Local 和 HTTP 工具版本
+      description: 需要 AiAdmin.Access 和 AiAdmin.Tools.Read。可调用表示平台有已授权助手和健康实例，具体用户仍需业务授权。
+      responses:
+        '200':
+          description: 已登记版本的完整快照
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ToolEntry' }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理入口或目录读取权限 }
+        '503': { description: 无法确认身份 }
+  /api/ai-admin/tools/http:
+    get:
+      operationId: listTrustedToolServices
+      summary: 列出受信服务标识
+      description: 以下导入接口均需 AiAdmin.Access、AiAdmin.Tools.Read 和 AiAdmin.Tools.Manage。
+      responses:
+        '200':
+          description: 服务白名单，默认空
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+        '503': { description: 无法确认身份 }
+  /api/ai-admin/tools/http/{service}:
+    parameters:
+      - in: path
+        name: service
+        required: true
+        schema: { type: string }
+    get:
+      operationId: previewReadOperations
+      summary: 读取受信 OpenAPI 和与当前登记版本的差异
+      responses:
+        '200':
+          description: 仅返回部署指定操作。失效操作只返回操作标识、可用性和差异版本。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [operationId, available, changedVersions]
+                  properties:
+                    operationId: { type: string }
+                    available: { type: boolean }
+                    changedVersions: { type: array, items: { type: string } }
+                    resource: { type: string }
+                    limit: { type: string }
+                    minimum: { type: integer }
+                    maximum: { type: integer }
+                    credentials: { type: array, items: { type: string } }
+                    fields: { type: array, items: { type: string } }
+                    schema: { type: string, description: 只读操作摘要 }
+        '400': { description: 未登记的服务 }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+        '503': { description: 无法确认身份或读取接口说明 }
+    post:
+      operationId: importReadOperation
+      summary: 选择一个 GET 操作并登记，沿用工具测试与审核流程
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId, version, schema, count, credential, fields]
+              properties:
+                operationId: { type: string }
+                version: { type: string, pattern: '^[a-zA-Z0-9_.-]{1,32}$' }
+                schema: { type: string, description: 预览返回的摘要 }
+                count: { type: integer, minimum: 1, maximum: 20 }
+                credential: { type: string, description: 预设凭据引用 }
+                fields: { type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: { type: string } }
+      responses:
+        '200':
+          description: 已登记的工具版本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, version]
+                properties:
+                  name: { type: string }
+                  version: { type: string }
+        '400': { description: 服务或选择无效 }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+        '409': { description: 摘要已变化或版本冲突 }
+        '503': { description: 无法确认身份或读取接口说明 }
+  /api/ai-admin/tools/releases:
+    get:
+      operationId: getToolReleases
+      summary: 查看按工具名称共享的发布修订、各版本审核和操作历史
+      x-nexus-operation: AiAdmin.Tools.Releases
+      description: 隔离 IAM 清单中停用，返回 403。合成演示另需 AiAdmin.Tools.Manage。绑定范围使用预设标识和说明，不展示授权用户列表。
+      responses:
+        '200':
+          description: 管理快照
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Release' }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+        '503': { description: 无法确认身份 }
+    post:
+      operationId: changeToolRelease
+      summary: 测试、审核绑定、发布、回滚或停用工具
+      description: 另需 AiAdmin.Tools.Manage。提交当前 revision。仅 review 提交 binding。测试使用隔离样本。回滚目标须曾经发布且仍可用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, version, action, revision]
+              properties:
+                name: { $ref: '#/components/schemas/Identifier' }
+                version: { $ref: '#/components/schemas/Identifier' }
+                action: { $ref: '#/components/schemas/Action' }
+                revision: { type: integer, minimum: 0 }
+                binding: { $ref: '#/components/schemas/Identifier' }
+      responses:
+        '200':
+          description: 发布状态已更新
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 1 }
+        '400': { description: 无效操作或参数 }
+        '401': { description: 身份无效 }
+        '403': { description: 无管理权限 }
+        '409': { description: 修订冲突、测试失败或未满足发布条件 }
+        '503': { description: 无法确认身份 }
+components:
+  securitySchemes:
+    accessToken: { type: http, scheme: bearer }
+  schemas:
+    ToolEntry:
+      type: object
+      additionalProperties: false
+      required: [name, displayName, version, source, risk, registeredAt, healthyInstances, assistants, enabled, availability]
+      properties:
+        name: { type: string }
+        displayName: { type: string }
+        version: { type: string }
+        source: { type: string }
+        risk: { type: integer, enum: [0, 1, 2] }
+        registeredAt: { type: string, format: date-time, description: 最近成功登记的 UTC 时间 }
+        healthyInstances: { type: integer, minimum: 0 }
+        assistants: { type: array, items: { type: string }, uniqueItems: true }
+        enabled: { type: boolean }
+        availability:
+          type: string
+          enum: [pending, disabled, offline, available]
+          description: 依次表示待启用、已停用、已开放但实例失联、可调用
+
+    Identifier:
+      type: string
+      pattern: '^[a-zA-Z0-9_.-]{1,128}$'
+    Action:
+      type: string
+      enum: [test, review, publish, rollback, disable]
+    Release:
+      type: object
+      required: [name, version, permission, revision, tested, reviewed, rollback, history, bindings]
+      properties:
+        name: { $ref: '#/components/schemas/Identifier' }
+        version: { $ref: '#/components/schemas/Identifier' }
+        permission: { type: string }
+        revision: { type: integer, minimum: 0 }
+        tested: { type: boolean }
+        reviewed: { type: string, nullable: true, description: 当前已审核的绑定标识 }
+        rollback: { type: boolean, description: 此历史发布可作为回滚目标，执行前仍须审核和检查实例 }
+        history:
+          type: array
+          items:
+            type: object
+            required: [name, version, revision, action, actor, at]
+            properties:
+              name: { type: string }
+              version: { type: string }
+              revision: { type: integer }
+              action: { $ref: '#/components/schemas/Action' }
+              binding: { type: string }
+              actor: { type: string }
+              at: { type: string, format: date-time }
+        bindings:
+          type: array
+          items:
+            type: object
+            required: [id, label, assistants, maxRisk]
+            properties:
+              id: { $ref: '#/components/schemas/Identifier' }
+              label: { type: string }
+              assistants: { type: array, items: { type: string } }
+              maxRisk: { type: integer, enum: [0, 1, 2] }

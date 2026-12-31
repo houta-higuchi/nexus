@@ -1,0 +1,321 @@
+openapi: 3.0.3
+info:
+  title: Assistant 本人私有附件
+  version: 1.0.0
+  description: |
+    仅隔离合成 TXT。HTTPS，禁止查询串、未知或重复字段、附加身份证明。响应均为 no-store。
+    用户入口按网关、服务、本人、同版与用途复核。POST 写请求经网关须符合 BFF 防伪规则。
+    错误码 400 Request、401 Subject、403 Operation、404 NotFound、409 Conflict、503 Unavailable。
+security:
+  - user: []
+paths:
+  /api/ai/private-attachments:
+    post:
+      operationId: Attachment.Upload
+      summary: 创建本人单份 TXT 并绑定会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, fileName, content]
+              additionalProperties: false
+              properties:
+                requestId: { $ref: '#/components/schemas/Id' }
+                fileName: { type: string, maxLength: 128, description: 安全 TXT 名称 }
+                content: { type: string, format: byte, maxLength: 1398104, description: 规范 Base64。解码后为 1 至 1048576 字节的 UTF-8 文本 }
+      responses:
+        '200':
+          description: 同一提交的原文件和会话，重试不续期
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversationId, fileId, versionId, version, expiresAt, fileName]
+                additionalProperties: false
+                properties:
+                  conversationId: { $ref: '#/components/schemas/Id' }
+                  fileId: { $ref: '#/components/schemas/Id' }
+                  versionId: { $ref: '#/components/schemas/Id' }
+                  version: { type: integer, enum: [1] }
+                  expiresAt: { type: integer, format: int64, description: File 首次提交起 24 小时的 Unix 毫秒时间 }
+                  fileName: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/conversations/{conversationId}/reuse:
+    parameters:
+      - { $ref: '#/components/parameters/Conversation' }
+    post:
+      operationId: Attachment.Reuse
+      summary: 仅使用原版创建本人另一会话
+      requestBody: { $ref: '#/components/requestBodies/Request' }
+      responses:
+        '200':
+          description: 新会话
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [conversationId]
+                properties:
+                  conversationId: { $ref: '#/components/schemas/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/conversations/{conversationId}/messages:
+    parameters:
+      - { $ref: '#/components/parameters/Conversation' }
+    post:
+      operationId: Attachment.Ask
+      summary: 仅按原版提交问题
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, text]
+              additionalProperties: false
+              properties:
+                requestId: { $ref: '#/components/schemas/Id' }
+                text: { type: string, minLength: 1, maxLength: 8000, description: 非空白，不含 NUL，按 UTF-16 计长 }
+      responses:
+        '200':
+          description: 已持久登记
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runId]
+                additionalProperties: false
+                properties:
+                  runId: { $ref: '#/components/schemas/Id' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/conversations/{conversationId}:
+    parameters:
+      - { $ref: '#/components/parameters/Conversation' }
+    get:
+      operationId: Attachment.History
+      summary: 取得本人原选择和提问轮次
+      responses:
+        '200':
+          description: 按提交顺序，回答另取
+          headers:
+            X-Nexus-Actions:
+              description: 以逗号分隔的获准操作，省略 Attachment. 前缀
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fileId, versionId, version, expiresAt, fileName, turns]
+                additionalProperties: false
+                properties:
+                  fileId: { $ref: '#/components/schemas/Id' }
+                  versionId: { $ref: '#/components/schemas/Id' }
+                  version: { type: integer, enum: [1] }
+                  expiresAt: { type: integer, format: int64 }
+                  fileName: { type: string }
+                  turns:
+                    type: array
+                    items:
+                      type: object
+                      required: [runId, text]
+                      additionalProperties: false
+                      properties:
+                        runId: { $ref: '#/components/schemas/Id' }
+                        text: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/runs/{runId}:
+    parameters:
+      - { $ref: '#/components/parameters/Run' }
+    get:
+      operationId: Attachment.Result
+      summary: 取回本人执行进度或核验后的回答
+      responses:
+        '200':
+          description: 仅 completed 返回 answer 和 evidence
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/runs/{runId}/events:
+    parameters:
+      - { $ref: '#/components/parameters/Run' }
+    get:
+      operationId: Attachment.Replay
+      summary: 按 Result 和 Replay 当前许可回放一帧快照
+      parameters:
+        - in: header
+          name: Last-Event-ID
+          schema: { type: string, enum: ['0', '1'] }
+      responses:
+        '200':
+          description: 事件 result，编号 1，data 为 Result，随后关闭。已收 1 时空流。
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/runs/{runId}/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/Run' }
+    post:
+      operationId: Attachment.Cancel
+      summary: 停止等待中的任务，终态不变
+      requestBody: { $ref: '#/components/requestBodies/Request' }
+      responses:
+        '200':
+          description: 当前终态
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: { type: string, enum: [completed, cancelled, failed] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/runs/{runId}/evidence/{evidenceId}/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Run' }
+      - { $ref: '#/components/parameters/Evidence' }
+    get:
+      operationId: Attachment.Preview
+      summary: 按已采纳引用核验原始行
+      responses:
+        '200':
+          description: 同一 TXT 版本，最多 64 KiB
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lines]
+                additionalProperties: false
+                properties:
+                  lines: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/ai/private-attachments/runs/{runId}/evidence/{evidenceId}/download:
+    parameters:
+      - { $ref: '#/components/parameters/Run' }
+      - { $ref: '#/components/parameters/Evidence' }
+    get:
+      operationId: Attachment.Download
+      summary: 单独核权后下载原件
+      responses:
+        '200':
+          description: 同版原件
+          headers:
+            Content-Disposition:
+              description: attachment 和 UTF-8 编码的 filename*
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /internal/ai/private-attachment-tasks/{taskId}/verify:
+    post:
+      operationId: Attachment.VerifyTask
+      summary: 仅内网 IAM 专机核对在途调用，不经用户网关
+      security:
+        - verifier: []
+      parameters:
+        - in: path
+          name: taskId
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [actorId, clientId, target, call]
+              properties:
+                actorId: { $ref: '#/components/schemas/Id' }
+                clientId: { type: string }
+                target:
+                  type: object
+                  required: [application, api, operation, revision]
+                  additionalProperties: false
+                  properties:
+                    application: { type: string, enum: [File] }
+                    api: { type: string, enum: [FileAttachment.Check, FileAttachment.Content] }
+                    operation: { type: string, enum: [FileAttachment.Check, FileAttachment.Content] }
+                    revision: { type: string }
+                call:
+                  type: object
+                  required: [fileId, versionId, purpose, callId, taskId]
+                  additionalProperties: false
+                  properties:
+                    fileId: { $ref: '#/components/schemas/Id' }
+                    versionId: { $ref: '#/components/schemas/Id' }
+                    purpose: { type: string, enum: [qa] }
+                    callId: { $ref: '#/components/schemas/Id' }
+                    taskId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '204': { description: 未取消、未过期、匹配租约与在途调用 }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    user: { type: http, scheme: bearer }
+    verifier: { type: http, scheme: bearer }
+  parameters:
+    Conversation:
+      in: path
+      name: conversationId
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Run:
+      in: path
+      name: runId
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Evidence:
+      in: path
+      name: evidenceId
+      required: true
+      schema: { type: string, pattern: '^ev_[a-f0-9-]{36}$' }
+  requestBodies:
+    Request:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [requestId]
+            additionalProperties: false
+            properties:
+              requestId: { $ref: '#/components/schemas/Id' }
+  responses:
+    Error:
+      description: 拒绝或不可用
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, correlationId]
+            additionalProperties: false
+            properties:
+              code: { type: string, enum: [Request, Subject, Operation, NotFound, Conflict, Unavailable] }
+              correlationId: { type: string }
+  schemas:
+    Id: { type: string, format: uuid, description: 非空小写 D 格式 UUID }
+    Result:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { type: string, enum: [waiting, completed, failed, cancelled] }
+        answer: { type: string }
+        evidence:
+          type: array
+          maxItems: 1
+          items:
+            type: object
+            required: [evidenceId, first, last]
+            additionalProperties: false
+            properties:
+              evidenceId: { type: string }
+              first: { type: integer, minimum: 1 }
+              last: { type: integer, minimum: 1 }
+              excerpt: { type: string, maxLength: 80 }

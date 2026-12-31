@@ -77,6 +77,8 @@ public sealed class EfCoreArchiveRepository : IArchiveRepository, ITransientDepe
             SELECT DISTINCT "FileId" AS "Value" FROM (
                 (SELECT DISTINCT "FileId" FROM "FileTags"
                  WHERE "TagId" = {tag}::uuid AND "FileId" > {after}
+                    AND ("TagValueId" IS NULL OR EXISTS (
+                        SELECT FROM "TagValues" v WHERE v."Id" = "FileTags"."TagValueId" AND v."ScopeId" IS NULL))
                     AND EXISTS (SELECT FROM "Files" WHERE "Id" = "FileTags"."FileId" AND NOT "IsDeleted")
                  ORDER BY "FileId" LIMIT {size})
                 UNION ALL

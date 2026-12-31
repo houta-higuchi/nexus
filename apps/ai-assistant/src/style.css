@@ -1,0 +1,117 @@
+* { box-sizing: border-box }
+body { margin: 0; font: 15px/1.6 system-ui, "PingFang SC", sans-serif }
+button, textarea, select, input { font: inherit; color: inherit; accent-color: var(--accent) }
+button, select, input { cursor: pointer }
+button { border: 0; background: none; border-radius: 10px; padding: 8px 12px }
+button:hover:enabled { background: var(--line) }
+button:disabled { cursor: default; opacity: .55 }
+.workspace {
+  --surface: #fff; --side: #f3f7f6; --ink: #182e32; --muted: #586d6f;
+  --line: #dbe6e4; --accent: #0c725d; --soft: #e2f4ec;
+  position: fixed; inset-inline: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  height: 100dvh; display: grid; grid-template-columns: 264px minmax(0,1fr);
+  background: var(--surface); color: var(--ink)
+}
+.dark {
+  color-scheme: dark; --surface: #132324; --side: #192c2d; --ink: #eff5f1; --muted: #aac2bd;
+  --line: #34474a; --accent: #66d9b4; --soft: #1c423a
+}
+aside, main { min-height: 0; display: flex; flex-direction: column }
+aside { overflow-y: auto; background: var(--side); padding: 24px 20px 16px; border-right: 1px solid var(--line) }
+.brand, header, footer, .temp, .composer { display: flex; align-items: center; gap: 10px }
+.brand { font-size: 23px; font-weight: 700; letter-spacing: -.6px }
+.brand svg, strong, a { color: var(--accent) }
+small { font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0 }
+.new { margin: 32px 0; padding: 11px; font-weight: 600 }
+.new, button[type=submit] { background: var(--accent); color: var(--surface) }
+.new:hover:enabled, button[type=submit]:hover:enabled { background: var(--accent); filter: brightness(1.1) }
+section { display: grid; gap: 18px; font-size: 13px; color: var(--muted) }
+select { display: block; width: 100%; padding: 9px; margin-top: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; font-size: 15px }
+.temp { border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink); font-size: 14px }
+.temp input { margin: 0; width: 16px; height: 16px }
+section p { margin: -12px 0 0 }
+footer { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; font-size: 14px }
+footer b { border-radius: 50%; padding: 6px 11px; color: var(--accent); background: var(--soft) }
+footer button, header button { margin-left: auto; color: var(--muted) }
+header { padding: 14px 32px; font-weight: 600; border-bottom: 1px solid var(--line) }
+header button { font-size: 23px; line-height: 1 }
+.feed { flex: 1; overflow: auto; display: flex; flex-direction: column }
+article, form, .welcome { width: min(760px, 90%); margin: 0 auto }
+.welcome { margin: auto; text-align: center; padding: 24px 0 }
+h1 { font-size: clamp(24px,3vw,34px); margin: 0 0 32px; letter-spacing: .03em }
+.suggestions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center }
+.suggestions button { border: 1px solid var(--line); color: var(--muted); font-size: 14px; padding: 10px 15px; border-radius: 24px }
+article { padding: 10px 0 20px; overflow-wrap: anywhere }
+.question, .reply { white-space: pre-wrap; line-height: 1.9 }
+.question { background: var(--soft); margin: 30px 0 0 auto; width: fit-content; max-width: 80%; padding: 10px 18px; border-radius: 16px 16px 3px 16px }
+strong small { margin-left: 10px }
+.reply { padding-top: 10px }
+.running::after { content: ' ▍'; color: var(--accent) }
+[role=alert] { padding-bottom: 12px; color: var(--muted) }
+.composer { border-radius: 18px; padding: 16px; border: 1px solid var(--line); box-shadow: 0 6px 28px #1839330d; align-items: flex-end }
+.composer:focus-within { border-color: var(--accent) }
+textarea { flex: 1; min-width: 0; resize: none; outline: none; border: 0; background: transparent }
+button[type=submit] { font-size: 24px; width: 40px; height: 40px; padding: 0; border-radius: 50% }
+form p { text-align: center; color: var(--muted); font-size: 12px; margin: 12px 0 18px }
+header .theme { margin-left: auto }
+.themes { display: flex; padding: 4px; background: var(--surface); border-radius: 12px }
+.themes button { flex: 1; font-size: 14px; padding: 7px 0 }
+.themes button[aria-pressed=true] { background: var(--soft); color: var(--accent); font-weight: 600 }
+@media (max-width: 760px) {
+  .workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) }
+  .special > aside { flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; border: none }
+  .special .brand small, .special footer b { display: none }
+  .special .new, .special .history { margin: 0; width: auto; padding: 6px; font-size: 13px }
+  .special footer { margin: 0 0 0 auto; padding: 0; font-size: 0; border: none }
+  .special footer button { font-size: 13px; padding: 6px }
+  .drawer .new { margin: 24px 0 12px }
+  .drawer .history, .drawer .tasks { margin: 0; padding: 11px; font-weight: 500; font-size: 15px; color: var(--ink); background: transparent; text-align: left }
+  .drawer section { border-top: 1px solid var(--line); padding: 18px 0; margin: 8px 0 0; gap: 12px }
+  .drawer section p { margin: 0 }
+  .drawer section b { color: var(--ink); font-size: 15px }
+  .drawer .temp { padding-top: 14px }
+  header { padding: 4px 14px; font-size: 14px }
+  .composer { padding: 12px }
+  textarea { font-size: 16px }
+  form p { margin: 6px 0 }
+}
+header select { width: auto; max-width: 50%; margin: 0 0 0 12px; padding: 4px; font-size: 13px }
+.actions { text-align: right; color: var(--muted); font-size: 13px }
+.actions button { color: var(--accent); padding: 5px 10px }
+
+.addition { display: block; text-align: right; margin: 6px 0 }
+
+.selection { max-height: 25dvh; overflow-y: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; margin-bottom: 10px }
+.selection span { background: var(--soft); border-radius: 8px; padding: 4px 8px; overflow-wrap: anywhere }
+.claim { display: block; margin-bottom: 6px }
+.bases { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 6px; max-height: 15vh; overflow: auto }
+
+@media (max-width: 760px) {
+  .feed:has(.welcome) { background: radial-gradient(ellipse closest-side at 50% 36%, var(--soft), transparent 92%) }
+  .welcome { padding-block: 24px; max-width: 350px }
+  .welcome > svg { display: block; margin: 0 auto 14px; transform: translateX(-8%) }
+  .wordmark { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: .02em }
+  .welcome h1 { font-size: 26px; letter-spacing: -.015em; margin: 4px 0 30px }
+  .suggestions { flex-direction: column; align-items: stretch; margin-inline: 6% }
+  .suggestions button { display: flex; gap: 14px; align-items: center; background: var(--surface); color: var(--ink); border-radius: 16px; font-size: 15px; padding: 13px 16px }
+  .suggestions svg { fill: none; stroke: var(--accent); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+  .suggestions span { margin-left: auto; color: var(--muted); font-size: 18px; line-height: 1 }
+  article { font-size: 16px; padding-bottom: 24px }
+  article > div:focus { outline: none }
+  .question { margin-top: 18px; padding: 10px 16px; border-radius: 18px 18px 4px; line-height: 1.65 }
+  .author { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 15px; color: var(--ink) }
+  .author svg { color: var(--accent) }
+  .author small { margin: 0 3px; font-size: 12px; background: var(--side); border-radius: 6px; padding: 1px 6px }
+  .reply { padding: 10px 0; line-height: 1.85 }
+  .reply ~ .actions { display: inline-flex; margin-right: 4px }
+  article .actions button, article .report { min-height: 36px; color: var(--muted); padding: 4px 10px 4px 0 }
+  main > form { width: calc(100% - 28px); padding-top: 8px }
+  main > form p { margin: 10px 0 12px; font-size: 11px }
+  .composer { border-radius: 22px; padding: 12px 12px 12px 16px; box-shadow: 0 3px 22px #133a3412 }
+  .composer textarea { line-height: 1.55; padding: 0; min-height: 46px; max-height: 18dvh; field-sizing: content }
+  .composer textarea::placeholder { color: var(--muted) }
+  .composer button[type=submit] { width: 44px; height: 44px; border: 0 }
+  .composer button:disabled { opacity: 1; background: var(--soft); color: var(--accent) }
+  .composer svg { display: block }
+}

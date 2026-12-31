@@ -21,6 +21,24 @@ public class BootstrapTests
     }
 
     [Fact]
+    public async Task Schema_upgrade_does_not_run_initial_seed()
+    {
+        await using var environment = new TestEnvironment();
+        await environment.StartPostgreSqlAsync();
+        var settings = environment.Settings;
+        await DbBootstrap.RunAsync(settings, "iam-schema");
+        await DbBootstrap.RunAsync(settings, "iam-schema");
+
+        await Inspection.RunAsync<SeedFixture>(settings, async services =>
+        {
+            var db = await services.Contexts.GetDbContextAsync();
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.Empty(await db.Applications.ToListAsync());
+            Assert.Null(await services.Users.FindByNameAsync("admin"));
+        });
+    }
+
+    [Fact]
     public async Task Empty_environment_supports_repeatable_initialization()
     {
         await using var environment = new TestEnvironment();
@@ -87,7 +105,9 @@ public class BootstrapTests
             var granted = await services.Grants.GetListAsync("R", "系统管理员");
             var expected = IamPermissions.Names.Order(StringComparer.Ordinal);
             Assert.Equal(expected, group.Permissions.Select(p => p.Name).Order(StringComparer.Ordinal));
-            Assert.Equal(expected, granted.Select(g => g.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(["File.Access", "File.Workbench", "IAM.Access", "IAM.Applications", "IAM.Audit",
+                "IAM.Clients", "IAM.Roles", "IAM.Sessions", "IAM.Users"],
+                granted.Select(g => g.Name).Order(StringComparer.Ordinal));
             var clients = services.Clients;
             var provider = services.Contexts;
             var db = await provider.GetDbContextAsync();

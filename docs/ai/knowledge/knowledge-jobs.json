@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    {
+      "code": "Knowledge.Sync",
+      "name": "Knowledge.Sync"
+    }
+  ],
+  "resources": [],
+  "apis": [
+    {
+      "code": "Knowledge.Sync",
+      "name": "Knowledge.Sync",
+      "operation": "Knowledge.Sync",
+      "mode": "service",
+      "subjects": [
+        "service"
+      ],
+      "enabled": false,
+      "entryKind": "task",
+      "linkedFeatures": "Knowledge.Sync",
+      "requiredFeatures": "Knowledge.Sync",
+      "routes": [],
+      "uses": []
+    }
+  ]
+}

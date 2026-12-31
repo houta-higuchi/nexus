@@ -2,17 +2,17 @@
 
 **Nexus 是一个面向企业应用场景的技术平台，采用模块化架构，旨在提供可复用、可扩展的企业级基础能力。**
 
-项目采用 Monorepo 组织方式，整合 .NET 后端、Python AI 服务以及 Vue 前端应用，探索企业应用的模块化设计、系统架构与 AI 工程实践。
+项目采用 Monorepo 组织方式，整合 .NET 业务后端、Vue 前端与可在隔离环境运行的 Node.js AI 平台，按需接入 Python 专业计算服务，探索企业应用的模块化设计、系统架构与 AI 工程实践。
 
 ## 1. 项目介绍
 
 Nexus 致力于构建可复用的企业应用基础能力，降低不同业务系统在身份认证、文件管理及 AI 知识服务等方面的重复建设成本。
 
-当前主要包含以下能力：
+主要能力与规划如下。
 
 - **IAM（身份与访问管理）**：提供统一身份管理、认证、授权及应用权限管理能力。
 - **File（文件管理）**：提供统一文件存储、虚拟路径、文件管理及文档处理能力。
-- **AI Knowledge（企业 AI 知识服务）**：基于企业文档构建知识检索与 AI 问答能力，实现结合用户权限的知识访问。
+- **[企业 AI 助手](docs/ai/architecture.md)** 可用合成资料验证个人会话、文件问答、原版引用、受控工具与隔离计算。[指定文件问答](docs/ai/assistant/changes/0099-integration.md)已使用真实 SSO、IAM、File 和隔离手册通过首批验收。[本人私有 TXT 问答与受控目录 CSV 统计](docs/ai/assistant/tasks.md#各专项的适用范围)已分别在隔离站点联调。尚未接入企业资料或切换生产。
 
 平台采用可扩展的模块化设计，未来可根据需要引入生产管理、质量管理等业务能力。
 
@@ -24,7 +24,7 @@ Nexus 采用 Monorepo 组织多个技术栈和业务能力，通过模块化设�
 
 模块化组织：按照业务能力划分模块，明确各模块的职责与边界。
 
-技术栈隔离：根据不同场景选择合适的技术栈，支持 .NET、Python 和 Vue 等技术体系协同开发。
+技术栈隔离：根据不同场景选择合适的技术栈，支持 .NET、Node.js、Python 和 Vue 等技术体系协同开发。
 
 依赖管理：明确模块之间的依赖关系，通过公开接口和契约进行协作，避免不必要的实现耦合。
 
@@ -40,7 +40,7 @@ Nexus 采用 Monorepo 组织多个技术栈和业务能力，通过模块化设�
 | ------------ | ---------------- | ------ |
 | IAM          | 身份管理、认证与授权       | .NET   |
 | File         | 文件存储、文件管理与文档处理   | .NET   |
-| AI Knowledge | 知识检索、RAG 与 AI 问答 | Python |
+| 企业 AI 平台（隔离验证） | Agent 执行、知识检索、记忆、工具、技能、模型和评测 | Node.js / TypeScript |
 | 前端应用         | 管理后台与 AI 助手      | Vue    |
 
 以上模块代表业务能力划分，并不意味着每个模块都需要独立部署。
@@ -52,7 +52,9 @@ Nexus/
 ├── apps/                   # 前端应用
 │   ├── iam-admin/          # IAM 管理后台（Vben Admin v5 + Ant Design Vue）
 │   ├── file-admin/         # 文件管理后台（Vben Admin v5 + Ant Design Vue）
-│   └── sso/                # 通用 SSO 登录页
+│   ├── sso/                # 通用 SSO 登录页
+│   ├── ai-assistant/       # 企业 AI 助手
+│   └── ai-admin/           # AI 管理后台
 │
 ├── aspnet-core/            # .NET 后端
 │   ├── framework/          # 通用技术组件
@@ -62,8 +64,8 @@ Nexus/
 │   │   └── file/
 │   └── services/           # 部署宿主
 │
-├── fast-api/               # Python AI 后端
-│   └── knowledgebase/
+├── nodejs/                 # 企业 AI 平台工作区
+├── fast-api/               # Python 文档解析与隔离计算实验
 │
 ├── deploy/                 # 全仓交付清单与上海双机安装计划
 └── docs/                   # 使用指南与 Excalidraw 图纸
@@ -81,12 +83,12 @@ Nexus/
 - Entity Framework Core
 - RabbitMQ
 
-**AI 服务**
+**AI 平台（隔离验证）**
 
-- Python
-- FastAPI
+- TypeScript / NestJS / Fastify / Pi Agent Core
+- Python 专业解析服务与隔离计算按需接入
 - LLM / Embedding
-- 向量检索
+- PostgreSQL / pgvector / 混合检索
 
 **前端**
 
@@ -106,13 +108,15 @@ Nexus/
 - 前端应用启动
 - 自动化测试
 
-前端三个应用已可运行，安装、启动与 mock SSO 说明参见 [前端应用说明](apps/README.md)。后端开发环境仍在建设中。
+五个 Vue 应用分别安装和启动，见[前端应用说明](apps/README.md)。本地验证 AI 时先构建 [Node.js 后端](nodejs/README.md)，再按[助手](apps/ai-assistant/README.md)或[管理后台](apps/ai-admin/README.md)说明启动对应的回环服务和前端。仅使用隔离合成资料。
 
 ## 7. 项目文档
 
 | 文档 | 说明 |
 | --- | --- |
 | [IAM 统一登录与应用授权](docs/iam/login/requirements.md) | 已确认的需求、设计和分阶段验收计划 |
+| [IAM 统一授权与数据权限](docs/iam/authorization/design.md) | 九阶段已在隔离环境实施，尚未切换生产。参见[验证结果与接入限制](docs/iam/authorization/changes/0002-implementation.md) |
+| [企业 AI 助手](docs/ai/architecture.md) | [需求与决策](docs/ai/assistant/requirements.md) · [阶段与验收](docs/ai/assistant/tasks.md) · [Node.js 规范](nodejs/AGENTS.md) |
 | [Matt Pocock Skills 使用指南](docs/mattpocock-skills.md) | Codex 提示词示例和技能速查 |
 | [工作流与架构图](docs/excalidraw/) | Excalidraw 源文件 |
 | [开发规范](AGENTS.md) | 仓库级开发与 AI 编码指令 |

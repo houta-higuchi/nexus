@@ -2,6 +2,14 @@ namespace Nexus.File.Uploads;
 
 public sealed class UploadOptions
 {
+    private bool _newFilesOnly;
+
+    public bool NewFilesOnly
+    {
+        get { return _newFilesOnly; }
+        set { _newFilesOnly = value; }
+    }
+
     private bool _allowAnonymous;
 
     private bool _asyncCompletion;

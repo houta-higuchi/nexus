@@ -1,0 +1,15 @@
+{
+  "name": "@nexus/document-retrieval-probe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "test": "node --test dist/retrieval.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}

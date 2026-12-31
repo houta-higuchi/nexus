@@ -1,0 +1,151 @@
+openapi: 3.0.3
+info:
+  title: IAM 向 File 返回本次适用的有效分配（隔离验证）
+  version: 1.0.0
+  description: 限 File 受信服务端执行器。仅用于指定版本许可管理与资格核验。禁止缓存、转发或作为读取证明。
+paths:
+  /authorization/v1/file-version-decisions:
+    post:
+      operationId: evaluateFileVersion
+      summary: 在同一次决策中验证实际主体和操作，授予时另校验单个目标
+      security:
+        - executor: []
+          proof: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Request' }
+      responses:
+        '200':
+          description: 本次决策通过。File 仍须逐份核对本地范围、实际文件版本及用途。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '400': { $ref: '#/components/responses/Failure' }
+        '401': { $ref: '#/components/responses/Failure' }
+        '403': { $ref: '#/components/responses/Failure' }
+        '409': { $ref: '#/components/responses/Failure' }
+        '503': { $ref: '#/components/responses/Failure' }
+components:
+  securitySchemes:
+    executor:
+      type: http
+      scheme: bearer
+      description: 独立 File 用户服务或机器服务执行器凭据。
+    proof:
+      type: apiKey
+      in: header
+      name: X-Nexus-Subject-Proof
+      description: 真实 File 用户或 File 受众的索引机器访问令牌，单值。
+  responses:
+    Failure:
+      description: 400 格式，401 凭据，403 权限或能力，409 目录修订，503 依赖失效。没有分配。
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: { type: string, enum: [Request, Caller, Subject, Operation, Revision, Unavailable] }
+              correlationId: { $ref: '#/components/schemas/Text' }
+  schemas:
+    Text: { type: string, minLength: 1 }
+    Id: { type: string, format: uuid, description: 非零 UUID }
+    Operation:
+      type: string
+      enum: [File.VersionGrant.List, File.VersionGrant.Create, File.VersionGrant.Revoke, File.Eligibility.Preview, File.Eligibility.Download, File.Eligibility.Qa, File.Eligibility.Index]
+    Request:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, application, stage, mode, api, operation, revision, capabilities]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        application: { type: string, enum: [File] }
+        stage: { type: string, enum: [service] }
+        mode: { type: string, enum: [user, machine], description: 仅 Index 必须为 machine }
+        api: { $ref: '#/components/schemas/Operation' }
+        operation: { $ref: '#/components/schemas/Operation' }
+        revision: { $ref: '#/components/schemas/Text' }
+        capabilities:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items: { type: string, enum: [exactAssignment] }
+        target:
+          type: object
+          description: 仅 Create 必须提供。校验待授权对象，不代表实际主体。global 强制组织为空，organization 强制非空，index 仅限 global。
+          additionalProperties: false
+          required: [roleId, scope, organizationId, purpose]
+          properties:
+            roleId: { $ref: '#/components/schemas/Id' }
+            scope: { type: string, enum: [global, organization] }
+            organizationId: { type: string, format: uuid, nullable: true }
+            purpose: { type: string, enum: [preview, download, qa, index] }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, application, stage, mode, api, operation, revision, decisionId, snapshot, subjectId, assignments]
+      properties:
+        schemaVersion: { type: string, enum: ['1.0'] }
+        application: { type: string, enum: [File] }
+        stage: { type: string, enum: [service] }
+        mode: { type: string, enum: [user, machine] }
+        api: { $ref: '#/components/schemas/Operation' }
+        operation: { $ref: '#/components/schemas/Operation' }
+        revision: { $ref: '#/components/schemas/Text' }
+        decisionId: { $ref: '#/components/schemas/Text' }
+        snapshot: { $ref: '#/components/schemas/Text' }
+        subjectId: { $ref: '#/components/schemas/Id' }
+        assignments:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Assignment' }
+    Assignment:
+      type: object
+      additionalProperties: false
+      required: [source, sourceId, roleId, organizationId, feature, resource, action, purpose, boundary, mandatory, fields]
+      properties:
+        source: { type: string, enum: [global, assignment, position, machine] }
+        sourceId: { type: string, minLength: 1, description: 本次决策内区分各份来源的不透明标识 }
+        roleId: { $ref: '#/components/schemas/Id' }
+        organizationId: { type: string, format: uuid, nullable: true, description: 仅 global 和 machine 必须显式为 null }
+        feature: { type: string, enum: [GrantList, GrantCreate, GrantRevoke, VersionPreview, VersionDownload, VersionQa, VersionIndex] }
+        resource: { type: string, enum: [VersionGrant] }
+        action: { type: string, enum: [Read, Create, Delete] }
+        purpose: { type: string, enum: [list, create, revoke, preview, download, qa, index] }
+        boundary: { type: string, enum: [global, organization], description: 已取准入与角色行范围交集。仅允许显式全局或该授权组织本级。 }
+        previewOperations:
+          type: array
+          uniqueItems: true
+          description: 仅 List 可返回同分配的按钮提示。File 再按本地范围将 Create 映射为 canCreate、Revoke 映射为逐行 canRevoke。无匹配为假，不能作为写权限。
+          items: { type: string, enum: [File.VersionGrant.Create, File.VersionGrant.Revoke] }
+        mandatory:
+          type: object
+          description: 仅支持 IAM 已确认没有额外强制谓词的情况。任何未能表达的强制约束均拒绝整次决策。
+          additionalProperties: false
+          required: [type]
+          properties:
+            type: { type: string, enum: [all] }
+        fields:
+          type: object
+          description: 逐份分配在该用途的有效能力。未列字段关闭。
+          additionalProperties: false
+          properties:
+            grantId: { $ref: '#/components/schemas/Access' }
+            roleId: { $ref: '#/components/schemas/Access' }
+            scope: { $ref: '#/components/schemas/Access' }
+            organizationId: { $ref: '#/components/schemas/Access' }
+            purpose: { $ref: '#/components/schemas/Access' }
+    Access:
+      type: object
+      additionalProperties: false
+      required: [read, permissions]
+      properties:
+        read: { type: string, enum: [hidden, plain] }
+        permissions:
+          type: array
+          maxItems: 1
+          items: { type: string, enum: [write] }

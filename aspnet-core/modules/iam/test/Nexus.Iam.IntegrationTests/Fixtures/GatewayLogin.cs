@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Configuration;
 using System.Net;
 using Xunit;
 
@@ -5,6 +8,13 @@ namespace Nexus.Iam.IntegrationTests.Fixtures;
 
 internal static class GatewayLogin
 {
+    public static string ConfigureCredential(IConfiguration api)
+    {
+        var credential = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        api["Authorization:Gateway:Sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(credential)));
+        return credential;
+    }
+
     public static async Task<string> SignInAsync(HttpClient gateway, HttpClient auth, string clientId)
     {
         using var challenge = await gateway.GetAsync("/bff/login?returnUrl=/workspace");

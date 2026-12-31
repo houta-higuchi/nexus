@@ -19,10 +19,11 @@ def interrupt(signum, frame):
     raise SystemExit(128 + signum)
 
 def main(command):
-    if command not in (["pilot"], ["full"]):
-        sys.exit("usage: run.py pilot|full")
-    if command == ["full"] and shutil.disk_usage(ROOT).free < 40 * 1024**3:
-        sys.exit("Need at least 40 GiB free in temporary directory")
+    if command not in (["ci"], ["pilot"], ["full"]):
+        sys.exit("usage: run.py ci|pilot|full")
+    minimum_gib = {"ci": 4, "full": 40}.get(command[0])
+    if minimum_gib is not None and shutil.disk_usage(ROOT).free < minimum_gib * 1024**3:
+        sys.exit(f"Need at least {minimum_gib} GiB free in temporary directory")
     os.umask(0o077)
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
@@ -74,7 +75,9 @@ max_connections = 150
         print(f"Isolated PostgreSQL {HOST}:{port} at {data}", flush=True)
         report = Path(__file__).resolve().parents[1] / "obj" / f"capacity-{run.name}" / "metrics.log"
         report.parent.mkdir(parents=True)
-        child.update(NEXUS_FILE_CAPACITY=command[0], NEXUS_FILE_DISK=str(run / "storage"),
+        storage = run / "storage"
+        storage.mkdir()
+        child.update(NEXUS_FILE_CAPACITY=command[0], NEXUS_FILE_DISK=str(storage),
                      NEXUS_FILE_METRICS=str(report))
         print("Metrics", report, flush=True)
         test = ["dotnet", "test", str(Path(__file__).resolve().parent.parent), "--no-build",

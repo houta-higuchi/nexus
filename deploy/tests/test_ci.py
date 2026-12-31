@@ -37,6 +37,103 @@ class GateTests(unittest.TestCase):
             for field in ("abc", "confidential", "/private/"):
                 self.assertNotIn(field, str(result))
 
+    def test_io_failure_reports_only_known_socket_cause(self):
+        with TemporaryDirectory() as temp:
+            report = Path(temp) / "run.trx"
+            for detail, expected in [
+                ("---- Microsoft.AspNetCore.Connections.AddressInUseException", "AddressAlreadyInUse"),
+                ("----> Microsoft.AspNetCore.Connections.AddressInUseException", "AddressAlreadyInUse"),
+                ("----> System.IO.FileNotFoundException", None),
+            ]:
+                report.write_text(
+                    '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.Iam.Tests.FileTransferTests.Start">'
+                    '<Output><ErrorInfo><Message>System.IO.IOException : private-host:54321\n'
+                    f'{detail} : confidential</Message></ErrorInfo></Output></UnitTestResult></TestRun>')
+                result = verify_results(Path(temp), [])
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["failures"][0].get("cause"), expected)
+                for private in ("private-host", "54321", "confidential"):
+                    self.assertNotIn(private, str(result))
+
+    def test_monitoring_failure_keeps_only_test_location_and_exception_type(self):
+        import ci
+        import subprocess
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+
+        def run(args, **options):
+            if "unittest" not in args:
+                return subprocess.CompletedProcess(args, 0)
+            options["stdout"].write(b"""   at private.Confidential() in /private/path/CorrelationTests.cs:line 99
+   at other.Confidential() in /private/path/OtherTests.cs:line 120
+ERROR: test_alerts (test_alerts.Alerts.test_alerts)
+Traceback (most recent call last):
+  File "/private/path/observability/test_alerts.py", line 102, in verify
+  File "/private/path/observability/signoz.py", line 40, in wait_for
+TimeoutError: confidential
+======================================================================
+FAIL: test_secure_ingestion (test_ingestion.Ingestion)
+  File "/private/path/observability/test_ingestion.py", line 60, in exercise
+AssertionError: confidential
+Failed never echo this line
+""")
+            return subprocess.CompletedProcess(args, 1)
+
+        report = {"executed": []}
+        stream = StringIO()
+        with patch.object(subprocess, "run", side_effect=run), redirect_stderr(stream):
+            with self.assertRaisesRegex(ci.InventoryError, "monitoring"):
+                ci.run_checks({"monitoring"}, report)
+        self.assertEqual(report["monitoring"]["failures"], [
+            {"test": "test_alerts", "error": "TimeoutError", "location": "test_alerts.py:102"},
+            {"test": "test_secure_ingestion", "error": "AssertionError", "location": "test_ingestion.py:60"},
+        ])
+        self.assertEqual(report["executed"][-1], {"name": "monitoring", "exit": 1})
+        self.assertEqual(report["monitoring"]["correlationLines"], [99])
+        self.assertNotIn("private", str(report))
+        self.assertEqual(stream.getvalue(), "")
+
+    def test_monitoring_unrecognized_output_cannot_supply_report_fields(self):
+        import ci
+        self.assertEqual(ci.monitoring_failures("ERROR: test_private (test_private.Password)\n"), [])
+        result = ci.monitoring_failures(
+            'ERROR: test_alerts (test_alerts.Alerts.test_alerts)\n'
+            '  File "/private/secret.py", line 42, in run\n'
+            'UnknownSecretError: confidential\n')
+        self.assertEqual(result, [{"test": "test_alerts", "error": "unknown", "location": "unknown"}])
+
+    def test_monitoring_http_error_excludes_url_and_message(self):
+        import ci
+        result = ci.monitoring_failures(
+            'ERROR: test_secure_ingestion (test_ingestion.Ingestion.test_secure_ingestion)\n'
+            'urllib.error.HTTPError: HTTP Error 400: confidential https://private/path\n')
+        self.assertEqual(result, [{"test": "test_secure_ingestion", "error": "HTTPError",
+                                   "location": "unknown", "status": "400"}])
+
+    def test_monitoring_switch_identifies_replay_without_process_arguments(self):
+        import ci
+        for module, program in [("test_agent", "Agent"), ("test_iam", "IAM")]:
+            log = f"""ERROR: test_switch (test_switch.BackendSwitch.test_switch)
+  File "/private/observability/test_switch.py", line 81, in test_switch
+  File "/private/observability/test_switch.py", line 64, in run_round
+  File "/private/observability/{module}.py", line 30, in replay
+subprocess.CalledProcessError: Command ['dotnet', 'private'] returned non-zero exit status 1.
+"""
+            self.assertEqual(ci.monitoring_failures(log), [{
+                "test": "test_switch", "error": "CalledProcessError", "location": "test_switch.py:64",
+                "caller": "test_switch.py:81", "replay": program,
+            }])
+
+    def test_ci_capacity_uses_the_small_profile(self):
+        import ci
+        import subprocess
+        from unittest.mock import patch
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            ci.run_checks({"capacity"}, {"executed": []})
+        command = run.call_args.args[0]
+        self.assertEqual(command, [sys.executable, ci.FILE + "/Capacity/run.py", "ci"])
+
     def test_storage_tool_rejects_changed_archive_before_unpacking(self):
         from ci import storage_tool
         from unittest.mock import patch
@@ -55,18 +152,39 @@ class GateTests(unittest.TestCase):
         import subprocess
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            results = root / ci.FILE / "obj/s3-results"
-            results.mkdir(parents=True)
-            (results / "failed.trx").write_text('<TestRun><UnitTestResult outcome="Failed" '
-                                                 'testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
             report = {"executed": []}
             def command(args, **kwargs):
+                if args[0] == "bash":
+                    results = Path(kwargs["env"]["NEXUS_S3_RESULTS"])
+                    results.mkdir()
+                    (results / "failed.trx").write_text(
+                        '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.File.Tests.ResumableTests.Replay"/></TestRun>')
                 return subprocess.CompletedProcess(args, int(args[0] == "bash"))
             with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
                     patch.object(subprocess, "run", side_effect=command), self.assertRaises(ValueError):
                 ci.run_checks({"storage"}, report)
             self.assertEqual(report["storage"]["failures"][0]["test"], "Nexus.File.Tests.ResumableTests.Replay")
             self.assertFalse(report["storage"]["ok"])
+
+    def test_storage_requires_fresh_results_for_each_fixture(self):
+        import ci
+        from unittest.mock import patch
+        import subprocess
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = {"executed": []}
+            with patch.object(ci, "BACKEND", root), patch.object(ci, "storage_tool", return_value="weed"), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+                    patch.object(ci, "verify_results", side_effect=[
+                        {"ok": True, "actual": 50}, {"ok": True, "actual": 2}, {"ok": True, "actual": 1},
+                        {"ok": True, "actual": 1}]), self.assertRaisesRegex(ValueError, "storage-cleanup"):
+                ci.run_checks({"storage"}, report)
+            calls = [call for call in run.call_args_list if call.args[0][0] == "bash"]
+            self.assertEqual(len(calls), 4)
+            self.assertEqual(len({call.kwargs["env"]["NEXUS_S3_RESULTS"] for call in calls}), 4)
+            self.assertEqual(calls[2].args[0][-2:], ["virtual", "FullyQualifiedName~StorageRollbackTests"])
+            self.assertEqual(calls[3].args[0][-1], "cleanup")
+            self.assertFalse(report["storage-cleanup"]["ok"])
 
     def test_browser_diagnostics_exclude_urls_and_unknown_lines(self):
         with TemporaryDirectory() as tmp:
@@ -131,6 +249,28 @@ class GateTests(unittest.TestCase):
             (root / "target.txt").unlink()
             with self.assertRaisesRegex(ValueError, "guide.md"):
                 check_docs(commit(), base)
+
+    def test_migrated_links_require_the_original_record_and_live_targets(self):
+        from ci import migrated_link
+        from unittest.mock import patch
+
+        record = "docs/platform/cicd/changes/0030-domain-spec.md"
+        spec = ".scratch/platform-domain/spec.md"
+        issue = ".scratch/platform-cicd/issues/25-domain.md"
+        tasks = "docs/platform/cicd/tasks.md"
+        current = {tasks, "docs/platform/cicd/domain-spec.md"}
+        with TemporaryDirectory() as directory, patch("ci.ROOT", Path(directory)):
+            index = Path(directory) / tasks
+            index.parent.mkdir(parents=True)
+            index.write_text("[#279](https://github.com/houta-higuchi/nexus/issues/279)")
+            self.assertTrue(migrated_link(record, spec, current))
+            self.assertTrue(migrated_link(record, issue, current))
+            self.assertFalse(migrated_link(record, spec, {tasks}))
+            self.assertFalse(migrated_link(record, issue, set()))
+            self.assertFalse(migrated_link(record, issue.replace("25", "24"), current))
+            self.assertFalse(migrated_link("docs/platform/cicd/changes/new.md", spec, current))
+            index.write_text("[#280](https://github.com/houta-higuchi/nexus/issues/280)")
+            self.assertFalse(migrated_link(record, issue, current))
 
     def test_similarly_named_classes_do_not_count_as_mandatory(self):
         with TemporaryDirectory() as directory:
@@ -219,7 +359,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("needs.verify.outputs.source == github.sha", deploy)
         self.assertIn('test "$receipt" = "active=$SOURCE"', deploy)
         self.assertIn('echo "release_confirmed=true" >> "$GITHUB_OUTPUT"', deploy)
-        self.assertLess(deploy.index('grep -Fx "active=$SOURCE"'), deploy.index('echo "release_confirmed=true"'))
+        self.assertLess(deploy.index('test "$status" = "active=$SOURCE"'), deploy.index('echo "release_confirmed=true"'))
         self.assertNotIn("confirmed_sha", deploy + report)
         self.assertIn("release_confirmed: ${{ steps.activate.outputs.release_confirmed }}", deploy)
         self.assertIn("RELEASE_CONFIRMED: ${{ needs.deploy.outputs.release_confirmed }}", report)
@@ -229,6 +369,7 @@ class GateTests(unittest.TestCase):
                         RELEASE_CONFIRMED="true", REVISION="current")
         cases = [
             ("部署成功", "notice", {}),
+            ("版本未确认", "error", dict(REVISION="")),
             ("版本未确认", "error", dict(RELEASE_CONFIRMED="")),
             ("版本未确认", "error", dict(RELEASE_CONFIRMED="false")),
             ("部署失败", "error", dict(DEPLOY="failure", RELEASE_CONFIRMED="")),
@@ -301,14 +442,32 @@ query() { test "$1" = status && echo "$SERVER_STATUS"; }
 """ + textwrap.dedent(script)
         source = "1" * 40
         current, previous = "active=" + source, "active=" + "2"*40
-        for receipt, status in [(current, current), (current, previous), (previous, current), ("", "")]:
+        for receipt, status in [
+            (current, current), (current, "stage=sso\nstage=iam\nstage=file\n" + current), (current, previous), (previous, current),
+            ("", ""), (current, ""), ("", current), (current, previous + "\n" + current)
+        ]:
             with self.subTest(receipt=receipt, status=status), TemporaryDirectory() as tmp:
                 output = Path(tmp) / "output"
                 env = dict(SOURCE=source, receipt=receipt, SERVER_STATUS=status, GITHUB_OUTPUT=str(output))
                 proc = subprocess.run(["bash", "-c", shell], env=env, text=True, capture_output=True)
-                if receipt == status == current:
+                if receipt == current and status in (current, "stage=sso\nstage=iam\nstage=file\n" + current):
                     self.assertEqual(0, proc.returncode, proc.stderr)
                     self.assertEqual("release_confirmed=true\n", output.read_text())
                 else:
                     self.assertNotEqual(0, proc.returncode)
                     self.assertFalse(output.exists())
+
+    def test_three_site_suite_separates_only_opt_in_integrations(self):
+        import ci
+        import subprocess
+        from unittest.mock import patch
+        report = {"executed": []}
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.object(ci, "verify_results", return_value={"ok": True}):
+            ci.run_checks({"dotnet", "browser"}, report)
+        command = next(call.args[0] for call in run.call_args_list if call.args[0][:2] == ["dotnet", "test"])
+        self.assertIn("NexusSuite!=IsolatedAI", command[command.index("--filter") + 1].split("&"))
+        self.assertNotIn("Nexus.Iam.IntegrationTests", command[-1])
+        self.assertIn("IsolatedAI", report["separateSuites"])
+        self.assertIn("NexusSuite!=IsolatedS3", command[command.index("--filter") + 1].split("&"))
+        self.assertIn("IsolatedS3", report["separateSuites"])

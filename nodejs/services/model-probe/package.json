@@ -1,0 +1,20 @@
+{
+  "name": "@nexus/model-probe",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@nexus/model-contracts": "workspace:*",
+    "@nexus/model-core": "workspace:*"
+  }
+}

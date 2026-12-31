@@ -82,6 +82,18 @@ public abstract class FileApiTestBase : IAsyncLifetime
         }
     }
 
+    protected async Task SetDefaultStorageAsync(Guid id, HttpStatusCode expected = HttpStatusCode.NoContent)
+    {
+        using var response = await _client.PostAsync($"/api/file/storages/{id}/default", null);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    protected async Task SetStorageStatusAsync(Guid id, string status, HttpStatusCode expected = HttpStatusCode.NoContent)
+    {
+        using var response = await _client.PutAsJsonAsync($"/api/file/storages/{id}/status", new { status });
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     protected Process StartMergeWorker(params string[] configuration)
     {
         var start = new ProcessStartInfo("dotnet")
@@ -96,11 +108,20 @@ public abstract class FileApiTestBase : IAsyncLifetime
         start.Environment.Clear();
         foreach (var name in new[] { "HOME", "PATH", "DOTNET_ROOT", "DOTNET_PROCESSOR_COUNT", "SystemRoot" })
             if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
+        // 没有显式代理时 .NET 可能改用系统代理，后者不一定绕过 <桶名>.localhost。
+        if (TransferStorage.UsesVirtualHost)
+        {
+            start.Environment["HTTP_PROXY"] = "http://127.0.0.1:1";
+            start.Environment["HTTPS_PROXY"] = "http://127.0.0.1:1";
+            start.Environment["NO_PROXY"] = "127.0.0.1,localhost,.localhost";
+        }
         string[] keys = ["ConnectionStrings:File", "Nacos:Enabled", "File:Worker:Groups:UploadMerge", .. configuration];
         foreach (var key in keys)
             if (_environment.Settings[key] is { } value) start.Environment[key.Replace(":", "__")] = value;
         return Process.Start(start)!;
     }
+
+    protected virtual Task MigrateAsync() => DbMigrator.Bootstrap.RunAsync(_environment.Settings, "file");
 
     protected virtual Task ConfigureStorageAsync() => Task.CompletedTask;
 
@@ -112,7 +133,7 @@ public abstract class FileApiTestBase : IAsyncLifetime
         settings["File:DiskRoot"] = _root.FullName;
         settings["File:AllowAnonymousUpload"] = "true";
         settings["Nacos:Enabled"] = "false";
-        await DbMigrator.Bootstrap.RunAsync(settings, "file");
+        await MigrateAsync();
         await ConfigureStorageAsync();
         settings["Issuer"] = "https://auth.example.test/";
         var api = await StartApiAsync();
@@ -120,11 +141,18 @@ public abstract class FileApiTestBase : IAsyncLifetime
         _services = api.Services;
     }
 
+    protected virtual void ConfigureApi(IServiceCollection services)
+    {
+    }
+
     protected async Task<WebApplication> StartApiAsync()
     {
         var api = await FileHost.CreateAsync(["--environment", "Testing"], _environment.Settings, web =>
             web.UseTestServer().ConfigureServices(services =>
-                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint())));
+            {
+                services.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(() => new SessionEndpoint());
+                ConfigureApi(services);
+            }));
         await _environment.StartHostAsync(api);
         return api;
     }

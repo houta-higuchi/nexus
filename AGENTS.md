@@ -4,7 +4,7 @@
 
 ## 1. 项目背景
 
-Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组织 .NET 后端、Python AI 服务与 Vue 前端，按业务能力划分模块（IAM、File、AI Knowledge），目标是提供可复用、可扩展的企业级基础能力。
+Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组织 .NET、Node.js、Python 与 Vue 各技术栈，按业务能力划分模块（IAM、File、AI 等），目标是提供可复用、可扩展的企业级基础能力。
 
 - 使用 Matt Pocock Skills 时，按需查阅 [本地工单](docs/agents/issue-tracker.md)、[分类标签](docs/agents/triage-labels.md)和[领域文档](docs/agents/domain.md)规则。
 - 项目介绍与技术栈：[README.md](README.md)
@@ -13,9 +13,10 @@ Nexus 是面向企业应用场景的模块化技术平台，采用 Monorepo 组�
 ## 2. 仓库结构
 
 ```text
-apps/           # Vue 前端应用（iam-admin / file-admin / sso）
+apps/           # Vue 前端应用（iam-admin / file-admin / sso / ai-assistant / ai-admin）
 aspnet-core/    # .NET (ABP) 后端：framework / gateways / modules / services
-fast-api/       # Python (FastAPI) AI 知识服务（knowledgebase）
+nodejs/         # 企业 AI 平台工作区
+fast-api/       # 按需接入的 Python 专业服务
 docs/<module>/<feature>/ # 按业务模块和功能组织的文档
 docs/excalidraw/         # 工作流与架构图
 ```
@@ -60,12 +61,23 @@ docs/excalidraw/         # 工作流与架构图
 
 ## 5. 模块边界与依赖
 
-- 模块按业务能力划分（IAM、File、AI Knowledge），职责边界必须清晰；各模块内部可按实际情况选择架构模式。
+- 模块按业务能力划分（IAM、File、AI 等），职责边界必须清晰；各模块内部可按实际情况选择架构模式。
 - 跨模块协作只依赖公开契约（接口、DTO、领域事件等），禁止直接引用其他模块的内部实现。
 - 不得为图方便引入新的模块间耦合；新增依赖必须在变更记录的「影响分析」中说明。
-- 技术栈相互隔离：.NET、Python、Vue 各自独立演进，跨栈协作通过 API 契约完成。
+- 技术栈相互隔离：.NET、Node.js、Python、Vue 各自独立演进，跨栈协作通过 API 契约完成。
 - 业务模块与部署单元解耦，不假设每个模块都独立部署。
 - 优先选择简单、可维护的实现，避免过度设计。
+
+### 新增或修改功能时的权限接入（强制）
+
+所有技术栈（含后续 Node.js 服务）都要在设计时按[统一授权接入指南](docs/iam/authorization/integration.md#新增或修改功能的接入示例)核对以下事项。详细流程以该指南为准。纯展示改动可沿用既有授权，公开入口必须明确声明并说明用途。
+
+- **入口与清单**：列出页面操作、HTTP 方法和实际路由、内部调用及任务，逐项明确应用、主体、API、业务操作、所需功能和资源用途。变更同步更新模块清单、契约和映射。编码稳定，新增操作默认关闭，不能因复用功能而静默扩权。
+- **发布与授权**：核对应用和模块归属、发布身份、可信上游和执行器配置。由独立发布者按当前基线发布完整版本，检查已有覆盖及角色影响，再确认启用、应用准入、角色功能和适用的数据与字段授权。发布清单不等于授予访问权。
+- **执行边界**：网关按可信来源和实际路由预判，目标服务独立复核，直调也必须受控。机器使用独立身份，委派逐跳验证并限制在用户与调用方获准范围内，代用户任务执行时复核当前授权，禁止回退为系统身份。身份、版本、能力或必要计划无法确认时拒绝执行。
+- **数据与展示**：按用途先限制行再分页、计数、聚合或检索，逐行控制字段及派生值。筛选、排序、统计和导出分别核权。写入校验实际提交字段和变更前后范围，批量逐项检查，导出下载重新鉴权。前端按服务端许可展示，不能代替服务端校验。
+
+提交或 PR 自检时说明受影响入口、清单及配置变化、授权影响和验证结果。按场景覆盖允许与拒绝、撤权后下一次请求、网关拦截与服务直调、越界读写和依赖故障，核对响应、持久化及审计。隔离演练、协议样例不能证明生产已切换或其他语言已接入。未支持的路径保持关闭，缺少工程按第 8 节记录。
 
 ## 6. 文档约定
 
@@ -79,8 +91,9 @@ docs/excalidraw/         # 工作流与架构图
 ## 7. 各技术栈约定
 
 - **.NET（aspnet-core/）**：C# / .NET / ABP / EF Core / RabbitMQ。遵循 ABP 模块化约定，模块保持独立可测试。栈内具体规则以 `aspnet-core/AGENTS.md` 为准（该文件完善前，先遵循本文件）。
-- **Python（fast-api/）**：FastAPI；AI 能力涉及 LLM、Embedding、向量检索。代码组织在 `fast-api/knowledgebase/` 内。
-- **前端（apps/）**：Vue 3 + TypeScript，应用按 `iam-admin`、`file-admin`、`sso` 划分；两个 admin 基于 Vben Admin v5（各自私有 `vendor/vben/`）并使用 Ant Design Vue。运行方式与目录约定以 [apps/README.md](apps/README.md) 与各应用 README 为准。
+- **Node.js（nodejs/）** 企业 AI 平台使用 TypeScript、NestJS、Fastify 和独立 pnpm workspace。遵循 [Node.js 规范](nodejs/AGENTS.md) 和 [AI 架构](docs/ai/architecture.md)。
+- **Python（fast-api/）** 专业文档解析、OCR 等按需依照 [Python 规范](fast-api/AGENTS.md) 接入。动态分析代码仅在隔离的 Sandbox 执行。
+- **前端（apps/）**：Vue 3 + TypeScript，独立应用包括 `iam-admin`、`file-admin`、`sso`、`ai-assistant` 和 `ai-admin`。各 admin 基于 Vben Admin v5（各自私有 `vendor/vben/`）并使用 Ant Design Vue。运行方式与目录约定以 [apps/README.md](apps/README.md) 与各应用 README 为准。
 
 ## 8. 构建、测试与验证
 

@@ -11,5 +11,6 @@ public partial class TagValueMapper : ReadOnlyMapper<TagValue, TagValueDto>
     }
 
     [MapperIgnoreSource(nameof(TagValue.Type))]
+    [MapperIgnoreSource(nameof(TagValue.ScopeId))]
     public override partial TagValueDto Map(TagValue source);
 }

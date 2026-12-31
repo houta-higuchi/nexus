@@ -22,6 +22,8 @@ public sealed class BrowserFixture : IAsyncDisposable
     }
 
     private readonly TestEnvironment _environment = new TestEnvironment();
+    private IStartupFilter? _iamFilter;
+    internal IStartupFilter? IamFilter { get { return _iamFilter; } set { _iamFilter = value; } }
     private Testcontainers.Redis.RedisContainer _redis = null!;
     private IPlaywright? playwright;
     private IBrowser? browser;
@@ -124,7 +126,8 @@ public sealed class BrowserFixture : IAsyncDisposable
         private set { _replica = value; }
     }
 
-    public async Task StartAsync(TimeProvider? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false, bool seedReader = true)
+    public async Task StartAsync(TimeProvider? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false,
+        bool seedReader = true, Func<string, Task<string>>? startFileApi = null)
     {
         await _environment.StartPostgreSqlAsync();
         _redis = await _environment.StartRedisAsync();
@@ -152,11 +155,25 @@ public sealed class BrowserFixture : IAsyncDisposable
         if (includeApi)
         {
             Settings["IAM:Api"] = $"https://localhost:{Port()}/";
+            if (includeFile && Settings["File:GatewayCredential"] != null)
+                Settings["File:Authorization:Authority"] = Settings["IAM:Api"];
+            Settings["IAM:GatewayCredential"] = GatewayLogin.ConfigureCredential(Settings);
             await _environment.StartHostAsync(await Nexus.Iam.HttpApi.Host.IamHost.CreateAsync(
                 ["--environment=Testing", "--urls=" + Settings["IAM:Api"]], Settings,
-                web => web.ConfigureServices(s => s.AddHttpClient("Issuer")
-                    .ConfigurePrimaryHttpMessageHandler(LocalHandler))));
+                web => web.ConfigureServices(s =>
+                {
+                    s.AddHttpClient("Issuer").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                    if (includeFile)
+                    {
+                        s.AddHttpClient("AssistantTask").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                        s.AddHttpClient("AttachmentTask").ConfigurePrimaryHttpMessageHandler(LocalHandler);
+                    }
+                    if (IamFilter != null) s.AddSingleton(IamFilter);
+                })));
         }
+        if (includeFile && startFileApi != null)
+            Settings["File:Api"] = await startFileApi(Settings["Issuer"]!);
+
         var keys = new EphemeralDataProtectionProvider();
         async Task<WebApplication> Gateway(string site, bool replica = false)
         {
@@ -192,7 +209,7 @@ public sealed class BrowserFixture : IAsyncDisposable
         browser = await playwright.Chromium.LaunchAsync(new()
         {
             Channel = "chrome",
-            Args = ["--host-resolver-rules=MAP localhost 127.0.0.1, MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1", "--no-proxy-server"]
+            Args = ["--host-resolver-rules=MAP localhost 127.0.0.1, MAP file.test 127.0.0.1, MAP desk.test 127.0.0.1, MAP assistant.test 127.0.0.1, MAP aiadmin.test 127.0.0.1", "--no-proxy-server"]
         });
     }
 

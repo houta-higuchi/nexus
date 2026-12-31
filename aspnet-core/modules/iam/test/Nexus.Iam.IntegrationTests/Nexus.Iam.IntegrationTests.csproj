@@ -1,10 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Include="../../../../../docs/file/authorization/file-statistics.json" Link="TestData/file-statistics.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-attachment.json" Link="TestData/file-attachment.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/statistics.json" Link="TestData/statistics.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/attachment.json" Link="TestData/attachment.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/knowledge/knowledge-sync.json" Link="TestData/knowledge-sync.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/knowledge/knowledge-jobs.json" Link="TestData/knowledge-jobs.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-source-jobs.json" Link="TestData/file-source-jobs.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-source.json" Link="TestData/file-source.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../../file/test/Nexus.File.IntegrationTests/Fixtures/VersionPublication.cs" Link="Fixtures/VersionPublication.cs" />
+    <Compile Include="../../../file/test/Nexus.File.IntegrationTests/Fixtures/FileStateSnapshot.cs" Link="Fixtures/FileStateSnapshot.cs" />
+    <None Include="../../../../../docs/file/authorization/version-grants.json" Link="TestData/version-grants.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-read.json" Link="TestData/file-read.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/file-bridge.json" Link="TestData/file-bridge.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/file-qa.json" Link="TestData/file-qa.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/ai/assistant/file-jobs.json" Link="TestData/file-jobs.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-grants.json" Link="TestData/file-grants.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/file/authorization/file-selection.json" Link="TestData/file-selection.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/iam/authorization/policy-vectors.json" Link="TestData/policy-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../docs/iam/authorization/user-profiles.json" Link="TestData/user-profiles.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestData/assistant-history.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestData/product-manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestData/Desk/index.html" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../../gateways/src/Nexus.WebGateway/Nexus.WebGateway.csproj" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="../../../../services/src/Nexus.AuthServer/Nexus.AuthServer.csproj" />
     <ProjectReference Include="../../../../framework/test/Nexus.Integration.TestBase/Nexus.Integration.TestBase.csproj" />

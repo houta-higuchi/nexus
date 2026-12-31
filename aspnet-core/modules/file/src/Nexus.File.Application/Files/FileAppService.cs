@@ -20,6 +20,7 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly IRepository<TagValue, Guid> _values;
     private readonly IRepository<FileTag, Guid> _fileTags;
     private readonly ICurrentUser _user;
+    private readonly IFileEntry _entry;
     private readonly VersionManager _manager;
     private readonly DirectoryManager _tree;
     private readonly IFileDirectoryRepository _locations;
@@ -33,13 +34,14 @@ public class FileAppService : ApplicationService, IFileAppService
     private readonly IFileOperationContext _operations;
 
     public FileAppService(IFileOperationContext operations, IRepository<FileOperationLog, Guid> history,
-        ICurrentUser user, VersionManager manager, DirectoryManager tree,
+        IFileEntry entry, ICurrentUser user, VersionManager manager, DirectoryManager tree,
         IFileDirectoryRepository locations, FileSelection selection, IRepository<FileVersion, Guid> versions,
         IRepository<Blob, Guid> blobs, IRepository<FileDirectory, Guid> links,
         IRepository<FileDirectorySource, Guid> sources, IRepository<VirtualDirectory, Guid> directories,
         IRepository<Tag, Guid> tags, IRepository<TagValue, Guid> values, IRepository<FileTag, Guid> fileTags,
         FileTagManager tagManager, IUnitOfWorkManager units)
     {
+        _entry = entry;
         _history = history;
         _operations = operations;
         _tagManager = tagManager;
@@ -70,7 +72,10 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         _user.RequireFileAccess();
         var offset = input.GetOffset();
-        var rows = await _history.GetQueryableAsync();
+        var values = await _values.GetQueryableAsync();
+        var rows = (await _history.GetQueryableAsync()).Where(x =>
+            (x.Operation != "TagAdded" && x.Operation != "TagRemoved") ||
+            !values.Any(v => v.Id == x.SourceId && v.ScopeId != null));
         if (fileId.HasValue) rows = rows.Where(x => x.FileId == fileId);
         if (operation != null) rows = rows.Where(x => x.Operation == operation);
         var total = await AsyncExecuter.LongCountAsync(rows, ct);
@@ -96,6 +101,11 @@ public class FileAppService : ApplicationService, IFileAppService
         _user.RequireFileAccess();
         var offset = input.GetOffset();
         var (files, exact) = await _selection.MatchAsync(input, ct);
+        if (_entry.GetFileIds() is { } scope)
+        {
+            var ids = scope.ToArray();
+            files = files.Where(file => ids.Contains(file.Id));
+        }
         var total = await AsyncExecuter.LongCountAsync(files, ct);
         var rows = from f in files
                    join v in await _versions.GetQueryableAsync() on f.CurrentVersionId equals v.Id
@@ -217,7 +227,7 @@ public class FileAppService : ApplicationService, IFileAppService
     {
         _user.RequireFileAccess();
         input.ValidateTags();
-        await _operations.SetAsync(_user.Id, ct);
+        await _operations.SetAsync(_user.Id, ct, manualTagEdit: true);
         var file = await _tagManager.ReplaceAsync(fileId, input.TagRevision!.Value, TagSelection.Map(input.Tags), ct);
         await _units.Current!.SaveChangesAsync(ct);
         return await DescribeAsync(file, ct);

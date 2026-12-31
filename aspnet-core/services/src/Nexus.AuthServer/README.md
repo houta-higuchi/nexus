@@ -71,3 +71,7 @@ POST /auth/profile/devices/{id}/logout 需要登录 Cookie 和 X-CSRF-TOKEN。�
 ### 近期登录
 
 `GET /auth/profile/logins` 使用当前有效的个人中心会话，按账号 ID 返回最近 20 条登录结果，含 UTC 时间、应用、IP、设备及成功或失败。不会按用户输入切换账号或公开失败原因。旧记录未绑定账号 ID 时仅在管理端可查。
+
+## 机器身份
+
+专用机密客户端、目标受众、角色适用主体及服务端接入见[机器身份独立调用](../../../../docs/iam/authorization/machine-identities.md)。

@@ -21,7 +21,7 @@ paths:
         '400': { $ref: '#/components/responses/Invalid' }
         '404': { $ref: '#/components/responses/Missing' }
         '409':
-          description: 标签正在合并、目标已停用，或同一配置同时引用两者。只有 Nexus.File:TagMergeConflict 返回冲突规则清单。
+          description: 标签正在合并、目标已停用、同一配置同时引用两者或源关联不允许转移。规则冲突优先于源关联限制，只有 Nexus.File:TagMergeConflict 返回冲突规则清单。源关联受限时返回 Nexus.File:TagInUse，不披露关联来源。
           content:
             application/json:
               schema:
@@ -47,6 +47,7 @@ paths:
   /api/file/tasks/batch:
     post:
       operationId: createFileBatch
+      description: 启用批量授权时，JSON 最大 65536 字节，按实际 operation 授权。条件选择仅处理许可内文件。显式 ID 可部分成功。RemoveTags 遇到需保护的关联时，缺少有效委派或逐文件许可会保留该文件的标签并登记单项失败。重试时重新核验。
       summary: 提交文件批量操作。指定文件 ID 或全部匹配条件，二选一
       requestBody:
         required: true
@@ -96,6 +97,8 @@ paths:
       responses:
         '202': { $ref: '#/components/responses/TaskAccepted' }
         '400': { $ref: '#/components/responses/Invalid' }
+        '403': { description: 无当前操作资格 }
+        '503': { description: 无法确认授权 }
   /api/file/tasks:
     get:
       operationId: listFileTasks
@@ -142,7 +145,7 @@ paths:
         - { $ref: '#/components/parameters/PageSize' }
       responses:
         '200':
-          description: 明细按文件 ID 和规则 ID 升序
+          description: 明细按文件 ID 和规则 ID 升序。受控文件批量任务仅发起人可查，每个失败项的 fileId 为全零 UUID，error 为 Nexus.File:BatchFailures。
           content:
             application/json:
               schema:
@@ -291,6 +294,7 @@ paths:
     delete:
       operationId: deleteTag
       summary: 删除无引用且没有子标签的一级标签
+      description: 识别定义和有范围子标签同样阻止删除。仍在使用时返回 409 Nexus.File:TagInUse。
       responses:
         '204': { description: 已删除 }
         '404': { $ref: '#/components/responses/Missing' }
@@ -300,13 +304,13 @@ paths:
       - { $ref: '#/components/parameters/Id' }
     get:
       operationId: listTagValues
-      summary: 按原值和 ID 升序列出子标签
+      summary: 按原值和 ID 升序列出无范围子标签
       parameters:
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/PageSize' }
       responses:
         '200':
-          description: 按原值和 ID 升序列出子标签
+          description: 按原值和 ID 升序列出无范围子标签
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TagValuePage' }
@@ -314,7 +318,7 @@ paths:
         '404': { $ref: '#/components/responses/Missing' }
     post:
       operationId: createTagValue
-      summary: 在启用分类下创建或复用启用的子标签
+      summary: 在启用分类下创建或复用启用的无范围子标签
       requestBody:
         required: true
         content:
@@ -322,7 +326,7 @@ paths:
             schema: { $ref: '#/components/schemas/CreateTagValue' }
       responses:
         '200':
-          description: 在启用分类下创建或复用启用的子标签
+          description: 在启用分类下创建或复用启用的无范围子标签
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TagValue' }
@@ -335,7 +339,7 @@ paths:
       - { in: path, name: valueId, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: updateTagValue
-      summary: 启停子标签，不能改名
+      summary: 启停无范围子标签，不能改名
       requestBody:
         required: true
         content:
@@ -343,7 +347,7 @@ paths:
             schema: { $ref: '#/components/schemas/UpdateTagValue' }
       responses:
         '200':
-          description: 启停子标签，不能改名
+          description: 启停无范围子标签，不能改名
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TagValue' }
@@ -352,7 +356,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
       operationId: deleteTagValue
-      summary: 删除没有文件关联的子标签
+      summary: 删除没有文件关联的无范围子标签
       responses:
         '204': { description: 已删除 }
         '404': { $ref: '#/components/responses/Missing' }
@@ -362,7 +366,7 @@ paths:
       - { $ref: '#/components/parameters/FileId' }
     put:
       operationId: replaceFileTags
-      summary: 按最新标签修订号整体替换，空数组清空，已有停用关联可以保留，集合变化后登记归档
+      summary: 按最新标签修订号整体替换无范围关联，空数组只清空无范围关联。已有停用关联可保留，集合变化后登记归档
       requestBody:
         required: true
         content:
@@ -370,7 +374,7 @@ paths:
             schema: { $ref: '#/components/schemas/ReplaceFileTags' }
       responses:
         '200':
-          description: 按最新标签修订号整体替换，空数组清空，已有停用关联可以保留，集合变化后登记归档
+          description: 按最新标签修订号整体替换无范围关联，空数组只清空无范围关联。已有停用关联可保留，集合变化后登记归档
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Detail' }
@@ -892,7 +896,7 @@ components:
         isEnabled: { type: boolean }
     TagSelection:
       type: array
-      description: 普通标签只传名称，分类标签同时传原值。重复选择按集合处理，缺失子标签自动创建。
+      description: 普通标签只传名称，分类标签同时传无范围子标签原值。重复选择按集合处理，缺失子标签自动创建。
       items:
         type: object
         additionalProperties: false

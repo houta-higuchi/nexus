@@ -15,7 +15,17 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 
 ## 配置边界
 
-宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
+宿主注入 `Issuer`、`ConnectionStrings__Redis` 和站点配置。以 IAM 为例，`IAM__Home` 是本站 HTTPS 根地址，`IAM__ClientId` 默认为 `iam-web`，`IAM__Secret` 仅在服务端提供。配置 `IAM__Api` 后才启用业务转发。启用 IAM 管理代理时，网关需注入 `IAM__GatewayCredential`，IAM API 需注入 `Authorization__Gateway__Sha256`，详见[管理入口授权](../../../../docs/iam/authorization/api-permission.md#iam-管理入口接入)。新应用的注册与路由配置见[第三应用接入指南](../../../../docs/iam/login/third-client.md)。
+
+[网关授权中间件](Middleware/GatewayAuthorizationMiddleware.cs) 在当前站点的受信 IAM 目标下保留路由目录。已匹配的请求每次携带目录版本发起预判，不缓存准入结果。已缓存目录未命中、判别值无效或决策返回版本冲突时，重新读取一次目录并重新匹配。更新后仍冲突返回 503，未登记路径返回 404。带[操作选择器](../../../../docs/iam/authorization/api-permission.md#兼容入口的选择器)的路径按声明检查路径、查询或有字节上限的 JSON 枚举。
+
+[个人会话](../../../../docs/ai/assistant/sso.md)和 [AI 管理目录](../../../../docs/ai/tool/design.md#phase-3-只读能力目录)在站点装配时指定已核准的目录修订。只接受无数据用途的用户决策，网关收到额外字段或非空计划时返回 503，停止转发。
+
+File 用户站点只在 [Transfer 隔离批次](../../../../docs/iam/authorization/file-migration.md)支持[指定版本许可](../../../../docs/file/authorization/version-grants-review.md)。`/bff/user` 分别预判已启用的 `File.VersionGrant.List` 和 [`File.VersionGrant.Sources`](../../../../docs/file/authorization/whole-grants.md)，仅在 `permissions` 中返回获准的菜单提示。实际查询、授予、撤回和资格核验仍按请求逐次授权。网关不取得角色分配、文件范围或操作按钮提示。
+
+独立的 File 机器站点为索引资格核验配置 `File__MachineAuthority` 和单独的 `File__GatewayCredential`。`File.Eligibility.Index` 要求 `File__Authorization__Revision` 与当前 File 路由目录一致。
+
+进入上述中间件的用户和机器请求都会剥离客户端提供的主体证明、上游证明、委派证明和记录标识头。受控服务通过[单条记录委派](../../../../docs/iam/authorization/delegated-calls.md)独立取得证明，网关不发布此内部操作。
 
 ## 续期和隔离
 
@@ -33,3 +43,11 @@ ABP 模块入口为 [NexusBffModule](NexusBffModule.cs)，通过模块依赖加�
 dotnet build framework/src/Nexus.Bff/Nexus.Bff.csproj
 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~GatewayTests|FullyQualifiedName~TicketRenewalTests'
 ```
+
+[指定版本许可联测](../../../modules/iam/test/Nexus.Iam.IntegrationTests/Gateway/VersionGrantTests.cs)使用隔离 IAM、File、WebGateway 和已登录的站点会话。先按 [File Admin](../../../../apps/file-admin/README.MD) 准备 Node 24、依赖和 Chrome，再在 `aspnet-core/` 下运行以下命令。回环转发器只在用例执行期间开放当前文件和版本的许可路由、用户资料与活动上报。
+
+```sh
+NEXUS_BROWSER=1 dotnet test modules/iam/test/Nexus.Iam.IntegrationTests -m:1 --filter 'FullyQualifiedName~VersionGrantTests'
+```
+
+[FileRead 索引操作](../../../../docs/file/authorization/index-machine.md)沿用独立机器站点和固定目录修订。只有预判成功且 plans 为空时转发，目标服务重新复核。

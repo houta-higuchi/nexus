@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><div id="app"></div>
+<script type="module">
+  import { createApp } from 'vue';
+  import PrivateAttachments from '../src/PrivateAttachments.vue';
+
+  if (window.attachSample) {
+    createApp(PrivateAttachments, {
+      async upload(file) {
+        const id = await window.attachSample(file.name, await file.text());
+        location.href = '/?launch=' + encodeURIComponent(id);
+      },
+    }).mount('#app');
+  }
+</script>

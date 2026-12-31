@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "1.0",
+  "moduleVersion": "1.0.0",
+  "baseRevision": "0",
+  "features": [
+    { "code": "AiAdmin.Tools.Read", "name": "查看工具目录" },
+    { "code": "AiAdmin.Tools.Manage", "name": "管理工具发布" }
+  ],
+  "resources": [],
+  "apis": [
+    {
+      "code": "AiAdmin.Tools.Read",
+      "operation": "AiAdmin.Tools.Read",
+      "name": "读取工具目录",
+      "mode": "feature",
+      "subjects": ["user"],
+      "enabled": true,
+      "uses": [],
+      "requiredFeatures": "AiAdmin.Tools.Read",
+      "linkedFeatures": "AiAdmin.Tools.Read",
+      "routes": [{ "method": "GET", "path": "/api/ai-admin/tools" }]
+    },
+    {
+      "code": "AiAdmin.Tools.Releases",
+      "operation": "AiAdmin.Tools.Releases",
+      "name": "读取发布状态",
+      "mode": "feature",
+      "subjects": ["user"],
+      "enabled": false,
+      "uses": [],
+      "requiredFeatures": { "operator": "and", "children": ["AiAdmin.Tools.Read", "AiAdmin.Tools.Manage"] },
+      "linkedFeatures": "AiAdmin.Tools.Manage",
+      "routes": [{ "method": "GET", "path": "/api/ai-admin/tools/releases" }]
+    }
+  ]
+}

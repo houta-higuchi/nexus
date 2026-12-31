@@ -1,16 +1,16 @@
 """A09 仅使用一次性工作区和本地测试 Webhook。"""
+from contextlib import contextmanager
 import json
 import secrets
+import subprocess
 import tempfile
-import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from alerts import arguments, install_alerts, install_infrastructure
 from dashboards import query
 from test_agent import publish as publish_agent, replay
-from signoz import isolated_stack, wait_for
+from signoz import ROOT, isolated_stack, wait_for
 
 
 def attributes(values):
@@ -29,28 +29,26 @@ def counter(name, points, tags):
         for ts, value in points]))
 
 
-def webhook(test, run, events):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
+@contextmanager
+def webhook(stack):
+    run = secrets.token_hex(12)
+    container = subprocess.check_output([
+        "docker", "run", "-d", "--network", stack.command[3] + "_default", "--network-alias", "webhook",
+        "--user", "65534:65534", "--read-only", "-v", f"{ROOT}/alert_webhook.py:/receiver.py:ro",
+        "python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc",
+        "python", "-B", "/receiver.py", run], text=True, timeout=240).strip()
 
-        def do_POST(self):
-            if self.path != "/" + run:
-                self.send_error(404)
-                return
-            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            for alert in payload["alerts"]:
-                labels = alert["labels"]
-                events.append((labels["alertname"], labels.get("route"), alert["status"]))
-                print(time.ctime(), events[-1], flush=True)
-            self.send_response(204)
-            self.end_headers()
+    def logs():
+        return subprocess.check_output(["docker", "logs", container], text=True, timeout=15).splitlines()
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    test.addCleanup(server.server_close)
-    test.addCleanup(server.shutdown)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return f"http://host.docker.internal:{server.server_port}/{run}"
+    def events():
+        return [tuple(json.loads(line)) for line in logs()[1:]]
+
+    try:
+        wait_for("Webhook 启动", lambda: logs()[:1] == ["ready"], 30)
+        yield f"http://webhook:8080/{run}", events
+    finally:
+        subprocess.run(["docker", "rm", "-f", container], check=True, timeout=30)
 
 
 class Alerts(unittest.TestCase):
@@ -60,15 +58,14 @@ class Alerts(unittest.TestCase):
             stack.api.register(*account)
             api = stack.api.login(*account)
             api.apply_retention()
-            self.verify(stack, api)
-            self.verify_templates(stack, api)
+            with webhook(stack) as (url, events):
+                self.verify(stack, api, url, events)
+                self.verify_templates(stack, api, url)
             with tempfile.TemporaryDirectory() as directory:
                 self.verify_infra(stack, api, publish_agent(directory))
 
-    def verify(self, stack, api):
+    def verify(self, stack, api, url, events):
         service = "nexus-check-" + secrets.token_hex(6)
-        events = []
-        url = webhook(self, service, events)
         channel = api.request("/api/v1/channels", dict(name=service, webhook_configs=[
             dict(send_resolved=True, url=url, http_config={})]))
         print(time.ctime(), service, flush=True)
@@ -100,20 +97,19 @@ class Alerts(unittest.TestCase):
         publish()
         rules = install_alerts(api, service, "test", channel["name"], list(rates), enabled={"errors"})
         name = rules["errors"]["alert"]
-        wait_for("故障通知", lambda: publish() or events, 210)
+        wait_for("故障通知", lambda: publish() or events(), 210)
         first = (name, "/bad", "firing")
-        self.assertEqual(events, [first])
+        self.assertEqual(events(), [first])
         until = time.monotonic() + 65
         while time.monotonic() < until:
             publish()
             time.sleep(3)
-        self.assertEqual(events, [first])
-        wait_for("恢复通知", lambda: publish(True) or len(events) > 1, 710)
-        self.assertEqual(events, [first, (name, "/bad", "resolved")])
+        self.assertEqual(events(), [first])
+        wait_for("恢复通知", lambda: publish(True) or len(events()) > 1, 710)
+        self.assertEqual(events(), [first, (name, "/bad", "resolved")])
 
-    def verify_templates(self, stack, api):
+    def verify_templates(self, stack, api, url):
         service = "nexus-alert-" + secrets.token_hex(6)
-        url = webhook(self, service, [])
         api.request("/api/v1/channels", dict(name=service, webhook_configs=[
             dict(send_resolved=True, url=url, http_config={})]))
         rules = install_alerts(api, service, "test", service, ["/normal"])
@@ -207,9 +203,10 @@ class Alerts(unittest.TestCase):
         wait_for("失败批次和丢弃条数", lambda: any(
             row[0] == service + "-failure" and row[5:] == [64, 2, 512, now - 30]
             for row in rows("宿主导出与接收")))
-        collector = wait_for("Collector 自监测", lambda: rows("Collector 资源与传输"))
-        self.assertTrue({"otelcol_exporter_queue_size", "otelcol_exporter_send_failed_spans",
-                         "otelcol_process_memory_rss", "otelcol_process_cpu_seconds"} <= {r[1] for r in collector})
+        # 首次导出追踪后，要等下一轮自采集才能读到对应的导出指标。
+        required = {"otelcol_exporter_queue_size", "otelcol_exporter_send_failed_spans",
+                    "otelcol_process_memory_rss", "otelcol_process_cpu_seconds"}
+        wait_for("Collector 自监测", lambda: required <= {r[1] for r in rows("Collector 资源与传输")})
         for disk, total, free in wait_for("数据盘", lambda: rows("ClickHouse 磁盘（字节）")):
             self.assertGreater(total, free)
             self.assertGreater(free, 0)

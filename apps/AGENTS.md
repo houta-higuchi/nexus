@@ -1,6 +1,8 @@
 # Vben 业务页面开发规范
 
-**先逐个确认目标应用是否使用 Vben。** 以下规则只适用于使用 Vben 的应用，当前为 [IAM Admin](iam-admin/README.MD) 和 [File Admin](file-admin/README.MD)。SSO 及其他非 Vben 应用沿用各自做法，跳过本文件其余规则。
+所有应用新增或修改受控页面、按钮或请求时，按[统一授权接入指南](../docs/iam/authorization/integration.md#新增或修改功能的接入示例)核对操作和字段。菜单、路由、行操作与表单使用服务端提供的许可，禁止用角色名推断权限。按可写范围提交，服务端拒绝时停止操作。Vben 示例见[权限展示与提交](docs/coding-conventions.md#权限展示与提交)。
+
+**先逐个确认目标应用是否使用 Vben。** 以下规则只适用于使用 Vben 的应用，当前为 [IAM Admin](iam-admin/README.MD)、[File Admin](file-admin/README.MD) 和 [AI Admin](ai-admin/README.md)。SSO 及其他非 Vben 应用沿用各自做法，跳过本文件其余规则。
 
 遵循[仓库规范](../AGENTS.md)。先读[运行说明](README.md)、应用 README 和[页面约定](docs/coding-conventions.md)。涉及列表、表单或弹窗时核对[公开契约](docs/form-and-modal.md)、本应用实际导出和[用户管理示例](docs/examples/user-management.md)。
 

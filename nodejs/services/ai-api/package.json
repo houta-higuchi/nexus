@@ -1,0 +1,42 @@
+{
+  "name": "@nexus/ai-api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@nexus/file-access": "workspace:*",
+    "@nexus/probe-contracts": "workspace:*",
+    "@nexus/probe-core": "workspace:*",
+    "@nestjs/common": "12.7.6",
+    "@nestjs/core": "12.7.6",
+    "@nestjs/platform-fastify": "12.7.6",
+    "fastify": "5.12.10",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "@nexus/agent-runtime": "workspace:*",
+    "@nexus/model-contracts": "workspace:*",
+    "@nexus/model-core": "workspace:*",
+    "@nexus/assistant-core": "workspace:*",
+    "@nexus/tool-core": "workspace:*",
+    "@nexus/knowledge-core": "workspace:*",
+    "@nexus/evaluation-core": "workspace:*",
+    "@nexus/skill-core": "workspace:*",
+    "@nexus/memory-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-pgvector": "0.2.0",
+    "postgres": "3.4.7"
+  }
+}

@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nexus.File.IntegrationTests.Fixtures;
@@ -20,11 +23,13 @@ public sealed class StorageCredentialsTests : FileApiTestBase
     {
         var settings = _environment.Settings;
         settings["File:StorageKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-        settings["File:Locations:remote:Endpoint"] = TransferStorage.UsesS3
-            ? Environment.GetEnvironmentVariable("S3_URL") : "http://127.0.0.1:1";
-        Assert.True(new Uri(settings["File:Locations:remote:Endpoint"]!).IsLoopback);
-        settings["File:Locations:remote:Bucket"] = TransferStorage.UsesS3
-            ? Environment.GetEnvironmentVariable("S3_BUCKET") : "isolated";
+        if (TransferStorage.UsesS3)
+            TransferStorage.ConfigureLocation(settings.GetSection("File:Locations:remote"));
+        else
+        {
+            settings["File:Locations:remote:Endpoint"] = "http://127.0.0.1:1";
+            settings["File:Locations:remote:Bucket"] = "isolated";
+        }
         settings["File:AsyncUploadCompletion"] = "true";
         settings["File:Worker:Groups:UploadMerge"] = "1";
         return Task.CompletedTask;
@@ -60,27 +65,57 @@ public sealed class StorageCredentialsTests : FileApiTestBase
         var secretKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY")!;
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsJsonAsync(path, new { accessKey, secretKey })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsJsonAsync(path, new { name = "新名称" })).StatusCode);
+        using var calls = new S3Requests();
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync(path + "/test", null)).StatusCode);
+        calls.AssertProbeAborted();
+        var rows = (await ReadAsync(await _client.GetAsync(Root))).GetProperty("items").EnumerateArray();
+        Assert.Equal("Disk", rows.Single(item => item.GetProperty("isDefault").GetBoolean()).GetProperty("provider").GetString());
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync(path + "/default", null)).StatusCode);
+        var first = await UploadAsync("abc", new { });
+        Assert.Equal(1, first.GetProperty("version").GetInt32());
+        Assert.Equal(3, first.GetProperty("size").GetInt64());
+        var url = $"/api/file/files/{first.GetProperty("fileId")}/versions/{first.GetProperty("versionId")}/download";
+        _client.Dispose();
+        await _services.GetRequiredService<IHost>().StopAsync();
+        var restarted = await StartApiAsync();
+        _client = restarted.GetTestClient();
+        restarted.Services.GetRequiredService<ILoggerFactory>().AddProvider(_log);
+        Login("alice");
+        var bytes = await _client.GetByteArrayAsync(url);
+        Assert.Equal(3, bytes.Length);
+        Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            Convert.ToHexStringLower(SHA256.HashData(bytes)));
+
+        var remote = _environment.Settings.GetSection("File:Locations:remote");
+        var bucket = remote["Bucket"];
+        remote["Bucket"] = "other-target";
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(url)).StatusCode);
+        await UploadAsync("blocked", new { }, HttpStatusCode.ServiceUnavailable);
+        remote["Bucket"] = bucket;
+        Assert.Equal("abc", await _client.GetStringAsync(url));
         var upload = PathOf(await CreateAsync(new { }, fileSize: 3));
-        using var part = new ByteArrayContent("abc"u8.ToArray());
+        using var part = new ByteArrayContent("xyz"u8.ToArray());
         part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync(upload + "/parts/1", part)).StatusCode);
         await ReadAsync(await _client.PostAsync(upload + "/complete", null), HttpStatusCode.Accepted);
-        using var worker = StartMergeWorker("File:StorageKey", "File:Locations:remote:Endpoint", "File:Locations:remote:Bucket");
+        using var worker = StartMergeWorker(["File:StorageKey", .. TransferStorage.WorkerLocation("File:Locations:remote")]);
         var output = worker.StandardOutput.ReadToEndAsync();
         var errors = worker.StandardError.ReadToEndAsync();
         try
         {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var wait = int.TryParse(Environment.GetEnvironmentVariable("NEXUS_FILE_TEST_WORKER_SECONDS"), out var seconds)
+                ? Math.Clamp(seconds, 60, 900) : 60;
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(wait));
             JsonElement session;
             do
             {
+                Assert.False(worker.HasExited);
                 await Task.Delay(100, limit.Token);
                 session = await _client.GetFromJsonAsync<JsonElement>(upload, limit.Token);
-                Assert.False(session.TryGetProperty("completionError", out _));
+                if (session.TryGetProperty("completionError", out var code))
+                    Assert.Fail($"Worker 合并失败，错误码 {code.GetString()}");
             } while (session.GetProperty("status").GetString() != "Completed");
-            Assert.Equal("abc", await _client.GetStringAsync($"/api/file/files/{session.GetProperty("fileId")}/versions/{session.GetProperty("versionId")}/download"));
+            Assert.Equal("xyz", await _client.GetStringAsync($"/api/file/files/{session.GetProperty("fileId")}/versions/{session.GetProperty("versionId")}/download"));
         }
         finally
         {

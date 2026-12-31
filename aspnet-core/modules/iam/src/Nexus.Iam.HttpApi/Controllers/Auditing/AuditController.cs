@@ -19,6 +19,7 @@ public class AuditController : AbpControllerBase, IAuditAppService
     }
 
     [HttpGet("audit")]
-    public Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page, CancellationToken ct) =>
-        service.GetListAsync(requestId, page, ct);
+    public Task<List<AuditRowDto>> GetListAsync(string? requestId, int? page,
+        string? decisionId, string? chainRequestId, CancellationToken ct) =>
+        service.GetListAsync(requestId, page, decisionId, chainRequestId, ct);
 }
