@@ -79,11 +79,7 @@ class Original:
         return test_iam.waterfall(self.api, trace)
 
     def logs(self, start, end, service, expected):
-        result = self.api.query(start, {"signal": "logs", "limit": 1000,
-                                       "filter": {"expression": f"service.name = '{service}'"}}, end)
-        records = [row["data"] for row in result.get("rows") or []]
-        found = {row["attributes_string"].get("CorrelationId") for row in records if row["severity_number"] == 9}
-        return records if expected <= found else None
+        return test_iam.request_logs(self.api, start, service, expected, end)
 
     def metrics(self, start, end, iam, agent):
         # 每轮全新进程，从 0 开始。每条累计序列取最大值，不能按上报批次累加。

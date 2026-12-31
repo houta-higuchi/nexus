@@ -65,7 +65,9 @@ class GateTests(unittest.TestCase):
         def run(args, **options):
             if "unittest" not in args:
                 return subprocess.CompletedProcess(args, 0)
-            options["stdout"].write(b"""ERROR: test_alerts (test_alerts.Alerts.test_alerts)
+            options["stdout"].write(b"""   at private.Confidential() in /private/path/CorrelationTests.cs:line 99
+   at other.Confidential() in /private/path/OtherTests.cs:line 120
+ERROR: test_alerts (test_alerts.Alerts.test_alerts)
 Traceback (most recent call last):
   File "/private/path/observability/test_alerts.py", line 102, in verify
   File "/private/path/observability/signoz.py", line 40, in wait_for
@@ -88,6 +90,8 @@ Failed never echo this line
             {"test": "test_secure_ingestion", "error": "AssertionError", "location": "test_ingestion.py:60"},
         ])
         self.assertEqual(report["executed"][-1], {"name": "monitoring", "exit": 1})
+        self.assertEqual(report["monitoring"]["correlationLines"], [99])
+        self.assertNotIn("private", str(report))
         self.assertEqual(stream.getvalue(), "")
 
     def test_monitoring_unrecognized_output_cannot_supply_report_fields(self):
@@ -106,6 +110,20 @@ Failed never echo this line
             'urllib.error.HTTPError: HTTP Error 400: confidential https://private/path\n')
         self.assertEqual(result, [{"test": "test_secure_ingestion", "error": "HTTPError",
                                    "location": "unknown", "status": "400"}])
+
+    def test_monitoring_switch_identifies_replay_without_process_arguments(self):
+        import ci
+        for module, program in [("test_agent", "Agent"), ("test_iam", "IAM")]:
+            log = f"""ERROR: test_switch (test_switch.BackendSwitch.test_switch)
+  File "/private/observability/test_switch.py", line 81, in test_switch
+  File "/private/observability/test_switch.py", line 64, in run_round
+  File "/private/observability/{module}.py", line 30, in replay
+subprocess.CalledProcessError: Command ['dotnet', 'private'] returned non-zero exit status 1.
+"""
+            self.assertEqual(ci.monitoring_failures(log), [{
+                "test": "test_switch", "error": "CalledProcessError", "location": "test_switch.py:64",
+                "caller": "test_switch.py:81", "replay": program,
+            }])
 
     def test_ci_capacity_uses_the_small_profile(self):
         import ci

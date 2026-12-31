@@ -69,9 +69,7 @@ def available(description, fetch):
 
 
 def rows(api, start, signal, service):
-    result = api.query(start, {"signal": signal, "limit": 100,
-                               "filter": {"expression": f"service.name = '{service}'"}})
-    return [row["data"] for row in result.get("rows") or []]
+    return api.service_rows(start, signal, service, 100)
 
 
 def metric(api, start, service, name, dimension=None):

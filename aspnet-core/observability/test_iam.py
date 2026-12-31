@@ -186,10 +186,8 @@ class IamPlatform(unittest.TestCase):
                 one(iam, "SELECT", api)
 
 
-def request_logs(api, start, service, expected):
-    result = api.query(start, {"signal": "logs", "limit": 1000,
-                               "filter": {"expression": f"service.name = '{service}'"}})
-    logs = [row["data"] for row in result.get("rows") or []]
+def request_logs(api, start, service, expected, end=None):
+    logs = api.service_rows(start, "logs", service, 1000, end)
     found = {log["attributes_string"].get("CorrelationId") for log in logs if log["severity_number"] == 9}
     return logs if expected <= found else None
 

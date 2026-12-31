@@ -65,6 +65,12 @@ def monitoring_failures(log: str) -> list[dict[str, str]]:
         statuses = re.findall(r"(?m)^urllib\.error\.HTTPError: HTTP Error ([45][0-9]{2})\b", block)
         if failure["error"] == "HTTPError" and statuses:
             failure["status"] = statuses[-1]
+        if failure["error"] == "CalledProcessError":
+            replay = re.search(r'(?m)^  File "[^"\n]*/observability/test_(iam|agent)\.py", line \d+, in replay$', block)
+            if replay:
+                failure["replay"] = "IAM" if replay[1] == "iam" else "Agent"
+            if case[1] == "test_switch" and len(lines) > 1:
+                failure["caller"] = f"{source.name}:{lines[0]}"
         failures.append(failure)
     return failures
 
@@ -187,7 +193,11 @@ def run_checks(checks: set[str], report: dict[str, Any]) -> None:
                 result = subprocess.run(args, cwd=cwd, env={**os.environ, **env},
                                         stdout=stream, stderr=subprocess.STDOUT)
             if result.returncode and name == "monitoring":
-                report["monitoring"] = {"failures": monitoring_failures(log.read_text(errors="replace"))}
+                output = log.read_text(errors="replace")
+                report["monitoring"] = {"failures": monitoring_failures(output)}
+                frames = re.findall(r"(?m)^\s*at [^\n]*/CorrelationTests\.cs:line ([0-9]{1,5})\s*$", output)
+                if frames:
+                    report["monitoring"]["correlationLines"] = sorted(set(map(int, frames)))[:12]
             elif result.returncode and name != "dotnet" and not name.startswith("storage"):
                 lines = log.read_text(errors="replace").splitlines()
                 patterns = r"ERR_PNPM|error [A-Z]+[0-9]+|^Failed |^  Failed |^Error:|^FAIL |command not found|not found:|^Unhandled exception|^npm error"

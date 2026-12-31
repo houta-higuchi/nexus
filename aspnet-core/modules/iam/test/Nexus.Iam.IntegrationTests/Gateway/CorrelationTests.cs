@@ -1,3 +1,4 @@
+using Google.Protobuf;
 using Nexus.TestBase.Logging;
 using Nexus.Integration.TestBase.Observability;
 using Nexus.Observability.Protocol;
@@ -74,6 +75,21 @@ public sealed class CorrelationTests
     }
 
     [Fact]
+    public void Replay_omits_only_log_batches_without_records()
+    {
+        var batch = new Logs { Resources = { new ResourceLogs { Scopes = { new ScopeLogs() } } } };
+        Assert.True(IsEmptyLogBatch("/v1/logs", batch.ToByteArray()));
+        Assert.False(IsEmptyLogBatch("/v1/traces", []));
+        Assert.False(IsEmptyLogBatch("/v1/metrics", []));
+        batch.Resources.Add(new ResourceLogs { Scopes = { new ScopeLogs { Logs = { new OtlpLog() } } } });
+        Assert.False(IsEmptyLogBatch("/v1/logs", batch.ToByteArray()));
+    }
+
+    // 模板过滤后可只剩资源和作用域。保留所有含记录的原始批次。
+    private static bool IsEmptyLogBatch(string path, byte[] data) => path == "/v1/logs" &&
+        !Logs.Parser.ParseFrom(data).Resources.SelectMany(resource => resource.Scopes).Any(scope => scope.Logs.Count > 0);
+
+    [Fact]
     public async Task Gateway_replaces_external_id_and_mutual_TLS_links_it_to_the_IAM_denialAsync()
     {
         await using var receiver = await OtlpReceiver.StartAsync();
@@ -93,6 +109,7 @@ public sealed class CorrelationTests
         using var collector = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
         foreach (var (path, data) in receiver.Requests)
         {
+            if (IsEmptyLogBatch(path, data)) continue;
             using var content = new ByteArrayContent(data);
             content.Headers.ContentType = new("application/x-protobuf");
             using var result = await collector.PostAsync(new Uri(endpoint, path), content, timeout.Token);
