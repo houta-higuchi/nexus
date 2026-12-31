@@ -194,7 +194,7 @@ def require_migration_review(active: str, source: str) -> None:
     fixed(path, content)
     review = json.loads(content)
     require(review["from"] == active and review["to"] == source)
-    require(review["decision"] == "compatible")
+    require(review["decision"] in ("forward-only", "compatible"))
     require(isinstance(review["evidence"], str) and bool(review["evidence"].strip()))
 
 

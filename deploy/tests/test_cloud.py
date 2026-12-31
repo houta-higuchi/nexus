@@ -324,6 +324,9 @@ class CloudTests(unittest.TestCase):
             path.write_text(json.dumps(review))
             path.chmod(0o600)
             require_migration_review("old", "new")
+            review["decision"] = "forward-only"
+            path.write_text(json.dumps(review))
+            require_migration_review("old", "new")
             for change in ({"from": "other"}, {"to": "other"}, {"decision": "unsafe"}, {"evidence": " "}):
                 path.write_text(json.dumps(review | change))
                 with self.assertRaises(ValueError):

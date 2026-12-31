@@ -24,7 +24,7 @@ File 写入依赖 PostgreSQL 会话锁，使用直连或会话级连接池，按
 | File | `dotnet Nexus.DbMigrator.dll file` | 注入 ConnectionStrings__File。首次创建默认磁盘实例。升级前停止 API 和 Worker 写入 |
 | 离线管理员恢复 | 独立受限流程 | recover-admin 只用于管理员身份恢复，禁止由日常部署调用 |
 
-首发先 IAM 后 File。升级仅执行有待迁移的目标。迁移成功后逐库核对历史、必要种子和业务探测。失败需读回实际状态，IAM 初始化失败也可能已更新表结构。现有程序不会判断兼容性或自动降级，按[兼容策略](backup-recovery.md)决定放行。
+首发先 IAM 后 File。升级仅执行有待迁移的目标。迁移成功后逐库核对历史、必要种子和业务探测。失败需读回实际状态，IAM 初始化失败也可能已更新表结构。现有程序不会判断兼容性或自动降级，按[迁移保护策略](backup-recovery.md)决定放行。
 
 ## 六份服务配置
 

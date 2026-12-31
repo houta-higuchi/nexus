@@ -54,7 +54,7 @@
 | releaseId、source、previous、createdAt | 唯一版本、完整 Git SHA、上次成功版本、UTC 时间。日期加流水号便于查阅 |
 | components | 每个组件的源 SHA、镜像 digest 或静态归档 SHA-256、平台、构建运行 ID。两个 Gateway 共用镜像 |
 | config、inventory | 模板和节点清单版本、每个 Data ID 的实际内容摘要、密钥版本引用。敏感值不入清单 |
-| migrations、compatibility | 两库起止版本、旧应用兼容证据、成组更新要求 |
+| migrations、compatibility | 两库起止版本、目标版本验证和恢复证据、成组更新要求。回退旧应用时另核对兼容性 |
 | evidence | 测试报告、签名验证、实际部署节点、激活与回退结论。运行结果独立追加，不覆写原清单 |
 
 前端按应用独立制作只含 dist 的归档，后端六种镜像包括一次性 DbMigrator。GHCR 存储版本化镜像和 OCI 静态制品。提交标签供检索，部署固定摘要。对签名清单与下载内容逐项验签、验摘要。服务器使用只读拉取身份。
