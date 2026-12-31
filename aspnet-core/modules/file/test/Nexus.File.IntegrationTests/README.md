@@ -79,7 +79,7 @@ dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQua
 
 [24 个场景](../../../../../docs/file/upload/changes/0017-resilience.md)复用上面的用例。默认 S3 筛选还包括指定目录修正、一级标签校验、历史归档与上传交错、排空和默认切换、[进程中断](Tasks/RecoveryTests.cs)。该用例在独立子进程运行 Worker，在写入版本时用隔离数据库触发器等待咨询锁，终止子进程，等租约被接管后从两个 API 重试。只操作该测试环境创建的主机、数据库与目录。
 
-[文件夹恢复](../../../iam/test/Nexus.Iam.IntegrationTests/Gateway/FileTransferTests.cs)复用 IAM 的登录和 WebGateway 夹具。先按[前端说明](../../../../../apps/README.md)在三个应用各自的根目录安装并构建 dist。需要 Chrome、Docker、本地 HTTPS 开发证书及前述 SeaweedFS 依赖。以下在 aspnet-core 运行。资源有限时顺序执行。
+[文件夹恢复](../../../iam/test/Nexus.Iam.IntegrationTests/Gateway/FileTransferTests.cs)复用 IAM 的登录和 WebGateway 夹具。File API 在 HTTPS 回环地址上由系统分配端口，启动后才将实际地址交给网关。先按[前端说明](../../../../../apps/README.md)在三个应用各自的根目录安装并构建 dist。需要 Chrome、Docker、本地 HTTPS 开发证书及前述 SeaweedFS 依赖。以下在 aspnet-core 运行。资源有限时顺序执行。
 
 ```bash
 export DOTNET_PROCESSOR_COUNT=2

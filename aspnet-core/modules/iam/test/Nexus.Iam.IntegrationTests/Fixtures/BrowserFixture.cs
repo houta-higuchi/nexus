@@ -126,7 +126,8 @@ public sealed class BrowserFixture : IAsyncDisposable
         private set { _replica = value; }
     }
 
-    public async Task StartAsync(TimeProvider? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false, bool seedReader = true)
+    public async Task StartAsync(TimeProvider? clock = null, bool includeFile = false, DelayedLogout? logout = null, bool includeApi = false,
+        bool seedReader = true, Func<string, Task<string>>? startFileApi = null)
     {
         await _environment.StartPostgreSqlAsync();
         _redis = await _environment.StartRedisAsync();
@@ -170,6 +171,9 @@ public sealed class BrowserFixture : IAsyncDisposable
                     if (IamFilter != null) s.AddSingleton(IamFilter);
                 })));
         }
+        if (includeFile && startFileApi != null)
+            Settings["File:Api"] = await startFileApi(Settings["Issuer"]!);
+
         var keys = new EphemeralDataProtectionProvider();
         async Task<WebApplication> Gateway(string site, bool replica = false)
         {
