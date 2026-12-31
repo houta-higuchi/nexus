@@ -408,10 +408,13 @@ public sealed class ArchiveTests : FileApiTestBase
         var root = await FolderAsync("企业");
         var tag = await TagAsync("条码", "Category");
         var old = await UploadTaggedAsync(new { name = "条码", value = "A" });
+        // 默认启动的清理任务可能在停机时仍持有租约，后续分组不会接管它。
+        var settings = _environment.Settings;
+        settings["File:Worker:Groups:Archive"] = "2";
         await RunWorkerAsync();
+        Assert.Equal("Archive", Assert.Single(await TasksAsync()).Type);
 
         var deleting = await FolderAsync("C", root);
-        var settings = _environment.Settings;
         await using var db = new Npgsql.NpgsqlConnection(settings["ConnectionStrings:File"]);
         await db.OpenAsync();
         async Task<object?> SqlAsync(string sql)
@@ -435,7 +438,6 @@ public sealed class ArchiveTests : FileApiTestBase
         Assert.Equal("Pending", pending.GetProperty("status").GetString());
         await RuleAsync(root, [tag]);
         settings["File:Worker:LeaseSeconds"] = "5";
-        settings["File:Worker:Groups:Archive"] = "2";
         settings["File:Worker:Groups:Recalculate"] = "1";
         Guid blocked;
         using var worker = await FileWorker.CreateAsync([], settings);

@@ -18,7 +18,7 @@
 
 [范围标签测试](Tags/ScopedTagTests.cs)验证受控数据下的范围与文件配对、旧接口隔离、应用服务直调和归档路径规划。[迁移测试](Tags/ScopedTagMigrationTests.cs)验证保留无范围旧值、大小写、联合唯一性和降级保护。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ScopedTag`。范围操作未对外开放，详见[实施边界](../../../../../docs/file/recognition/changes/0004-scoped-tags.md)。
 
-[归档测试](Archives/ArchiveTests.cs) 覆盖规则管理、双修订号、真实 Worker、异常、启停与维护关系。在隔离 PostgreSQL 以触发器记录事务并在移除来源后注入可重试错误。并发归档用例验证待删除目录阻止写入，恢复时先等待批量删除完成，再由归档组重建同名目录并检查来源。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveTests`。
+[归档测试](Archives/ArchiveTests.cs) 覆盖规则管理、双修订号、真实 Worker、异常、启停与维护关系。在隔离 PostgreSQL 以触发器记录事务并在移除来源后注入可重试错误。并发归档用例初始只启动归档组，确认未调度额外任务，再启动重算并验证待删除目录阻止写入。恢复时先等待批量删除完成，再由归档组重建同名目录并检查来源。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~ArchiveTests`。
 
 [合并与批量任务](Tasks/MergeBatchTests.cs) 使用隔离 PostgreSQL、API 和 Worker 验证冲突清单、并发修订、重算、任务过滤、暂停恢复、重试及取消。用数据库行锁控制处理位置，不依赖固定延时。执行 `dotnet test modules/file/test/Nexus.File.IntegrationTests -m:1 --filter FullyQualifiedName~MergeBatchTests`。
 
