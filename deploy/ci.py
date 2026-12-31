@@ -33,9 +33,15 @@ def failure_location(row: ElementTree.Element) -> dict[str, str]:
     stack = row.findtext(".//{*}ErrorInfo/{*}StackTrace") or ""
     error = re.match(r"\s*([\w.]+Exception|Assert\.\w+\(\))(?=\s|:|$)", message)
     line = re.search(r"[/\\]([\w.]+Tests\.cs):line (\d+)", stack)
-    return {"test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
-            "error": error[1] if error else "unknown",
-            "location": f"{line[1]}:{line[2]}" if line else "unknown"}
+    failure = {
+        "test": name if re.fullmatch(r"Nexus\.[\w.]+", name) else "unknown",
+        "error": error[1] if error else "unknown",
+        "location": f"{line[1]}:{line[2]}" if line else "unknown",
+    }
+    if failure["error"] == "System.IO.IOException" and re.search(
+            r"(?m)^\s*-{2,}>?\s*Microsoft\.AspNetCore\.Connections\.AddressInUseException(?=\s|:|$)", message):
+        failure["cause"] = "AddressAlreadyInUse"
+    return failure
 
 
 def verify_results(folder: Path, required: list[str]) -> dict[str, Any]:

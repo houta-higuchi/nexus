@@ -37,6 +37,24 @@ class GateTests(unittest.TestCase):
             for field in ("abc", "confidential", "/private/"):
                 self.assertNotIn(field, str(result))
 
+    def test_io_failure_reports_only_known_socket_cause(self):
+        with TemporaryDirectory() as temp:
+            report = Path(temp) / "run.trx"
+            for detail, expected in [
+                ("---- Microsoft.AspNetCore.Connections.AddressInUseException", "AddressAlreadyInUse"),
+                ("----> Microsoft.AspNetCore.Connections.AddressInUseException", "AddressAlreadyInUse"),
+                ("----> System.IO.FileNotFoundException", None),
+            ]:
+                report.write_text(
+                    '<TestRun><UnitTestResult outcome="Failed" testName="Nexus.Iam.Tests.FileTransferTests.Start">'
+                    '<Output><ErrorInfo><Message>System.IO.IOException : private-host:54321\n'
+                    f'{detail} : confidential</Message></ErrorInfo></Output></UnitTestResult></TestRun>')
+                result = verify_results(Path(temp), [])
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["failures"][0].get("cause"), expected)
+                for private in ("private-host", "54321", "confidential"):
+                    self.assertNotIn(private, str(result))
+
     def test_ci_capacity_uses_the_small_profile(self):
         import ci
         import subprocess
