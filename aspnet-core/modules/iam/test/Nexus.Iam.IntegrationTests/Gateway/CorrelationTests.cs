@@ -229,8 +229,19 @@ public sealed class CorrelationTests
             // reuses the directory, asks for a fresh decision and reaches the business endpoint.
             const int expectedProxies = 2;
             var expectedSessions = status == 403 ? 2 : 3;
-            await receiver.WaitAsync(() => Spans("nexus-iam-api").Count(s => Matches(s) && s.Kind == 2) >= expectedProxies &&
-                Spans("nexus-auth-server").Count(s => Matches(s) && s.Kind == 2) >= expectedSessions, 45);
+            // Each service exports its own batches. The gateway can arrive after both downstream services.
+            bool Complete()
+            {
+                var gateway = Spans("nexus-iam-gateway").Where(Matches).ToArray();
+                return gateway.Any(s => s.Kind == 2) &&
+                    gateway.Count(s => s.Name == "http.proxy") >= expectedProxies &&
+                    gateway.Any(s => s.Name == "http.oidc") &&
+                    Spans("nexus-iam-api").Count(s => Matches(s) && s.Kind == 2) >= expectedProxies &&
+                    Spans("nexus-iam-api").Count(s => Matches(s) && s.Name == "http.client") >= expectedSessions - 1 &&
+                    Spans("nexus-auth-server").Count(s => Matches(s) && s.Kind == 2) >= expectedSessions;
+            }
+
+            await receiver.WaitAsync(Complete, 45);
             var gatewaySpans = Spans("nexus-iam-gateway").Where(Matches).ToArray();
             var apiSpans = Spans("nexus-iam-api").Where(Matches).ToArray();
             var sessions = Spans("nexus-auth-server").Where(s => Matches(s) && s.Kind == 2).ToArray();
